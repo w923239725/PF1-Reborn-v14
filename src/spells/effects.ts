@@ -7,7 +7,8 @@ import type { Bonus, Grant } from "./engine";
 import { emit, notify } from "../lifecycle";
 import type { Use } from "../rules/pools";
 import { ruleBonuses } from "../character/house";
-import { activeRules } from "../character/actor";
+import { activeRules, character } from "../character/actor";
+import { aboveWorn } from "../content/crb2/gear";
 import { timedBonuses, visibleTimers } from "../time/effects";
 import { conditions } from "../rules/encounter";
 import { evidence, levelOf, regionContains } from "../lab/space";
@@ -89,8 +90,15 @@ export function liveGrants(c: Combat, id: string): LiveGrant[] {
   return result;
 }
 
-export function passiveBonuses(actor:foundry.documents.Actor) {
+function passive(actor:foundry.documents.Actor) {
   return [...ruleBonuses(activeRules(actor)),...timedBonuses(actor),...provided(actor)];
+}
+function net(actor:foundry.documents.Actor,list:Bonus[]) {
+  if (!actor.system.build || !list.length) return list;
+  return aboveWorn(list,character(actor));
+}
+export function passiveBonuses(actor:foundry.documents.Actor) {
+  return net(actor,passive(actor));
 }
 export function passiveConditions(actor:foundry.documents.Actor) {
   const result=new Set<string>();
@@ -103,13 +111,13 @@ export function passiveConditions(actor:foundry.documents.Actor) {
 }
 export function bonuses(c: Combat, p: Participant, against?: Participant) {
   const list = liveGrants(c, p.id).flatMap(g => g.bonuses.filter(b => b.filter !== "marked"));
-  list.push(...passiveBonuses(p.actor));
+  list.push(...passive(p.actor));
   if (against) {
     for (const g of liveGrants(c, against.id)) {
       if (g.caster === p.id) list.push(...g.bonuses.filter(b => b.filter === "marked"));
     }
   }
-  return list;
+  return net(p.actor,list);
 }
 
 // A debit records exactly which casts overlapped at that instant. A later recast

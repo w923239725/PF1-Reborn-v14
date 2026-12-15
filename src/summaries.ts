@@ -15,6 +15,7 @@ import { energyTypes } from "./rules/mitigation";
 import { wolf } from "./character/companion";
 import { classPools, creatureTags, definition, specialties, traits } from "./content/character";
 import { itemView } from "./content/view";
+import { gearFacts } from "./content/crb2/gear";
 import { publicLocaleText } from "./content/locale";
 import { abilities, jobs, mod } from "./character/rules";
 
@@ -80,12 +81,13 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     const levels=new Set(bindings?.filter(b=>!hero || hero.levels[b.book]).map(b=>b.level));
     return {id:i.id,type:i.type,name:view.name,contentId:i.system.contentId??"",aliases:view.aliases,
       description:publicLocaleText(view.description,"description")??"",enabled:i.system.enabled!==false,
-      ...(e?.type==="gear" && {subtype:e.subtype,weapon:e.weapon}),
+      ...(e?.type==="gear" && gearFacts(e)),
       ...(e?.type==="feat" && {tier:e.tier,category:e.category}),
       ...(e?.type==="class" && {features:e.features.filter(f=>hero && e.key!=="magus" && f.level<=hero.levels[e.key])}),
       ...(bindings && {bindings,tier:e?.type==="spell"?e.tier:undefined,...(levels.size===1 && {level:[...levels][0]})}),
       ...(i.type==="gear" && {equipped:i.system.equipped,carried:i.system.carried,quantity:i.system.quantity,
-        weight:i.system.weight,price:i.system.price,charges:i.system.product?.charges}),...(i.system.technique && {action:i.system.technique.action})};
+        weight:i.system.weight,price:i.system.price,defense:i.system.defense,dexCap:i.system.dexCap,penalty:i.system.penalty,
+        charges:i.system.product?.charges}),...(i.system.technique && {action:i.system.technique.action})};
   });
   const pools=classPools(a,hero??undefined).filter(p=>visible.has(p.itemId)).map(p=>{
     const v=s.extensions?.pools?.[p.key];

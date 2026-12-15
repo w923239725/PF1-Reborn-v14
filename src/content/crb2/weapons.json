@@ -1,0 +1,3044 @@
+[
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-arrows",
+    "docId": "225fbf5c3e80a1f9",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Arrows%20(20)",
+    "price": 100,
+    "weight": 3,
+    "en": {
+      "name": "Arrows (20)",
+      "description": "Pack of 20; price and weight are per pack. No independent damage dice, critical or range. For the bow group. If used as an improvised melee item in game, the GM resolves dagger damage by size, a −4 attack penalty and a ×2 critical."
+    },
+    "cn": {
+      "name": "箭矢（20支）",
+      "description": "整包 20 发，价重按整包计；无独立伤害骰、重击或射程。供弓类使用。若在游戏中视作临时近战武器，由 GM 按体型采用匕首伤害、攻击减值 −4、重击倍率 ×2。"
+    },
+    "weapon": {
+      "category": "ammunition",
+      "mode": "ammunition",
+      "count": 0,
+      "faces": 0,
+      "physical": "none",
+      "types": [],
+      "combine": "none",
+      "threshold": 20,
+      "multiplier": 0,
+      "range": 0,
+      "tags": [
+        "ammunition",
+        "bow-ammo",
+        "improvised"
+      ]
+    },
+    "bundle": 20,
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-bastard-sword",
+    "docId": "cf9aa17c56cf8bd3",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Bastard%20sword",
+    "price": 3500,
+    "weight": 6,
+    "en": {
+      "name": "Bastard sword",
+      "description": "One-handed exotic melee weapon. Medium: 1d10 slashing; critical 19–20 / ×2. GM checks exotic proficiency for the one-handed profile; the two-handed profile uses martial proficiency."
+    },
+    "cn": {
+      "name": "重剑",
+      "description": "异种单手近战。中型：挥砍 1d10；重击 19–20 / ×2。单手以异种擅长判定，双手则按军用擅长；由 GM 核对。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "alternate-proficiency",
+        "one-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-battleaxe",
+    "docId": "7a054432467cc19c",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Battleaxe",
+    "price": 1000,
+    "weight": 6,
+    "en": {
+      "name": "Battleaxe",
+      "description": "One-handed martial melee weapon. Medium: 1d8 slashing; critical 20 / ×3."
+    },
+    "cn": {
+      "name": "战斧",
+      "description": "军用单手近战。中型：挥砍 1d8；重击 20 / ×3。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-blowgun",
+    "docId": "ffba89a5d33fbc82",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Blowgun",
+    "price": 200,
+    "weight": 1,
+    "en": {
+      "name": "Blowgun",
+      "description": "Simple ranged weapon. Medium: 1d2 piercing; critical 20 / ×2. Range increment 20 ft. Uses blowgun darts. Small base damage is a fixed 1; poison is a separate GM ruling."
+    },
+    "cn": {
+      "name": "吹箭",
+      "description": "简易远程。中型：穿刺 1d2；重击 20 / ×2。射程增量 20 尺。使用吹针。小型基础伤害为固定 1 点；毒药效果由 GM 另行裁定。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 2,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 20,
+      "tags": [
+        "blowgun-ammo"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-blowgun-darts",
+    "docId": "fb68ee85fcbe94c6",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Blowgun%20darts%20(10)",
+    "price": 50,
+    "weight": 0,
+    "en": {
+      "name": "Blowgun darts (10)",
+      "description": "Pack of 10; price and weight are per pack. No independent damage dice, critical or range. For blowguns. The rules table lists no tracked pack weight."
+    },
+    "cn": {
+      "name": "吹针（10根）",
+      "description": "整包 10 发，价重按整包计；无独立伤害骰、重击或射程。供吹箭使用；原表不计整包重量。"
+    },
+    "weapon": {
+      "category": "ammunition",
+      "mode": "ammunition",
+      "count": 0,
+      "faces": 0,
+      "physical": "none",
+      "types": [],
+      "combine": "none",
+      "threshold": 20,
+      "multiplier": 0,
+      "range": 0,
+      "tags": [
+        "ammunition",
+        "blowgun-ammo"
+      ]
+    },
+    "bundle": 10,
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-bolas",
+    "docId": "7581a23461071b2b",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Bolas",
+    "price": 500,
+    "weight": 2,
+    "en": {
+      "name": "Bolas",
+      "description": "Exotic ranged weapon. Medium: 1d4 bludgeoning; critical 20 / ×2. Range increment 10 ft. GM adjudicates nonlethal resolution. GM resolves a ranged trip without the usual risk of being tripped in return on that attempt."
+    },
+    "cn": {
+      "name": "套牛绳",
+      "description": "异种远程。中型：钝击 1d4；重击 20 / ×2。射程增量 10 尺。GM 裁定非致命伤害结算。GM 裁定远程摔绊；该次尝试不会使使用者反被绊倒。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 4,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 10,
+      "tags": [
+        "nonlethal",
+        "thrown",
+        "trip"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "gear-club",
+    "docId": "GearClub00000001",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Club",
+    "price": 0,
+    "weight": 3,
+    "en": {
+      "name": "Club",
+      "description": "One-handed simple melee weapon. Medium: 1d6 bludgeoning; critical 20 / ×2. Thrown range increment 10 ft."
+    },
+    "cn": {
+      "name": "木棒",
+      "description": "简易单手近战。中型：钝击 1d6；重击 20 / ×2。投掷射程增量 10 尺。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 10,
+      "tags": [
+        "one-handed",
+        "thrown"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-composite-longbow",
+    "docId": "2ce311158f827489",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Composite%20longbow",
+    "price": 10000,
+    "weight": 3,
+    "en": {
+      "name": "Composite longbow",
+      "description": "Martial ranged weapon. Medium: 1d8 piercing; critical 20 / ×3. Range increment 110 ft. The two-handed profile allows mounted use and shares longbow proficiency. Default Strength rating +0; below rating −2 to hit. GM applies negative Strength to damage or caps its bonus at the rating; each +1 rating adds 100 gp."
+    },
+    "cn": {
+      "name": "复合长弓",
+      "description": "军用远程。中型：穿刺 1d8；重击 20 / ×3。射程增量 110 尺。双手，允许骑乘，与长弓共用擅长。默认力量评级 +0；低于评级时攻击 −2。GM 将负力量调整值计入伤害，正值以评级为上限；评级每 +1 加价 100 金币。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 110,
+      "tags": [
+        "bow-ammo",
+        "composite",
+        "mounted"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-composite-shortbow",
+    "docId": "c9ff347cefaaeda1",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Composite%20shortbow",
+    "price": 7500,
+    "weight": 2,
+    "en": {
+      "name": "Composite shortbow",
+      "description": "Martial ranged weapon. Medium: 1d6 piercing; critical 20 / ×3. Range increment 70 ft. The two-handed profile allows mounted use and shares shortbow proficiency. Default Strength rating +0; below rating −2 to hit. GM applies negative Strength to damage or caps its bonus at the rating; each +1 rating adds 75 gp."
+    },
+    "cn": {
+      "name": "复合短弓",
+      "description": "军用远程。中型：穿刺 1d6；重击 20 / ×3。射程增量 70 尺。双手，允许骑乘，与短弓共用擅长。默认力量评级 +0；低于评级时攻击 −2。GM 将负力量调整值计入伤害，正值以评级为上限；评级每 +1 加价 75 金币。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 70,
+      "tags": [
+        "bow-ammo",
+        "composite",
+        "mounted"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-crossbow-bolts",
+    "docId": "7654dd3c3193d2df",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Crossbow%20bolts%20(10)",
+    "price": 100,
+    "weight": 1,
+    "en": {
+      "name": "Crossbow bolts (10)",
+      "description": "Pack of 10; price and weight are per pack. No independent damage dice, critical or range. For non-repeating crossbows. The GM handles the improvised melee exception: dagger damage by size, −4 to hit, critical ×2."
+    },
+    "cn": {
+      "name": "弩矢（10支）",
+      "description": "整包 10 发，价重按整包计；无独立伤害骰、重击或射程。供非连发弩使用。临时近战例外由 GM 裁定：按体型使用匕首伤害，攻击 −4，重击 ×2。"
+    },
+    "weapon": {
+      "category": "ammunition",
+      "mode": "ammunition",
+      "count": 0,
+      "faces": 0,
+      "physical": "none",
+      "types": [],
+      "combine": "none",
+      "threshold": 20,
+      "multiplier": 0,
+      "range": 0,
+      "tags": [
+        "ammunition",
+        "crossbow-ammo",
+        "improvised"
+      ]
+    },
+    "bundle": 10,
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-dagger",
+    "docId": "6b7423737ddc0468",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Dagger",
+    "price": 200,
+    "weight": 1,
+    "en": {
+      "name": "Dagger",
+      "description": "Light simple melee weapon. Medium: 1d4 piercing or slashing; critical 19–20 / ×2. Thrown range increment 10 ft. GM confirms the chosen damage type. GM applies the +2 Sleight of Hand bonus to checks to conceal this item."
+    },
+    "cn": {
+      "name": "匕首",
+      "description": "简易轻型近战。中型：穿刺或挥砍 1d4；重击 19–20 / ×2。投掷射程增量 10 尺。由 GM 确认本次选用的伤害类型。隐藏该物品的巧手检定获得 +2，由 GM 应用。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P",
+        "S"
+      ],
+      "combine": "or",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 10,
+      "tags": [
+        "light",
+        "thrown",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-dart",
+    "docId": "1311f6849b7af58d",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Dart",
+    "price": 50,
+    "weight": 0.5,
+    "en": {
+      "name": "Dart",
+      "description": "Simple ranged weapon. Medium: 1d4 piercing; critical 20 / ×2. Range increment 20 ft."
+    },
+    "cn": {
+      "name": "飞镖",
+      "description": "简易远程。中型：穿刺 1d4；重击 20 / ×2。射程增量 20 尺。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 20,
+      "tags": [
+        "thrown"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-dire-flail",
+    "docId": "24b235582a198563",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Dire%20flail",
+    "price": 9000,
+    "weight": 10,
+    "en": {
+      "name": "Dire flail",
+      "description": "Two-handed exotic melee weapon. Medium primary: 1d8 bludgeoning; critical 20 / ×2. Secondary: 1d8 bludgeoning; critical 20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); which end is primary and any two-weapon penalties; trip resolution."
+    },
+    "cn": {
+      "name": "双头链枷",
+      "description": "异种双手近战。中型主端：钝击 1d8；重击 20 / ×2。副端：钝击 1d8；重击 20 / ×2。GM 裁定缴械（对应战技检定 +2）、双头的主副手选择与双武器减值、摔绊结算。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "double",
+        "trip",
+        "two-handed"
+      ],
+      "second": {
+        "count": 1,
+        "faces": 8,
+        "types": [
+          "B"
+        ],
+        "combine": "single",
+        "threshold": 20,
+        "multiplier": 2
+      }
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-dwarven-urgrosh",
+    "docId": "8ace8b1cedc4eb80",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Dwarven%20urgrosh",
+    "price": 5000,
+    "weight": 12,
+    "en": {
+      "name": "Dwarven urgrosh",
+      "description": "Two-handed exotic melee weapon. Medium primary: 1d8 slashing; critical 20 / ×3. Secondary: 1d6 piercing; critical 20 / ×3. GM adjudicates which end is primary and any two-weapon penalties. Either end can be primary in play. GM uses the piercing end for brace and checks martial proficiency for dwarves."
+    },
+    "cn": {
+      "name": "矮人矛斧",
+      "description": "异种双手近战。中型主端：挥砍 1d8；重击 20 / ×3。副端：穿刺 1d6；重击 20 / ×3。GM 裁定双头的主副手选择与双武器减值。游戏中任一端可作为主手。迎击用穿刺端；矮人按军用擅长，由 GM 核对。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "alternate-proficiency",
+        "brace",
+        "double",
+        "two-handed"
+      ],
+      "second": {
+        "count": 1,
+        "faces": 6,
+        "types": [
+          "P"
+        ],
+        "combine": "single",
+        "threshold": 20,
+        "multiplier": 3
+      }
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-dwarven-waraxe",
+    "docId": "fa5fd770796c13a0",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Dwarven%20waraxe",
+    "price": 3000,
+    "weight": 8,
+    "en": {
+      "name": "Dwarven waraxe",
+      "description": "One-handed exotic melee weapon. Medium: 1d10 slashing; critical 20 / ×3. GM checks proficiency: martial for a Medium character using the two-handed profile, a Large creature using the one-handed profile, or a dwarf using either profile."
+    },
+    "cn": {
+      "name": "矮人重斧",
+      "description": "异种单手近战。中型：挥砍 1d10；重击 20 / ×3。GM 核对擅长：中型角色用双手档、大型生物用单手档，或矮人用任一档时，均按军用。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "alternate-proficiency",
+        "one-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-elven-curve-blade",
+    "docId": "f0dbd9430dc3d551",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Elven%20curve%20blade",
+    "price": 8000,
+    "weight": 7,
+    "en": {
+      "name": "Elven curve blade",
+      "description": "Two-handed exotic melee weapon. Medium: 1d10 slashing; critical 18–20 / ×2. A sized blade qualifies for Weapon Finesse and grants +2 circumstance CMD against sunder attempts targeting it; GM checks both."
+    },
+    "cn": {
+      "name": "精灵曲刃",
+      "description": "异种双手近战。中型：挥砍 1d10；重击 18–20 / ×2。尺寸合适时可配合武器娴熟；对该武器的击破尝试，战技防御获得 +2 环境加值。两项由 GM 核对。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 18,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "finesse",
+        "sunder-defense",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-falchion",
+    "docId": "a380529664d19963",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Falchion",
+    "price": 7500,
+    "weight": 8,
+    "en": {
+      "name": "Falchion",
+      "description": "Two-handed martial melee weapon. Medium: 2d4 slashing; critical 18–20 / ×2."
+    },
+    "cn": {
+      "name": "弯刃大刀",
+      "description": "军用双手近战。中型：挥砍 2d4；重击 18–20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 2,
+      "faces": 4,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 18,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "two-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-gauntlet",
+    "docId": "dc94f60180c6384c",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Gauntlet",
+    "price": 200,
+    "weight": 1,
+    "en": {
+      "name": "Gauntlet",
+      "description": "Light simple melee weapon. Medium: 1d3 bludgeoning; critical 20 / ×2. Price and weight are per gauntlet. GM treats the attack as an unarmed strike with lethal damage, checks included armor gear, and disallows disarm."
+    },
+    "cn": {
+      "name": "铁手套",
+      "description": "简易轻型近战。中型：钝击 1d3；重击 20 / ×2。价格和重量按单只计。GM 按造成致命伤害的徒手打击裁定，核对护甲是否已含铁手套；不可缴械。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 3,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "cannot-be-disarmed",
+        "light",
+        "unarmed-strike",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-glaive",
+    "docId": "3978fc66eafb387c",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Glaive",
+    "price": 800,
+    "weight": 10,
+    "en": {
+      "name": "Glaive",
+      "description": "Two-handed martial melee weapon. Medium: 1d10 slashing; critical 20 / ×3. GM adjudicates reach and which squares can be attacked."
+    },
+    "cn": {
+      "name": "大砍刀",
+      "description": "军用双手近战。中型：挥砍 1d10；重击 20 / ×3。GM 裁定长武触及与可攻击格。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "reach",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-gnome-hooked-hammer",
+    "docId": "899720a7ba61bad4",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Gnome%20hooked%20hammer",
+    "price": 2000,
+    "weight": 6,
+    "en": {
+      "name": "Gnome hooked hammer",
+      "description": "Two-handed exotic melee weapon. Medium primary: 1d8 bludgeoning; critical 20 / ×3. Secondary: 1d6 piercing; critical 20 / ×4. GM adjudicates which end is primary and any two-weapon penalties; trip resolution. Either end can be primary in play. GM checks martial proficiency for gnomes."
+    },
+    "cn": {
+      "name": "侏儒钩锤",
+      "description": "异种双手近战。中型主端：钝击 1d8；重击 20 / ×3。副端：穿刺 1d6；重击 20 / ×4。GM 裁定双头的主副手选择与双武器减值、摔绊结算。游戏中任一端可作为主手；侏儒按军用擅长，由 GM 核对。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "alternate-proficiency",
+        "double",
+        "trip",
+        "two-handed"
+      ],
+      "second": {
+        "count": 1,
+        "faces": 6,
+        "types": [
+          "P"
+        ],
+        "combine": "single",
+        "threshold": 20,
+        "multiplier": 4
+      }
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-greataxe",
+    "docId": "2ae4114589c1125b",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Greataxe",
+    "price": 2000,
+    "weight": 12,
+    "en": {
+      "name": "Greataxe",
+      "description": "Two-handed martial melee weapon. Medium: 1d12 slashing; critical 20 / ×3."
+    },
+    "cn": {
+      "name": "巨斧",
+      "description": "军用双手近战。中型：挥砍 1d12；重击 20 / ×3。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 12,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "two-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-greatclub",
+    "docId": "199c69a055478f7a",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Greatclub",
+    "price": 500,
+    "weight": 8,
+    "en": {
+      "name": "Greatclub",
+      "description": "Two-handed martial melee weapon. Medium: 1d10 bludgeoning; critical 20 / ×2."
+    },
+    "cn": {
+      "name": "巨木棒",
+      "description": "军用双手近战。中型：钝击 1d10；重击 20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "two-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-greatsword",
+    "docId": "80127b6452ae47ea",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Greatsword",
+    "price": 5000,
+    "weight": 8,
+    "en": {
+      "name": "Greatsword",
+      "description": "Two-handed martial melee weapon. Medium: 2d6 slashing; critical 19–20 / ×2."
+    },
+    "cn": {
+      "name": "巨剑",
+      "description": "军用双手近战。中型：挥砍 2d6；重击 19–20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 2,
+      "faces": 6,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "two-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-guisarme",
+    "docId": "483abbdbd75231e8",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Guisarme",
+    "price": 900,
+    "weight": 12,
+    "en": {
+      "name": "Guisarme",
+      "description": "Two-handed martial melee weapon. Medium: 2d4 slashing; critical 20 / ×3. GM adjudicates reach and which squares can be attacked; trip resolution."
+    },
+    "cn": {
+      "name": "长勾刀",
+      "description": "军用双手近战。中型：挥砍 2d4；重击 20 / ×3。GM 裁定长武触及与可攻击格、摔绊结算。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 2,
+      "faces": 4,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "reach",
+        "trip",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-halberd",
+    "docId": "4528bccc1842cd25",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Halberd",
+    "price": 1000,
+    "weight": 12,
+    "en": {
+      "name": "Halberd",
+      "description": "Two-handed martial melee weapon. Medium: 1d10 piercing or slashing; critical 20 / ×3. GM adjudicates brace (double damage on a qualifying readied attack against a charge); trip resolution. GM confirms the chosen damage type."
+    },
+    "cn": {
+      "name": "戟",
+      "description": "军用双手近战。中型：穿刺或挥砍 1d10；重击 20 / ×3。GM 裁定迎击（符合条件的准备攻击迎击冲锋时伤害翻倍）、摔绊结算。由 GM 确认本次选用的伤害类型。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "piercing",
+      "types": [
+        "P",
+        "S"
+      ],
+      "combine": "or",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "brace",
+        "trip",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-halfling-sling-staff",
+    "docId": "f8c8d660a5ce5bc6",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Halfling%20sling%20staff",
+    "price": 2000,
+    "weight": 3,
+    "en": {
+      "name": "Halfling sling staff",
+      "description": "Exotic ranged weapon. Medium: 1d8 bludgeoning; critical 20 / ×3. Range increment 80 ft. Uses sling bullets; add Strength to damage. GM handles the two-hand move-action reload and its opportunity attack, the −1 attack and one-size-smaller dice for stone ammunition, and the simple club-equivalent melee profile. Halflings use martial proficiency."
+    },
+    "cn": {
+      "name": "半身人投石杖",
+      "description": "异种远程。中型：钝击 1d8；重击 20 / ×3。射程增量 80 尺。使用投石索弹丸，伤害计入力量调整值。双手装填为移动动作并引发借机攻击；普通石弹攻击 −1、骰子小一档；近战按简易木棒档。GM 分别裁定，半身人按军用擅长。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 80,
+      "tags": [
+        "alternate-melee",
+        "alternate-proficiency",
+        "reload",
+        "sling-ammo"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-hand-crossbow",
+    "docId": "e1040f052509dc91",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Hand%20crossbow",
+    "price": 10000,
+    "weight": 2,
+    "en": {
+      "name": "Hand crossbow",
+      "description": "Exotic ranged weapon. Medium: 1d4 piercing; critical 19–20 / ×2. Range increment 30 ft. Uses standard bolts. GM handles the move-action reload and its opportunity attack; the one-handed attack has no extra penalty, and paired attacks use two light-weapon penalties."
+    },
+    "cn": {
+      "name": "手弩",
+      "description": "异种远程。中型：穿刺 1d4；重击 19–20 / ×2。射程增量 30 尺。使用普通弩矢。装填为移动动作并引发借机攻击；单手攻击无额外减值，双持按两把轻型武器的减值处理，由 GM 裁定。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 30,
+      "tags": [
+        "crossbow-ammo",
+        "reload"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-handaxe",
+    "docId": "7d9daaa76ac0249d",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Handaxe",
+    "price": 600,
+    "weight": 3,
+    "en": {
+      "name": "Handaxe",
+      "description": "Light martial melee weapon. Medium: 1d6 slashing; critical 20 / ×3."
+    },
+    "cn": {
+      "name": "手斧",
+      "description": "军用轻型近战。中型：挥砍 1d6；重击 20 / ×3。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "light",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-heavy-crossbow",
+    "docId": "a16354ed232d2e8f",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Heavy%20crossbow",
+    "price": 5000,
+    "weight": 8,
+    "en": {
+      "name": "Heavy crossbow",
+      "description": "Simple ranged weapon. Medium: 1d10 piercing; critical 19–20 / ×2. Range increment 120 ft. Uses standard bolts. GM handles the full-round reload and its opportunity attack; one-handed attacks take −4, cumulative with penalties for a pair of one-handed weapons."
+    },
+    "cn": {
+      "name": "重弩",
+      "description": "简易远程。中型：穿刺 1d10；重击 19–20 / ×2。射程增量 120 尺。使用普通弩矢。装填为整轮动作并引发借机攻击；单手攻击 −4，与双持单手武器的减值叠加，由 GM 裁定。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 10,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 120,
+      "tags": [
+        "crossbow-ammo",
+        "reload"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-heavy-flail",
+    "docId": "2f2a73ae13daa11d",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Heavy%20flail",
+    "price": 1500,
+    "weight": 10,
+    "en": {
+      "name": "Heavy flail",
+      "description": "Two-handed martial melee weapon. Medium: 1d10 bludgeoning; critical 19–20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); trip resolution."
+    },
+    "cn": {
+      "name": "重型链枷",
+      "description": "军用双手近战。中型：钝击 1d10；重击 19–20 / ×2。GM 裁定缴械（对应战技检定 +2）、摔绊结算。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 10,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "trip",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-heavy-mace",
+    "docId": "6309fbbf6b43fb7d",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Heavy%20mace",
+    "price": 1200,
+    "weight": 8,
+    "en": {
+      "name": "Heavy mace",
+      "description": "One-handed simple melee weapon. Medium: 1d8 bludgeoning; critical 20 / ×2."
+    },
+    "cn": {
+      "name": "重型硬头锤",
+      "description": "简易单手近战。中型：钝击 1d8；重击 20 / ×2。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-heavy-pick",
+    "docId": "c0aa81577da0a8f9",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Heavy%20pick",
+    "price": 800,
+    "weight": 6,
+    "en": {
+      "name": "Heavy pick",
+      "description": "One-handed martial melee weapon. Medium: 1d6 piercing; critical 20 / ×4."
+    },
+    "cn": {
+      "name": "重型镐",
+      "description": "军用单手近战。中型：穿刺 1d6；重击 20 / ×4。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 4,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-heavy-shield",
+    "docId": "1224336b12e2cbc4",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Heavy%20shield",
+    "price": 0,
+    "weight": 0,
+    "en": {
+      "name": "Heavy shield",
+      "description": "One-handed martial melee weapon. Medium: 1d4 bludgeoning; critical 20 / ×2. This bash is bound to a shield and is not sold separately; the base shield carries the cost and weight. GM checks loss of shield AC until the next turn and feat exceptions."
+    },
+    "cn": {
+      "name": "重盾",
+      "description": "军用单手近战。中型：钝击 1d4；重击 20 / ×2。盾击绑定重盾、不可单售；本卡不另计价重。盾牌防御加值失效至下一回合，由 GM 核对专长例外。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "attached",
+        "one-handed",
+        "shield-bash"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-javelin",
+    "docId": "ff7787189b78b591",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Javelin",
+    "price": 100,
+    "weight": 2,
+    "en": {
+      "name": "Javelin",
+      "description": "Simple ranged weapon. Medium: 1d6 piercing; critical 20 / ×2. Range increment 30 ft. The ranged profile is standard. GM applies the −4 nonproficiency penalty if a melee attack is declared."
+    },
+    "cn": {
+      "name": "标枪",
+      "description": "简易远程。中型：穿刺 1d6；重击 20 / ×2。射程增量 30 尺。本卡为远程档；若声明近战攻击，由 GM 应用 −4 不擅长减值。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 30,
+      "tags": [
+        "improvised-melee",
+        "thrown"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-kama",
+    "docId": "5d38f1d2fece81c8",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Kama",
+    "price": 200,
+    "weight": 2,
+    "en": {
+      "name": "Kama",
+      "description": "Light exotic melee weapon. Medium: 1d6 slashing; critical 20 / ×2. GM adjudicates monk flurry eligibility; trip resolution."
+    },
+    "cn": {
+      "name": "单镰",
+      "description": "异种轻型近战。中型：挥砍 1d6；重击 20 / ×2。GM 裁定武僧疾风连击资格、摔绊结算。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "monk",
+        "trip",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-kukri",
+    "docId": "0cca2d320651b23e",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Kukri",
+    "price": 800,
+    "weight": 2,
+    "en": {
+      "name": "Kukri",
+      "description": "Light martial melee weapon. Medium: 1d4 slashing; critical 18–20 / ×2."
+    },
+    "cn": {
+      "name": "反曲刀",
+      "description": "军用轻型近战。中型：挥砍 1d4；重击 18–20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 18,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-lance",
+    "docId": "ec671bc456ca3265",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Lance",
+    "price": 1000,
+    "weight": 10,
+    "en": {
+      "name": "Lance",
+      "description": "Two-handed martial melee weapon. Medium: 1d8 piercing; critical 20 / ×3. GM adjudicates reach and which squares can be attacked. GM checks the mounted one-handed exception and doubles damage for a charge by the mount."
+    },
+    "cn": {
+      "name": "长枪",
+      "description": "军用双手近战。中型：穿刺 1d8；重击 20 / ×3。GM 裁定长武触及与可攻击格。骑乘时可按单手例外处理；坐骑冲锋时伤害翻倍，由 GM 核对。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "charge",
+        "mounted",
+        "reach",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-light-crossbow",
+    "docId": "53ddf637af81b407",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20crossbow",
+    "price": 3500,
+    "weight": 4,
+    "en": {
+      "name": "Light crossbow",
+      "description": "Simple ranged weapon. Medium: 1d8 piercing; critical 19–20 / ×2. Range increment 80 ft. Uses standard bolts. GM handles the move-action reload and its opportunity attack; one-handed attacks take −2, cumulative with penalties for a pair of light weapons."
+    },
+    "cn": {
+      "name": "轻弩",
+      "description": "简易远程。中型：穿刺 1d8；重击 19–20 / ×2。射程增量 80 尺。使用普通弩矢。装填为移动动作并引发借机攻击；单手攻击 −2，与双持轻型武器的减值叠加，由 GM 裁定。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 80,
+      "tags": [
+        "crossbow-ammo",
+        "reload"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-light-flail",
+    "docId": "15512e3de2319811",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20flail",
+    "price": 800,
+    "weight": 5,
+    "en": {
+      "name": "Light flail",
+      "description": "One-handed martial melee weapon. Medium: 1d8 bludgeoning; critical 20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); trip resolution."
+    },
+    "cn": {
+      "name": "轻型链枷",
+      "description": "军用单手近战。中型：钝击 1d8；重击 20 / ×2。GM 裁定缴械（对应战技检定 +2）、摔绊结算。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "one-handed",
+        "trip"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-light-hammer",
+    "docId": "7c3e5f4a3ce0a73a",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20hammer",
+    "price": 100,
+    "weight": 2,
+    "en": {
+      "name": "Light hammer",
+      "description": "Light martial melee weapon. Medium: 1d4 bludgeoning; critical 20 / ×2. Thrown range increment 20 ft."
+    },
+    "cn": {
+      "name": "轻锤",
+      "description": "军用轻型近战。中型：钝击 1d4；重击 20 / ×2。投掷射程增量 20 尺。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 20,
+      "tags": [
+        "light",
+        "thrown",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-light-mace",
+    "docId": "13708487d26eac1d",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20mace",
+    "price": 500,
+    "weight": 4,
+    "en": {
+      "name": "Light mace",
+      "description": "Light simple melee weapon. Medium: 1d6 bludgeoning; critical 20 / ×2."
+    },
+    "cn": {
+      "name": "轻型硬头锤",
+      "description": "简易轻型近战。中型：钝击 1d6；重击 20 / ×2。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-light-pick",
+    "docId": "5147a3bdc4238b7f",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20pick",
+    "price": 400,
+    "weight": 3,
+    "en": {
+      "name": "Light pick",
+      "description": "Light martial melee weapon. Medium: 1d4 piercing; critical 20 / ×4."
+    },
+    "cn": {
+      "name": "轻型镐",
+      "description": "军用轻型近战。中型：穿刺 1d4；重击 20 / ×4。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 4,
+      "range": 0,
+      "tags": [
+        "light",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-light-shield",
+    "docId": "1053cc9b6207cf65",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20shield",
+    "price": 0,
+    "weight": 0,
+    "en": {
+      "name": "Light shield",
+      "description": "Light martial melee weapon. Medium: 1d3 bludgeoning; critical 20 / ×2. This bash is bound to a shield and is not sold separately; the base shield carries the cost and weight. GM checks loss of shield AC until the next turn and feat exceptions."
+    },
+    "cn": {
+      "name": "轻盾",
+      "description": "军用轻型近战。中型：钝击 1d3；重击 20 / ×2。盾击绑定轻盾、不可单售；本卡不另计价重。盾牌防御加值失效至下一回合，由 GM 核对专长例外。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 3,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "attached",
+        "light",
+        "shield-bash",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-longbow",
+    "docId": "80132fe43dcb7849",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Longbow",
+    "price": 7500,
+    "weight": 3,
+    "en": {
+      "name": "Longbow",
+      "description": "Martial ranged weapon. Medium: 1d8 piercing; critical 20 / ×3. Range increment 100 ft. Two-handed; no mounted profile. GM applies negative Strength to damage but no positive Strength bonus."
+    },
+    "cn": {
+      "name": "长弓",
+      "description": "军用远程。中型：穿刺 1d8；重击 20 / ×3。射程增量 100 尺。双手，不能骑乘使用；GM 将负力量调整值计入伤害，不加入正力量加值。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 100,
+      "tags": [
+        "bow-ammo"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-longspear",
+    "docId": "808c2e87a9f2ef26",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Longspear",
+    "price": 500,
+    "weight": 9,
+    "en": {
+      "name": "Longspear",
+      "description": "Two-handed simple melee weapon. Medium: 1d8 piercing; critical 20 / ×3. GM adjudicates brace (double damage on a qualifying readied attack against a charge); reach and which squares can be attacked."
+    },
+    "cn": {
+      "name": "长矛",
+      "description": "简易双手近战。中型：穿刺 1d8；重击 20 / ×3。GM 裁定迎击（符合条件的准备攻击迎击冲锋时伤害翻倍）、长武触及与可攻击格。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "brace",
+        "reach",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-longsword",
+    "docId": "a89afa45ce795611",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Longsword",
+    "price": 1500,
+    "weight": 4,
+    "en": {
+      "name": "Longsword",
+      "description": "One-handed martial melee weapon. Medium: 1d8 slashing; critical 19–20 / ×2."
+    },
+    "cn": {
+      "name": "长剑",
+      "description": "军用单手近战。中型：挥砍 1d8；重击 19–20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-morningstar",
+    "docId": "16490648c90b14b9",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Morningstar",
+    "price": 800,
+    "weight": 6,
+    "en": {
+      "name": "Morningstar",
+      "description": "One-handed simple melee weapon. Medium: 1d8 bludgeoning and piercing; critical 20 / ×2."
+    },
+    "cn": {
+      "name": "钉头锤",
+      "description": "简易单手近战。中型：钝击和穿刺 1d8；重击 20 / ×2。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B",
+        "P"
+      ],
+      "combine": "and",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-net",
+    "docId": "35122170b6c7db3f",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Net",
+    "price": 2000,
+    "weight": 6,
+    "en": {
+      "name": "Net",
+      "description": "Exotic ranged weapon. No damage dice or critical. GM resolves a ranged touch attack at 10 ft. maximum, against a target within one size category. A hit entangles; an opposed Strength check can limit movement, and spellcasting requires concentration at DC 15 + spell level. Escape takes a full-round DC 20 Escape Artist or DC 25 Strength check; the net has 5 HP. Refolding takes 2 rounds if proficient or 4 otherwise; −4 to attacks while unfolded."
+    },
+    "cn": {
+      "name": "捕网",
+      "description": "异种远程。无伤害骰或重击。GM 裁定远程接触攻击：最远 10 尺，目标体型至多差一级。命中使目标纠缠；力量对抗可限制移动，施法须通过 DC 15 加法术环级的专注检定。脱困须用整轮动作进行 DC 20 脱逃或 DC 25 力量检定，网有 5 HP。重新折叠需擅长者 2 轮、不擅长者 4 轮；未折叠时攻击 −4。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 0,
+      "faces": 0,
+      "physical": "none",
+      "types": [],
+      "combine": "none",
+      "threshold": 20,
+      "multiplier": 0,
+      "range": 0,
+      "maximumRange": 10,
+      "tags": [
+        "entangle",
+        "maximum-range",
+        "thrown",
+        "touch-attack"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-nunchaku",
+    "docId": "6729e4923f28143b",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Nunchaku",
+    "price": 200,
+    "weight": 2,
+    "en": {
+      "name": "Nunchaku",
+      "description": "Light exotic melee weapon. Medium: 1d6 bludgeoning; critical 20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); monk flurry eligibility."
+    },
+    "cn": {
+      "name": "双节棍",
+      "description": "异种轻型近战。中型：钝击 1d6；重击 20 / ×2。GM 裁定缴械（对应战技检定 +2）、武僧疾风连击资格。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "light",
+        "monk",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-orc-double-axe",
+    "docId": "2ee35b4fa7ef9b24",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Orc%20double%20axe",
+    "price": 6000,
+    "weight": 15,
+    "en": {
+      "name": "Orc double axe",
+      "description": "Two-handed exotic melee weapon. Medium primary: 1d8 slashing; critical 20 / ×3. Secondary: 1d8 slashing; critical 20 / ×3. GM adjudicates which end is primary and any two-weapon penalties."
+    },
+    "cn": {
+      "name": "兽人双头斧",
+      "description": "异种双手近战。中型主端：挥砍 1d8；重击 20 / ×3。副端：挥砍 1d8；重击 20 / ×3。GM 裁定双头的主副手选择与双武器减值。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "double",
+        "two-handed"
+      ],
+      "second": {
+        "count": 1,
+        "faces": 8,
+        "types": [
+          "S"
+        ],
+        "combine": "single",
+        "threshold": 20,
+        "multiplier": 3
+      }
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-punching-dagger",
+    "docId": "a47191f5d54e466e",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Punching%20dagger",
+    "price": 200,
+    "weight": 1,
+    "en": {
+      "name": "Punching dagger",
+      "description": "Light simple melee weapon. Medium: 1d4 piercing; critical 20 / ×3."
+    },
+    "cn": {
+      "name": "拳匕",
+      "description": "简易轻型近战。中型：穿刺 1d4；重击 20 / ×3。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "light",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-quarterstaff",
+    "docId": "957dfd22f64c31f9",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Quarterstaff",
+    "price": 0,
+    "weight": 4,
+    "en": {
+      "name": "Quarterstaff",
+      "description": "Two-handed simple melee weapon. Medium primary: 1d6 bludgeoning; critical 20 / ×2. Secondary: 1d6 bludgeoning; critical 20 / ×2. GM adjudicates which end is primary and any two-weapon penalties; monk flurry eligibility."
+    },
+    "cn": {
+      "name": "木棍",
+      "description": "简易双手近战。中型主端：钝击 1d6；重击 20 / ×2。副端：钝击 1d6；重击 20 / ×2。GM 裁定双头的主副手选择与双武器减值、武僧疾风连击资格。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "double",
+        "monk",
+        "two-handed"
+      ],
+      "second": {
+        "count": 1,
+        "faces": 6,
+        "types": [
+          "B"
+        ],
+        "combine": "single",
+        "threshold": 20,
+        "multiplier": 2
+      }
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-ranseur",
+    "docId": "7959f7028b45d590",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Ranseur",
+    "price": 1000,
+    "weight": 12,
+    "en": {
+      "name": "Ranseur",
+      "description": "Two-handed martial melee weapon. Medium: 2d4 piercing; critical 20 / ×3. GM adjudicates disarm (+2 to its combat maneuver check); reach and which squares can be attacked."
+    },
+    "cn": {
+      "name": "刺叉",
+      "description": "军用双手近战。中型：穿刺 2d4；重击 20 / ×3。GM 裁定缴械（对应战技检定 +2）、长武触及与可攻击格。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 2,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "reach",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-rapier",
+    "docId": "515657c44cca73ce",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Rapier",
+    "price": 2000,
+    "weight": 2,
+    "en": {
+      "name": "Rapier",
+      "description": "One-handed martial melee weapon. Medium: 1d6 piercing; critical 18–20 / ×2. GM checks Weapon Finesse for a correctly sized weapon and does not grant the two-handed 1½ Strength multiplier."
+    },
+    "cn": {
+      "name": "细剑",
+      "description": "军用单手近战。中型：穿刺 1d6；重击 18–20 / ×2。GM 核对尺寸合适时的武器娴熟资格；不授予双手的 1.5 倍力量伤害调整。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 18,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "finesse",
+        "one-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-repeating-crossbow-bolts",
+    "docId": "1760887a00cce735",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Repeating%20crossbow%20bolts%20(5)",
+    "price": 100,
+    "weight": 1,
+    "en": {
+      "name": "Repeating crossbow bolts (5)",
+      "description": "Pack of 5; price and weight are per pack. No independent damage dice, critical or range. For repeating crossbows only. The five-projectile pack is distinct from the ten-projectile standard bolt pack."
+    },
+    "cn": {
+      "name": "连发弩矢（5支）",
+      "description": "整包 5 发，价重按整包计；无独立伤害骰、重击或射程。仅供连发弩使用；每包五支，与每包十支的普通弩矢不同。"
+    },
+    "weapon": {
+      "category": "ammunition",
+      "mode": "ammunition",
+      "count": 0,
+      "faces": 0,
+      "physical": "none",
+      "types": [],
+      "combine": "none",
+      "threshold": 20,
+      "multiplier": 0,
+      "range": 0,
+      "tags": [
+        "ammunition",
+        "repeating-crossbow-ammo"
+      ]
+    },
+    "bundle": 5,
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-repeating-heavy-crossbow",
+    "docId": "ba08fef05d6fea43",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Repeating%20heavy%20crossbow",
+    "price": 40000,
+    "weight": 12,
+    "en": {
+      "name": "Repeating heavy crossbow",
+      "description": "Exotic ranged weapon. Medium: 1d10 piercing; critical 19–20 / ×2. Range increment 120 ft. GM tracks 5 repeating bolts: free-action cycling while stocked; replacing the case takes a two-hand full-round action and provokes. As with a heavy crossbow, one-handed attacks take −4 before any two-weapon penalties."
+    },
+    "cn": {
+      "name": "连发重弩",
+      "description": "异种远程。中型：穿刺 1d10；重击 19–20 / ×2。射程增量 120 尺。GM 追踪 5 支连发弩矢：有余弹时用自由动作续发；换匣需双手、整轮动作并引发借机攻击。同重弩，单手攻击 −4，另计双持减值。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 10,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 120,
+      "tags": [
+        "reload",
+        "repeating-crossbow-ammo"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-repeating-light-crossbow",
+    "docId": "ad559f285f0c6629",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Repeating%20light%20crossbow",
+    "price": 25000,
+    "weight": 6,
+    "en": {
+      "name": "Repeating light crossbow",
+      "description": "Exotic ranged weapon. Medium: 1d8 piercing; critical 19–20 / ×2. Range increment 80 ft. GM tracks 5 repeating bolts: free-action cycling while stocked; replacing the case takes a two-hand full-round action and provokes. As with a light crossbow, one-handed attacks take −2 before any two-weapon penalties."
+    },
+    "cn": {
+      "name": "连发轻弩",
+      "description": "异种远程。中型：穿刺 1d8；重击 19–20 / ×2。射程增量 80 尺。GM 追踪 5 支连发弩矢：有余弹时用自由动作续发；换匣需双手、整轮动作并引发借机攻击。同轻弩，单手攻击 −2，另计双持减值。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 80,
+      "tags": [
+        "reload",
+        "repeating-crossbow-ammo"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-sai",
+    "docId": "c3c6389d21036a42",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Sai",
+    "price": 100,
+    "weight": 1,
+    "en": {
+      "name": "Sai",
+      "description": "Light exotic melee weapon. Medium: 1d4 bludgeoning; critical 20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); monk flurry eligibility. GM applies +2 to combat maneuver checks to sunder a weapon."
+    },
+    "cn": {
+      "name": "笔架叉",
+      "description": "异种轻型近战。中型：钝击 1d4；重击 20 / ×2。GM 裁定缴械（对应战技检定 +2）、武僧疾风连击资格。对武器进行击破的战技检定 +2，由 GM 应用。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "light",
+        "monk",
+        "sunder",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-sap",
+    "docId": "6f5e9d2c3e031b64",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Sap",
+    "price": 100,
+    "weight": 2,
+    "en": {
+      "name": "Sap",
+      "description": "Light martial melee weapon. Medium: 1d6 bludgeoning; critical 20 / ×2. GM adjudicates nonlethal resolution."
+    },
+    "cn": {
+      "name": "闷棍",
+      "description": "军用轻型近战。中型：钝击 1d6；重击 20 / ×2。GM 裁定非致命伤害结算。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "nonlethal",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-scimitar",
+    "docId": "4d0f0ff50a089389",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Scimitar",
+    "price": 1500,
+    "weight": 4,
+    "en": {
+      "name": "Scimitar",
+      "description": "One-handed martial melee weapon. Medium: 1d6 slashing; critical 18–20 / ×2."
+    },
+    "cn": {
+      "name": "弯刀",
+      "description": "军用单手近战。中型：挥砍 1d6；重击 18–20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 18,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-scythe",
+    "docId": "db44f9fdf2bf0631",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Scythe",
+    "price": 1800,
+    "weight": 10,
+    "en": {
+      "name": "Scythe",
+      "description": "Two-handed martial melee weapon. Medium: 2d4 piercing or slashing; critical 20 / ×4. GM adjudicates trip resolution. GM confirms the chosen damage type."
+    },
+    "cn": {
+      "name": "巨镰",
+      "description": "军用双手近战。中型：穿刺或挥砍 2d4；重击 20 / ×4。GM 裁定摔绊结算。由 GM 确认本次选用的伤害类型。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 2,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P",
+        "S"
+      ],
+      "combine": "or",
+      "threshold": 20,
+      "multiplier": 4,
+      "range": 0,
+      "tags": [
+        "trip",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-short-sword",
+    "docId": "ff55b5a9eb62e512",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Short%20sword",
+    "price": 1000,
+    "weight": 2,
+    "en": {
+      "name": "Short sword",
+      "description": "Light martial melee weapon. Medium: 1d6 piercing; critical 19–20 / ×2."
+    },
+    "cn": {
+      "name": "短剑",
+      "description": "军用轻型近战。中型：穿刺 1d6；重击 19–20 / ×2。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-shortbow",
+    "docId": "0ca6d678a5d53ae4",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Shortbow",
+    "price": 3000,
+    "weight": 2,
+    "en": {
+      "name": "Shortbow",
+      "description": "Martial ranged weapon. Medium: 1d6 piercing; critical 20 / ×3. Range increment 60 ft. Two-handed and eligible for mounted use. GM applies negative Strength to damage but no positive Strength bonus."
+    },
+    "cn": {
+      "name": "短弓",
+      "description": "军用远程。中型：穿刺 1d6；重击 20 / ×3。射程增量 60 尺。双手，允许骑乘使用；GM 将负力量调整值计入伤害，不加入正力量加值。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 60,
+      "tags": [
+        "bow-ammo",
+        "mounted"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-shortspear",
+    "docId": "221e08aa45e9039c",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Shortspear",
+    "price": 100,
+    "weight": 3,
+    "en": {
+      "name": "Shortspear",
+      "description": "One-handed simple melee weapon. Medium: 1d6 piercing; critical 20 / ×2. Thrown range increment 20 ft."
+    },
+    "cn": {
+      "name": "短矛",
+      "description": "简易单手近战。中型：穿刺 1d6；重击 20 / ×2。投掷射程增量 20 尺。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 20,
+      "tags": [
+        "one-handed",
+        "thrown"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-shuriken",
+    "docId": "c3ac35cd3e6c1a4a",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Shuriken%20(5)",
+    "price": 100,
+    "weight": 0.5,
+    "en": {
+      "name": "Shuriken (5)",
+      "description": "Exotic ranged weapon. Medium: 1d2 piercing; critical 20 / ×2. Range increment 10 ft. GM adjudicates monk flurry eligibility. Cost and weight are for 5. Small base damage is a fixed 1. No melee profile; GM handles drawing, special crafting and recovery under ammunition rules."
+    },
+    "cn": {
+      "name": "手里剑（5发）",
+      "description": "异种远程。中型：穿刺 1d2；重击 20 / ×2。射程增量 10 尺。GM 裁定武僧疾风连击资格。价重按每包 5 枚计。小型基础伤害固定 1 点。无近战档；取用、特殊制作和回收由 GM 按弹药规则裁定。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 2,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 10,
+      "tags": [
+        "ammunition-rules",
+        "monk",
+        "thrown"
+      ]
+    },
+    "bundle": 5,
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-siangham",
+    "docId": "0309fbfe9475db00",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Siangham",
+    "price": 300,
+    "weight": 1,
+    "en": {
+      "name": "Siangham",
+      "description": "Light exotic melee weapon. Medium: 1d6 piercing; critical 20 / ×2. GM adjudicates monk flurry eligibility."
+    },
+    "cn": {
+      "name": "破魔锥",
+      "description": "异种轻型近战。中型：穿刺 1d6；重击 20 / ×2。GM 裁定武僧疾风连击资格。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "monk",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-sickle",
+    "docId": "e52671ceb3eba646",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Sickle",
+    "price": 600,
+    "weight": 2,
+    "en": {
+      "name": "Sickle",
+      "description": "Light simple melee weapon. Medium: 1d6 slashing; critical 20 / ×2. GM adjudicates trip resolution."
+    },
+    "cn": {
+      "name": "镰刀",
+      "description": "简易轻型近战。中型：挥砍 1d6；重击 20 / ×2。GM 裁定摔绊结算。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "light",
+        "trip",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-sling",
+    "docId": "6896f5c19c3f2bee",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Sling",
+    "price": 0,
+    "weight": 0,
+    "en": {
+      "name": "Sling",
+      "description": "Simple ranged weapon. Medium: 1d4 bludgeoning; critical 20 / ×2. Range increment 50 ft. Uses sling bullets and adds Strength to damage. GM handles the two-hand move-action reload and its opportunity attack. Ordinary stone ammunition takes −1 to hit and uses one-size-smaller dice."
+    },
+    "cn": {
+      "name": "投石索",
+      "description": "简易远程。中型：钝击 1d4；重击 20 / ×2。射程增量 50 尺。使用投石索弹丸，伤害计入力量调整值。双手装填为移动动作并引发借机攻击；普通石弹攻击 −1、骰子小一档，由 GM 裁定。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "ranged",
+      "count": 1,
+      "faces": 4,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 50,
+      "tags": [
+        "reload",
+        "sling-ammo"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-sling-bullets",
+    "docId": "b751cb5f1d9fb972",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Sling%20bullets%20(10)",
+    "price": 10,
+    "weight": 5,
+    "en": {
+      "name": "Sling bullets (10)",
+      "description": "Pack of 10; price and weight are per pack. No independent damage dice, critical or range. Shared ammunition for sling and halfling sling staff."
+    },
+    "cn": {
+      "name": "投石索弹丸（10颗）",
+      "description": "整包 10 发，价重按整包计；无独立伤害骰、重击或射程。投石索与半身人投石杖共用的弹药。"
+    },
+    "weapon": {
+      "category": "ammunition",
+      "mode": "ammunition",
+      "count": 0,
+      "faces": 0,
+      "physical": "none",
+      "types": [],
+      "combine": "none",
+      "threshold": 20,
+      "multiplier": 0,
+      "range": 0,
+      "tags": [
+        "ammunition",
+        "sling-ammo"
+      ]
+    },
+    "bundle": 10,
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-spear",
+    "docId": "fb161692c646e2d2",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spear",
+    "price": 200,
+    "weight": 6,
+    "en": {
+      "name": "Spear",
+      "description": "Two-handed simple melee weapon. Medium: 1d8 piercing; critical 20 / ×3. Thrown range increment 20 ft. GM adjudicates brace (double damage on a qualifying readied attack against a charge)."
+    },
+    "cn": {
+      "name": "矛",
+      "description": "简易双手近战。中型：穿刺 1d8；重击 20 / ×3。投掷射程增量 20 尺。GM 裁定迎击（符合条件的准备攻击迎击冲锋时伤害翻倍）。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 20,
+      "tags": [
+        "brace",
+        "thrown",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-spiked-armor",
+    "docId": "73fa937f0f1078c6",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20armor",
+    "price": 0,
+    "weight": 0,
+    "refs": [
+      "accessory-armor-spikes"
+    ],
+    "en": {
+      "name": "Spiked armor",
+      "description": "Light martial melee weapon. Medium: 1d6 piercing; critical 20 / ×2. Armor-bound, not sold as a standalone weapon. Count the armor-spike upgrade (+50 gp, +10 lb.) only once. GM handles grapple damage, the −4 nonproficiency penalty to that check, off-hand exclusivity and distinct weapon enhancement; cannot be disarmed."
+    },
+    "cn": {
+      "name": "甲刺",
+      "description": "军用轻型近战。中型：穿刺 1d6；重击 20 / ×2。绑定护甲，不作独立武器单售；甲刺升级增量只计一次（+50 金币、+10 磅）。擒抱伤害、不擅长时该检定 −4、副手互斥与武器独立增强由 GM 裁定；不可缴械。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "armor-attachment",
+        "attached",
+        "cannot-be-disarmed",
+        "grapple",
+        "light",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-spiked-chain",
+    "docId": "de058123af0286ab",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20chain",
+    "price": 2500,
+    "weight": 10,
+    "en": {
+      "name": "Spiked chain",
+      "description": "Two-handed exotic melee weapon. Medium: 2d4 piercing; critical 20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); trip resolution. GM checks Weapon Finesse for a correctly sized chain despite its two-handed category."
+    },
+    "cn": {
+      "name": "刺链",
+      "description": "异种双手近战。中型：穿刺 2d4；重击 20 / ×2。GM 裁定缴械（对应战技检定 +2）、摔绊结算。虽然属于双手武器，尺寸合适时仍可配合武器娴熟，由 GM 核对。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 2,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "finesse",
+        "trip",
+        "two-handed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-spiked-gauntlet",
+    "docId": "534e01e9d74dc61a",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20gauntlet",
+    "price": 500,
+    "weight": 1,
+    "en": {
+      "name": "Spiked gauntlet",
+      "description": "Light simple melee weapon. Medium: 1d4 piercing; critical 20 / ×2. Price and weight are per gauntlet. GM treats the attack as armed and disallows disarm."
+    },
+    "cn": {
+      "name": "带刺铁手套",
+      "description": "简易轻型近战。中型：穿刺 1d4；重击 20 / ×2。价格和重量按单只计；GM 按持械攻击裁定，且不可缴械。"
+    },
+    "weapon": {
+      "category": "simple",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "cannot-be-disarmed",
+        "light",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-spiked-heavy-shield",
+    "docId": "326e4ab60a597df0",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20heavy%20shield",
+    "price": 0,
+    "weight": 0,
+    "en": {
+      "name": "Spiked heavy shield",
+      "description": "One-handed martial melee weapon. Medium: 1d6 piercing; critical 20 / ×2. This piercing bash is bound to the upgraded shield and not sold separately; no duplicate cost or weight. GM checks shield defense, distinct weapon enhancement and the disarm exception."
+    },
+    "cn": {
+      "name": "带刺重盾",
+      "description": "军用单手近战。中型：穿刺 1d6；重击 20 / ×2。穿刺盾击绑定已加装盾刺的重盾、不可单售；本卡不重复计价重。GM 核对盾牌防御、武器独立增强及不可缴械的例外。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "attached",
+        "cannot-be-disarmed",
+        "one-handed",
+        "shield-bash"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-spiked-light-shield",
+    "docId": "088fde2ba91dec36",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20light%20shield",
+    "price": 0,
+    "weight": 0,
+    "en": {
+      "name": "Spiked light shield",
+      "description": "Light martial melee weapon. Medium: 1d4 piercing; critical 20 / ×2. This piercing bash is bound to the upgraded shield and not sold separately; no duplicate cost or weight. GM checks shield defense, distinct weapon enhancement and the disarm exception."
+    },
+    "cn": {
+      "name": "带刺轻盾",
+      "description": "军用轻型近战。中型：穿刺 1d4；重击 20 / ×2。穿刺盾击绑定已加装盾刺的轻盾、不可单售；本卡不重复计价重。GM 核对盾牌防御、武器独立增强及不可缴械的例外。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "attached",
+        "cannot-be-disarmed",
+        "light",
+        "shield-bash",
+        "finesse"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-starknife",
+    "docId": "2734c74c5767010a",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Starknife",
+    "price": 2400,
+    "weight": 3,
+    "en": {
+      "name": "Starknife",
+      "description": "Light martial melee weapon. Medium: 1d4 piercing; critical 20 / ×3. Thrown range increment 20 ft."
+    },
+    "cn": {
+      "name": "星刃",
+      "description": "军用轻型近战。中型：穿刺 1d4；重击 20 / ×3。投掷射程增量 20 尺。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 4,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 20,
+      "tags": [
+        "light",
+        "thrown",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-throwing-axe",
+    "docId": "2218c7ab9055c8bc",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Throwing%20axe",
+    "price": 800,
+    "weight": 2,
+    "en": {
+      "name": "Throwing axe",
+      "description": "Light martial melee weapon. Medium: 1d6 slashing; critical 20 / ×2. Thrown range increment 10 ft."
+    },
+    "cn": {
+      "name": "飞斧",
+      "description": "军用轻型近战。中型：挥砍 1d6；重击 20 / ×2。投掷射程增量 10 尺。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 6,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 10,
+      "tags": [
+        "light",
+        "thrown",
+        "finesse"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-trident",
+    "docId": "af21968f7beeb1cc",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Trident",
+    "price": 1500,
+    "weight": 4,
+    "en": {
+      "name": "Trident",
+      "description": "One-handed martial melee weapon. Medium: 1d8 piercing; critical 20 / ×2. Thrown range increment 10 ft. GM adjudicates brace (double damage on a qualifying readied attack against a charge)."
+    },
+    "cn": {
+      "name": "三叉戟",
+      "description": "军用单手近战。中型：穿刺 1d8；重击 20 / ×2。投掷射程增量 10 尺。GM 裁定迎击（符合条件的准备攻击迎击冲锋时伤害翻倍）。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "piercing",
+      "types": [
+        "P"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 10,
+      "tags": [
+        "brace",
+        "one-handed",
+        "thrown"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-two-bladed-sword",
+    "docId": "4010314faa10ea2f",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Two-bladed%20sword",
+    "price": 10000,
+    "weight": 10,
+    "en": {
+      "name": "Two-bladed sword",
+      "description": "Two-handed exotic melee weapon. Medium primary: 1d8 slashing; critical 19–20 / ×2. Secondary: 1d8 slashing; critical 19–20 / ×2. GM adjudicates which end is primary and any two-weapon penalties."
+    },
+    "cn": {
+      "name": "双刃剑",
+      "description": "异种双手近战。中型主端：挥砍 1d8；重击 19–20 / ×2。副端：挥砍 1d8；重击 19–20 / ×2。GM 裁定双头的主副手选择与双武器减值。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 19,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "double",
+        "two-handed"
+      ],
+      "second": {
+        "count": 1,
+        "faces": 8,
+        "types": [
+          "S"
+        ],
+        "combine": "single",
+        "threshold": 19,
+        "multiplier": 2
+      }
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-unarmed-strike",
+    "docId": "3f16b46f0d0d5ff9",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Unarmed%20strike",
+    "price": 0,
+    "weight": 0,
+    "en": {
+      "name": "Unarmed strike",
+      "description": "Unarmed; treated as a light melee profile. Medium: 1d3 bludgeoning; critical 20 / ×2. GM adjudicates nonlethal resolution. Not an inventory purchase or a natural weapon. Small base damage is 1d2; GM checks lethal damage options from monk training or Improved Unarmed Strike."
+    },
+    "cn": {
+      "name": "徒手打击",
+      "description": "徒手，视为轻型近战。中型：钝击 1d3；重击 20 / ×2。GM 裁定非致命伤害结算。不作库存购买，也不是天生武器。小型基础伤害 1d2；致命伤害选项由 GM 按武僧训练或精通徒手打击核对。"
+    },
+    "weapon": {
+      "category": "unarmed",
+      "mode": "melee",
+      "count": 1,
+      "faces": 3,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "finesse",
+        "light",
+        "nonlethal",
+        "unarmed"
+      ]
+    },
+    "manual": true
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-warhammer",
+    "docId": "b4caade30348104f",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Warhammer",
+    "price": 1200,
+    "weight": 5,
+    "en": {
+      "name": "Warhammer",
+      "description": "One-handed martial melee weapon. Medium: 1d8 bludgeoning; critical 20 / ×3."
+    },
+    "cn": {
+      "name": "战锤",
+      "description": "军用单手近战。中型：钝击 1d8；重击 20 / ×3。"
+    },
+    "weapon": {
+      "category": "martial",
+      "mode": "melee",
+      "count": 1,
+      "faces": 8,
+      "physical": "bludgeoning",
+      "types": [
+        "B"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 3,
+      "range": 0,
+      "tags": [
+        "one-handed"
+      ]
+    }
+  },
+  {
+    "type": "gear",
+    "subtype": "weapon",
+    "contentId": "weapon-whip",
+    "docId": "10fc764178c892f7",
+    "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Whip",
+    "price": 100,
+    "weight": 2,
+    "en": {
+      "name": "Whip",
+      "description": "One-handed exotic melee weapon. Medium: 1d3 slashing; critical 20 / ×2. GM adjudicates disarm (+2 to its combat maneuver check); nonlethal resolution; trip resolution. Special melee reach is 15 ft., including adjacent squares, without threatening that area. GM checks opportunity attacks, Weapon Finesse, no two-handed 1½ Strength multiplier, and no damage against armor bonus +1 or natural armor bonus +3 or higher."
+    },
+    "cn": {
+      "name": "长鞭",
+      "description": "异种单手近战。中型：挥砍 1d3；重击 20 / ×2。GM 裁定缴械（对应战技检定 +2）、非致命伤害结算、摔绊结算。特殊近战触及为 15 尺，可打击邻格但不威胁该区域。GM 核对借机攻击、武器娴熟、不计双手 1.5 倍力量调整，以及护甲加值至少 +1 或天生防御至少 +3 时不造成伤害的限制。"
+    },
+    "weapon": {
+      "category": "exotic",
+      "mode": "melee",
+      "count": 1,
+      "faces": 3,
+      "physical": "slashing",
+      "types": [
+        "S"
+      ],
+      "combine": "single",
+      "threshold": 20,
+      "multiplier": 2,
+      "range": 0,
+      "tags": [
+        "disarm",
+        "finesse",
+        "nonlethal",
+        "one-handed",
+        "reach",
+        "trip"
+      ]
+    },
+    "manual": true
+  }
+]

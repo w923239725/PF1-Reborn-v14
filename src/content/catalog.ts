@@ -6,7 +6,8 @@ import { skills } from "../character/skills";
 import { classes } from "../spells/schema";
 import { allSpells, byId } from "../spells/catalog";
 import frozen from "../spells/frozen.json";
-import { contentSource } from "./crb1";
+import { contentSource } from "./source";
+import { equipmentFields, validEquipment } from "./crb2/gear";
 
 export const safeContentText=(s:string)=>!/<[!/?a-z]|\[\[|@[\w-]+\[|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\p{Bidi_Control}]/iu.test(s);
 const text=z.string().max(8000).refine(safeContentText).trim().min(1);
@@ -48,12 +49,7 @@ const entry=z.discriminatedUnion("type",[
   z.strictObject({...fields,type:z.literal("skill"),key:key.refine(k=>skills.some(s=>s.id===k)),
     branch:z.string().regex(/^[^<>[\]@\p{C}]+$/u).trim().min(1).max(48).optional()}),
   z.strictObject({...fields,type:z.literal("feat"),key,category:z.enum(["general","combat","metamagic","creation"]),tier}),
-  z.strictObject({...fields,type:z.literal("gear"),subtype:z.enum(["gear","armor","weapon","magic"]),
-    price:z.int().min(0).max(1e11),weight:z.number().min(0).max(1e6),defense:z.int().min(0).max(99).optional(),
-    dexCap:z.int().min(-1).max(99).optional(),penalty:z.int().min(0).max(99).optional(),
-    weapon:z.strictObject({count:z.int().min(1).max(10),faces:z.int().min(2).max(100),
-      physical:z.enum(["bludgeoning","piercing","slashing"]),threshold:z.int().min(2).max(20),
-      multiplier:z.int().min(2).max(4),range:z.int().min(0).max(10000)}).optional()}),
+  z.strictObject({...fields,type:z.literal("gear"),...equipmentFields}),
   z.strictObject({...fields,type:z.literal("spell"),tier,bindings:z.array(binding).min(1)})
 ]).transform(r=>({...r,original:r.original??r.en.name}));
 export type Entry=z.infer<typeof entry>;
@@ -176,8 +172,7 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
       }
     }
     if (r.type==="feat" && r.contentId!==r.key) throw Error(`Unknown feat mapping ${r.contentId}`);
-    if (r.type==="gear" && ((r.subtype==="weapon")!==!!r.weapon ||
-        [r.defense,r.dexCap,r.penalty].some(v=>(r.subtype==="armor")!==(v!==undefined)))) throw Error(`Gear subtype mismatch ${r.contentId}`);
+    if (r.type==="gear" && !validEquipment(r)) throw Error(`Gear subtype mismatch ${r.contentId}`);
     if (r.type==="spell" && (!byId.has(r.contentId) || new Set(r.bindings.map(b=>b.book)).size!==r.bindings.length ||
         byId.get(r.contentId)?.tier!==r.tier)) throw Error(`Invalid spell template ${r.contentId}`);
   }
@@ -200,8 +195,9 @@ export const catalogById=new Map(catalog.map(e=>[e.contentId,e]));
 export const catalogByDoc=new Map(catalog.map(e=>[e.docId,e]));
 export function packItem(e:Entry) {
   const system={contentId:e.contentId,summary:e.en.description,...(e.type==="gear" && {
-    kind:e.subtype==="armor"?"armor":"gear",quantity:1,price:e.price,weight:e.weight,
-    defense:e.defense??0,dexCap:e.dexCap??-1,penalty:e.penalty??0
+    kind:e.subtype==="armor" || e.subtype==="shield"?e.subtype:"gear",quantity:1,price:e.price,weight:e.weight,
+    carried:true,equipped:false,defense:e.defense??0,dexCap:e.dexCap??-1,penalty:e.penalty??0,
+    restrictive:e.armor?.category==="medium" || e.armor?.category==="heavy",heavy:e.armor?.category==="heavy"
   }),...(e.type==="skill" && {branch:e.branch??"",rank:0})};
   return {_id:e.docId,name:e.en.name,type:e.type,system};
 }

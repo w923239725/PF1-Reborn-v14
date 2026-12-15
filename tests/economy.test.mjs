@@ -3,6 +3,7 @@ import { commit, jobs, ledger, sameGoods, undo, walletStep } from "../src/econom
 import { approve, pay, quoteTransfer, split, transfer } from "../src/economy/trade";
 import { estimate, progress, schedule } from "../src/economy/crafting";
 import { basic, quote, total } from "../src/economy/pricing";
+import { catalogById,packItem } from "../src/content/catalog";
 
 afterEach(()=>vi.unstubAllGlobals());
 const money=gp=>({pp:0,gp,sp:0,cp:0});
@@ -205,6 +206,40 @@ it("requires an exception when the only matching crafting feat is disabled",()=>
   expect(()=>schedule(buyer,design,id(75))).toThrow("Blocked");
   feat.system.enabled=true;
   expect(estimate(buyer,design).q.exceptions).toEqual([]);
+});
+it("keeps a catalog shield identifiable through sale, reservation, upgrade and ledger reversals",async()=>{
+  const {buyer,shop,Item,latest}=fixture();
+  const base=packItem(catalogById.get("shield-heavy-steel"));
+  const stock=new Item({...base,system:{...base.system,price:17000,penalty:1}});
+  shop.items.push(stock);
+  const cash=total(buyer.system.wallet);
+  await commit("trade",undefined,()=>transfer(shop,buyer,stock.id,1,17000));
+  const sale=await latest();
+  const bought=buyer.items.find(i=>i.system.contentId==="shield-heavy-steel");
+  const design={name:"Shield +1",recipe:{...basic,kind:"shield",slot:"shield",base:17000},
+    masterwork:true,original:bought.id,start:0,reason:"GM approval"};
+  await commit("craft",undefined,()=>schedule(buyer,design,id(76)));
+  const queued=await latest();
+  expect(bought.system).toMatchObject({quantity:0,reserved:id(76)});
+  await commit("craft",undefined,log=>progress(buyer,queued.job,log,"work",8,20));
+  expect(bought.system).toMatchObject({contentId:"shield-heavy-steel",quantity:1,defense:3,penalty:1,price:117000});
+  expect(total(buyer.system.wallet)).toBe(cash-67000);
+  await undo((await latest()).id);
+  await undo(queued.id);
+  expect(bought.system).toMatchObject({quantity:1,defense:2,price:17000});
+  await undo(sale.id);
+  expect(buyer.items.get(bought.id)).toBeUndefined();
+  expect(stock.system.quantity).toBe(1);
+  expect(total(buyer.system.wallet)).toBe(cash);
+});
+it("does not let a registered supply or magic item serve as a mundane crafting base",()=>{
+  const {buyer,Item}=fixture();
+  for(const id of ["gear-backpack","magic-ring-of-protection-1","weapon-arrows","weapon-shuriken"]) {
+    const stock=new Item(packItem(catalogById.get(id)));
+    buyer.items.push(stock);
+    expect(()=>estimate(buyer,{recipe:{...basic,kind:"weapon",slot:"hand",base:stock.system.price},
+      masterwork:true,original:stock.id})).toThrow("Invalid");
+  }
 });
 it("reserves a priced mundane base, excludes it from transfer, and restores it if work fails",async()=>{
   const {buyer,other,Item,latest}=fixture();

@@ -1,0 +1,149 @@
+[
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-padded","docId":"10ae3d5d7b791911",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Padded","price":500,"weight":10,
+    "en":{"name":"Padded","description":"Light armor: +1 armor bonus to AC, Dex cap +8, and no armor check penalty. Base arcane spell failure 5%; land speed stays 30/20 ft."},
+    "cn":{"name":"护垫甲","description":"轻甲：AC 获得 +1 护甲加值，最大敏捷加值 +8，无防具检定减值。基础奥术失败率 5%；陆地速度维持 30/20 尺。"},
+    "defense":1,"dexCap":8,"penalty":0,"armor":{"category":"light","failure":5,"speed30":30,"speed20":20}
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"gear-leather","docId":"GearLeather00001",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Leather","price":1000,"weight":15,
+    "en":{"name":"Leather armor","description":"Light armor: +2 armor bonus to AC, Dex cap +6, and no armor check penalty. Base arcane spell failure 10%; land speed stays 30/20 ft."},
+    "cn":{"name":"皮甲","description":"轻甲：AC 获得 +2 护甲加值，最大敏捷加值 +6，无防具检定减值。基础奥术失败率 10%；陆地速度维持 30/20 尺。"},
+    "defense":2,"dexCap":6,"penalty":0,"armor":{"category":"light","failure":10,"speed30":30,"speed20":20}
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-studded-leather","docId":"e9f4e88e9e5425bc",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Studded%20leather","price":2500,"weight":20,
+    "en":{"name":"Studded leather","description":"Light armor: +3 armor bonus to AC, Dex cap +5, and a −1 armor check penalty. Base arcane spell failure 15%; land speed stays 30/20 ft."},
+    "cn":{"name":"镶嵌皮甲","description":"轻甲：AC 获得 +3 护甲加值，最大敏捷加值 +5，防具检定减值 −1。基础奥术失败率 15%；陆地速度维持 30/20 尺。"},
+    "defense":3,"dexCap":5,"penalty":1,"armor":{"category":"light","failure":15,"speed30":30,"speed20":20}
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-chain-shirt","docId":"9d3ba6213e6588c5",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Chain%20shirt","price":10000,"weight":25,
+    "en":{"name":"Chain shirt","description":"Light armor: +4 armor bonus to AC, Dex cap +4, and a −2 armor check penalty. Base arcane spell failure 20%; land speed stays 30/20 ft."},
+    "cn":{"name":"链甲衫","description":"轻甲：AC 获得 +4 护甲加值，最大敏捷加值 +4，防具检定减值 −2。基础奥术失败率 20%；陆地速度维持 30/20 尺。"},
+    "defense":4,"dexCap":4,"penalty":2,"armor":{"category":"light","failure":20,"speed30":30,"speed20":20}
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-hide","docId":"1e4099bc3929221b",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Hide","price":1500,"weight":25,
+    "en":{"name":"Hide","description":"Medium armor: +4 armor bonus to AC, Dex cap +4, and a −3 armor check penalty. Base arcane spell failure 20%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: dwarves retain their 20-ft. land speed, and sleeping in this armor causes fatigue the next day."},
+    "cn":{"name":"革甲","description":"中甲：AC 获得 +4 护甲加值，最大敏捷加值 +4，防具检定减值 −3。基础奥术失败率 20%；陆地速度从 30/20 尺降至 20/15 尺。手裁：矮人仍为 20 尺；穿此甲睡眠，次日陷入疲乏。"},
+    "defense":4,"dexCap":4,"penalty":3,"armor":{"category":"medium","failure":20,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-scale-mail","docId":"76f19537cfbdc4fb",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Scale%20mail","price":5000,"weight":30,
+    "en":{"name":"Scale mail","description":"Medium armor: +5 armor bonus to AC, Dex cap +3, and a −4 armor check penalty. Base arcane spell failure 25%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: dwarves retain their 20-ft. land speed, and sleeping in this armor causes fatigue the next day."},
+    "cn":{"name":"鳞甲","description":"中甲：AC 获得 +5 护甲加值，最大敏捷加值 +3，防具检定减值 −4。基础奥术失败率 25%；陆地速度从 30/20 尺降至 20/15 尺。手裁：矮人仍为 20 尺；穿此甲睡眠，次日陷入疲乏。"},
+    "defense":5,"dexCap":3,"penalty":4,"armor":{"category":"medium","failure":25,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-chainmail","docId":"43b2f039c635b64c",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Chainmail","price":15000,"weight":40,
+    "en":{"name":"Chainmail","description":"Medium armor: +6 armor bonus to AC, Dex cap +2, and a −5 armor check penalty. Base arcane spell failure 30%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: dwarves retain their 20-ft. land speed, and sleeping in this armor causes fatigue the next day."},
+    "cn":{"name":"链甲","description":"中甲：AC 获得 +6 护甲加值，最大敏捷加值 +2，防具检定减值 −5。基础奥术失败率 30%；陆地速度从 30/20 尺降至 20/15 尺。手裁：矮人仍为 20 尺；穿此甲睡眠，次日陷入疲乏。"},
+    "defense":6,"dexCap":2,"penalty":5,"armor":{"category":"medium","failure":30,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-breastplate","docId":"fadd5883cb4ef995",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Breastplate","price":20000,"weight":30,
+    "en":{"name":"Breastplate","description":"Medium armor: +6 armor bonus to AC, Dex cap +3, and a −4 armor check penalty. Base arcane spell failure 25%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: dwarves retain their 20-ft. land speed, and sleeping in this armor causes fatigue the next day."},
+    "cn":{"name":"胸甲","description":"中甲：AC 获得 +6 护甲加值，最大敏捷加值 +3，防具检定减值 −4。基础奥术失败率 25%；陆地速度从 30/20 尺降至 20/15 尺。手裁：矮人仍为 20 尺；穿此甲睡眠，次日陷入疲乏。"},
+    "defense":6,"dexCap":3,"penalty":4,"armor":{"category":"medium","failure":25,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-splint-mail","docId":"8f49e0085ca057c2",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Splint%20mail","price":20000,"weight":45,
+    "en":{"name":"Splint mail","description":"Heavy armor: +7 armor bonus to AC, Dex cap +0, and a −7 armor check penalty. Base arcane spell failure 40%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: use ×3 for the normal run multiplier, keep dwarven land speed at 20 ft., and apply fatigue the day after sleeping in the armor."},
+    "cn":{"name":"板条甲","description":"重甲：AC 获得 +7 护甲加值，最大敏捷加值 +0，防具检定减值 −7。基础奥术失败率 40%；陆地速度从 30/20 尺降至 20/15 尺。手裁：普通奔跑倍率改为 3 倍；矮人仍为 20 尺；穿甲睡眠，次日陷入疲乏。"},
+    "defense":7,"dexCap":0,"penalty":7,"armor":{"category":"heavy","failure":40,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-banded-mail","docId":"6d50ae4e0446af88",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Banded%20mail","price":25000,"weight":35,
+    "en":{"name":"Banded mail","description":"Heavy armor: +7 armor bonus to AC, Dex cap +1, and a −6 armor check penalty. Base arcane spell failure 35%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: use ×3 for the normal run multiplier, keep dwarven land speed at 20 ft., and apply fatigue the day after sleeping in the armor."},
+    "cn":{"name":"混织铁甲","description":"重甲：AC 获得 +7 护甲加值，最大敏捷加值 +1，防具检定减值 −6。基础奥术失败率 35%；陆地速度从 30/20 尺降至 20/15 尺。手裁：普通奔跑倍率改为 3 倍；矮人仍为 20 尺；穿甲睡眠，次日陷入疲乏。"},
+    "defense":7,"dexCap":1,"penalty":6,"armor":{"category":"heavy","failure":35,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-half-plate","docId":"c1d880b7981e1ae0",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Half-plate","price":60000,"weight":50,
+    "en":{"name":"Half-plate","description":"Heavy armor: +8 armor bonus to AC, Dex cap +0, and a −7 armor check penalty. Base arcane spell failure 40%; land speed falls from 30/20 to 20/15 ft. Adjudicate separately: normal running is ×3, dwarven land speed stays 20 ft., and sleeping in the armor causes fatigue the next day. Without help, the character can only don it hastily."},
+    "cn":{"name":"半身甲","description":"重甲：AC 获得 +8 护甲加值，最大敏捷加值 +0，防具检定减值 −7。基础奥术失败率 40%；陆地速度从 30/20 尺降至 20/15 尺。手裁：普通奔跑倍率为 3 倍；矮人仍为 20 尺；穿甲睡眠，次日陷入疲乏。无人协助时，角色只能快速穿戴。"},
+    "defense":8,"dexCap":0,"penalty":7,"armor":{"category":"heavy","failure":40,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"armor","contentId":"armor-full-plate","docId":"2f3db087df845ff4",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Full%20plate","price":150000,"weight":50,
+    "en":{"name":"Full plate","description":"Heavy armor: +9 armor bonus to AC, Dex cap +1, and a −6 armor check penalty. Base arcane spell failure 35%; land speed falls from 30/20 to 20/15 ft. Adjudicate normal running at ×3, dwarven land speed at 20 ft., and next-day fatigue after sleeping in the armor. Normal donning needs help; refitting a captured suit for a different character costs (2d4 × 100) gp."},
+    "cn":{"name":"全身甲","description":"重甲：AC 获得 +9 护甲加值，最大敏捷加值 +1，防具检定减值 −6。基础奥术失败率 35%；陆地速度从 30/20 尺降至 20/15 尺。手裁：普通奔跑倍率为 3 倍；矮人仍为 20 尺；穿甲睡眠，次日陷入疲乏。正常穿戴需他人协助；缴获的全身甲改配其他角色须付（2d4 × 100）金币。"},
+    "defense":9,"dexCap":1,"penalty":6,"armor":{"category":"heavy","failure":35,"speed30":20,"speed20":15},"manual":true
+  },
+  {
+    "type":"gear","subtype":"shield","contentId":"shield-buckler","docId":"62c0da6747bc2544",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Buckler","price":500,"weight":5,
+    "en":{"name":"Buckler","description":"+1 shield bonus to AC, no Dex cap, and a −1 armor check penalty. Base arcane spell failure 5%; no land speed change (30/20 ft.). Adjudicate a stacking −1 on weapon attacks using the shield arm, except for bows and crossbows. Using an off-hand weapon or providing spell gestures with that arm suspends the shield bonus until the next turn. No shield bash."},
+    "cn":{"name":"小圆盾","description":"AC 获得 +1 盾牌加值，敏捷加值无上限，防具检定减值 −1。基础奥术失败率 5%；陆地速度不变（30/20 尺）。手裁：盾臂参与武器攻击时攻击检定 −1，与副手及双武器减值叠加，弓和弩除外；使用副手武器或用盾臂完成姿势成分，会失去盾牌加值直至下个回合。不能盾击。"},
+    "defense":1,"dexCap":-1,"penalty":1,"armor":{"category":"shield","failure":5,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"shield","contentId":"shield-light-wooden","docId":"8bfc0a939cbdc617",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Light%20wooden","price":300,"weight":5,
+    "en":{"name":"Shield, light wooden","description":"+1 shield bonus to AC, no Dex cap, and a −1 armor check penalty. Base arcane spell failure 5%; no land speed change (30/20 ft.). Druids can use it; adjudicate wood-specific effects separately. The shield hand can carry other items but not use weapons. A bash counts as a light martial bludgeoning weapon and suspends the shield bonus until the next turn unless Improved Shield Bash applies."},
+    "cn":{"name":"轻木盾","description":"AC 获得 +1 盾牌加值，敏捷加值无上限，防具检定减值 −1。基础奥术失败率 5%；陆地速度不变（30/20 尺）。德鲁伊可用；木质相关效果手裁。盾手可持其他物品，但不能用武器。盾击按轻型军用钝击武器处理，且下个回合前失去盾牌加值；有精通盾击则保留。"},
+    "defense":1,"dexCap":-1,"penalty":1,"armor":{"category":"shield","failure":5,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"shield","contentId":"shield-light-steel","docId":"dc0f2e7e843ad9c1",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Light%20steel","price":900,"weight":6,
+    "en":{"name":"Shield, light steel","description":"+1 shield bonus to AC, no Dex cap, and a −1 armor check penalty. Base arcane spell failure 5%; no land speed change (30/20 ft.). Druids cannot use it; adjudicate metal-specific effects separately. The shield hand can carry other items but not use weapons. A bash counts as a light martial bludgeoning weapon and suspends the shield bonus until the next turn unless Improved Shield Bash applies."},
+    "cn":{"name":"轻钢盾","description":"AC 获得 +1 盾牌加值，敏捷加值无上限，防具检定减值 −1。基础奥术失败率 5%；陆地速度不变（30/20 尺）。德鲁伊不可用；金属相关效果手裁。盾手可持其他物品，但不能用武器。盾击按轻型军用钝击武器处理，且下个回合前失去盾牌加值；有精通盾击则保留。"},
+    "defense":1,"dexCap":-1,"penalty":1,"armor":{"category":"shield","failure":5,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"shield","contentId":"shield-heavy-wooden","docId":"53772ef704f6e438",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Heavy%20wooden","price":700,"weight":10,
+    "en":{"name":"Shield, heavy wooden","description":"+2 shield bonus to AC, no Dex cap, and a −2 armor check penalty. Base arcane spell failure 15%; no land speed change (30/20 ft.). Druids can use it; adjudicate wood-specific effects separately. The shield hand has no other use. A bash counts as a one-handed martial bludgeoning weapon and suspends the shield bonus until the next turn unless Improved Shield Bash applies."},
+    "cn":{"name":"重木盾","description":"AC 获得 +2 盾牌加值，敏捷加值无上限，防具检定减值 −2。基础奥术失败率 15%；陆地速度不变（30/20 尺）。德鲁伊可用；木质相关效果手裁。盾手不能另作他用。盾击按单手军用钝击武器处理，且下个回合前失去盾牌加值；有精通盾击则保留。"},
+    "defense":2,"dexCap":-1,"penalty":2,"armor":{"category":"shield","failure":15,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"shield","contentId":"shield-heavy-steel","docId":"4328de7692752048",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Heavy%20steel","price":2000,"weight":15,
+    "en":{"name":"Shield, heavy steel","description":"+2 shield bonus to AC, no Dex cap, and a −2 armor check penalty. Base arcane spell failure 15%; no land speed change (30/20 ft.). Druids cannot use it; adjudicate metal-specific effects separately. The shield hand has no other use. A bash counts as a one-handed martial bludgeoning weapon and suspends the shield bonus until the next turn unless Improved Shield Bash applies."},
+    "cn":{"name":"重钢盾","description":"AC 获得 +2 盾牌加值，敏捷加值无上限，防具检定减值 −2。基础奥术失败率 15%；陆地速度不变（30/20 尺）。德鲁伊不可用；金属相关效果手裁。盾手不能另作他用。盾击按单手军用钝击武器处理，且下个回合前失去盾牌加值；有精通盾击则保留。"},
+    "defense":2,"dexCap":-1,"penalty":2,"armor":{"category":"shield","failure":15,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"shield","contentId":"shield-tower","docId":"105a587810e8702b",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Tower","price":3000,"weight":45,
+    "en":{"name":"Shield, tower","description":"+4 shield bonus to AC, Dex cap +2, and a −10 armor check penalty. Base arcane spell failure 50%; no land speed change (30/20 ft.). Adjudicate −2 on attack rolls while using it in combat, no bash, and no other use of its hand. As a standard action, choose one edge of your space for total cover instead of the shield bonus until the start of your next turn, only against attacks targeting you through that edge. Targeted spells bypass this cover."},
+    "cn":{"name":"塔盾","description":"AC 获得 +4 盾牌加值，最大敏捷加值 +2，防具检定减值 −10。基础奥术失败率 50%；陆地速度不变（30/20 尺）。手裁：战斗中使用时攻击检定 −2，不能盾击，盾手不能另作他用。以标准动作选自身占据空间的一边，以完全掩蔽取代盾牌加值，持续至下个回合开始；只挡穿过该边且以自己为目标的攻击，不挡指定目标的法术。"},
+    "defense":4,"dexCap":2,"penalty":10,"armor":{"category":"shield","failure":50,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"accessory","contentId":"accessory-armor-spikes","docId":"743f1d770648dc91",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Armor%20spikes","price":5000,"weight":10,
+    "en":{"name":"Armor spikes","description":"Armor add-on: +50 gp and +10 lb.; no AC bonus, Dex cap, check penalty, extra arcane spell failure (0%), or land speed change (30/20 ft.) of its own. Adjudicate separately: these martial spikes add piercing damage to a successful damaging grapple, with −4 on the grapple check if not proficient. They also count as a light melee weapon; do not combine a spike attack with an attack from another off-hand weapon or make an off-hand spike attack in the same round as a two-handed weapon attack. Weapon enhancements are separate from the armor's."},
+    "cn":{"name":"甲刺","description":"护甲配件：另加 50 金币、10 磅；不单独提供 AC 加值、敏捷上限或防具检定减值，不增加奥术失败率（0%），不改变陆地速度（30/20 尺）。手裁：以军用武器处理，擒抱中成功造成伤害时可追加穿刺伤害；不擅长者以甲刺擒抱时检定 −4。也可作轻型近战武器，但甲刺攻击不能和另一件副手武器的攻击同用，同轮用双手武器攻击时也不能发动副手甲刺攻击。武器增强与护甲增强分别计算。"},
+    "defense":0,"dexCap":-1,"penalty":0,"armor":{"category":"accessory","failure":0,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"accessory","contentId":"accessory-locked-gauntlet","docId":"c7fb2aecba261311",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Locked%20gauntlet","price":800,"weight":5,
+    "en":{"name":"Locked gauntlet","description":"Single accessory: +8 gp; +5 lb. only with a breastplate, light armor, or no armor. Otherwise it replaces an existing gauntlet with no added weight. No AC bonus, Dex cap, armor check penalty, extra arcane spell failure (0%), or speed change (30/20 ft.) of its own. Adjudicate +10 CMD against disarm while locked. Locking or releasing the weapon is a full-round action that provokes; the locked hand cannot cast spells or use skills, but a free other hand can provide spell gestures. Its unarmed strikes can deal lethal damage."},
+    "cn":{"name":"带锁钢手套","description":"单只另加 8 金币；穿胸甲、轻甲或无甲时加 5 磅，否则替代护甲原有手套，不增重。不单独提供 AC 加值、敏捷上限或防具检定减值，不增加奥术失败率（0%），不改变陆地速度（30/20 尺）。手裁：锁定时对抗卸武的 CMD +10；锁定或解除皆为整轮动作，会引发借机攻击。锁定的手不能施法或使用技能，但另一只空手可完成姿势成分；用此手套徒手攻击可造成致命伤害。"},
+    "defense":0,"dexCap":-1,"penalty":0,"armor":{"category":"accessory","failure":0,"speed30":30,"speed20":20},"manual":true
+  },
+  {
+    "type":"gear","subtype":"accessory","contentId":"accessory-shield-spikes","docId":"3e3652072e20b352",
+    "source":"https://aonprd.com/EquipmentArmorDisplay.aspx?ItemName=Shield%20spikes","price":1000,"weight":5,
+    "en":{"name":"Shield spikes","description":"Shield add-on: +10 gp and +5 lb.; no AC bonus, Dex cap, check penalty, extra arcane spell failure (0%), or land speed change (30/20 ft.) of its own. Adjudicate compatibility: no buckler or tower shield. The shield bash becomes a martial piercing attack with damage as if the shield were one size larger; all other bash rules still apply. Weapon enhancements are separate from the shield's."},
+    "cn":{"name":"盾刺","description":"盾牌配件：另加 10 金币、5 磅；不单独提供 AC 加值、敏捷上限或防具检定减值，不增加奥术失败率（0%），不改变陆地速度（30/20 尺）。手裁：小圆盾及塔盾不适用；盾击成为军用穿刺攻击，伤害按盾牌大一体型计算，其余盾击规则不变。武器增强与盾牌增强分别计算。"},
+    "defense":0,"dexCap":-1,"penalty":0,"armor":{"category":"accessory","failure":0,"speed30":30,"speed20":20},"manual":true
+  }
+]

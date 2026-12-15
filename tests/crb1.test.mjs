@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { catalog, catalogById, packItem, validateContent, branchId } from "../src/content/catalog";
-import { contentSource } from "../src/content/crb1";
+import { contentSource } from "../src/content/source";
 import { classPools, derivedPools, traitRules } from "../src/content/character";
 import { skillLabels } from "../src/content/view";
 import { choiceList, derive, emptyBag, jobs, races } from "../src/character/rules";

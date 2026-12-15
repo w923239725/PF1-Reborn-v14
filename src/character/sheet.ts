@@ -11,6 +11,7 @@ import { wolf } from "./companion";
 import { bind, summon } from "./lifecycle";
 import { ensureSettled } from "../economy/ledger";
 import { growthLabel, itemView, skillLabels, visiblePools, visibleRanks } from "../content/view";
+import { canEquip } from "../content/crb2/gear";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
   button(node,key,action);
@@ -36,6 +37,7 @@ export async function gear(a:Actor,id?:string) {
   if (item && data.remove===true) {
     if (!await confirm(t("remove"),item.name)) return;
     return turnWrite(async()=>{
+      await ensureSettled();
       guard(a,expected);
       await a.deleteEmbeddedDocuments("Item",[item.id]);
       if (a.items.get(item.id)) throw new LabError("Uncertain");
@@ -49,11 +51,11 @@ export async function gear(a:Actor,id?:string) {
     carried:data.carried===true,equipped:data.equipped===true,restrictive:data.restrictive===true,heavy:data.heavy===true,
     defense:integer(data.defense,0,99),dexCap:integer(data.dexCap,-1,99),penalty:integer(data.penalty,0,99)};
   if (row?.product?.recipe.kind==="wand" && system.quantity>1) throw new LabError("InvalidNumber");
-  if (system.equipped && (!system.carried || !system.quantity || kind==="gear" ||
-      [...a.items].some(i=>i.id!==id && i.type==="gear" && i.system.kind===kind && i.system.equipped))) {
+  if (system.equipped && !canEquip(a,id,{...system,contentId:row?.contentId})) {
     return ui.notifications.warn(t("equipConflict"));
   }
   await turnWrite(async()=>{
+    await ensureSettled();
     guard(a,expected);
     const saved = item ? await item.update({name,system}) :
       (await a.createEmbeddedDocuments("Item",[{type:"gear",name,system}]))[0];

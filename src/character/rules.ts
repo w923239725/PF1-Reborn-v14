@@ -5,6 +5,7 @@ import { ruleValue, stats } from "./house";
 import type { Body } from "../rules/size";
 import { sizeStats } from "../rules/size";
 import type { Ruling, Source } from "./house";
+import { paceAt, wornBonuses } from "../content/crb2/gear";
 
 export const abilities = ["str","dex","con","int","wis","cha"] as const;
 export type Ability = typeof abilities[number];
@@ -16,6 +17,7 @@ type Race = typeof races[number];
 export const coins = ["pp","gp","sp","cp"] as const;
 export type Wallet = Record<typeof coins[number],number>;
 export type Gear = {
+  contentId?:string; reserved?:string;
   quantity:number; weight:number; carried:boolean; equipped:boolean; kind:string;
   defense:number; dexCap:number; penalty:number; restrictive:boolean; heavy:boolean;
 };
@@ -79,7 +81,7 @@ export function load(strength:number, small:boolean, bag:Inventory) {
       !Number.isFinite(max)) throw new RangeError("Invalid load");
   const weight = hundredths/100;
   const category = weight<=limits[0] ? "light" : weight<=limits[1] ? "medium" : weight<=limits[2] ? "heavy" : "over";
-  const worn = gear.filter(g=>g.equipped && g.carried && g.quantity>0 && ["armor","shield"].includes(g.kind));
+  const worn = gear.filter(g=>g.equipped && g.carried && g.quantity>0 && !g.reserved && ["armor","shield"].includes(g.kind));
   const best = (kind:string) => Math.max(0,...worn.filter(g=>g.kind===kind).map(g=>g.defense));
   const cap = Math.min(category==="light" ? Infinity : category==="medium" ? 3 : category==="heavy" ? 1 : 0,
     ...worn.filter(g=>g.dexCap>=0).map(g=>g.dexCap));
@@ -140,6 +142,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   if (build.version!==1 || !races.includes(race) || !abilities.includes(flexible) || level>20 ||
       !abilities.every(k=>Number.isInteger(scores[k]) && scores[k]>=1 && scores[k]<=50)) throw new RangeError("scores");
   const changes = raceMods[race] ?? {[flexible]:2};
+  const worn=wornBonuses(bag.gear);
   const score = {...scores};
   const mods = {...scores};
   let originalStrength=0;
@@ -147,6 +150,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     score[k] += (changes[k] ?? 0) + steps.filter(s=>s.boost===k).length;
     if (score[k]<1) throw new RangeError("scores");
     if (k==="str") originalStrength=mod(score[k]);
+    score[k]+=worn[k];
     if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
     mods[k] = mod(score[k]);
   }
@@ -165,23 +169,26 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const actual=bag.body?.current??sizeStats(small?3:4);
   const size=actual.attack;
   const enc = load(score.str,small,bag);
+  enc.armor=Math.max(enc.armor,worn.armor);
   const dex = Math.min(enc.cap,mods.dex);
   const monk = levels.monk && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
   const dodge = Number(taken.includes("dodge"));
-  const flat = 10+size+Math.min(0,dex)+monk;
-  const touch = 10+size+dex+monk+dodge;
-  const armor = enc.armor+enc.shield;
+  const flat = 10+size+Math.min(0,dex)+monk+worn.deflection;
+  const touch = 10+size+dex+monk+dodge+worn.deflection;
+  const armor = enc.armor+enc.shield+worn.naturalEnhancement;
   const naturalSpeed = small || race==="dwarf" ? 20 : 30;
-  const normal = naturalSpeed+(levels.barbarian && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0) +
-    (levels.monk && !enc.armored && enc.category==="light" ? Math.floor(levels.monk/3)*10 : 0);
-  const speed = enc.category==="over" ? 0 : race==="dwarf" || !enc.slowed ? normal : Math.ceil(normal*2/15)*5;
+  const fast=levels.barbarian && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0;
+  const monkSpeed=!enc.armored && enc.category==="light"?Math.floor(levels.monk/3)*10:0;
+  const pace={base:enc.category==="over"?0:naturalSpeed+fast,enhancement:Math.max(worn.speed,monkSpeed),
+    slowed:race!=="dwarf" && enc.slowed};
+  const speed=paceAt(pace);
   const save = (k:keyof typeof good,ability:Ability,feat:string) => mods[ability]+
     trained.reduce((sum,job)=>sum+(good[k].includes(job) ? 2+Math.floor(levels[job]/2) : Math.floor(levels[job]/3)),0)+
-    (levels.paladin>=2 ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling");
+    (levels.paladin>=2 ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling")+worn.save;
   const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+mods.con),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
   const ability=bag.scheme?.ability??(bag.bow?"dex":"str");
   const values = {bab,hp,ac:touch+armor,touch,flat:flat+armor,flatTouch:flat,
-    cmb:bab+(actual.index<=2?mods.dex:mods.str)-size,cmd:10+bab+mods.str+mods.dex-size+dodge+monk,
+    cmb:bab+(actual.index<=2?mods.dex:mods.str)-size,cmd:10+bab+mods.str+mods.dex-size+dodge+monk+worn.deflection,
     fort:save("fort","con","greatFortitude"),ref:save("ref","dex","lightningReflexes"),will:save("will","wis","ironWill"),
     initiative:mods.dex+(taken.includes("improvedInitiative")?4:0),speed,
     attack:(ability==="manual"?size-(bag.body?.original.attack??size):bab+mods[ability]+size)+(bag.scheme?.bonus??0)+(bag.enhancement ?? 0)};
@@ -207,13 +214,15 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
-  return {score,mods,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+  return {score,mods,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};
 }
 
 export type Derived = ReturnType<typeof derive>;
 export function rankBudget(d:Derived,human:boolean) {
-  return jobs.reduce((sum,j)=>sum+d.levels[j]*(Math.max(1,points[j]+d.mods.int)+Number(human)),0);
+  // A headband's designated skills are not freely spendable level-up ranks.
+  const intellect=mod(d.score.int-d.worn.int);
+  return jobs.reduce((sum,j)=>sum+d.levels[j]*(Math.max(1,points[j]+intellect)+Number(human)),0);
 }
 export function allowance(build:Build,job:Job,boost?:Ability) {
   const d = derive(build);

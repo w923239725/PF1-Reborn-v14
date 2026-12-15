@@ -68,6 +68,9 @@ export function itemView(item:foundry.documents.Item) {
     const name=mapped?displayLabel(mapped):`${translated.split(/[（(]/)[0].trim()} (${s.branch})`;
     return {name,description:base?localizeEntry(base).description:"",aliases:[name,s.branch]};
   }
+  const modified=e.type==="gear" && (s.price!==e.price || s.weight!==e.weight ||
+    e.armor && (s.defense!==e.defense || s.dexCap!==e.dexCap || s.penalty!==e.penalty));
+  const prefix=modified?(game.i18n.lang==="cn"?"原型说明：":"Base item: "):"";
   return {name:custom?title:translated,
-    description:summary && summary!==e.en.description?summary:t.description,aliases:names(e)};
+    description:summary && summary!==e.en.description?summary:prefix+t.description,aliases:names(e)};
 }

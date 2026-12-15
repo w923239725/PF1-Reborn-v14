@@ -60,11 +60,48 @@ export function checkPublicData(rows) {
   if (/\b(?:Cheliax|Wayang\s+Spellhunter|Golarion|Absalom|Varisia)\b/i.test(text))
     throw Error("Private setting name in distributed content; use the public alias and a hashed match key");
 }
+
+// Sorted AoN detail keys: CRB weapons (deduplicated), armor, selected Goods and Services and iconic sets.
+const equipmentRosters={
+  weapon:"13211db87b564c16f5428d32bf88ed1bbf493283bbca0b8860ad577d847569c1",
+  armor:"3f58703ad14c11e98568e77fdcf32f03507eca4036e9742aefe4b449ec3d3f0a",
+  gear:"624ee5c9d69ffe6de566988e1578d9d5df08b74cd74a2d3a31a0d5c1e47b8b22",
+  magic:"c14610127ab039bf6b72233a0a2df1a2a4fcbf3d90562905888d2eb64e2f8c1b"
+};
+export function checkEquipment(rows) {
+  const keys={weapon:[],armor:[],gear:[],magic:[]};
+  const pages={weapon:["EquipmentWeapons"],armor:["EquipmentArmor"],gear:["EquipmentMisc"],
+    magic:["MagicWondrous","MagicRings","MagicRods"]};
+  const previous=new Map([["gear-club","GearClub00000001"],["gear-leather","GearLeather00001"],
+    ["gear-backpack","GearBackpack0001"],["gear-pearl-one","GearPearl0000001"]]);
+  for (const r of rows.filter(r=>r.type==="gear")) {
+    const group=["shield","accessory"].includes(r.subtype)?"armor":r.subtype;
+    const url=new URL(r.source);
+    const id=url.searchParams.get(group==="magic"?"FinalName":"ItemName");
+    if (!id || url.searchParams.size!==1 || url.hash || !pages[group]?.some(p=>url.pathname===`/${p}Display.aspx`))
+      throw Error(`Invalid AoN equipment detail: ${r.contentId}`);
+    keys[group].push(id);
+    if (previous.get(r.contentId)===r.docId) previous.delete(r.contentId);
+    if (!Number.isSafeInteger(r.price) || r.price<0 || !Number.isFinite(r.weight) || r.weight<0 ||
+        !Number.isSafeInteger(r.weight*100)) throw Error(`Invalid equipment price/weight: ${r.contentId}`);
+    if (r.magic && id.match(/^(Ring of Protection|Cloak of Resistance|Amulet of Natural Armor|Belt of |Headband of |Bracers of Armor)/)) {
+      const bonus=Number(id.at(-1));
+      if (!r.magic.effects.length || r.magic.effects.some(e=>e.value!==bonus))
+        throw Error(`Magic item tier mismatch: ${r.contentId}`);
+    }
+  }
+  if (previous.size) throw Error(`Lost legacy equipment keys: ${[...previous.keys()]}`);
+  for (const [group,ids] of Object.entries(keys)) {
+    if (createHash("sha256").update(ids.sort().join("\n")).digest("hex")!==equipmentRosters[group])
+      throw Error(`CRB equipment roster mismatch: ${group}`);
+  }
+}
 export async function validated(file) {
   const {module:content}=await runnerImport("./src/content/catalog.ts",{configFile:false});
   const rows=file?content.validateContent(JSON.parse(await readFile(file,"utf8"))):content.catalog;
   checkPublicData(rows);
   checkCore(rows);
+  checkEquipment(rows);
   return rows.map(content.packItem);
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {

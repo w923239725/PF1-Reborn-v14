@@ -10,7 +10,10 @@ const QUERIES = 'queries.js';
 const ADAPTER = 'pf1-reborn-adapter.mjs';
 const BACKUP = `${QUERIES}.pf1-reborn-0.8.4-original`;
 const MARKER = '// PF1 Reborn MCP v1 adapter';
-const PREVIOUS_ADAPTER = '7b34a5f3c5590b69853517d48904325796c5950c933c23800d045516d04e08ac';
+const PREVIOUS_ADAPTERS = [
+  '7b34a5f3c5590b69853517d48904325796c5950c933c23800d045516d04e08ac',
+  '9f7b4adafe234243fc7bdbbcd5ec033e6d723bbb34be3d42d155524405bd89fa',
+];
 const LOCK = '.pf1-reborn-install.lock';
 export const RELEASE = Object.freeze({
   'queries.js': '33253527acba6fb2f2e710e7888d2e24e03779f1ecb30274ce9e44cf511f140d',
@@ -55,10 +58,10 @@ export function verifyManifest(manifest) {
   }
 }
 
-export function inspectQueries(current, backup, adapter, expectedAdapter, originalHash = RELEASE[QUERIES], previousHash = PREVIOUS_ADAPTER) {
+export function inspectQueries(current, backup, adapter, expectedAdapter, originalHash = RELEASE[QUERIES], previousHashes = PREVIOUS_ADAPTERS) {
   const pristine = hash(current) === originalHash;
   if (backup && hash(backup) !== originalHash) error('original backup checksum mismatch');
-  const upgrade=adapter && !adapter.equals(expectedAdapter) && hash(adapter)===previousHash;
+  const upgrade=adapter && !adapter.equals(expectedAdapter) && previousHashes.includes(hash(adapter));
   if (adapter && !upgrade && !adapter.equals(expectedAdapter)) error('installed adapter bytes differ; refusing to overwrite or delete');
   if (!pristine && !backup) error('queries.js checksum mismatch and no verified original backup');
   const original = backup ?? current;

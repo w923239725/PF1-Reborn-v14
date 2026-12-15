@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { contentSource as samples } from "../src/content/crb1";
+import { contentSource as samples } from "../src/content/source";
 import frozen from "../src/spells/frozen.json";
 import { catalogById, packItem, validateContent } from "../src/content/catalog";
 import { applySpecialties, branchId, capacity, classPools, derivedPools, specialties, traitRules } from "../src/content/character";

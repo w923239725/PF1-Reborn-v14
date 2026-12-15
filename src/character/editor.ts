@@ -11,6 +11,7 @@ import { technique } from "../rules/technique";
 import { pending } from "../lab/battle-state";
 import { control } from "./sheet";
 import { numeric } from "./wizard";
+import { canEquip } from "../content/crb2/gear";
 
 type Owner = foundry.documents.Actor | foundry.documents.Item;
 function description(r:Rule|Source) {
@@ -82,7 +83,8 @@ export function initRules() {
     if (item.parent && !designated() && (item.system.sizeChange || item.system.contentId ||
         ["race","class","skill","trait"].includes(item.type))) return false;
     if (item.system.technique && (!designated() || !technique.safeParse(item.system.technique).success)) return false;
-    if (item.type==="gear" && item.parent && !designated()) return false;
+    if (item.type==="gear" && item.parent && (!designated() || item.system.reserved ||
+        (item.system.equipped && !canEquip(item.parent,item.id,item.system)))) return false;
     const entries=item.system.house?.entries;
     if (entries!==undefined && (!Array.isArray(entries) || entries.length>64 || !entries.every(validRule) ||
         (entries.length && !designated()))) return false;
@@ -94,6 +96,21 @@ export function initRules() {
   });
   Hooks.on("preUpdateItem",(item,data,options)=>{
     if (item.type==="gear" && item.parent && (!designated() || (item.system.reserved && !options.rebornLedger))) return false;
+    if (item.type==="gear" && item.parent && !options.rebornLedger) {
+      const fields=foundry.utils.flattenObject(data);
+      // Whole replacements and deletion operators cannot be checked as a field patch.
+      if (Object.keys(fields).some(k=>/^(?:==|-=)system(?:\.|$)|^system\.(?:==|-=|reserved(?:\.|$))/.test(k))) return false;
+      const change=(key:string)=>fields[`system.${key}`];
+      if (change("equipped")===true || (item.system.equipped && change("equipped")!==false &&
+          ["kind","contentId","quantity","carried"].some(k=>change(k)!==undefined))) {
+        const next={...item.system,...Object.fromEntries(["kind","contentId","quantity","carried"]
+          .filter(k=>change(k)!==undefined).map(k=>[k,change(k)]))};
+        if (!canEquip(item.parent,item.id,next)) {
+          ui.notifications.warn(t("equipConflict"));
+          return false;
+        }
+      }
+    }
     if (!designated() && (item.system.technique || (item.parent && item.system.contentId) ||
       item.system.house?.entries?.length || Object.keys(foundry.utils.flattenObject(data)).some(protectedPath))) return false;
   });

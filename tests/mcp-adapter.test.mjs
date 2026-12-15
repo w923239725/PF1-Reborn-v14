@@ -45,6 +45,14 @@ function fixture() {
 }
 
 describe('bridge payloads for character tools', () => {
+  it('keeps upgraded defense and manual effects in both entity and character projections', async()=>{
+    const {route,api}=fixture();
+    const facts={defense:7,dexCap:3,penalty:3,price:135000,manual:true};
+    api.getActorSummary.mockReturnValue({...summary,items:[{...gem,subtype:'armor',...facts}]});
+    const result=await route('getCharacterEntity',{characterIdentifier:actorId,entityIdentifier:gem.id});
+    expect(result.entity.system).toMatchObject(facts);
+    expect((await route('getCharacterInfo',{characterId:actorId})).items[0].system).toMatchObject(facts);
+  });
   it('requires current GM rights and never returns a stale catalog after the bridge was disabled', async()=>{
     const {game,route,api,toggles}=fixture();
     game.user.isGM=false;
@@ -111,6 +119,16 @@ describe('bridge payloads for character tools', () => {
 });
 
 describe('bridge catalog tools', () => {
+  it('routes gear subtypes through a single filtered catalog read before the result limit', async () => {
+    const { route, api } = fixture();
+    const query = q => route('searchCompendium', { query:q, packType:'Item' });
+    await query('gear:magic cloak');
+    expect(api.searchCatalog).toHaveBeenCalledExactlyOnceWith('cloak',
+      {source:'pack',limit:50,type:'gear',subtype:'magic'});
+    await expect(query('gear:magic wizard:3')).rejects.toThrow('conflicting type');
+    await expect(query('gear:unknown')).rejects.toThrow('unsupported gear subtype');
+    expect(api.searchCatalog).toHaveBeenCalledTimes(1);
+  });
   it('queries the entire Item family in one pass before limiting and leaves type unset by default', async () => {
     const { route, api } = fixture();
     await route('searchCompendium', { query: 'elf', packType: 'Item' });
@@ -232,7 +250,7 @@ describe('pinned installer state machine', () => {
     const prior = Buffer.from('previous adapter asset');
     const previousHash = createHash('sha256').update(prior).digest('hex');
     const { patched } = inspect(original);
-    const check = (backup, data) => inspectQueries(patched, backup, data, asset, digest, previousHash);
+    const check = (backup, data) => inspectQueries(patched, backup, data, asset, digest, [previousHash]);
     expect(check(original, prior)).toMatchObject({upgrade:true, status:'upgrade available'});
     expect(check(original, asset)).toMatchObject({upgrade:false, status:'installed'});
     expect(() => check(undefined, prior)).toThrow('no verified original backup');

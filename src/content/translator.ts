@@ -76,7 +76,7 @@ function contentType(value: unknown): Entry["type"] | undefined {
   if (typeof value !== "string") return;
   const key = value.trim().toLowerCase();
   if (key === "class" || key === "classes") return "class";
-  if (/^(armor|armors|equipment|weapon|weapons|gear)$/.test(key)) return "gear";
+  if (/^(armor|armors|equipment|weapon|weapons|gear|shields?|wondrous|rings?|rods?|magicitem|accessor(?:y|ies))$/.test(key)) return "gear";
   return (["race", "skill", "trait", "feat", "spell"] as const).find(type => key === type || key === `${type}s`);
 }
 

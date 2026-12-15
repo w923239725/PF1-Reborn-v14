@@ -13,6 +13,8 @@ import { gear, gearLabel, lazyDetails } from "./sheet";
 import { restrictedUsed } from "../spells/metamagic";
 import { itemView } from "../content/view";
 import { catalogById } from "../content/catalog";
+import { canEquip, magicSlot } from "../content/crb2/gear";
+import { ensureSettled } from "../economy/ledger";
 
 type Item = foundry.documents.Item;
 type Sheet = foundry.applications.sheets.ActorSheetV2 & {isEditable?:boolean};
@@ -135,6 +137,23 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
       return item.sheet.render({force:true});
     });
     if (item.type==="gear" && !s.reserved && canManage(sheet,actor)) {
+      const slot=magicSlot(s.contentId);
+      if (s.kind==="armor" || s.kind==="shield" || (slot && slot!=="none")) {
+        const prior=s.equipped,revision=item._stats.modifiedTime;
+        button(actions,"wear",prior?text("卸下","Unequip"):text("穿戴","Equip"),async()=>{
+          if (dirty(card)) throw new LabError("Unsaved");
+          const expected=stamp(actor);
+          await turnWrite(async()=>{
+            await ensureSettled();
+            guard(actor,expected);
+            if (!canManage(sheet,actor) || !itemReadable(actor,item) || !item.isOwner || item.system.reserved ||
+                item.system.equipped!==prior || item._stats.modifiedTime!==revision) throw new LabError("Conflict");
+            if (!prior && !canEquip(actor,item.id,item.system)) return ui.notifications.warn(heroLabel("equipConflict"));
+            if (!await item.update({"system.equipped":!prior}) || item.system.equipped!==!prior ||
+                actor.items.get(item.id)!==item) throw new LabError("Uncertain");
+          });
+        });
+      }
       button(actions,"edit-gear",text("编辑装备","Edit gear"),()=>{
         if (actor.items.get(item.id)!==item || !canManage(sheet,actor)) throw new LabError("Conflict");
         if (dirty(card)) throw new LabError("Unsaved");

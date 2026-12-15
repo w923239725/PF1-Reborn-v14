@@ -4,7 +4,7 @@
 
 ## 在隔离副本安装和恢复
 
-0.16.1 还识别已核验的 0.16.0 适配文件，`check` 显示 `upgrade available` 时可按下列流程升级，原始查询备份保持不变。未知改动仍拒绝覆盖。请同时更新系统和适配文件：新版 `search-compendium` 按 `packType` 一次查询，不再逐子类型重复扫描。
+0.18.0 可从已核验的 0.16.0、0.16.1–0.17.1 两种适配文件升级。`check` 显示 `upgrade available` 时可按下列流程升级，原始查询备份保持不变。未知改动仍拒绝覆盖。请同时更新系统和适配文件：新版 `search-compendium` 按 `packType` 一次查询，不再逐子类型重复扫描。
 
 只对隔离副本操作。安装或恢复时退出该副本的 Foundry 客户端，且不要同时运行插件更新或其他安装器。使用 Node.js 24，从本仓库根目录执行：
 
@@ -26,10 +26,10 @@ node integrations/foundry-mcp-bridge/install.mjs restore "$bridge"
 | 工具 | PF1 Reborn 行为 |
 |---|---|
 | `get-character` | 世界 Actor 的 ID 或不区分大小写的精确名称；也接受 `Scene.x.Token.y`。Token 使用自己的摘要和 `spellbook.slots`，不会读取原型以填补字段。 |
-| `search-character-items` | 使用摘要中的物品、别名、内容 ID、描述及公开状态。可按原生类型过滤；类别仅支持 `cantrip`、`equipped`、`carried`（有明确的未装备标记）。 |
+| `search-character-items` | 使用摘要中的物品、别名、内容 ID、描述及公开状态。`type:gear` 查全部装备，另可用 `weapon/armor/shield/accessory/magic`。类别仅支持 `cantrip`、`equipped`、`carried`（有明确的未装备标记）。 |
 | `get-character-entity` | 使用嵌入物品 ID、精确名称、内容 ID、别名或返回的 `condition:…` ID；不读取原始动作或效果。名称或别名有歧义时要求 ID。用保留键 `pf1-reborn:summary` 读取 `system.pf1Reborn` 全量只读摘要，兼容世界 Actor 和 `Scene.x.Token.y`，不创建真实物品。 |
 | `list-creatures-by-criteria` | 将条件交给系统 catalog，合并世界 NPC、可见 Token 和合集 NPC。支持体型、种类、CR（小数或范围）、确切等级、法术标志、特征和数量限制。不走旧增强索引，也不做名称猜测。 |
-| `search-compendium` | 只查合集；不指定 `packType` 时包含全部系统支持类型。`Actor` 查 `npc`、`character`；`Item` 查 `gear`、`spell`、`feat`、`buff`、`race`、`class`、`skill`、`trait`。示例：`wizard:3`、`book:wizard level:3 fireball`、`book:wizard level:0`。冲突的条件报错，不支持的包类型或条件不回退。 |
+| `search-compendium` | 只查合集；不指定 `packType` 时包含全部系统支持类型。`Actor` 查 `npc`、`character`；`Item` 查 `gear`、`spell`、`feat`、`buff`、`race`、`class`、`skill`、`trait`。示例：`wizard:3`、`book:wizard level:3 fireball`、`gear:magic 防护戒指`、`gear:shield 重钢盾`。`gear:all` 查所有装备，`gear:gear` 仅查普通物资；另支持 `gear:weapon`、`gear:armor`、`gear:accessory`。按子类筛选再截断，不与法术条件混用。 |
 | `use-item` | 只排队 GM 确认，返回 `status: "pending"` 和 `requestId`。目标可用行动场景中的 Token ID、精确名、同场景 Token UUID 或无歧义的 `self`；隐藏、找不到、重复或有歧义的目标报错。桥将场景内 Token ID 交给系统。Node 0.8.4 自动设置的 `consume: true` / `skipDialog: true` 不改变确认或消耗规则，不支持指定升环或强制不消耗。 |
 
 未传目标时，申请会列出 GM 当前地图选择；批准时应与所示目标一致。首次批准允许投骰和预览，不是同意扣账。即使世界选择全自动，MCP 的特技、类法术与法术仍需 GM 在待审卡或最终确认窗中明确应用；消耗品沿用原生消耗确认。直接从游戏内发动仍遵守世界设置。

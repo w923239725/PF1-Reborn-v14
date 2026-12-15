@@ -202,6 +202,31 @@ export function initLibrary() {
       panel.dataset.translated=e.contentId;
       panel.textContent=`${view.name} · ${view.description}`;
       const zh=game.i18n.lang==="cn";
+      if (e.type==="gear") {
+        const facts=html.ownerDocument.createElement("div");
+        const {price,weight,defense,dexCap,penalty}=item.system;
+        const lines=[`${price} cp · ${weight} lb${e.bundle?` · ×${e.bundle}`:""}`];
+        if (e.weapon) {
+          const profile=(end:NonNullable<typeof e.weapon.second>)=>[
+            end.count?`${end.count}d${end.faces}`:"—",
+            end.types.join(end.combine==="or"?"/":"+"),
+            end.multiplier?`${end.threshold===20?"20":`${end.threshold}–20`}/×${end.multiplier}`:"—"
+          ].join(" ");
+          lines.push(profile(e.weapon),...(e.weapon.second?[profile(e.weapon.second)]:[]));
+          if (e.weapon.range) lines.push(`${e.weapon.range} ft`);
+          if (e.weapon.maximumRange) lines.push(`≤ ${e.weapon.maximumRange} ft`);
+          lines.push(...e.weapon.tags);
+        }
+        if (e.armor) lines.push(`AC +${defense} · Dex ${dexCap===-1?"—":dexCap} · ACP ${-penalty} · ASF ${e.armor.failure}%`,
+          `${e.armor.speed30}/${e.armor.speed20} ft`);
+        if (e.magic) {
+          lines.push(e.magic.slot,...e.magic.effects.map(m=>`${m.target} +${m.value} (${m.type})`));
+          if (e.magic.effects.length) lines.push(zh?"穿戴生效，同类取高":"Equipped · highest of each type");
+        }
+        if (e.manual) lines.push(zh?"特殊效果手裁":"GM adjudication");
+        facts.textContent=lines.join(" · ");
+        panel.prepend(facts);
+      }
       if (e.type==="feat") {
         const tier=zh?{L1:"自动推导",L2:"配合相应操作",L3:"仅记录，手动应用",L4:"GM 裁决"}:
           {L1:"Automatic",L2:"Assisted",L3:"Record only · manual",L4:"GM adjudication"};

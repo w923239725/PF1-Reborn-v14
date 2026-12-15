@@ -89,8 +89,11 @@ export function provided(actor:foundry.documents.Actor):Bonus[] {
     try {
       const additions:Bonus[]=[];
       for (const [i,m] of entry.modifiers.entries()) {
-        if ((m.when==="wounded" && s.hp.value>=s.hp.max) || (m.when==="bloodied" && s.hp.value*2>s.hp.max) ||
-            (m.when==="armored" && !s.magic.armor && !s.magic.shield)) continue;
+        if ((m.when==="wounded" && s.hp.value>=s.hp.max) || (m.when==="bloodied" && s.hp.value*2>s.hp.max)) continue;
+        if (m.when==="armored") {
+          const armored=s.build?(hero??=character(actor)).enc.armored:s.magic.armor || s.magic.shield;
+          if (!armored) continue;
+        }
         let value:number;
         if (typeof m.value==="number") value=m.value;
         else {

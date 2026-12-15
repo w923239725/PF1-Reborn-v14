@@ -10,6 +10,7 @@ import type { Draft, Entry, Job, Step } from "./ledger";
 import { basic, gold, itemDC, price, quote } from "./pricing";
 import type { Recipe } from "./pricing";
 import { t } from "./trade";
+import { catalogById } from "../content/catalog";
 
 export interface Design {
   name:string;recipe:Recipe;start:number;reason:string;material?:{id:string;quantity:number};
@@ -34,6 +35,14 @@ export function qualification(a:Actor,d:Design) {
   return {level,bookLevel,feats,spellReady:!!spellSlot(a,r) || d.start>Math.floor(game.time.worldTime/86400),
     eligibleTarget:d.eligibleTarget,masterwork:d.masterwork};
 }
+export function validBase(id?:string,kind?:string) {
+  const entry=catalogById.get(id??"");
+  if (!entry) return true;
+  return entry.type==="gear" && (!kind || entry.subtype===kind) &&
+    (entry.subtype==="armor" || entry.subtype==="shield" ||
+      (entry.subtype==="weapon" && !entry.bundle && entry.weapon?.mode!=="ammunition" &&
+        entry.weapon?.category!=="unarmed" && !entry.weapon?.tags.includes("ammunition-rules")));
+}
 export function estimate(a:Actor,d:Design) {
   const item=d.original && a.items.get(d.original);
   if (d.original && (!item || item.type!=="gear" || item.system.quantity!==1 ||
@@ -41,6 +50,7 @@ export function estimate(a:Actor,d:Design) {
   let base=item ? item.system.product?.recipe : undefined;
   if (item && !base) {
     const r=d.recipe;
+    if (!validBase(item.system.contentId,r.kind)) throw new LabError("Invalid");
     if (!d.masterwork || !["weapon","armor","shield"].includes(r.kind) ||
         item.system.kind!==(r.kind==="weapon"?"gear":r.kind) || !item.system.price ||
         item.system.price!==r.base) throw new LabError("Invalid");

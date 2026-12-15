@@ -9,12 +9,13 @@ import { classes, isBook } from "../spells/schema";
 import { spells } from "../spells/catalog";
 import { searchable } from "../library";
 import { categories, copper, gold, recipe, slots, total } from "./pricing";
-import { estimate, newComparison, progress, schedule } from "./crafting";
+import { estimate, newComparison, progress, schedule, validBase } from "./crafting";
 import type { Design } from "./crafting";
 import { account, assertNative, commit, equal, interrupted, jobs, ledger, undo } from "./ledger";
 import type { Draft, Entry, Job } from "./ledger";
 import { approve, buy, decide, pay, quoteTransfer, split, t, terms, tradable, transfer } from "./trade";
 import { flow, liveInput } from "../flow";
+import { itemView } from "../content/view";
 
 type Form=Record<string,unknown>;
 async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;summary:string}) {
@@ -70,7 +71,7 @@ const count=(key:string,n:number,min:number,max:number)=>`<label>${t(key)}${nume
 const check=(k:string)=>`<label><input type="checkbox" name="${k}">${t(k)}</label>`;
 const actors=(test:(a:Actor)=>boolean)=>[...game.actors].filter(test);
 const items=(a:Actor)=>[...a.items].filter(i=>i.type==="gear" && i.system.quantity>0 && !i.system.equipped && !i.system.reserved && tradable(i));
-const itemLabel=(i:foundry.documents.Item)=>`${i.name} × ${i.system.quantity} · ${gold(i.system.price)}`+
+const itemLabel=(i:foundry.documents.Item)=>`${itemView(i).name} × ${i.system.quantity} · ${gold(i.system.price)}`+
   (i.system.product?.recipe.kind==="wand"?` · ${t("charges")} ${i.system.product.charges}/50`:"");
 const money=(a:Actor)=>`${a.name} · ${gold(total(a.system.wallet))}`;
 const none=()=>ui.notifications.info(t("none"));
@@ -155,8 +156,11 @@ async function design(a:Actor) {
   checkGM();assertNative("craft");
   const mode=flow();
   const before=stamp(a);
-  const old=items(a).filter(i=>i.system.quantity===1 && i.system.price &&
-    !["scroll","potion","wand"].includes(i.system.product?.recipe.kind??""));
+  const old=items(a).filter(i=>{
+    if (i.system.quantity!==1 || !i.system.price) return false;
+    if (i.system.product) return !["scroll","potion","wand"].includes(i.system.product.recipe.kind);
+    return validBase(i.system.contentId);
+  });
   const first=await input(t("craft"),select("kind",categories.map(k=>option(k,t(k))).join(""))+
     select("original",option("new",t("new"))+old.map(i=>option(i.id,itemLabel(i))).join(""))+
     select("book",classes.map(b=>option(b,tr(b))).join("")));

@@ -8,12 +8,14 @@ import { catalogByDoc, catalogById, publicName, normalize, type Entry } from "./
 import { itemView, names } from "./view";
 import { localizeEntry, publicLocaleText } from "./locale";
 import { creatureTags } from "./character";
+import { gearFacts, subtypes } from "./crb2/gear";
 
 const cr=z.number().min(0).max(100);
 const itemTypes=["race","class","trait","skill","feat","gear","spell","buff"] as const;
 const items=new Set<string>(itemTypes);
 const filters=z.strictObject({
   type:z.enum([...itemTypes,"character","npc"]).optional(),
+  subtype:z.enum(subtypes).optional(),
   book:z.enum(classes).optional(),level:z.int().min(0).max(30).optional(),
   source:z.enum(["pack","world","token"]).optional(),limit:z.int().min(1).max(1000).default(50),
   packType:z.enum(["Actor","Item"]).optional(),
@@ -21,7 +23,7 @@ const filters=z.strictObject({
   traits:z.array(z.string().min(1).max(60)).max(40).optional(),
   challengeRating:z.union([cr,z.strictObject({min:cr.default(0),max:cr.default(100)}).refine(r=>r.min<=r.max)]).optional()
 });
-type Hit={id:string;uuid:string;name:string;type:string;source:"pack"|"world"|"token";pack?:string;
+type Hit=Partial<Omit<ReturnType<typeof gearFacts>,"category">> & {id:string;uuid:string;name:string;type:string;source:"pack"|"world"|"token";pack?:string;
   contentId?:string;description?:string;level?:number;size?:string;traits?:string[];challengeRating?:number;tier?:string;category?:string;
   creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[]};
 function monster(a:foundry.documents.Actor) {
@@ -35,14 +37,19 @@ const readable=(pack:LabPack)=>pack.visible && pack.testUserPermission(game.user
 export async function searchCatalog(query:string,input:z.input<typeof filters>={}) {
   if (!game.ready || typeof query!=="string" || query.length>200) throw new LabError("Invalid");
   const f=filters.parse(input),user=game.user,q=normalize(query);
+  if (f.subtype) {
+    if (f.type && f.type!=="gear" || f.packType==="Actor" || f.source==="token" || f.book) throw new LabError("Invalid");
+    f.type="gear";
+  }
   if (f.packType) {
     if (f.source && f.source!=="pack") throw new LabError("Invalid");
     f.source="pack";
   }
   const hits:Hit[]=[];
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
-  function add(hit:Hit,e?:Entry,official=false) {
+  function add(hit:Hit,e?:Entry,official=false,current?:foundry.documents.Item["system"]) {
     if (hits.length>=f.limit || (f.type && f.type!==hit.type)) return;
+    if (f.subtype && (e?.type!=="gear" || f.subtype!==e.subtype)) return;
     hit.name=publicName(hit.name);
     if (e?.type===hit.type) {
       if (![hit.name,...names(e)].some(n=>normalize(n).includes(q))) return;
@@ -52,6 +59,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
       hit.description??=t.description;
       if (e.type==="feat" || e.type==="spell") hit.tier=e.tier;
       if (e.type==="feat" || e.type==="trait") hit.category=e.category;
+      if (e.type==="gear") Object.assign(hit,gearFacts(e,current));
       if (e.type==="spell") {
         const allowed=e.bindings.filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
         if (!allowed.length) return;
@@ -116,7 +124,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     for (const i of game.items) if (i.visible && i.testUserPermission(user,"OBSERVER")) {
       const view=itemView(i);
       add({id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world",description:publicLocaleText(view.description,"description")},
-        catalogById.get(i.system.contentId??""));
+        catalogById.get(i.system.contentId??""),false,i.system);
     }
   }
   const scene=(!f.source || f.source==="token") && game.scenes.active;

@@ -1,6 +1,6 @@
 # P7-A 内容生产契约 v1
 
-适用 0.17.0。CRB-1 扩展角色目录，不改变既有条目 ID。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
+适用 0.18.0。CRB-1 扩展角色目录，CRB-2 扩展装备目录，不改变既有条目 ID。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
 
 ## 先定来源，再交样板
 
@@ -14,7 +14,7 @@
 
 ## 文件、标识与并行生产
 
-[合并入口](../src/content/crb1/index.ts) 将[保留样板及旧 ID](../src/content/samples.json)、各类型 JSON 和声明式资源表组装为完整清单。[校验器](../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
+[合并入口](../src/content/source.ts) 将[保留样板及旧 ID](../src/content/samples.json)、各类型 JSON 和声明式资源表组装为完整清单。[校验器](../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
 
 ```json
 {
@@ -39,10 +39,20 @@
 | `trait` | 小写 `category` 和 `bonuses[]`。同类按排序只取首个启用项；不同分类的同一目标背景加值只取最大。只接受有限目标（含 `skill:原生技能键`）及正整数；同条不可重复目标。没有可执行效果时写 `[]`，标明手裁。 |
 | `skill` | `key` 引用[原生技能表](../src/character/skills.ts)。35 项含十种知识；57 个额外分支。`branch` 仅知识、工艺、表演、专业可用。卡上 `rank` 不反写升级步骤；中英同名分支、已有级数不重复加。 |
 | `feat` | `contentId === key`。`category` 为 general/combat/metamagic/creation。`tier`：L1 自动推导、L2 对应操作辅助、L3 记录手动、L4 GM 裁决。录入不等于获得自动化资格；只有白名单键进入角色推导。同一专长与建卡记录合并去重。 |
-| `gear` | `subtype` 为 `gear/armor/weapon/magic`。`price` 单位 cp，`weight` 单位磅。防具另填 `defense/dexCap/penalty`；武器另填 `weapon` 的基础骰、物理类型、重击阈值、倍率、射程。只登记库存与数据，不自动替换攻击方案。 |
+| `gear` | `subtype` 为 `gear/armor/shield/accessory/weapon/magic`。`price` 为非负整数 cp，`weight` 为非负磅数，最多两位小数。四份 JSON 及其[字段约束](../src/content/crb2/gear.ts)共用同一投影。不自动替换角色已有攻击方案。 |
 | `spell` | 保留[法术 JSON](../src/spells/frozen.json)、两条体型法术和已有配方注册表，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。新法术先注册并批准配方，不向内容包开放 JS。 |
 
 物品保存稳定键，规则由登记表读取。标准装备继续使用原库存模型；已有交易记录只有缺失与空白展示字段可视为等价。三套合集为 `pf1-reborn.content`、`pf1-reborn.spells`、`pf1-reborn.sizes`。体型合集的四个辅助 Buff 不计为第八种生产类型。
+
+### 装备的计价与生效
+
+`quantity` 是整份商品数量，`bundle` 仅说明成组件数或一份内可用次数，不再乘价重。依附护甲或盾的攻击资料以 `refs` 关联实物，不重复计重计价。`weapon` 的 `types` 是 B/P/S 数组，`combine` 区分单一、任选、并用、无；`physical` 只兼容首类型。`second` 单列第二端，`range` 表示增量，`maximumRange` 表示独立上限。不能造成常规伤害的行不生成虚构骰。
+
+防具的 `defense` 是加值，`dexCap=-1` 才是无限制，`penalty` 存非负减值幅度。`armor` 另记分类、失败百分比和两档移动参考值。正式角色穿戴时按实际库存值计算，改造件的模板文字标作原型说明，不能用目录价覆盖账本。
+
+`magic.slot` 指定穿戴位，`none` 不是可穿戴槽。`effects` 只允许已登记的目标、类型与数值组合；`manual:true` 表示仍有手裁部分，可与固定加值并存。只有随身、数量为正、未预留且已装备的登记条目贡献固定值。戒指两槽，其他各一；同类取高。预留和账本写入沿用原收据，不把规则脚本存进 Item。
+
+`game.system.api.v1.searchCatalog("", {source:"pack", type:"gear", subtype:"magic", limit:400})` 在截断前按子类过滤。省略 `subtype` 查全部装备；单独指定它隐含 `type:"gear"`。新增目录时先核对 AoN 详情和 CRB 表，再更新 `checkEquipment` 中按分组、解码后详情键排序并以换行拼接的 SHA-256 清单，不能只为通过门禁而更新指纹。
 
 ### 资源与技能
 

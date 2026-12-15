@@ -132,6 +132,10 @@ function template(item:Item,p:Source):Template {
   const entry=official?catalogByDoc.get(p.id):typeof s.contentId==="string"?catalogById.get(s.contentId):undefined;
   if (official && (!entry || entry.type!==type || entry.contentId!==s.contentId)) throw invalid();
   if (entry?.type===type && official) out.name=entry.en.name;
+  if (official && entry?.type==="gear") {
+    Object.assign(system,packItem(entry).system);
+    return out;
+  }
   if (type==="race" || type==="class" || type==="trait" || type==="skill") {
     if (!entry || entry.type!==type) throw invalid();
     Object.assign(system,packItem(entry).system,{enabled:true});

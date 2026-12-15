@@ -3,6 +3,7 @@ const TOKEN = /^Scene\.([\w-]+)\.Token\.([\w-]+)$/u;
 const SOURCES = ['pack', 'world', 'token'];
 const ACTORS = ['character', 'npc'];
 const ITEMS = ['gear', 'spell', 'feat', 'buff', 'race', 'class', 'skill', 'trait'];
+const GEAR = ['gear', 'weapon', 'armor', 'shield', 'accessory', 'magic'];
 const fold = value => value.trim().toLowerCase();
 const fail = message => { throw new Error(`PF1 Reborn: ${message}`); };
 const values = collection => collection?.contents ?? (collection?.values ? [...collection.values()] :
@@ -74,6 +75,9 @@ function itemSystem(item) {
     level: item.level,
     quantity: item.quantity,
     equipped: item.equipped,
+    ...(item.type === 'gear' && { subtype: item.subtype, price: item.price, weight: item.weight,
+      category: item.category, bundle: item.bundle, weapon: item.weapon, armor: item.armor, magic: item.magic,
+      defense: item.defense, dexCap: item.dexCap, penalty: item.penalty, manual: item.manual }),
   };
 }
 
@@ -130,7 +134,8 @@ async function searchCharacterItems(game, dataAccess, data) {
   await dataAccess.auditLog('searchCharacterItems', audit, 'attempt');
   const { actorId, summary } = actorSummary(game, data.characterIdentifier);
   const rows = [...summary.items, ...conditions(summary).map(row => ({ ...row, type: 'effect', scope: 'actor' }))];
-  const matches = rows.filter(item => (!type || fold(item.type) === type) &&
+  const matches = rows.filter(item => (!type || fold(item.type) === type ||
+      (item.type === 'gear' && item.subtype === type && GEAR.includes(type))) &&
     (!category || categories[category](item)) &&
     [item.id, item.name, item.contentId, item.description?.replace(/<[^>]*>/gu, ''), ...(item.aliases ?? [])]
       .some(value => typeof value === 'string' && fold(value).includes(query))).slice(0, limit);
@@ -208,6 +213,13 @@ function compendiumQuery(rawQuery, filters) {
   const terms = [];
   let spellSyntax = false;
   for (const word of text(rawQuery, 'query').split(/\s+/u)) {
+    if (/^gear:/iu.test(word)) {
+      const subtype = fold(word.slice(5));
+      if (subtype !== 'all' && !GEAR.includes(subtype)) fail('unsupported gear subtype');
+      setFilter(filters, 'type', 'gear');
+      if (subtype !== 'all') setFilter(filters, 'subtype', subtype);
+      continue;
+    }
     const field = /^(book|level):(.+)$/iu.exec(word);
     const shorthand = /^([a-z][a-z0-9_-]*):(\d+)$/iu.exec(word);
     const book = value => {
@@ -240,6 +252,7 @@ async function catalog(game, query, filters) {
   const rows = await apiMethod(game, 'searchCatalog')(query, filters);
   if (!Array.isArray(rows) || rows.some(hit => !hit?.id || !hit.name || !hit.type || !hit.uuid ||
       (filters.source && hit.source !== filters.source) || (filters.type && hit.type !== filters.type) ||
+      (filters.subtype && hit.subtype !== filters.subtype) ||
       (hit.source === 'pack' && !hit.pack))) fail('invalid catalog response');
   return rows;
 }
