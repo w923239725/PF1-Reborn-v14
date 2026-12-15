@@ -90,6 +90,7 @@
       "counter": "Cancels the opposing effect",
       "check": "Spell-modified check", "base": "Modifier before spells", "skill": "Skill", "perception": "Perception", "strength": "Strength check", "strengthSkill": "Strength skill", "fear": "Save against fear", "fearImmunity": "Immune to fear", "against": "Opponent if favored enemy applies",
       "Events": "Send read-only action events to local extensions", "card": "Spell card", "search": "Search and class rankings", "query": "English or Chinese; blank lists all",
+      "rankedOnly": "Top 30 only",
       "all": "All visible entries", "world": "World", "none": "No matching entries.", "next": "Continue", "close": "Close", "save": "Save",
       "bard": "Bard", "cleric": "Cleric", "druid": "Druid", "paladin": "Paladin", "ranger": "Ranger", "sorcerer": "Sorcerer", "wizard": "Wizard",
       "book": "Spellbook and preparation", "level": "Spell level", "prepare": "Enter prepared copies per spell up to the total capacity.", "spontaneous": "Spontaneous: shared slots per level. GM checks spells known.",

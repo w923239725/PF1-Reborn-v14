@@ -6,9 +6,9 @@ import { gear, wallet } from "../character/sheet";
 import { LabError } from "../lab/settlement";
 import { confirm, esc, input, text, tr } from "../spells/display";
 import { classes, isBook } from "../spells/schema";
-import { spells } from "../spells/catalog";
+import { allSpells as spells } from "../spells/catalog";
 import { searchable } from "../library";
-import { categories, copper, gold, recipe, slots, total } from "./pricing";
+import { categories, copper, gold, recipe, slots, total, validCircle } from "./pricing";
 import { estimate, newComparison, progress, schedule, validBase } from "./crafting";
 import type { Design } from "./crafting";
 import { account, assertNative, commit, equal, interrupted, jobs, ledger, undo } from "./ledger";
@@ -174,8 +174,8 @@ async function design(a:Actor) {
   const consumable=["scroll","potion","wand"].includes(kind);
   const custom=kind==="custom";
   const armor=!original && (kind==="armor" || kind==="shield");
-  const choices=spells.flatMap(s=>s.bindings.filter(b=>b.book===book)
-    .map(b=>option(s.id,`${b.level} · ${text(s).name}`))).join("");
+  const choices=consumable?spells.flatMap(s=>s.bindings.filter(b=>b.book===book && validCircle(kind,s.id,b.level))
+    .map(b=>option(s.id,`${b.level} · ${text(s).name}`))).join(""):"";
   const html=`<label>${t("name")}<input name="name" required maxlength="100" value="${esc(original?.name??"")}"></label>`+
     count("cl",prior?.cl??(consumable?1:3),1,20)+
     (consumable ? select("spell",choices)+gp("component")+(kind==="potion"?check("eligibleTarget"):"") :

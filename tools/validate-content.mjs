@@ -57,7 +57,7 @@ export function checkCore(rows) {
 export function checkPublicData(rows) {
   const text=JSON.stringify(rows).replace(/https?:\/\/[^"\\\s]+/gi,url=>decodeURIComponent(url))
     .normalize("NFKC").replace(/%20|[+_-]/gi," ");
-  if (/\b(?:Cheliax|Wayang\s+Spellhunter|Golarion|Absalom|Varisia)\b/i.test(text))
+  if (/\b(?:Cheliax|Wayang\s+Spellhunter|Golarion|Absalom|Varisia|Sarenrae|Desna|Iomedae|Pharasma|Gozreh|Calistria|Norgorber|Rovagug|Cayden\s+Cailean|Zon\s+Kuthon|Aroden|Shelyn|Urgathoa|Abadar|Gorum|Torag|Lamashtu|Irori)\b|莎伦莱|莎伦瑞|格拉利昂|阿布萨罗姆/i.test(text))
     throw Error("Private setting name in distributed content; use the public alias and a hashed match key");
 }
 
@@ -107,12 +107,39 @@ export function checkEquipment(rows) {
       throw Error(`CRB equipment roster mismatch: ${group}`);
   }
 }
+// Derived independently from the 623 AoN source links and each of the seven class lists.
+const coreList="a818a081cf38cdf882e5a562be9a1a252d9291e9ab69f95a3b37aefe3596fd58";
+const supplementalKeys="93267c1db432f3a2c63dab96020552bba6626e7d7e1a81c34c56a6a514815191";
+export function checkSpells(rows,definitions) {
+  const byId=new Map(definitions.map(d=>[d.id,d]));
+  const all=rows.filter(r=>r.type==="spell");
+  const unique=new Set(),docs=new Set(),core=[],added=[];
+  for (const r of all) {
+    const d=byId.get(r.contentId);
+    if (!d || unique.has(r.contentId) || docs.has(r.docId) || r.docId!==d.docId ||
+        r.tier!==d.tier || r.tier!==({auto:"L1",assist:"L2",record:"L3",manual:"L4"})[d.rule.kind] ||
+        !r.bindings.length || new Set(r.bindings.map(b=>b.book)).size!==r.bindings.length)
+      throw Error(`Invalid spell registry: ${r.contentId}`);
+    unique.add(r.contentId);docs.add(r.docId);
+    const url=new URL(r.source),name=url.searchParams.get("ItemName");
+    if (!name || url.origin!=="https://aonprd.com" || url.pathname!=="/SpellDisplay.aspx" ||
+        url.searchParams.size!==1 || url.hash) throw Error(`Invalid spell detail: ${r.contentId}`);
+    const key=`${name}|${r.bindings.map(b=>`${b.book}:${b.level}`).sort().join(",")}`;
+    if (d.source.startsWith("https://")) added.push(`${r.contentId}|${r.docId}|${key}`);
+    if (d.source.startsWith("CRB") || d.source.startsWith("https://")) core.push(key);
+  }
+  const digest=values=>createHash("sha256").update(values.sort().join("\n")).digest("hex");
+  if (all.length!==656 || byId.size!==definitions.length || byId.size!==all.length ||
+      core.length!==623 || added.length!==526 || digest(core)!==coreList || digest(added)!==supplementalKeys)
+    throw Error("CRB spell roster, identity or class levels differ from AoN");
+}
 export async function validated(file) {
   const {module:content}=await runnerImport("./src/content/catalog.ts",{configFile:false});
   const rows=file?content.validateContent(JSON.parse(await readFile(file,"utf8"))):content.catalog;
   checkPublicData(rows);
   checkCore(rows);
   checkEquipment(rows);
+  checkSpells(rows,content.spellDefinitions);
   return rows.map(content.packItem);
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {

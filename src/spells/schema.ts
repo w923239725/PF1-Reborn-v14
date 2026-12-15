@@ -1,5 +1,7 @@
 import frozen from "./frozen.json";
 import { sizeSpells } from "./size";
+import { parseCoreSpells } from "../content/crb3";
+import type { EnergyType } from "../rules/mitigation";
 
 export const classes = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "wizard"] as const;
 export type Book = typeof classes[number];
@@ -21,7 +23,8 @@ export const baseline: CatalogRow[] = frozen.map(row => {
   if (!checkRow(row)) throw new Error(`Invalid spell: ${row.id}`);
   return row;
 });
-export const availableSpells:CatalogRow[]=[...baseline,...sizeSpells];
+export const supplements=parseCoreSpells(classes);
+export const availableSpells:CatalogRow[]=[...baseline,...sizeSpells,...supplements];
 export type Duration = number | "round/level" | "minute/level" | "10min/level" | "hour/level" |
   "day/level" | "manual" | "concentration";
 export type Stat = "attack" | "damage" | "ac" | "save" | "ref" | "skill" | "fearSave" |
@@ -45,7 +48,7 @@ export type Automatic = Common & {
   save?: Save; sr?: boolean; touch?: boolean;
   check?: "half" | "negate" | "partial";
   dice?: { count: Scale; faces: number; bonus?: Scale };
-  damage?: "fire" | "split" | "force" | "sonic" | "untyped" | "negative";
+  damage?: EnergyType | "split" | "force" | "untyped" | "negative";
   missiles?: boolean;
   successDice?: { count: Scale; faces: number };
   healing?: Scale | "dice";
@@ -61,7 +64,7 @@ export type Assisted = Common & {
   kind: "assist";
   aid: "save" | "check" | "region" | "condition" | "roll" | "choice";
   save?: Save; sr?: boolean; radius?: number;
-  roll?: string; condition?: string;
+  roll?: string | Automatic["dice"]; condition?: string;
 };
 export type Recipe = Automatic | Assisted | (Common & { kind: "record" | "manual" });
 export type Recipes = Record<string, Recipe>;

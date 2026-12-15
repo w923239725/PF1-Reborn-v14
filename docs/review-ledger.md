@@ -10,7 +10,8 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.18.2** | **CRB-2 复审补丁** | 闭环 `v0.18.1` 复审余项 `C2-H3-R1`、`C2-H3-R2`、`C2-R-L1`、`C2-R-L2` 及迟到读取/空账本恢复防护（新增 7 项回归） | 45 文件 / 1,384 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | **待复审** |
+| **v0.19.0** | **CRB-3** | 全 CRB 法术补齐与千条压测：新增 526 条补全 AoN CRB 全部 623 法术/1,455 绑定（合计 656 法术、七类 1,304 条），完成千条检索与 20 级满载高环卡回归压测，带入 `C2-R2-L1` | 46 文件 / 1,960 项 | [验收](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) · [契约](p7a-content-contract.md) | **待审查** |
+| **v0.18.2** | **CRB-2 复审补丁** | 闭环 `v0.18.1` 复审余项 `C2-H3-R1`、`C2-H3-R2`、`C2-R-L1`、`C2-R-L2` 及迟到读取/空账本恢复防护（新增 7 项回归） | 45 文件 / 1,384 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | 已验收封板 |
 | **v0.18.1** | **CRB-2 返工** | 闭环 `v0.18.0` 合并审查指出的全部 `C2-H1`～`C2-H3`、`C1-M4-R1`、`C2-M1`～`C2-M4`、`C2-L1`～`C2-L4` 及冷加载/账本保护细节（新增 22 项回归并双端复验） | 45 文件 / 1,377 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | 已返工至 v0.18.2 |
 | **v0.18.0** | **CRB-2** | 装备与标志性魔法物品全量：320 件装备（82 武器弹药、21 护甲盾牌、124 冒险/炼金/工具、93 标志性魔法物品含 48 件自动穿戴加值），联动负重/穿戴限制/同类取高/商店/工坊升级与 MCP 检索 | 45 文件 / 1,355 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.18.1 |
 | **v0.17.1** | **CRB-1 返工** | 闭环 `v0.17.0` 审查指出的 `C1-H1`、`C1-M1`～`C1-M5` 与 `C1-L2`～`C1-L4`（新增 16 项回归测试并真机复验） | 44 文件 / 1,320 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) | 已验收封板（C1-M4-R1 已于 v0.18.1 闭环） |
@@ -35,14 +36,37 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待复审] v0.18.2 · CRB-2 账本并发与读取保护最终收口补丁
+### [待审] v0.19.0 · CRB-3 全 CRB 0–9 环法术全量补齐与千条合集性能压测
+- **交付版本**：`v0.19.0`（基于 `89d2437`；请用 `git diff 89d2437..HEAD` 核验）
+- **本轮开发任务范围（CRB-3）**：
+  1. 顺手带入 `v0.18.2` 遗留的 1 项 Low 加固 `C2-R2-L1`（`src/economy/ledger.ts:248` 过时代次读不一致时置位 `uncertain`）；
+  2. 对照 AoN 官方 CRB 目录补齐剩余 **526 条** 0–9 环法术（AoN CRB 全书 623 法术、七核心施法职业 1,455 条环级绑定零差异；连同既有 M2 扩展书与体型法术合计 **656 条法术**，全系统七类合计 **1,304 条**），按 `src/content/crb3/` 模块拆分并完整保留原 130 条榜位与 `docId`；
+  3. 坚持 L1–L4 诚实分级与既有声明式模板复用，零 JS 脚本注入、零 PI 专名泄露；
+  4. 完成千条合集双语检索压测（原生检索 P95 43.0–43.1 ms，API P95 1.2–3.3 ms）与 20 级满载高环角色卡性能回归（412 已知法术按键引用首开 51.3 ms、重绘/改值/预览 P95 40.3/92.9/49.6 ms；诚实报告与 P6-E 同机配对差异及全量内嵌 554 件数据）。
+- **明确非目标（不审作缺漏）**：本轮未启动 **P8-UI**（暗金奇幻视觉与 BG3 风格底部战斗 HUD）；怪物图鉴不在公开主线范围；公开发布合规项（`LICENSE`/文档级 OGL/公开版 `README`/`L-4`）留待最终「Release」会话收口。
+- **关键文件与产出**：`dist/pf1-reborn.zip`、`src/content/crb3/`、`docs/crb3-acceptance.md`、`docs/crb3-deferred-issues.md`、`tests/crb3.test.mjs`。
+- **重点审核焦点**：
+  1. 抽查新增 526 条 CRB 法术的 AoN 官方职业环级绑定、L1–L4 配方一致性、`originalHash`/别名合规性与全仓零 Paizo PI 专名泄露；
+  2. 重点核查本次对 `src/spells/*`、`src/economy/pricing.ts`（消耗品/药水配方扩展）、`src/time/effects.ts`、`src/sbc/*`、`src/library.ts`、`src/content/search.ts`（检索索引/缓存优化）与 `src/economy/ledger.ts`（`C2-R2-L1`）的联动改动，确保无缓存脏数据、无越权泄露、无破坏既有 1,384 项核心回归；
+  3. 核验 `tools/validate-content.mjs` 与 `tests/crb3.test.mjs` 对 1,304 条全量目录的校验覆盖真实有效。
+- **验证结果**：
+  - 独立验证：`npm run validate:content` 通过（**1,304 条**：7 种族、12 职业、41 背景、92 技能、176 专长、320 装备、**656 法术**），`npm test` 46 个测试文件、**1,960 项全部通过**（净增 576 项）；
+  - 真机验收：Foundry 14.360 双端验证 0–9 环 L1–L4、准备/自发、Babele ZIP、MCP 路由及 31 笔演练全撤回，完成检索与 20 级卡压测；两路 Gemini 4 Neon 独立复核通过。
+- **审核结论**：`待审核（请审查会话完成后在此填写：通过 / 需返工 + 问题编号）`
+
+---
+
+### [已封板] v0.18.2 · CRB-2 账本并发与读取保护最终收口补丁
 - **交付版本**：`v0.18.2`（基于 `ec2aa49`；请用 `git diff ec2aa49..HEAD` 快速核验）
 - **本轮补丁范围**：
   - `C2-H3-R1`（High）：`ledger.ts` `book()` 在 `writing.has(pack)` 时直接抛 `Pending`，且 `persist()` 异常分支确保 `uncertain.add(pack)`；
   - `C2-H3-R2`（Medium）：已预热后 `pack.getDocument(bookId)` 抛错或已有账本异常读回 `undefined` 均置位 `uncertain.add(pack)` 并抛 `Uncertain`，并补齐迟到读取与首次空账本恢复防护；
   - `C2-R-L1` & `C2-R-L2`（Low）：无甲持强化盾允许衣物作魔化法衣目标；`sheet.ts` / `editor.ts` 打开窗口前提前 `ensureSettled()`。
 - **验证结果**：`npm run validate:content` 通过（778 条），`npm test` 45 文件 / **1,384 项通过**（+7 项），Foundry 14.360 原服双端核验及 Gemini 4 Neon 独立复核均通过。
-- **审核结论**：`待复审（请审查会话快速核验后在此填写：通过 / 需返工）`
+- **审核结论**：**通过（CRB-2 正式验收封板，可进入 CRB-3）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉仲裁，审阅基线 `ec2aa49..89d2437`）
+  - **主管实测基线**：`npm run validate:content`（778 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（45 文件 / 1,384 项，+7 项）全部通过。
+  - **逐项闭环确认**：`C2-H3-R1`（`src/economy/ledger.ts:63-67,222-238,323-339` `beginWrite` 递增 `revisions`、写入期间拒绝并发读、异常分支保持 `uncertain` 仅由单并发 `getDocuments` 权威对账解除，迟到读不覆盖 `loaded`）、`C2-H3-R2`（`ledger.ts:224-254` 预热后读失败或已有账本异常缺失置位 `uncertain` 并抛 `Uncertain`，空世界首读失败 fail-closed 且经权威空回读正常解锁）、`C2-R-L1`（`src/spells/profile.ts:55-71` 无甲持强化盾允许衣物作魔化法衣目标且不与护腕重叠）、`C2-R-L2`（`src/character/sheet.ts:22-23`、`src/character/editor.ts:156-175` 打开输入/选择窗前提前 `ensureSettled()`）及新增 7 项回归测试全部核验有效。
+  - **残留问题**：`Critical: 0` / `High: 0` / `Medium: 0`。记录 1 项非阻断 `Low` 防御性加固建议（`C2-R2-L1`）：`src/economy/ledger.ts:248` 过时代次分支可顺手检查若 `pack.get?.(bookId) !== loaded.get(pack)` 则置位 `uncertain.add(pack)`，防范理论上的乱序迟到 `getDocument` 回填污染合集内存缓存（单 GM 有序 WebSocket 下实机可达性极低，留待后续顺手补入，不阻塞 CRB-2 封板）。
 
 ---
 

@@ -156,15 +156,15 @@ function section(a:Actor,card:HTMLElement) {
   const readable=[...a.items].filter(i=>readableItem(i) && definition(i));
   if (!readable.length) return;
   const list=readable.filter(i=>["race","class","trait","skill"].includes(i.type));
-  const d=a.system.build?character(a):undefined,editable=designated();
-  const pools=classPools(a,d),chosen=traits(a),branches=specialties(a);
+  const d=list.length && a.system.build?character(a):undefined,editable=designated();
+  const pools=list.length?classPools(a,d):[],chosen=list.length?traits(a):[],branches=list.length?specialties(a):[];
   const root=card.ownerDocument.createElement("details");
   root.dataset.catalogPanel="";
   const summary=card.ownerDocument.createElement("summary");
   summary.textContent=list.length?`${say("种族、职业资源、特征与技能","Race, pools, traits & skills")} (${list.length})`:
     say("来源译文","Source translations");
   root.append(summary);
-  const expected=stamp(a);
+  const expected=list.length && editable?stamp(a):"";
   button(root,"refreshContent",async()=>{
     const changes=[...a.items].filter(i=>readableItem(i) && definition(i)).flatMap(i=>{
       const display=itemView(i);

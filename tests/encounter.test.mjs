@@ -6,10 +6,13 @@ import { canReact, events, pending, slots, statuses, tactics } from "../src/lab/
 import { change, closeManually, commit, reverse } from "../src/lab/battle-ledger";
 import { activeTurn } from "../src/lab/turn";
 import { remaining } from "../src/lab/settlement";
-import { runCommand } from "../src/lab/battle";
+import { runCommand, signature } from "../src/lab/battle";
+import { stamp } from "../src/character/actor";
 import { writeHealth } from "../src/lab/health-write";
 import { castMenu, checkMenu } from "../src/spells/cast";
 import { spells } from "../src/spells/catalog";
+import { supplements } from "../src/spells/schema";
+import { energyTypes } from "../src/rules/mitigation";
 import { liveGrants, bonuses, pools, pool } from "../src/spells/effects";
 import { afterTemporary, consume } from "../src/rules/pools";
 import { touchModifier } from "../src/spells/profile";
@@ -82,6 +85,28 @@ function encounter(n = 3) {
   return { c: combat, turns, storage };
 }
 
+it("keeps complete v14 source and embedded spell changes in both preview and sheet guards",()=>{
+  const {turns}=encounter();
+  const actor=turns[0].actor;
+  const raw=structuredClone(actor.system);
+  const spell={contentId:"lightning-bolt",summary:"Spell",house:{entries:[]}};
+  actor.items=[{id:"s",name:"Spell",type:"spell",system:spell}];
+  actor.toObject=()=>({system:structuredClone(raw)});
+  const read=()=>[signature(activeTurn()),stamp(actor)];
+  const plain=read();
+  actor.system._source=raw;
+  actor.items[0].system={_source:spell};
+  expect(read()).toEqual(plain);
+  spell.house.entries.push({amount:1});
+  const next=read();
+  raw.spellSlots["wizard-3"]={capacity:1};
+  const last=read();
+  for(const i of [0,1]){
+    expect(next[i]).not.toBe(plain[i]);
+    expect(last[i]).not.toBe(next[i]);
+  }
+});
+
 function spellFixture(s) {
   const battle = encounter();
   if (["invisibility","greater-invisibility"].includes(s.id)) {
@@ -103,7 +128,7 @@ function spellFixture(s) {
   source.actor.system.spellSlots[key] = slot(1,spontaneous(book) ? [] : [s.id],book,level);
   for (const p of turns) {
     Object.assign(p.actor.system, { attack:{base:5,morale:0,markedMorale:0}, defenses:{touch:10}, magic:{favored:4,armor:0,shield:0,enhancement:0},
-      energy:{ fire:{resistance:0,immune:false}, sonic:{resistance:0,immune:false} } });
+      energy:Object.fromEntries(energyTypes.map(type=>[type,{resistance:0,immune:false}])) });
     Object.assign(p.actor.system.battle,{will:0,fort:0});
     p.token.name = p.token.id;
   }
@@ -123,7 +148,7 @@ function spellFixture(s) {
   return {...battle,source,target,key,data};
 }
 
-it.each(spells.filter(s => s.tier === "L1"))("casts and reverses $id through the GM workflow", async s => {
+it.each([...spells,...supplements].filter(s => s.tier === "L1"))("casts and reverses $id through the GM workflow", async s => {
   const {c,turns,source,target,key} = spellFixture(s);
   const before = JSON.stringify(turns.map(p => p.actor.system));
   await castMenu(activeTurn());
@@ -156,7 +181,7 @@ it("rolls back an interrupted spell including the actual slot but not an unrelat
   expect(JSON.stringify(turns.map(p => p.actor.system))).toBe(before);
 });
 
-it.each(spells.filter(s => s.tier !== "L1"))("keeps $id under GM control and refunds its exact receipt", async s => {
+it.each([...spells,...supplements].filter(s => s.tier !== "L1"))("keeps $id under GM control and refunds its exact receipt", async s => {
   const {c,turns,source,key} = spellFixture(s);
   const before = JSON.stringify(turns.map(p => p.actor.system));
   await castMenu(activeTurn());

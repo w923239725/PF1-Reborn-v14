@@ -107,7 +107,7 @@ declare namespace foundry {
       name: string;
       type: string;
       visible: boolean;
-      system: {branch?:string;rank?:number;path?:string;secondPath?:string;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
+      system: {readonly _source?:Readonly<Record<string,unknown>>;branch?:string;rank?:number;path?:string;secondPath?:string;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
         product:import("./economy/ledger").Product|null} & import("./character/rules").Gear;
       sheet: LabSheet;
       testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
@@ -344,7 +344,7 @@ declare const game: {
     register(scope:string,key:"summons",options:{scope:"world";config:false;type:ArrayConstructor;default:never[]}):void;
     get(scope: string, key: "translations"): Record<string, {name: string; description?: string}>;
     set(scope: string, key: "translations", value: object): Promise<unknown>;
-    register(scope: string, key: "translations", config: {name:string;scope:"world";type:ObjectConstructor;default:object;config:false}): void;
+    register(scope: string, key: "translations", config: {name:string;scope:"world";type:ObjectConstructor;default:object;config:false;onChange:()=>void}): void;
     get(scope: string, key: "lifecycle"): boolean;
     register(scope: string, key: "lifecycle", config: {name: string; scope: "client"; type: BooleanConstructor; default: boolean; config: boolean}): void;
     get(scope: string, key: "labGM"): string;

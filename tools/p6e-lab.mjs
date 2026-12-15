@@ -1,7 +1,7 @@
 // Developer-only: bundle with Rolldown and serve ONLY in a disposable copy.
 import { advance, derive } from "../src/character/rules";
 import { casting, validateList } from "../src/character/daily";
-import { spells } from "../src/spells/catalog";
+import { allSpells, spells } from "../src/spells/catalog";
 
 const scope="pf1-reborn";
 const group="P6E · ";
@@ -73,7 +73,7 @@ export async function prepare(confirmCopy) {
     !game.actors.some(a=>a.name.startsWith(group)),"Expected fresh isolated lab");
   const pack=game.packs.get(`${scope}.spells`), sizes=game.packs.get(`${scope}.sizes`);
   const docs=await pack.getDocuments(),extra=await sizes.getDocuments();
-  check(docs.length===128 && extra.length===6,"Incomplete compendia");
+  check(docs.length+extra.filter(i=>i.type==="spell").length===allSpells.length && extra.length===6,"Incomplete compendia");
   const spellItems=wizard.map(s=>{
     const doc=docs.find(x=>x.id===s.docId);
     check(doc?.system.contentId===s.id,s.name);

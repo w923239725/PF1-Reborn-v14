@@ -98,7 +98,7 @@ function slot(g:Gear) {
 }
 const capacity=(target:string)=>target==="ring"?2:1;
 // A batch can contain competing items before any one pre-update sees the rest.
-export function wornGear(gear:readonly Gear[]) {
+export function wornGear<T extends Gear>(gear:readonly T[]) {
   const counts=new Map<string,number>();
   return gear.filter(g=>g.carried && g.equipped && g.quantity>0 && !g.reserved).sort(byOrder).filter(g=>{
     const target=slot(g);

@@ -6,7 +6,7 @@ import { basic, quote, total } from "../src/economy/pricing";
 import { catalogById,packItem } from "../src/content/catalog";
 import { initRules } from "../src/character/editor";
 import { gear, initCharacter, wallet } from "../src/character/sheet";
-import { inventoryBlocked } from "../src/economy/ledger";
+import { combatPrivate, inventoryBlocked, passageReceipt } from "../src/economy/ledger";
 
 afterEach(()=>vi.unstubAllGlobals());
 const money=gp=>({pp:0,gp,sp:0,cp:0});
@@ -170,9 +170,40 @@ it("discards a delayed settled image after an intervening transaction was interr
   const pending=ledger();
   buyer.update.mockResolvedValueOnce(undefined);
   await expect(commit("trade",undefined,()=>pay(buyer,other,1))).rejects.toThrow("Uncertain");
-  delayed.resolve({getFlag:()=>[]});
+  const stale={getFlag:()=>[]};
+  pack.get=()=>stale;
+  delayed.resolve(stale);
   await expect(pending).rejects.toThrow("Pending");
   expect(inventoryBlocked(buyer)).toBe(true);
+  const reload=vi.spyOn(pack,"getDocuments");
+  pack.set=(_,doc)=>{pack.get=()=>doc};
+  expect((await ledger())[0].phase).toBe("applying");
+  expect(reload).toHaveBeenCalledOnce();
+  expect(inventoryBlocked(buyer)).toBe(true);
+});
+it.each(["passageV1","combatPrivate"])("rejects a stale index image arriving after a %s write",async key=>{
+  const {buyer,pack,doc}=fixture();
+  const deferred=Promise.withResolvers(),values={economyV1:[],combatPrivate:{}};
+  const receipt="a".repeat(32);
+  pack.ownership.ASSISTANT="NONE";
+  pack.getDocument=vi.fn(pack.getDocument).mockReturnValueOnce(deferred.promise);
+  doc.getFlag=(_,k)=>values[k];
+  doc.update=async()=>{
+    if(key==="passageV1") values.passageV1="new";
+    else values.combatPrivate[receipt]="new";
+    return doc;
+  };
+  const late=ledger();
+  if(key==="passageV1") await passageReceipt("new");
+  else await combatPrivate(receipt,"new");
+  const stale={getFlag:()=>[]};
+  pack.get=()=>stale;
+  deferred.resolve(stale);
+  await expect(late).rejects.toThrow("Pending");
+  expect(inventoryBlocked(buyer)).toBe(true);
+  pack.set=(_,current)=>{pack.get=()=>current};
+  expect(key==="passageV1"?await passageReceipt():(await combatPrivate())[receipt]).toBe("new");
+  expect(inventoryBlocked(buyer)).toBe(false);
 });
 
 it.each(["throws","missing"])("keeps a warmed ledger closed when the cached read is %s",async mode=>{

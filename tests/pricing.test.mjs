@@ -70,6 +70,13 @@ describe("arms and armor", () => {
 });
 
 describe("scrolls, potions, and wands", () => {
+  it.each([["cure-moderate-wounds",2],["cure-serious-wounds",3],["resistance",0],["virtue",0]])(
+    "allows a cleric's %s potion at its actual circle", (spell,circle)=>{
+      expect(price(spellItem("potion",spell,{book:"cleric",cl:5})).circle).toBe(circle);
+    });
+  it("does not use another class's lower circle to allow an illegal potion",()=>{
+    expect(()=>price(spellItem("potion","cure-serious-wounds",{book:"druid",cl:9}))).toThrow("circle");
+  });
   it.each([
     ["scroll", 1_250, 625, 1, 2],
     ["potion", 2_500, 1_250, 1, 2],

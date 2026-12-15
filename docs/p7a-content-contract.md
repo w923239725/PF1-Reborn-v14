@@ -1,6 +1,6 @@
 # P7-A 内容生产契约 v1
 
-适用 0.18.0。CRB-1 扩展角色目录，CRB-2 扩展装备目录，不改变既有条目 ID。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
+适用 0.19.0。CRB-1 扩展角色目录，CRB-2 扩展装备目录，CRB-3 补齐核心法术，不改变既有条目 ID。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
 
 ## 先定来源，再交样板
 
@@ -40,9 +40,19 @@
 | `skill` | `key` 引用[原生技能表](../src/character/skills.ts)。35 项含十种知识；57 个额外分支。`branch` 仅知识、工艺、表演、专业可用。卡上 `rank` 不反写升级步骤；中英同名分支、已有级数不重复加。 |
 | `feat` | `contentId === key`。`category` 为 general/combat/metamagic/creation。`tier`：L1 自动推导、L2 对应操作辅助、L3 记录手动、L4 GM 裁决。录入不等于获得自动化资格；只有白名单键进入角色推导。同一专长与建卡记录合并去重。 |
 | `gear` | `subtype` 为 `gear/armor/shield/accessory/weapon/magic`。`price` 为非负整数 cp，`weight` 为非负磅数，最多两位小数。四份 JSON 及其[字段约束](../src/content/crb2/gear.ts)共用同一投影。不自动替换角色已有攻击方案。 |
-| `spell` | 保留[法术 JSON](../src/spells/frozen.json)、两条体型法术和已有配方注册表，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。新法术先注册并批准配方，不向内容包开放 JS。 |
+| `spell` | 保留[冻结法表](../src/spells/frozen.json)、两条体型法术和已有配方，补充条目放入 [CRB-3 分片](../src/content/crb3/)，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。 |
 
 物品保存稳定键，规则由登记表读取。标准装备继续使用原库存模型；已有交易记录只有缺失与空白展示字段可视为等价。三套合集为 `pf1-reborn.content`、`pf1-reborn.spells`、`pf1-reborn.sizes`。体型合集的四个辅助 Buff 不计为第八种生产类型。
+
+### 法术注册、分级与检索
+
+`spells` 仅表示原有 128 个榜单法术，`baseline` 是对应冻结元数据；游戏功能统一从 `allSpells`、`byId`、`byDoc` 或不依赖配方的 `availableSpells` 取完整列表。体型两条仍只编进 `sizes`。新增 JSON 记录 `id/docId/name/cn/source/bindings/tier/rule`，禁止旧排名、任意脚本和更新路径。`name` 按 AoN 详情键；召唤系列显示罗马编号并保留数字键供检索和译包匹配。不得为保留原名而绕过专名哈希规则。
+
+`rule` 必填 `kind/action/duration/en/zh`。L1 仅可绑定[经核准的模板](../src/content/crb3/templates.ts)，不能从 JSON 注入任意效果。L2 的 `aid` 限定为 `save/check/region/condition/roll/choice`，允许结构化豁免、法抗、半径和受限骰式；辅助投骰不等于自动扣血。L3、L4 均不接收数值效果；不确定的动作或时间写 `manual`，并在卡面说明。详见[分片校验器](../src/content/crb3/index.ts)。
+
+生产时从 [AoN 核心书目](https://aonprd.com/SourceDisplay.aspx?FixedSource=PRPG%20Core%20Rulebook)逐条提取详情键，将七份职业页按环级反向汇总，再比对详情页的 `Level`。`checkSpells` 固定两个独立核对值：按行排序的 `详情键|职业:环级,...`，以及新增行的 `id|docId|详情键|职业:环级,...`，职业也按键排序；以换行拼接后计算 SHA-256。指纹只防清单漂移，不能代替复核摘要。升级数据的唯一出口仍是 `validateContent → packItem → pack.mjs`。
+
+检索面板可选职业、环级及仅看前 30 名，0 环与空条件不同。`searchCatalog("闪电束",{source:"pack",book:"wizard",level:3})` 先按同一职业绑定筛环再截断。静态名称可复用索引；权限、世界物品与当前译文每次重读，不缓存可见结果。
 
 ### 装备的计价与生效
 

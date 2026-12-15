@@ -90,6 +90,7 @@
       "counter": "与现有相反效果抵消",
       "check": "带法术加值的检定", "base": "原修正（不含法术）", "skill": "技能", "perception": "察觉", "strength": "力量检定", "strengthSkill": "力量相关技能", "fear": "抗恐惧豁免", "fearImmunity": "免疫恐惧", "against": "适用宿敌时指定对手",
       "Events": "向本机扩展发送只读动作事件", "card": "法术卡", "search": "检索与职业榜", "query": "英文或中文，留空查看全部",
+      "rankedOnly": "仅显示职业前 30 名",
       "all": "全部可见条目", "world": "世界", "none": "没有符合条件的条目。", "next": "继续", "close": "关闭", "save": "保存",
       "bard": "吟游诗人", "cleric": "牧师", "druid": "德鲁伊", "paladin": "圣武士", "ranger": "游侠", "sorcerer": "术士", "wizard": "法师",
       "book": "法术书与准备", "level": "环级", "prepare": "填写每个法术准备几份，总数不能超过容量。", "spontaneous": "自发施法：同环共用次数，已知法术由 GM 核对。",

@@ -28,7 +28,7 @@ import { bonuses, liveGrants, pool, pools, saveBonus } from "./effects";
 import type { MagicCast } from "./effects";
 import { afterTemporary, consume } from "../rules/pools";
 import type { Use } from "../rules/pools";
-import { resolveSpell, scale, stacked, type Bonus } from "./engine";
+import { assistedFormula, resolveSpell, scale, stacked, type Bonus } from "./engine";
 import { defenseModifier, touchModifier } from "./profile";
 import { rounds } from "./schema";
 import type { SpellDefinition } from "./schema";
@@ -61,15 +61,17 @@ interface Selection {
   source:Participant;spell:SpellDefinition;book:Book;level:number;left:number;
   device?:Device;qualification?:string;meta?:Meta[];
 }
-function options(turn: ActiveTurn):Selection[] {
-  return participants(turn.combat).flatMap(source => spells.flatMap(spell => {
+function options(turn: ActiveTurn,onlySpell?:string):Selection[] {
+  const pool=onlySpell?spells.filter(s=>s.id===onlySpell):spells;
+  return participants(turn.combat).flatMap(source => pool.flatMap(spell => {
+    if (onlySpell && source.actor!==turn.actor) return [];
     if (source.id !== turn.combat.combatant?.id && spell.rule.action !== "immediate") return [];
     return spell.bindings.flatMap(({book,level}) => {
       const books=source.actor.system.spellSlots;
       const row = books[slotKey(book,level)];
       const left = available(row,book,spell);
       const entries:Selection[]=left>0?[{source,spell,book,level,left}]:[];
-      if (source.id===turn.combat.combatant?.id && Object.keys(books).some(k=>k.startsWith(`${book}-`) && Number(k.split("-")[1])>level)) {
+      if (spell.rule.kind==="auto" && source.id===turn.combat.combatant?.id && Object.keys(books).some(k=>k.startsWith(`${book}-`) && Number(k.split("-")[1])>level)) {
         for (const meta of metaChoices(books,book,spell)) {
           entries.push({source,spell,book,level,meta,left:metaAvailable(books,book,spell,meta)});
         }
@@ -136,8 +138,8 @@ function targetsForm(turn: ActiveTurn, selection: Selection) {
 async function dice(s: SpellDefinition, cl: number,meta:Meta[]=[]) {
   const r = s.rule;
   if (r.kind === "assist" && r.roll) {
-    if (!/^\d+d\d+(?: \+ (?:@cl|\d+))*$/.test(r.roll)) throw new LabError("InvalidRoll");
-    const formula = r.roll.replace("@cl",String(cl));
+    const formula=assistedFormula(r.roll,cl);
+    if (!/^\d+d\d+(?: \+ \d+)*$/.test(formula)) throw new LabError("InvalidRoll");
     return { formula, amount: await roll(formula), partial:0 };
   }
   if (r.kind !== "auto" || !r.dice || r.missiles) return { formula:"",amount:0,partial:0 };
@@ -211,7 +213,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const actor = p.actor.system;
     const hostile = r.kind === "auto" && r.undead && actor.magic.undead;
     const save = checks?.save && !(r.kind === "auto" && (r.healing && !hostile || r.body && data.willing===true)) ? checks.save : undefined;
-    const attack = hostile || (r.kind === "auto" && r.touch);
+    const attack = r.kind === "auto" && (r.touch || (hostile && r.target==="one"));
     const sr = (hostile || checks?.sr) && actor.battle.sr > 0;
     const n = missiles ? number(data[`m${p.id}`],5,1) : 0;
     const mod = save ? actor.battle[save] : null;
@@ -284,7 +286,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const grants = liveGrants(c,id);
     const list = bonuses(c,p);
     const energy = r.kind === "auto" && r.chooseEnergy ? energyTypes.find(v => v === data.energy) :
-      r.kind === "auto" && r.damage === "sonic" ? "sonic" : "fire";
+      r.kind === "auto" ? energyTypes.find(v=>v===r.damage)??"fire" : "fire";
     if (!energy) throw new LabError("Invalid");
     const defense = stats.energy[energy];
     const offense = bonuses(c,source,p);
@@ -458,7 +460,7 @@ export async function useDevice(turn:ActiveTurn,device:Device,access:string,revi
 // Callers outside the native tracker retain the step-by-step flow.
 export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell?:string,requireApproval=false) {
   checkGM();
-  const choices = options(turn).filter(s=>!onlySpell || (s.source.actor===turn.actor && s.spell.id===onlySpell));
+  const choices = options(turn,onlySpell);
   if (!choices.length) throw new LabError("NoSlots");
   const expected = signature(turn);
   let selected = choices[0];

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { conditions } from "../rules/encounter";
-import { byId, spells } from "../spells/catalog";
+import { byId, allSpells as spells } from "../spells/catalog";
 import { rounds } from "../spells/schema";
 import { scale, type Bonus } from "../spells/engine";
 

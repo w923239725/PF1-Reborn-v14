@@ -1,10 +1,10 @@
 import { heal, validDie } from "../rules/encounter";
 import type { Condition } from "../rules/encounter";
-import { mitigate } from "../rules/mitigation";
+import { energyTypes, mitigate } from "../rules/mitigation";
 import type { EnergyType } from "../rules/mitigation";
 import { rounds } from "./schema";
 import { stacksBySource } from "../providers";
-import type { Modifier, Scale, SpellDefinition, Stat } from "./schema";
+import type { Assisted, Modifier, Scale, SpellDefinition, Stat } from "./schema";
 
 export interface SpellInput {
   cl: number; dc: number; caster: string; subject: string; allied: boolean;
@@ -40,6 +40,12 @@ export function scale(v: Scale, cl: number) {
   return Math.max(v.min ?? 0, Math.min(value, v.cap));
 }
 
+export function assistedFormula(roll:NonNullable<Assisted["roll"]>,cl:number) {
+  if (typeof roll==="string") return roll.replace("@cl",String(cl));
+  const extra=scale(roll.bonus??0,cl);
+  return `${scale(roll.count,cl)}d${roll.faces}${extra?` + ${extra}`:""}`;
+}
+
 export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
   const r = spell.rule;
   const out: Outcome = { subject: t.subject, healing: 0, damage: [] };
@@ -55,7 +61,7 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
       t.amount < 0 || t.partial < 0 || t.sr < 0 || t.dc < 1 || !validDie(t.saveDie) ||
       !validDie(t.penetration) || !validDie(t.attackDie)) throw new RangeError("Invalid spell input");
   const hostileHealing = r.undead && t.undead;
-  if (r.touch || hostileHealing) {
+  if (r.touch || (hostileHealing && r.target==="one")) {
     if (t.touch === null || !Number.isSafeInteger(t.touch)) throw new RangeError("Missing touch AC");
     out.hit = t.attackDie === 20 || (t.attackDie !== 1 && t.attackDie + t.attack >= t.touch);
     if (!out.hit) return out;
@@ -76,6 +82,7 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
   const energy = (type: EnergyType, n: number) => out.damage.push({
     type, amount: mitigate(n, { type, amount: t.resist, immune: t.immune }, false)
   });
+  const element=energyTypes.find(type=>type===r.damage);
   if (hostileHealing) out.damage.push({ type: "positive", amount: r.cleanse ? Math.min(amount, Math.max(0, t.hp - 1)) : amount });
   else if (r.healing) {
     out.healing = heal(t.hp, t.max, healing) - t.hp;
@@ -83,7 +90,7 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
   } else if (r.damage === "split") {
     energy("fire", Math.floor(amount / 2));
     out.damage.push({ type: "divine", amount: Math.ceil(amount / 2) });
-  } else if (r.damage === "fire" || r.damage === "sonic") energy(r.damage, amount);
+  } else if (element) energy(element, amount);
   else if (r.damage === "negative") {
     grant.rounds = t.undead ? 600 : Math.min(15,t.cl) * 600;
     if (t.undead) grant.bonuses.push({ source: spell.id, stat: "temp", type: "negative", value: amount * 5 });

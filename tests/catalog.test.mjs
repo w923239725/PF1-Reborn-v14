@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { available, slot, spendSlot } from "../src/spells/books";
 import { byId, spells } from "../src/spells/catalog";
+import { supplements } from "../src/spells/schema";
 import { resolveSpell, scale, stacked } from "../src/spells/engine";
 import { binding } from "../src/spells/schema";
 
@@ -105,7 +106,8 @@ const spell = id => {
 describe("frozen catalog", () => {
   it("exposes all 128 spell IDs and tiers through both catalog lookups", () => {
     expect(spells).toHaveLength(128);
-    expect([...byId.keys()].filter(id=>!spells.some(s=>s.id===id)).sort()).toEqual(["enlarge-person","reduce-person"]);
+    const added=new Set(supplements.map(s=>s.id));
+    expect([...byId.keys()].filter(id=>!added.has(id) && !spells.some(s=>s.id===id)).sort()).toEqual(["enlarge-person","reduce-person"]);
     const publicIds = rows => rows.map(({ id, tier }) => `${id}:${tier}`).sort();
     expect(publicIds(spells)).toStrictEqual(publicIds(approved));
     for (const { id, tier } of approved) expect(spell(id)).toMatchObject({ id, tier });

@@ -71,8 +71,13 @@ export function character(actor:Actor,body=stature(actor)) {
   return value;
 }
 
+// v14 DataModel.toJSON() deep-clones _source. Both callers stringify immediately,
+// so retain every field and avoid an extra copy of every embedded spell.
+export function itemImage(i:foundry.documents.Item) {
+  return [i.id,i.name,i.system?._source??i.system];
+}
 export function stamp(a:Actor,omit?:string) {
-  return JSON.stringify([a.toObject().system,[...a.items].filter(i=>!omit || i.id!==omit).map(i=>[i.id,i.name,i.system]),game.settings.get("pf1-reborn","house")]);
+  return JSON.stringify([a.system._source??a.toObject().system,[...a.items].filter(i=>!omit || i.id!==omit).map(itemImage),game.settings.get("pf1-reborn","house")]);
 }
 
 export function guard(a:Actor,expected:string,omit?:string) {

@@ -24,6 +24,7 @@ const metaName = (key: Meta) => ({
 function variants(actor: foundry.documents.Actor, row: Slot, book: Book, level: number): Variant[] {
   if (!level || spontaneous(book)) return [];
   return spells.flatMap(spell => {
+    if (spell.rule.kind!=="auto") return [];
     const base = spell.bindings.find(b => b.book === book)?.level;
     if (base === undefined || base >= level) return [];
     const known = actor.system.spellSlots[slotKey(book,base)]?.known;

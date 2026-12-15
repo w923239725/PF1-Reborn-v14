@@ -1,5 +1,5 @@
-import { branchId, catalogByBranch, catalogById, oldSkillName, publicName, type Entry } from "./catalog";
-import { localizeEntry } from "./locale";
+import { branchId, catalogByBranch, catalogById, normalize, oldSkillName, publicName, type Entry } from "./catalog";
+import { language, localizeEntry, localeScope, own, publicLocaleText } from "./locale";
 import { classPools, specialties } from "./character";
 import type { Derived } from "../character/rules";
 
@@ -24,10 +24,36 @@ const oldFeatNames=new Map(Object.entries({greatFortitude:"健壮强韧",craftAr
   scribeScroll:"抄录卷轴",brewPotion:"调制魔药",extraKi:"额外斗气"}));
 const previousName=(e:Entry)=>e.type==="feat"?oldFeatNames.get(e.key):oldSkillName(e);
 
+function publicNames(e:Entry) {
+  return [e.contentId,e.en.name,e.cn.name,e.originalHash?undefined:e.original,previousName(e),...e.aliases]
+    .filter((s):s is string=>!!s);
+}
 export function names(e:Entry) {
   const t=localizeEntry(e);
-  return [...new Set([e.contentId,e.en.name,e.cn.name,previousName(e),...e.aliases,t.name,t.displayName,localizeEntry(e,"cn").name]
-    .filter((s):s is string=>!!s))];
+  return [...new Set([...publicNames(e),t.name,...(t.displayName?[t.displayName]:[]),localizeEntry(e,"cn").name])];
+}
+// Foundry may construct a fresh default Setting on every get(). Only index
+// static names; read overlays once per query, never cache visibility or hits.
+const keys=new WeakMap<Entry,string[]>();
+export function matchesName(query:string) {
+  const q=normalize(query);
+  if (!q) return ()=>true;
+  const locales=game.settings.get(localeScope,"locales"),legacy=game.settings.get(localeScope,"translations");
+  const current=own(locales,language()),chinese=own(locales,"cn");
+  const contains=(s:string)=>s.includes(q);
+  return (e:Entry)=>{
+    let terms=keys.get(e);
+    if (!terms) {
+      terms=publicNames(e).map(normalize);
+      keys.set(e,terms);
+    }
+    if (terms.some(contains)) return true;
+    const local=own(current,e.contentId),cn=own(chinese,e.contentId),old=own(legacy,e.docId);
+    if (!local && !cn && !old) return false;
+    const title=publicLocaleText(own(cn,"name"),"name")??publicLocaleText(own(old,"name"),"name");
+    return [title,publicLocaleText(own(local,"name"),"name"),publicLocaleText(own(local,"displayName"),"displayName")]
+      .some(s=>s && contains(normalize(s)));
+  };
 }
 export function displayLabel(e:Entry,code?:string) {
   const t=localizeEntry(e,code);

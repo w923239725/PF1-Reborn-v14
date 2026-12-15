@@ -94,7 +94,8 @@ function passive(actor:foundry.documents.Actor) {
   return [...ruleBonuses(activeRules(actor)),...timedBonuses(actor),...provided(actor)];
 }
 function net(actor:foundry.documents.Actor,list:Bonus[]) {
-  if (!actor.system.build || !list.length) return list;
+  if (!actor.system.build || !list.some(b=>b.value>0 && (b.type==="resistance" || b.type==="deflection" ||
+    b.type==="naturalEnhancement" || b.stat==="speed" && b.type==="enhancement"))) return list;
   return aboveWorn(list,character(actor));
 }
 export function passiveBonuses(actor:foundry.documents.Actor) {

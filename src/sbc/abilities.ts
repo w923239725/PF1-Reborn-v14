@@ -1,6 +1,6 @@
 import { conditions } from "../rules/encounter";
 import { technique, type Technique } from "../rules/technique";
-import { spells } from "../spells/catalog";
+import { allSpells as spells } from "../spells/catalog";
 import { energyOf, physicalOf, splitDamage, splitOutside, typedDice } from "./strikes";
 
 export const slaHeader=/^(?:spell[- ]like abilities\b|类法术能力)\s*:?\s*(.*)/i;

@@ -245,7 +245,11 @@ async function book(create:boolean):Promise<Book|undefined> {
       throw new LabError("Uncertain");
     }
     // A delayed read must not replace a newer receipt, even after the write finished.
-    if (writing.has(pack) || uncertain.has(pack) || revisions.get(pack)!==revision) throw new LabError("Pending");
+    if (revisions.get(pack)!==revision) {
+      if ((pack.get?.(bookId)??null)!==(loaded.get(pack)??null)) uncertain.add(pack);
+      throw new LabError("Pending");
+    }
+    if (writing.has(pack) || uncertain.has(pack)) throw new LabError("Pending");
     if (existing()!==pack || (!doc && loaded.get(pack))) {
       uncertain.add(pack);
       throw new LabError("Uncertain");
@@ -288,8 +292,8 @@ export async function passageReceipt(value?:string|null) {
   checkGM();
   const current=doc?.getFlag(scope,"passageV1")??null;
   if (value===undefined || value===current) return current;
-  if (!doc || !existing() || !await doc.update({[`flags.${scope}.passageV1`]:value}) ||
-      (doc.getFlag(scope,"passageV1")??null)!==value) throw new LabError("Uncertain");
+  if (!doc) throw new LabError("Uncertain");
+  await writeBook(doc,{[`flags.${scope}.passageV1`]:value},()=>(doc.getFlag(scope,"passageV1")??null)===value);
   return value;
 }
 export async function combatPrivate(id?:string,value?:string) {
@@ -305,8 +309,8 @@ export async function combatPrivate(id?:string,value?:string) {
     if (!/^[a-zA-Z0-9]{32}$/.test(id) || !doc || !value || !existing()) throw new LabError("Conflict");
     const old=doc.getFlag(scope,"combatPrivate")?.[id];
     if (old!==undefined && old!==value) throw new LabError("Conflict");
-    if (!old && (!await doc.update({[`flags.${scope}.combatPrivate.${id}`]:value}) ||
-        doc.getFlag(scope,"combatPrivate")?.[id]!==value)) throw new LabError("Uncertain");
+    if (!old) await writeBook(doc,{[`flags.${scope}.combatPrivate.${id}`]:value},
+      ()=>doc.getFlag(scope,"combatPrivate")?.[id]===value);
     checkGM();
     if (existing()?.ownership.ASSISTANT!=="NONE") throw new LabError("Unavailable");
   }
@@ -325,18 +329,21 @@ export async function ensureSettled() {
   if (game.packs?.get(collection) && interrupted(await ledger())) throw new LabError("Pending");
   checkGM();
 }
-async function persist(doc:Book,log:Entry[]) {
+async function writeBook(doc:Book,patch:Record<string,unknown>,verified:()=>boolean) {
   checkGM();
   const pack=existing();
   if (!pack || uncertain.has(pack) || loaded.get(pack)!==doc) throw new LabError("Uncertain");
   if (writing.has(pack)) throw new LabError("Pending");
   beginWrite(pack);
   try {
-    if (!await doc.update({[`flags.${scope}.${key}`]:log}) || !equal(records(doc),log)) throw new LabError("Uncertain");
+    if (!await doc.update(patch) || !verified()) throw new LabError("Uncertain");
   } catch (error) {
     uncertain.add(pack);
     throw error;
   } finally { writing.delete(pack); }
+}
+function persist(doc:Book,log:Entry[]) {
+  return writeBook(doc,{[`flags.${scope}.${key}`]:log},()=>equal(records(doc),log));
 }
 
 // One designated writer. Reserve before touching inventory; a failed or

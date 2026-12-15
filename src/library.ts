@@ -2,9 +2,9 @@ import { checkGM, scope } from "./lab/authority";
 import { turnWrite } from "./lab/turn";
 import { chooseLanguage, translate } from "./content/translator";
 import { catalogByDoc, catalogById } from "./content/catalog";
-import { displayLabel, growthLabel, itemView, names as entryNames } from "./content/view";
+import { displayLabel, growthLabel, itemView, matchesName, names as entryNames } from "./content/view";
 import { confirmedHP, fingerprint, inspectSource, mapSource } from "./legacy/import";
-import { allSpells, byId } from "./spells/catalog";
+import { byDoc, byId } from "./spells/catalog";
 import { button, confirm, esc, input, text, tr } from "./spells/display";
 import { classes, isBook } from "./spells/schema";
 import { configure } from "./spells/configure";
@@ -39,13 +39,23 @@ export function disclosed(actor:foundry.documents.Actor,user:LabUser,seen=new Se
   return true;
 }
 
-export async function search(query: string, book?: string) {
-  const matches = (name: string) => typeof name === "string" && name.toLowerCase().includes(query.trim().toLowerCase());
+export async function search(query: string, book?: string, level?:number, ranked=false) {
+  const needle=query.trim().toLowerCase();
+  let match:ReturnType<typeof matchesName>|undefined;
+  const matches = (name: string) => typeof name === "string" && name.toLowerCase().includes(needle);
+  const matchesEntry=(entry:Parameters<typeof entryNames>[0])=>(match??=matchesName(query))(entry);
+  function itemMatch(item:foundry.documents.Item) {
+    const e=catalogById.get(item.system?.contentId??"");
+    if (e && e.type===item.type && e.type!=="skill" && !matches(item.name) && !matchesEntry(e)) return;
+    const view=itemView(item);
+    if ([item.name,view.name,...view.aliases].some(matches)) return view;
+  }
+  const spellsOnly=!!book || level!==undefined || ranked;
   const rows: { name: string; open: () => Promise<unknown>; rank?: number }[] = [];
   for (const pack of game.packs) {
     if (!readable(pack) || !["Actor", "Item"].includes(pack.documentName)) continue;
     const core = pack.collection === `${scope}.spells` || pack.collection===`${scope}.sizes`;
-    if (book && !core) continue;
+    if (spellsOnly && !core) continue;
     // v14 Document.getUserLevel delegates compendium ownership to the pack.
     let index;
     try { index = await pack.getIndex(pack.documentName==="Actor" ?
@@ -59,12 +69,13 @@ export async function search(query: string, book?: string) {
     for (const item of index) {
       if (pack.documentName==="Actor" && !game.user.isGM &&
           (item.system?.secret!==false || item.prototypeToken?.hidden!==false || item.system.bond?.master)) continue;
-      const s = core ? allSpells.find(s => s.docId === item._id) : undefined;
-      const rank = s?.bindings.find(b => b.book === book)?.rank;
-      if (book && !rank) continue;
+      const s = core ? byDoc.get(item._id) : undefined;
+      const binding = spellsOnly?s?.bindings.find(b=>(!book || b.book===book) &&
+        (level===undefined || b.level===level) && (!ranked || b.rank)):undefined;
+      if (spellsOnly && !binding) continue;
+      const rank=book?binding?.rank:undefined;
       const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
-      const names = entry ? [...entryNames(entry),item.name] : [item.name];
-      if (!names.some(matches)) continue;
+      if (entry?!matchesEntry(entry):!matches(item.name)) continue;
       const title=entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):item.name;
       const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${text(s).bindings}` :
         `${pack.collection} · ${entry?.type==="feat"?entry.tier+" · ":""}${title}`;
@@ -78,7 +89,7 @@ export async function search(query: string, book?: string) {
       } });
     }
   }
-  if (book) return rows.sort((a,b) => Number(a.rank) - Number(b.rank));
+  if (spellsOnly) return rows.sort((a,b) => (a.rank??31)-(b.rank??31));
   for (const actor of game.actors) {
     if (!searchable(actor)) continue;
     const open = async () => {
@@ -97,16 +108,14 @@ export async function search(query: string, book?: string) {
     }
     for (const item of actor.items) {
       if (!item.visible || !item.testUserPermission(game.user,"OBSERVER")) continue;
-      const view=itemView(item);
-      if ([item.name,view.name,...view.aliases].some(matches)) {
-        rows.push({name:`${actor.name} · ${view.name}`,open});
-      }
+      const view=itemMatch(item);
+      if (view) rows.push({name:`${actor.name} · ${view.name}`,open});
     }
   }
   for (const doc of game.items) {
     if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) continue;
-    const view=itemView(doc);
-    if (![doc.name,view.name,...view.aliases].some(matches)) continue;
+    const view=itemMatch(doc);
+    if (!view) continue;
     rows.push({ name: `${tr("world")} · ${view.name}`, open: async () => {
       if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) throw new Error("Permission changed");
       await doc.sheet.render({ force:true });
@@ -117,9 +126,12 @@ export async function search(query: string, book?: string) {
 
 async function library() {
   const filter = await input(tr("search"), `<input name="q" placeholder="${tr("query")}">
-    <select name="book"><option value="">${tr("all")}</option>${selectBook()}</select>`);
+    <select name="book"><option value="">${tr("all")}</option>${selectBook()}</select>
+    <label>${tr("level")}<select name="level"><option value="">—</option>${Array.from({length:10},(_,n)=>`<option>${n}</option>`).join("")}</select></label>
+    <label><input type="checkbox" name="ranked">${tr("rankedOnly")}</label>`);
   if (!filter) return;
-  const rows = await search(String(filter.q ?? ""), isBook(filter.book) ? filter.book : undefined);
+  const rows = await search(String(filter.q ?? ""), isBook(filter.book) ? filter.book : undefined,
+    filter.level==="" || filter.level==null?undefined:Number(filter.level),filter.ranked===true);
   if (!rows.length) return ui.notifications.info(tr("none"));
   const result = await input(`${tr("search")} · ${rows.length}`, `<select name="index" size="10" required>
     ${rows.map((row,i) => `<option value="${i}">${esc(row.name)}</option>`).join("")}</select>`);
@@ -171,7 +183,7 @@ export function initLibrary() {
   };
   game.settings.register(scope,"locales",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{},onChange:refresh});
   game.settings.register(scope,"contentLanguage",{name:"Reborn.Magic.language",scope:"client",config:false,type:String,default:"",onChange:refresh});
-  game.settings.register(scope,"translations",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{}});
+  game.settings.register(scope,"translations",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{},onChange:refresh});
   for (const hook of ["renderActorDirectory","renderItemDirectory","renderCompendiumDirectory"] as const) {
     Hooks.on(hook, (_,html) => {
       const parent = html.querySelector<HTMLElement>(".directory-header") ?? html;

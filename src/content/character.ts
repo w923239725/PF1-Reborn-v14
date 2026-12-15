@@ -92,8 +92,7 @@ export function classPools(a:Actor,d?:Derived) {
   const ids=new Set<string>();
   const conflict=d && sharedDomain(a,d);
   const bond=d && bondSource(a,d);
-  return [...(a.items??[])].sort(byOrder).flatMap(item=>{
-    if (item.type!=="class" || item.system.enabled===false) return [];
+  return [...(a.items??[])].filter(i=>i.type==="class" && i.system.enabled!==false).sort(byOrder).flatMap(item=>{
     const e=definition(item);
     if (e?.type!=="class" || ids.has(e.key)) return [];
     ids.add(e.key);

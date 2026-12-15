@@ -53,7 +53,11 @@ export const potionSpells=new Set(["cure-light-wounds","resist-energy","guidance
   "protection-from-evil","invisibility","fly","mage-armor","greater-magic-fang","delay-poison","remove-curse",
   "good-hope","bless-weapon","heroism","shield-of-faith","protection-from-energy","greater-magic-weapon",
   "strong-jaw","magic-vestment","feather-step","endure-elements","vanish","pass-without-trace","darkvision",
-  "remove-paralysis","ear-piercing-scream"]);
+  "remove-paralysis","ear-piercing-scream","cure-moderate-wounds","cure-serious-wounds","resistance","virtue"]);
+
+export function validCircle(kind:Recipe["kind"],id:string,level:number) {
+  return kind==="potion"?level<=3 && potionSpells.has(id):kind!=="wand" || level<=4;
+}
 
 export function price(input:Recipe) {
   const r=recipe.parse(input);
@@ -79,8 +83,7 @@ export function price(input:Recipe) {
     const binding=spell?.bindings.find(b=>b.book===r.book);
     if (!spell || !binding) throw new RangeError("spell");
     circle=binding.level;
-    if ((r.kind==="potion" && (circle>3 || !potionSpells.has(spell.id))) ||
-        (r.kind==="wand" && circle>4)) throw new RangeError("circle");
+    if (!validCircle(r.kind,spell.id,circle)) throw new RangeError("circle");
     const rank=Array.from({length:20},(_,i)=>i+1).find(n=>baseSlots(r.book,n)[circle]>=0);
     if (!rank) throw new RangeError("circle");
     minimum=Math.max(1,rank-(["ranger","paladin"].includes(r.book)?3:0));

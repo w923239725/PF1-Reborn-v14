@@ -5,7 +5,7 @@ import { freeze, visibleToken } from "../summaries";
 import { classes } from "../spells/schema";
 import { stature } from "../character/stature";
 import { catalogByDoc, catalogById, publicName, normalize, type Entry } from "./catalog";
-import { itemView, names } from "./view";
+import { itemView, matchesName } from "./view";
 import { localizeEntry, publicLocaleText } from "./locale";
 import { creatureTags } from "./character";
 import { gearFacts, subtypes } from "./crb2/gear";
@@ -34,6 +34,7 @@ function monster(a:foundry.documents.Actor) {
     challengeRating:meta.challengeRating,creatureType:meta.creatureType,traits:meta.traits??[]};
 }
 const readable=(pack:LabPack)=>pack.visible && pack.testUserPermission(game.user,"OBSERVER");
+const officialPacks=new Set(["pf1-reborn.spells","pf1-reborn.sizes","pf1-reborn.content"]);
 export async function searchCatalog(query:string,input:z.input<typeof filters>={}) {
   if (!game.ready || typeof query!=="string" || query.length>200) throw new LabError("Invalid");
   const f=filters.parse(input),user=game.user,q=normalize(query);
@@ -49,10 +50,13 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
   function add(hit:Hit,e?:Entry,official=false,current?:foundry.documents.Item["system"]) {
     if (hits.length>=f.limit || (f.type && f.type!==hit.type)) return;
+    if (f.book && (hit.type!=="spell" || e?.type!=="spell")) return;
     if (f.subtype && (e?.type!=="gear" || f.subtype!==e.subtype)) return;
-    hit.name=publicName(hit.name);
+    if (!official || e?.type!==hit.type) hit.name=publicName(hit.name);
     if (e?.type===hit.type) {
-      if (![hit.name,...names(e)].some(n=>normalize(n).includes(q))) return;
+      if (e.type==="spell" && (f.book || f.level!==undefined) &&
+          !e.bindings.some(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level))) return;
+      if (!match(e) && (official || !normalize(hit.name).includes(q))) return;
       const t=localizeEntry(e);
       hit.contentId=e.contentId;
       if (official) hit.name=t.displayName??t.name;
@@ -82,10 +86,13 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
   const indexes=[];
   if (!f.source || f.source==="pack") for (const pack of game.packs) {
     if (!readable(pack) || !["Actor","Item"].includes(pack.documentName)) continue;
+    if (pack.collection==="pf1-reborn.content" && (f.book || f.type==="spell")) continue;
     if (f.packType && pack.documentName!==f.packType) continue;
     if ((f.book || f.type && !["npc","character"].includes(f.type)) && pack.documentName!=="Item") continue;
     if ((creature || f.type==="npc" || f.type==="character") && pack.documentName!=="Actor") continue;
-    const index=await pack.getIndex({fields:["type","system.contentId","system.secret","system.bond.master","prototypeToken.hidden"]});
+    const index=await pack.getIndex(pack.documentName==="Actor"?
+      {fields:["type","system.secret","system.bond.master","prototypeToken.hidden"]}:
+      officialPacks.has(pack.collection)?undefined:{fields:["type","system.contentId"]});
     const docs=[];
     if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
       if (row.type!=="character" && row.type!=="npc") continue;
@@ -99,6 +106,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     indexes.push({pack,index,docs});
   }
   if (game.user!==user || !game.ready) throw new LabError("Unavailable");
+  const match=matchesName(q);
   for(const {pack,index,docs} of indexes) {
     if (game.packs.get(pack.collection)!==pack || !readable(pack)) continue;
     for(const a of docs) if (pack.index?.has(a.id)!==false && searchable(a) && (user.isGM ||
@@ -107,7 +115,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     if (pack.documentName==="Item") for (const row of index) {
       if (hits.length>=f.limit) break;
       if (pack.index?.has(row._id)===false) continue;
-      const official=["pf1-reborn.spells","pf1-reborn.sizes","pf1-reborn.content"].includes(pack.collection);
+      const official=officialPacks.has(pack.collection);
       const e=official?catalogByDoc.get(row._id):catalogById.get(row.system?.contentId??"");
       const type=row.type??e?.type??"item";
       if (f.packType && !items.has(type)) continue;

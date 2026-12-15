@@ -9,7 +9,7 @@ import { checkGM, scope } from "./authority";
 import { adjudicate, attackFacts, breakdown, publishAttack } from "./attack";
 import { rollAttack } from "./rolls";
 import { battleSignal, localDice } from "../lifecycle";
-import { cn } from "../character/actor";
+import { cn, itemImage } from "../character/actor";
 import { liveInput } from "../flow";
 import type { Flow } from "../flow";
 import { applyMagic } from "../spells/profile";
@@ -128,8 +128,8 @@ export function signature(turn: ActiveTurn) {
     turn.combat.turns.map(p=>[p.id,p.initiative]),
     mapStamp(turn.token.parent),
     participants(turn.combat).map(p => [p.id, p.actor.uuid, p.token.x, p.token.y, p.token.level,p.token.elevation,p.token.width,p.token.height,
-      p.token.id,p.token.name,p.token.disposition, p.defeated, p.actor.system, p.actor.getFlag(scope, "attackMark"),
-      p.actor.getFlag(scope,"techniqueUses"),Array.from(p.actor.items??[],i=>[i.id,i.name,i.system]),liveGrants(turn.combat,p.id)]),
+      p.token.id,p.token.name,p.token.disposition, p.defeated, p.actor.system._source??p.actor.system, p.actor.getFlag(scope, "attackMark"),
+      p.actor.getFlag(scope,"techniqueUses"),Array.from(p.actor.items??[],itemImage),liveGrants(turn.combat,p.id)]),
     game.settings.get(scope,"house"),
     turn.token.parent.regions.size ? [...turn.token.parent.regions].map(r => [r.id,r.hidden,[...r.tokens].map(t => t.id)]) : []]);
 }
