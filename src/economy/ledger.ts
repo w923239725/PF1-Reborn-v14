@@ -60,6 +60,11 @@ const key="economyV1";
 const loaded=new WeakMap<Register,Book|null>();
 const writing=new WeakSet<Register>();
 const uncertain=new WeakSet<Register>();
+const revisions=new WeakMap<Register,number>();
+function beginWrite(pack:Register) {
+  writing.add(pack);
+  revisions.set(pack,(revisions.get(pack)??0)+1);
+}
 let applying:Step|undefined;
 let walletWrite:{actor:Actor;proof:string}|undefined;
 export function internalWalletWrite(actor:Actor,proof:unknown) {
@@ -214,26 +219,52 @@ async function book(create:boolean):Promise<Book|undefined> {
     }
   }
   if (!pack) return;
+  if (writing.has(pack)) throw new LabError("Pending");
+  let doc:Book|undefined;
   if (uncertain.has(pack)) {
-    // getDocument can return the pre-timeout image. Reconcile from storage first.
-    const [fresh]=await pack.getDocuments({_id:bookId});
-    checkGM();
-    if (!fresh || existing()!==pack) throw new LabError("Uncertain");
-    records(fresh);
-    pack.set(bookId,fresh);
-    loaded.set(pack,fresh);
-    uncertain.delete(pack);
-    return fresh;
+    // Only one reconciliation may replace the cached image after a lost acknowledgement.
+    beginWrite(pack);
+    try {
+      const [fresh]=await pack.getDocuments({_id:bookId});
+      checkGM();
+      if (existing()!==pack || (!fresh && loaded.get(pack))) throw new LabError("Uncertain");
+      if (fresh) {
+        records(fresh);
+        pack.set(bookId,fresh);
+      }
+      doc=fresh;
+      uncertain.delete(pack);
+    } finally { writing.delete(pack); }
+  } else {
+    const revision=revisions.get(pack);
+    try {
+      doc=await pack.getDocument(bookId);
+    } catch (error) {
+      uncertain.add(pack);
+      console.error("PF1 Reborn | Ledger read failed",error);
+      throw new LabError("Uncertain");
+    }
+    // A delayed read must not replace a newer receipt, even after the write finished.
+    if (writing.has(pack) || uncertain.has(pack) || revisions.get(pack)!==revision) throw new LabError("Pending");
+    if (existing()!==pack || (!doc && loaded.get(pack))) {
+      uncertain.add(pack);
+      throw new LabError("Uncertain");
+    }
   }
-  const doc=await pack.getDocument(bookId);
   loaded.set(pack,doc??null);
   if (doc || !create) return doc;
   checkGM();
-  const created=await foundry.documents.JournalEntry.create({_id:bookId,name:"P4 · Ledger v1",ownership:{default:0},flags:{[scope]:{[key]:[]}}},
-    {pack:collection,keepId:true});
-  if (!created) throw new LabError("Uncertain");
-  loaded.set(pack,created);
-  return created;
+  beginWrite(pack);
+  try {
+    const created=await foundry.documents.JournalEntry.create({_id:bookId,name:"P4 · Ledger v1",ownership:{default:0},flags:{[scope]:{[key]:[]}}},
+      {pack:collection,keepId:true});
+    if (!created) throw new LabError("Uncertain");
+    loaded.set(pack,created);
+    return created;
+  } catch (error) {
+    uncertain.add(pack);
+    throw error;
+  } finally { writing.delete(pack); }
 }
 function records(doc:Book) {
   const rows=doc.getFlag(scope,key);
@@ -297,12 +328,14 @@ export async function ensureSettled() {
 async function persist(doc:Book,log:Entry[]) {
   checkGM();
   const pack=existing();
-  if (!pack) throw new LabError("Uncertain");
-  writing.add(pack);
-  uncertain.add(pack);
+  if (!pack || uncertain.has(pack) || loaded.get(pack)!==doc) throw new LabError("Uncertain");
+  if (writing.has(pack)) throw new LabError("Pending");
+  beginWrite(pack);
   try {
     if (!await doc.update({[`flags.${scope}.${key}`]:log}) || !equal(records(doc),log)) throw new LabError("Uncertain");
-    uncertain.delete(pack);
+  } catch (error) {
+    uncertain.add(pack);
+    throw error;
   } finally { writing.delete(pack); }
 }
 

@@ -20,6 +20,7 @@ export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>)
 }
 
 export async function gear(a:Actor,id?:string) {
+  await ensureSettled();
   const expected = stamp(a);
   const item = id && a.items.get(id);
   const row = item ? item.system : null;

@@ -5,7 +5,7 @@ import { estimate, progress, schedule } from "../src/economy/crafting";
 import { basic, quote, total } from "../src/economy/pricing";
 import { catalogById,packItem } from "../src/content/catalog";
 import { initRules } from "../src/character/editor";
-import { initCharacter, wallet } from "../src/character/sheet";
+import { gear, initCharacter, wallet } from "../src/character/sheet";
 import { inventoryBlocked } from "../src/economy/ledger";
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -140,6 +140,71 @@ it("checks authorship, current ownership, updated stock and disabled writer at c
   expect(balances()).toEqual(before);
 });
 
+it("refuses concurrent reads during a write and keeps edits blocked after a lost acknowledgement",async()=>{
+  const {buyer,other,pack,doc}=fixture();
+  await ledger();
+  const entered=Promise.withResolvers(),finish=Promise.withResolvers();
+  doc.update.mockImplementationOnce(async patch=>{
+    entered.resolve(Object.values(patch)[0]);
+    return finish.promise;
+  });
+  pack.getDocuments=vi.fn(async()=>[doc]);
+  const payment=commit("trade",undefined,()=>pay(buyer,other,1));
+  const server=await entered.promise;
+  try {
+    await expect(ledger()).rejects.toThrow("Pending");
+    expect(pack.getDocuments).not.toHaveBeenCalled();
+    expect(inventoryBlocked(buyer)).toBe(true);
+  } finally {finish.resolve(undefined)}
+  await expect(payment).rejects.toThrow("Uncertain");
+  expect(inventoryBlocked(buyer)).toBe(true);
+  pack.getDocuments.mockResolvedValueOnce([{getFlag:()=>server}]);
+  expect((await ledger())[0].phase).toBe("applying");
+  expect(inventoryBlocked(buyer)).toBe(true);
+});
+
+it("discards a delayed settled image after an intervening transaction was interrupted",async()=>{
+  const {buyer,other,pack}=fixture();
+  const delayed=Promise.withResolvers();
+  pack.getDocument=vi.fn(pack.getDocument).mockReturnValueOnce(delayed.promise);
+  const pending=ledger();
+  buyer.update.mockResolvedValueOnce(undefined);
+  await expect(commit("trade",undefined,()=>pay(buyer,other,1))).rejects.toThrow("Uncertain");
+  delayed.resolve({getFlag:()=>[]});
+  await expect(pending).rejects.toThrow("Pending");
+  expect(inventoryBlocked(buyer)).toBe(true);
+});
+
+it.each(["throws","missing"])("keeps a warmed ledger closed when the cached read is %s",async mode=>{
+  const {buyer,pack,doc}=fixture();
+  await ledger();
+  expect(inventoryBlocked(buyer)).toBe(false);
+  pack.get=()=>doc;
+  pack.getDocument=async()=>{if (mode==="throws") throw Error("offline")};
+  const error=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await expect(ledger()).rejects.toThrow("Uncertain")}
+  finally {error.mockRestore()}
+  expect(inventoryBlocked(buyer)).toBe(true);
+  pack.getDocuments=vi.fn(async()=>[doc]).mockResolvedValueOnce([]);
+  await expect(ledger()).rejects.toThrow("Uncertain");
+  expect(inventoryBlocked(buyer)).toBe(true);
+  expect(await ledger()).toEqual([]);
+  expect(inventoryBlocked(buyer)).toBe(false);
+});
+
+it("allows a genuinely new ledger only after storage confirms it was empty",async()=>{
+  const {buyer,pack}=fixture();
+  pack.getDocument=async()=>{throw Error("offline")};
+  const error=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await expect(ledger()).rejects.toThrow("Uncertain")}
+  finally {error.mockRestore()}
+  expect(inventoryBlocked(buyer)).toBe(true);
+  pack.getDocuments=vi.fn(async()=>[]);
+  expect(await ledger()).toEqual([]);
+  expect(pack.getDocuments).toHaveBeenCalledOnce();
+  expect(inventoryBlocked(buyer)).toBe(false);
+});
+
 it("blocks an unhydrated ledger and forces a database read after a lost write acknowledgement",async()=>{
   const {buyer,other,pack,doc}=fixture();
   pack.index={size:0};
@@ -168,8 +233,8 @@ it("blocks native edits on affected actors during interruption and allows only a
   ui.notifications.warn=vi.fn();
   foundry.utils.flattenObject=x=>x;
   vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
-  initRules();
   initCharacter();
+  initRules();
   const existing=new Item({name:"Original"});
   existing.parent=buyer;
   buyer.items.push(existing);
@@ -189,6 +254,21 @@ it("blocks native edits on affected actors during interruption and allows only a
   expect(receipt.phase).toBe("applying");
   check();
   await expect(wallet(buyer)).rejects.toThrow("Pending");
+  await expect(gear(buyer,existing.id)).rejects.toThrow("Pending");
+  const controls={};
+  const root={querySelector:()=>null,ownerDocument:{createElement:()=>({
+    dataset:{},addEventListener(_,cb){controls[this.dataset.reborn]=cb}
+  })},append(el){this.lastElementChild=el}};
+  buyer.isOwner=true;
+  game.items=[existing];
+  const input=foundry.applications.api.DialogV2.input=vi.fn();
+  ui.notifications.error=vi.fn();
+  hooks.renderCreatureSheet({actor:buyer},{querySelector:()=>root});
+  const report=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await controls.itemRules()}
+  finally {report.mockRestore()}
+  expect(input).not.toHaveBeenCalled();
+  expect(ui.notifications.error).toHaveBeenCalledWith("Reborn.Lab.Pending");
   buyer.deleteEmbeddedDocuments.mockResolvedValueOnce([]);
   await expect(undo(receipt.id)).rejects.toThrow("Uncertain");
   expect((await latest()).phase).toBe("undoing");

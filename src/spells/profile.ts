@@ -64,8 +64,9 @@ export function defenseModifier(list: Bonus[], actor: foundry.documents.Actor, t
   const suit=enc?.suit,guard=enc?.guard;
   const armorAC=Math.max(armor,bonus("armor")),shieldAC=Math.max(shield,bonus("shield"));
   // One untargeted vestment goes to the better eligible item, never to both.
-  const hasShield=guard?.present??(shield>0),hasArmor=suit?.present??(armor>0);
-  const suitGain=hasArmor || !hasShield?(suit?.base??armor)+Math.max(suit?.permanent??0,vestment)-armorAC:0;
+  const hasShield=guard?.present??(shield>0);
+  // Ordinary clothing counts as +0 armor even when a shield is equipped.
+  const suitGain=(suit?.base??armor)+Math.max(suit?.permanent??0,vestment)-armorAC;
   const shieldGain=hasShield?(guard?.base??shield)+Math.max(guard?.permanent??0,vestment)-shieldAC:0;
   return other+armorAC-armor+shieldAC-shield+Math.max(0,suitGain,shieldGain);
 }

@@ -154,6 +154,7 @@ export function initRules() {
     if (!designated() || actor.isToken) return;
     control(root,"rules",()=>edit(actor));
     control(root,"itemRules",async()=>{
+      await ensureSettled();
       const supportsRules=(i:foundry.documents.Item)=>["feat","gear","buff"].includes(i.type);
       const items = [...actor.items].filter(supportsRules);
       const world = [...game.items].filter(supportsRules);
@@ -164,9 +165,11 @@ export function initRules() {
       if (items[index]) return edit(items[index]);
       const item = world[index-items.length];
       checkGM();
+      if (item?.type==="gear") await ensureSettled();
       if (!item || !await confirm(t("attach"),item.name)) return;
       const expected = stamp(actor);
       await turnWrite(async()=>{
+        if (item.type==="gear") await ensureSettled();
         guard(actor,expected);
         const system=item.toObject().system;
         if (item.type==="gear") Object.assign(system,{equipped:false});

@@ -68,7 +68,9 @@ it.each([
   ["armor-breastplate",1,0,"magic-vestment",8,1],
   ["armor-breastplate",3,0,"magic-vestment",9,0],
   ["gear-leather",0,8,"magic-vestment",8,0],
-  ["shield-heavy-steel",1,0,"magic-vestment",4,1],
+  ["shield-heavy-steel",1,0,"magic-vestment",5,2],
+  ["shield-heavy-steel",2,0,"magic-vestment",6,2],
+  ["shield-heavy-steel",2,8,"magic-vestment",12,0],
   ["armor-breastplate",1,0,"mage-armor",7,0],
   ["gear-leather",0,8,"mage-armor",8,0],
   ["gear-leather",0,0,"mage-armor",4,2]
