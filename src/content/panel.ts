@@ -27,6 +27,13 @@ function usage(a:Actor,key:string) {
   const log=old==null?[]:z.array(receipt).parse(Array.isArray(old)?old:[old]);
   return log.filter(r=>r.day===a.system.lastRest);
 }
+export function poolControls(a:Actor,p:ReturnType<typeof classPools>[number]) {
+  const v=a.system.extensions.pools[p.key],round=roundKey(a),log=usage(a,p.key),old=log.at(-1);
+  const step=p.unit==="foot"?5:1;
+  const spend=!!v && v.max-v.spent>=step && !(round && p.oncePerRound && log.some(r=>r.round===round));
+  const undo=!!v && !!old && old.gm===game.user.id && old.item===p.itemId && old.after===v.spent && old.round===round;
+  return {round,step,spend,undo};
+}
 export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a),amount=1) {
   await turnWrite(async()=>{
     await ensureSettled();
@@ -224,9 +231,8 @@ function section(a:Actor,card:HTMLElement) {
         if (p.key==="crb-smite" && level>=11) line.append(say(" · 审判灵氲耗 2"," · Aura of justice costs 2"));
         if (!p.available) line.append(say("核对职业等级或属性","Check level or score"));
         else if (editable && v) {
-          const round=roundKey(a),log=usage(a,p.key),old=log.at(-1);
-          const step=p.unit==="foot"?5:1;
-          if (v.max-v.spent>=step && !(round && p.oncePerRound && log.some(r=>r.round===round))) {
+          const {round,step,spend,undo}=poolControls(a,p);
+          if (spend) {
             const amount=card.ownerDocument.createElement("input");
             amount.type="number";amount.min=amount.step=amount.value=String(step);
             amount.max=String(v.max-v.spent);amount.style.width="5em";
@@ -235,7 +241,7 @@ function section(a:Actor,card:HTMLElement) {
             button(line,"spendPool",()=>spendResource(a,p.key,false,expected,round,amount.valueAsNumber));
             line.lastElementChild!.textContent=say("消耗","Spend");
           }
-          if (old && old.gm===game.user.id && old.item===i.id && old.round===round && old.after===v.spent) {
+          if (undo) {
             button(line,"undoPool",()=>spendResource(a,p.key,true,expected,round));
             line.lastElementChild!.textContent=say("撤回上次","Undo last");
           }

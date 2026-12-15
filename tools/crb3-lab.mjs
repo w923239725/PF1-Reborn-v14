@@ -1,7 +1,7 @@
 // Developer-only. Use in a disposable world prepared with p6e-lab.mjs.
 const scope="pf1-reborn";
 function lab() {
-  if(!game.user.isGM || game.world.id!=="reborn-lab" || !/^0\.19\.\d+$/.test(game.system.version) ||
+  if(!game.user.isGM || game.world.id!=="reborn-lab" || !/^0\.(19|20)\.\d+$/.test(game.system.version) ||
     game.combat?.turns[0]?.actor.name!=="P6E · 星图 20") throw Error("Expected isolated CRB-3 scene");
   return game.combat.turns[0].actor;
 }

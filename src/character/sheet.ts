@@ -166,7 +166,7 @@ export function gearLabel(item:foundry.documents.Item,name=itemView(item).name) 
     (g.product?.recipe.kind==="wand"?` · ${t("charges")} ${g.product.charges}/50`:"");
 }
 
-function hero(a:Actor,root:HTMLElement) {
+export function fillHero(a:Actor,root:HTMLElement,withGear=true) {
   const s = a.system;
   const build = s.build;
   if (!build) return;
@@ -222,6 +222,7 @@ function hero(a:Actor,root:HTMLElement) {
     control(controls,"summon",()=>summon(a));
     privacy(controls,a);
   }
+  if (!withGear) return;
   lazyDetails(root,t("inventory"),items=>{
     items.dataset.gear = "";
     for (const item of a.items) {
@@ -237,7 +238,7 @@ function hero(a:Actor,root:HTMLElement) {
   }).dataset.heroSection = "gear";
 }
 
-export function initCharacter() {
+export function initCharacter({deferGrowth=false}={}) {
   const protectedChange = (changes:object) => {
     if (designated()) return;
     const keys = Object.keys(foundry.utils.flattenObject(changes));
@@ -277,7 +278,10 @@ export function initCharacter() {
     const root = html.ownerDocument.createElement("section");
     root.className = "reborn-hero";
     card.prepend(root);
-    if (a.system.build) hero(a,root);
+    if (a.system.build) {
+      if (deferGrowth && a.type==="character" && !a.system.bond) root.dataset.deferredGrowth="";
+      else fillHero(a,root);
+    }
     if (a.system.bond) {
       const w = wolf(a.system.bond.rank);
       root.textContent = a.system.bond.suspended ? t("suspended") :

@@ -9,7 +9,7 @@ import { text as spellText, tr } from "../spells/display";
 import { spontaneous } from "../spells/books";
 import { isBook } from "../spells/schema";
 import { cn, designated, guard, label as heroLabel, stamp, type Actor } from "./actor";
-import { gear, gearLabel, lazyDetails } from "./sheet";
+import { fillHero, gear, gearLabel, lazyDetails } from "./sheet";
 import { restrictedUsed } from "../spells/metamagic";
 import { itemView } from "../content/view";
 import { catalogById } from "../content/catalog";
@@ -262,14 +262,22 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   const header = node(dashboard,"header");
   header.dataset.dashboardOverview = "";
   node(header,"h2",actor.name);
-  const {hp,ac,speed,initiative,rulings} = actor.system;
+  const {hp,ac,speed,initiative,battle,rulings} = actor.system;
   const stats = node(header,"div");
   stats.className = "reborn-dashboard-row";
-  for (const [key,value] of [
-    ["hp",`HP ${hp.value}/${hp.max}${hp.temp?` (+${hp.temp})`:""}`],["ac",`AC ${ac}`],
-    ["initiative",`${label("Turn.Initiative")} ${initiative}`],["speed",`${label("Turn.Speed")} ${speed??"—"}`]
+  stats.dataset.dashboardStats = "";
+  const signed = (n:number|null|undefined) => n==null?"—":`${n>=0?"+":""}${n}`;
+  for (const [key,title,value] of [
+    ["hp",label("HP"),hp.value],["ac","AC",ac],
+    ["fort",label("Battle.fort"),signed(battle?.fort)],["ref",label("Battle.ref"),signed(battle?.ref)],
+    ["will",label("Battle.will"),signed(battle?.will)],
+    ["initiative",text("先攻","Initiative"),signed(initiative)],["speed",label("Turn.Speed"),speed]
   ] as const) {
-    const stat = node(stats,"span",value);
+    const stat = node(stats,"span");
+    stat.dataset.dashboardStat = key;
+    node(stat,"span",`${title} `).dataset.dashboardStatLabel = "";
+    node(stat,"span",String(value??"—")).dataset.dashboardStatValue = "";
+    if (key==="hp") node(stat,"span",`/${hp.max}${hp.temp?` (+${hp.temp})`:""}`).dataset.dashboardStatDetail = "";
     if (rulings?.values[key]!=null) node(stat,"strong"," *=");
     else if (rulings?.adjustments?.[key]!=null) node(stat,"strong",` *Δ${rulings.adjustments[key]}`);
   }
@@ -334,8 +342,13 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
     }
   }
   const titles = [text("增益","Buffs"),text("法术","Spells"),text("装备","Equipment"),text("专长与特性","Feats & abilities")];
+  const counts=new Map<string,number>(),visibleBuffs:Item[]=[];
+  for (const item of actor.items) if (itemReadable(actor,item)) {
+    counts.set(item.type,(counts.get(item.type)??0)+1);
+    if (item.type==="buff") visibleBuffs.push(item);
+  }
   for (const [index,type] of kinds.entries()) {
-    const count = visibleItems(actor,type).length;
+    const count = counts.get(type)??0;
     const detail = panel(type,`${titles[index]} (${count})`,body=>{
       if (type==="buff") body.append(...buffs);
       if (type==="spell") {
@@ -349,12 +362,21 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
     });
     if (type==="buff") {
       detail.querySelector("summary")!.setAttribute("data-dashboard-buff-count","");
-      updateBuffCount(card,visibleItems(actor,type));
+      updateBuffCount(card,visibleBuffs);
     }
   }
   if (hero) {
     hero.querySelector("[data-hero-section=gear]")?.remove();
-    panel("hero",text("角色成长与数值","Build & statistics"),body=>body.append(hero));
+    panel("hero",text("角色成长与数值","Build & statistics"),body=>{
+      if (hero.dataset.deferredGrowth!==undefined) {
+        // Other sheet hooks may already have attached their own controls to this section.
+        const extras=[...hero.children];
+        fillHero(actor,hero,false);
+        hero.append(...extras);
+        delete hero.dataset.deferredGrowth;
+      }
+      body.append(hero);
+    });
     if (!state.open.has("hero")) hero.remove();
   }
   if (tools.length) panel("tools",text("其他工具与管理","Other tools & management"),body=>body.append(...tools));
@@ -389,7 +411,8 @@ export function initDashboard() {
     const card = html.querySelector<HTMLElement>(".reborn-card");
     if (!card || card.querySelector("[data-dashboard],.reborn-compact")) return;
     const head = card.ownerDocument.head;
-    if (head && !head.querySelector('link[href$="dashboard.css"]')) {
+    // Foundry loads the main document's styles in a cascade layer, not as individual links.
+    if (head && typeof document!=="undefined" && card.ownerDocument!==document && !head.querySelector('link[href$="dashboard.css"]')) {
       const style = node(head,"link");
       style.rel = "stylesheet";
       style.href = "systems/pf1-reborn/dashboard.css";

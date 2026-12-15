@@ -1,0 +1,367 @@
+/* The theme attribute belongs to the Reborn component, not to the Foundry window. */
+:is(
+  .reborn-card[data-pf1-theme="fantasy"]:has(> [data-dashboard], > .reborn-compact),
+  .reborn-resolution[data-pf1-theme="fantasy"],
+  .reborn-breakdown[data-pf1-theme="fantasy"],
+  .reborn-owner-result[data-pf1-theme="fantasy"]
+) {
+  --reborn-f-stone: #11191e;
+  --reborn-f-panel: #202c30;
+  --reborn-f-gold: #c8a46c;
+  --reborn-f-ink: #f7ebd3;
+  --reborn-f-muted: #c3cfca;
+  --reborn-f-teal: #7edacb;
+  --reborn-f-green: #a4e1ad;
+  --reborn-f-coral: #ffad9f;
+  --reborn-f-line: #625541;
+  --reborn-f-ring: #91eadb;
+  min-width: 0;
+  color: var(--reborn-f-ink);
+  color-scheme: dark;
+  background-color: var(--reborn-f-stone);
+  font-family: var(--font-primary, sans-serif);
+  line-height: 1.4;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) {
+  gap: .55rem;
+  padding: .5rem;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] > :is(header, section, details),
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-panel],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > :is(.reborn-compact-toolbar, .reborn-compact-section) {
+  border: 1px solid var(--reborn-f-line);
+  border-radius: .3rem;
+  padding: .45rem .55rem;
+  background: linear-gradient(165deg, var(--reborn-f-panel), var(--reborn-f-stone));
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] > [data-dashboard-overview],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-toolbar {
+  border-block-start: 2px solid var(--reborn-f-gold);
+  background:
+    linear-gradient(135deg, transparent 43%, var(--reborn-f-gold) 44% 51%, transparent 52%) top left / .65rem .65rem no-repeat,
+    linear-gradient(225deg, transparent 43%, var(--reborn-f-gold) 44% 51%, transparent 52%) top right / .65rem .65rem no-repeat,
+    linear-gradient(145deg, #253438, var(--reborn-f-stone) 75%);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) :is(h2, h3, h4) {
+  border: 0;
+  color: var(--reborn-f-ink);
+  font: 700 var(--font-size-14, 14px)/1.25 var(--font-primary, sans-serif);
+  letter-spacing: .02em;
+  text-shadow: none;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) h2 {
+  font-size: var(--font-size-16, 16px);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) :is(h3, h4) {
+  color: var(--reborn-f-gold);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stats].reborn-dashboard-row,
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-stats {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.45rem), 1fr));
+  gap: .28rem;
+}
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stats].reborn-dashboard-row {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+}
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stat="hp"] {
+  grid-column: span 2;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: baseline;
+}
+.reborn-card[data-pf1-theme="fantasy"] [data-dashboard-stat="hp"] [data-dashboard-stat-label] { grid-column: 1/-1; }
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stat],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-stats > .reborn-compact-stat {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: .1rem;
+  align-content: center;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: .22rem .18rem .34rem;
+  background: transparent;
+  color: var(--reborn-f-ink);
+  text-align: center;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stat]::before,
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-stats > .reborn-compact-stat::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: linear-gradient(#293a3e, var(--reborn-f-stone));
+  border-block-start: 1px solid var(--reborn-f-line);
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stat-label],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact :is(.reborn-compact-stat dt, .reborn-compact-health-label) {
+  color: var(--reborn-f-muted);
+  font-size: var(--font-size-12, 12px);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stat-value],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-stats .reborn-compact-stat dd {
+  font-size: var(--font-size-14, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-stat]:not([data-dashboard-stat="speed"]) [data-dashboard-stat-value],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-stats
+  :is([data-compact-stat="ac"], [data-compact-stat="fort"], [data-compact-stat="ref"], [data-compact-stat="will"], [data-compact-stat="initiative"]) dd {
+  font-size: var(--font-size-20, 20px);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] :is([data-dashboard-stat="hp"], [data-dashboard-stat="ac"]) [data-dashboard-stat-value],
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-stats [data-compact-stat="ac"] dd {
+  color: var(--reborn-f-ink);
+  font-size: var(--font-size-24, 24px);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] :is([data-dashboard-stat-detail], [data-dashboard-stat] > strong) {
+  font-size: var(--font-size-12, 12px);
+  line-height: 1.2;
+  color: var(--reborn-f-gold);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] [data-dashboard-ruling] {
+  color: var(--reborn-f-gold);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-health {
+  gap: .28rem;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-health > [data-compact-health] {
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: .22rem .38rem;
+  border: 1px solid var(--reborn-f-line);
+  border-radius: .3rem;
+  background: var(--reborn-f-panel);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-health :is([data-compact-hp], .reborn-compact-health-value) {
+  font-size: var(--font-size-20, 20px);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact > .reborn-compact-health .reborn-compact-health-max {
+  color: var(--reborn-f-gold);
+  font-size: var(--font-size-12, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] .reborn-disclosure-body {
+  padding-block-start: .4rem;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] .reborn-dashboard-list > li {
+  border-block-end-color: var(--reborn-f-line);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact .reborn-compact-section {
+  gap: .24rem;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact :is(.reborn-compact-mitigation .reborn-compact-stat, .reborn-compact-condition) {
+  background: var(--reborn-f-panel);
+  border-color: var(--reborn-f-line);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > .reborn-compact [data-compact-active] {
+  color: var(--reborn-f-teal);
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  color: var(--reborn-f-ink);
+  background: var(--reborn-f-stone);
+  border: 1px solid #82755d;
+  border-radius: .25rem;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) button,
+.reborn-resolution[data-pf1-theme="fantasy"] button {
+  height: auto;
+  min-width: 0;
+  min-height: 1.85rem;
+  max-width: 100%;
+  padding: .25rem .4rem;
+  border: 1px solid #82755d;
+  border-radius: .25rem;
+  color: var(--reborn-f-ink);
+  background: var(--reborn-f-panel);
+  font-family: inherit;
+  line-height: 1.25;
+  text-shadow: none;
+  white-space: normal;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) button:is(
+  [data-dashboard-action="attack"], [data-dashboard-action="full-attack"], [data-dashboard-action="cast"],
+  [data-dashboard-action="use-feat"], [data-compact-action="attack"], [data-compact-action="full-attack"],
+  [data-compact-action="technique"], [aria-pressed="true"]
+),
+.reborn-resolution[data-pf1-theme="fantasy"] button:is([data-reborn="applyCard"], [data-reborn="applyNext"], [data-reborn="trip"]) {
+  color: var(--reborn-f-teal);
+  border-color: #5da89e;
+  background: #19332f;
+  font-weight: 700;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] button[data-reborn="applyCard"] {
+  color: var(--reborn-f-stone);
+  background: var(--reborn-f-teal);
+  margin-block-start: .2rem;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] button:is([data-reborn="discardCard"], [data-reborn="undoCard"]) {
+  color: var(--reborn-f-coral);
+  border-color: #b4776e;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) button:not(:disabled):hover,
+.reborn-resolution[data-pf1-theme="fantasy"] button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) :is(button, input, select, textarea):disabled,
+.reborn-resolution[data-pf1-theme="fantasy"] button:disabled {
+  opacity: .63;
+  cursor: not-allowed;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > :is([data-dashboard], .reborn-compact) :is(summary, button, input, select, textarea):focus-visible,
+.reborn-resolution[data-pf1-theme="fantasy"] :is(summary, button):focus-visible,
+.reborn-breakdown[data-pf1-theme="fantasy"] > summary:focus-visible {
+  outline: 2px solid var(--reborn-f-ring);
+  outline-offset: -2px;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] :is([data-dashboard-panel], [data-dashboard-edit]) > summary,
+.reborn-resolution[data-pf1-theme="fantasy"] > details > summary,
+.reborn-breakdown[data-pf1-theme="fantasy"] > summary {
+  display: list-item;
+  color: var(--reborn-f-ink);
+  padding: .28rem .35rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reborn-card[data-pf1-theme="fantasy"] > [data-dashboard] summary::marker,
+.reborn-resolution[data-pf1-theme="fantasy"] summary::marker,
+.reborn-breakdown[data-pf1-theme="fantasy"] > summary::marker {
+  color: var(--reborn-f-gold);
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"],
+.reborn-breakdown[data-pf1-theme="fantasy"],
+.reborn-owner-result[data-pf1-theme="fantasy"] {
+  padding: .42rem .45rem;
+  border: 1px solid var(--reborn-f-line);
+  border-block-start: 2px solid var(--reborn-f-gold);
+  border-radius: .3rem;
+  background-image: linear-gradient(155deg, var(--reborn-f-panel), transparent 62%);
+  font-size: .875rem;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] {
+  gap: .35rem;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] > details {
+  min-width: 0;
+  border: 1px solid var(--reborn-f-line);
+  border-radius: .25rem;
+  padding-inline-start: 0;
+  background: var(--reborn-f-stone);
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] > details > summary:is(.passed, .failed) {
+  background: transparent;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] > details[open] > summary,
+.reborn-breakdown[data-pf1-theme="fantasy"][open] > summary {
+  border-block-end: 1px solid var(--reborn-f-line);
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] > details > :not(summary),
+.reborn-breakdown[data-pf1-theme="fantasy"] > div {
+  margin: .2rem .35rem;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] .reborn-resolution-formula,
+.reborn-breakdown[data-pf1-theme="fantasy"] > div {
+  padding: .18rem .3rem;
+  border-inline-start: 2px solid var(--reborn-f-line);
+  color: var(--reborn-f-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] .reborn-resolution-title {
+  font-size: 1rem;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] :is(.reborn-resolution-total, .reborn-resolution-damage) {
+  color: var(--reborn-f-gold);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] > [data-reborn="discardCard"] {
+  margin-top: .55rem;
+  justify-self: end;
+  width: auto;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] [data-reborn-result] {
+  display: inline-block;
+  padding: .04rem .25rem;
+  border: 1px solid currentColor;
+  border-radius: .2rem;
+  font-size: .8em;
+  font-weight: 700;
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] :is([data-reborn-result="hit"], [data-reborn-result="save-passed"], [data-reborn-result="sr-passed"]),
+.reborn-breakdown[data-pf1-theme="fantasy"] > summary:is(.reborn-result-hit, .reborn-result-success) {
+  color: var(--reborn-f-green);
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] :is([data-reborn-result="miss"], [data-reborn-result="save-failed"], [data-reborn-result="sr-blocked"]),
+.reborn-breakdown[data-pf1-theme="fantasy"] > summary:is(.reborn-result-miss, .reborn-result-failure) {
+  color: var(--reborn-f-coral);
+}
+
+.reborn-resolution[data-pf1-theme="fantasy"] :is([data-reborn-result="critical"], [data-reborn-phase="undone"] > summary),
+.reborn-breakdown[data-pf1-theme="fantasy"] > summary.reborn-result-critical {
+  color: var(--reborn-f-gold);
+}
+
+.reborn-owner-result[data-pf1-theme="fantasy"] {
+  color: var(--reborn-f-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

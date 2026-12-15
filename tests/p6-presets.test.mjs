@@ -46,6 +46,22 @@ it("exports only portable settings and current house entries, then skips absent 
   expect(decode(raw).missing).toEqual(["demo"]);
   expect(decode(raw).result).toHaveLength(4);
 });
+it("transfers only client theme choices and leaves snapshots without theme alone",async()=>{
+  const {add,values}=fixture();
+  const old=encode(collect());
+  add(scope,"theme",String,"fantasy","client");
+  expect(diff(decode(old).result)).toEqual([]);
+  const row=collect().find(r=>r.module===scope && r.key==="theme");
+  expect(row).toMatchObject({scope:"client",value:"fantasy"});
+  for(const value of [false,"system","<tag>","constructor"]) {
+    expect(()=>encode([{...row,value}])).toThrow("Invalid");
+    expect(decode(JSON.stringify({...JSON.parse(old),entries:[{...row,value}]}))).toMatchObject({blocked:1,result:[]});
+  }
+  await apply(diff([{...row,value:"classic"}]));
+  expect(values.get(`${scope}.theme`)).toBe("classic");
+  await rollback(saved());
+  expect(values.get(`${scope}.theme`)).toBe("fantasy");
+});
 it("accepts historical locale presets, exports the alias and rolls back to the unmodified local value",async()=>{
   const {add,values}=fixture(),original="Wayang Spellhunter";
   const value={cn:{"trait-metamagic-master":{name:original}}};

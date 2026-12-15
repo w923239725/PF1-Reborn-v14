@@ -1,0 +1,317 @@
+/* The dock owns its geometry. It never moves the Foundry macro bar or sidebar. */
+.pf1-reborn-dock {
+  --gold: #d5b781;
+  --rim: #8d744d;
+  --ink: #f6ebd4;
+  --aqua: #8bdfd0;
+  --panel: #152126;
+  --tile: linear-gradient(160deg, #304149, #1d292e 55%, #182329);
+  --edge: 1px solid #645b47;
+  --slot: 204px;
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 40;
+  container-type: inline-size;
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+  padding: 9px 10px;
+  isolation: isolate;
+  color: var(--ink);
+  background: linear-gradient(110deg,#233136 0%,#11191e 27%,#10181d 68%,#243137);
+  border: 1px solid var(--gold);
+  border-radius: 12px 12px 6px 6px;
+  box-shadow: 0 8px 22px #000a, inset 0 0 0 3px #101619, inset 0 0 0 4px #756445;
+  font: 500 13px/1.22 var(--font-primary, sans-serif);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  user-select: none;
+}
+.pf1-reborn-dock[data-pf1-theme="classic"] {
+  --gold: #f3f4f6;
+  --ink: white;
+  --aqua: #a7e0ff;
+  --rim: #697887;
+  --panel: #20252b;
+  --tile: #303942;
+  --edge: 1px solid #697887;
+  background: var(--panel);
+  box-shadow: none;
+  border: var(--edge);
+  border-radius: 4px;
+}
+.pf1-reborn-dock :is(section,div,nav,button,select,span,strong,b,small) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+}
+.pf1-reborn-dock :is(button,select) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  position: relative;
+  height: auto;
+  width: auto;
+  margin: 0;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--tile);
+  border: var(--edge);
+  border-radius: 5px;
+  box-shadow: none;
+  text-shadow: none;
+  cursor: pointer;
+}
+.pf1-reborn-dock button:is(:focus-visible,:hover),.pf1-reborn-dock select:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 1px;
+  color: white;
+  background: #39494d;
+}
+.pf1-reborn-dock button[aria-disabled=true] { cursor: help; color: #bdc5c7; }
+.pf1-reborn-dock button[aria-pressed=true] { color: var(--aqua); border-color: currentColor; background: #153936; }
+.pf1-reborn-dock button span, .pf1-reborn-dock strong, .pf1-reborn-dock .pf1-badges span {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pf1-reborn-dock svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.pf1-reborn-dock [data-dock=fold] {
+  position: absolute;
+  top: -21px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 21px;
+  min-width: 60px;
+  border-color: var(--rim);
+  color: var(--gold);
+  border-radius: 12px 12px 0 0;
+  background: var(--panel);
+}
+.pf1-reborn-dock:is([data-folded=true],[data-idle=true]) {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  justify-content: center;
+  padding: 0;
+  gap: 0;
+  pointer-events: none;
+}
+.pf1-reborn-dock[data-folded=true] [data-dock=fold] {
+  position: static;
+  height: 32px;
+  transform: none;
+  padding: 3px 16px;
+  max-width: 100%;
+  border-radius: 20px;
+}
+.pf1-reborn-dock:is([data-folded=true],[data-idle=true]) :is([data-dock=fold],.pf1-identity,.pf1-wait) { pointer-events: auto; }
+.pf1-reborn-dock[data-idle=true] :is(.pf1-identity,.pf1-wait) { background: var(--panel); padding: 7px; border: var(--edge); }
+.pf1-reborn-dock .pf1-wait { display: grid; place-items: center; color: var(--gold); }
+.pf1-reborn-dock .pf1-identity {
+  width: var(--slot);
+  display: grid;
+  grid-template-columns: 62px minmax(0,1fr);
+  align-content: center;
+  align-items: center;
+  gap: 5px 8px;
+  padding-inline-end: 8px;
+  border-inline-end: var(--edge);
+}
+.pf1-reborn-dock [data-dock=sheet] {
+  aspect-ratio: 1;
+  width: 100%;
+  padding: 3px;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  background: linear-gradient(150deg,var(--gold),#403a2d 40%,#191b19 55%,var(--rim));
+}
+.pf1-reborn-dock [data-dock=sheet] img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  border: 1px solid #111;
+  object-fit: cover;
+  background: var(--panel);
+}
+.pf1-reborn-dock .pf1-vitals { display: grid; gap: 3px; }
+.pf1-reborn-dock .pf1-vitals strong { font-size: 15px; color: var(--gold); }
+.pf1-reborn-dock .pf1-hp, .pf1-reborn-dock .pf1-stats { display: flex; justify-content: space-between; gap: 4px; }
+.pf1-reborn-dock .pf1-hp span { color: #96ddff; }
+.pf1-reborn-dock progress {
+  appearance: none;
+  display: block;
+  border: none;
+  height: 6px;
+  width: 100%;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #090e12;
+  --fill: #e96b68;
+}
+.pf1-reborn-dock progress + progress { height: 4px; --fill: #73cbff; }
+.pf1-reborn-dock progress::-webkit-progress-bar { background: #090e12; }
+.pf1-reborn-dock progress::-webkit-progress-value { background: var(--fill); }
+.pf1-reborn-dock progress::-moz-progress-bar { background: var(--fill); }
+.pf1-reborn-dock .pf1-stats b {
+  flex: 1;
+  background: #334148;
+  clip-path: polygon(0 0,100% 0,96% 80%,50% 100%,4% 80%);
+  color: var(--gold);
+  padding: 3px 0 5px;
+  text-align: center;
+}
+.pf1-reborn-dock .pf1-badges {
+  display: flex;
+  grid-column: 1/-1;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pf1-reborn-dock .pf1-badges span {
+  flex: none;
+  max-width: 90px;
+  padding: 2px 5px;
+  border: 1px solid #548b85;
+  border-radius: 4px;
+  color: var(--aqua);
+  background: #183336;
+  font-size: 11px;
+  cursor: help;
+}
+.pf1-reborn-dock .pf1-center { flex: 1; display: grid; gap: 5px; grid-template-rows: auto auto 1fr; }
+.pf1-reborn-dock :is(.pf1-lights,.pf1-bar,.pf1-tabs) { display: flex; gap: 4px; }
+.pf1-reborn-dock .pf1-lights button {
+  flex: 1;
+  background: #0f181c;
+  border: 0;
+  padding: 2px;
+  min-height: 24px;
+  color: #9ca5aa;
+  font-size: 12px;
+}
+.pf1-reborn-dock .pf1-lights [aria-pressed=false] svg { stroke-dasharray: 3 3; opacity: .65; }
+.pf1-reborn-dock .pf1-lights [aria-pressed=true] { color: var(--light); }
+.pf1-reborn-dock .pf1-lights [aria-pressed=true] svg { fill: color-mix(in srgb,currentColor 16%,transparent); }
+.pf1-reborn-dock [data-dock=standard] { --light: #a8eb9a; }
+.pf1-reborn-dock [data-dock=move] { --light: #80d6ff; }
+.pf1-reborn-dock [data-dock=swift] { --light: #f7d279; }
+.pf1-reborn-dock [data-dock=step] { --light: #9fe6d1; }
+.pf1-reborn-dock [data-dock=aoo] { --light: #ffa994; }
+.pf1-reborn-dock .pf1-tabs button {
+  flex: 1 1 auto;
+  padding: 3px 5px;
+  color: #d8d6cb;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #665c47;
+  border-radius: 0;
+}
+.pf1-reborn-dock .pf1-tabs button[aria-pressed=true] { color: var(--gold); border-bottom: 2px solid; background: #c8a46c16; }
+.pf1-reborn-dock .pf1-tabs select { flex: 0 1 125px; color: var(--aqua); background: var(--panel); padding: 1px 3px; }
+.pf1-reborn-dock .pf1-tabs option { color: var(--ink); background: var(--panel); }
+.pf1-reborn-dock .pf1-bar { min-height: 57px; align-items: stretch; }
+.pf1-reborn-dock .pf1-bar button {
+  flex: 1 1 0;
+  flex-direction: column;
+  max-width: 152px;
+  font-size: 12px;
+}
+.pf1-reborn-dock .pf1-bar span { max-width: 100%; }
+.pf1-reborn-dock .pf1-bar svg { width: 23px; height: 23px; color: var(--gold); }
+.pf1-reborn-dock .pf1-bar [aria-disabled=true]:not([aria-pressed=true]) svg { color: #9ca6a9; }
+.pf1-reborn-dock .pf1-bar [aria-pressed=true] svg { color: var(--aqua); }
+.pf1-reborn-dock .pf1-bar b {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  color: var(--aqua);
+  background: #101a20;
+  padding: 1px 3px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.pf1-reborn-dock .pf1-bar .pf1-page { flex: 0 0 24px; padding: 0; gap: 0; }
+.pf1-reborn-dock .pf1-bar > small { margin: auto; color: #b3c4ca; }
+.pf1-reborn-dock .pf1-controls {
+  flex: 0 0 126px;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: 1fr 1fr;
+  align-content: stretch;
+}
+.pf1-reborn-dock .pf1-controls button { padding: 4px; gap: 2px; flex-direction: column; font-size: 12px; }
+.pf1-reborn-dock .pf1-controls :is([data-dock=end],[data-dock=resume],[data-dock=undo]) {
+  grid-column: 1/-1;
+  flex-direction: row;
+  gap: 5px;
+}
+.pf1-reborn-dock .pf1-controls :is([data-dock=end],[data-dock=resume]) {
+  background: linear-gradient(#edd3a0,#cda465);
+  border-color: #f4d9ab;
+  color: #221c13;
+  font-weight: 800;
+  font-size: 14px;
+}
+.pf1-reborn-dock .pf1-tip:not([hidden]) {
+  position: absolute;
+  display: grid;
+  gap: 5px;
+  z-index: 1;
+  bottom: calc(100% + 25px);
+  width: min(310px,100%);
+  max-height: min(34vh,260px);
+  overflow: hidden;
+  color: var(--ink);
+  background: #0f191efc;
+  box-shadow: 0 4px 14px #000a;
+  border: 1px solid var(--gold);
+  border-radius: 7px;
+  padding: 10px 13px;
+  pointer-events: none;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pf1-reborn-dock .pf1-tip strong { color: var(--gold); font-size: 15px; }
+@container (max-width: 735px) {
+  .pf1-reborn-dock .pf1-identity { width: 145px; grid-template-columns: 38px 1fr; gap: 4px; }
+  .pf1-reborn-dock .pf1-hp { font-size: 11px; }
+  .pf1-reborn-dock .pf1-lights button span { display: none; }
+  .pf1-reborn-dock .pf1-controls { flex-basis: 100px; }
+  .pf1-reborn-dock .pf1-controls button { font-size: 11px; }
+  .pf1-reborn-dock .pf1-tabs { flex-wrap: wrap; gap: 2px; }
+  .pf1-reborn-dock .pf1-tabs button { font-size: 11px; padding: 3px; }
+}
+@container (max-width: 555px) {
+  .pf1-reborn-dock .pf1-identity { width: 93px; display: flex; flex-direction: column; }
+  .pf1-reborn-dock .pf1-vitals { width: 100%; }
+  .pf1-reborn-dock [data-dock=sheet] { width: 34px; }
+  .pf1-reborn-dock .pf1-badges { width: 100%; }
+  .pf1-reborn-dock .pf1-controls { flex-basis: 59px; grid-template-columns: 1fr; }
+  .pf1-reborn-dock .pf1-controls button svg { display: none; }
+  .pf1-reborn-dock .pf1-controls button span { white-space: normal; }
+  .pf1-reborn-dock .pf1-tabs button { flex-basis: 42%; }
+  .pf1-reborn-dock .pf1-tabs select { flex-basis: 98%; }
+}
+.pf1-reborn-dock:not([data-folded=true]):has(> .pf1-center) { flex-wrap: wrap; }
+@container (max-width: 415px) {
+  .pf1-reborn-dock .pf1-identity { flex: 1 1 100%; display: grid; grid-template-columns: 38px 1fr; border: 0; }
+  .pf1-reborn-dock .pf1-vitals { grid-template-columns: 1fr 1fr; align-items: center; }
+  .pf1-reborn-dock .pf1-vitals strong { font-size: 12px; }
+  .pf1-reborn-dock .pf1-stats { grid-column: 1/-1; }
+  .pf1-reborn-dock .pf1-badges:empty { display: none; }
+  .pf1-reborn-dock .pf1-center { flex: 1 1 100%; }
+  .pf1-reborn-dock .pf1-controls { flex: 1 1 100%; display: flex; flex-wrap: wrap; }
+  .pf1-reborn-dock .pf1-controls button { flex: 1 1 20%; font-size: 11px; }
+}

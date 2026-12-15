@@ -113,7 +113,7 @@ export async function prepare(confirmCopy) {
     data.push(t.toObject());
   }
   const tokens=await scene.createEmbeddedDocuments("Token",data);
-  const combat=await Combat.create({scene:scene.id,active:true});
+  const combat=await Combat.create({scene:scene.id});
   await combat.createEmbeddedDocuments("Combatant",tokens.map((t,i)=>({actorId:t.actorId,tokenId:t.id,sceneId:scene.id,initiative:24-4*i})));
   await combat.activate();await combat.startCombat();
   await combat.setFlag(scope,"turnTracker",foundry.utils.randomID());

@@ -129,6 +129,7 @@ declare namespace foundry {
       combatants: Iterable<LabCombatant>;
       scene: LabScene | null;
       endCombat(): Promise<Combat>;
+      nextTurn(): Promise<Combat>;
       getFlag(scope: string, key: string): unknown;
       update(changes: Record<string, unknown>): Promise<Combat | undefined>;
       protected _sortCombatants(a: LabCombatant, b: LabCombatant): number;
@@ -285,7 +286,7 @@ interface LabToken {
   width: number;
   height: number;
   disposition: number;
-  object: { isVisible: boolean } | null;
+  object: { isVisible: boolean; controlled?:boolean } | null;
   movement: { id: string; animation: { ended: Promise<void> } };
   move(destination: { x: number; y: number },options?:{animate:boolean}): Promise<boolean>;
   id: string;
@@ -332,10 +333,14 @@ declare const game: {
     set(scope:string,key:"settlement",mode:"auto"|"chat"):Promise<unknown>;
     register(scope:string,key:"settlement",options:{name:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     get(scope:string,key:"flow"):string;
+    get(scope:string,key:"theme"):string;
+    set(scope:string,key:"theme",value:typeof import("./preferences").themes[number]):Promise<unknown>;
+    register(scope:string,key:"theme",config:{name:string;scope:"client";config:true;type:StringConstructor;default:string;
+      choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     get(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD"):boolean;
     register(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD",
-      config:{name:string;scope:"world"|"client";type:BooleanConstructor;default:boolean;config:true;requiresReload?:boolean}):void;
+      config:{name:string;scope:"world"|"client";type:BooleanConstructor;default:boolean;config:true;requiresReload?:boolean;onChange?:()=>void}):void;
     get(scope:string,key:"house"):import("./character/house").Rules;
     set(scope:string,key:"house",data:import("./character/house").Rules):Promise<unknown>;
     register(scope:string,key:"house",config:{scope:"world";type:ObjectConstructor;default:object;config:false;onChange:()=>void}):void;
@@ -370,6 +375,9 @@ declare const Hooks: {
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
     "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
   on(event:"updateSetting",callback:(setting:{key:string})=>void):void;
+  on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
+  on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|
+    "createCombat"|"collapseSidebar"|"renderSidebar"|"renderHotbar"|"updateActorDelta",callback:()=>void):void;
   on(event:"updateJournalEntry",callback:(doc:{id:string;pack?:string;getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined})=>void):void;
   on(event:"updateWorldTime",callback:(time:number,delta:number,options?:{rebornClock?:boolean})=>void):void;
   on(event:"preUpdateActorDelta",callback:(doc:object,changes:object)=>boolean|undefined):void;

@@ -17,7 +17,7 @@ import type { ActiveTurn } from "../lab/turn";
 import { conditions, penalty } from "../rules/encounter";
 import { after, dueSwift } from "../lab/clock";
 import { grapple, stance, unseen, veil } from "../lab/relations";
-import { metaAvailable, metaChoices, planSpell, variableTotal } from "./metamagic";
+import { metaAvailable, metaChoices, planSpell, sameMeta, variableTotal } from "./metamagic";
 import type { Meta } from "./meta-contract";
 import type { Book } from "./schema";
 import { energyTypes } from "../rules/mitigation";
@@ -87,7 +87,7 @@ function variant(s:Selection) {
   return ` · ${plan.meta.map(tr).join(" + ")} · ${plan.base} → ${plan.level} · ${turnText(plan.action)}`;
 }
 
-function spellStats({source,book,level,device}: Selection) {
+export function spellStats({source,book,level,device}: Pick<Selection,"source"|"book"|"level"|"device">) {
   if (device) return {cl:device.use.cl,dc:device.use.dc};
   const formal = source.actor.system.build && casting(character(source.actor),book,level);
   const cl=formal?.cl??source.actor.system.battle.level;
@@ -455,9 +455,12 @@ export async function useDevice(turn:ActiveTurn,device:Device,access:string,revi
 }
 
 // Callers outside the native tracker retain the step-by-step flow.
-export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell?:string,requireApproval=false) {
+export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell?:string,requireApproval=false,
+  filter?:{book?:Book;metaOnly?:boolean;variant?:Meta[]}) {
   checkGM();
-  const choices = options(turn,onlySpell);
+  const choices = options(turn,onlySpell).filter(s=>
+    (!filter?.book || s.book===filter.book && sameMeta(s.meta,filter.variant)) &&
+    (!filter?.metaOnly || (s.meta && s.source.actor===turn.actor)));
   if (!choices.length) throw new LabError("NoSlots");
   const expected = signature(turn);
   let selected = choices[0];

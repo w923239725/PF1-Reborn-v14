@@ -108,7 +108,8 @@ function health(panel: HTMLElement, view: View, run: Run) {
   for (const key of ["value", "temp"] as const) {
     const label = t(key === "value" ? "HP" : "TempHP");
     const holder = node(bar, canWrite(view) ? "label" : "span");
-    node(holder, "span", "", label);
+    holder.dataset.compactHealth = key;
+    node(holder, "span", "reborn-compact-health-label", label);
     if (canWrite(view)) {
       const input = node(holder, "input");
       input.dataset.compactHp = key;
@@ -133,8 +134,8 @@ function health(panel: HTMLElement, view: View, run: Run) {
         event.stopPropagation();
         return commit();
       });
-    } else node(holder, "strong", "", String(hp[key]));
-    if (key === "value") node(holder, "span", "", `/ ${hp.max}`);
+    } else node(holder, "strong", "reborn-compact-health-value", String(hp[key]));
+    if (key === "value") node(holder, "span", "reborn-compact-health-max", `/ ${hp.max}`);
   }
 }
 

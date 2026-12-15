@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initCards, submit } from "../src/lab/cards";
+import { publishAttack } from "../src/lab/attack";
 import { finish, signature } from "../src/lab/battle";
 import { activeTurn } from "../src/lab/turn";
+import { resolveAttack } from "../src/rules/attack";
 
 vi.mock("../src/lab/battle",()=>({
   finish:vi.fn(),
@@ -11,7 +13,8 @@ afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks()});
 
 function fixture(policy="chat"){
   const hooks={},gm={id:"writer",isGM:true,active:true},messages=new Map();
-  const scene={},actor={id:"f",system:{hp:{value:10}},isOwner:true};
+  const scene={},actor={id:"f",system:{hp:{value:10}},isOwner:true,prototypeToken:{hidden:false},
+    testUserPermission:(_user,level)=>level==="OWNER"};
   const token={id:"t",actor,parent:scene};
   const p={id:"p",token,actor};
   const combat={id:"combat",turn:0,round:1,active:true,started:true,combatant:p,turns:[p],
@@ -21,23 +24,31 @@ function fixture(policy="chat"){
     settings:{register:vi.fn(),get:(_,k)=>settings[k]},socket:{connected:true},i18n:{lang:"en",localize:k=>k}});
   vi.stubGlobal("Hooks",{on:(k,callback)=>{hooks[k]=callback}});
   const controls={};
-  const doc={createElement:()=>({ownerDocument:doc,style:{},dataset:{},addEventListener(_,fn){controls[this.dataset.reborn]=fn},
-    append(n){this.lastElementChild=n}})};
-  const render=async m=>hooks.renderChatMessageHTML(m,doc.createElement());
+  const doc={createElement:tag=>({tag,ownerDocument:doc,style:{},dataset:{},children:[],
+    get lastElementChild(){return this.children.at(-1)},
+    addEventListener(_,fn){controls[this.dataset.reborn]=fn},
+    append(n){this.children.push(n)}})};
+  const render=async m=>{
+    const root=doc.createElement("article");
+    hooks.renderChatMessageHTML(m,root);
+    return root;
+  };
   vi.stubGlobal("ui",{notifications:{error:vi.fn()},chat:{updateMessage:render},combat:{render:vi.fn()}});
   const create=vi.fn(async data=>{
-    const msg={...data,id:"m"+messages.size,author:gm,isContentVisible:true,getFlag:(s,k)=>data.flags[s][k]};
+    const msg={...data,id:"m"+messages.size,author:gm,isContentVisible:true,getFlag:(s,k)=>data.flags[s]?.[k]};
     messages.set(msg.id,msg);
     return msg;
   });
-  vi.stubGlobal("foundry",{documents:{ChatMessage:{create}},utils:{randomID:()=>"opaque"}});
+  vi.stubGlobal("document",doc);
+  vi.stubGlobal("foundry",{documents:{ChatMessage:{create}},
+    utils:{randomID:()=>"opaque",escapeHTML:s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")}});
   initCards();
   const turn=activeTurn();
   const plan={title:"Secret SR 22",size:1,build:()=>({event:{id:"secret"},lines:[
     {target:"p",label:"Secret roll",detail:"1d20",damage:4}
   ]})};
-  const propose=(attack=false)=>submit(turn,signature(turn),{...plan,attack});
-  return {actor,controls,create,hooks,settings,propose};
+  const propose=(attack=false,options={})=>submit(turn,signature(turn),{...plan,attack,...options});
+  return {actor,controls,create,hooks,settings,propose,render};
 }
 it("keeps previews unposted until authorized confirmation and rejects replay from retained controls",async()=>{
   const {propose,controls,create}=fixture();
@@ -51,6 +62,26 @@ it("keeps previews unposted until authorized confirmation and rejects replay fro
   log.mockRestore();
   expect(finish).toHaveBeenCalledOnce();
   expect(finish.mock.calls[0][2]).toMatchObject({private:true,card:{first:0,count:1,total:1}});
+});
+it("keeps the remaining strike after a stale discard, double click or cancelled confirmation",async()=>{
+  const {propose,controls}=fixture();
+  const confirm=vi.fn(async()=>false);
+  foundry.applications={api:{DialogV2:{confirm}}};
+  const read=game.combat.getFlag;
+  game.combat.getFlag=(s,k)=>k==="events"?finish.mock.calls.map(call=>({...call[2],private:false,phase:"done"})):read(s,k);
+  await propose(true,{size:2,build:(first,count)=>({event:{id:"attack",changes:[]},lines:Array.from({length:count},(_,i)=>
+    ({target:"p",label:`Strike ${first+i}`,detail:"roll",damage:1,success:true}))})});
+  const stale=controls.discardCard;
+  await controls.applyNext();
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await stale();} finally {log.mockRestore();}
+  await controls.discardCard({detail:2});
+  expect(confirm).not.toHaveBeenCalled();
+  await controls.discardCard({detail:1});
+  expect(confirm).toHaveBeenCalledOnce();
+  await controls.applyCard();
+  expect(finish).toHaveBeenCalledTimes(2);
+  expect(finish.mock.calls[1][2].card).toMatchObject({first:1,count:1});
 });
 it.each(["writer","mode","health","message","connection"])("rejects old buttons after %s changes",async what=>{
   const {propose,controls,hooks,settings,actor}=fixture();
@@ -84,4 +115,50 @@ it("offers die overrides for a single attack without offering an extra strike or
   expect(html).toContain('name="confirm"');
   expect(html).not.toContain('name="noEffect"');
   expect(controls.applyNext).toBeUndefined();
+});
+
+it.each([
+  [true, [
+    {target:"p",label:"Claw → <test> · Hit · Critical",success:true},
+    {target:"p",label:"Claw → <test> · Miss",success:false},
+    {target:"p",label:"Claw → <test> · Hit",success:true}
+  ],{p:{hit:true,critical:true}},["hit","critical","miss","hit"]],
+  [false,[
+    {target:"p",label:"<test> · Hit · Saved",success:true},
+    {target:"q",label:"<test> · Failed save · GM",success:false}
+  ],{p:{hit:true,saved:true},q:{saved:false}},["hit","save-passed","save-failed"]]
+])("renders structured result text and expandable formulas for attack=%s",async(attack,rows,results,expected)=>{
+  const {propose,render}=fixture();
+  await propose(attack,{size:rows.length,build:()=>({event:{results},
+    lines:rows.map(row=>({...row,detail:"1d20 + 3 = 16",damage:4}))})});
+  const html=await render(game.messages.get("m0"));
+  const entries=html.children[0].children.filter(node=>node.tag==="details");
+  const summaries=entries.map(node=>node.children[0]);
+  expect(summaries.flatMap(node=>node.children.map(child=>child.dataset.rebornResult).filter(Boolean))).toEqual(expected);
+  expect(summaries[0].children[0].textContent).toContain("<test>");
+  expect(entries.map(node=>node.children[1].textContent)).toEqual(rows.map(()=>"1d20 + 3 = 16"));
+});
+
+it("adds only a theme hook to the owner-only damage receipt",async()=>{
+  const {propose,create,settings}=fixture("auto");
+  settings.messageMode="public";
+  game.users.set("owner",{id:"owner",active:true,isGM:false});
+  await propose();
+  expect(create.mock.calls[1][0]).toEqual({whisper:["owner"],flags:{},
+    content:'<p class="reborn-owner-result">Your target resolved, damage: 4</p>'});
+});
+
+it("keeps a marked attack breakdown private and escapes dynamic text in its saved HTML",async()=>{
+  const {create}=fixture();
+  const result=resolveAttack({
+    die:20,base:3,ac:17,morale:0,markedMorale:0,marked:false,notes:["<formula>"],
+    pool:{profile:{count:1,faces:6,flat:0,threshold:20,multiplier:2,extraD6:0},groups:[[6],[1]],confirmation:20,extra:[]},
+    components:{scheme:{name:"<Claw>",parts:[]},dr:0,bypass:"none",enhancement:0,energy:{}}
+  },{die:20,adjustment:0,damage:null});
+  await publishAttack({id:"report"},"<attacker>","<target>",result);
+  const [receipt]=create.mock.calls[0];
+  expect(receipt.whisper).toEqual(["writer"]);
+  expect(receipt.content).toContain('<summary class="reborn-result-critical">&lt;attacker&gt; → &lt;target&gt; · &lt;Claw&gt;');
+  expect(receipt.content).toContain("<div>&lt;formula&gt;</div>");
+  expect(receipt.content).not.toMatch(/<(attacker|target|Claw|formula)>/);
 });

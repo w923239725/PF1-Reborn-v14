@@ -4,6 +4,19 @@
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {
+    "Dock": {
+      "name":"Combat dock","theme":"Interface theme","fantasy":"Gilded fantasy","classic":"Classic",
+      "fold":"Collapse combat dock","expand":"Expand combat dock","sheet":"Open character sheet","round":"Round","selected":"Selected","request":"Request","preview":"Preview only · GM resolves",
+      "attacks":"Attacks","spells":"Spells","items":"Items & abilities","powers":"Tactics & pools",
+      "end":"End turn","endConfirm":"End the current combatant’s turn?","delay":"Delay","ready":"Ready","undo":"Undo",
+      "standard":"Standard","move":"Move","swift":"Swift / immediate","step":"5-ft step","aoo":"AoO","spent":"Spent or unavailable",
+      "attack":"Strike","full":"Full attack","switch":"Switch","base":"Base attack (before target and situational modifiers)","damage":"Damage",
+      "dice":"Roll","healing":"Healing","meta":"Metamagic","circle":"Spell level","left":"Left","uses":"Uses",
+      "debit":"Spend","refund":"Refund","manual":"GM ruling","source":"Source","constant":"Ongoing","seconds":"s","turns":"rounds",
+      "previous":"Previous page","next":"Next page","empty":"No entries on this page","check":"Check","cost":"Cost","critical":"Critical",
+      "rule":"Character rule","condition":"Combat condition","timed":"World time","private":"Effect","choose":"Choose an action","timer":"Duration","offTurn":"Waiting for turn",
+      "pointer":"Target and map modifiers are checked at resolution","body":"Character status","actions":"Action economy","radius":"Radius","unit":"ft"
+    },
     "Space":{
       "absent":"Token absent from both endpoints. Check for manual removal before closing.",
       "closePassage":"Reviewed: clear single-token crossing receipt without moving",

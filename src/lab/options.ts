@@ -88,14 +88,14 @@ export async function relations(turn:ActiveTurn) {
   await turnWrite(()=>finish(turn,before,e));
 }
 
-export async function initiative(turn:ActiveTurn) {
+export async function initiative(turn:ActiveTurn,initial:"delay"|"ready"="delay") {
   const p=origin(turn),c=turn.combat,before=signature(turn);
   const list=participants(c);
   const used=history(c).filter(e=>e.kind==="trigger").map(e=>e.ready);
   const ready=history(c).filter(e=>e.kind==="ready" && !used.includes(e.id) &&
     !reached(c,{...e.clock,round:e.clock.round+1}) && e.source!==p.id && list.some(x=>x.id===e.source));
   const data=await input(optionText("Sequence"),`<p>${optionText("readyHint")}</p>
-    <select name="kind">${["delay","ready","trigger"].map(k=>`<option value="${k}">${optionText(k)}</option>`).join("")}</select>
+    <select name="kind">${["delay","ready","trigger"].map(k=>`<option value="${k}"${initial===k?" selected":""}>${optionText(k)}</option>`).join("")}</select>
     <label>${optionText("delayAfter")}<select name="after">${roster(list.filter(x=>!x.defeated && c.turns.indexOf(x)>c.turn))}</select></label>
     <label>${optionText("trigger")}<select name="ready">${ready.map(e=>`<option value="${e.id}">${esc(e.summary)}</option>`).join("")}</select></label>
     <label>${optionText("note")}<input name="note" maxlength="160"></label>`);

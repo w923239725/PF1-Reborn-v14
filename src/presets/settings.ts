@@ -6,7 +6,7 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { pending } from "../lab/battle-state";
 import { equal } from "../economy/ledger";
-import { preferences } from "../preferences";
+import { preferences, themes } from "../preferences";
 import { validLocales, canonicalLanguage, type Locales } from "../content/locale";
 import { catalogById, publicName } from "../content/catalog";
 
@@ -59,6 +59,7 @@ function allowed(r:Setting,local=false) {
   if (!s) return false;
   const v=r.value;
   if (r.module===scope) {
+    if (r.key==="theme") return themes.some(theme=>theme===v);
     if (r.key==="contentLanguage") return v==="" || (typeof v==="string" && canonicalLanguage(v)===v);
     if (r.key==="locales") {
       if (!validLocales(v)) return false;

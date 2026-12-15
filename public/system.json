@@ -1,11 +1,11 @@
 {
   "id": "pf1-reborn",
-  "title": "PF1 Reborn (CRB-3)",
+  "title": "PF1 Reborn",
   "description": "PF1 Reborn core engine for Foundry VTT 14.360.",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "compatibility": { "minimum": "14", "verified": "14.360", "maximum": "14" },
   "esmodules": ["main.mjs"],
-  "styles": ["sheet.css","compact.css","dashboard.css"],
+  "styles": ["sheet.css","compact.css","dashboard.css","fantasy.css","hud.css"],
   "languages": [
     { "lang": "en", "name": "English", "path": "lang/en.json" },
     { "lang": "cn", "name": "中文", "path": "lang/cn.json" }

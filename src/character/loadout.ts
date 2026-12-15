@@ -27,7 +27,7 @@ const names = {
   physical:["物理","Physical"],precision:["精确","Precision"],acid:["强酸","Acid"],cold:["寒冷","Cold"],
   electricity:["电击","Electricity"],fire:["火焰","Fire"],sonic:["音波","Sonic"],none:["无（DR/—）","None (DR/—)"]
 } as const;
-const nameOf = (key:keyof typeof names) => {
+export const nameOf = (key:keyof typeof names) => {
   const [zh,en] = names[key];
   return text(zh,en);
 };
@@ -75,8 +75,13 @@ function profiles(bag:Loadout,current:string) {
     `${p.name} · ${text("当前","Active")}` : p.name,current)).join("");
 }
 
-export async function switchLoadout(a:Actor):Promise<void> {
+export async function switchLoadout(a:Actor,id?:string):Promise<void> {
   const {expected,prior} = begin(a);
+  if (id!==undefined) {
+    if (!prior.profiles.some(p=>p.id===id)) throw new LabError("Invalid");
+    if (prior.active!==id) await save(a,expected,{...prior,active:id});
+    return;
+  }
   const choice = await input(switchTitle(),hint(a.name)+field(text("当前攻击方案","Active attack scheme"),
     select("active",option("",inactive(),prior.active)+profiles(prior,prior.active))),saveLabel());
   if (!choice || choice.active===prior.active) return;

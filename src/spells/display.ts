@@ -28,13 +28,13 @@ export function confirm(title: string, detail: string) {
   });
 }
 
-export function button(parent: HTMLElement, key: string, run: () => Promise<unknown>) {
+export function button(parent: HTMLElement, key: string, run: () => Promise<unknown>, singleClick=false) {
   const b = parent.ownerDocument.createElement("button");
   b.type = "button";
   b.dataset.reborn = key;
   b.textContent = tr(key);
-  b.addEventListener("click", async () => {
-    if (b.disabled) return;
+  b.addEventListener("click", async event => {
+    if (b.disabled || singleClick && event?.detail>1) return;
     b.disabled = true;
     try { await run(); }
     catch (error) {

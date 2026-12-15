@@ -283,7 +283,7 @@ async function mark(source: foundry.documents.Actor) {
   ui.notifications.info(text(clear ? "Cleared" : "Marked"));
 }
 
-async function request(source: foundry.documents.Actor, mode?: AttackMode, damageType?: string) {
+export async function request(source: foundry.documents.Actor, mode?: AttackMode, damageType?: string) {
   const gm = writer();
   const { target } = selectedTarget(source);
   const data: RequestData = {

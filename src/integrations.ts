@@ -97,10 +97,11 @@ export const apiV1=Object.freeze({
   }
 });
 
-export function initIntegrations() {
+export function initIntegrations(onHudChange?:()=>void) {
   for (const [key,area,initial] of switches) game.settings.register(scope,key,{
-    scope:area,config:true,name:`Reborn.Economy.${key}`,default:initial,type:Boolean,
-    requiresReload:["nativeHUD","externalTrade","crafting","economy","sbc"].includes(key)
+    scope:area,config:true,name:key==="nativeHUD"?"Reborn.Dock.name":`Reborn.Economy.${key}`,default:initial,type:Boolean,
+    requiresReload:["externalTrade","crafting","economy","sbc"].includes(key),
+    ...(key==="nativeHUD" && {onChange:onHudChange})
   });
   game.system.api=Object.freeze({v1:apiV1});
   for (const stage of stages) Hooks.on(`pf1-reborn.${stage}`,deliver);

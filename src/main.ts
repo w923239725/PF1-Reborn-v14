@@ -26,6 +26,7 @@ import { initDrops } from "./character/drop";
 import { initDashboard } from "./character/dashboard";
 import { initSizes } from "./character/size-panel";
 import { initContentPanel } from "./content/panel";
+import { initHud, refreshHud } from "./hud/dock";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -34,7 +35,8 @@ class CreatureSheet extends api.HandlebarsApplicationMixin(sheets.ActorSheetV2) 
   static override DEFAULT_OPTIONS = {
     tag: "form",
     form: { submitOnChange: false, closeOnSubmit: false },
-    position: { width: 400 }
+    window: { resizable:true },
+    position: { width: 420, height: 660 }
   };
 
   static override PARTS = {
@@ -89,11 +91,11 @@ Hooks.once("init", () => {
   initPassages();
   initLifecycle();
   initLibrary();
-  initCharacter();
+  initCharacter({deferGrowth:true});
   initDaily();
   initRules();
   initImport();
-  initIntegrations();
+  initIntegrations(refreshHud);
   initSbc();
   initEconomy();
   initRegions();
@@ -105,4 +107,5 @@ Hooks.once("init", () => {
   initDashboard();
   initContentPanel();
   initDrops();
+  initHud();
 });

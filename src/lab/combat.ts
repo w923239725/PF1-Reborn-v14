@@ -21,6 +21,7 @@ import { initiative, relations, resumeReady, toggle, undoLast } from "./options"
 import { interrupt } from "./clock";
 import { readyForPrivate } from "./private-events";
 import { actionBar } from "./actions";
+import { searchable } from "../library";
 
 class RebornCombat extends foundry.documents.Combat {
   protected override _sortCombatants(a: LabCombatant, b: LabCombatant) {
@@ -149,12 +150,10 @@ function renderTracker(combat: foundry.documents.Combat | null, html: HTMLElemen
     button(archiveMenu, "Archive", () => archive(combat));
     panel.append(archiveMenu);
   }
-  if (!game.settings.get(scope,"nativeHUD")) {
-    if (!designated) panel.remove();
-    return;
-  }
+  // The tracker remains the fallback even when the client hides the floating dock.
   const turn = activeTurn();
-  if (!turn) {
+  if (!turn || (!designated && (!turn.token.object?.isVisible || !searchable(turn.actor) ||
+      !turn.actor.testUserPermission(game.user,"OWNER")))) {
     if (!designated) panel.remove();
     else if (enabled && combat.started && undoCandidate(combat)?.phase==="done") button(panel,"UndoEvent",()=>undoLast(combat));
     return;

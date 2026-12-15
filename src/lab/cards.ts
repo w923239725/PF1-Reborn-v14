@@ -1,5 +1,5 @@
 import { cn, designated } from "../character/actor";
-import { button, input } from "../spells/display";
+import { button, confirm, input } from "../spells/display";
 import { checkGM, report, scope } from "./authority";
 import { finish, signature } from "./battle";
 import { reverse } from "./battle-ledger";
@@ -9,6 +9,7 @@ import { LabError } from "./settlement";
 import { spatialStamp } from "./stamp";
 import { activeTurn, requireTurn, turnWrite, type ActiveTurn } from "./turn";
 import type { Turn } from "../rules/turn";
+import type { Result } from "../lifecycle";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
 export function mode() {
@@ -38,6 +39,26 @@ interface Card {
 // Untrusted chat HTML/flags never carry an executable plan or secret dice.
 const cards=new Map<string,Card>();
 const fingerprint=(turn:ActiveTurn)=>spatialStamp(signature(turn));
+const targetResults=new WeakMap<Line,Result>();
+
+function preview(plan:Proposal,first:number,count:number,edits:Edit[]) {
+  const {event,lines}=plan.build(first,count,edits);
+  if (!plan.attack) for (const row of lines) {
+    const result=event.results?.[row.target];
+    if (result) targetResults.set(row,result);
+  }
+  return lines;
+}
+
+type Badge=[kind:string,label:string];
+function outcomes(result:Result):Badge[] {
+  const tags:Badge[]=[];
+  if (result.hit!==undefined) tags.push(result.hit?["hit",say("命中","Hit")]:["miss",say("未命中","Miss")]);
+  if (result.critical) tags.push(["critical",say("重击","Critical")]);
+  if (result.resisted!==undefined) tags.push(result.resisted?["sr-blocked",say("SR 阻挡","SR blocked")]:["sr-passed",say("通过 SR","SR passed")]);
+  if (result.saved!==undefined) tags.push(result.saved?["save-passed",say("豁免成功","Saved")]:["save-failed",say("豁免失败","Failed save")]);
+  return tags;
+}
 
 export function authorizedCard(message:LabMessage) {
   return designated() && message.isContentVisible && !message.blind && message.author?.id===game.user.id &&
@@ -68,7 +89,7 @@ async function projectOwners(turn:ActiveTurn,lines:Line[]) {
     });
     if (!own.length) continue;
     await foundry.documents.ChatMessage.create({whisper:[u.id],flags:{},content:
-      `<p>${say("己方目标已结算，伤害","Your target resolved, damage")}: ${own.map(r=>r.damage).join(" / ")}</p>`});
+      `<p class="reborn-owner-result">${say("己方目标已结算，伤害","Your target resolved, damage")}: ${own.map(r=>r.damage).join(" / ")}</p>`});
   }
 }
 async function apply(card:Card,count:number) {
@@ -101,7 +122,7 @@ async function apply(card:Card,count:number) {
         card.visibility===game.settings.get("core","messageMode")) {
       card.stamp=live.stamp;
       card.fingerprint=fingerprint(live);
-      card.lines.splice(card.first,plan.size,...plan.build(card.first,plan.size-card.first,card.edits).lines);
+      card.lines.splice(card.first,plan.size,...preview(plan,card.first,plan.size-card.first,card.edits));
       cards.set(message.id,card);
     }
   }
@@ -115,7 +136,7 @@ export async function submit(turn:ActiveTurn,expected:string,plan:Proposal) {
   if (!mode() || !plan.size || plan.size>100 || signature(requireTurn(turn.stamp))!==expected) throw new LabError("StaleTurn");
   const id=foundry.utils.randomID();
   const edits:Edit[]=Array.from({length:plan.size},()=>({}));
-  const lines=plan.build(0,plan.size,edits).lines;
+  const lines=preview(plan,0,plan.size,edits);
   const before=spatialStamp(expected),policy=mode(),visibility=game.settings.get("core","messageMode");
   const message=await foundry.documents.ChatMessage.create({
     whisper:[game.user.id],content:`<strong>${say("战斗结算","Combat resolution")}</strong>`,
@@ -145,8 +166,19 @@ function render(message:LabMessage,html:HTMLElement) {
   function line(parent:HTMLElement,value:string,tag="div") {
     const el=doc.createElement(tag);el.textContent=value;parent.append(el);return el;
   }
+  function badges(parent:HTMLElement,tags:Badge[]) {
+    for (const [i,[kind,text]] of tags.entries()) {
+      if (i) line(parent," · ","span");
+      line(parent,text,"span").dataset.rebornResult=kind;
+    }
+  }
+  function formula(parent:HTMLElement,value:string) {
+    const el=line(parent,value);
+    el.className="reborn-resolution-formula";
+    el.style.whiteSpace="pre-line";
+  }
   function add(parent:HTMLElement,key:string,label:string,run:()=>Promise<void>) {
-    button(parent,key,run);
+    button(parent,key,run,true);
     parent.lastElementChild!.textContent=label;
   }
   const top=c && readyForPrivate(c)?undoCandidate(c):undefined;
@@ -160,13 +192,19 @@ function render(message:LabMessage,html:HTMLElement) {
     });
   }
   const sum=(e:Event)=>Object.values(e.results??{}).flatMap(r=>r.damage??[]).reduce((n,p)=>n+p.amount,0);
-  if (log.length>1) line(panel,`${say("已应用合计","Applied total")} ${log.filter(e=>e.phase==="done").reduce((n,e)=>n+sum(e),0)}`,"strong");
+  if (log.length>1) {
+    line(panel,`${say("已应用合计","Applied total")} ${log.filter(e=>e.phase==="done").reduce((n,e)=>n+sum(e),0)}`,"strong")
+      .className="reborn-resolution-total";
+  }
   for (const e of log) {
     const d=doc.createElement("details");panel.append(d);
     d.open=log.length===1;
+    d.dataset.rebornPhase=e.phase;
     const total=sum(e);
     line(d,`${e.phase==="undone"?say("已撤回","Undone"):e.phase==="done"?say("已应用","Applied"):e.phase} · ${e.card!.count}/${e.card!.total} · ${say("合计","Total")} ${total}`,"summary");
-    line(d,e.summary).style.whiteSpace="pre-line";
+    const tags=[...new Map(Object.values(e.results??{}).flatMap(outcomes).map(tag=>[tag[0],tag])).values()];
+    if (tags.length) badges(line(d,""),tags);
+    formula(d,e.summary);
   }
   if (!card) {
     if (!log.length) line(panel,say("无有效待审操作。请核对战斗记录。","No active proposal. Check combat history."));
@@ -186,13 +224,30 @@ function render(message:LabMessage,html:HTMLElement) {
       throw error;
     } finally {card.busy=false;}
   };
-  line(panel,card.plan.title,"strong");
+  line(panel,card.plan.title,"strong").className="reborn-resolution-title";
   const lines=card.lines.slice(cursor);
   for (const [i,r] of lines.entries()) {
     const d=doc.createElement("details");panel.append(d);
-    const label=line(d,`${cursor+i+1}. ${r.label} · ${r.damage} ${r.effect??""}`,"summary");
+    const edit=card.edits[cursor+i];
+    // Volley events aggregate attacks by target; only the row's generated verdict describes this strike.
+    const critical=card.plan.attack && r.success===true &&
+      r.label.endsWith(` · ${say("命中","Hit")} · ${say("重击","Critical")}`);
+    const tags:Badge[]=edit.skip?[["ignored",card.plan.attack?say("无效","Ignored"):say("改判无效","Ignored")]]:
+      outcomes(card.plan.attack?{hit:r.success,critical}:targetResults.get(r)??{});
+    const suffix=tags.map(([,text])=>` · ${text}`).join("");
+    const gm=r.label.endsWith(" · GM")?" · GM":"";
+    const headline=r.label.slice(0,r.label.length-gm.length);
+    const split=!!suffix && headline.endsWith(suffix);
+    const label=line(d,"","summary");
+    line(label,`${cursor+i+1}. ${split?headline.slice(0,-suffix.length):r.label} · `,"span");
+    if (split) {
+      badges(label,tags);
+      line(label,`${gm} · `,"span");
+    }
+    line(label,String(r.damage),"span").className="reborn-resolution-damage";
+    if (r.effect) line(label,` ${r.effect}`,"span");
     label.className=r.success===undefined?"":r.success?"passed":"failed";
-    line(d,r.detail).style.whiteSpace="pre-line";
+    formula(d,r.detail);
     if (r.trip && r.success && !card.edits[cursor+i].tripDie) {
       add(d,"trip",say("命中附带免费摔绊（GM 核准资格）","Free trip on hit (GM verifies eligibility)"),()=>run(async()=>{
         const roll=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
@@ -200,9 +255,9 @@ function render(message:LabMessage,html:HTMLElement) {
         validate(card);
         const edits=card.edits.slice();
         edits[cursor+i]={...edits[cursor+i],tripDie:roll.total,tripChance:chance?.total};
-        const next=card.plan.build(cursor,remaining,edits);
+        const next=preview(card.plan,cursor,remaining,edits);
         card.edits=edits;
-        card.lines.splice(cursor,remaining,...next.lines);
+        card.lines.splice(cursor,remaining,...next);
         refresh(message);
       }));
     }
@@ -237,20 +292,24 @@ function render(message:LabMessage,html:HTMLElement) {
         Object.assign(edits[cursor+i],{adjustment,morale,precisionImmune:data.precisionImmune===true,
           criticalImmune:data.criticalImmune===true,tripDie:edit.tripDie,tripChance:edit.tripChance,omitTrip:data.omitTrip===true});
       }
-      const next=card.plan.build(cursor,remaining,edits).lines;
+      const next=preview(card.plan,cursor,remaining,edits);
       card.edits=edits;
       card.lines.splice(cursor,remaining,...next);
       refresh(message);
     }));
   }
-  line(panel,`${say("待应用伤害","Pending damage")} ${lines.reduce((n,r)=>n+r.damage,0)}`,"strong");
+  line(panel,`${say("待应用伤害","Pending damage")} ${lines.reduce((n,r)=>n+r.damage,0)}`,"strong")
+    .className="reborn-resolution-total";
   const send=(n:number)=>run(()=>turnWrite(()=>apply(card,n)));
   add(panel,"applyCard",say("应用伤害 / 挂载状态","Apply damage / effects"),()=>send(remaining));
   if (card.plan.attack && remaining>1) add(panel,"applyNext",say("只应用下一击","Apply next strike"),()=>send(1));
-  add(panel,"discardCard",say("放弃未应用项","Discard remaining"),async()=>{
-    if (!card.busy && cards.get(message.id)===card) cards.delete(message.id);
+  add(panel,"discardCard",say("放弃未应用项","Discard remaining"),()=>run(async()=>{
+    if (card.plan.size>1 && !await confirm(say("放弃未应用项","Discard remaining"),
+      say(`确定放弃剩余 ${remaining} 项？已投骰不会保留。`,`Discard ${remaining} remaining results? These rolls will be lost.`))) return;
+    validate(card);
+    cards.delete(message.id);
     refresh(message);
-  });
+  }));
 }
 export function initCards() {
   game.settings.register(scope,"settlement",{name:"Reborn.Turn.settlement",scope:"world",config:true,

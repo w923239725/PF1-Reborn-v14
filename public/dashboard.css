@@ -1,52 +1,52 @@
 .reborn-card > [data-dashboard],
-[data-dashboard] > :is(header,section),
-[data-dashboard] .reborn-dashboard-sections,
-[data-dashboard] .reborn-disclosure-body {
+.reborn-card [data-dashboard] > :is(header,section),
+.reborn-card [data-dashboard] .reborn-dashboard-sections,
+.reborn-card [data-dashboard] .reborn-disclosure-body {
   display: grid;
   min-width: 0;
   gap: .45rem;
 }
 
-[data-dashboard] :is(h2,h3,h4,ul,p) {
+.reborn-card [data-dashboard] :is(h2,h3,h4,ul,p) {
   margin: 0;
 }
 
-[data-dashboard] > header,
-[data-dashboard] > section,
-[data-dashboard] > details,
-[data-dashboard] [data-dashboard-panel] {
+.reborn-card [data-dashboard] > header,
+.reborn-card [data-dashboard] > section,
+.reborn-card [data-dashboard] > details,
+.reborn-card [data-dashboard] [data-dashboard-panel] {
   border: 1px solid var(--color-warm-2, currentColor);
   border-radius: .35rem;
   padding: .4rem .55rem;
   overflow-wrap: anywhere;
 }
 
-[data-dashboard] > header h2 {
+.reborn-card [data-dashboard] > header h2 {
   font-size: 1.25rem;
 }
 
-[data-dashboard] :is(h3,h4) {
+.reborn-card [data-dashboard] :is(h3,h4) {
   font-size: 1rem;
 }
 
-[data-dashboard] [data-dashboard-ruling] {
+.reborn-card [data-dashboard] [data-dashboard-ruling] {
   border-inline-start: .2rem solid currentColor;
   padding-inline-start: .45rem;
 }
 
-[data-dashboard] .reborn-dashboard-row {
+.reborn-card [data-dashboard] .reborn-dashboard-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .3rem .6rem;
 }
 
-[data-dashboard] .reborn-dashboard-row:empty,
-[data-dashboard] .reborn-actions:empty {
+.reborn-card [data-dashboard] .reborn-dashboard-row:empty,
+.reborn-card [data-dashboard] .reborn-actions:empty {
   display: none;
 }
 
-[data-dashboard] button {
+.reborn-card [data-dashboard] button {
   min-width: 0;
   height: auto;
   white-space: normal;
@@ -54,18 +54,18 @@
   padding: .3rem .45rem;
 }
 
-[data-dashboard] [data-dashboard-action="toggle-buff"][aria-pressed="true"] {
+.reborn-card [data-dashboard] [data-dashboard-action="toggle-buff"][aria-pressed="true"] {
   border: 2px solid currentColor;
   font-weight: bold;
 }
 
-[data-dashboard] .reborn-dashboard-list {
+.reborn-card [data-dashboard] .reborn-dashboard-list {
   display: grid;
   padding: 0;
   list-style: none;
 }
 
-[data-dashboard] .reborn-dashboard-list > li {
+.reborn-card [data-dashboard] .reborn-dashboard-list > li {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -75,6 +75,6 @@
   padding-block: .3rem;
 }
 
-[data-dashboard-edit] > :not(summary) {
+.reborn-card [data-dashboard-edit] > :not(summary) {
   margin-block-start: .45rem;
 }

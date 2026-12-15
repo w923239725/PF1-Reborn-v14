@@ -1,3 +1,4 @@
+export const themes=["fantasy","classic"] as const;
 export const switches=[
   ["sbc","world",true],
   ["crafting","world",true],["economy","world",true],["externalTrade","world",false],
@@ -8,5 +9,6 @@ export const preferences=Object.freeze([
   Object.freeze({key:"settlement",scope:"world",initial:"chat"}),
   ...switches.map(([key,scope,initial])=>Object.freeze({key,scope,initial})),
   Object.freeze({key:"lifecycle",scope:"client",initial:true}),
+  Object.freeze({key:"theme",scope:"client",initial:themes[0]}),
   Object.freeze({key:"flow",scope:"client",initial:"assisted"})
 ]);

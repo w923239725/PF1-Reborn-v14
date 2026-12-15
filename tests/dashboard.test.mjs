@@ -126,7 +126,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
     {job:"druid",die:8,choice:"animal",variants:["menhir"],feats:["improvedInitiative","dodge"],ranks:{perception:1,stealth:1}});
   const build=advance(first,{job:"druid",die:5,choice:"",variants:[],feats:[],ranks:{perception:1}});
   const actor={id:"hero",uuid:"Actor.hero",name:"Rin <demo>",type:"character",isOwner:true,isToken:false,
-    system:{hp:{value:-2,max:12,temp:4},ac:20,initiative:2,speed:30,build:hero?build:null,magic:{},
+    system:{hp:{value:-2,max:12,temp:4},ac:20,initiative:2,speed:30,battle:{fort:5,ref:0,will:-1},build:hero?build:null,magic:{},
       damage:{flat:0},_source:{damage:{flat:0}},
       house:{entries:[]},wallet:{cp:0,sp:0,gp:0,pp:0},extensions:{pools:{}},spellSlots:{},
       rulings:{gm:"gm",reason:"Testing <override>",values:{ac:20},adjustments:{speed:5}}},
@@ -134,7 +134,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
   };
   actor.items[Symbol.iterator]=actor.items.values;
   game.actors.set(actor.id,actor);
-  if (hero) initCharacter();
+  if (hero) initCharacter({deferGrowth:!content});
   if (content) initContentPanel();
   else initDashboard();
   const add=(parent,tag)=>{const el=doc.createElement(tag);parent.append(el);return el;};
@@ -193,6 +193,71 @@ afterEach(()=>{
   vi.unstubAllGlobals();
 });
 
+it("coalesces dock updates, displays names as text, preserves the sheet and releases the dock on opt-out",async()=>{
+  const {actor,game,item,render}=setup();
+  const {form,card}=render(),doc=form.ownerDocument;
+  const frames=[];
+  vi.stubGlobal("document",doc);
+  vi.stubGlobal("innerWidth",1200);
+  vi.stubGlobal("innerHeight",800);
+  vi.stubGlobal("location",new URL("http://localhost/game"));
+  const cancel=vi.fn(id=>frames.splice(id-1,1));
+  vi.stubGlobal("requestAnimationFrame",fn=>frames.push(fn));
+  vi.stubGlobal("cancelAnimationFrame",cancel);
+  vi.stubGlobal("ResizeObserver",class{disconnect(){} observe(){}});
+  foundry.documents={Combat:class{}};
+  const {renderHud,refreshHud,skin}=await import("../src/hud/dock");
+  doc.body=doc.createElement("body");
+  doc.body.append(form);
+  doc.baseURI=location.href;doc.querySelector=()=>null;
+  doc.getElementById=id=>({getBoundingClientRect:()=>({
+    "scene-controls":{height:0,right:33554424},"hotbar":{height:128,top:16},
+    "sidebar":{width:300,height:800,left:900,bottom:800}
+  })[id]});
+  doc.createElementNS=(_,tag)=>doc.createElement(tag);
+  const scene={tokens:[]};
+  const token={id:"t",actorId:actor.id,actor,parent:scene,name:"<em>Actor & ally</em>",object:{controlled:true,isVisible:true}};
+  scene.tokens.push(token);scene.tokens.get=()=>token;
+  game.scenes=Object.assign([scene],{active:scene});game.ready=true;
+  Object.assign(actor,{visible:true,testUserPermission:()=>true,img:"https://example.invalid/other.jpg"});
+  item("buff","sample").name="<i>Frost</i>";
+  const settings={theme:"fantasy",nativeHUD:true,labGM:"gm"};
+  game.settings.get=(_,k)=>settings[k];
+  const query=s=>doc.body.querySelector(s);
+  refreshHud();refreshHud();refreshHud();
+  expect(frames).toHaveLength(1);
+  while(frames.length)frames.shift()();
+  renderHud();
+  expect(doc.body.querySelectorAll(".pf1-reborn-dock")).toHaveLength(1);
+  const dock=query(".pf1-reborn-dock");
+  expect(dock.style).toMatchObject({left:"8px",width:"884px",bottom:"12px"});
+  expect(dock.textContent).toContain(token.name);
+  expect(dock.textContent).toContain("<i>Frost</i>");
+  expect(dock.querySelector("em,i")).toBeNull();
+  expect(dock.querySelector("img").src).toBe("icons/svg/mystery-man.svg");
+  const fold=query("[data-dock=fold]");
+  fold.isConnected=true;
+  await fold.fire("click",{detail:1});
+  frames.shift()();
+  expect(dock.querySelectorAll("button")).toHaveLength(1);
+  expect(dock.dataset.folded).toBe("true");
+  settings.theme="classic";skin(doc.body);
+  expect(card.dataset.pf1Theme).toBe("classic");
+  expect(dock.dataset.pf1Theme).toBe("classic");
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+  try {
+    actor.system.hp.value=11;
+    refreshHud();refreshHud();
+    vi.advanceTimersByTime(120);
+    expect(dock.textContent).toContain("HP 11");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(frames).toHaveLength(0);
+  } finally {vi.useRealTimers();}
+  settings.nativeHUD=false;refreshHud();
+  expect(query(".pf1-reborn-dock")).toBeNull();
+  expect(query(".reborn-card")).toBe(card);
+});
+
 it("keeps the PC drop card, form nodes and listeners, places stature first and leaves NPCs alone",async()=>{
   const {actor,render}=setup({gm:false,lang:"cn"});
   const v=render();
@@ -218,6 +283,16 @@ it("keeps the PC drop card, form nodes and listeners, places stature first and l
   editor.open=false;
   expect(v.field.value).toBe("-9");
   expect(render({actor:{...actor,type:"npc"}}).query("[data-dashboard]")).toBeNull();
+});
+
+it("separates combat stat labels, signed values, and health details without replacing form inputs",()=>{
+  const {render}=setup();
+  const v=render();
+  const value=key=>v.query(`[data-dashboard-stat="${key}"]`).querySelector("[data-dashboard-stat-value]").textContent;
+  expect(["hp","ac","fort","ref","will","initiative"].map(value)).toEqual(["-2","20","+5","+0","-1","+2"]);
+  expect(v.query("[data-dashboard-stat-detail]").textContent).toBe("/12 (+4)");
+  expect(v.query('[data-dashboard-stat="ac"]').textContent).toBe("AC 20 *=");
+  expect(v.query("[data-dashboard-edit]").contains(v.field)).toBe(true);
 });
 
 it("does not submit a strength belt's derived damage on a full form save",async()=>{
@@ -315,6 +390,10 @@ it("creates hero detail and high-volume item and spellbook rows only on demand",
   }
   expect(hero.querySelector("[data-reborn=upgrade]")).not.toBeNull();
   expect(hero.querySelector("[data-reborn=revert]")).not.toBeNull();
+  expect(hero.querySelector('[data-hero-section="gear"]')).toBeNull();
+  await v.toggle("hero",false);
+  const reopened=await v.toggle("hero");
+  expect(reopened.querySelectorAll("[data-reborn=revert]")).toHaveLength(1);
   const gear=await v.toggle("gear");
   expect(gear.querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
   await gear.querySelector("[data-dashboard-action=next]").fire("click");

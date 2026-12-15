@@ -4,6 +4,19 @@
     "Item": { "gear": "物品", "spell": "法术", "feat":"专长", "buff":"增益与状态", "race":"种族", "class":"职业", "trait":"背景特征", "skill":"技能与分支" }
   },
   "Reborn": {
+    "Dock": {
+      "name":"底部战斗栏","theme":"界面主题","fantasy":"暗金奇幻","classic":"经典简约",
+      "fold":"收起战斗栏","expand":"展开战斗栏","sheet":"打开角色卡","round":"轮","selected":"已选中","request":"申请","preview":"仅预览 · 由 GM 结算",
+      "attacks":"攻击","spells":"法术","items":"物品与能力","powers":"战术与资源",
+      "end":"结束回合","endConfirm":"确认结束当前角色的回合？","delay":"延迟","ready":"预备","undo":"撤销",
+      "standard":"标准","move":"移动","swift":"迅捷 / 直觉","step":"快步","aoo":"借机","spent":"已消耗或不可用",
+      "attack":"普通攻击","full":"全力攻击","switch":"切换","base":"基础命中（不含目标与临场修正）","damage":"伤害",
+      "dice":"骰值","healing":"治疗","meta":"超魔施法","circle":"法术环级","left":"剩余","uses":"次数",
+      "debit":"消耗","refund":"撤回消耗","manual":"需 GM 裁决","source":"来源","constant":"持续生效","seconds":"秒","turns":"轮",
+      "previous":"上一页","next":"下一页","empty":"本页暂无可用条目","check":"检定","cost":"消耗","critical":"重击",
+      "rule":"角色规则","condition":"战斗状态","timed":"世界时间","private":"效果","choose":"选择行动","timer":"持续时间","offTurn":"等待回合",
+      "pointer":"按目标与场景在结算时复核","body":"角色状态","actions":"动作经济","radius":"半径","unit":"尺"
+    },
     "Space":{
       "absent":"两端均未找到这枚棋子，请先核对是否由 GM 手动移除。",
       "closePassage":"手动核对完毕，仅清除单边转场收据（不移动棋子）",

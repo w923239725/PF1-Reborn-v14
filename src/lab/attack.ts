@@ -16,11 +16,13 @@ import { sizeExplanation } from "../character/stature";
 export async function publishAttack(event:Pick<BattleEvent,"id">,source:string,target:string,result:AttackResult) {
   if (!result.mixed || !foundry.documents?.ChatMessage) return;
   const esc=foundry.utils.escapeHTML;
-  const [summary,...detail]=[...breakdown(result).children];
+  const {kind,title,rest}=headline(result);
+  const [, ...detail]=[...breakdown(result).children];
   const rows=detail.map(n=>`<div>${esc(n.textContent??"")}</div>`).join("");
   try {
     const card=await foundry.documents.ChatMessage.create({whisper:[game.user.id],content:
-      `<details class="reborn-breakdown"><summary>${esc(source)} → ${esc(target)} · ${esc(result.mixed.name)} · ${esc(summary.textContent??"")}</summary>${rows}</details>`,
+      `<details class="reborn-breakdown"><summary class="reborn-result-${kind}">${esc(source)} → ${esc(target)} · `+
+      `${esc(result.mixed.name)} · ${esc(title+rest)}</summary>${rows}</details>`,
       flags:{[scope]:{attackReport:event.id}}});
     if (!card) throw new LabError("Uncertain");
   } catch (error) {
@@ -75,17 +77,23 @@ export function attackFacts(message: Pick<LabMessage, "rolls">, source: foundry.
   return facts;
 }
 
-export function breakdown(result: AttackResult, open = false, showDefense=true) {
-  const details = document.createElement("details");
-  details.className = "reborn-breakdown";
-  details.open = open;
-  const summary = document.createElement("summary");
+function headline(result:AttackResult) {
   const maneuver = result.mode === "maneuver";
   const outcome = maneuver ? (result.hit ? "Success" : "Failure") :
     result.confirmation?.hit ? "Critical" : result.hit ? "Hit" : "Miss";
   const minimum = result.minimumNonlethal && result.override == null;
   const loss = minimum ? label("Nonlethal") : `${label("Loss")} ${result.loss}`;
-  summary.textContent = `${label(outcome)} · ${result.total}` + (maneuver ? "" : ` · ${loss}`);
+  return {kind:outcome.toLowerCase(),title:label(outcome),rest:` · ${result.total}`+(maneuver?"":` · ${loss}`),maneuver,minimum};
+}
+
+export function breakdown(result: AttackResult, open = false, showDefense=true) {
+  const details = document.createElement("details");
+  details.className = "reborn-breakdown";
+  details.open = open;
+  const summary = document.createElement("summary");
+  const {kind,title,rest,maneuver,minimum}=headline(result);
+  summary.className=`reborn-result-${kind}`;
+  summary.textContent=title+rest;
   details.append(summary);
   const line = (text: string) => {
     const row = document.createElement("div");

@@ -254,6 +254,11 @@ it("shows compact bilingual battle stats, group full attacks, techniques, and co
   put(actor, "Broken", { template: "invalid" });
   const view = open(actor);
   const { find } = view;
+  expect(["ac", "fort", "ref", "will", "initiative"].map(key => find("stat", key).querySelector("dd").textContent))
+    .toEqual(["18", "+4", "-1", "+0", "+0"]);
+  expect(find("health", "value").querySelector("input").value).toBe("12");
+  expect(find("health", "value").querySelector(".reborn-compact-health-max").textContent).toBe("/ 22");
+  expect(find("health", "temp").querySelector("input").value).toBe("4");
   expect(find("stat", "touch").textContent).toBe("Touch AC0");
   expect(find("stat", "flat").textContent).toBe("Flat AC—");
   expect(find("stat", "dr").textContent).toBe("DR5/cold iron");
@@ -297,6 +302,7 @@ it("never mounts the original form or unauthorized abilities for players and rec
   expect(player.find("item", "Public power")).toBeTruthy();
   expect(player.card.textContent).not.toMatch(/Secret power|Secret GM instructions/);
   expect(player.find("hp", "value")).toBeUndefined();
+  expect(player.find("health", "value").querySelector(".reborn-compact-health-value").textContent).toBe("12");
   expect(player.find("action", "show-full")).toBeUndefined();
   expect(player.find("action", "workbench")).toBeUndefined();
   expect(player.find("action", "attack")).toBeUndefined();
