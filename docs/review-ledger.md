@@ -10,7 +10,8 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.16.2** | **P7-A 复审补丁** | 闭环 `v0.16.1` 复审指出的全部问题：`R-H1`（存量语言槽兼容）、`R-M1`～`R-M3`、`R-L1`～`R-L2` 及异构复核查出的 3 处联动细节（新增 25 项回归测试并真机复验） | 43 文件 / 1,281 项 | [验收报告](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | **待复审** |
+| **v0.17.0** | **CRB-1** | 角色核心全量：全 7 核心种族、全 11 核心职业（220 条等级记录与完整资源池）、全 35 技能 + 57 分支、四类基础背景 40 条、AoN 官方 CRB 全部 176 项专长，并收口 `v0.16.2` 审查 2 项小建议 | 44 文件 / 1,304 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) · [契约](p7a-content-contract.md) | **待审查** |
+| **v0.16.2** | **P7-A 复审补丁** | 闭环 `v0.16.1` 复审指出的全部问题：`R-H1`（存量语言槽兼容）、`R-M1`～`R-M3`、`R-L1`～`R-L2` 及异构复核查出的 3 处联动细节（新增 25 项回归测试并真机复验） | 43 文件 / 1,281 项 | [验收报告](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已验收封板 |
 | **v0.16.1** | **P7-A 返工** | 闭环 `v0.16.0` 审查指出的全部工程缺陷：`H-1`～`H-4`、`M-1`～`M-7`、`L-1`～`L-3` 及运行时 PI 专名清理（新增 55 项回归测试并完成双端真机复验） | 43 文件 / 1,256 项 | [验收第 7 节](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已返工至 v0.16.2 |
 | **v0.16.0** | **P7-A** | 全内容 7 大类型统一 Schema（185 条结构化内容含 55 条新合集）、自动化校验编包脚本、全内容原生多语言 Babele 整合器（简中/繁中/日文分槽+增量+跨世界同步）；扩展 `api.v1` 并交付 `foundry-mcp-bridge` 的 `pf1-reborn` 独立适配 | 41 文件 / 1,201 项 | [验收](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) · [边界](p7a-deferred-issues.md) | 已返工至 v0.16.1 |
 | **v0.15.0** | **P6-Final** | 核心引擎总验收与封板：跑通三套脱敏真实跑团 Log 回放剧本（含超尺寸武器+变巨术专项），集中修复 11 项深层缺陷 | 38 文件 / 1,148 项 | [验收](p6-final-acceptance.md) · [剧本](p6-final-replay-scenarios.md) | 已验收封板 |
@@ -30,7 +31,29 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待复审] v0.16.2 · P7-A 复审收口补丁
+### [待审] v0.17.0 · CRB-1 角色核心全量（种族 / 职业与资源池 / 技能分支 / 基础背景 / 全 CRB 专长）
+- **交付版本**：`v0.17.0`（基于 `7b636cf`；请用 `git diff 7b636cf..HEAD` 核验）
+- **本轮开发任务范围（CRB-1）**：
+  1. 收口 `v0.16.2` 审查留下的 2 项非阻断建议（`wizard.ts` 技能名多语同步、`view.ts` `skillLabels()` 条目可见性过滤）；
+  2. 全 7 个 CRB 核心种族；
+  3. 全 11 个 CRB 核心职业（含 220 条 1–20 级特性记录与全部可建模每日/每轮资源池）；
+  4. 全 35 项原生技能 + 57 个动态子技能分支模板（知识/工艺/表演/专业）；
+  5. 四类基础背景 Traits（Combat/Faith/Magic/Social 各 10 条，共 40 条，加既有样板共 41 条）；
+  6. AoN 官方 CRB 全部 **176 / 176** 项专长（其中 7 自动推导、13 操作辅助、149 手动记录、7 GM 裁决），按模块拆分在 `src/content/crb1/`。
+- **明确非目标（不审作缺漏）**：本轮未启动 CRB-2（武器/护甲/冒险装备与魔法物品全量）与 CRB-3（剩余 CRB 法术全量）；公开发布合规项（`LICENSE`、文档级 OGL/CUP、公开版 `README`、`L-4`）仍留待 `v1.0.0` 发布会话收口。
+- **关键文件与产出**：`dist/pf1-reborn.zip`、`src/content/crb1/`、`docs/crb1-acceptance.md`、`docs/crb1-deferred-issues.md`、`tests/crb1.test.mjs`。
+- **重点审核焦点**：
+  1. 11 个职业资源池公式与 AoN 官方职业页是否准确无误，多职业叠加/消耗/撤销/休息清空有无串池或重复计算；
+  2. 7 种族、40 条基础背景（同类压制与不同类取高）及 176 条 CRB 专长是否零重复叠加、无伪造自动化、无版权专名（PI）泄露、来源 URL 均合法合规；
+  3. `wizard.ts` / `view.ts` / `actor.ts` / `models.ts` / `summaries.ts` / `drop.ts` 联动改动是否影响既有 1,281 项核心回归或 MCP 摘要权限边界。
+- **验证结果**：
+  - 独立验证：`npm run validate:content` 通过（**462 条**：7 种族、12 职业、41 背景、92 技能及分支、4 装备、176 专长、130 法术），`npm test` 44 个测试文件、**1,304 项全部通过**（新增 23 项）；
+  - 真机抽验：Foundry 14.360 双端验证多职业资源消耗/撤回/休息、种族与专长防重、背景同类压制、技能多语显示及 MCP 查询；Gemini 4 Neon 独立复核发现的资源重复、权限和窗口重复显示问题均已修复。
+- **审核结论**：`待审核（请审查会话完成后在此填写：通过 / 需返工 + 问题清单）`
+
+---
+
+### [已封板] v0.16.2 · P7-A 复审收口补丁
 - **交付版本**：`v0.16.2`（基于 `8954796` 的收口提交；请用 `git diff 8954796..HEAD` 核验逐项改动）
 - **本轮补丁范围**：
   - `R-H1`（High）：将 `publicName()` 从 `localeText()` 移至展示层与新译包导入归一化处，恢复 `v0.16.0` 存量语言槽平滑升级兼容，同时保持界面/API 零 PI 专名回显；
@@ -39,7 +62,10 @@
 - **验证结果**：
   - 独立验证：`npm run validate:content` 通过（185 条），`npm test` 43 个测试文件、**1,281 项全部通过**（新增 25 项回归测试）；
   - 真机复验：在隔离副本复现旧语言槽升级故障并验证修复后旧译文平滑可用、导出回读零变更、界面与 MCP 零专名回显；中日文技能名、类法术审批、禁用职业资源池及休息清账均通过；Gemini 4 Neon 独立复核通过。
-- **审核结论**：`待复审（请审查会话核验 R-H1、R-M1~R-M3、R-L1~R-L2 后填写：通过 / 需返工）`
+- **审核结论**：**通过（P7-A 正式验收封板）**（2026-12-15，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审一致通过，审阅基线 `8954796..7b636cf`）
+  - **主管实测基线**：`npm run validate:content`（185 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（43 文件 / 1,281 项，较 `v0.16.1` 新增 25 项）全通过；`dist/pf1-reborn/main.mjs` 零残留 `Cheliax`/`Wayang`；单层百分号编码专名与空 userinfo URL 均被 CLI 负例以 exit=1 拦截。
+  - **逐项闭环确认**：`R-H1`（`localeText()` 与 `publicLocaleText()`/`publicName()` 解耦，存量旧原名语言槽平滑兼容校验/导入/导出/预设同步与原值回滚，界面/API/MCP/ZIP/预设零专名回显）、`R-M1`（`checkInnate()` 与 `difficulty()` 前置拦截未登记/纯手裁/空间/能量/目标数/DC 缺失类法术，且不误伤 `self`/法术/消耗品）、`R-M2`（`ownedPools` 房规仅作用于已派生且可用的职业池，禁用职业不重建僵尸池且保留已用次数与休息清零）、`R-M3`（`skillLabels()` 统一角色卡、战内外检定与非嵌入内置技能实时按当前语言及 `locales` 覆盖解析，无缓存过期残留）、`R-L1`～`R-L2`（URL 解码门禁、空 userinfo 拦截、缺池 `max: 0`、哈希冲突追加 `Set`、休息清空 `classUsage` 并回读、Actor 限额前置过滤、`device` `auto` 审批与 `PREVIOUS_ADAPTER` 升级回归）全部核验通过。
+  - **残留问题**：`Critical: 0` / `High: 0` / `Medium: 0`。仅 2 项非阻断顺手优化留待后续版本（`src/character/wizard.ts:58` 建卡向导技能名同步内容语言、`src/content/view.ts:18-25` `skillLabels()` 防御性过滤条目可见性）。公开发布合规项（`B-1`、文档级 OGL/CUP、`M-8`、`L-4`）按既定规划交由 `v1.0.0` 发布会话收口。
 
 ---
 

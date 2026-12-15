@@ -1,4 +1,4 @@
-import { CreatureData, GearData, SpellData, SpecialtyData } from "./models";
+import { ClassData, CreatureData, GearData, SpellData, SpecialtyData } from "./models";
 import { initLibrary } from "./library";
 import { initRegions } from "./spells/effects";
 import { initLab } from "./lab/foundry";
@@ -66,7 +66,7 @@ Hooks.once("init", () => {
   CONFIG.Item.dataModels.feat = SpellData;
   CONFIG.Item.dataModels.buff = SpellData;
   CONFIG.Item.dataModels.race = SpellData;
-  CONFIG.Item.dataModels.class = SpecialtyData;
+  CONFIG.Item.dataModels.class = ClassData;
   CONFIG.Item.dataModels.trait = SpellData;
   CONFIG.Item.dataModels.skill = SpecialtyData;
   apps.DocumentSheetConfig.registerSheet(foundry.documents.Item, systemId, SpellSheet, {

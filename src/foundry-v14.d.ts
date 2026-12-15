@@ -106,7 +106,7 @@ declare namespace foundry {
       name: string;
       type: string;
       visible: boolean;
-      system: {branch?:string;rank?:number;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
+      system: {branch?:string;rank?:number;path?:string;secondPath?:string;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
         product:import("./economy/ledger").Product|null} & import("./character/rules").Gear;
       sheet: LabSheet;
       testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;

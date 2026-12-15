@@ -8,7 +8,6 @@ import { allSpells, byId } from "./spells/catalog";
 import { button, confirm, esc, input, text, tr } from "./spells/display";
 import { classes, isBook } from "./spells/schema";
 import { configure } from "./spells/configure";
-import { feats } from "./character/rules";
 import { featLevel } from "./character/craft-feats";
 import { label } from "./character/actor";
 
@@ -68,7 +67,7 @@ export async function search(query: string, book?: string) {
       if (!names.some(matches)) continue;
       const title=entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):item.name;
       const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${text(s).bindings}` :
-        `${pack.collection} · ${title}`;
+        `${pack.collection} · ${entry?.type==="feat"?entry.tier+" · ":""}${title}`;
       rows.push({ name, rank, open: async () => {
         if (!readable(pack)) throw new Error("Permission changed");
         const doc = await pack.getDocument(item._id);
@@ -80,14 +79,6 @@ export async function search(query: string, book?: string) {
     }
   }
   if (book) return rows.sort((a,b) => Number(a.rank) - Number(b.rank));
-  for (const feat of feats) {
-    const title = label(feat);
-    const english = feat.replace(/[A-Z]/g,ch=>" "+ch.toLowerCase());
-    const craft=Object.entries(featLevel).find(([key])=>key===feat);
-    const chinese = craft ? label(`craftAlias.${feat}`) : game.i18n.localize(`Reborn.Hero.alias.${feat}`);
-    if ([feat,title,english,chinese].some(matches)) rows.push({name:`${label("feat")} · ${title} / ${english}`,
-      open:()=>confirm(title,`${english} · ${chinese}\n${craft?`CL ${craft[1]}`:label(`requires.${feat}`)}`)});
-  }
   for (const actor of game.actors) {
     if (!searchable(actor)) continue;
     const open = async () => {
@@ -201,11 +192,31 @@ export function initLibrary() {
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
     if (item.type!=="spell") {
       const e=catalogById.get(item.system.contentId??"");
-      if (e?.type!==item.type || !item.visible || !item.testUserPermission(game.user,"OBSERVER")) return;
+      // V14 emits both the concrete sheet hook and the inherited GearSheet hook.
+      if (e?.type!==item.type || !item.visible || !item.testUserPermission(game.user,"OBSERVER") ||
+          html.querySelector("[data-translated]")) return;
       const view=itemView(item);
-      const panel=html.ownerDocument.createElement("p");
+      const panel=html.ownerDocument.createElement("div");
       panel.dataset.translated=e.contentId;
       panel.textContent=`${view.name} · ${view.description}`;
+      const zh=game.i18n.lang==="cn";
+      if (e.type==="feat") {
+        const tier=zh?{L1:"自动推导",L2:"配合相应操作",L3:"仅记录，手动应用",L4:"GM 裁决"}:
+          {L1:"Automatic",L2:"Assisted",L3:"Record only · manual",L4:"GM adjudication"};
+        panel.prepend(`${e.tier} · ${tier[e.tier]} · `);
+      }
+      if (e.type==="class" && e.features.length) {
+        const details=html.ownerDocument.createElement("details");
+        const summary=html.ownerDocument.createElement("summary");
+        summary.textContent=zh?"1–20 级基础职业特性":"Base class features · 1–20";
+        details.append(summary);
+        for (const f of e.features) {
+          const line=html.ownerDocument.createElement("div");
+          line.textContent=`${f.level} · ${zh?f.cn:f.en}`;
+          details.append(line);
+        }
+        panel.append(details);
+      }
       html.querySelector(".reborn-card")?.prepend(panel);
       return;
     }

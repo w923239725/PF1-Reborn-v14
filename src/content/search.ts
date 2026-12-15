@@ -22,7 +22,7 @@ const filters=z.strictObject({
   challengeRating:z.union([cr,z.strictObject({min:cr.default(0),max:cr.default(100)}).refine(r=>r.min<=r.max)]).optional()
 });
 type Hit={id:string;uuid:string;name:string;type:string;source:"pack"|"world"|"token";pack?:string;
-  contentId?:string;description?:string;level?:number;size?:string;traits?:string[];challengeRating?:number;
+  contentId?:string;description?:string;level?:number;size?:string;traits?:string[];challengeRating?:number;tier?:string;category?:string;
   creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[]};
 function monster(a:foundry.documents.Actor) {
   const s=a.system,meta=creatureTags(a);
@@ -50,6 +50,8 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
       hit.contentId=e.contentId;
       if (official) hit.name=t.displayName??t.name;
       hit.description??=t.description;
+      if (e.type==="feat" || e.type==="spell") hit.tier=e.tier;
+      if (e.type==="feat" || e.type==="trait") hit.category=e.category;
       if (e.type==="spell") {
         const allowed=e.bindings.filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
         if (!allowed.length) return;

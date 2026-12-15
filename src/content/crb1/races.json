@@ -1,0 +1,142 @@
+[
+  {
+    "type": "race",
+    "contentId": "race-human",
+    "docId": "RaceHuman0000001",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Human",
+    "en": {
+      "name": "Human",
+      "description": "Choose one ability score for +2 at creation. Medium; base land speed 30 ft.; no special vision. Humans choose one bonus feat at 1st level and gain one extra skill rank at every level, including 1st. Use the character's recorded race and ability choice; this card grants nothing a second time. The GM verifies language choices and any replacement traits. Languages: Common and a distinct ethnic language if applicable; any nonsecret bonus languages."
+    },
+    "cn": {
+      "name": "人类",
+      "description": "建卡时自选一项属性 +2。中型；基础陆地速度 30 尺；无特殊视觉。1 级额外选一个专长，每级（含 1 级）额外获得 1 个技能等级。以正式角色已登记的种族和属性选择为准，本卡不会重复发放；语言选择及替换特性由 GM 核对。语言：通用语及适用的不同族群语言；奖励语言可选任何非秘密语言。"
+    },
+    "key": "human",
+    "modifiers": {},
+    "flexible": true,
+    "size": "medium",
+    "speed": 30,
+    "senses": []
+  },
+  {
+    "type": "race",
+    "contentId": "race-elf",
+    "docId": "RaceElf000000001",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Elf",
+    "en": {
+      "name": "Elf",
+      "description": "Dexterity and Intelligence +2, Constitution −2. Medium; base land speed 30 ft.; low-light vision. Perception gains a +2 racial bonus. Elves are immune to magical sleep and gain a +2 racial bonus on saves against enchantments, on caster-level checks to overcome spell resistance, and on Spellcraft checks to identify magic item properties. They are proficient with longbows and shortbows (including composite versions), longswords and rapiers; weapons named elven count as martial. The GM checks vision, applicable magic effects and weapon proficiency; the card does not apply them automatically. Languages: Common and Elven; bonus choices: Celestial, Draconic, Gnoll, Gnome, Goblin, Orc, Sylvan."
+    },
+    "cn": {
+      "name": "精灵",
+      "description": "敏捷、智力 +2，体质 −2。中型；基础陆地速度 30 尺；昏暗视觉。察觉有 +2 种族加值。免疫魔法睡眠；对抗惑控法术与效果的豁免、克服法术抗力的施法者等级检定，以及辨认魔法物品特性的法术辨识检定，分别有 +2 种族加值。擅长长弓、短弓（含复合弓）、长剑和细剑；名称含「精灵」的武器视为军用武器。视觉、魔法特性及武器擅长由 GM 核对，本卡不自动应用。语言：通用语、精灵语；奖励可选天界语、龙语、豺狼人语、侏儒语、地精语、兽人语、木族语。"
+    },
+    "key": "elf",
+    "modifiers": {"dex": 2, "int": 2, "con": -2},
+    "flexible": false,
+    "size": "medium",
+    "speed": 30,
+    "senses": ["lowLight"]
+  },
+  {
+    "type": "race",
+    "contentId": "race-dwarf",
+    "docId": "d3387e9eda16732a",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Dwarf",
+    "en": {
+      "name": "Dwarf",
+      "description": "Constitution and Wisdom +2, Charisma −2. Medium; base land speed 20 ft., not reduced by armor or encumbrance; darkvision 60 ft. Against giants, AC gains a +4 dodge bonus; attacks against orc or goblinoid humanoids gain +1. Gain a +2 racial bonus on saves against poison, spells or spell-like abilities, and on Appraise for nonmagical goods containing precious metal or gems. While grounded, gain +4 racial CMD against bull rush or trip. Unusual stonework grants +2 Perception and prompts a check within 10 ft. even without searching. Proficient with battleaxes, heavy picks and warhammers; weapons with “dwarven” in the name count as martial. The GM adjudicates vision, conditional bonuses and proficiencies; the card does not grant them. Languages: Common and Dwarven; bonus choices: Giant, Gnome, Goblin, Orc, Terran, Undercommon."
+    },
+    "cn": {
+      "name": "矮人",
+      "description": "体质、感知 +2，魅力 −2。中型；基础陆地速度 20 尺，不因防具或负重减速；黑暗视觉 60 尺。抵御巨人亚种生物的攻击时，AC 有 +4 闪避加值；攻击兽人或地精亚种的类人生物时命中 +1。对抗毒素、法术或类法术能力的豁免有 +2 种族加值；估价含贵金属或宝石的非魔法物品时也有 +2 种族加值。站在地面抵抗冲撞或摔绊时 CMD 有 +4 种族加值；察觉异常石工结构时 +2，经过其 10 尺内即使未主动搜索也可检定。擅长战斧、重型十字镐和战锤；名称含「矮人」的武器视为军用武器。视觉、条件加值与武器擅长由 GM 判定，本卡不自动应用。语言：通用语、矮人语；奖励可选巨人语、侏儒语、地精语、兽人语、土族语、地底通用语。"
+    },
+    "key": "dwarf",
+    "modifiers": {"con": 2, "wis": 2, "cha": -2},
+    "flexible": false,
+    "size": "medium",
+    "speed": 20,
+    "senses": ["darkvision60"]
+  },
+  {
+    "type": "race",
+    "contentId": "race-gnome",
+    "docId": "9d7bc7d4a5656073",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Gnome",
+    "en": {
+      "name": "Gnome",
+      "description": "Constitution and Charisma +2, Strength −2. Small; base land speed 20 ft.; low-light vision. Small size gives +1 AC and attack, −1 CMB and CMD, and +4 Stealth. Gain a +2 racial bonus to Perception, saves against illusions, and one chosen Craft or Profession skill. Gain +4 dodge AC against giants and +1 on attacks against reptilian or goblinoid humanoids. Weapons with “gnome” in the name count as martial. The gnome's illusion spells have save DC +1. With Charisma 11+, dancing lights, ghost sound, prestidigitation and speak with animals are each usable once per day as spell-like abilities (caster level equals character level; save DC 10 + spell level + Charisma modifier). The GM checks vision, specialty, targets, magic and weapon treatment; these are not applied by the card. Languages: Common, Gnome and Sylvan; bonus choices: Draconic, Dwarven, Elven, Giant, Goblin, Orc."
+    },
+    "cn": {
+      "name": "侏儒",
+      "description": "体质、魅力 +2，力量 −2。小型；基础陆地速度 20 尺；昏暗视觉。小型提供 AC、攻击 +1，CMB、CMD −1，隐匿 +4。察觉、对抗幻术的豁免，以及自选一项工艺或专业检定各有 +2 种族加值。抵御巨人的攻击时，AC 有 +4 闪避加值；攻击爬虫或地精亚种的类人生物时命中 +1。名称含「侏儒」的武器视为军用武器。自身施放的幻术豁免 DC +1；魅力至少 11 时，舞光术、幻音术、魔法伎俩和动物交谈各可作为类法术能力每日使用一次，施法者等级等于角色等级，豁免 DC 为 10 + 法术环级 + 魅力调整值。视觉、自选分支、适用目标、魔法与武器归类由 GM 判定，本卡不自动应用。语言：通用语、侏儒语、木族语；奖励可选龙语、矮人语、精灵语、巨人语、地精语、兽人语。"
+    },
+    "key": "gnome",
+    "modifiers": {"con": 2, "cha": 2, "str": -2},
+    "flexible": false,
+    "size": "small",
+    "speed": 20,
+    "senses": ["lowLight"]
+  },
+  {
+    "type": "race",
+    "contentId": "race-halfling",
+    "docId": "80c1ebbd135e3063",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Halfling",
+    "en": {
+      "name": "Halfling",
+      "description": "Dexterity and Charisma +2, Strength −2. Small; base land speed 20 ft.; no special vision. Small size gives +1 AC and attack, −1 CMB and CMD, and +4 Stealth. Gain a +1 racial bonus on all saves, with a further +2 racial bonus against fear that stacks with it. Perception, Acrobatics and Climb gain a +2 racial bonus. Halflings are proficient with slings; weapons with “halfling” in the name count as martial. The GM checks fear and weapon treatment; the card does not reapply build bonuses. Languages: Common and Halfling; bonus choices: Dwarven, Elven, Gnome, Goblin."
+    },
+    "cn": {
+      "name": "半身人",
+      "description": "敏捷、魅力 +2，力量 −2。小型；基础陆地速度 20 尺；无特殊视觉。小型提供 AC、攻击 +1，CMB、CMD −1，隐匿 +4。所有豁免有 +1 种族加值；对抗恐惧时额外获得可叠加的 +2 种族加值。察觉、特技与攀爬有 +2 种族加值。擅长投石索；名称含「半身人」的武器视为军用武器。恐惧与武器归类由 GM 判定，本卡不重复计入建卡加值。语言：通用语、半身人语；奖励可选矮人语、精灵语、侏儒语、地精语。"
+    },
+    "key": "halfling",
+    "modifiers": {"dex": 2, "cha": 2, "str": -2},
+    "flexible": false,
+    "size": "small",
+    "speed": 20,
+    "senses": []
+  },
+  {
+    "type": "race",
+    "contentId": "race-half-elf",
+    "docId": "e936af135082c0df",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Half-Elf",
+    "en": {
+      "name": "Half-Elf",
+      "description": "Choose one ability score for +2 at creation. Medium; base land speed 30 ft.; low-light vision. Gain Skill Focus at 1st level and a +2 racial bonus to Perception. Half-elves count as both elves and humans for race-based effects, are immune to magical sleep, and gain +2 racial on saves against enchantments. Choose two favored classes at 1st level; levels in either can grant +1 HP or +1 skill rank. The GM handles vision, effect eligibility, the bonus feat and favored-class choices; dropping this card does not grant them. Languages: Common and Elven; any nonsecret bonus languages."
+    },
+    "cn": {
+      "name": "半精灵",
+      "description": "建卡时自选一项属性 +2。中型；基础陆地速度 30 尺；昏暗视觉。1 级奖励技能专攻，察觉有 +2 种族加值。判定种族相关效果时兼具精灵和人类身份；免疫魔法睡眠，对抗惑控法术与效果的豁免有 +2 种族加值。1 级选两个偏好职业，提升其中任一职业时可选额外 1 点生命值或 1 个技能等级。视觉、效果资格、奖励专长及偏好职业选择由 GM 核对，本卡不自动授予。语言：通用语、精灵语；奖励语言可选任何非秘密语言。"
+    },
+    "key": "halfElf",
+    "modifiers": {},
+    "flexible": true,
+    "size": "medium",
+    "speed": 30,
+    "senses": ["lowLight"]
+  },
+  {
+    "type": "race",
+    "contentId": "race-half-orc",
+    "docId": "8c63f60ab942a280",
+    "source": "https://aonprd.com/RacesDisplay.aspx?ItemName=Half-Orc",
+    "en": {
+      "name": "Half-Orc",
+      "description": "Choose one ability score for +2 at creation. Medium; base land speed 30 ft.; darkvision 60 ft. Gain a +2 racial bonus to Intimidate and count as both human and orc for race-based effects. Once daily, if reduced below 0 HP but not killed, Orc Ferocity lets the half-orc remain active as if disabled for one more round; at the end of their next turn they fall unconscious and begin dying unless restored to at least 1 HP. They are proficient with greataxes and falchions; weapons with “orc” in the name count as martial. The GM tracks the daily use, timing, vision, eligibility and weapon proficiency; the card does not change HP or conditions. Languages: Common and Orc; bonus choices: Abyssal, Draconic, Giant, Gnoll, Goblin."
+    },
+    "cn": {
+      "name": "半兽人",
+      "description": "建卡时自选一项属性 +2。中型；基础陆地速度 30 尺；黑暗视觉 60 尺。威吓有 +2 种族加值；判定种族相关效果时兼具人类和兽人身份。兽人凶猛每日一次：生命值降到 0 以下但未死亡时，可按失能状态继续活动一轮；下个回合结束若仍未恢复到至少 1 点生命值，就立刻昏迷并进入濒死。擅长巨斧和弯刃大刀；名称含「兽人」的武器视为军用武器。次数、时点、视觉、资格和武器擅长由 GM 核对，本卡不自动改变生命值或状态。语言：通用语、兽人语；奖励可选深渊语、龙语、巨人语、豺狼人语、地精语。"
+    },
+    "key": "halfOrc",
+    "modifiers": {},
+    "flexible": true,
+    "size": "medium",
+    "speed": 30,
+    "senses": ["darkvision60"]
+  }
+]

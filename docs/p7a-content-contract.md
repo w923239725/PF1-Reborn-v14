@@ -1,6 +1,6 @@
 # P7-A 内容生产契约 v1
 
-适用 0.16.2。这里冻结的是**数据接口**，不是完整 CRB 目录。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
+适用 0.17.0。CRB-1 扩展角色目录，不改变既有条目 ID。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
 
 ## 先定来源，再交样板
 
@@ -14,7 +14,7 @@
 
 ## 文件、标识与并行生产
 
-[样板 JSON](../src/content/samples.json) 是可执行范例，[校验器](../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
+[合并入口](../src/content/crb1/index.ts) 将[保留样板及旧 ID](../src/content/samples.json)、各类型 JSON 和声明式资源表组装为完整清单。[校验器](../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
 
 ```json
 {
@@ -34,11 +34,11 @@
 
 | `type` | 机械字段、生产位置与约束 |
 |---|---|
-| `race` | `key` 引用已有种族。正式角色的 `build.race` 是唯一计算来源；相同种族不重复叠加，不同种族为参考。 |
-| `class` | `key` 和 `pools[]`。使用对应职业等级，不用总等级；不隐式创建职业等级。魔战士仅有资源公式，需 GM 指定参考等级。 |
-| `trait` | `category` 和 `bonuses[]`。同类按排序只取首个启用项；可关闭它切换选择。不同分类的同一目标背景加值只取最大。只接受有限目标及正整数；没有可执行效果时写 `[]`，标明手裁。 |
-| `skill` | `key` 引用[现有技能表](../src/character/skills.ts)。35 个原生技能记录含十种知识；另有三个独立分支样板。`branch` 仅知识、手艺、表演、专业可用。卡上 `rank` 不反写升级步骤；同名本职、已有级数不重复加。 |
-| `feat` | `contentId` 与 `key` 等于已注册专长键。特性与建卡记录合并去重。没有获批的规则词汇不要伪造同名自动化。 |
+| `race` | `key` 引用已有种族；`modifiers/flexible/size/speed/senses` 记录固定修正、自选属性、体型、速度和感官。`build.race` 是唯一计算来源，拖入不会叠加或改种族。 |
+| `class` | 核心职业 `features[]` 按 1–20 级连续排列，每级 `level/en/cn`。按 `key` 关联 `pools[]` 和 `options[]`，不隐式创建职业等级。魔战士仅保留旧资源模板。 |
+| `trait` | 小写 `category` 和 `bonuses[]`。同类按排序只取首个启用项；不同分类的同一目标背景加值只取最大。只接受有限目标（含 `skill:原生技能键`）及正整数；同条不可重复目标。没有可执行效果时写 `[]`，标明手裁。 |
+| `skill` | `key` 引用[原生技能表](../src/character/skills.ts)。35 项含十种知识；57 个额外分支。`branch` 仅知识、工艺、表演、专业可用。卡上 `rank` 不反写升级步骤；中英同名分支、已有级数不重复加。 |
+| `feat` | `contentId === key`。`category` 为 general/combat/metamagic/creation。`tier`：L1 自动推导、L2 对应操作辅助、L3 记录手动、L4 GM 裁决。录入不等于获得自动化资格；只有白名单键进入角色推导。同一专长与建卡记录合并去重。 |
 | `gear` | `subtype` 为 `gear/armor/weapon/magic`。`price` 单位 cp，`weight` 单位磅。防具另填 `defense/dexCap/penalty`；武器另填 `weapon` 的基础骰、物理类型、重击阈值、倍率、射程。只登记库存与数据，不自动替换攻击方案。 |
 | `spell` | 保留[法术 JSON](../src/spells/frozen.json)、两条体型法术和已有配方注册表，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。新法术先注册并批准配方，不向内容包开放 JS。 |
 
@@ -47,6 +47,8 @@
 ### 资源与技能
 
 职业专属池只在相应职业启用且可用时接受房规调整。禁用不删除累计消耗；休息同时重置已保存的每日消耗并清除 `classUsage`。技能名称在展示或检定时解析，优先使用同一条目的自定义名或当前内容语言覆盖，不把客户端语言写进角色派生缓存。
+
+[资源定义](../src/content/crb1/pools.ts)由构建时白名单展开。`ability` 可省略（不加属性）；`feature` 绑定已获得特性，`stepAt/end/unlimitedAt` 分别表示额外一次、最后适用等级、转随意使用。`atWill` 不写消费收据。`oncePerRound` 也可用于按次池；`foot` 按 5 尺倍数，`minute` 按整分钟。`amount` 为本笔实际消耗，旧收据按 1 读取。职业条目的 `path/secondPath` 仅保存已登记选项键，不能携带公式。具体口径见 [CRB-1 验收](crb1-acceptance.md)。
 
 池定义包含 `id/unit/start/base/ability/growth/divisor/offset/minimum`。不到起始职业等级不可用；把职业等级减去偏移后乘成长值、除以分母并向下取整，取不低于 `minimum` 的值，再加基础和对应属性修正，最低为 0。`round` 按轮扣每日额度，`point` 和 `use` 按点/次扣。消耗由指定 GM 点按；按休息周期保留遭遇 ID 和轮次收据，回拨不允许重复扣轮。只能原 GM 撤销同条目、同轮、同休息周期且未变动的末笔，保留前面各轮。0.16.0 只有末笔可继承，不能反推更早的轮次。最大值不写回原始角色。每日休息刷新，跨午夜不刷新。房规 `pool:crb-performance` 一类目标只计算一次。
 

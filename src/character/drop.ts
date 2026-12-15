@@ -153,8 +153,8 @@ function template(item:Item,p:Source):Template {
       out.spell = catalog(item,p,ref);
       system.contentId = out.spell?.id ?? "";
     } else if (type==="feat") {
-      out.feat = entry?.type==="feat"?entry.key:featKey(name,ref);
-      system.contentId = out.feat ?? "";
+      out.feat = entry?.type==="feat"?feats.find(k=>k===entry.key):featKey(name,ref);
+      system.contentId = entry?.type==="feat"?entry.contentId:out.feat??"";
     } else {
       system.enabled = boolean(s.enabled,true);
       if (s.sizeChange!=null) {

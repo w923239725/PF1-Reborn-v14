@@ -4,6 +4,7 @@ import { deriveBooks } from "../src/character/daily";
 import { initDrops } from "../src/character/drop";
 import { revert } from "../src/character/wizard";
 import { byId } from "../src/spells/catalog";
+import { catalogById, packItem } from "../src/content/catalog";
 
 const scope = "pf1-reborn";
 const flush = () => new Promise(resolve=>setImmediate(resolve));
@@ -124,6 +125,22 @@ it("captures only card Item drops once and lets unrelated or native same-sheet s
   expect(f.a.createEmbeddedDocuments).toHaveBeenCalledTimes(1);
 });
 
+it("keeps manual CRB feats addressable, deduplicates repeat drops and never doubles level grants",async()=>{
+  const b=build("fighter");
+  b.steps[0].feats=["improvedInitiative"];
+  const f=fixture(b);
+  const before=character(f.a).values.initiative;
+  const pack=`${scope}.content`;
+  f.pack(pack);
+  for (const id of ["acrobatic","improvedInitiative"]) {
+    const row=packItem(catalogById.get(id));
+    const source=f.source(row.type,row.name,row.system,{pack,id:row._id});
+    f.drag(source);await flush();f.drag(source);await flush();
+  }
+  expect([...f.embedded.values()].map(i=>i.system.contentId)).toEqual(["acrobatic","improvedInitiative"]);
+  expect(character(f.a).values.initiative).toBe(before);
+  expect(character(f.a).taken).toEqual(["improvedInitiative"]);
+});
 it("allows separate deliberate drops of catalog gear but still rejects rapid duplicate events",async()=>{
   const f=fixture(),item=f.source("gear","Backpack",{contentId:"gear-backpack",quantity:1});
   f.drag(item);f.drag(item);await flush();

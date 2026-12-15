@@ -2,7 +2,7 @@ import type { Derived, Extensions } from "../character/rules";
 import { z } from "zod";
 import { mod, rankBudget } from "../character/rules";
 import { ruleValue, type Source } from "../character/house";
-import { branchId, catalogByBranch, catalogById, family, type Pool } from "./catalog";
+import { branchId, catalogByBranch, catalogById, family, type ClassEntry, type Pool } from "./catalog";
 export {branchId,family} from "./catalog";
 
 type Actor=foundry.documents.Actor;
@@ -49,23 +49,53 @@ export function traitRules(a:Actor) {
   return [...best.values()];
 }
 
-export function capacity(p:Pool,level:number,modifier:number) {
-  if (level<p.start) return 0;
-  return Math.max(0,p.base+Math.max(p.minimum,Math.floor((level-p.offset)*p.growth/p.divisor))+modifier);
+export function capacity(p:Pool,level:number,modifier:number,otherLevels=0) {
+  if (level<p.start || level>(p.end??20) || level>=(p.unlimitedAt??21)) return 0;
+  return Math.max(0,p.base+Math.max(p.minimum,Math.floor((level-p.offset)*p.growth/p.divisor))+
+    (p.ability?modifier:0)+Number(level>=(p.stepAt??21))+(p.otherLevels?Math.floor(otherLevels/4):0));
+}
+export function pathsFor(e:ClassEntry,d:Derived) {
+  if (e.key==="druid" && !d.features.includes("domain")) return [];
+  if (e.key==="wizard") return e.options.filter(o=>(o.id!=="universalist")===d.features.includes("specialist"));
+  return e.options;
+}
+export function sharedDomain(a:Actor,d:Derived,override?:{job:string;path:string;second:string}) {
+  if (!d.levels.cleric || !d.levels.druid || !d.features.includes("domain")) return;
+  const path=(job:string)=>{
+    if (override?.job===job) return [override.path,override.second];
+    const item=[...a.items].filter(i=>i.type==="class" && i.system.enabled!==false && i.system.contentId===`class-${job}`).sort(byOrder)[0];
+    return [item?.system.path,item?.system.secondPath];
+  };
+  const [nature]=path("druid");
+  return nature && path("cleric").includes(nature)?nature:undefined;
+}
+function selectedPowers(e:ClassEntry,item:Item,d:Derived|undefined,conflict?:string) {
+  if (!d) return e.pools.filter(p=>!p.feature);
+  const paths=pathsFor(e,d);
+  const selected=new Set([e.key==="wizard" && !d.features.includes("specialist")?"universalist":item.system.path]);
+  if (e.key==="cleric") selected.add(item.system.secondPath);
+  const extra=paths.filter(o=>selected.has(o.id) &&
+    (!(e.key==="cleric" || e.key==="druid") || o.id!==conflict)).flatMap(o=>o.pools);
+  return [...e.pools,...extra].filter(p=>!p.feature ||
+    (p.feature==="bloodObject"?!d.levels.wizard && item.system.secondPath==="object":d.features.includes(p.feature)));
 }
 export function classPools(a:Actor,d?:Derived) {
   const ids=new Set<string>();
-  return [...(a.items??[])].flatMap(item=>{
+  const conflict=d && sharedDomain(a,d);
+  return [...(a.items??[])].sort(byOrder).flatMap(item=>{
     if (item.type!=="class" || item.system.enabled===false) return [];
     const e=definition(item);
     if (e?.type!=="class" || ids.has(e.key)) return [];
     ids.add(e.key);
     const level=d && e.key!=="magus"?d.levels[e.key]:item.system.rank??0;
-    return e.pools.map(p=>{
-      const ability=d?.mods[p.ability]??(a.system.npcScores?.[p.ability]!=null?mod(a.system.npcScores[p.ability]!):undefined);
-      const key=`crb-${p.id}`;
-      return {key,itemId:item.id,job:e.key,level,unit:p.unit,available:!!d && level>=p.start && ability!==undefined,
-        max:ability===undefined?0:capacity(p,level,ability)};
+    return selectedPowers(e,item,d,conflict).filter(p=>level<=(p.end??20)).map(p=>{
+      const ability=!p.ability?0:d?.mods[p.ability]??(a.system.npcScores?.[p.ability]!=null?mod(a.system.npcScores[p.ability]!):undefined);
+      // A multiclass character never gains a second daily use by acquiring a wizard level.
+      const key=p.feature==="bloodObject"?"crb-bonded-object":`crb-${p.id}`;
+      const available=!!d && level>=p.start && ability!==undefined;
+      return {key,itemId:item.id,job:e.key,level,unit:p.unit,en:p.en??"Arcane pool",cn:p.cn??"奥术池",
+        start:p.start,atWill:available && level>=(p.unlimitedAt??21),oncePerRound:p.unit==="round" || !!p.oncePerRound,
+        available,max:available?capacity(p,level,ability,d.level-level):0};
     });
   });
 }
@@ -73,6 +103,7 @@ export function derivedPools(a:Actor,base:Extensions["pools"],d?:Derived) {
   const pools={...base};
   for(const k of ownedPools) delete pools[k];
   for (const p of classPools(a,d)) {
+    if (p.atWill) continue;
     const max=p.available && d?Math.max(0,ruleValue(p.max,`pool:${p.key}`,d.rules)):p.max;
     pools[p.key]={max,spent:base[p.key]?.spent??0,refresh:"rest"};
   }
@@ -85,7 +116,8 @@ export function derivedPools(a:Actor,base:Extensions["pools"],d?:Derived) {
   return pools;
 }
 
-const ownedPools=new Set([...catalogById.values()].flatMap(e=>e.type==="class"?e.pools.map(p=>`crb-${p.id}`):[]));
+const ownedPools=new Set([...catalogById.values()].flatMap(e=>e.type==="class"?
+  [...e.pools,...e.options.flatMap(o=>o.pools)].map(p=>`crb-${p.id}`):[]));
 export function specialties(a:Actor) {
   return [...(a.items??[])].filter(item=>item.type==="skill" && item.system.enabled!==false).sort(byOrder).flatMap(item=>{
     const e=definition(item);

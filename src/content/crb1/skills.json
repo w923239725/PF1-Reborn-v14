@@ -1,0 +1,326 @@
+[
+  {
+    "type": "skill", "contentId": "skill-craft-armor", "docId": "6720a5997efd0176",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Armor",
+    "en": {"name": "Craft (Armor)", "description": "Intelligence-based specialty for making or repairing armor and shields. Track ranks separately; the GM adjudicates the item DC and progress."},
+    "cn": {"name": "工艺（打造护甲）", "description": "制作或修理护甲及盾牌的智力分支。独立记录等级；物品 DC 和制作进度由 GM 裁定。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-baskets", "docId": "7245cd6739ade840",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Baskets",
+    "en": {"name": "Craft (Baskets)", "description": "Intelligence-based specialty for weaving baskets and similar containers, with its own ranks."},
+    "cn": {"name": "工艺（器具编织）", "description": "以智力检定编织篮筐等容器的技术，独立记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-books", "docId": "d9d7164b5258fd5f",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Books",
+    "en": {"name": "Craft (Books)", "description": "Intelligence-based specialty for assembling and binding books, distinct from working as a scribe."},
+    "cn": {"name": "工艺（书籍装订）", "description": "以智力检定制作书册和装订书页的技术，不等同于抄写员的职业经验。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-bows", "docId": "505270d09c3f9184",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Bows",
+    "en": {"name": "Craft (Bows)", "description": "Intelligence-based bowmaking specialty. Bow ranks are distinct from those in the Weapons branch."},
+    "cn": {"name": "工艺（弓矢制作）", "description": "以智力检定制作弓矢的技术，与锻造武器分支分别记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-calligraphy", "docId": "cbb63d78d4c556da",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Calligraphy",
+    "en": {"name": "Craft (Calligraphy)", "description": "Intelligence-based specialty for decorative lettering, not a check to understand or forge a text."},
+    "cn": {"name": "工艺（书法艺术）", "description": "以智力检定制作艺术文字，不代替理解或伪造文书所需的检定。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-carpentry", "docId": "1c221249ce15b7b7",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Carpentry",
+    "en": {"name": "Craft (Carpentry)", "description": "Intelligence-based specialty for fitting wood into furniture or structures, with its own ranks."},
+    "cn": {"name": "工艺（木工）", "description": "以智力检定加工木材并组装家具或木构件，独立记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-cloth", "docId": "76de7f91ed33c8ae",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Cloth",
+    "en": {"name": "Craft (Cloth)", "description": "Intelligence-based textile-making specialty, separate from cutting and sewing garments."},
+    "cn": {"name": "工艺（纺织布匹）", "description": "以智力检定制作布料，与裁剪衣物分支分别记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-clothing", "docId": "2cba4f7960c1ca8a",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Clothing",
+    "en": {"name": "Craft (Clothing)", "description": "Intelligence-based specialty for tailoring and mending garments rather than producing the cloth itself."},
+    "cn": {"name": "工艺（裁剪衣物）", "description": "以智力检定剪裁、缝制或修补衣物，不代替纺织布匹检定。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-glass", "docId": "69aa7f0d7930fa0b",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Glass",
+    "en": {"name": "Craft (Glass)", "description": "Intelligence-based specialty for shaping glassware, including vessels made by glassblowing."},
+    "cn": {"name": "工艺（吹制玻璃）", "description": "以智力检定加工玻璃器皿，可用于吹制玻璃容器等制品。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-jewelry", "docId": "f7f95b45b2af3994",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Jewelry",
+    "en": {"name": "Craft (Jewelry)", "description": "Intelligence-based specialty for making jewelry and setting stones. It does not create magical properties by itself."},
+    "cn": {"name": "工艺（珠宝加工）", "description": "以智力检定制作首饰或镶嵌宝石；此分支本身不会赋予成品魔法特性。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-leather", "docId": "0a14b63585643fc1",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Leather",
+    "en": {"name": "Craft (Leather)", "description": "Intelligence-based specialty for making leather goods, such as pouches and belts, distinct from the tanning vocation."},
+    "cn": {"name": "工艺（皮具制作）", "description": "以智力检定制作皮袋、皮带等皮具；制革工的职业经验另以专业记录。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-locks", "docId": "70d57c603b85ecbe",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Locks",
+    "en": {"name": "Craft (Locks)", "description": "Intelligence-based specialty for making or repairing locks, not a substitute for Disable Device when picking one."},
+    "cn": {"name": "工艺（设计锁具）", "description": "以智力检定制作或修理锁具；撬锁仍用解除装置。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-paintings", "docId": "930033c86a0e4a42",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Paintings",
+    "en": {"name": "Craft (Paintings)", "description": "Intelligence-based specialty for producing paintings such as portraits or murals."},
+    "cn": {"name": "工艺（绘画艺术）", "description": "以智力检定绘制肖像、壁画等作品，独立记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-sculptures", "docId": "df928a3f561066e0",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Sculptures",
+    "en": {"name": "Craft (Sculptures)", "description": "Intelligence-based specialty for producing figurines, statues and other sculpted works."},
+    "cn": {"name": "工艺（制作雕塑）", "description": "以智力检定制作小雕像、塑像等立体艺术品，独立记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-ships", "docId": "351a9513bcf60c0b",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Ships",
+    "en": {"name": "Craft (Ships)", "description": "Intelligence-based specialty for building or repairing ships; shipboard work as a sailor is a separate Profession."},
+    "cn": {"name": "工艺（修建船只）", "description": "以智力检定建造或修理船只的技术；日常船务另属专业（水手）。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-shoes", "docId": "60da17bcba603f77",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Shoes",
+    "en": {"name": "Craft (Shoes)", "description": "Intelligence-based specialty for making or repairing footwear, with its own ranks."},
+    "cn": {"name": "工艺（制作鞋履）", "description": "以智力检定制作或修理鞋靴，独立记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-stonemasonry", "docId": "b2c58eedf5a2d1c2",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Stonemasonry",
+    "en": {"name": "Craft (Stonemasonry)", "description": "Intelligence-based specialty for shaping and laying stone in construction, distinct from sculpting artwork."},
+    "cn": {"name": "工艺（石工技术）", "description": "以智力检定切配和砌筑石材，用于石造工程；与创作雕塑分开。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-traps", "docId": "c9f540f5d240a040",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Traps",
+    "en": {"name": "Craft (Traps)", "description": "Intelligence-based specialty for making mechanical traps. The GM adjudicates construction separately from disarming or working as a trapper."},
+    "cn": {"name": "工艺（制作陷阱）", "description": "以智力检定制作机械陷阱；制造条件由 GM 裁定，与解除机关或捕兽人的职业工作不同。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-craft-weapons", "docId": "2f3ddcc8a57b3b33",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Craft", "key": "craft", "branch": "Weapons",
+    "en": {"name": "Craft (Weapons)", "description": "Intelligence-based specialty for making or repairing weapons such as swords and axes. Bowmaking uses its own branch."},
+    "cn": {"name": "工艺（锻造武器）", "description": "以智力检定制作或修理刀剑、斧等武器；弓矢制作另有分支。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-act", "docId": "1fcba5549e77a72e",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "Act",
+    "en": {"name": "Perform (Act)", "description": "Charisma-based specialty for portraying characters in stage plays or mime, with ranks separate from Comedy."},
+    "cn": {"name": "表演（戏剧）", "description": "以魅力检定舞台角色扮演、哑剧等表演，与喜剧分支分别记录等级。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-comedy", "docId": "bbb9b721dc2da673",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "Comedy",
+    "en": {"name": "Perform (Comedy)", "description": "Charisma-based specialty for amusing an audience with jokes, comic verse or clowning."},
+    "cn": {"name": "表演（喜剧）", "description": "以魅力检定讲笑话、诙谐韵文或滑稽表演取悦观众的技巧。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-keyboard-instruments", "docId": "b5f8566b151b6b97",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "Keyboard Instruments",
+    "en": {"name": "Perform (Keyboard Instruments)", "description": "Charisma-based specialty for playing keyboards such as the harpsichord or pipe organ."},
+    "cn": {"name": "表演（键盘）", "description": "以魅力检定羽管键琴、管风琴等键盘乐器的演奏。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-oratory", "docId": "b55084b62746d814",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "Oratory",
+    "en": {"name": "Perform (Oratory)", "description": "Charisma-based specialty for spoken performances such as storytelling and reciting verse."},
+    "cn": {"name": "表演（朗诵）", "description": "以魅力检定讲故事、吟诵诗篇等口头表演。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-percussion-instruments", "docId": "1e167fa6b5d9fcd2",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "Percussion Instruments",
+    "en": {"name": "Perform (Percussion Instruments)", "description": "Charisma-based specialty for playing drums, bells and other percussion instruments."},
+    "cn": {"name": "表演（打击）", "description": "以魅力检定鼓、钟等打击乐器的演奏。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-string-instruments", "docId": "6ef9cd2f5b19fa1b",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "String Instruments",
+    "en": {"name": "Perform (String Instruments)", "description": "Charisma-based specialty for playing bowed or plucked strings, such as the fiddle or lute."},
+    "cn": {"name": "表演（弦乐）", "description": "以魅力检定小提琴、鲁特琴等拉弦或拨弦乐器的演奏。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-perform-wind-instruments", "docId": "ebebbe2cda8030c2",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Perform", "key": "perform", "branch": "Wind Instruments",
+    "en": {"name": "Perform (Wind Instruments)", "description": "Charisma-based specialty for playing wind instruments such as flutes, panpipes or trumpets."},
+    "cn": {"name": "表演（吹奏）", "description": "以魅力检定笛、排箫、号等吹奏乐器的演奏。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-architect", "docId": "774a6314b32864c4",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Architect",
+    "en": {"name": "Profession (Architect)", "description": "Trained Wisdom specialty for the practice of designing buildings and coordinating building plans."},
+    "cn": {"name": "专业（建筑师）", "description": "需受训的感知分支，涵盖建筑设计及协调施工方案等日常工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-baker", "docId": "92b6b44c8487d021",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Baker",
+    "en": {"name": "Profession (Baker)", "description": "Trained Wisdom specialty for working in a bakery, including scheduling batches and managing ovens."},
+    "cn": {"name": "专业（面包师）", "description": "需受训的感知分支，涵盖安排烘焙批次、管理烤炉等面包房工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-barrister", "docId": "6f2bc8cdcb40fbf7",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Barrister",
+    "en": {"name": "Profession (Barrister)", "description": "Trained Wisdom specialty for legal practice, preparing cases and representing clients in court."},
+    "cn": {"name": "专业（律师）", "description": "需受训的感知分支，用于法庭代理、案件准备等法律职业工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-brewer", "docId": "e06249597c21129f",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Brewer",
+    "en": {"name": "Profession (Brewer)", "description": "Trained Wisdom specialty for running brewery work, from organizing supplies to managing fermentation batches."},
+    "cn": {"name": "专业（酿酒师）", "description": "需受训的感知分支，涵盖原料供应和发酵批次管理等酿酒作坊事务。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-butcher", "docId": "17437bf461211a02",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Butcher",
+    "en": {"name": "Profession (Butcher)", "description": "Trained Wisdom specialty for working in a butcher's shop, including portioning and handling stock."},
+    "cn": {"name": "专业（屠夫）", "description": "需受训的感知分支，涵盖肉类分割、备货等肉铺日常工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-clerk", "docId": "b5e6f195c4f68f84",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Clerk",
+    "en": {"name": "Profession (Clerk)", "description": "Trained Wisdom specialty for clerical tasks such as maintaining registers and handling routine paperwork."},
+    "cn": {"name": "专业（职员）", "description": "需受训的感知分支，涵盖登记、存档和处理日常文书等职员工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-courtesan", "docId": "29bb4af3557f4568",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Courtesan",
+    "en": {"name": "Profession (Courtesan)", "description": "Trained Wisdom specialty for working as a social companion, including etiquette and managing engagements with patrons."},
+    "cn": {"name": "专业（公关）", "description": "需受训的感知分支，涵盖社交陪伴、交际礼仪与和赞助人往来的职业事务。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-driver", "docId": "45fe3d0881660ac5",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Driver",
+    "en": {"name": "Profession (Driver)", "description": "Trained Wisdom specialty for wagon or carriage work. The GM adjudicates when separate vehicle rules apply."},
+    "cn": {"name": "专业（车夫）", "description": "需受训的感知分支，涵盖驾车运输的职业工作；载具专用规则由 GM 裁定。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-engineer", "docId": "16becfc2440519fe",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Engineer",
+    "en": {"name": "Profession (Engineer)", "description": "Trained Wisdom specialty for carrying out technical projects and solving routine site problems, distinct from Knowledge (Engineering)."},
+    "cn": {"name": "专业（工程师）", "description": "需受训的感知分支，涵盖执行工程方案和解决现场问题；不等同于知识（工程）。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-farmer", "docId": "2f3de4e061313507",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Farmer",
+    "en": {"name": "Profession (Farmer)", "description": "Trained Wisdom specialty for running farm work, including planting, tending and harvesting field crops."},
+    "cn": {"name": "专业（农民）", "description": "需受训的感知分支，涵盖整地、播种、田间管理与收成等农务。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-fisherman", "docId": "793a5c654524c31f",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Fisherman",
+    "en": {"name": "Profession (Fisherman)", "description": "Trained Wisdom specialty for fishing as a livelihood, including gear upkeep and handling the catch."},
+    "cn": {"name": "专业（渔民）", "description": "需受训的感知分支，涵盖维护渔具、作业和处理渔获等职业事务。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-gambler", "docId": "255b0867fe24886b",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Gambler",
+    "en": {"name": "Profession (Gambler)", "description": "Trained Wisdom specialty for making a living at games of chance. It does not automatically settle an individual wager."},
+    "cn": {"name": "专业（赌徒）", "description": "需受训的感知分支，涵盖以赌局为生的职业经验；不自动裁定单场赌局输赢。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-gardener", "docId": "70df0d5b2ee6613d",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Gardener",
+    "en": {"name": "Profession (Gardener)", "description": "Trained Wisdom specialty for maintaining gardens, selecting plantings and tending beds."},
+    "cn": {"name": "专业（园丁）", "description": "需受训的感知分支，涵盖花园养护、植栽选择和苗床管理。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-herbalist", "docId": "db6912f992e42628",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Herbalist",
+    "en": {"name": "Profession (Herbalist)", "description": "Trained Wisdom specialty for working with herbs as a vocation. This core branch does not automatically run herb-gathering or alchemy rules."},
+    "cn": {"name": "专业（采药人）", "description": "需受训的感知分支，涵盖药草行业的日常工作；不自动执行采集或炼金规则。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-innkeeper", "docId": "a0de53f7d2ac8b96",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Innkeeper",
+    "en": {"name": "Profession (Innkeeper)", "description": "Trained Wisdom specialty for running an inn, assigning rooms and coordinating service for guests."},
+    "cn": {"name": "专业（旅店老板）", "description": "需受训的感知分支，涵盖经营旅店、安排客房和接待住客。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-librarian", "docId": "b7d873ea00e4538a",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Librarian",
+    "en": {"name": "Profession (Librarian)", "description": "Trained Wisdom specialty for cataloging collections, finding volumes and maintaining a library."},
+    "cn": {"name": "专业（图书管理员）", "description": "需受训的感知分支，涵盖编目、查找藏书和维护馆藏等工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-merchant", "docId": "9dfc866cd7ad22e4",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Merchant",
+    "en": {"name": "Profession (Merchant)", "description": "Trained Wisdom specialty for running a trade business and managing its stock. It does not change item prices automatically."},
+    "cn": {"name": "专业（商人）", "description": "需受训的感知分支，涵盖日常经营及货物管理；不自动调整物价。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-midwife", "docId": "5d8e3c0efc086ab8",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Midwife",
+    "en": {"name": "Profession (Midwife)", "description": "Trained Wisdom specialty for the vocation of attending births and providing routine support around childbirth."},
+    "cn": {"name": "专业（接生婆）", "description": "需受训的感知分支，涵盖接生准备、陪产和产后常规协助等职业工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-miller", "docId": "4d30f3eeb3ff4f13",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Miller",
+    "en": {"name": "Profession (Miller)", "description": "Trained Wisdom specialty for operating a mill, handling grain and organizing grinding work."},
+    "cn": {"name": "专业（磨坊工人）", "description": "需受训的感知分支，涵盖操作磨坊设备、处理谷物和安排磨制工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-miner", "docId": "fb4c304eab49107a",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Miner",
+    "en": {"name": "Profession (Miner)", "description": "Trained Wisdom specialty for routine mine work, coordinating extraction and bringing ore to the surface."},
+    "cn": {"name": "专业（矿工）", "description": "需受训的感知分支，涵盖矿场开采、运送矿石等日常工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-porter", "docId": "d8fc543550ee6ffb",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Porter",
+    "en": {"name": "Profession (Porter)", "description": "Trained Wisdom specialty for handling and moving loads as paid work. It does not change carrying capacity."},
+    "cn": {"name": "专业（搬运工）", "description": "需受训的感知分支，涵盖装卸、搬送货物等职业工作；不改变负重上限。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-scribe", "docId": "d6ca69c8fc95b40b",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Scribe",
+    "en": {"name": "Profession (Scribe)", "description": "Trained Wisdom specialty for preparing and copying documents as a livelihood, not for creating magical scrolls."},
+    "cn": {"name": "专业（抄写员）", "description": "需受训的感知分支，涵盖代写和誊抄文书等工作；不授予制作魔法卷轴的能力。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-shepherd", "docId": "a6513745291e9727",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Shepherd",
+    "en": {"name": "Profession (Shepherd)", "description": "Trained Wisdom specialty for managing flocks, selecting grazing routes and tending sheep."},
+    "cn": {"name": "专业（牧人）", "description": "需受训的感知分支，涵盖照料羊群、规划放牧路线等工作。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-stable-master", "docId": "eb85fb441d057f86",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Stable Master",
+    "en": {"name": "Profession (Stable Master)", "description": "Trained Wisdom specialty for managing stables, their supplies and the routine care of mounts."},
+    "cn": {"name": "专业（马店老板）", "description": "需受训的感知分支，涵盖经营马厩、备置饲料和安排坐骑照料。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-soldier", "docId": "6e398ea25c758060",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Soldier",
+    "en": {"name": "Profession (Soldier)", "description": "Trained Wisdom specialty for routine military duties, including camp routines and following unit procedures."},
+    "cn": {"name": "专业（士兵）", "description": "需受训的感知分支，涵盖军营常务和执行部队流程；不增加战斗数值。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-tanner", "docId": "c633412e2228564e",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Tanner",
+    "en": {"name": "Profession (Tanner)", "description": "Trained Wisdom specialty for running tanning work and processing raw hides, distinct from making finished leather goods."},
+    "cn": {"name": "专业（制革工）", "description": "需受训的感知分支，涵盖处理生皮和管理制革作业；皮具成品另属手艺。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-trapper", "docId": "7d3f9b24328690fb",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Trapper",
+    "en": {"name": "Profession (Trapper)", "description": "Trained Wisdom specialty for making a living by trapping game; manufacturing mechanical traps is a separate Craft."},
+    "cn": {"name": "专业（捕兽人）", "description": "需受训的感知分支，涵盖以陷捕猎物为生的日常工作；制作机械陷阱另属手艺。"}
+  },
+  {
+    "type": "skill", "contentId": "skill-profession-woodcutter", "docId": "1a2224b9b9b35935",
+    "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Woodcutter",
+    "en": {"name": "Profession (Woodcutter)", "description": "Trained Wisdom specialty for felling trees and handling timber as paid work, rather than crafting finished wood products."},
+    "cn": {"name": "专业（伐木工）", "description": "需受训的感知分支，涵盖砍伐树木和处理原木；不代替制作木器的木工检定。"}
+  }
+]

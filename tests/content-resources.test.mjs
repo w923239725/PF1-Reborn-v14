@@ -76,6 +76,14 @@ it("returns a zero maximum when a normally available class has no derived pool",
   delete actor.system.extensions.pools[key];
   expect(getActorSummary(actor.id).resources[0]).toMatchObject({available:false,max:0,remaining:0,spent:0});
 });
+it("omits both the name and total of inaccessible custom specialties from the API",async()=>{
+  const {actor}=await fixture();
+  actor.items[1].system.branch="Secret Specialty";
+  actor.items[1].testUserPermission=()=>false;
+  const view=getActorSummary(actor.id);
+  expect(view.branches).toEqual([]);
+  expect(JSON.stringify(view)).not.toMatch(/secret specialty/i);
+});
 it("applies a pool rule once to an active class, never revives it and preserves unrelated pools",async()=>{
   const {actor,source,spend}=await fixture();
   source.system.house.entries=[key,"table"].map(name=>({kind:"adjust",target:`pool:${name}`,amount:3,
@@ -161,6 +169,21 @@ it("refuses non-GMs and concurrent spending, and does not charge a different rou
   expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);
   expect(spent()).toBe(1);
   expect(getActorSummary(actor.id).resources[0].remaining).toBe(19);
+});
+it("validates five-foot increments and restores the exact amount of a domain debit",async()=>{
+  const {actor,source}=await fixture();
+  source.system.build.steps=Array.from({length:8},()=>({...source.system.build.steps[0],job:"cleric"}));
+  Object.assign(actor.items[0].system,{contentId:"class-cleric",path:"travel"});
+  actor.reset();
+  const spend=(qty,undo=false)=>spendResource(actor,"crb-hop",undo,stamp(actor),undefined,qty);
+  await expect(spend(7)).rejects.toThrow("Blocked");
+  await expect(spend(85)).rejects.toThrow("Blocked");
+  await spend(15);await spend(10);
+  expect(actor.system.extensions.pools["crb-hop"].spent).toBe(25);
+  await spend(1,true);
+  expect(actor.system.extensions.pools["crb-hop"].spent).toBe(15);
+  await spend(1,true);
+  expect(source.system.extensions.pools).toEqual({});
 });
 it("uses current display overrides for a cached specialty and sanitizes historic actor aliases",async()=>{
   const {actor,messages}=await fixture();

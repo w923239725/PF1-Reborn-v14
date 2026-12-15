@@ -47,7 +47,7 @@
       "forgeRing":"锻造戒指",
       "price":"商店单价（铜币）","charges":"充能","craftArms":"制造魔法武器及防具","scribeScroll":"抄录卷轴","brewPotion":"调制魔药","craftWand":"制造魔杖","craftWondrous":"制造奇物",
       "clearRulings":"恢复自动推导","rules":"规则元素","worldRules":"世界房规","world":"世界","itemRules":"物品与增益规则","attach":"复制到角色","activeRules":"生效规则与来源","addRule":"添加规则","removeRule":"移除选中规则","undoRule":"撤销上次修改","empty":"清空此来源规则","ruleHint":"选择要新增或替换的规则类型。固定值覆盖微调；同类加值由战斗引擎取高。","set":"定值","adjust":"微调","substitute":"替换属性","bonus":"战斗条件加值","grant":"授予状态","suppress":"移除状态","pool":"具名资源上限","poolHint":"资源名（仅资源规则，小写英文）","always":"始终","armored":"已穿甲或持盾","wounded":"生命低于基础上限","bow":"弓类方案","damage":"伤害","save":"豁免","skill":"技能","morale":"士气","luck":"幸运","competence":"表现","dodgeType":"闪避","untyped":"无类型",
-      "heavyArmor":"重甲（禁用野蛮人快速移动）","finesseRogue":"娴熟游荡者","ledgeWalker":"窄道行者","quickDisable":"快速解除","standUp":"快速起身","trapSpotter":"陷阱察觉",
+      "heavyArmor":"重甲（禁用野蛮人快速移动）","finesseRogue":"娴熟游荡者","ledgeWalker":"窄道行者","quickDisable":"快速解除","standUp":"快速起身","trapSpotter":"陷阱察觉","defensiveRoll":"防御翻滚（高级绝技）",
       "suspended":"主人当前没有伙伴资格，联结暂停，保留原卡。",
       "specialist":"专精法师","restricted":"另有 1 个专用位，仅选 GM 已核准的领域或专精学派法术",
       "autoSkill":"角色卡自动值 + 手动修正","protected":"仅指定 GM 可修改成长、特批、伙伴或每日账本。",

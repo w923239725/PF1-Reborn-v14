@@ -12,6 +12,7 @@ import { cn, designated, guard, label as heroLabel, stamp, type Actor } from "./
 import { gear, gearLabel, lazyDetails } from "./sheet";
 import { restrictedUsed } from "../spells/metamagic";
 import { itemView } from "../content/view";
+import { catalogById } from "../content/catalog";
 
 type Item = foundry.documents.Item;
 type Sheet = foundry.applications.sheets.ActorSheetV2 & {isEditable?:boolean};
@@ -124,6 +125,8 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
     const spell = item.type==="spell" && byId.get(s.contentId??"");
     const view=itemView(item);
     node(row,"span",item.type==="gear"?gearLabel(item,view.name):view.name);
+    const feat=item.type==="feat" && catalogById.get(s.contentId??"");
+    if (feat && feat.type==="feat") node(row,"small",feat.tier);
     if (spell) node(row,"small",spellText(spell).bindings);
     const actions = node(row,"div");
     actions.className = "reborn-dashboard-row";

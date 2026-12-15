@@ -65,8 +65,8 @@ export async function prepare(ack){
 export const samples=["race-human","class-bard","trait-reactionary","trait-deft-dodger","trait-metamagic-master",
   "skill-perform-dance","skill-craft-alchemy","skill-profession-cook","skill-knowledgeArcana",
   "improvedInitiative","gear-leather","gear-backpack","gear-club","gear-pearl-one","haste"];
-export async function drop(id,duplicate=false){
-  const a=pc(),p=game.packs.get(`${k}.${id==="haste"?"spells":"content"}`);
+export async function drop(id,duplicate=false,a=pc()){
+  const p=game.packs.get(`${k}.${id==="haste"?"spells":"content"}`);
   if(!a.sheet.rendered)await a.sheet.render({force:true});
   const i=(await p.getDocuments()).find(i=>i.system.contentId===id);
   const root=await until(()=>a.sheet.element.querySelector(".reborn-card"),"card");
@@ -78,8 +78,7 @@ export async function drop(id,duplicate=false){
   await wait(430);
   check(a.items.size===before+Number(!duplicate) && a.items.some(x=>x.system.contentId===id),id);
 }
-export async function control(id,action){
-  const a=pc();
+export async function control(id,action,a=pc()){
   if(!a.sheet.rendered)await a.sheet.render({force:true});
   const root=await until(()=>a.sheet.element.querySelector("[data-catalog-panel]"),"character panel");
   root.open=true;

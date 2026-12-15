@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { abilities, feats, jobs, races } from "../character/rules";
+import { abilities, jobs, races } from "../character/rules";
 import { skills } from "../character/skills";
 import { classes } from "../spells/schema";
 import { allSpells, byId } from "../spells/catalog";
 import frozen from "../spells/frozen.json";
-import samples from "./samples.json";
+import { contentSource } from "./crb1";
 
 export const safeContentText=(s:string)=>!/<[!/?a-z]|\[\[|@[\w-]+\[|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\p{Bidi_Control}]/iu.test(s);
 const text=z.string().max(8000).refine(safeContentText).trim().min(1);
@@ -22,20 +22,32 @@ const fields={contentId:key,docId,source:origin("aonprd.com"),en:label,cn:label,
   originalHash:z.string().regex(/^[0-9a-f]{64}$/).optional(),
   legacyIds:z.array(docId).default([]),aliases:z.array(title).default([]),aliasSource:origin("www.d20pfsrd.com").optional(),
   refs:z.array(key).default([])};
-const pool=z.strictObject({id:key,unit:z.enum(["round","point","use"]),start:z.int().min(1).max(20),
-  base:z.int().min(0).max(99),ability:z.enum(abilities),growth:z.int().min(0).max(20),
-  divisor:z.int().min(1).max(20),offset:z.int().min(0).max(20),minimum:z.int().min(0).max(20).default(0)});
+const level=z.int().min(1).max(20);
+const pool=z.strictObject({id:key,en:title.optional(),cn:title.optional(),unit:z.enum(["round","point","use","foot","minute"]),start:level,
+  base:z.int().min(0).max(99),ability:z.enum(abilities).optional(),growth:z.int().min(0).max(30),
+  divisor:level,offset:z.int().min(0).max(20),minimum:z.int().min(0).max(20).default(0),
+  unlimitedAt:level.optional(),stepAt:level.optional(),end:level.optional(),oncePerRound:z.boolean().optional(),
+  otherLevels:z.boolean().optional(),source:origin("aonprd.com").optional(),
+  feature:z.enum(["object","wildShape","minorMagic","majorMagic","resiliency","defensiveRoll","bloodObject"]).optional()
+}).refine(p=>(p.end??20)>=p.start && (p.unlimitedAt??21)>p.start && (p.stepAt??21)>p.start);
+const option=z.strictObject({id:key,en:title,cn:title,source:origin("aonprd.com"),pools:z.array(pool).min(1).max(8)});
+const growth=z.strictObject({level,en:text,cn:text});
+const targets=new Set(["initiative","fort","ref","will","ac","cmd","cmb",...skills.map(s=>`skill:${s.id}`)]);
 const binding=z.strictObject({book:z.enum(classes),level:z.int().min(0).max(9),rank:z.int().min(1).max(30).optional()});
 const tier=z.enum(["L1","L2","L3","L4"]);
 const entry=z.discriminatedUnion("type",[
-  z.strictObject({...fields,type:z.literal("race"),key:z.enum(races)}),
-  z.strictObject({...fields,type:z.literal("class"),key:z.enum([...jobs,"magus"]),pools:z.array(pool).max(16)}),
+  z.strictObject({...fields,type:z.literal("race"),key:z.enum(races),
+    modifiers:z.partialRecord(z.enum(abilities),z.int().min(-2).max(2)),flexible:z.boolean(),
+    size:z.enum(["medium","small"]),speed:z.union([z.literal(20),z.literal(30)]),
+    senses:z.array(z.enum(["lowLight","darkvision60"])).max(2)}),
+  z.strictObject({...fields,type:z.literal("class"),key:z.enum([...jobs,"magus"]),pools:z.array(pool).max(16),
+    features:z.array(growth).max(20).default([]),options:z.array(option).max(40).default([])}),
   z.strictObject({...fields,type:z.literal("trait"),category:key.refine(k=>k===k.toLowerCase()),bonuses:z.array(z.strictObject({
-    target:z.enum(["initiative","fort","ref","will","ac","cmd","cmb"]),amount:z.int().min(1).max(20)
+    target:z.string().refine(k=>targets.has(k)),amount:z.int().min(1).max(20)
   })).refine(rows=>new Set(rows.map(v=>v.target)).size===rows.length)}),
   z.strictObject({...fields,type:z.literal("skill"),key:key.refine(k=>skills.some(s=>s.id===k)),
     branch:z.string().regex(/^[^<>[\]@\p{C}]+$/u).trim().min(1).max(48).optional()}),
-  z.strictObject({...fields,type:z.literal("feat"),key:z.enum(feats)}),
+  z.strictObject({...fields,type:z.literal("feat"),key,category:z.enum(["general","combat","metamagic","creation"]),tier}),
   z.strictObject({...fields,type:z.literal("gear"),subtype:z.enum(["gear","armor","weapon","magic"]),
     price:z.int().min(0).max(1e11),weight:z.number().min(0).max(1e6),defense:z.int().min(0).max(99).optional(),
     dexCap:z.int().min(-1).max(99).optional(),penalty:z.int().min(0).max(99).optional(),
@@ -45,6 +57,7 @@ const entry=z.discriminatedUnion("type",[
   z.strictObject({...fields,type:z.literal("spell"),tier,bindings:z.array(binding).min(1)})
 ]).transform(r=>({...r,original:r.original??r.en.name}));
 export type Entry=z.infer<typeof entry>;
+export type ClassEntry=Extract<Entry,{type:"class"}>;
 export type Pool=z.infer<typeof pool>;
 export const normalize=(value:string)=>value.normalize("NFKC").replace(/[‘’]/g,"'").trim().replace(/\s+/g," ").toLowerCase();
 export const nameHash=(s:string)=>bytesToHex(sha256(new TextEncoder().encode(normalize(s))));
@@ -57,6 +70,12 @@ const frozenRows=z.array(z.strictObject({id:key,docId,name:text,cn:text,legacyId
 export function family(key:string) {
   return key.startsWith("knowledge")?"knowledge":["craft","perform","profession"].includes(key)?key:undefined;
 }
+const legacySkills=new Map(Object.entries({acrobatics:"杂技",craft:"手艺（制陶）",disableDevice:"拆解机关",
+  escapeArtist:"脱逃",handleAnimal:"驯兽",perform:"表演（歌唱）",useMagicDevice:"操控魔法物品"}));
+export function oldSkillName(e:Entry) {
+  if (e.type!=="skill") return;
+  return e.branch?(e.key==="craft"?e.cn.name.replace(/^工艺/,"手艺"):undefined):legacySkills.get(e.key);
+}
 function branchIndex(rows:readonly Entry[]) {
   const index=new Map<string,string>();
   const register=(group:string,id:string,aliases:string[])=>{
@@ -67,15 +86,13 @@ function branchIndex(rows:readonly Entry[]) {
     }
   };
   const suffix=(s:string)=>normalize(s).match(/\(([^()]+)\)$/)?.[1];
-  for (const skill of skills) {
-    const group=family(skill.id);
-    if (group) register(group,skill.id,[skill.en,skill.cn,...[skill.en,skill.cn].flatMap(s=>suffix(s)??[])]);
-  }
-  for (const r of rows) if (r.type==="skill" && r.branch) {
+  for (const r of rows) if (r.type==="skill") {
     const group=family(r.key);
-    if (!group) throw Error(`Invalid branch ${r.contentId}`);
-    const labels=[r.en.name,r.cn.name];
-    register(group,`${group}:${normalize(r.branch)}`,[r.branch,...labels,...labels.flatMap(s=>suffix(s)??[])]);
+    if (!group) continue;
+    const legacy=oldSkillName(r);
+    const labels=[r.en.name,r.cn.name,...(legacy?[legacy]:[])];
+    register(group,r.branch?`${group}:${normalize(r.branch)}`:r.key,
+      [...(r.branch?[r.branch]:[]),...labels,...labels.flatMap(s=>suffix(s)??[])]);
   }
   return index;
 }
@@ -150,9 +167,13 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
       names.set(typed,r.contentId);names.set(k,r.contentId);
       if (alias) aliases.add(k);
     }
-    if (r.type==="class") for (const p of r.pools) {
-      if (pools.has(p.id) || !/^[a-z][a-z0-9-]{0,26}$/.test(p.id)) throw Error(`Invalid or duplicate pool ${p.id}`);
-      pools.add(p.id);
+    if (r.type==="class") {
+      if ((r.key!=="magus" && (r.features.length!==20 || r.features.some((v,i)=>v.level!==i+1))) ||
+          new Set(r.options.map(o=>o.id)).size!==r.options.length) throw Error(`Invalid class progression: ${r.key}`);
+      for (const p of [...r.pools,...r.options.flatMap(o=>o.pools)]) {
+        if (pools.has(p.id) || !/^[a-z][a-z0-9-]{0,26}$/.test(p.id)) throw Error(`Invalid or duplicate pool ${p.id}`);
+        pools.add(p.id);
+      }
     }
     if (r.type==="feat" && r.contentId!==r.key) throw Error(`Unknown feat mapping ${r.contentId}`);
     if (r.type==="gear" && ((r.subtype==="weapon")!==!!r.weapon ||
@@ -167,7 +188,7 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
   if (new Set(rows.map(r=>r.type)).size!==7) throw Error("Missing content type");
   return rows;
 }
-export const catalog:readonly Entry[]=validateContent(samples);
+export const catalog:readonly Entry[]=validateContent(contentSource);
 const branches=branchIndex(catalog);
 export const catalogByBranch=new Map(catalog.flatMap(e=>e.type==="skill"?
   [[branchId(e.key,e.branch??""),e] as const]:[]));

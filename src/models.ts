@@ -216,4 +216,12 @@ export class SpecialtyData extends SpellData {
     return {...super.defineSchema(),rank:bounded(0,0,20),
       branch:new foundry.data.fields.StringField({required:true,initial:""})};
   }
+
+}
+
+export class ClassData extends SpecialtyData {
+  static override defineSchema() {
+    const path=()=>new foundry.data.fields.StringField({required:true,initial:""});
+    return {...super.defineSchema(),path:path(),secondPath:path()};
+  }
 }

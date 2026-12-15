@@ -125,12 +125,12 @@ export const feats = ["improvedInitiative","toughness","dodge","mobility","power
   "craftArms","scribeScroll","brewPotion","craftWand","craftWondrous","forgeRing"] as const;
 export const choices = ["animal","domain","hunter","allies","familiar","object","fastStealth","bleedingAttack",
   "combatTrick","surpriseAttack","resiliency","slowReactions","minorMagic","majorMagic",
-  "finesseRogue","ledgeWalker","quickDisable","standUp","trapSpotter"] as const;
+  "finesseRogue","ledgeWalker","quickDisable","standUp","trapSpotter","defensiveRoll"] as const;
 export function choiceList(job:Job,rank:number) {
   if (job==="druid" && rank===1) return ["animal","domain"];
   if (job==="ranger" && rank===4) return ["hunter","allies"];
   if (job==="wizard" && rank===1) return ["familiar","object"];
-  if (job==="rogue" && rank%2===0) return choices.slice(6);
+  if (job==="rogue" && rank%2===0) return choices.slice(6).filter(v=>v!=="defensiveRoll" || rank>=10);
   return [];
 }
 
@@ -204,7 +204,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     const special = features.includes("natureSense") && ["knowledgeNature","survival"].includes(skill.id) ? 2 : 0;
     const adjustment = skill.id==="stealth" ? actual.stealth : skill.id==="fly" ? actual.fly : 0;
     return {...skill,rank,classSkill,total:rank+mods[skill.ability]+(classSkill && rank ? 3 : 0)-
-      enc.penalty*skill.penalty+adjustment+raceBonus+special};
+      enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
   return {score,mods,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,

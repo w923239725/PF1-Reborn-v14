@@ -1,10 +1,10 @@
-import { branchId, catalogByBranch, catalogById, publicName, type Entry } from "./catalog";
+import { branchId, catalogByBranch, catalogById, oldSkillName, publicName, type Entry } from "./catalog";
 import { localizeEntry } from "./locale";
 import { specialties } from "./character";
 
 export function names(e:Entry) {
   const t=localizeEntry(e);
-  return [...new Set([e.contentId,e.en.name,e.cn.name,...e.aliases,t.name,t.displayName,localizeEntry(e,"cn").name]
+  return [...new Set([e.contentId,e.en.name,e.cn.name,oldSkillName(e),...e.aliases,t.name,t.displayName,localizeEntry(e,"cn").name]
     .filter((s):s is string=>!!s))];
 }
 export function displayLabel(e:Entry,code?:string) {
@@ -20,7 +20,9 @@ export function skillLabels(actor:foundry.documents.Actor) {
   const items=new Map([...actor.items].map(i=>[i.id,i]));
   for (const row of specialties(actor)) {
     const item=items.get(row.itemId);
-    if (item && !labels.has(row.id)) labels.set(row.id,itemView(item).name);
+    if (!item || labels.has(row.id)) continue;
+    if (item.visible && item.testUserPermission(game.user,"OBSERVER")) labels.set(row.id,itemView(item).name);
+    else if (!catalogByBranch.has(row.id)) labels.set(row.id,game.i18n.lang==="cn"?"未公开分支":"Private specialty");
   }
   return (skill:Parameters<typeof skillLabel>[0])=>labels.get(skill.id)??skillLabel(skill);
 }
@@ -31,7 +33,7 @@ export function itemView(item:foundry.documents.Item) {
   const summary=s?.summary && publicName(s.summary);
   if (!e || e.type!==item.type) return {name:title,description:summary??"",aliases:[] as string[]};
   const t=localizeEntry(e);
-  const custom=title!==e.en.name && title!==e.original && title!==e.cn.name;
+  const custom=title!==e.en.name && title!==e.original && title!==e.cn.name && title!==oldSkillName(e);
   const translated=t.displayName??t.name;
   if (!custom && e.type==="skill" && s.branch && s.branch!==e.branch) {
     const mapped=catalogByBranch.get(branchId(e.key,s.branch));

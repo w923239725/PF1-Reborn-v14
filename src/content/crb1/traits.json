@@ -1,0 +1,382 @@
+[
+  {
+    "type": "trait",
+    "contentId": "trait-anatomist",
+    "docId": "86a1272108dda6b0",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Anatomist",
+    "en": {"name": "Anatomist", "description": "GM adjudication: apply a +1 trait bonus to critical confirmation rolls, not to the initial attack."},
+    "cn": {"name": "解剖师", "description": "GM 手裁：重击确认检定有 +1 背景加值，初次攻击检定不加。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-armor-expert",
+    "docId": "cddeee90bad915bd",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Armor%20Expert",
+    "en": {"name": "Armor Expert", "description": "GM adjudication: reduce the check penalty of worn armor by 1, to a minimum penalty of 0."},
+    "cn": {"name": "甲胄士", "description": "GM 手裁：所穿护甲的护甲检定罚值减轻 1 点，最低为 0。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-bullied",
+    "docId": "ce185adc922e9818",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Bullied",
+    "en": {"name": "Bullied", "description": "GM adjudication: +1 trait bonus on unarmed attacks of opportunity. This does not grant the ability to make them."},
+    "cn": {"name": "受气包", "description": "GM 手裁：徒手借机攻击的攻击检定获 +1 背景加值；此特性不授予发动该攻击的能力。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-courageous",
+    "docId": "280982f92db46c78",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Courageous",
+    "en": {"name": "Courageous", "description": "GM adjudication: add a +2 trait bonus only when saving against a fear effect."},
+    "cn": {"name": "无畏者", "description": "GM 手裁：仅对抗恐惧效果的豁免获 +2 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-dirty-fighter",
+    "docId": "ff103b1b616ee02b",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Dirty%20Fighter",
+    "en": {"name": "Dirty Fighter", "description": "GM adjudication: on a hit against a foe you flank, add a +1 trait bonus to base damage before any critical multiplier."},
+    "cn": {"name": "好搭档", "description": "GM 手裁：命中你正在夹击的敌人时，基础伤害获 +1 背景加值；重击时这 1 点也乘算。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-fencer",
+    "docId": "9984266efbc4fd84",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Fencer",
+    "en": {"name": "Fencer", "description": "GM adjudication: attacks of opportunity with a dagger, sword, or similar blade get a +1 trait bonus on the attack roll."},
+    "cn": {"name": "击剑士", "description": "GM 手裁：用匕首、剑或类似刃器发动借机攻击时，攻击检定获 +1 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-killer",
+    "docId": "ba6cee15d897edda",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Killer",
+    "en": {"name": "Killer", "description": "GM adjudication: after calculating weapon critical damage, add the weapon's critical multiplier as a flat trait bonus (e.g. +3 for ×3)."},
+    "cn": {"name": "杀人鬼", "description": "GM 手裁：武器打出重击后，按重击倍率的数值给最终伤害加背景加值（如 ×3 加 3）；这部分不再乘算。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-resilient",
+    "docId": "88173cb64b636a9a",
+    "category": "combat",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Resilient",
+    "en": {"name": "Resilient", "description": "Fortitude saves receive a +1 trait bonus."},
+    "cn": {"name": "铁胃人", "description": "强韧豁免获 +1 背景加值。"},
+    "bonuses": [{"target": "fort", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-birthmark",
+    "docId": "631f8705ac1c1091",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Birthmark",
+    "en": {"name": "Birthmark", "description": "GM adjudication: the mark can serve as a divine focus; apply a +2 trait bonus on saves against charm or compulsion only."},
+    "cn": {"name": "刻印使", "description": "GM 手裁：胎记可充当神术法器；仅对抗魅惑或胁迫效果的豁免获 +2 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-caretaker",
+    "docId": "8441dc6c9102bd3a",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Caretaker",
+    "en": {"name": "Caretaker", "description": "Heal checks receive a +1 trait bonus. GM adjudication: mark Heal as a class skill."},
+    "cn": {"name": "医护师", "description": "医疗检定获 +1 背景加值；将医疗记为本职技能由 GM 手裁。"},
+    "bonuses": [{"target": "skill:heal", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-child-of-the-temple",
+    "docId": "a01dce576ff11425",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Child%20of%20the%20Temple",
+    "en": {"name": "Child of the Temple", "description": "Knowledge (nobility) and Knowledge (religion) checks each receive a +1 trait bonus. GM adjudication: choose one of the two as a class skill."},
+    "cn": {"name": "庙之子", "description": "知识（贵族）和知识（宗教）检定各获 +1 背景加值；任选一项列为本职技能，由 GM 手裁。"},
+    "bonuses": [{"target": "skill:knowledgeNobility", "amount": 1}, {"target": "skill:knowledgeReligion", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-devotee-of-the-green",
+    "docId": "417ab57d4c6e7b1c",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Devotee%20of%20the%20Green",
+    "en": {"name": "Devotee of the Green", "description": "Knowledge (geography) and Knowledge (nature) checks each receive a +1 trait bonus. GM adjudication: choose one of the two as a class skill."},
+    "cn": {"name": "绿信众", "description": "知识（地理）和知识（自然）检定各获 +1 背景加值；任选一项列为本职技能，由 GM 手裁。"},
+    "bonuses": [{"target": "skill:knowledgeGeography", "amount": 1}, {"target": "skill:knowledgeNature", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-ease-of-faith",
+    "docId": "0621e46cb1c6c942",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Ease%20of%20Faith",
+    "en": {"name": "Ease of Faith", "description": "GM adjudication: record Diplomacy as a class skill and apply +1 on its checks. The rule does not specify a bonus type."},
+    "cn": {"name": "变通者", "description": "GM 手裁：交涉列为本职技能，交涉检定 +1；原文未注明加值类型。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-history-of-heresy",
+    "docId": "a1b5ef31d98cdd5e",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=History%20of%20Heresy",
+    "en": {"name": "History of Heresy", "description": "GM adjudication: add a +1 trait bonus on saves against divine spells, but only if you have no levels in classes that grant divine spellcasting."},
+    "cn": {"name": "异端客", "description": "GM 手裁：若未取得任何授予神术施法能力的职业等级，则对抗神术的豁免获 +1 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-indomitable-faith",
+    "docId": "f978391a8887c107",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Indomitable%20Faith",
+    "en": {"name": "Indomitable Faith", "description": "Will saves receive a +1 trait bonus."},
+    "cn": {"name": "坚信徒", "description": "意志豁免获 +1 背景加值。"},
+    "bonuses": [{"target": "will", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-omen",
+    "docId": "b8e72577ca92ada8",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Omen",
+    "en": {"name": "Omen", "description": "Intimidate checks receive a +1 trait bonus. GM adjudication: mark Intimidate as a class skill and allow one swift-action attempt to demoralize an opponent per day."},
+    "cn": {"name": "预言师", "description": "威吓检定获 +1 背景加值。威吓列为本职技能，且每天可用一次迅捷动作尝试挫败对手士气，均由 GM 手裁。"},
+    "bonuses": [{"target": "skill:intimidate", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-sacred-conduit",
+    "docId": "8d0a31040e58bb64",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Sacred%20Conduit",
+    "en": {"name": "Sacred Conduit", "description": "GM adjudication: apply a +1 trait bonus to the save DC when you channel energy."},
+    "cn": {"name": "圣能渠", "description": "GM 手裁：引导能量时，其豁免 DC 获 +1 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-sacred-touch",
+    "docId": "0247ab2328ec13b9",
+    "category": "faith",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Sacred%20Touch",
+    "en": {"name": "Sacred Touch", "description": "GM adjudication: touching a dying creature as a standard action stabilizes it without a check."},
+    "cn": {"name": "救死师", "description": "GM 手裁：以标准动作接触一个濒死生物，即可令其稳定，无需检定。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-classically-schooled",
+    "docId": "3496f2de0b1c4ca0",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Classically%20Schooled",
+    "en": {"name": "Classically Schooled", "description": "Spellcraft checks receive a +1 trait bonus. GM adjudication: mark Spellcraft as a class skill."},
+    "cn": {"name": "学院派", "description": "法术辨识检定获 +1 背景加值；将法术辨识记为本职技能由 GM 手裁。"},
+    "bonuses": [{"target": "skill:spellcraft", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-dangerously-curious",
+    "docId": "5adf7b52567e35ca",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Dangerously%20Curious",
+    "en": {"name": "Dangerously Curious", "description": "GM adjudication: mark Use Magic Device as a class skill and apply +1 on its checks. The rule does not specify a bonus type."},
+    "cn": {"name": "好奇猫", "description": "GM 手裁：使用魔法装置列为本职技能，相关检定 +1；原文未注明加值类型。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-focused-mind",
+    "docId": "54d6148df5c6b006",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Focused%20Mind",
+    "en": {"name": "Focused Mind", "description": "GM adjudication: apply a +2 trait bonus to concentration checks."},
+    "cn": {"name": "心无尘", "description": "GM 手裁：专注检定获 +2 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-gifted-adept",
+    "docId": "fb66f3063aa28ccc",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Gifted%20Adept",
+    "en": {"name": "Gifted Adept", "description": "GM adjudication: select one spell when taking this trait. Only that spell uses a caster level 1 higher when you cast it."},
+    "cn": {"name": "天生咒", "description": "GM 手裁：取得此特性时选定一项法术；仅施放该法术时，施法者等级提高 1。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-hedge-magician",
+    "docId": "0f9921ea3b7627c3",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Hedge%20Magician",
+    "en": {"name": "Hedge Magician", "description": "GM adjudication: when you craft a magic item, reduce its required gold expenditure by 5%."},
+    "cn": {"name": "隐修匠", "description": "GM 手裁：你制造魔法物品时，所需金币费用减少 5%。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-magical-knack",
+    "docId": "2b67af2b81b9507f",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Magical%20Knack",
+    "en": {"name": "Magical Knack", "description": "GM adjudication: choose one class when taking this trait. Its caster level gets up to +2 as a trait bonus, without exceeding your current Hit Dice."},
+    "cn": {"name": "法理通", "description": "GM 手裁：取得此特性时选一个职业，其施法者等级最多获 +2 背景加值，不能因此超过你当前的生命骰数。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-magical-lineage",
+    "docId": "cbb87408bfd6db4d",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Magical%20Lineage",
+    "en": {"name": "Magical Lineage", "description": "GM adjudication: select one spell when taking this trait. If metamagic adds at least one level to it, reduce the adjusted slot by one, never below the unmodified spell's level."},
+    "cn": {"name": "魔法裔", "description": "GM 手裁：取得此特性时选定一项法术。若超魔使该法术至少升 1 环，结算时将所需法术位减 1 环，但不得低于法术原环级。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-magical-talent",
+    "docId": "e4098d847a561541",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Magical%20Talent",
+    "en": {"name": "Magical Talent", "description": "GM adjudication: choose one 0-level spell to use once per day as a spell-like ability. Use your highest caster level, or 1 if you have none; its save DC uses Charisma."},
+    "cn": {"name": "鬼把戏", "description": "GM 手裁：选一项 0 环法术，每日可作类法术能力使用一次。采用你最高的施法者等级（没有则为 1），豁免 DC 基于魅力。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-mathematical-prodigy",
+    "docId": "48ec2e4582c62d49",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Mathematical%20Prodigy",
+    "en": {"name": "Mathematical Prodigy", "description": "GM adjudication: apply +1 to Knowledge (arcana) and Knowledge (engineering), and choose one as a class skill. The rule does not specify the bonus type."},
+    "cn": {"name": "数理通", "description": "GM 手裁：知识（奥秘）和知识（工程）检定各 +1，任选一项列为本职技能；原文未注明加值类型。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-skeptic",
+    "docId": "50a68c47ee3cff5a",
+    "category": "magic",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Skeptic",
+    "en": {"name": "Skeptic", "description": "GM adjudication: apply a +2 trait bonus only on saves against illusions."},
+    "cn": {"name": "无信者", "description": "GM 手裁：仅对抗幻术的豁免获 +2 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-adopted",
+    "docId": "0aa1a635017eea49",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Adopted",
+    "en": {"name": "Adopted", "description": "GM adjudication: if adopted by another race and brought up in a society other than your own, you may immediately choose a race trait from your adoptive parents' race."},
+    "cn": {"name": "异族儿", "description": "GM 手裁：若由异族收养，并在外族社会长大，可立即从养父母所属种族选一项种族背景特性。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-bully",
+    "docId": "f960955c389732b8",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Bully",
+    "en": {"name": "Bully", "description": "Intimidate checks receive a +1 trait bonus. GM adjudication: mark Intimidate as a class skill."},
+    "cn": {"name": "小霸王", "description": "威吓检定获 +1 背景加值；将威吓记为本职技能由 GM 手裁。"},
+    "bonuses": [{"target": "skill:intimidate", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-canter",
+    "docId": "9dbb33e351dd779e",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Canter",
+    "en": {"name": "Canter", "description": "GM adjudication: a sender gets +5 on Bluff to pass you a secret message; you get a +5 trait bonus on Sense Motive to intercept a secret message."},
+    "cn": {"name": "暗语通", "description": "GM 手裁：他人用唬骗向你传递密语时检定 +5；你用察言观色截听密语时获 +5 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-charming",
+    "docId": "0bc464c18a6aa1d8",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Charming",
+    "en": {"name": "Charming", "description": "GM adjudication: against a target that is or could be sexually attracted to you, apply a +1 trait bonus to Bluff and Diplomacy checks and to save DCs of your language-dependent spells aimed at that target."},
+    "cn": {"name": "颜如玉", "description": "GM 手裁：若目标对你有或可能有性兴趣，对其进行的唬骗、交涉检定，以及对其施放的依赖语言法术的豁免 DC，均获 +1 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-child-of-the-streets",
+    "docId": "be3402adb94acb80",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Child%20of%20the%20Streets",
+    "en": {"name": "Child of the Streets", "description": "Sleight of Hand checks receive a +1 trait bonus. GM adjudication: mark Sleight of Hand as a class skill."},
+    "cn": {"name": "小扒手", "description": "巧手检定获 +1 背景加值；将巧手记为本职技能由 GM 手裁。"},
+    "bonuses": [{"target": "skill:sleightOfHand", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-fast-talker",
+    "docId": "040fe27f2f1fbbd0",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Fast%20Talker",
+    "en": {"name": "Fast Talker", "description": "Bluff checks receive a +1 trait bonus. GM adjudication: mark Bluff as a class skill."},
+    "cn": {"name": "大话王", "description": "唬骗检定获 +1 背景加值；将唬骗记为本职技能由 GM 手裁。"},
+    "bonuses": [{"target": "skill:bluff", "amount": 1}]
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-natural-born-leader",
+    "docId": "1cc600b9522c98ff",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Natural-Born%20Leader",
+    "en": {"name": "Natural-Born Leader", "description": "GM adjudication: your cohorts, followers, and summoned creatures under your lead get +1 morale on Will saves against mind-affecting effects. If you have the Leadership feat, your Leadership score gets a +1 trait bonus."},
+    "cn": {"name": "领袖派", "description": "GM 手裁：你领导的伙伴、追随者及召唤生物，对抗影响心灵效果的意志豁免获 +1 士气加值；若有领导力专长，你的领导力值获 +1 背景加值。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-poverty-stricken",
+    "docId": "cbf00e6f50e9029c",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Poverty-Stricken",
+    "en": {"name": "Poverty-Stricken", "description": "GM adjudication: mark Survival as a class skill and apply +1 on its checks. The rule does not specify a bonus type."},
+    "cn": {"name": "寒门子", "description": "GM 手裁：生存列为本职技能，生存检定 +1；原文未注明加值类型。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-rich-parents",
+    "docId": "5bee2c4ea2c05e56",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Rich%20Parents",
+    "en": {"name": "Rich Parents", "description": "GM adjudication: set starting wealth to 900 gp once at character creation; do not add it on top of starting wealth."},
+    "cn": {"name": "富二代", "description": "GM 手裁：建卡时将起始财富设为 900 金币，只生效一次，不是在原数额上再加 900。"},
+    "bonuses": []
+  },
+  {
+    "type": "trait",
+    "contentId": "trait-suspicious",
+    "docId": "95a33f9b90165f33",
+    "category": "social",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Suspicious",
+    "en": {"name": "Suspicious", "description": "Sense Motive checks receive a +1 trait bonus. GM adjudication: mark Sense Motive as a class skill."},
+    "cn": {"name": "多疑者", "description": "察言观色检定获 +1 背景加值；将察言观色记为本职技能由 GM 手裁。"},
+    "bonuses": [{"target": "skill:senseMotive", "amount": 1}]
+  }
+]

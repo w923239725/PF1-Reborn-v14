@@ -10,13 +10,13 @@ import { passiveBonuses, passiveConditions } from "../spells/effects";
 import { providerRevision } from "../providers";
 import { derive } from "../character/rules";
 import { stature } from "../character/stature";
-import { applySpecialties, branchId, classPools, definition, family, specialties, traits } from "./character";
+import { applySpecialties, branchId, classPools, definition, family, pathsFor, sharedDomain, specialties, traits } from "./character";
 import { itemView, skillLabels } from "./view";
-import { publicName } from "./catalog";
+import { publicName, type ClassEntry } from "./catalog";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
 const receipt=z.strictObject({before:z.int().min(0),after:z.int().positive(),day:z.number().nullable(),
-  round:z.string(),item:z.string(),existed:z.boolean(),gm:z.string()});
+  round:z.string(),item:z.string(),existed:z.boolean(),gm:z.string(),amount:z.int().positive().optional()});
 function roundKey(a:Actor) {
   const c=game.combat;
   return c?.started && c.active && c.turns.some(p=>p.actor===a)?`${c.id}:${c.round}`:"";
@@ -27,7 +27,7 @@ function usage(a:Actor,key:string) {
   const log=old==null?[]:z.array(receipt).parse(Array.isArray(old)?old:[old]);
   return log.filter(r=>r.day===a.system.lastRest);
 }
-export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a)) {
+export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a),amount=1) {
   await turnWrite(async()=>{
     await ensureSettled();
     guard(a,expected);
@@ -35,7 +35,7 @@ export async function spendResource(a:Actor,key:string,undo:boolean,expected:str
     const d=a.system.build?character(a):undefined;
     const info=classPools(a,d).find(p=>p.key===key);
     const p=a.system.extensions.pools[key];
-    if (!info?.available || !p || !Number.isSafeInteger(p.spent) || p.spent<0) throw new LabError("Invalid");
+    if (!info?.available || info.atWill || !p || !Number.isSafeInteger(p.spent) || p.spent<0) throw new LabError("Invalid");
     const log=usage(a,key),current=log.at(-1),day=a.system.lastRest;
     const raw=a.toObject().system.extensions as typeof a.system.extensions;
     const address=`flags.${scope}.classUsage.${key}`;
@@ -43,22 +43,46 @@ export async function spendResource(a:Actor,key:string,undo:boolean,expected:str
     const patch:Record<string,unknown>={};
     if (undo) {
       if (!current || current.day!==day || current.gm!==game.user.id || current.item!==info.itemId ||
-          current.after!==p.spent || current.before+1!==current.after || current.round!==round) throw new LabError("Conflict");
+          current.after!==p.spent || current.before+(current.amount??1)!==current.after || current.round!==round) throw new LabError("Conflict");
       if (current.existed) patch[`${slot}.spent`]=current.before;
       else patch[`system.extensions.pools.-=${key}`]=null;
       log.pop();
     } else {
-      if (p.spent>=p.max || (round && info.unit==="round" && log.some(r=>r.round===round)))
+      if (!Number.isSafeInteger(amount) || amount<1 || amount>p.max-p.spent || info.oncePerRound && amount!==1 ||
+          (info.unit==="foot" && amount%5!==0) || (round && info.oncePerRound && log.some(r=>r.round===round)))
         throw new LabError("Blocked");
       const existed=Object.hasOwn(raw.pools,key);
-      log.push({gm:game.user.id,day,round,item:info.itemId,existed,before:p.spent,after:p.spent+1});
-      if (existed) patch[`${slot}.spent`]=p.spent+1;
-      else patch[slot]={refresh:"rest",max:0,spent:p.spent+1};
+      log.push({gm:game.user.id,day,round,item:info.itemId,existed,before:p.spent,after:p.spent+amount,amount});
+      if (existed) patch[`${slot}.spent`]=p.spent+amount;
+      else patch[slot]={refresh:"rest",max:0,spent:p.spent+amount};
     }
     patch[address]=log.length?log:null;
-    const after=p.spent+(undo?-1:1);
+    const after=undo?current!.before:p.spent+amount;
     if (!await a.update(patch) || a.system.extensions.pools[key]?.spent!==after ||
         !equal(usage(a,key),log)) throw new LabError("Uncertain");
+  });
+}
+
+async function configurePaths(a:Actor,item:foundry.documents.Item,e:ClassEntry) {
+  const expected=stamp(a),hero=character(a),paths=pathsFor(e,hero);
+  const pick=(key:string,value?:string)=>`<select name="${key}"><option value="">—</option>${paths.map(p=>
+    `<option value="${p.id}" ${value===p.id?"selected":""}>${esc(say(p.cn,p.en))}</option>`).join("")}</select>`;
+  const inputData=await input(itemView(item).name,`<p>${say("仅登记已取得的能力，资格由 GM 核对。切换不恢复消耗。",
+    "Record granted powers only. GM checks eligibility. Changing paths does not refund uses.")}</p>`+
+    pick("path",item.system.path)+(e.key==="cleric"?pick("second",item.system.secondPath):e.key==="sorcerer" && !hero.levels.wizard?
+      `<label><input type="checkbox" name="bond" ${item.system.secondPath==="object"?"checked":""}>${say("奥术血统：物品联结","Arcane bloodline: bonded object")}</label>`:""));
+  if (!inputData) return;
+  const path=String(inputData.path??""),second=String(inputData.second??"");
+  if ([path,second].some(id=>id && !paths.some(o=>o.id===id)) || (second && (e.key!=="cleric" || path===second)))
+    throw new LabError("Invalid");
+  if ((e.key==="cleric" || e.key==="druid") && sharedDomain(a,hero,{job:e.key,path,second}))
+    return ui.notifications.warn(say("两职业的同名领域须由 GM 裁决，未增加第二份额度。","Shared domain: GM review required. No second allowance granted."));
+  const other=e.key==="sorcerer" && !hero.levels.wizard && path==="arcane" && inputData.bond===true?"object":second;
+  await turnWrite(async()=>{
+    guard(a,expected);
+    if (a.items.get(item.id)!==item) throw new LabError("Conflict");
+    if (!await item.update({"system.path":path,"system.secondPath":other}) ||
+        item.system.path!==path || item.system.secondPath!==other) throw new LabError("Uncertain");
   });
 }
 
@@ -120,7 +144,8 @@ export async function rollSkill(a:Actor,id:string) {
 
 function section(a:Actor,card:HTMLElement) {
   if (!a.isOwner || a.isToken || a.type!=="character" || card.querySelector("[data-catalog-panel]")) return;
-  const list=[...a.items].filter(i=>["race","class","trait","skill"].includes(i.type) && definition(i));
+  const list=[...a.items].filter(i=>["race","class","trait","skill"].includes(i.type) && definition(i) &&
+    i.visible && i.testUserPermission(game.user,"OBSERVER"));
   if (!list.length && ![...a.items].some(i=>definition(i))) return;
   const d=a.system.build?character(a):undefined,editable=designated();
   const pools=classPools(a,d),chosen=traits(a),branches=specialties(a);
@@ -166,16 +191,44 @@ function section(a:Actor,card:HTMLElement) {
       });
     }
     if (e.type==="class") {
+      const level=d && e.key!=="magus"?d.levels[e.key]:i.system.rank??0;
+      row.append(` · ${level}`);
+      if (d && (e.key==="cleric" || e.key==="druid") && sharedDomain(a,d))
+        row.append(say("同名领域计次暂停，交 GM 裁决","Overlapping domain paused for GM review"));
+      if (editable && d && level && pathsFor(e,d).length && !(e.key==="wizard" && !d.features.includes("specialist")))
+        control("classPaths",say("选择能力 / 领域","Select powers / domains"),()=>configurePaths(a,i,e));
+      if (level && e.features.length) {
+        const details=card.ownerDocument.createElement("details");
+        details.innerHTML=`<summary>${say("已获特性（按原职业表）","Base class features")}</summary>`+
+          e.features.slice(0,level).map(f=>`<div>${f.level} · ${esc(say(f.cn,f.en))}</div>`).join("");
+        row.append(details);
+      }
       for (const p of pools.filter(p=>p.itemId===i.id)) {
+        if (p.start>level && level>0) continue;
+        const line=card.ownerDocument.createElement("div");
+        line.className="reborn-actions";line.dataset.pool=p.key;
+        row.append(line);
         const v=a.system.extensions.pools[p.key];
-        row.append(`${p.level} · ${p.key.slice(4)} · ${v?Math.max(0,v.max-v.spent):0}/${v?.max??0}`);
-        if (!p.available) row.append(say("核对职业等级或属性","Check level or score"));
+        const unit={round:"轮",use:"次",point:"点",foot:"尺",minute:"分钟"}[p.unit];
+        line.append(`${say(p.cn,p.en)} · ${p.atWill?"∞":`${v?Math.max(0,v.max-v.spent):0}/${v?.max??0}`} ${say(unit,p.unit)}`);
+        if (p.key==="crb-lay-on-hands" && level>=4) line.append(say(" · 引导正能量耗 2"," · Channel costs 2"));
+        if (p.key==="crb-smite" && level>=11) line.append(say(" · 审判灵氲耗 2"," · Aura of justice costs 2"));
+        if (!p.available) line.append(say("核对职业等级或属性","Check level or score"));
         else if (editable && v) {
           const round=roundKey(a),log=usage(a,p.key),old=log.at(-1);
-          if (v.spent<v.max && !(round && p.unit==="round" && log.some(r=>r.round===round)))
-            control("spendPool",p.unit==="round"?say("消耗一轮","Spend round"):say("消耗 1","Spend 1"),()=>spendResource(a,p.key,false,expected,round));
-          if (old && old.gm===game.user.id && old.item===i.id && old.round===round && old.after===v.spent)
-            control("undoPool",say("撤回上次","Undo last"),()=>spendResource(a,p.key,true,expected,round));
+          if (v.spent<v.max && !(round && p.oncePerRound && log.some(r=>r.round===round))) {
+            const amount=card.ownerDocument.createElement("input");
+            amount.type="number";amount.min=amount.step=amount.value=p.unit==="foot"?"5":"1";
+            amount.max=String(v.max-v.spent);amount.style.width="5em";
+            amount.setAttribute("aria-label",say("消耗数量","Amount"));
+            if (!p.oncePerRound && v.max-v.spent>1) line.append(amount);
+            button(line,"spendPool",()=>spendResource(a,p.key,false,expected,round,amount.valueAsNumber));
+            line.lastElementChild!.textContent=say("消耗","Spend");
+          }
+          if (old && old.gm===game.user.id && old.item===i.id && old.round===round && old.after===v.spent) {
+            button(line,"undoPool",()=>spendResource(a,p.key,true,expected,round));
+            line.lastElementChild!.textContent=say("撤回上次","Undo last");
+          }
         }
       }
       if (editable && d && e.key==="magus") control("classRank",say("手填等级","Manual level"),()=>configureBranch(a,i,false));

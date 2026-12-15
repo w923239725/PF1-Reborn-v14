@@ -81,13 +81,15 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     return {id:i.id,type:i.type,name:view.name,contentId:i.system.contentId??"",aliases:view.aliases,
       description:publicLocaleText(view.description,"description")??"",enabled:i.system.enabled!==false,
       ...(e?.type==="gear" && {subtype:e.subtype,weapon:e.weapon}),
+      ...(e?.type==="feat" && {tier:e.tier,category:e.category}),
+      ...(e?.type==="class" && {features:e.features.filter(f=>hero && e.key!=="magus" && f.level<=hero.levels[e.key])}),
       ...(bindings && {bindings,tier:e?.type==="spell"?e.tier:undefined,...(levels.size===1 && {level:[...levels][0]})}),
       ...(i.type==="gear" && {equipped:i.system.equipped,carried:i.system.carried,quantity:i.system.quantity,
         weight:i.system.weight,price:i.system.price,charges:i.system.product?.charges}),...(i.system.technique && {action:i.system.technique.action})};
   });
   const pools=classPools(a,hero??undefined).filter(p=>visible.has(p.itemId)).map(p=>{
     const v=s.extensions?.pools?.[p.key];
-    if (!v) return {...p,available:false,max:0,spent:0,remaining:0,refresh:"rest"};
+    if (!v) return {...p,available:p.atWill && p.available,max:0,spent:0,remaining:0,refresh:"rest"};
     return {...p,max:v.max,spent:v.spent,remaining:Math.max(0,v.max-v.spent),refresh:v.refresh};
   });
   const branches=specialties(a).filter(r=>visible.has(r.itemId)).map(r=>{
@@ -113,7 +115,8 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     sr:s.battle.sr,energy:Object.fromEntries(energyTypes.map(k=>
       [k,{resistance:s.energy[k].resistance,immune:s.energy[k].immune}])),
     size:{base:b.original.name,actual:b.current.name,space:b.current.space,reach:s.battle.reach,manual:needsRuling(a)},
-    skills:hero?Object.fromEntries(hero.ranks.map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null},
+    skills:hero?Object.fromEntries(hero.ranks.filter(r=>!r.id.includes(":") || branches.some(b=>b.id===r.id))
+      .map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null},
     damage:{count:s.damage.count,faces:s.damage.faces,flat:s.damage.flat},
     profiles:bag.profiles.map(v=>({...v,active:v.id===bag.active})),
     conditions:[...effects].sort(),inCombat:!!p,

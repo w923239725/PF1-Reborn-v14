@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import samples from "../src/content/samples.json";
+import { contentSource as samples } from "../src/content/crb1";
 import frozen from "../src/spells/frozen.json";
 import { catalogById, packItem, validateContent } from "../src/content/catalog";
 import { applySpecialties, branchId, capacity, classPools, derivedPools, specialties, traitRules } from "../src/content/character";
@@ -24,7 +24,7 @@ it.each([
   ["bad alias",d=>entry(d,"race").aliases=["Duplicate"]],
   ["alias bridge collision",d=>d.entries.find(e=>e.aliases).aliases.push("Bard")],
   ["duplicate legacy id",d=>d.legacy["race-elf"]=d.legacy["race-human"]],
-  ["unsafe script",d=>entry(d,"class").pools[0].script="foo()"],
+  ["unsafe script",d=>d.entries.find(e=>e.type==="class" && e.pools.length).pools[0].script="foo()"],
   ["illegal level",(_d,f)=>f[0].bindings[0].level=10],
   ["bad tier",(_d,f)=>f[0].tier="L0"],
   ["third-party mechanics",d=>d.entries[0].source="https://www.d20pfsrd.com/races/"],
@@ -81,7 +81,7 @@ it("preserves spent uses across a class toggle, clears inactive sources on rest 
   const d=derive(build),item=template("class-bard"),a={items:[item,item],system:{spellSlots:{}},
     toObject:()=>({system:{extensions:{pools:raw}}})};
   const raw={"crb-performance":{max:0,spent:2,refresh:"rest"}};
-  expect(classPools(a,d)).toHaveLength(1);
+  expect(classPools(a,d).filter(p=>p.key==="crb-performance")).toHaveLength(1);
   item.system.enabled=false;
   a.system.extensions={pools:derivedPools(a,raw,d)};
   expect(a.system.extensions.pools).toEqual({});

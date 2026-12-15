@@ -2,12 +2,13 @@ import { checkGM } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { confirm, esc, input } from "../spells/display";
-import { character, cn, inventory, label as t, stamp, write } from "./actor";
+import { character, inventory, label as t, stamp, write } from "./actor";
 import type { Actor } from "./actor";
 import { abilities, advance, allowance, choiceList, derive, dice, featSlots, feats, jobs, Prerequisite,
   races, replacements, totals } from "./rules";
 import type { Build, Job, Level, Overrides, Scores } from "./rules";
 import { skills } from "./skills";
+import { skillLabel } from "../content/view";
 import { companionHP } from "./companion";
 import type { Ruling } from "./house";
 import { sourceRules } from "./house";
@@ -55,7 +56,7 @@ function levelForm(b:Build,job:Job) {
     ${choice.includes("combatTrick") ? select("bonusFeat",feats,true) : ""}
     <details><summary>${t("ranks")} · ${allowance(b,job)} ${t("rankHint")}
     ${next%4===0 ? ` · ${t("int")} +1: ${allowance(b,job,"int")}` : ""}</summary>
-    ${skills.map(s=>`<label>${cn()?s.cn:s.en} ${s.classes.includes(job)?"★":""}${numeric(`r${s.id}`,0,0,next)}</label>`).join("")}</details>`;
+    ${skills.map(s=>`<label>${esc(skillLabel(s))} ${s.classes.includes(job)?"★":""}${numeric(`r${s.id}`,0,0,next)}</label>`).join("")}</details>`;
 }
 
 function startingBag() {
