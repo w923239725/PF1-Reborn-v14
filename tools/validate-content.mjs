@@ -68,6 +68,14 @@ const equipmentRosters={
   gear:"624ee5c9d69ffe6de566988e1578d9d5df08b74cd74a2d3a31a0d5c1e47b8b22",
   magic:"c14610127ab039bf6b72233a0a2df1a2a4fcbf3d90562905888d2eb64e2f8c1b"
 };
+const fixedEffects=new Map([
+  ["Cloak of Resistance","save:resistance"],["Ring of Protection","ac:deflection"],
+  ["Amulet of Natural Armor","ac:naturalEnhancement"],["Bracers of Armor","ac:armor"],
+  ["Belt of Giant Strength","str"],["Belt of Incredible Dexterity","dex"],["Belt of Mighty Constitution","con"],
+  ["Headband of Vast Intelligence","int"],["Headband of Inspired Wisdom","wis"],["Headband of Alluring Charisma","cha"],
+  ["Belt of Physical Perfection","con,dex,str"],["Headband of Mental Superiority","cha,int,wis"],
+  ["Boots of Striding and Springing","speed"]
+]);
 export function checkEquipment(rows) {
   const keys={weapon:[],armor:[],gear:[],magic:[]};
   const pages={weapon:["EquipmentWeapons"],armor:["EquipmentArmor"],gear:["EquipmentMisc"],
@@ -83,10 +91,13 @@ export function checkEquipment(rows) {
     keys[group].push(id);
     if (previous.get(r.contentId)===r.docId) previous.delete(r.contentId);
     if (!Number.isSafeInteger(r.price) || r.price<0 || !Number.isFinite(r.weight) || r.weight<0 ||
-        !Number.isSafeInteger(r.weight*100)) throw Error(`Invalid equipment price/weight: ${r.contentId}`);
-    if (r.magic && id.match(/^(Ring of Protection|Cloak of Resistance|Amulet of Natural Armor|Belt of |Headband of |Bracers of Armor)/)) {
-      const bonus=Number(id.at(-1));
-      if (!r.magic.effects.length || r.magic.effects.some(e=>e.value!==bonus))
+        Math.abs(r.weight*100-Math.round(r.weight*100))>1e-9) throw Error(`Invalid equipment price/weight: ${r.contentId}`);
+    if (r.magic) {
+      const expected=fixedEffects.get(id.replace(/\d+$/,""))??"";
+      const targets=r.magic.effects.map(e=>e.type==="enhancement"?e.target:`${e.target}:${e.type}`).sort().join(",");
+      if (targets!==expected) throw Error(`Magic item target mismatch: ${r.contentId}`);
+      const bonus=expected==="speed"?10:Number(id.at(-1));
+      if (r.magic.effects.some(e=>e.value!==bonus))
         throw Error(`Magic item tier mismatch: ${r.contentId}`);
     }
   }

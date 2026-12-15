@@ -12,6 +12,7 @@ import { pending } from "../lab/battle-state";
 import { control } from "./sheet";
 import { numeric } from "./wizard";
 import { canEquip } from "../content/crb2/gear";
+import { ensureSettled, internalItemWrite, inventoryBlocked } from "../economy/ledger";
 
 type Owner = foundry.documents.Actor | foundry.documents.Item;
 function description(r:Rule|Source) {
@@ -27,6 +28,7 @@ function options(key:string,values:readonly string[],current?:string) {
 }
 async function edit(owner?:Owner) {
   checkGM();
+  if (owner?.type==="gear") await ensureSettled();
   const read = () => owner ? owner.system.house : game.settings.get(scope,"house");
   const prior = read();
   const baseline = JSON.stringify(prior);
@@ -63,6 +65,7 @@ async function edit(owner?:Owner) {
   if (!entries.every(validRule) || !await confirm(t("rules"),entries.map(description).join("\n")||t("empty"))) return;
   await turnWrite(async()=>{
     checkGM();
+    if (owner?.type==="gear") await ensureSettled();
     if ([...game.combats].some(pending)) throw new LabError("Pending");
     if (JSON.stringify(read())!==baseline) throw new LabError("Conflict");
     const next:Rules = {entries,previous:list,gm:game.user.id};
@@ -79,30 +82,40 @@ export function initRules() {
     for (const s of game.scenes) for (const token of s.tokens) if (token.actor && !token.actorLink) actors.add(token.actor);
     for (const a of actors) { a.reset(); a.render(false); }
   }});
-  const protectedItem=(item:foundry.documents.Item)=>{
+  function blocked(item:foundry.documents.Item,options?:{rebornLedger?:boolean}) {
+    if (item.type!=="gear" || !item.parent) return false;
+    if (!designated()) return true;
+    if (internalItemWrite(item,options)) return false;
+    if (inventoryBlocked(item.parent)) {
+      ui.notifications.warn(game.i18n.localize("Reborn.Economy.Pending"));
+      return true;
+    }
+    return !!item.system.reserved;
+  }
+  const protectedItem=(item:foundry.documents.Item,_data:object,options:{rebornLedger?:boolean})=>{
     if (item.parent && !designated() && (item.system.sizeChange || item.system.contentId ||
         ["race","class","skill","trait"].includes(item.type))) return false;
     if (item.system.technique && (!designated() || !technique.safeParse(item.system.technique).success)) return false;
-    if (item.type==="gear" && item.parent && (!designated() || item.system.reserved ||
-        (item.system.equipped && !canEquip(item.parent,item.id,item.system)))) return false;
+    if (blocked(item,options) || (item.type==="gear" && item.parent && item.system.equipped &&
+        !canEquip(item.parent,item.id,item.system))) return false;
     const entries=item.system.house?.entries;
     if (entries!==undefined && (!Array.isArray(entries) || entries.length>64 || !entries.every(validRule) ||
         (entries.length && !designated()))) return false;
   };
   Hooks.on("preCreateItem",protectedItem);
-  Hooks.on("preDeleteItem",item=>{
-    if (item.system.reserved || (!designated() && (item.system.technique || item.system.sizeChange || item.system.house?.entries?.length ||
+  Hooks.on("preDeleteItem",(item,options)=>{
+    if (blocked(item,options) || (!item.parent && item.system.reserved) || (!designated() && (item.system.technique || item.system.sizeChange || item.system.house?.entries?.length ||
         (item.parent && (item.type==="gear" || item.system.contentId || ["race","class","skill","trait"].includes(item.type)))))) return false;
   });
   Hooks.on("preUpdateItem",(item,data,options)=>{
-    if (item.type==="gear" && item.parent && (!designated() || (item.system.reserved && !options.rebornLedger))) return false;
-    if (item.type==="gear" && item.parent && !options.rebornLedger) {
+    if (blocked(item,options)) return false;
+    if (item.type==="gear" && item.parent && !internalItemWrite(item,options)) {
       const fields=foundry.utils.flattenObject(data);
       // Whole replacements and deletion operators cannot be checked as a field patch.
       if (Object.keys(fields).some(k=>/^(?:==|-=)system(?:\.|$)|^system\.(?:==|-=|reserved(?:\.|$))/.test(k))) return false;
       const change=(key:string)=>fields[`system.${key}`];
-      if (change("equipped")===true || (item.system.equipped && change("equipped")!==false &&
-          ["kind","contentId","quantity","carried"].some(k=>change(k)!==undefined))) {
+      const equipped=change("equipped")===undefined?item.system.equipped:Boolean(change("equipped"));
+      if (equipped && ["equipped","kind","contentId","quantity","carried"].some(k=>change(k)!==undefined)) {
         const next={...item.system,...Object.fromEntries(["kind","contentId","quantity","carried"]
           .filter(k=>change(k)!==undefined).map(k=>[k,change(k)]))};
         if (!canEquip(item.parent,item.id,next)) {

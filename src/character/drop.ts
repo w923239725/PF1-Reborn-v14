@@ -114,8 +114,11 @@ function catalog(item:Item,p:Source,ref:string) {
 
 function featKey(name:string,id?:string) {
   const craft = {craftArms:"Craft Magic Arms and Armor",craftWondrous:"Craft Wondrous Item"} as Record<string,string>;
-  return feats.find(key=>key===id || [key,label(key),label(`alias.${key}`),label(`craftAlias.${key}`),
-    game.i18n.localize(`Reborn.Economy.${key}`),craft[key]??""].some(n=>norm(n)===norm(name)));
+  return feats.find(key=>{
+    const entry=catalogById.get(key);
+    return key===id || [key,entry?.cn.name,entry?.en.name,label(key),label(`alias.${key}`),label(`craftAlias.${key}`),
+      game.i18n.localize(`Reborn.Economy.${key}`),craft[key]].some(n=>n && norm(n)===norm(name));
+  });
 }
 
 function template(item:Item,p:Source):Template {

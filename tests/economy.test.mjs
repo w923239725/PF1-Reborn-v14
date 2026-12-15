@@ -4,6 +4,9 @@ import { approve, pay, quoteTransfer, split, transfer } from "../src/economy/tra
 import { estimate, progress, schedule } from "../src/economy/crafting";
 import { basic, quote, total } from "../src/economy/pricing";
 import { catalogById,packItem } from "../src/content/catalog";
+import { initRules } from "../src/character/editor";
+import { initCharacter, wallet } from "../src/character/sheet";
+import { inventoryBlocked } from "../src/economy/ledger";
 
 afterEach(()=>vi.unstubAllGlobals());
 const money=gp=>({pp:0,gp,sp:0,cp:0});
@@ -32,7 +35,7 @@ function fixture() {
     })
   };
   const pack={metadata:{packageType:"world"},ownership:{PLAYER:"NONE",TRUSTED:"NONE"},testUserPermission:u=>u.isGM,
-    locked:false,documentName:"JournalEntry",getDocument:async()=>doc};
+    locked:false,documentName:"JournalEntry",getDocument:async()=>doc,getDocuments:async()=>[doc],set:vi.fn()};
   class Item {
     constructor({name,img="item.svg",system={},type="gear",_id=rnd(),flags}) {
       this.name=name;this.id=_id;this.img=img;this.type=type;this._stats={modifiedTime:1};
@@ -135,6 +138,73 @@ it("checks authorship, current ownership, updated stock and disabled writer at c
   pack.ownership.PLAYER="OBSERVER";
   await expect(ledger()).rejects.toThrow("Unavailable");
   expect(balances()).toEqual(before);
+});
+
+it("blocks an unhydrated ledger and forces a database read after a lost write acknowledgement",async()=>{
+  const {buyer,other,pack,doc}=fixture();
+  pack.index={size:0};
+  expect(inventoryBlocked(buyer)).toBe(true);
+  await ledger();
+  expect(inventoryBlocked(buyer)).toBe(false);
+  let server;
+  doc.update.mockImplementationOnce(async data=>{
+    server=Object.values(data)[0];
+    return undefined;
+  });
+  pack.get=()=>doc;
+  pack.getDocuments=vi.fn(async()=>[{getFlag:()=>server}]);
+  pack.set=(_,d)=>{pack.get=()=>d};
+  await expect(commit("trade",undefined,()=>pay(buyer,other,1))).rejects.toThrow("Uncertain");
+  expect(inventoryBlocked(buyer)).toBe(true);
+  expect((await ledger())[0].phase).toBe("applying");
+  expect(pack.getDocuments).toHaveBeenCalledWith({_id:"RebornLedger0001"});
+  expect(inventoryBlocked(buyer)).toBe(true);
+});
+
+it("blocks native edits on affected actors during interruption and allows only actual ledger recovery",async()=>{
+  const {buyer,other,loot,Item,latest}=fixture();
+  const hooks={};
+  game.settings.register=vi.fn();
+  ui.notifications.warn=vi.fn();
+  foundry.utils.flattenObject=x=>x;
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
+  initRules();
+  initCharacter();
+  const existing=new Item({name:"Original"});
+  existing.parent=buyer;
+  buyer.items.push(existing);
+  const check=()=>{
+    expect(hooks.preUpdateItem(existing,{name:"Copy"},{})).toBe(false);
+    expect(hooks.preUpdateItem(existing,{"system.house.entries":[]},{rebornLedger:true})).toBe(false);
+    expect(hooks.preDeleteItem(existing,{})).toBe(false);
+    expect(hooks.preCreateItem(existing,{},{})).toBe(false);
+    expect(hooks.preUpdateActor(buyer,{"system.wallet.gp":100})).toBe(false);
+    expect(hooks.preUpdateActor(buyer,{"system.==wallet":{}})).toBe(false);
+    expect(hooks.preUpdateActor(buyer,{"system.hp.value":5})).toBeUndefined();
+  };
+  loot.items.push(new Item({name:"Amber",system:{quantity:5}}));
+  other.createEmbeddedDocuments.mockResolvedValueOnce([]);
+  await expect(commit("trade",undefined,()=>split(loot,[buyer,other]))).rejects.toThrow("Uncertain");
+  const receipt=await latest();
+  expect(receipt.phase).toBe("applying");
+  check();
+  await expect(wallet(buyer)).rejects.toThrow("Pending");
+  buyer.deleteEmbeddedDocuments.mockResolvedValueOnce([]);
+  await expect(undo(receipt.id)).rejects.toThrow("Uncertain");
+  expect((await latest()).phase).toBe("undoing");
+  check();
+  const remove=buyer.deleteEmbeddedDocuments.getMockImplementation();
+  buyer.deleteEmbeddedDocuments.mockImplementationOnce(async(type,ids,options)=>{
+    const item=buyer.items.get(ids[0]);
+    item.parent=buyer;
+    if (hooks.preDeleteItem(item,options)===false) return [];
+    return remove(type,ids);
+  });
+  await undo(receipt.id);
+  expect(hooks.preUpdateItem(existing,{name:"New"},{})).toBeUndefined();
+  expect(hooks.preDeleteItem(existing,{})).toBeUndefined();
+  expect(hooks.preUpdateActor(buyer,{"system.wallet.gp":100})).toBeUndefined();
+  expect(buyer.items).toHaveLength(1);
 });
 
 it("compensates a vetoed split, resumes interrupted undo, and leaves no partial payout",async()=>{

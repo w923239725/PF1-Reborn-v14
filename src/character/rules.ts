@@ -5,7 +5,7 @@ import { ruleValue, stats } from "./house";
 import type { Body } from "../rules/size";
 import { sizeStats } from "../rules/size";
 import type { Ruling, Source } from "./house";
-import { paceAt, wornBonuses } from "../content/crb2/gear";
+import { paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
 
 export const abilities = ["str","dex","con","int","wis","cha"] as const;
 export type Ability = typeof abilities[number];
@@ -17,6 +17,8 @@ type Race = typeof races[number];
 export const coins = ["pp","gp","sp","cp"] as const;
 export type Wallet = Record<typeof coins[number],number>;
 export type Gear = {
+  sort?:number;id?:string;
+  product?:{recipe:{kind:string;enhancement:number}}|null;
   contentId?:string; reserved?:string;
   quantity:number; weight:number; carried:boolean; equipped:boolean; kind:string;
   defense:number; dexCap:number; penalty:number; restrictive:boolean; heavy:boolean;
@@ -66,12 +68,13 @@ const raceMods:Partial<Record<Race,Partial<Scores>>> = {
   gnome:{con:2,cha:2,str:-2},halfling:{dex:2,cha:2,str:-2}
 };
 
-export function load(strength:number, small:boolean, bag:Inventory) {
+const carryScale=[1/8,1/4,1/2,3/4,1,2,4,8,16];
+export function load(strength:number, actual:Body["current"], bag:Inventory) {
   const heavy = [0,10,20,30,40,50,60,70,80,90,100,115,130,150,175,200,230,260,300,350,
     400,460,520,600,700,800,920,1040,1200,1400];
   const steps = Math.max(0,Math.floor((strength-20)/10));
   const max = heavy[strength-10*steps];
-  const scale = 4**steps * (small ? 0.75 : 1);
+  const scale = 4**steps * carryScale[actual.index];
   const limits = [Math.floor(max/3)*scale,Math.floor(max*2/3)*scale,max*scale];
   const {wallet:w,gear} = bag;
   const money = w.pp*1000+w.gp*100+w.sp*10+w.cp;
@@ -81,13 +84,20 @@ export function load(strength:number, small:boolean, bag:Inventory) {
       !Number.isFinite(max)) throw new RangeError("Invalid load");
   const weight = hundredths/100;
   const category = weight<=limits[0] ? "light" : weight<=limits[1] ? "medium" : weight<=limits[2] ? "heavy" : "over";
-  const worn = gear.filter(g=>g.equipped && g.carried && g.quantity>0 && !g.reserved && ["armor","shield"].includes(g.kind));
-  const best = (kind:string) => Math.max(0,...worn.filter(g=>g.kind===kind).map(g=>g.defense));
+  const worn = wornGear(gear).filter(g=>g.kind==="armor" || g.kind==="shield");
+  function protection(kind:"armor"|"shield") {
+    const item=worn.find(g=>g.kind===kind);
+    const total=item?.defense??0,recipe=item?.product?.recipe;
+    const permanent=recipe?.kind===kind && Number.isInteger(recipe.enhancement) &&
+      recipe.enhancement>0 && recipe.enhancement<=5?Math.min(total,recipe.enhancement):0;
+    return {present:!!item,base:total-permanent,permanent,total};
+  }
+  const suit=protection("armor"),guard=protection("shield");
   const cap = Math.min(category==="light" ? Infinity : category==="medium" ? 3 : category==="heavy" ? 1 : 0,
     ...worn.filter(g=>g.dexCap>=0).map(g=>g.dexCap));
   const penalty = Math.max(category==="light" ? 0 : category==="medium" ? 3 : 6,
     worn.reduce((n,g)=>n+g.penalty,0));
-  return {weight,money,limits,category,armor:best("armor"),shield:best("shield"),cap,penalty,
+  return {weight,money,limits,category,suit,guard,armor:suit.total,shield:guard.total,cap,penalty,
     slowed:category!=="light" || worn.some(g=>g.restrictive || g.heavy),armored:worn.length>0,
     heavyArmor:worn.some(g=>g.kind==="armor" && g.heavy)};
 }
@@ -168,7 +178,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const small = race==="halfling" || race==="gnome";
   const actual=bag.body?.current??sizeStats(small?3:4);
   const size=actual.attack;
-  const enc = load(score.str,small,bag);
+  const enc = load(score.str,actual,bag);
   enc.armor=Math.max(enc.armor,worn.armor);
   const dex = Math.min(enc.cap,mods.dex);
   const monk = levels.monk && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;

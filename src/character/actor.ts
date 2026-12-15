@@ -7,6 +7,7 @@ import { actorRules } from "./house";
 import { selected } from "../rules/loadout";
 import { stature } from "./stature";
 import { applySpecialties, specialties, traitRules } from "../content/character";
+import { orderedGear } from "../content/crb2/gear";
 
 export type Actor = foundry.documents.Actor;
 export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
@@ -25,8 +26,7 @@ const naked=new WeakMap<Actor,{key:string;max:number}>();
 function baseMax(actor:Actor,extra:string[]) {
   const build=actor.system.build;
   if (!build) return actor.system.hp.max;
-  const gear=[...actor.items].filter(i=>i.type==="gear" && i.system.equipped && i.system.carried &&
-    !i.system.reserved && i.system.quantity>0).map(i=>i.system);
+  const gear=orderedGear(actor).filter(g=>g.equipped && g.carried && !g.reserved && g.quantity>0);
   const key=JSON.stringify([build,extra,gear.map(g=>[g.contentId,g.kind])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
@@ -51,7 +51,7 @@ export function inventory(actor:Actor,body=stature(actor)):Inventory {
   const {wallet,magic} = actor.system;
   const extra=itemFeats(actor);
   return {wallet,bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
-    body,gear:[...actor.items].filter(i=>i.type==="gear").map(i=>i.system)};
+    body,gear:orderedGear(actor)};
 }
 
 export function character(actor:Actor,body=stature(actor)) {
@@ -62,7 +62,7 @@ export function character(actor:Actor,body=stature(actor)) {
   // already been selected, so a routine wound need not rebuild every skill.
   const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
     bag.ruling,bag.rules,bag.body,bag.feats,bag.gear.map(g=>[g.contentId,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
-      g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy])]);
+      g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
   const hit=cached.get(actor);
   if (hit?.key===key) return hit.value;
   const value=immutable(structuredClone(applySpecialties(derive(actor.system.build,bag,actor.system.rulings?.values),

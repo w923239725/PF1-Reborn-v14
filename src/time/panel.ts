@@ -1,6 +1,6 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
-import { restPatch, restored } from "../character/sheet";
+import { restPatch, restored, savedDaily } from "../character/sheet";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
 import { commitInTurn, ensureSettled, equal, interrupted, jobs, ledger } from "../economy/ledger";
 import { progress } from "../economy/crafting";
@@ -105,7 +105,7 @@ export async function plan(from:number,to:number,selection:Selection) {
     const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
     const hp=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions).hp;
     return {id,name:a.name,tooSoon,hp,before:s.hp.value,stamp:stamp(a),
-      spent:Object.values(s.spellSlots).reduce((sum,r)=>sum+r.spent.length,0)};
+      spent:Object.values(savedDaily(a).slots).reduce((sum,r)=>sum+(r.spent?.length??0),0)};
   });
   if (selection.craft && !game.settings.get(scope,"crafting")) throw new LabError("Blocked");
   if (!selection.craft && rests.some(r=>!r.tooSoon)) await ensureSettled();

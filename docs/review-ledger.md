@@ -10,8 +10,9 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.18.0** | **CRB-2** | 装备与标志性魔法物品全量：320 件装备（82 武器弹药、21 护甲盾牌、124 冒险/炼金/工具、93 标志性魔法物品含 48 件自动穿戴加值），联动负重/穿戴限制/同类取高/商店/工坊升级与 MCP 检索 | 45 文件 / 1,355 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) · [契约](p7a-content-contract.md) | **待与 v0.17.1 合并审查** |
-| **v0.17.1** | **CRB-1 返工** | 闭环 `v0.17.0` 审查指出的 `C1-H1`、`C1-M1`～`C1-M5` 与 `C1-L2`～`C1-L4`（新增 16 项回归测试并真机复验） | 44 文件 / 1,320 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) | **待与 v0.18.0 合并复审** |
+| **v0.18.1** | **CRB-2 返工** | 闭环 `v0.18.0` 合并审查指出的全部 `C2-H1`～`C2-H3`、`C1-M4-R1`、`C2-M1`～`C2-M4`、`C2-L1`～`C2-L4` 及冷加载/账本保护细节（新增 22 项回归并双端复验） | 45 文件 / 1,377 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | **待复审** |
+| **v0.18.0** | **CRB-2** | 装备与标志性魔法物品全量：320 件装备（82 武器弹药、21 护甲盾牌、124 冒险/炼金/工具、93 标志性魔法物品含 48 件自动穿戴加值），联动负重/穿戴限制/同类取高/商店/工坊升级与 MCP 检索 | 45 文件 / 1,355 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.18.1 |
+| **v0.17.1** | **CRB-1 返工** | 闭环 `v0.17.0` 审查指出的 `C1-H1`、`C1-M1`～`C1-M5` 与 `C1-L2`～`C1-L4`（新增 16 项回归测试并真机复验） | 44 文件 / 1,320 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) | 基本通过（余 1 项微瑕随 CRB-2 收口） |
 | **v0.17.0** | **CRB-1** | 角色核心全量：全 7 核心种族、全 11 核心职业（220 条等级记录与完整资源池）、全 35 技能 + 57 分支、四类基础背景 40 条、AoN 官方 CRB 全部 176 项专长，并收口 `v0.16.2` 审查 2 项小建议 | 44 文件 / 1,304 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.17.1 |
 | **v0.16.2** | **P7-A 复审补丁** | 闭环 `v0.16.1` 复审指出的全部问题：`R-H1`（存量语言槽兼容）、`R-M1`～`R-M3`、`R-L1`～`R-L2` 及异构复核查出的 3 处联动细节（新增 25 项回归测试并真机复验） | 43 文件 / 1,281 项 | [验收报告](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已验收封板 |
 | **v0.16.1** | **P7-A 返工** | 闭环 `v0.16.0` 审查指出的全部工程缺陷：`H-1`～`H-4`、`M-1`～`M-7`、`L-1`～`L-3` 及运行时 PI 专名清理（新增 55 项回归测试并完成双端真机复验） | 43 文件 / 1,256 项 | [验收第 7 节](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已返工至 v0.16.2 |
@@ -33,7 +34,18 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待合并审查] v0.18.0 · CRB-2 装备、武器防具与标志性魔法物品全量（连同 v0.17.1 合并审核）
+### [待复审] v0.18.1 · CRB-2（及 C1-M4-R1）独立审查返工补丁
+- **交付版本**：`v0.18.1`（基于 `2a74fb1`；请用 `git diff 2a74fb1..HEAD` 核验逐项修复，含新增 `src/content/order.ts`）
+- **本轮返工范围**：
+  - 3 项 High：`C2-H1`（力量装备派生伤害不污染完整表单原始 `damage.flat`）、`C2-H2`（`Magic Vestment` 与工坊增强甲盾及护甲护腕按基础+最高增强先合并再取高）、`C2-H3`（未结账本中断及冷重登恢复期间原生表单保存/删除/规则编辑统一受 `ensureSettled()` 门禁保护）；
+  - 5 项 Medium：`C1-M4-R1`（`visiblePools()` 保留非职业自定义 `0/0` 池）、`C2-M1`（`summaries.ts` `modifiers.ac` 改走 `defenseModifier`）、`C2-M2`（`restPatch()` 遍历原始 `spellSlots` 清空卸头带后隐藏环级 `spent` 并对齐延迟文档口径）、`C2-M3`（`editor.ts` 布尔归一化 + `wornBonuses()` 按序槽位上限截断）、`C2-M4`（负重 `load()` 传入实际体型 `actual`）；
+  - 4 项 Low（`C2-L1`～`C2-L4`）及 Gemini 4 Neon 复核补充的冷加载/不确定写入、钱包与甲盾同穿细节。
+- **验证结果**：`npm run validate:content` 通过（778 条），`npm test` 45 个测试文件、**1,377 项全部通过**（新增 22 项），Foundry 14.360 双端定向复验及 Gemini 4 Neon 独立复核均通过。
+- **审核结论**：`待复审（请审查会话核验后在此填写：通过 / 需返工 + 问题编号）`
+
+---
+
+### [历史审查记录] v0.18.0 · CRB-2 装备、武器防具与标志性魔法物品全量（连同 v0.17.1 合并审核）
 - **交付版本**：`v0.18.0`（与 `v0.17.1` 合并送审；整段变更请用 `git diff ca154fc..HEAD`，其中 `ca154fc..c0b34ed` 为 `v0.17.1` CRB-1 返工、`c0b34ed..HEAD` 为 `v0.18.0` CRB-2）
 - **本轮开发任务范围（CRB-2）**：
   1. 完整收录 **320 件** CRB 装备与魔法物品（保留全部 4 件旧样板，净增 316 件），按 `src/content/crb2/` 模块拆分：武器与弹药 **82** 件、护甲盾牌及配件 **21** 件、冒险装备/炼金物品/工具套件 **124** 件、标志性高频魔法物品 **93** 件（其中 48 件提供穿戴自动派生加值，45 件保留清晰手裁边界）；
@@ -50,7 +62,25 @@
 - **验证结果**：
   - 独立验证：`npm run validate:content` 通过（**778 条**：7 种族、12 职业、41 背景、92 技能、176 专长、**320 装备**、130 法术），`npm test` 45 个测试文件、**1,355 项全部通过**（新增 35 项）；
   - 真机抽验：Foundry 14.360 双端验证甲盾与负重联动、同类戒指取高、披风与腰带加值、商店购买、工坊升级及逐笔撤回；两路 Gemini 4 Neon 独立复核查出的速度叠加、穿戴限制、工坊底材与成品显示问题均已修复。
-- **审核结论**：`待审核（请审查会话一次性完成 v0.17.1 复审 + v0.18.0 审核，在此填写：通过 / 需返工 + 问题清单）`
+- **审核结论**：**需返工**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉仲裁，合并审阅基线 `ca154fc..2a74fb1`）
+  - **分版判定**：`v0.17.1`（CRB-1 返工，`ca154fc..c0b34ed`）**基本通过**（`C1-H1`、`C1-M1`～`C1-M3`、`C1-M5`、`C1-L2`～`C1-L4` 全部彻底闭环，仅余 1 行微瑕 `C1-M4-R1`）；`v0.18.0`（CRB-2，`c0b34ed..2a74fb1`）**需返工**（320 件装备基础数据质量高、零 PI 泄露、`install.mjs` 历史哈希链完整，但运行链查出 3 项 High 与 4 项 Medium）。
+  - **主管实测基线**：`npm run validate:content`（778 条，含 320 装备）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（45 文件 / 1,355 项）全通过；宽口径 Paizo 专名扫描 `dist/pf1-reborn/main.mjs` 与 `src/content/crb2/*` 全部零命中。CRB-3、怪物图鉴及公开发布合规项不作本轮阻断。
+  - **High（封板前必修复，3 项）**：
+    - `C2-H1` **力量装备派生伤害可被原生角色表单永久写回污染**：`src/models.ts:171-173` 将力量腰带差值加到派生 `s.damage.flat`，但 `src/character/sheet.ts:264-268` 与 `src/character/size-panel.ts:105-110` 仅在启用攻击方案/伙伴/变体型时禁用 `system.damage.*`。无方案且未变体型的正式角色佩戴力量装备后提交完整表单（`public/templates/actor.hbs:113`），派生值会覆盖原始 `_source.system.damage.flat` 并在卸下后永久残留。建议：力量装备产生非零伤害增量时同步禁用并剥离 `system.damage.flat` 的 `name`（或改为绑定原始值）。
+    - `C2-H2` **`Magic Vestment`（魔化法衣）与工坊增强甲盾、护甲护腕存在重复叠加**：`src/economy/crafting.ts:82-90` 将永久增强直接并入 `defense`，`src/spells/profile.ts:55-60` 的 `defenseModifier()` 未扣除已有甲盾永久增强，也未在 `实甲+armorEnhancement` 与护腕之间取高（`+1` 胸甲 + CL 8 魔化法衣 `+2` 算成 `+9` 而非 `+8`；护腕 `+8` + 皮甲 `+2` + 魔化法衣 `+2` 算成 `+10` 而非 `max(8,2+2)=8`）。建议：保留/推导实甲与盾牌的基础防御及永久增强分量，先取高增强值再与护腕/法师护甲比较。
+    - `C2-H3` **未结账本恢复期间，原生物品卡与装备规则编辑/删除绕过 `ensureSettled()`**：`src/character/editor.ts:94-116` 的 `preUpdateItem`/`preDeleteItem` 仅拦 `reserved` 物品，未在账本中断（`applying`/`undoing`）时阻断同角色未预留装备的原生表单保存（`public/templates/item.hbs:5-25`）、删除及规则编辑，可能破坏 `src/economy/ledger.ts:72-80` 的 `sameGoods()` 恢复快照。建议：补同步未结账本门禁与规则编辑入口 `ensureSettled()`。
+  - **Medium（建议本轮一并修复，5 项）**：
+    - `C1-M4-R1`（`v0.17.1`）`src/content/view.ts:20` `visiblePools()` 对无职业来源的非职业自定义池仍判断 `value.max>0 || value.spent>0`，误隐藏合法的自定义 `0/0` 池（非职业池应直接返回 `true`）。
+    - `C2-M1` `src/summaries.ts:125-126` 只读摘要 `modifiers.ac` 直接用 `stacked(list,"ac",...)` 而非 `defenseModifier(list,a,false,false)`，致护腕/实甲与 `Mage Armor` 同开时实际战斗净增 `0` 但摘要误报 `+4`。
+    - `C2-M2` `src/character/sheet.ts:96-98` `restPatch()` 仅遍历派生 `a.system.spellSlots` 而非原始 `a.toObject().system.spellSlots`，导致卸下属性头带后被 `deriveBooks()`（`src/character/daily.ts:46-47`）隐藏环级的 `spent` 无法随每日休息清空（重戴后仍呈已耗）；同时请对齐 `docs/crb2-deferred-issues.md:10`“不自动追踪额外法术位资格”与 `daily.ts:17` 立即增加额外法术位的口径。
+    - `C2-M3` `src/character/editor.ts:104` 使用 `change("equipped")===true`（非布尔真值如 `1` 可绕过 `canEquip`）；且 `src/content/crb2/gear.ts:101-113` `wornBonuses()` 对批量/存量超槽位装备未按槽位截断（同批写入两条腰带可同时生效）。建议：`editor.ts` 归一化布尔，并在 `wornBonuses()` 按 `byOrder` 执行槽位上限截断。
+    - `C2-M4` `src/character/rules.ts:168-172` 负重计算 `load(score.str,small,bag)` 仍传种族静态 `small` 而非实际体型 `actual`，变巨术等改体型后未套用对应体型负重倍率（如大型 ×2）。
+  - **Low（非阻断，可顺手整理，4 项）**：
+    - `C2-L1` `src/content/crb2/weapons.json:2585,2598`（`weapon-spiked-armor`）与 `armor.json:129,132`（`accessory-armor-spikes`）中文主名均叫 `"甲刺"` 易致 MCP 精确名歧义，且 4 条盾击附着武器缺 `refs`。
+    - `C2-L2` `tools/validate-content.mjs:86` `!Number.isSafeInteger(r.weight*100)` 存在 IEEE-754 浮点精度风险，建议改用 `Math.abs(r.weight*100-Math.round(r.weight*100))>1e-9` 并可补魔法物品预期目标断言。
+    - `C2-L3` `src/content/search.ts:62,127` 世界非防具物品输出默认 `defense:0/dexCap:-1/penalty:0`；`src/character/drop.ts:115-119` 英文界面无 `contentId` 拖放新中文专长名未匹配；`src/character/sheet.ts:212` 库存折叠区可补 `readableItem`。
+    - `C2-L4` `integrations/foundry-mcp-bridge/adapter.mjs:70-81,264-272` 包装对象外层未深冻结（嵌套值仍来自系统 API 冻结副本，不影响源数据安全）。
+  - **主管仲裁备注**：`GearData` 按既定数据模型以 `equipped`/`carried`/`reserved` 控制生效，未设 `enabled` 字段属正常设计，不计缺陷。
 
 ---
 
@@ -61,7 +91,7 @@
   - `C1-M1`～`C1-M5`（Medium）：游侠 9 级反射闪避中英文补全中甲；`crafting.ts` 过滤已禁用制造专长；`editor.ts` 规则元素按钮幂等防双渲染；对齐 `panel.ts` 与 `sheet.ts` 权限可见性裁剪并隐藏顶栏未解锁 `0/0` 未来资源池；统一 `greatFortitude`/`craftArms`/`scribeScroll`/`brewPotion` 4 项专长主名与旧名检索兼容；
   - `C1-L2`～`C1-L4`（Low）：清理 4 处旧译术语、距离池 `< 5` 尺禁用消费按钮、补强 `validate:content` 门禁校验（`C1-L1` 吟游诗人技能联动保留为后续延后项）。
 - **验证结果**：`npm run validate:content` 通过（462 条），`npm test` 44 个测试文件、**1,320 项全部通过**（新增 16 项），双端真机复验及 Gemini 4 Neon 独立复核均通过。
-- **审核结论**：`待与 CRB-2（v0.18.0）合并复审`
+- **审核结论**：**基本通过（见上方 `v0.18.0` 合并审核结论：`C1-H1`、`C1-M1`～`C1-M3`、`C1-M5`、`C1-L2`～`C1-L4` 全部闭环，仅 `C1-M4-R1` 1 行自定义 `0/0` 池过滤微瑕随 CRB-2 补丁一并收口）**
 
 ---
 

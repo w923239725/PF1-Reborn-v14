@@ -1185,6 +1185,7 @@
     "type": "gear",
     "subtype": "weapon",
     "contentId": "weapon-heavy-shield",
+    "refs": ["shield-heavy-wooden", "shield-heavy-steel"],
     "docId": "1224336b12e2cbc4",
     "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Heavy%20shield",
     "price": 0,
@@ -1548,6 +1549,7 @@
     "type": "gear",
     "subtype": "weapon",
     "contentId": "weapon-light-shield",
+    "refs": ["shield-light-wooden", "shield-light-steel"],
     "docId": "1053cc9b6207cf65",
     "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Light%20shield",
     "price": 0,
@@ -2595,7 +2597,7 @@
       "description": "Light martial melee weapon. Medium: 1d6 piercing; critical 20 / ×2. Armor-bound, not sold as a standalone weapon. Count the armor-spike upgrade (+50 gp, +10 lb.) only once. GM handles grapple damage, the −4 nonproficiency penalty to that check, off-hand exclusivity and distinct weapon enhancement; cannot be disarmed."
     },
     "cn": {
-      "name": "甲刺",
+      "name": "甲刺（攻击）",
       "description": "军用轻型近战。中型：穿刺 1d6；重击 20 / ×2。绑定护甲，不作独立武器单售；甲刺升级增量只计一次（+50 金币、+10 磅）。擒抱伤害、不擅长时该检定 −4、副手互斥与武器独立增强由 GM 裁定；不可缴械。"
     },
     "weapon": {
@@ -2701,6 +2703,7 @@
     "type": "gear",
     "subtype": "weapon",
     "contentId": "weapon-spiked-heavy-shield",
+    "refs": ["shield-heavy-wooden", "shield-heavy-steel", "accessory-shield-spikes"],
     "docId": "326e4ab60a597df0",
     "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20heavy%20shield",
     "price": 0,
@@ -2739,6 +2742,7 @@
     "type": "gear",
     "subtype": "weapon",
     "contentId": "weapon-spiked-light-shield",
+    "refs": ["shield-light-wooden", "shield-light-steel", "accessory-shield-spikes"],
     "docId": "088fde2ba91dec36",
     "source": "https://aonprd.com/EquipmentWeaponsDisplay.aspx?ItemName=Spiked%20light%20shield",
     "price": 0,

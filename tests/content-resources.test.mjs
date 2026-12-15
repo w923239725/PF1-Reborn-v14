@@ -8,6 +8,8 @@ import { catalogById, packItem } from "../src/content/catalog";
 import { registerRuleProvider } from "../src/providers";
 import { energyTypes } from "../src/rules/mitigation";
 import { getActorSummary } from "../src/summaries";
+import { defenseModifier } from "../src/spells/profile";
+import { timedBonuses } from "../src/time/effects";
 
 afterEach(()=>vi.unstubAllGlobals());
 const key="crb-performance";
@@ -61,6 +63,91 @@ async function fixture(pet=false) {
   const spent=()=>actor.system.extensions.pools[key].spent;
   return {actor,source,combat,spend,spent,messages};
 }
+
+it.each([
+  ["armor-breastplate",1,0,"magic-vestment",8,1],
+  ["armor-breastplate",3,0,"magic-vestment",9,0],
+  ["gear-leather",0,8,"magic-vestment",8,0],
+  ["shield-heavy-steel",1,0,"magic-vestment",4,1],
+  ["armor-breastplate",1,0,"mage-armor",7,0],
+  ["gear-leather",0,8,"mage-armor",8,0],
+  ["gear-leather",0,0,"mage-armor",4,2]
+])("takes the net AC for %s +%i with bracers %i and %s in combat and API",async (id,enhancement,bracers,spell,total,net)=>{
+  const {actor,source}=await fixture();
+  const before=actor.system.defenses.flat;
+  const wear=id=>{
+    const row=packItem(catalogById.get(id));
+    row.system.equipped=true;
+    actor.items.push({...row,id,visible:true,testUserPermission:()=>true});
+    return row.system;
+  };
+  const gear=wear(id);
+  gear.defense+=enhancement;
+  gear.product={recipe:{kind:gear.kind,enhancement}};
+  if (bracers) wear(`magic-bracers-of-armor-${bracers}`);
+  source.system.timed.entries=[{id:"AbCdEfGh12345678",kind:"spell",key:spell,level:8,end:10000}];
+  actor.reset();
+  const list=timedBonuses(actor);
+  expect(defenseModifier(list,actor,true,false)).toBe(0);
+  expect(defenseModifier(list,actor,false,false)).toBe(net);
+  expect(actor.system.defenses.flat-before+defenseModifier(list,actor,false,true)).toBe(total);
+  expect(getActorSummary(actor.id).modifiers.ac).toBe(net);
+  if (enhancement===1 && spell==="magic-vestment") {
+    gear.product.recipe.enhancement=0;
+    actor.reset();
+    expect(getActorSummary(actor.id).modifiers.ac).toBe(2);
+  }
+});
+
+it("assigns a single vestment to the better net gain, not always the suit or both items",async()=>{
+  const {actor,source}=await fixture();
+  const wear=(id,enhancement)=>{
+    const row=packItem(catalogById.get(id));
+    row.system.equipped=true;
+    row.system.defense+=enhancement;
+    row.system.product={recipe:{kind:row.system.kind,enhancement}};
+    actor.items.push({...row,id,visible:true,testUserPermission:()=>true});
+    return row.system;
+  };
+  const suit=wear("armor-full-plate",2);
+  const shield=wear("shield-heavy-steel",0);
+  source.system.timed.entries=[{id:"MagicVestment008",kind:"spell",key:"magic-vestment",level:8,end:10000}];
+  const net=()=>{actor.reset();return getActorSummary(actor.id).modifiers.ac};
+  expect(net()).toBe(2);
+  suit.product.recipe.enhancement=0;
+  suit.defense-=2;
+  expect(net()).toBe(2);
+  shield.product.recipe.enhancement=2;
+  shield.defense+=2;
+  expect(net()).toBe(2);
+  wear("magic-bracers-of-armor-8",0);
+  suit.defense=2;
+  expect(net()).toBe(0);
+});
+
+it("rests spent slots hidden by removing a headband and verifies the saved receipt on readback",async()=>{
+  const {actor,source}=await fixture();
+  source.system.build.scores.cha=9;
+  const band=packItem(catalogById.get("magic-headband-of-alluring-charisma-4"));
+  band.system.equipped=true;
+  actor.items.push(band);
+  const key="bard-3";
+  source.system.spellSlots[key]={known:[],prepared:[],spent:[{id:"spent",spell:"haste"}]};
+  actor.reset();
+  expect(actor.system.spellSlots[key].spent).toHaveLength(1);
+  band.system.equipped=false;
+  actor.reset();
+  expect(actor.system.spellSlots[key]).toBeUndefined();
+  const patch=restPatch(actor,86400,30);
+  const clear=`system.spellSlots.${key}.spent`;
+  await actor.update(Object.fromEntries(Object.entries(patch).filter(([k])=>k!==clear)));
+  expect(restored(actor,86400,30)).toBe(false);
+  await actor.update(patch);
+  expect(restored(actor,86400,30)).toBe(true);
+  band.system.equipped=true;
+  actor.reset();
+  expect(actor.system.spellSlots[key].spent).toEqual([]);
+});
 
 it.each(["object","familiar"])("preserves the sorcerer's selection through a wizard %s level and its actual rollback",async choice=>{
   const {actor,source}=await fixture();

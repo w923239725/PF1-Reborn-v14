@@ -40,7 +40,10 @@ export interface Register {
   configure(data:object):Promise<unknown>;
   deleteCompendium():Promise<unknown>;
   testUserPermission(user:LabUser,level:"LIMITED"):boolean;
+  get(id:string):Book|undefined;
+  set(id:string,document:Book):unknown;
   getDocument(id:string):Promise<Book|undefined>;
+  getDocuments(query:{_id:string}):Promise<Book[]>;
 }
 declare const foundry:{
   documents:{
@@ -52,6 +55,30 @@ declare const foundry:{
 const collection="world.rebornledger";
 const bookId="RebornLedger0001";
 const key="economyV1";
+// Pre-document hooks cannot await a compendium read. Keep the last loaded book
+// across Foundry's cache eviction and close the gap while persisting a new phase.
+const loaded=new WeakMap<Register,Book|null>();
+const writing=new WeakSet<Register>();
+const uncertain=new WeakSet<Register>();
+let applying:Step|undefined;
+let walletWrite:{actor:Actor;proof:string}|undefined;
+export function internalWalletWrite(actor:Actor,proof:unknown) {
+  return walletWrite?.actor===actor && walletWrite.proof===proof;
+}
+export function internalItemWrite(item:foundry.documents.Item,options?:{rebornLedger?:boolean}) {
+  return !!options?.rebornLedger && applying?.kind==="item" &&
+    applying.actor===item.parent?.id && applying.id===item.id;
+}
+export function inventoryBlocked(actor:Actor) {
+  const pack=game.packs?.get(collection);
+  if (!pack) return false;
+  if (writing.has(pack) || uncertain.has(pack) || !validPack(pack)) return true;
+  const doc=pack.get?.(bookId)??loaded.get(pack);
+  if (!doc) return doc!==null;
+  const rows=doc.getFlag(scope,key);
+  return !Array.isArray(rows) || rows.some(e=>(e.phase==="applying" || e.phase==="undoing") &&
+    e.steps.some(s=>s.actor===actor.id));
+}
 const fail=()=>new LabError("Conflict");
 export function assertNative(domain:"craft"|"trade") {
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
@@ -138,14 +165,21 @@ async function apply(e:Entry,index:number,reverse:boolean) {
   const proof=marker(e,index,reverse);
   const mark={[`flags.${scope}.financeStep`]:proof};
   let saved;
-  if (s.kind==="wallet") saved=await actor.update({...mark,"system.wallet":reverse?s.before:s.after});
+  if (s.kind==="wallet") {
+    walletWrite={actor,proof};
+    try { saved=await actor.update({...mark,"system.wallet":reverse?s.before:s.after}); }
+    finally { walletWrite=undefined; }
+  }
   else if (s.kind==="spell") saved=await actor.update({...mark,[`system.spellSlots.${s.key}.spent`]:reverse?s.before:s.after});
   else {
     const value=reverse?s.before:s.after;
-    if (!value) saved=(await actor.deleteEmbeddedDocuments("Item",[s.id]))[0];
-    else if (!actor.items.get(s.id)) saved=(await actor.createEmbeddedDocuments("Item",
-      [{...value,_id:s.id,type:"gear",flags:{[scope]:{financeStep:proof}}}],{keepId:true}))[0];
-    else saved=await actor.items.get(s.id)!.update({...mark,name:value.name,img:value.img,"==system":value.system},{rebornLedger:true});
+    applying=s;
+    try {
+      if (!value) saved=(await actor.deleteEmbeddedDocuments("Item",[s.id],{rebornLedger:true}))[0];
+      else if (!actor.items.get(s.id)) saved=(await actor.createEmbeddedDocuments("Item",
+        [{...value,_id:s.id,type:"gear",flags:{[scope]:{financeStep:proof}}}],{keepId:true,rebornLedger:true}))[0];
+      else saved=await actor.items.get(s.id)!.update({...mark,name:value.name,img:value.img,"==system":value.system},{rebornLedger:true});
+    } finally { applying=undefined; }
   }
   if (!saved || !landed(e,index,reverse)) throw new LabError("Uncertain");
 }
@@ -180,12 +214,25 @@ async function book(create:boolean):Promise<Book|undefined> {
     }
   }
   if (!pack) return;
+  if (uncertain.has(pack)) {
+    // getDocument can return the pre-timeout image. Reconcile from storage first.
+    const [fresh]=await pack.getDocuments({_id:bookId});
+    checkGM();
+    if (!fresh || existing()!==pack) throw new LabError("Uncertain");
+    records(fresh);
+    pack.set(bookId,fresh);
+    loaded.set(pack,fresh);
+    uncertain.delete(pack);
+    return fresh;
+  }
   const doc=await pack.getDocument(bookId);
+  loaded.set(pack,doc??null);
   if (doc || !create) return doc;
   checkGM();
   const created=await foundry.documents.JournalEntry.create({_id:bookId,name:"P4 · Ledger v1",ownership:{default:0},flags:{[scope]:{[key]:[]}}},
     {pack:collection,keepId:true});
   if (!created) throw new LabError("Uncertain");
+  loaded.set(pack,created);
   return created;
 }
 function records(doc:Book) {
@@ -249,9 +296,14 @@ export async function ensureSettled() {
 }
 async function persist(doc:Book,log:Entry[]) {
   checkGM();
-  if (!existing() || !await doc.update({[`flags.${scope}.${key}`]:log}) || !equal(records(doc),log)) {
-    throw new LabError("Uncertain");
-  }
+  const pack=existing();
+  if (!pack) throw new LabError("Uncertain");
+  writing.add(pack);
+  uncertain.add(pack);
+  try {
+    if (!await doc.update({[`flags.${scope}.${key}`]:log}) || !equal(records(doc),log)) throw new LabError("Uncertain");
+    uncertain.delete(pack);
+  } finally { writing.delete(pack); }
 }
 
 // One designated writer. Reserve before touching inventory; a failed or

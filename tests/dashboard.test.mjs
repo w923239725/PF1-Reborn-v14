@@ -60,11 +60,13 @@ class Element {
     if (key.startsWith("data-")) this.dataset[dataKey(key)]=value;
     else this.attrs[key]=value;
   }
+  removeAttribute(key) {delete this.attrs[key];delete this[key];}
   getAttribute(key) {
     if (key.startsWith("data-")) return this.dataset[dataKey(key)];
     return this.attrs[key]??this[key];
   }
   matches(selector) {
+    if (selector==="[name^='system.']") return !!this.name?.startsWith("system.");
     return split(selector).some(s=>{
       if (s.includes(" ")) {
         const [ancestor,leaf]=s.split(" ",2);
@@ -125,6 +127,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
   const build=advance(first,{job:"druid",die:5,choice:"",variants:[],feats:[],ranks:{perception:1}});
   const actor={id:"hero",uuid:"Actor.hero",name:"Rin <demo>",type:"character",isOwner:true,isToken:false,
     system:{hp:{value:-2,max:12,temp:4},ac:20,initiative:2,speed:30,build:hero?build:null,magic:{},
+      damage:{flat:0},_source:{damage:{flat:0}},
       house:{entries:[]},wallet:{cp:0,sp:0,gp:0,pp:0},extensions:{pools:{}},spellSlots:{},
       rulings:{gm:"gm",reason:"Testing <override>",values:{ac:20},adjustments:{speed:5}}},
     items:new Map(),toObject:()=>({system:structuredClone(actor.system)})
@@ -150,6 +153,9 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
     const field=add(add(card,"label"),"input");
     field.name="system.hp.value";
     field.value=field.defaultValue="-2";
+    const flat=add(add(card,"label"),"input");
+    flat.name="system.damage.flat";
+    flat.value=flat.defaultValue=String(actor.system.damage?.flat??0);
     const derived=add(add(card,"details"),"input");
     derived.disabled=true;
     const save=add(card,"button");
@@ -176,7 +182,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
       await detail.fire("toggle");
       return detail;
     };
-    return {card,form,field,derived,save,stature,stance,approve,hit,rule,book,query,panel,toggle};
+    return {card,form,field,flat,derived,save,stature,stance,approve,hit,rule,book,query,panel,toggle};
   }
   return {actor,game,item,render,error};
 }
@@ -214,6 +220,32 @@ it("keeps the PC drop card, form nodes and listeners, places stature first and l
   expect(render({actor:{...actor,type:"npc"}}).query("[data-dashboard]")).toBeNull();
 });
 
+it("does not submit a strength belt's derived damage on a full form save",async()=>{
+  const {actor,item,render}=setup({hero:true});
+  Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  const {CreatureData}=await import("../src/models");
+  const raw={...actor.system,damage:{count:1,faces:6,flat:3},magic:{bow:false},defenses:{},attack:{},
+    battle:{reach:5,minimum:5},loadout:{active:"",profiles:[]}};
+  const belt=item("gear","belt",{contentId:"magic-belt-of-giant-strength-4",equipped:true});
+  const prepare=()=>{
+    actor.system={...structuredClone(raw),_source:raw};
+    CreatureData.prototype.prepareDerivedData.call({parent:actor,_source:raw});
+  };
+  prepare();
+  const view=render();
+  expect(view.flat.value).toBe("5");
+  expect(view.flat.disabled).toBe(true);
+  expect(view.flat.name).toBeFalsy();
+  for(const el of view.form.querySelectorAll("[name^='system.']")) {
+    if (!el.disabled && el.name==="system.damage.flat") raw.damage.flat=Number(el.value);
+  }
+  belt.system.equipped=false;
+  prepare();
+  const after=render();
+  expect(after.flat.name).toBe("system.damage.flat");
+  expect(after.flat.value).toBe("3");
+});
+
 it("omits hidden branch rows and counts, hidden pools and locked ranger allowances from the hero sheet",async()=>{
   const {actor,item,render}=setup({hero:true});
   actor.system.build.steps=[{job:"ranger",die:10,variants:[],choice:"",feats:[],ranks:{}},
@@ -222,10 +254,11 @@ it("omits hidden branch rows and counts, hidden pools and locked ranger allowanc
   item("class","hidden",{contentId:"class-bard"}).visible=false;
   item("skill","hidden-skill",{contentId:"skill-perform-dance",branch:"Quiet",rank:1}).testUserPermission=()=>false;
   item("skill","shown",{contentId:"skill-perform-dance",branch:"Stage",rank:1}).name="Perform (Dance)";
-  actor.system.extensions.pools={"crb-hunter-1":{max:0,spent:0},"crb-performance":{max:4,spent:1},custom:{max:2,spent:1}};
+  actor.system.extensions.pools={"crb-hunter-1":{max:0,spent:0},"crb-performance":{max:4,spent:1},custom:{max:2,spent:1},empty:{max:0,spent:0}};
   const v=render(),hero=await v.toggle("hero");
   const top=hero.querySelector(".reborn-hero").innerHTML;
   expect(top).toContain("custom 1/2");
+  expect(top).toContain("empty 0/0");
   expect(top).not.toMatch(/crb-hunter|crb-performance/);
   const detail=hero.querySelector('[data-hero-section="skills"]');
   expect(detail.textContent).toContain("(36)");
@@ -234,6 +267,16 @@ it("omits hidden branch rows and counts, hidden pools and locked ranger allowanc
   const html=detail.querySelector(".reborn-disclosure-body").innerHTML;
   expect(html).toContain("Stage");
   expect(html).not.toMatch(/Quiet|Private specialty/);
+});
+it("filters unreadable stock when opening the native inventory without the dashboard",async()=>{
+  const {item,render}=setup({hero:true,content:true});
+  item("gear","secret-stock").testUserPermission=()=>false;
+  item("gear","public-stock");
+  const inventory=render().query('[data-hero-section="gear"]');
+  inventory.open=true;
+  await inventory.fire("toggle");
+  expect(inventory.textContent).toContain("public-stock");
+  expect(inventory.textContent).not.toContain("secret-stock");
 });
 it("does not reveal a panel for unobservable items, and stops offering five-foot debits below five",()=>{
   const {actor,item,render}=setup({hero:true,content:true});

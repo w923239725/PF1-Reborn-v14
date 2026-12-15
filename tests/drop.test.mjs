@@ -110,6 +110,13 @@ function fixture(hero=null,spellSlots={}) {
   return {a,raw,gm,player,other,pack,source,notices,whisper,fromUuid,embedded,dispatch,drag,native,listen,packs};
 }
 
+it.each(["greatFortitude","craftArms","scribeScroll","brewPotion"])("maps unkeyed Chinese %s when the interface is English",async id=>{
+  const f=fixture();
+  f.drag(f.source("feat",catalogById.get(id).cn.name));
+  await flush();
+  expect([...f.embedded.values()][0].system.contentId).toBe(id);
+});
+
 it("captures only card Item drops once and lets unrelated or native same-sheet sorting pass",async()=>{
   const f=fixture();
   const feat=f.source("feat","Toughness");

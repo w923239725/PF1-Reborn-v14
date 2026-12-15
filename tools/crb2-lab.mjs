@@ -13,7 +13,7 @@ export const ids=["weapon-longsword","armor-chainmail","shield-heavy-steel","sup
   "magic-amulet-of-natural-armor-2","magic-belt-of-giant-strength-4"];
 
 export async function prepare(ack) {
-  if (ack!=="ISOLATED-CRB2" || !game.user.isGM || game.world.id!=="reborn-lab" || game.system.version!=="0.18.0" ||
+  if (ack!=="ISOLATED-CRB2" || !game.user.isGM || game.world.id!=="reborn-lab" || !/^0\.18\.\d+$/.test(game.system.version) ||
       game.settings.get(scope,"labGM")!==game.user.id || actor() || shop()) throw Error("Fresh isolated GM copy required");
   const rows=await game.packs.get(scope+".content").getDocuments();
   const index=new Map(rows.map(r=>[r.system.contentId,r]));

@@ -2,7 +2,7 @@ import { conditions } from "../rules/encounter";
 import { classes } from "../spells/schema";
 import type { Bonus } from "../spells/engine";
 import type { Ability, Overrides, Scores } from "./rules";
-import { magicSlot } from "../content/crb2/gear";
+import { magicSlot, orderedGear, wornGear } from "../content/crb2/gear";
 
 export const stats = ["hp","ac","touch","flat","flatTouch","bab","cmb","cmd","fort","ref","will",
   "initiative","attack","speed"] as const;
@@ -68,12 +68,13 @@ export function ruleBonuses(rules:Source[]):Bonus[] {
 export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number)):Source[] {
   if (!a.system.house) return [];
   const facts:Facts = {bow:a.system.magic.bow,wounded:true,armored:false};
+  const worn=new Set(wornGear(orderedGear(a)));
   const items=[];
   for (const i of a.items) {
     const s=i.system;
     if (i.type==="gear") {
       const slot=magicSlot(s.contentId);
-      if (!s.carried || !s.quantity || s.reserved || ((s.kind!=="gear" || slot && slot!=="none") && !s.equipped)) continue;
+      if (!s.carried || !s.quantity || s.reserved || ((s.kind!=="gear" || slot && slot!=="none") && !worn.has(s))) continue;
       if (s.equipped && (s.kind==="armor" || s.kind==="shield")) facts.armored=true;
     } else if ((i.type!=="feat" && i.type!=="buff") || s.enabled===false) continue;
     if (s.house?.entries?.length) items.push(i);

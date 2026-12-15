@@ -16,8 +16,7 @@ export function visiblePools(actor:foundry.documents.Actor,d:Derived) {
   const classes=new Map(classPools(actor,d).map(p=>[p.key,p]));
   return Object.entries(actor.system.extensions.pools).filter(([key,value])=>{
     const source=classes.get(key);
-    return source?ids.has(source.itemId) && (source.available || value.max>0 || value.spent>0):
-      value.max>0 || value.spent>0;
+    return !source || ids.has(source.itemId) && (source.available || value.max>0 || value.spent>0);
   });
 }
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Gear } from "../../character/rules";
 import type { Bonus } from "../../spells/engine";
 import magicItems from "./magic.json";
+import { byOrder } from "../order";
 
 export const subtypes=["gear","armor","shield","accessory","weapon","magic"] as const;
 const amount=z.int().min(1).max(10);
@@ -66,7 +67,8 @@ type InventoryStats=Partial<Pick<Equipment,"price"|"weight"|"defense"|"dexCap"|"
 export function gearFacts(e:Equipment,current?:InventoryStats) {
   return {subtype:e.subtype,category:e.category??e.weapon?.category??e.armor?.category??e.magic?.slot,
     price:current?.price??e.price,weight:current?.weight??e.weight,bundle:e.bundle,manual:e.manual,weapon:e.weapon,magic:e.magic,
-    armor:e.armor,defense:current?.defense??e.defense,dexCap:current?.dexCap??e.dexCap,penalty:current?.penalty??e.penalty};
+    ...(e.armor && {armor:e.armor,defense:current?.defense??e.defense,dexCap:current?.dexCap??e.dexCap,
+      penalty:current?.penalty??e.penalty})};
 }
 export function validEquipment(e:Equipment) {
   const protective=["armor","shield","accessory"].includes(e.subtype);
@@ -94,17 +96,32 @@ export function magicSlot(id?:string) {
 function slot(g:Gear) {
   return g.kind==="gear"?magicSlot(g.contentId):g.kind;
 }
+const capacity=(target:string)=>target==="ring"?2:1;
+// A batch can contain competing items before any one pre-update sees the rest.
+export function wornGear(gear:readonly Gear[]) {
+  const counts=new Map<string,number>();
+  return gear.filter(g=>g.carried && g.equipped && g.quantity>0 && !g.reserved).sort(byOrder).filter(g=>{
+    const target=slot(g);
+    if (!target || target==="none") return false;
+    const count=counts.get(target)??0;
+    counts.set(target,count+1);
+    return count<capacity(target);
+  });
+}
+export function orderedGear(actor:foundry.documents.Actor) {
+  return [...actor.items].filter(i=>i.type==="gear").sort(byOrder).map(i=>i.system);
+}
 export function canEquip(actor:foundry.documents.Actor,id:string|undefined,g:Gear) {
   const target=slot(g);
   if (!g.carried || !g.quantity || g.reserved || !target || target==="none") return false;
   const others=[...actor.items].filter(i=>i.id!==id && i.type==="gear" && i.system.equipped &&
     i.system.carried && i.system.quantity>0 && slot(i.system)===target);
-  return others.length<(target==="ring"?2:1);
+  return others.length<capacity(target);
 }
 export function wornBonuses(gear:readonly Gear[]) {
   const best={str:0,dex:0,con:0,int:0,wis:0,cha:0,deflection:0,naturalEnhancement:0,armor:0,save:0,speed:0};
-  for (const g of gear) {
-    if (g.kind!=="gear" || !g.carried || !g.equipped || !g.quantity || g.reserved) continue;
+  for (const g of wornGear(gear)) {
+    if (g.kind!=="gear") continue;
     for (const e of registry.get(g.contentId??"")?.effects??[]) {
       const key=e.target==="ac"?e.type:e.target;
       best[key]=Math.max(best[key],e.value);

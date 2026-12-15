@@ -11,6 +11,7 @@ import {casting} from "../src/character/daily";
 import {defenseModifier} from "../src/spells/profile";
 import {saveBonus} from "../src/spells/effects";
 import {speed} from "../src/spells/engine";
+import {body,sizeStats} from "../src/rules/size";
 import {checkEquipment,checkPublicData} from "../tools/validate-content.mjs";
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -139,11 +140,56 @@ it("checks new equipped gear and disallows replacing or reserving it outside the
   expect(hooks.preCreateItem(item)).toBe(false);
   item.system.equipped=false;
   expect(hooks.preCreateItem(item)).toBeUndefined();
-  for (const patch of [{"system.equipped":true},{"system.==equipped":true},{"system.reserved":"bad"},
+  for (const patch of [{"system.equipped":true},{"system.equipped":1},{"system.equipped":"true"},{"system.==equipped":true},{"system.reserved":"bad"},
     {"==system.equipped":true},{"system.-=contentId":null}]) expect(hooks.preUpdateItem(item,patch,{})).toBe(false);
-  expect(hooks.preUpdateItem(item,{"==system.quantity":0},{rebornLedger:true})).toBeUndefined();
+  expect(hooks.preUpdateItem(item,{"==system.quantity":0},{rebornLedger:true})).toBe(false);
   item.system.reserved="job";
   expect(hooks.preCreateItem(item)).toBe(false);
+});
+it("uses sort then id for overfilled slots, invalidating derived data when priority changes",()=>{
+  const gear=(id,sort,key)=>({type:"gear",id,sort,system:equip(key)});
+  const items=[gear("b",1,belt(6)),gear("a",1,"magic-belt-of-incredible-dexterity-2"),
+    gear("x",2,ring(5)),gear("y",0,ring(1)),gear("z",1,ring(2))];
+  const a={items,system:{build,magic:{},wallet:emptyBag().wallet}};
+  expect(character(a).worn).toMatchObject({str:0,dex:2,deflection:2});
+  items[0].sort=0;
+  items[3].system.equipped=false;
+  expect(character(a).worn).toMatchObject({str:6,dex:0,deflection:5});
+  expect(wornBonuses([{...equip(belt(6)),sort:5},{...equip(belt(2)),sort:1}]).str).toBe(2);
+});
+it("applies actual biped size to capacity after strength and ignores effective-only size",()=>{
+  const limits=(...changes)=>derive(build,{...emptyBag(),body:body("medium","tall",changes)}).enc.limits;
+  expect(limits({kind:"actual",person:true,steps:1})).toEqual([152,306,460]);
+  expect(limits({kind:"actual",person:true,steps:-1})).toEqual([32.25,64.5,97.5]);
+  expect(limits({kind:"effective",filter:"all",steps:2})).toEqual([58,116,175]);
+  expect(Array.from({length:9},(_,i)=>limits({kind:"actual",steps:sizeStats(i).index-4})[2]))
+    .toEqual([21.875,43.75,87.5,131.25,175,350,700,1400,2800]);
+});
+it("distinguishes the armor attachment and links shield profiles to compatible stock",()=>{
+  expect(lookup("weapon-spiked-armor").cn.name).not.toBe(lookup("accessory-armor-spikes").cn.name);
+  for (const size of ["heavy","light"]) for (const spiked of [true,false]) {
+    expect(lookup(`weapon-${spiked?"spiked-":""}${size}-shield`).refs).toEqual([
+      `shield-${size}-wooden`,`shield-${size}-steel`,...(spiked?["accessory-shield-spikes"]:[])]);
+  }
+});
+it("allows fractional pounds at cent precision but rejects finer units and swapped effect targets",()=>{
+  const rows=structuredClone(catalog);
+  const good=rows.find(r=>r.contentId==="gear-backpack");
+  good.weight=0.29;
+  checkEquipment(rows);
+  good.weight=0.291;
+  expect(()=>checkEquipment(rows)).toThrow("weight");
+  good.weight=0.29;
+  rows.find(r=>r.contentId===belt(2)).magic.effects[0].target="dex";
+  expect(()=>checkEquipment(rows)).toThrow("target");
+});
+it("does not advertise the armor defaults of world supplies",async()=>{
+  const row=packItem(lookup("gear-backpack"));
+  vi.stubGlobal("game",{user:{},ready:true,actors:[],items:[{...row,visible:true,testUserPermission:()=>true}],
+    settings:{get:()=>undefined},i18n:{lang:"cn"}});
+  const [hit]=await searchCatalog("",{source:"world",subtype:"gear"});
+  expect(hit.price).toBe(200);
+  for (const key of ["defense","dexCap","penalty"]) expect(hit).not.toHaveProperty(key);
 });
 it("reports an upgraded world item rather than the base item's price and AC",async()=>{
   const row=packItem(lookup("armor-breastplate"));

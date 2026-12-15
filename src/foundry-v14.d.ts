@@ -40,8 +40,8 @@ declare namespace foundry {
       img:string;
       prototypeToken: {hidden:boolean;texture:{src:string}};
       getTokenDocument(data:Record<string,unknown>):Promise<LabToken>;
-      createEmbeddedDocuments(type:"Item",data:Record<string,unknown>[],options?:{keepId:boolean}):Promise<Item[]>;
-      deleteEmbeddedDocuments(type:"Item",ids:string[]):Promise<Item[]>;
+      createEmbeddedDocuments(type:"Item",data:Record<string,unknown>[],options?:{keepId:boolean;rebornLedger?:boolean}):Promise<Item[]>;
+      deleteEmbeddedDocuments(type:"Item",ids:string[],options?:{rebornLedger?:boolean}):Promise<Item[]>;
       toObject(): {system:Record<string,unknown>};
       sheet: LabSheet;
       visible: boolean;
@@ -54,6 +54,7 @@ declare namespace foundry {
       isOwner: boolean;
       hasPlayerOwner: boolean;
       system: {
+        readonly _source:{damage:{flat:number}};
         venue:string;
         creature?:{challengeRating?:number;creatureType?:string;traits?:string[];level?:number}|null;
         loadout:import("./rules/loadout").Loadout;
@@ -362,7 +363,8 @@ declare const Hooks: {
   on(event:`pf1-reborn.${string}`,callback:(data:NonNullable<ReturnType<typeof import("./lifecycle").project>>)=>void):void;
   on(event:"renderGearSheet"|"renderSpellSheet",callback:(sheet:foundry.applications.sheets.ItemSheetV2,html:HTMLElement)=>void):void;
   on(event:"preUpdateItem",callback:(item:foundry.documents.Item,changes:object,options:{rebornLedger?:boolean})=>boolean|undefined):void;
-  on(event:"preCreateItem"|"preDeleteItem",callback:(item:foundry.documents.Item)=>boolean|undefined):void;
+  on(event:"preCreateItem",callback:(item:foundry.documents.Item,data:object,options:{rebornLedger?:boolean})=>boolean|undefined):void;
+  on(event:"preDeleteItem",callback:(item:foundry.documents.Item,options:{rebornLedger?:boolean})=>boolean|undefined):void;
   on(event: "renderActorDirectory" | "renderItemDirectory" | "renderCompendiumDirectory" | "renderSceneDirectory", callback: (app: unknown, html: HTMLElement) => void): void;
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |

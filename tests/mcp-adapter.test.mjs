@@ -51,6 +51,8 @@ describe('bridge payloads for character tools', () => {
     api.getActorSummary.mockReturnValue({...summary,items:[{...gem,subtype:'armor',...facts}]});
     const result=await route('getCharacterEntity',{characterIdentifier:actorId,entityIdentifier:gem.id});
     expect(result.entity.system).toMatchObject(facts);
+    for (const value of [result,result.entity,result.entity.system,result.entity.system.description])
+      expect(Object.isFrozen(value)).toBe(true);
     expect((await route('getCharacterInfo',{characterId:actorId})).items[0].system).toMatchObject(facts);
   });
   it('requires current GM rights and never returns a stale catalog after the bridge was disabled', async()=>{
@@ -143,7 +145,10 @@ describe('bridge catalog tools', () => {
     const hit = { id: 'one', uuid: 'Compendium.reborn.spells.Item.one', pack: 'reborn.spells',
       name: 'Light', type: 'spell', source: 'pack', level: 0, contentId: 'light', description: 'Light source' };
     api.searchCatalog.mockResolvedValue(Object.freeze([Object.freeze(hit)]));
-    await expect(search('wizard:3')).resolves.toMatchObject([{ ...hit, system: { level: 0, description: { value: 'Light source' } } }]);
+    const matches=await search('wizard:3');
+    expect(matches).toMatchObject([{ ...hit, system: { level: 0, description: { value: 'Light source' } } }]);
+    for (const value of [matches,matches[0],matches[0].system,matches[0].system.description])
+      expect(Object.isFrozen(value)).toBe(true);
     expect(api.searchCatalog).toHaveBeenLastCalledWith('', { book: 'wizard', level: 3, type: 'spell', source: 'pack', limit: 50 });
     await search('book:Wizard level:0 light');
     expect(api.searchCatalog).toHaveBeenLastCalledWith('light', { book: 'wizard', level: 0, type: 'spell', source: 'pack', limit: 50 });

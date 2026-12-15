@@ -53,11 +53,21 @@ export function profileFor(actor: foundry.documents.Actor, target?: LabToken) {
 }
 
 export function defenseModifier(list: Bonus[], actor: foundry.documents.Actor, touch: boolean, flat: boolean) {
-  const gear = actor.system.magic;
-  return stacked(list.filter(b => !(flat && b.type === "dodge") &&
-    !(touch && ["armor", "shield", "armorEnhancement", "naturalEnhancement"].includes(b.type))), "ac") -
-    (touch ? 0 : Math.min(gear.armor, stacked(list.filter(b => b.type === "armor"), "ac")) +
-      Math.min(gear.shield, stacked(list.filter(b => b.type === "shield"), "ac")));
+  const protection=["armor","shield","armorEnhancement"];
+  const other=stacked(list.filter(b=>!(flat && b.type==="dodge") &&
+    !(touch && b.type==="naturalEnhancement") && !(protection.includes(b.type) && (touch || b.value>0))),"ac");
+  if (touch || !list.some(b=>b.stat==="ac" && b.value>0 && protection.includes(b.type))) return other;
+  const bonus=(type:string)=>stacked(list.filter(b=>b.type===type && b.value>0),"ac");
+  const {armor=0,shield=0}=actor.system.magic;
+  const vestment=bonus("armorEnhancement");
+  const enc=vestment && actor.system.build?character(actor).enc:null;
+  const suit=enc?.suit,guard=enc?.guard;
+  const armorAC=Math.max(armor,bonus("armor")),shieldAC=Math.max(shield,bonus("shield"));
+  // One untargeted vestment goes to the better eligible item, never to both.
+  const hasShield=guard?.present??(shield>0),hasArmor=suit?.present??(armor>0);
+  const suitGain=hasArmor || !hasShield?(suit?.base??armor)+Math.max(suit?.permanent??0,vestment)-armorAC:0;
+  const shieldGain=hasShield?(guard?.base??shield)+Math.max(guard?.permanent??0,vestment)-shieldAC:0;
+  return other+armorAC-armor+shieldAC-shield+Math.max(0,suitGain,shieldGain);
 }
 
 export function touchModifier(source: foundry.documents.Actor, target: foundry.documents.Actor, list: Bonus[], ranged: boolean) {

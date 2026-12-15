@@ -7,6 +7,7 @@ import { companionHP, wolf } from "../src/character/companion";
 import { due } from "../src/character/lifecycle";
 import { available, spendSlot } from "../src/spells/books";
 import { byId } from "../src/spells/catalog";
+import { sizeStats } from "../src/rules/size";
 
 const base = {version:1,race:"human",flexible:"wis",scores:{str:10,dex:14,con:14,int:12,wis:16,cha:12},steps:[]};
 const level = (job,other={}) => ({job,die:5,choice:"",ranks:{},variants:[],feats:[],...other});
@@ -61,7 +62,8 @@ describe("level choices and derived totals",()=>{
 it("counts all four coins by weight and combines armor, shield and load by the worse restriction",()=>{
   const armor = {quantity:1,weight:32,kind:"armor",defense:4,dexCap:2,penalty:2,carried:true,equipped:true};
   const bag = {gear:[armor],wallet:{pp:1,gp:2,sp:3,cp:44}};
-  expect(load(10,false,bag)).toMatchObject({category:"light",weight:33,money:1274,limits:[33,66,100]});
+  const mediumSize=sizeStats(4);
+  expect(load(10,mediumSize,bag)).toMatchObject({category:"light",weight:33,money:1274,limits:[33,66,100]});
   bag.wallet.cp++;
   const medium = derive(third,bag);
   expect(medium.enc).toMatchObject({category:"medium",cap:2,penalty:3});
@@ -69,12 +71,12 @@ it("counts all four coins by weight and combines armor, shield and load by the w
   expect(medium.ranks.find(s=>s.id==="stealth").total).toBe(0);
   bag.gear.push({...armor,kind:"shield",weight:35,defense:1,dexCap:-1,penalty:1});
   expect(derive(third,bag).values).toMatchObject({ac:17,flat:15,touch:12,speed:20});
-  expect(load(10,false,bag)).toMatchObject({category:"heavy",cap:1,penalty:6});
+  expect(load(10,mediumSize,bag)).toMatchObject({category:"heavy",cap:1,penalty:6});
   bag.gear.push({...armor,kind:"gear",equipped:false,weight:40});
   expect(derive(third,bag).values.speed).toBe(0);
   bag.gear[2].carried=false;
-  expect(load(10,false,bag).category).toBe("heavy");
-  expect(load(30,false,bag).limits).toEqual([532,1064,1600]);
+  expect(load(10,mediumSize,bag).category).toBe("heavy");
+  expect(load(30,mediumSize,bag).limits).toEqual([532,1064,1600]);
 });
 
 it("derives slots by individual class and applies ability bonuses only to unlocked levels",()=>{

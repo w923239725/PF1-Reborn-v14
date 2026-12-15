@@ -75,7 +75,8 @@ export const automatic = {
   "magic-vestment": {
     kind: "auto", target: "one", duration: "hour/level",
     modifiers: [{ stats: ["ac"], type: "armorEnhancement", value: enhancement }],
-    en: "Enhance a single armor profile.", zh: "增强一套护甲的防御，不影响接触防御。"
+    en: "Enhance one armor or shield, choosing the higher net gain. No touch AC bonus.",
+    zh: "只增强一件甲或盾，同穿时取净增较高的一件，不影响接触防御。"
   },
   "gravity-bow": {
     kind: "auto", target: "self", duration: "minute/level",

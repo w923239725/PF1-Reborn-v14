@@ -7,6 +7,7 @@ import { readyForPrivate } from "./lab/private-events";
 import { LabError } from "./lab/settlement";
 import { bonuses, liveGrants, passiveBonuses, passiveConditions } from "./spells/effects";
 import { stacked } from "./spells/engine";
+import { defenseModifier } from "./spells/profile";
 import { loadout } from "./rules/loadout";
 import { isBook } from "./spells/schema";
 import { spontaneous } from "./spells/books";
@@ -86,7 +87,8 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
       ...(e?.type==="class" && {features:e.features.filter(f=>hero && e.key!=="magus" && f.level<=hero.levels[e.key])}),
       ...(bindings && {bindings,tier:e?.type==="spell"?e.tier:undefined,...(levels.size===1 && {level:[...levels][0]})}),
       ...(i.type==="gear" && {equipped:i.system.equipped,carried:i.system.carried,quantity:i.system.quantity,
-        weight:i.system.weight,price:i.system.price,defense:i.system.defense,dexCap:i.system.dexCap,penalty:i.system.penalty,
+        weight:i.system.weight,price:i.system.price,...(i.system.kind!=="gear" &&
+          {defense:i.system.defense,dexCap:i.system.dexCap,penalty:i.system.penalty}),
         charges:i.system.product?.charges}),...(i.system.technique && {action:i.system.technique.action})};
   });
   const pools=classPools(a,hero??undefined).filter(p=>visible.has(p.itemId)).map(p=>{
@@ -123,7 +125,8 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     profiles:bag.profiles.map(v=>({...v,active:v.id===bag.active})),
     conditions:[...effects].sort(),inCombat:!!p,
     modifiers:Object.fromEntries((["attack","damage","ac","save","ref","skill","speed","perception"] as const).map(k=>
-      [k,stacked(list,k,{filters:s.magic.bow?["ranged","bow"]:["melee",s.magic.natural?"natural":undefined]})]))};
+      [k,k==="ac"?defenseModifier(list,a,false,false):
+        stacked(list,k,{filters:s.magic.bow?["ranged","bow"]:["melee",s.magic.natural?"natural":undefined]})]))};
   return freeze(structuredClone(result));
 }
 export function getSpellbookSummary(actorId:string) {

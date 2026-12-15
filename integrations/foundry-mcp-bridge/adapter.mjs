@@ -385,6 +385,14 @@ async function useItem(game, dataAccess, data) {
     message: 'Item use is pending GM confirmation in Foundry VTT; nothing has been applied.' };
 }
 
+function freezeResult(value) {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) freezeResult(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 export async function routePf1(game, dataAccess, route, data) {
   const user=game.user;
   const verify=()=>{
@@ -394,8 +402,8 @@ export async function routePf1(game, dataAccess, route, data) {
   verify();
   let result;
   switch (route) {
-    case 'getCharacterInfo': return getCharacter(game, data);
-    case 'getCharacterEntity': return getCharacterEntity(game, data);
+    case 'getCharacterInfo': result=getCharacter(game, data);break;
+    case 'getCharacterEntity': result=getCharacterEntity(game, data);break;
     case 'searchCharacterItems': result=await searchCharacterItems(game, dataAccess, data);break;
     case 'searchCompendium': result=await searchCompendium(game, data);break;
     case 'listCreaturesByCriteria': result=await listCreatures(game, data);break;
@@ -414,5 +422,5 @@ export async function routePf1(game, dataAccess, route, data) {
       apiMethod(game,'getTokenSummary')(scene,id);
     } else apiMethod(game,'getActorSummary')(hit.id);
   }
-  return result;
+  return freezeResult(result);
 }

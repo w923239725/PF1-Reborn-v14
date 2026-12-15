@@ -247,7 +247,7 @@
     },
     "Lab": {
       "Manual": "This case needs manual adjudication. Not submitted.",
-      "Pending": "Incomplete action. Check targets and reverse the applied steps before retrying.",
+      "Pending": "Incomplete action. Recover transactions in the economy ledger. For combat, check targets and reverse the applied steps before retrying.",
       "NoReaction": "Ineligible, already reacted or no remaining uses.",
       "NoSlots": "No encounter spell uses left.",
       "MissingSave": "Missing saving throw modifier. Supply it or adjudicate manually.",

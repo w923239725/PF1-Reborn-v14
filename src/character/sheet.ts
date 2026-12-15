@@ -9,8 +9,9 @@ import { abilities, coins, jobs, totals } from "./rules";
 import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
 import { wolf } from "./companion";
 import { bind, summon } from "./lifecycle";
-import { ensureSettled } from "../economy/ledger";
-import { growthLabel, itemView, skillLabels, visiblePools, visibleRanks } from "../content/view";
+import { ensureSettled, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
+import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visibleRanks } from "../content/view";
+import { circles } from "./house";
 import { canEquip } from "../content/crb2/gear";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
@@ -65,11 +66,17 @@ export async function gear(a:Actor,id?:string) {
 }
 
 export async function wallet(a:Actor) {
+  await ensureSettled();
   const expected = stamp(a);
   const data = await input(t("money"),coins.map(k=>`<label>${k}${numeric(k,a.system.wallet[k],0,100000000)}</label>`).join(""));
   if (!data) return;
   const values = Object.fromEntries(coins.map(k=>[k,integer(data[k],0,100000000)]));
-  await write(a,expected,{"system.wallet":values},()=>coins.every(k=>a.system.wallet[k]===values[k]));
+  await turnWrite(async()=>{
+    await ensureSettled();
+    guard(a,expected);
+    if (!await a.update({"system.wallet":values}) || !coins.every(k=>a.system.wallet[k]===values[k]))
+      throw new LabError("Uncertain");
+  });
 }
 
 async function rest(a:Actor) {
@@ -88,23 +95,30 @@ async function rest(a:Actor) {
   });
 }
 
+export function savedDaily(a:Actor) {
+  const raw=a.toObject().system;
+  return {extensions:raw.extensions as typeof a.system.extensions,
+    slots:(raw.spellSlots??{}) as typeof a.system.spellSlots};
+}
 export function restPatch(a:Actor,time:number,hp:number) {
   const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp,[`flags.${scope}.-=classUsage`]:null};
-  const saved=a.toObject().system.extensions as typeof a.system.extensions;
-  for (const [key,pool] of Object.entries(saved.pools)) {
+  const {extensions,slots}=savedDaily(a);
+  for (const [key,pool] of Object.entries(extensions.pools)) {
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(key) || key in Object.prototype) throw new LabError("Invalid");
     if (pool.refresh==="rest" && pool.spent) patch[`system.extensions.pools.${key}.spent`] = 0;
   }
-  for (const [key,row] of Object.entries(a.system.spellSlots)) {
-    if (row.spent.length) patch[`system.spellSlots.${key}.spent`] = [];
+  for (const [key,row] of Object.entries(slots)) {
+    if (!circles.includes(key)) throw new LabError("Invalid");
+    if (row.spent?.length) patch[`system.spellSlots.${key}.spent`] = [];
   }
   return patch;
 }
 
 export function restored(a:Actor,time:number,hp:number) {
-  const saved=a.toObject().system.extensions as typeof a.system.extensions;
+  const {extensions,slots}=savedDaily(a);
   return a.system.lastRest===time && a.system.hp.value===hp && a.getFlag(scope,"classUsage")==null &&
-    Object.values(saved.pools).every(p=>p.refresh!=="rest" || p.spent===0) &&
+    Object.values(extensions.pools).every(p=>p.refresh!=="rest" || p.spent===0) &&
+    Object.values(slots).every(r=>!r.spent?.length) &&
     Object.values(a.system.spellSlots).every(r=>!r.spent.length);
 }
 
@@ -210,7 +224,7 @@ function hero(a:Actor,root:HTMLElement) {
   lazyDetails(root,t("inventory"),items=>{
     items.dataset.gear = "";
     for (const item of a.items) {
-      if (item.type!=="gear") continue;
+      if (item.type!=="gear" || !readableItem(item)) continue;
       const row = root.ownerDocument.createElement(editable?"button":"div");
       row.textContent = gearLabel(item);
       if (editable) {
@@ -231,7 +245,15 @@ export function initCharacter() {
       return false;
     }
   };
-  Hooks.on("preUpdateActor",(_,changes)=>protectedChange(changes));
+  Hooks.on("preUpdateActor",(a,changes)=>{
+    if (!designated()) return protectedChange(changes);
+    const fields=foundry.utils.flattenObject(changes);
+    if (Object.keys(fields).some(k=>/^(?:(?:==|-=)system|system\.(?:==|-=)?wallet|(?:==|-=)?items)(?:\.|$)/.test(k)) &&
+        !internalWalletWrite(a,fields[`flags.${scope}.financeStep`]) && inventoryBlocked(a)) {
+      ui.notifications.warn(game.i18n.localize("Reborn.Economy.Pending"));
+      return false;
+    }
+  });
   Hooks.on("preUpdateToken",(_,changes)=>protectedChange(changes));
   Hooks.on("preUpdateActorDelta",(_,changes)=>protectedChange(changes));
   Hooks.on("renderActorDirectory",(_,html)=>{
@@ -262,6 +284,7 @@ export function initCharacter() {
     }
     for (const el of card.querySelectorAll<HTMLInputElement>("[name^='system.']")) {
       if (/^system\.(hp\.max|ac|speed|initiative|attack\.(base|cmb)|defenses\..+|magic\.(armor|shield)|battle\.(level|dc|fort|ref|will|reflexes|opportunities|strikes|threatens))$/.test(el.name) ||
+          (el.name==="system.damage.flat" && a.system.damage.flat!==a.system._source.damage.flat) ||
           (a.system.bond && el.name.startsWith("system.damage."))) {
         el.disabled = true;
         el.removeAttribute("name");

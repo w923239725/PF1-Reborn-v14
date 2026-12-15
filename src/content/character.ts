@@ -2,12 +2,12 @@ import type { Derived, Extensions } from "../character/rules";
 import { z } from "zod";
 import { mod, rankBudget } from "../character/rules";
 import { ruleValue, type Source } from "../character/house";
+import { byOrder } from "./order";
 import { branchId, catalogByBranch, catalogById, family, type ClassEntry, type Pool } from "./catalog";
 export {branchId,family} from "./catalog";
 
 type Actor=foundry.documents.Actor;
 type Item=foundry.documents.Item;
-const byOrder=(a:Item,b:Item)=>(a.sort??0)-(b.sort??0) || (a.id<b.id?-1:a.id>b.id?1:0);
 const creature=z.strictObject({
   level:z.int().min(0).max(30).optional(),challengeRating:z.number().min(0).max(100).optional(),
   creatureType:z.string().regex(/^[a-z][a-z -]{0,59}$/i).optional(),
