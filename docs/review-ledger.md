@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | **待复审** |
+| **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已验收封板 |
 | **v0.20.0** | **P8-UI** | 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD：角色铭牌、几何动作经济指示灯、分页快捷栏与悬停预览、回合控制、双主题切换（`fantasy`/`classic`）、统一角色/极简 NPC/聊天战报卡样式与双端双视口真机实测 | 46 文件 / 2,006 项 | [验收](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已返工至 v0.20.1 |
 | **v0.19.1** | **CRB-3 返工** | 闭环 `v0.19.0` 审查指出的 `C3-H1`、`C3-M1`～`C3-M5`、`C3-L1`/`L3`/`L5`，并附 AoN 原典核实处理 `C3-M6`/`C3-L2`（新增 20 项回归并双端复验） | 46 文件 / 1,980 项 | [验收第 6 节](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) | 已验收封板 |
 | **v0.19.0** | **CRB-3** | 全 CRB 法术补齐与千条压测：新增 526 条补全 AoN CRB 全部 623 法术/1,455 绑定（合计 656 法术、七类 1,304 条），完成千条检索与 20 级满载高环卡回归压测，带入 `C2-R2-L1` | 46 文件 / 1,960 项 | [验收](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.19.1 |
@@ -39,13 +39,16 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待复审] v0.20.1 · P8-UI 独立审查收口补丁
+### [已封板] v0.20.1 · P8-UI 独立审查收口补丁
 - **交付版本**：`v0.20.1`（基于 `f7e79a3`；请用 `git diff f7e79a3..HEAD` 核验）
 - **本轮补丁范围**：
   - `P8-M1`～`P8-M4`（Medium）：`dock.ts` `watchLayout()` 无 `root` 提前返回防重挂 `ResizeObserver`；`cancelPending()` 在 `remove()` 时统一清除 `rAF`/100 ms 定时并复位 `scheduled`；`actions.ts`（并同步加固原生侧栏）单条 `try/catch` 隔离损坏 `techniqueUses`/`classUsage` flag；`turn.ts` `statuses()` 合并 `liveGrants` 期限使法术限时状态倒计时一致；
   - `P8-L1`～`P8-L4`（Low）：多击确认放弃剩余项回归、`updateActor` 覆盖参战施法者与 `portraitPath()` 空路径防护、无超魔禁用提示与中文单位本地化、多选中只读回退选首个可展示候选。
 - **验证结果**：`npm run validate:content` 通过（1,304 条），`npm test` 46 文件 / **2,016 项通过**（+10 项），Foundry 14.360 中英双端隔离复验与 Gemini 4 Neon 独立复核均通过。
-- **审核结论**：`待复审（请审查会话核验后在此填写：通过 / 需返工）`
+- **审核结论**：**通过（P8-UI 正式验收封板，可移交「Release」会话准备 `v1.0.0` 候选发布包）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审仲裁，审阅基线 `f7e79a3..1e95674`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（46 文件 / 2,016 项，+10 项）全部通过。
+  - **逐项闭环确认**：`P8-M1`（`src/hud/dock.ts:35-40,62-71,290` 无 `root` 提前返回杜绝关闭/卸载后重挂 `ResizeObserver`）、`P8-M2`（`dock.ts:20,29-34,243-257` `cancelPending()` 统一清理 `rAF`/100 ms 定时并以 `scheduled !== draw` 拦截迟到回调）、`P8-M3`（`src/lab/actions.ts:31-38,242-249`、`src/content/panel.ts:31-38,241-246`、`src/hud/actions.ts:141-146,186-190` 单条隔离损坏 `techniqueUses`/`classUsage` 同步覆盖 HUD、角色卡与原生侧栏，且严守写账入口校验未松动）、`P8-M4`（`src/hud/turn.ts:76-102` 合并 `effects()` 与 `liveGrants()` 单源取早/多源取晚并保持匿名投影隔离）、`P8-L1`～`P8-L4`（多击确认放弃成功分支回归、`updateActor` 覆盖参战施法者、`portraitPath()` 空/页路径防护、首次 `watchLayout(false)`、`hasMetamagic()` 禁用提示与 `poolUnit()` 中文单位、多选回退挑首个合法只读候选）及新增 10 项回归测试全部核验通过。
+  - **残留问题**：`Critical: 0` / `High: 0` / `Medium: 0`。记录 2 项非阻断 `Low` 防御性备忘：`P8-R-L1`（既有底层 `src/lab/capacity.ts:15` 可补充 `raw.rest === null || typeof raw.rest === "number"`、`src/content/panel.ts:19` 可补 `before + (amount ?? 1) === after` 校验以防手工篡改数据库 flag 绕过 `Conflict`）；`P8-R-L2`（`src/hud/actions.ts:158` 仅影响手工构造“低环 0 容量但含已知+高环正容量”非常规法术表的自发超魔按钮，原生施法入口仍可用）。公开发布合规项按规划移交「Release」会话收口。
 
 ---
 
