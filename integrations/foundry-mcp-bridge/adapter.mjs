@@ -267,9 +267,9 @@ async function searchCompendium(game, data) {
   if (family && family !== 'actor' && family !== 'item') fail('unsupported compendium pack type');
   const types = family === 'actor' ? ACTORS : family === 'item' ? ITEMS : undefined;
   if (types && filters.type && !types.includes(filters.type)) fail('conflicting compendium pack and item types');
-  const searches = (types && !filters.type ? types : [filters.type])
-    .map(type => catalog(game, query, { ...filters, ...(type ? { type } : {}) }));
-  return uniqueHits((await Promise.all(searches)).flat()).slice(0, filters.limit).map(formatHit);
+  if (family && !filters.type) filters.packType = family === 'actor' ? 'Actor' : 'Item';
+  const hits = await catalog(game, query, filters);
+  return uniqueHits(hits).filter(hit=>!types || types.includes(hit.type)).slice(0, filters.limit).map(formatHit);
 }
 
 function sceneById(game, id) {

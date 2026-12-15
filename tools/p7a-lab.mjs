@@ -24,7 +24,7 @@ export async function ok(values={},action="ok"){
 }
 export async function prepare(ack){
   check(ack==="ISOLATED-P7A" && game.user.isGM && game.world.id==="reborn-lab" && !pc() &&
-    !game.scenes.getName(sceneName) && game.system.version==="0.16.0","Fresh copy required");
+    !game.scenes.getName(sceneName) && game.system.version.startsWith("0.16."),"Fresh copy required");
   const packs=[game.packs.get(k+".content"),game.packs.get(k+".spells")];
   const docs=(await Promise.all(packs.map(p=>p.getDocuments()))).flat();
   const keys=new Set(docs.map(d=>d.system.contentId));

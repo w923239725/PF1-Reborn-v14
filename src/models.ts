@@ -120,9 +120,12 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const str=delta(oldStr,body.str),dex=delta(oldDex,body.dex);
     const factor=scheme?.style==="twoHanded"?1.5:(scheme?.style==="offHand" || scheme?.style==="secondary")?0.5:1;
     const flat=(n:number)=>n<0?n:Math.floor(n*factor);
+    if (!s.build && (raw??s).extensions) {
+      const base=(raw??s).extensions;
+      s.extensions={...base,pools:derivedPools(actor,base.pools)};
+    }
     if (!s.build && !s.bond) {
       const base=raw??s;
-      if (base.extensions) s.extensions={...base.extensions,pools:derivedPools(actor,base.extensions.pools)};
       if (base.hp) s.hp.max=Math.max(1,base.hp.max-drain);
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);

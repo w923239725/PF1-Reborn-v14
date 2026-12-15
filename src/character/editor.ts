@@ -5,7 +5,7 @@ import { conditions } from "../rules/encounter";
 import { confirm, esc, input } from "../spells/display";
 import { abilityKeys, bonusTypes, circles, predicates, replacements, rolls, ruleKinds,
   stats, validRule } from "./house";
-import type { Rule, Rules } from "./house";
+import type { Rule, Rules, Source } from "./house";
 import { activeRules, designated, guard, label as t, protectedPath, stamp } from "./actor";
 import { technique } from "../rules/technique";
 import { pending } from "../lab/battle-state";
@@ -13,12 +13,12 @@ import { control } from "./sheet";
 import { numeric } from "./wizard";
 
 type Owner = foundry.documents.Actor | foundry.documents.Item;
-function description(r:Rule) {
+function description(r:Rule|Source) {
   const target = r.target.includes("-") || r.target.includes(":") ? r.target :
     conditions.some(k=>k===r.target) ? game.i18n.localize(`Reborn.Battle.${r.target}`) : t(r.target);
   return `${t(r.when)} · ${t(r.kind)} · ${target} ${
     r.kind==="substitute" ? t(r.ability) : ["grant","suppress"].includes(r.kind) ? "" :
-      `${r.amount} ${r.kind==="bonus"?t(r.type):""}`} · ${r.reason}`;
+      `${r.amount} ${r.type==="trait"?game.i18n.localize("TYPES.Item.trait"):r.kind==="bonus"?t(r.type):""}`} · ${r.reason}`;
 }
 function options(key:string,values:readonly string[],current?:string) {
   return `<select name="${key}">${values.map(v=>`<option value="${v}" ${current===v?"selected":""}>${esc(

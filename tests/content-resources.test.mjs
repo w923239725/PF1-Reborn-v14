@@ -1,0 +1,148 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { stamp } from "../src/character/actor";
+import { restPatch } from "../src/character/sheet";
+import { rollSkill, spendResource } from "../src/content/panel";
+import { catalogById, packItem } from "../src/content/catalog";
+import { registerRuleProvider } from "../src/providers";
+import { energyTypes } from "../src/rules/mitigation";
+import { getActorSummary } from "../src/summaries";
+
+afterEach(()=>vi.unstubAllGlobals());
+const key="crb-performance";
+const rawPool=`system.extensions.pools.${key}`;
+const scope="pf1-reborn";
+
+// Only Foundry's storage, Roll and ChatMessage are replaced. Reprepare from saved fields on every update.
+async function fixture(pet=false) {
+  const messages=[];
+  vi.stubGlobal("foundry",{abstract:{TypeDataModel:class{}},data:{fields:{}},utils:{escapeHTML:s=>s},
+    dice:{Roll:class {async evaluate(){return {total:11}}}},
+    documents:{ChatMessage:{create:async data=>{messages.push(data);return data}}}});
+  const {CreatureData}=await import("../src/models");
+  const gm={id:"gm",active:true,isGM:true};
+  const build={version:1,race:"human",flexible:"cha",scores:{str:12,dex:14,con:12,int:14,wis:12,cha:16},
+    steps:Array.from({length:7},()=>({job:"bard",die:5,variants:[],choice:"",ranks:{},feats:[]}))};
+  const source={system:{
+    build:pet?null:build,bond:pet?{rank:6,master:"other"}:null,lastRest:null,
+    hp:{value:30,temp:0,max:30},damage:{count:0,faces:6,flat:0},defenses:{},battle:{reach:5,minimum:5},
+    attack:{},magic:{bow:false,enhancement:0},house:{entries:[]},timed:{entries:[]},
+    loadout:{active:"",profiles:[],bypass:"none",bab:0},energy:Object.fromEntries(energyTypes.map(k=>[k,{}])),
+    extensions:{tracks:{},pools:{}},wallet:{gp:0,pp:0,cp:0,sp:0},spellSlots:{}
+  },flags:{[scope]:{classUsage:{}}}};
+  const item=id=>({...packItem(catalogById.get(id)),id,visible:true,testUserPermission:()=>true});
+  const items=[item("class-bard"),item("skill-perform-dance"),item("trait-metamagic-master")];
+  items[1].system.rank=3;
+  const actor={id:"AbCdEfGh12345678",uuid:"Actor.AbCdEfGh12345678",name:"Sample",type:pet?"npc":"character",
+    isOwner:true,visible:true,testUserPermission:()=>true,items,system:null,
+    getFlag:(ns,path)=>path.split(".").reduce((o,k)=>o?.[k],source.flags[ns]),
+    toObject:()=>structuredClone(source),
+    reset(){
+      actor.system=structuredClone(source.system);
+      CreatureData.prototype.prepareDerivedData.call({parent:actor,_source:source.system});
+    },
+    async update(patch){
+      for(const [path,v] of Object.entries(patch)) {
+        const parts=path.split("."),k=parts.pop();
+        const o=parts.reduce((p,field)=>p[field]??={},source);
+        if (k.startsWith("-=")) delete o[k.slice(2)];
+        else o[k]=structuredClone(v);
+      }
+      actor.reset();
+      return actor;
+    }};
+  const combat={id:"encounter",active:true,started:true,round:1,turns:[{actor}],getFlag:()=>undefined};
+  vi.stubGlobal("game",{ready:true,user:gm,users:new Map([[gm.id,gm]]),socket:{connected:true},
+    actors:new Map([[actor.id,actor]]),combat,combats:[combat],scenes:[],i18n:{lang:"en",localize:k=>k},
+    settings:{get:(_,k)=>k==="labGM"?gm.id:k==="house"?{entries:[]}:undefined}});
+  actor.reset();
+  const spend=(undo=false,proof=stamp(actor))=>spendResource(actor,key,undo,proof);
+  const spent=()=>actor.system.extensions.pools[key].spent;
+  return {actor,source,combat,spend,spent,messages};
+}
+
+it("prepares unavailable companion pool rows from source without changing the persisted extension",async()=>{
+  const {actor,source}=await fixture(true);
+  game.combat=null;
+  const expected={max:0,spent:0,refresh:"rest"};
+  expect(actor.system.extensions.pools[key]).toEqual(expected);
+  expect(getActorSummary(actor.id).resources[0]).toMatchObject({...expected,available:false,remaining:0});
+  expect(source.system.extensions.pools).toEqual({});
+  delete actor.system.extensions.pools[key];
+  expect(getActorSummary(actor.id).resources[0].available).toBe(false);
+});
+it("keeps all charged rounds across backward jumps, undo, reload and distinct encounters",async()=>{
+  const {spend,combat,spent,source,actor}=await fixture();
+  await spend();
+  combat.round=2;await spend();
+  actor.reset();
+  combat.round=1;
+  await expect(spend()).rejects.toThrow("Blocked");
+  await expect(spend(true)).rejects.toThrow("Conflict");
+  expect(spent()).toBe(2);
+  combat.round=2;await spend(true);
+  expect(spent()).toBe(1);
+  combat.round=1;await expect(spend()).rejects.toThrow("Blocked");
+  combat.id="elsewhere";await spend();await spend(true);
+  combat.id="encounter";await expect(spend()).rejects.toThrow("Blocked");
+  await spend(true);
+  expect(source.system.extensions.pools).toEqual({});
+  await expect(spend(true)).rejects.toThrow("Conflict");
+  await spend();expect(spent()).toBe(1);
+});
+it("honors a legacy receipt, rejects stale forms, and prevents refunds across a rest",async()=>{
+  const {actor,source,spend,spent,combat}=await fixture();
+  const stale=stamp(actor);
+  await spend();
+  source.flags[scope].classUsage[key]=source.flags[scope].classUsage[key][0];
+  await expect(spend()).rejects.toThrow("Blocked");
+  combat.round=2;
+  await expect(spend(false,stale)).rejects.toThrow("Conflict");
+  await spend();
+  combat.round=1;await expect(spend()).rejects.toThrow("Blocked");
+  await actor.update(restPatch(actor,86400,30));
+  expect(spent()).toBe(0);
+  await expect(spend(true)).rejects.toThrow("Conflict");
+  await spend();expect(spent()).toBe(1);
+  await actor.update({[`${rawPool}.spent`]:20});
+  await expect(spend()).rejects.toThrow("Blocked");
+  await expect(spend(true)).rejects.toThrow("Conflict");
+});
+it("refuses non-GMs and concurrent spending, and does not charge a different round",async()=>{
+  const {actor,spend,spent,combat}=await fixture();
+  game.user.isGM=false;await expect(spend()).rejects.toThrow("Unavailable");
+  game.user.isGM=true;
+  const old=spend();combat.round=2;await expect(old).rejects.toThrow("StaleTurn");
+  const results=await Promise.allSettled([spend(),spend()]);
+  expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+  expect(spent()).toBe(1);
+  expect(getActorSummary(actor.id).resources[0].remaining).toBe(19);
+});
+it("does not treat an unready combat tracker as an out-of-combat skill check",async()=>{
+  const {actor,messages}=await fixture();
+  await expect(rollSkill(actor,"perform:dance")).rejects.toThrow("StaleTurn");
+  expect(messages).toEqual([]);
+});
+it("leaves a conflicting size change to the GM before a specialty roll",async()=>{
+  const {actor,messages}=await fixture();
+  game.combat=null;
+  for(const steps of [1,-1]) actor.items.push({type:"buff",system:{sizeChange:{kind:"actual",steps,person:true}}});
+  await expect(rollSkill(actor,"perform:dance")).rejects.toThrow("Manual");
+  expect(messages).toEqual([]);
+});
+it("combines house, timer and provider modifiers once on an actual out-of-combat check",async()=>{
+  const {actor,source,messages}=await fixture();
+  game.combat=null;
+  source.system.house.entries=["morale","luck"].map((type,i)=>({kind:"bonus",target:"skill",type,
+    when:"always",amount:i+1,ability:"str",reason:"Table"}));
+  source.system.timed.entries=[{id:"T000000000000001",kind:"spell",key:"heroism",level:5,end:120},
+    {id:"T000000000000002",kind:"condition",key:"shaken",level:1,end:120}];
+  actor.reset();
+  const remove=registerRuleProvider("test:skill",{actorId:actor.id,modifiers:[{type:"competence",stat:"skill",value:3}]});
+  try {
+    await rollSkill(actor,"perform:dance");
+    expect(messages[0].content).toContain("Perform (Dance) · 11 + (10) + (5) = 26");
+    expect(messages[0].whisper).toEqual(["gm"]);
+  } finally {remove()}
+  await rollSkill(actor,"perform:dance");
+  expect(messages[1].content).toContain("11 + (10) + (2) = 23");
+});

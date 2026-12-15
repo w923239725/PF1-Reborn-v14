@@ -27,7 +27,7 @@ import { bonuses, liveGrants, pool, pools, saveBonus } from "./effects";
 import type { MagicCast } from "./effects";
 import { afterTemporary, consume } from "../rules/pools";
 import type { Use } from "../rules/pools";
-import { resolveSpell, scale, stacked } from "./engine";
+import { resolveSpell, scale, stacked, type Bonus } from "./engine";
 import { defenseModifier, touchModifier } from "./profile";
 import { rounds } from "./schema";
 import type { SpellDefinition } from "./schema";
@@ -55,6 +55,7 @@ function number(value: unknown, max: number, min = 0) {
 }
 
 interface Selection {
+  requireApproval?:boolean;
   innate?:foundry.documents.Item;
   source:Participant;spell:SpellDefinition;book:Book;level:number;left:number;
   device?:Device;qualification?:string;meta?:Meta[];
@@ -386,7 +387,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   e.summary = summary.join("\n");
   if (automated) {
     if (singleStep) battleSignal(c,e,"actionDeclared");
-    return submitEffects(turn,expected,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls);
+    return submitEffects(turn,expected,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls,selection.requireApproval);
   }
   if (singleStep) preview.push(`${turnText(action)} · CL ${cl} · DC ${dc}`);
   if (!await confirm(title,[e.summary,...preview,tr(device?"commitDevice":innate?"commitAbility":"commit")].join("\n"))) return;
@@ -401,7 +402,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
 }
 
 export async function innateCast(turn:ActiveTurn,source:Participant,item:foundry.documents.Item,spell:SpellDefinition,
-                                 targets:Participant[],cl:number,dc:number,hostile:string) {
+                                 targets:Participant[],cl:number,dc:number,hostile:string,requireApproval=false) {
   const r=spell.rule;
   const config=technique.parse(item.system.technique);
   if (r.kind==="auto" || r.kind==="assist") {
@@ -423,7 +424,7 @@ export async function innateCast(turn:ActiveTurn,source:Participant,item:foundry
     data[`a${p.id}`]=p.id===source.id || p.token.disposition*source.token.disposition===1;
     if (r.kind==="auto" && r.missiles && r.dice) data[`m${p.id}`]=scale(r.dice.count,cl);
   }
-  return resolve(turn,{source,spell,book,level,innate:item,left:1},data,signature(turn));
+  return resolve(turn,{source,spell,book,level,innate:item,left:1,requireApproval},data,signature(turn));
 }
 
 export async function useDevice(turn:ActiveTurn,device:Device,access:string,reviewItem:()=>void) {
@@ -449,7 +450,7 @@ export async function useDevice(turn:ActiveTurn,device:Device,access:string,revi
 }
 
 // Callers outside the native tracker retain the step-by-step flow.
-export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell?:string) {
+export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell?:string,requireApproval=false) {
   checkGM();
   const choices = options(turn).filter(s=>!onlySpell || (s.source.actor===turn.actor && s.spell.id===onlySpell));
   if (!choices.length) throw new LabError("NoSlots");
@@ -489,7 +490,7 @@ export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell
     checkGM();
     const live = requireTurn(turn.stamp);
     if (pending(live.combat) || signature(live) !== expected || disabled(live.combat,selected.source)) throw new LabError("StaleTurn");
-    await resolve(live,selected,params,expected,singleStep);
+    await resolve(live,{...selected,requireApproval},params,expected,singleStep);
   });
 }
 
@@ -519,6 +520,10 @@ const checks: Record<string,Stat[]> = {
   skill:["skill","guidance"], perception:["skill","perception","guidance"],
   strength:["strength"], strengthSkill:["strength","skill","guidance"], fear:["save","fearSave","guidance"]
 };
+const skillKind=(s:{id:string;ability:string})=>s.id==="perception"?"perception":s.ability==="str"?"strengthSkill":"skill";
+export function skillModifier(skill:{id:string;ability:string},list:Bonus[],conditions:Set<string>) {
+  return stacked(list,checks[skillKind(skill)],{filters:["marked"]})-stacked(list,"negativeLevels")+penalty(conditions);
+}
 
 export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.documents.Actor;id:string}) {
   checkGM();
@@ -541,7 +546,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
   if (!p) throw new LabError("Invalid");
   if (stature(p.actor).conflict) throw new LabError("Manual");
   const skill = p.actor.system.build ? character(p.actor).ranks.find(s=>`auto:${s.id}`===data.kind || `branch:${p.id}:${s.id}`===data.kind) : undefined;
-  const kind = skill ? (skill.id==="perception" ? "perception" : skill.ability==="str" ? "strengthSkill" : "skill") : String(data.kind);
+  const kind = skill ? skillKind(skill) : String(data.kind);
   if (!Object.hasOwn(checks,kind) || (skill?.trained && !skill.rank)) throw new LabError("Manual");
   const list = bonuses(c,p,target);
   const e = start(turn,p,target ? [target] : [p],"check");
@@ -551,7 +556,8 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
     const die = await roll();
     battleSignal(c,e,"actionRolled");
     const base = (skill?.total ?? 0)+number(data.base,999,-999);
-    const mod = stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") + penalty(statuses(c,p.id));
+    const mod = skill?skillModifier(skill,list,statuses(c,p.id)):
+      stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") + penalty(statuses(c,p.id));
     e.uses = [];
     if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
     e.summary = `${label(p)} · ${skill ? (cn()?skill.cn:skill.en) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;

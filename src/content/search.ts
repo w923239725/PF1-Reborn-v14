@@ -4,16 +4,19 @@ import { LabError } from "../lab/settlement";
 import { freeze, visibleToken } from "../summaries";
 import { classes } from "../spells/schema";
 import { stature } from "../character/stature";
-import { catalogByDoc, catalogById, normalize, type Entry } from "./catalog";
+import { catalogByDoc, catalogById, nameHash, normalize, type Entry } from "./catalog";
 import { itemView, names } from "./view";
 import { localizeEntry, localeText } from "./locale";
 import { creatureTags } from "./character";
 
 const cr=z.number().min(0).max(100);
+const itemTypes=["race","class","trait","skill","feat","gear","spell","buff"] as const;
+const items=new Set<string>(itemTypes);
 const filters=z.strictObject({
-  type:z.enum(["race","class","trait","skill","feat","gear","spell","buff","character","npc"]).optional(),
+  type:z.enum([...itemTypes,"character","npc"]).optional(),
   book:z.enum(classes).optional(),level:z.int().min(0).max(30).optional(),
   source:z.enum(["pack","world","token"]).optional(),limit:z.int().min(1).max(1000).default(50),
+  packType:z.enum(["Actor","Item"]).optional(),
   size:z.string().max(30).optional(),creatureType:z.string().max(60).optional(),hasSpells:z.boolean().optional(),
   traits:z.array(z.string().min(1).max(60)).max(40).optional(),
   challengeRating:z.union([cr,z.strictObject({min:cr.default(0),max:cr.default(100)}).refine(r=>r.min<=r.max)]).optional()
@@ -32,15 +35,19 @@ const readable=(pack:LabPack)=>pack.visible && pack.testUserPermission(game.user
 export async function searchCatalog(query:string,input:z.input<typeof filters>={}) {
   if (!game.ready || typeof query!=="string" || query.length>200) throw new LabError("Invalid");
   const f=filters.parse(input),user=game.user,q=normalize(query);
+  if (f.packType) {
+    if (f.source && f.source!=="pack") throw new LabError("Invalid");
+    f.source="pack";
+  }
   const hits:Hit[]=[];
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
-  function add(hit:Hit,e?:Entry) {
+  function add(hit:Hit,e?:Entry,official=false) {
     if (hits.length>=f.limit || (f.type && f.type!==hit.type)) return;
     if (e?.type===hit.type) {
       if (![hit.name,...names(e)].some(n=>normalize(n).includes(q))) return;
       const t=localizeEntry(e);
       hit.contentId=e.contentId;
-      if (hit.source==="pack") hit.name=t.displayName??t.name;
+      if (official || e.originalHash && nameHash(hit.name)===e.originalHash) hit.name=t.displayName??t.name;
       hit.description??=t.description;
       if (e.type==="spell") {
         const allowed=e.bindings.filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
@@ -64,6 +71,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
   const indexes=[];
   if (!f.source || f.source==="pack") for (const pack of game.packs) {
     if (!readable(pack) || !["Actor","Item"].includes(pack.documentName)) continue;
+    if (f.packType && pack.documentName!==f.packType) continue;
     if ((f.book || f.type && !["npc","character"].includes(f.type)) && pack.documentName!=="Item") continue;
     if ((creature || f.type==="npc" || f.type==="character") && pack.documentName!=="Actor") continue;
     const index=await pack.getIndex({fields:["type","system.contentId","system.secret","system.bond.master","prototypeToken.hidden"]});
@@ -87,10 +95,12 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     if (pack.documentName==="Item") for (const row of index) {
       if (hits.length>=f.limit) break;
       if (pack.index?.has(row._id)===false) continue;
-      const e=["pf1-reborn.spells","pf1-reborn.sizes","pf1-reborn.content"].includes(pack.collection)?
-        catalogByDoc.get(row._id):catalogById.get(row.system?.contentId??"");
+      const official=["pf1-reborn.spells","pf1-reborn.sizes","pf1-reborn.content"].includes(pack.collection);
+      const e=official?catalogByDoc.get(row._id):catalogById.get(row.system?.contentId??"");
+      const type=row.type??e?.type??"item";
+      if (f.packType && !items.has(type)) continue;
       add({id:row._id,uuid:`Compendium.${pack.collection}.Item.${row._id}`,pack:pack.collection,name:row.name,
-        type:row.type??e?.type??"item",source:"pack"},e);
+        type,source:"pack"},e,official);
     }
   }
   if (!f.source || f.source==="world") {

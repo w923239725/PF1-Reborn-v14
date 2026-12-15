@@ -8,16 +8,18 @@ import { allSpells, byId } from "../spells/catalog";
 import frozen from "../spells/frozen.json";
 import samples from "./samples.json";
 
-const text=z.string().trim().min(1).max(8000).refine(s=>!/<[!/?a-z]|\[\[|@[\w-]+\[|[\u0000-\u0008]/i.test(s));
+export const safeContentText=(s:string)=>!/<[!/?a-z]|\[\[|@[\w-]+\[|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\p{Bidi_Control}]/iu.test(s);
+const text=z.string().max(8000).refine(safeContentText).trim().min(1);
 const key=z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,95}$/).refine(v=>!(v in Object.prototype));
 const docId=z.string().regex(/^[a-zA-Z0-9]{16}$/);
-const title=text.refine(s=>s.length<=160 && !/\p{C}/u.test(s));
+const title=z.string().refine(s=>!/\p{C}/u.test(s)).pipe(text).refine(s=>s.length<=160);
 const label=z.strictObject({name:title,description:text});
-const origin=(host:string)=>z.url().refine(raw=>{
+const origin=(host:string)=>z.string().regex(/^[^\s\p{C}]+$/u).pipe(z.url()).refine(raw=>{
   const u=new URL(raw);
   return u.origin===`https://${host}` && !u.username && !u.password && u.pathname!=="/";
 },`expected https://${host}/`);
 const fields={contentId:key,docId,source:origin("aonprd.com"),en:label,cn:label,original:title.optional(),
+  originalHash:z.string().regex(/^[0-9a-f]{64}$/).optional(),
   legacyIds:z.array(docId).default([]),aliases:z.array(title).default([]),aliasSource:origin("www.d20pfsrd.com").optional(),
   refs:z.array(key).default([])};
 const pool=z.strictObject({id:key,unit:z.enum(["round","point","use"]),start:z.int().min(1).max(20),
@@ -28,11 +30,11 @@ const tier=z.enum(["L1","L2","L3","L4"]);
 const entry=z.discriminatedUnion("type",[
   z.strictObject({...fields,type:z.literal("race"),key:z.enum(races)}),
   z.strictObject({...fields,type:z.literal("class"),key:z.enum([...jobs,"magus"]),pools:z.array(pool).max(16)}),
-  z.strictObject({...fields,type:z.literal("trait"),category:key,bonuses:z.array(z.strictObject({
+  z.strictObject({...fields,type:z.literal("trait"),category:key.refine(k=>k===k.toLowerCase()),bonuses:z.array(z.strictObject({
     target:z.enum(["initiative","fort","ref","will","ac","cmd","cmb"]),amount:z.int().min(1).max(20)
-  }))}),
+  })).refine(rows=>new Set(rows.map(v=>v.target)).size===rows.length)}),
   z.strictObject({...fields,type:z.literal("skill"),key:key.refine(k=>skills.some(s=>s.id===k)),
-    branch:z.string().trim().min(1).max(48).regex(/^[^<>[\]@\p{C}]+$/u).optional()}),
+    branch:z.string().regex(/^[^<>[\]@\p{C}]+$/u).trim().min(1).max(48).optional()}),
   z.strictObject({...fields,type:z.literal("feat"),key:z.enum(feats)}),
   z.strictObject({...fields,type:z.literal("gear"),subtype:z.enum(["gear","armor","weapon","magic"]),
     price:z.int().min(0).max(1e11),weight:z.number().min(0).max(1e6),defense:z.int().min(0).max(99).optional(),
@@ -45,21 +47,43 @@ const entry=z.discriminatedUnion("type",[
 export type Entry=z.infer<typeof entry>;
 export type Pool=z.infer<typeof pool>;
 export const normalize=(value:string)=>value.normalize("NFKC").replace(/[‘’]/g,"'").trim().replace(/\s+/g," ").toLowerCase();
+export const nameHash=(s:string)=>bytesToHex(sha256(new TextEncoder().encode(normalize(s))));
 const manifest=z.strictObject({version:z.literal(1),rules:z.literal("https://aonprd.com/"),
   naming:z.literal("https://www.d20pfsrd.com/"),terminology:z.literal("https://chm.zhtrpg.com/"),
   legacy:z.record(key,docId),entries:z.array(entry)});
 const frozenRows=z.array(z.strictObject({id:key,docId,name:text,cn:text,legacyId:docId,legacyName:text,
-  source:text.refine(v=>!/https?:|www\.|\.com\b/i.test(v)),tier,bindings:z.array(binding).min(1)}));
+  source:z.string().regex(/^(?:CRB|APG|ACG|UC|UM|CoP|Player Companion)(?: p\.\d+)?$/),tier,bindings:z.array(binding).min(1)}));
 
 export function family(key:string) {
   return key.startsWith("knowledge")?"knowledge":["craft","perform","profession"].includes(key)?key:undefined;
 }
-export function branchId(key:string,branch:string) {
+function branchIndex(rows:readonly Entry[]) {
+  const index=new Map<string,string>();
+  const register=(group:string,id:string,aliases:string[])=>{
+    for(const value of aliases) {
+      const k=`${group}:${normalize(value)}`;
+      if (index.has(k) && index.get(k)!==id) throw Error(`Duplicate skill branch ${k}`);
+      index.set(k,id);
+    }
+  };
+  const suffix=(s:string)=>normalize(s).match(/\(([^()]+)\)$/)?.[1];
+  for (const skill of skills) {
+    const group=family(skill.id);
+    if (group) register(group,skill.id,[skill.en,skill.cn,...[skill.en,skill.cn].flatMap(s=>suffix(s)??[])]);
+  }
+  for (const r of rows) if (r.type==="skill" && r.branch) {
+    const group=family(r.key);
+    if (!group) throw Error(`Invalid branch ${r.contentId}`);
+    const labels=[r.en.name,r.cn.name];
+    register(group,`${group}:${normalize(r.branch)}`,[r.branch,...labels,...labels.flatMap(s=>suffix(s)??[])]);
+  }
+  return index;
+}
+export function branchId(key:string,branch:string,index=branches) {
   const group=family(key);
   if (!branch || !group) return key;
   const name=normalize(branch);
-  const match=skills.find(s=>family(s.id)===group && [s.en,s.cn].some(n=>normalize(n).split("(")[1]?.slice(0,-1)===name));
-  return match?.id??`${group}:${name}`;
+  return index.get(`${group}:${name}`)??`${group}:${name}`;
 }
 
 // The spell engine remains the sole owner of recipes and class bindings.
@@ -91,6 +115,7 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
       en:{name:s.en,description:`${s.ability.toUpperCase()} · ${s.trained?"Trained":"Untrained checks allowed"}; check penalty ×${s.penalty}.`},
       cn:{name:s.cn,description:`${s.ability.toUpperCase()} · ${s.trained?"需受训":"允许未受训检定"}；检定罚值 ×${s.penalty}。`}}));
   }
+  const index=branchIndex(rows);
   const ids=new Set<string>(),docs=new Set<string>(),bridge=new Map<string,string>(),pools=new Set<string>();
   const names=new Map<string,string>(),aliases=new Set<string>(),keys=new Set<string>();
   for (const r of rows) {
@@ -100,14 +125,16 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
       const branch=r.type==="skill" && r.branch;
       if (branch && !family(r.key))
         throw Error(`Invalid branch: ${r.contentId}`);
-      const k=`${r.type}:${branch?branchId(r.key,branch):r.key}`;
+      const k=`${r.type}:${branch?branchId(r.key,branch,index):r.key}`;
       if (keys.has(k)) throw Error(`Duplicate rules key ${k}`);
       keys.add(k);
     }
     if (new Set(r.legacyIds).size!==r.legacyIds.length || new Set(r.aliases.map(normalize)).size!==r.aliases.length)
       throw Error(`Duplicate bridge ${r.contentId}`);
-    if ((r.aliases.length>0)!==!!r.aliasSource || (r.type!=="spell" && r.original!==r.en.name && !r.aliases.includes(r.en.name)))
+    if ((r.aliases.length>0)!==!!r.aliasSource || (r.type!=="spell" && r.original!==r.en.name) ||
+        (r.originalHash && (!r.aliases.includes(r.en.name) || bridge.has(r.originalHash))))
       throw Error(`Missing naming bridge: ${r.contentId}`);
+    if (r.originalHash) bridge.set(r.originalHash,r.contentId);
     // Natural names may coincide across types (Fly is both a skill and a spell).
     for(const name of [r.contentId,r.docId,...r.legacyIds]) {
       const k=normalize(name);
@@ -134,12 +161,20 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
         byId.get(r.contentId)?.tier!==r.tier)) throw Error(`Invalid spell template ${r.contentId}`);
   }
   for(const k of aliases) if (bridge.has(k) && bridge.get(k)!==names.get(k)) throw Error(`Conflicting alias ${k}`);
+  for (const k of names.keys()) if (bridge.has(nameHash(k))) throw Error("Private match key in public names");
   for (const r of rows) for (const ref of r.refs) if (!ids.has(ref) || ref===r.contentId)
     throw Error(`Broken reference: ${r.contentId} → ${ref}`);
   if (new Set(rows.map(r=>r.type)).size!==7) throw Error("Missing content type");
   return rows;
 }
 export const catalog:readonly Entry[]=validateContent(samples);
+const branches=branchIndex(catalog);
+export const catalogByBranch=new Map(catalog.flatMap(e=>e.type==="skill"?
+  [[branchId(e.key,e.branch??""),e] as const]:[]));
+const privateNames=new Map(catalog.flatMap(e=>e.originalHash?[[e.originalHash,e.en.name] as const]:[]));
+export function publicName(value:string) {
+  return privateNames.get(nameHash(value))??value;
+}
 export const catalogById=new Map(catalog.map(e=>[e.contentId,e]));
 export const catalogByDoc=new Map(catalog.map(e=>[e.docId,e]));
 export function packItem(e:Entry) {

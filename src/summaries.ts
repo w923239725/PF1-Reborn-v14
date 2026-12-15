@@ -1,21 +1,17 @@
 import { searchable } from "./library";
-import { activeRules, character } from "./character/actor";
-import { ruleBonuses } from "./character/house";
+import { character } from "./character/actor";
 import { needsRuling, stature } from "./character/stature";
 import { participants, statuses } from "./lab/battle-state";
 import { activeStances, grapple, veil } from "./lab/relations";
 import { readyForPrivate } from "./lab/private-events";
 import { LabError } from "./lab/settlement";
-import { provided } from "./providers";
-import { bonuses, liveGrants } from "./spells/effects";
+import { bonuses, liveGrants, passiveBonuses, passiveConditions } from "./spells/effects";
 import { stacked } from "./spells/engine";
-import { timedBonuses, visibleTimers } from "./time/effects";
 import { loadout } from "./rules/loadout";
 import { isBook } from "./spells/schema";
 import { spontaneous } from "./spells/books";
 import { restrictedUsed } from "./spells/metamagic";
 import { energyTypes } from "./rules/mitigation";
-import { conditions } from "./rules/encounter";
 import { wolf } from "./character/companion";
 import { classPools, creatureTags, definition, specialties, traits } from "./content/character";
 import { itemView } from "./content/view";
@@ -56,7 +52,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
   if (c && candidates.length && (!readyForPrivate(c) || candidates.length>1)) throw new LabError("Unavailable");
   const p=candidates.length===1?candidates[0]:undefined;
   const hero=s.build && character(a);
-  const list=c && p?bonuses(c,p):[...ruleBonuses(activeRules(a)),...timedBonuses(a),...provided(a)];
+  const list=c && p?bonuses(c,p):passiveBonuses(a);
   const effects=new Set<string>();
   if (c && p) {
     for (const k of statuses(c,p.id)) effects.add(k);
@@ -70,11 +66,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
       if (["dazed","staggered"].includes(x.stat) && x.value) effects.add(x.stat);
     }
   } else {
-    for (const t of visibleTimers(a)) if (t.kind==="condition" && conditions.some(k=>k===t.key)) effects.add(t.key);
-    for (const r of activeRules(a)) if (conditions.some(k=>k===r.target)) {
-      if (r.kind==="grant") effects.add(r.target);
-      if (r.kind==="suppress") effects.delete(r.target);
-    }
+    for (const condition of passiveConditions(a)) effects.add(condition);
   }
   const parsed=loadout.safeParse(s.loadout);
   if (!parsed.success) throw new LabError("Invalid");
@@ -94,7 +86,8 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
         weight:i.system.weight,price:i.system.price,charges:i.system.product?.charges}),...(i.system.technique && {action:i.system.technique.action})};
   });
   const pools=classPools(a,hero??undefined).filter(p=>visible.has(p.itemId)).map(p=>{
-    const v=s.extensions.pools[p.key];
+    const v=s.extensions?.pools?.[p.key];
+    if (!v) return {...p,available:false,spent:0,remaining:0,refresh:"rest"};
     return {...p,max:v.max,spent:v.spent,remaining:Math.max(0,v.max-v.spent),refresh:v.refresh};
   });
   const branches=specialties(a).filter(r=>visible.has(r.itemId)).map(r=>{

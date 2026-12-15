@@ -4,6 +4,8 @@
 
 ## 在隔离副本安装和恢复
 
+0.16.1 还识别已核验的 0.16.0 适配文件，`check` 显示 `upgrade available` 时可按下列流程升级，原始查询备份保持不变。未知改动仍拒绝覆盖。请同时更新系统和适配文件：新版 `search-compendium` 按 `packType` 一次查询，不再逐子类型重复扫描。
+
 只对隔离副本操作。安装或恢复时退出该副本的 Foundry 客户端，且不要同时运行插件更新或其他安装器。使用 Node.js 24，从本仓库根目录执行：
 
 ```bash
@@ -29,6 +31,8 @@ node integrations/foundry-mcp-bridge/install.mjs restore "$bridge"
 | `list-creatures-by-criteria` | 将条件交给系统 catalog，合并世界 NPC、可见 Token 和合集 NPC。支持体型、种类、CR（小数或范围）、确切等级、法术标志、特征和数量限制。不走旧增强索引，也不做名称猜测。 |
 | `search-compendium` | 只查合集；不指定 `packType` 时包含全部系统支持类型。`Actor` 查 `npc`、`character`；`Item` 查 `gear`、`spell`、`feat`、`buff`、`race`、`class`、`skill`、`trait`。示例：`wizard:3`、`book:wizard level:3 fireball`、`book:wizard level:0`。冲突的条件报错，不支持的包类型或条件不回退。 |
 | `use-item` | 只排队 GM 确认，返回 `status: "pending"` 和 `requestId`。目标可用行动场景中的 Token ID、精确名、同场景 Token UUID 或无歧义的 `self`；隐藏、找不到、重复或有歧义的目标报错。桥将场景内 Token ID 交给系统。Node 0.8.4 自动设置的 `consume: true` / `skipDialog: true` 不改变确认或消耗规则，不支持指定升环或强制不消耗。 |
+
+未传目标时，申请会列出 GM 当前地图选择；批准时应与所示目标一致。首次批准允许投骰和预览，不是同意扣账。即使世界选择全自动，MCP 的特技、类法术与法术仍需 GM 在待审卡或最终确认窗中明确应用；消耗品沿用原生消耗确认。直接从游戏内发动仍遵守世界设置。
 
 桥只在解析身份时查看 Foundry 的 ID、名称和 Token 可见性元数据，不读取 Actor/Item 的原始 `system`、flags 或活文档数据。当前 GM 的可见性由系统公开接口判定；桥的 GM 权限不能用于代查并转发给普通玩家。
 

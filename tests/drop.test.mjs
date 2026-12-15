@@ -124,6 +124,19 @@ it("captures only card Item drops once and lets unrelated or native same-sheet s
   expect(f.a.createEmbeddedDocuments).toHaveBeenCalledTimes(1);
 });
 
+it("allows separate deliberate drops of catalog gear but still rejects rapid duplicate events",async()=>{
+  const f=fixture(),item=f.source("gear","Backpack",{contentId:"gear-backpack",quantity:1});
+  f.drag(item);f.drag(item);await flush();
+  expect(f.embedded.size).toBe(1);
+  f.drag(item);await flush();
+  expect([...f.embedded.values()].map(i=>i.system.contentId)).toEqual(["gear-backpack","gear-backpack"]);
+});
+it.each(["\u000b","\u001b","\u202e","\u2068"])("rejects unsafe template controls before creating items",async c=>{
+  const f=fixture();f.drag(f.source("feat","Feat",{summary:`Unsafe${c}text`}));
+  await flush();
+  expect(f.a.createEmbeddedDocuments).not.toHaveBeenCalled();
+  expect(f.notices.warn).toHaveBeenCalled();
+});
 it("copies one clean equipment template and rejects embedded, malformed, reserved and transaction-managed sources",async()=>{
   const f=fixture();
   const gear=f.source("gear","Template Shield",{

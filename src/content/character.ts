@@ -2,11 +2,12 @@ import type { Derived, Extensions } from "../character/rules";
 import { z } from "zod";
 import { mod, rankBudget } from "../character/rules";
 import type { Source } from "../character/house";
-import { branchId, catalogById, family, type Pool } from "./catalog";
+import { branchId, catalogByBranch, catalogById, family, type Pool } from "./catalog";
 export {branchId,family} from "./catalog";
 
 type Actor=foundry.documents.Actor;
 type Item=foundry.documents.Item;
+const byOrder=(a:Item,b:Item)=>(a.sort??0)-(b.sort??0) || (a.id<b.id?-1:a.id>b.id?1:0);
 const creature=z.strictObject({
   level:z.int().min(0).max(30).optional(),challengeRating:z.number().min(0).max(100).optional(),
   creatureType:z.string().regex(/^[a-z][a-z -]{0,59}$/i).optional(),
@@ -31,7 +32,7 @@ export function traits(a:Actor) {
     if (i.type!=="trait") return [];
     const entry=definition(i);
     return entry?.type==="trait"?[{item:i,entry}]:[];
-  }).sort((a,b)=>(a.item.sort??0)-(b.item.sort??0) || a.item.id.localeCompare(b.item.id)).map(row=>{
+  }).sort((a,b)=>byOrder(a.item,b.item)).map(row=>{
     const active=row.item.system.enabled!==false && !seen.has(row.entry.category);
     if (active) seen.add(row.entry.category);
     return {...row,active};
@@ -42,7 +43,7 @@ export function traitRules(a:Actor) {
   const best=new Map<string,Source>();
   for (const {entry,active} of traits(a)) if (active) for (const {target,amount} of entry.bonuses) {
     if ((best.get(target)?.amount??0)>=amount) continue;
-    best.set(target,{target,amount,kind:"adjust",when:"always",type:"untyped",ability:"str",
+    best.set(target,{target,amount,kind:"adjust",when:"always",type:"trait",ability:"str",
       reason:entry.en.name,source:`trait:${entry.contentId}`});
   }
   return [...best.values()];
@@ -77,8 +78,7 @@ export function derivedPools(a:Actor,base:Extensions["pools"],d?:Derived) {
 
 const ownedPools=new Set([...catalogById.values()].flatMap(e=>e.type==="class"?e.pools.map(p=>`crb-${p.id}`):[]));
 export function specialties(a:Actor) {
-  return [...(a.items??[])].flatMap(item=>{
-    if (item.type!=="skill" || item.system.enabled===false) return [];
+  return [...(a.items??[])].filter(item=>item.type==="skill" && item.system.enabled!==false).sort(byOrder).flatMap(item=>{
     const e=definition(item);
     if (e?.type!=="skill") return [];
     const branch=item.system.branch?.trim()||e.branch||"";
@@ -104,8 +104,9 @@ export function applySpecialties(d:Derived,list:ReturnType<typeof specialties>,h
     } else {
       const classSkill=family(skill.id)==="knowledge"?!!(d.levels.wizard || d.levels.bard):skill.classSkill;
       const total=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty;
-      d.ranks.push({...skill,classSkill,id:row.id,en:`${skill.en.split(" (")[0]} (${row.branch})`,
-        cn:`${skill.cn.split("（")[0]}（${row.branch}）`,rank,total});
+      const mapped=catalogByBranch.get(row.id);
+      d.ranks.push({...skill,classSkill,id:row.id,en:mapped?.en.name??`${skill.en.split(" (")[0]} (${row.branch})`,
+        cn:mapped?.cn.name??`${skill.cn.split("（")[0]}（${row.branch}）`,rank,total});
     }
   }
   return d;

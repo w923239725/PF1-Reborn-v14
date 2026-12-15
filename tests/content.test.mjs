@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import samples from "../src/content/samples.json";
 import frozen from "../src/spells/frozen.json";
 import { catalogById, packItem, validateContent } from "../src/content/catalog";
-import { applySpecialties, branchId, capacity, classPools, derivedPools, traitRules } from "../src/content/character";
+import { applySpecialties, branchId, capacity, classPools, derivedPools, specialties, traitRules } from "../src/content/character";
 import { derive, emptyBag } from "../src/character/rules";
 import { character } from "../src/character/actor";
 import { restPatch } from "../src/character/sheet";
@@ -10,6 +10,10 @@ import { searchCatalog } from "../src/content/search";
 import { getTokenSummary } from "../src/summaries";
 import { requestItemUse } from "../src/content/requests";
 import { energyTypes } from "../src/rules/mitigation";
+import { itemView } from "../src/content/view";
+import { checkedDefinition } from "../src/spells/schema";
+import { sizeSpells } from "../src/spells/size";
+import { checkPublicData } from "../tools/validate-content.mjs";
 
 afterEach(()=>vi.unstubAllGlobals());
 const entry=(data,type)=>data.entries.find(row=>row.type===type);
@@ -27,8 +31,18 @@ it.each([
   ["wrong host",d=>d.entries[0].source="https://aonprd.com.example/path"],
   ["wrong terminology",d=>d.terminology="https://www.d20pfsrd.com/"],
   ["unsafe branch",d=>entry(d,"skill").branch="[[1d20]]"],
+  ["control before branch",d=>entry(d,"skill").branch="\nDance"],
+  ["control after title",d=>entry(d,"race").en.name+="\t"],
   ["duplicate built-in branch",d=>entry(d,"skill").branch="Pottery"],
   ["a web alias as a source book",(_d,f)=>f[0].source="https://www.d20pfsrd.com/"],
+  ["private source book",(_d,f)=>f[0].source="Cheliax p.23"],
+  ["whitespace before URL",d=>d.entries[0].source=" "+d.entries[0].source],
+  ["newline hidden inside URL",d=>d.entries[0].source="https://aon\nprd.com/valid"],
+  ["tab hidden inside alias URL",d=>entry(d,"trait").aliasSource="https://www.d20pfsrd.com/a\tb"],
+  ["mixed-case trait category",d=>entry(d,"trait").category="Combat"],
+  ["duplicate trait target",d=>entry(d,"trait").bonuses.push({target:"initiative",amount:7})],
+  ...["\u000b","\u001b","\u007f","\u009b","\u061c","\u200e","\u202e","\u2066"].map(c=>
+    [`unsafe display control ${c.charCodeAt(0)}`,d=>d.entries[0].cn.description+=c]),
   ["empty control",d=>entry(d,"gear").en.name="bad\nname"]
 ])("refuses %s before packing",(_,mutate)=>{
   const data=structuredClone(samples),spells=structuredClone(frozen);
@@ -38,6 +52,15 @@ it.each([
 const build={version:1,race:"human",flexible:"cha",scores:{str:12,dex:14,con:12,int:14,wis:12,cha:16},
   steps:Array.from({length:7},()=>({job:"bard",die:5,variants:[],choice:"",ranks:{},feats:[]}))};
 const template=(id,sort=0)=>({...packItem(catalogById.get(id)),id,sort});
+it("rejects private display names and source URLs even if syntactically valid",()=>{
+  for(const v of ["Wayang Spellhunter","Wayang%20Spellhunter","Cheliax p.23"])expect(()=>checkPublicData([{name:v}])).toThrow();
+  expect(()=>checkPublicData([...catalogById.values()])).not.toThrow();
+});
+it.each(sizeSpells)("checks the supplemental $id recipe using the same tiers as ranked spells",spell=>{
+  expect(()=>checkedDefinition({...spell,tier:"L2"})).toThrow("Recipe mismatch");
+  expect(()=>checkedDefinition({...spell,rule:{...spell.rule,zh:" "}})).toThrow("Recipe mismatch");
+  expect(packItem(catalogById.get(spell.id))).toMatchObject({_id:spell.docId,system:{summary:spell.rule.en}});
+});
 it.each([["bard",1,8],["bard",7,20],["barbarian",5,16],["cleric",1,7],["monk",3,0],
   ["monk",5,6],["paladin",2,5],["magus",1,5]])("scales %s at %i without mutating a pool", (job,level,max)=>{
   expect(capacity(catalogById.get("class-"+job).pools[0],level,4)).toBe(max);
@@ -45,6 +68,7 @@ it.each([["bard",1,8],["bard",7,20],["barbarian",5,16],["cleric",1,7],["monk",3,
 it("applies one trait per category, combines with a feat, and leaves build slots alone",()=>{
   const a={items:[template("trait-deft-dodger",2),template("trait-reactionary",1)]};
   const derived=()=>derive(build,{...emptyBag(),rules:traitRules(a),feats:["improvedInitiative"]});
+  expect(traitRules(a).map(r=>r.type)).toEqual(["trait"]);
   expect(derived().values).toMatchObject({ref:7,initiative:8});
   a.items[1].system.enabled=false;
   expect(derived().values).toMatchObject({ref:8,initiative:6});
@@ -71,6 +95,33 @@ it("uses the target knowledge specialty, consolidates native names and caps extr
   expect(d.ranks.find(r=>r.id==="knowledgeArcana")).toMatchObject({rank:1,classSkill:false,total:4});
   expect(d.ranks.reduce((n,r)=>n+r.rank,0)).toBe(5);
 });
+it.each([["perform","Dance","舞蹈"],["craft","Alchemy","炼金"],["profession","Cook","厨师"]])(
+  "bridges both languages of the %s sample", (key,en,cn)=>{
+    expect(branchId(key,cn)).toBe(branchId(key,en));
+    expect(branchId(key,cn)).toBe(branchId(key,` ${key} (${en}) `));
+    vi.stubGlobal("game",{settings:{get:()=>undefined},i18n:{lang:"cn"}});
+    const skill=template(`skill-${key}`),sample=catalogById.get(`skill-${key}-${en.toLowerCase()}`);
+    skill.system.branch=sample.cn.name;
+    const result=applySpecialties(derive(build),specialties({items:[skill]}),true);
+    expect(result.ranks.find(r=>r.id===branchId(key,en))).toMatchObject({en:sample.en.name,cn:sample.cn.name});
+    expect(itemView(skill)).toMatchObject(sample.cn);
+  });
+it("orders specialties by sort then ID even if the collection was reloaded in a different order",()=>{
+  const make=(id,sort)=>({...template("skill-perform-dance",sort),id});
+  const items=[make("C",1),make("B",2),make("A",1)];
+  const rows=()=>specialties({items}).map(v=>v.itemId);
+  expect(rows()).toEqual(["A","C","B"]);
+  items.reverse();
+  expect(rows()).toEqual(["A","C","B"]);
+});
+it("uses the localized target knowledge label instead of the original template for a known branch",()=>{
+  vi.stubGlobal("game",{settings:{get:(_,key)=>key==="locales"?{cn:{"skill-knowledgeNature":{name:"自然知识"}}}:undefined},i18n:{lang:"cn"}});
+  const skill=template("skill-knowledgeArcana");
+  skill.system.branch="Nature";
+  expect(itemView(skill).name).toBe("自然知识");
+  skill.system.branch="自然";
+  expect(itemView(skill).name).toBe("自然知识");
+});
 it("invalidates the derived cache after rank changes and does not share ranks between branches",()=>{
   const item=template("skill-perform-dance");
   const a={items:[item],system:{build,magic:{},wallet:emptyBag().wallet}};
@@ -94,6 +145,20 @@ it("combines book and level on the same binding, and checks pack rights after as
   expect(Object.isFrozen(list[0].bindings[0])).toBe(true);
   pack.getIndex=async()=>{pack.visible=false;return [{_id:s.docId,name:s.en.name}]};
   expect(await searchCatalog("",f)).toEqual([]);
+});
+it("searches translated aliases in one Item pass while preserving a third-party name",async()=>{
+  const def=catalogById.get("haste");
+  const pack=(collection,documentName)=>({collection,documentName,visible:true,testUserPermission:()=>true,
+    getIndex:vi.fn(async()=>[{_id:def.docId,name:"Custom Haste",type:"spell",system:{contentId:"haste"}}])});
+  const packs=[pack("world.mine","Item"),pack("pf1-reborn.spells","Item"),pack("world.npcs","Actor")];
+  packs.get=id=>packs.find(p=>p.collection===id);
+  vi.stubGlobal("game",{ready:true,user:{},settings:{get:()=>({})},i18n:{lang:"cn"},packs});
+  const hits=await searchCatalog("加速术",{source:"pack",packType:"Item"});
+  expect(hits.map(h=>h.name)).toEqual(["Custom Haste","加速术"]);
+  expect(packs.map(p=>p.getIndex.mock.calls.length)).toEqual([1,1,0]);
+  packs[0].getIndex=async()=>[{_id:"foreign",name:"Other",type:"foreign"}];
+  expect((await searchCatalog("",{packType:"Item",limit:1})).map(h=>h.name)).toEqual(["加速术"]);
+  await expect(searchCatalog("",{packType:"Item",source:"world"})).rejects.toThrow("Invalid");
 });
 it("reads the independent token, refuses obscured tokens and rejects a player action before any prompt",async()=>{
   const actor={id:"base",type:"npc",visible:true,testUserPermission:()=>true,items:[],system:{

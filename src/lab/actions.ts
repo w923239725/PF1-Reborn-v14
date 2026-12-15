@@ -108,7 +108,7 @@ export function difficulty(actor:Actor,t:Technique) {
   if (!Number.isSafeInteger(dc) || dc<1 || dc>100) throw new LabError("Manual");
   return dc;
 }
-export async function useTechnique(actor:Actor,itemId:string) {
+export async function useTechnique(actor:Actor,itemId:string,requireApproval=false) {
   const {turn,source}=current(actor),c=turn.combat;
   const item=actor.items.get(itemId);
   if (!item || item.parent!==actor || !usesLeft(actor,item)) throw new LabError("NoSlots");
@@ -138,7 +138,7 @@ export async function useTechnique(actor:Actor,itemId:string) {
     checkGM();
     if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
         JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
-    if (spell) return innateCast(turn,source,item,spell,targets,t.cl,dc,hostile?"yes":"no");
+    if (spell) return innateCast(turn,source,item,spell,targets,t.cl,dc,hostile?"yes":"no",requireApproval);
     const e=start(turn,source,targets,"cast");
     e.technique=charge(actor,item);
     const key=`technique:${item.id}`;
@@ -207,7 +207,7 @@ export async function useTechnique(actor:Actor,itemId:string) {
     const values=t.parts.map((v,i)=>`${v.type} ${v.count}d${v.faces} ${v.flat>=0?"+":""}${v.flat} = ${amounts[i]}`);
     const left=usesLeft(actor,item);
     const title=[source.token.name,item.name,turnText(t.action),...values,...(t.uses?[`${left} → ${left-1}`]:[])].join(" · ");
-    await submitEffects(turn,expected,title,e,cost,rows);
+    await submitEffects(turn,expected,title,e,cost,rows,requireApproval);
   });
 }
 

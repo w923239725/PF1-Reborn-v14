@@ -1,6 +1,7 @@
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
 import { catalog } from "../src/content/catalog";
+import { names, itemView } from "../src/content/view";
 import { language, localizeEntry, validLocales } from "../src/content/locale";
 import { chooseLanguage, exportLocales, previewLocales, readLocaleFile, translate } from "../src/content/translator";
 
@@ -128,6 +129,24 @@ it("disambiguates genuine spell/skill homonyms only with exact content IDs or ty
   ] }]);
 });
 
+it("uses an internal key for a legacy original without echoing it in issues, public aliases or display names",()=>{
+  setup({},{lang:"en"});
+  const entry=sample("trait-metamagic-master"),original="Wayang Spellhunter";
+  const p=previewLocales([source({entries:{[original]:{name:original,bonus:999}}})],{});
+  expect(p.next.cn[entry.contentId].name).toBe("Metamagic Master");
+  const view=itemView({name:original,type:"trait",system:{contentId:entry.contentId}});
+  expect([view.name,...names(entry)]).toContain("Metamagic Master");
+  expect(JSON.stringify([p,view,names(entry)])).not.toContain(original);
+});
+it("does not promote a same-world fallback to an override but imports it in a new world",async()=>{
+  const haste=spell("Haste"),current={cn:{haste:{name:"新名"}}};
+  const legacy={[haste.docId]:{description:"<p>旧说明</p>"},[spell("Slow").docId]:{name:"旧缓慢"}};
+  const {sources}=await readLocaleFile("same.zip",exportLocales(current,catalog,legacy));
+  const same=previewLocales(sources,current,"cn",catalog,[],legacy);
+  expect(same).toMatchObject({added:0,changes:[],next:current});
+  expect(same.next).toEqual(current);
+  expect(previewLocales(sources,{}).next.cn).toEqual({haste:{name:"新名",description:"旧说明"},slow:{name:"旧缓慢"}});
+});
 it("filters unrelated ZIP paths and round-trips canonical overrides and recognized old CN fallbacks", async () => {
   const haste = spell("Haste");
   const current = { ja: { [haste.contentId]: { name: "ヘイスト" } } };

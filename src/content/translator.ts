@@ -3,7 +3,7 @@ import { download } from "../exchange/contract";
 import { checkGM } from "../lab/authority";
 import { turnWrite } from "../lab/turn";
 import { esc } from "../spells/display";
-import { catalog, type Entry } from "./catalog";
+import { catalog, nameHash, normalize, publicName, type Entry } from "./catalog";
 import {
   canonicalLanguage, language, localeFields, localeFileLimit, localeLanguageLimit, localeRecord, localeRowLimit,
   localeScope, localeText, own, safeKey, validLocales, type Locales, type LocaleText
@@ -42,13 +42,13 @@ function world(): Locales {
 
 function lookup(rows: readonly Entry[]) {
   const indexes = Array.from({ length: 4 }, () => new Map<string, Set<Entry>>());
-  const normalize = (value: string) => value.normalize("NFKC").trim().replace(/[‘’]/g, "'").replace(/\s+/g, " ").toLowerCase();
   for (const row of rows) {
-    const english = row.aliases.some(alias => normalize(alias) === normalize(row.en.name)) ? [row.original] : [row.original, row.en.name];
+    const english = row.originalHash?[]:[row.original,row.en.name];
+    if (row.originalHash) indexes[2].set(row.originalHash,new Set([row]));
     const groups = [[row.contentId], [row.docId, ...row.legacyIds], english, row.aliases];
     groups.forEach((keys, tier) => {
       for (const raw of keys) {
-        const key = tier < 2 ? raw : normalize(raw);
+        const key = tier < 2 ? raw : tier===2?nameHash(raw):normalize(raw);
         if (!key || !safeKey(key)) continue;
         const ids = indexes[tier].get(key) ?? new Set<Entry>();
         ids.add(row);
@@ -59,7 +59,7 @@ function lookup(rows: readonly Entry[]) {
   return (identity: string[], names: string[], type?: Entry["type"]) => {
     for (const [tier, index] of indexes.entries()) {
       const candidates = new Set((tier < 2 ? identity : [...identity, ...names])
-        .flatMap(key => [...(index.get(tier < 2 ? key : normalize(key)) ?? [])])
+        .flatMap(key => [...(index.get(tier < 2 ? key : tier===2?nameHash(key):normalize(key)) ?? [])])
         .filter(row => !type || row.type === type));
       if (candidates.size) return [...candidates].map(row => row.contentId);
     }
@@ -76,7 +76,7 @@ function contentType(value: unknown): Entry["type"] | undefined {
 }
 
 function label(value: string) {
-  return JSON.stringify(value.slice(0, 120));
+  return JSON.stringify(publicName(value).slice(0, 120));
 }
 
 function dictionaries(value: unknown, defaultCode: string): [string, unknown][] | undefined {
@@ -204,8 +204,8 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
       let changed = false;
       for (const [field, after] of fields) {
         if (after === null) continue;
-        if (after === previous?.[field]) continue;
         const before = previous?.[field] ?? oldText(code, id, field);
+        if (after===before) continue;
         if (before !== undefined && before !== after) {
           issue("conflict", `${code}:${id}.${field}: 将覆盖已有译文 / Replaces existing text`);
         }

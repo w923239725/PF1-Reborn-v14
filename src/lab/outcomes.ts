@@ -58,8 +58,9 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
     detail:`${detail}\nHP ${hp.value} → ${hp.value+(d?.hp??0)} · ${say("临时","Temp")} ${hp.temp} → ${hp.temp+(d?.temp??0)}`};
 }
 
-export function submitEffects(turn:ActiveTurn,expected:string,title:string,base:Event,cost:Proposal["cost"],rows:TargetRoll[]) {
-  return submit(turn,expected,{title,cost,size:rows.length,build:(_first,_count,edits)=>{
+export function submitEffects(turn:ActiveTurn,expected:string,title:string,base:Event,cost:Proposal["cost"],rows:TargetRoll[],
+                              requireApproval=false) {
+  return submit(turn,expected,{title,cost,requireApproval,size:rows.length,build:(_first,_count,edits)=>{
     const event=structuredClone(base);
     event.uses=[];
     const lines=rows.map((r,i)=>adjustOutcome(turn,event,r,edits[i]));

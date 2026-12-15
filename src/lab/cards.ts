@@ -27,6 +27,7 @@ export interface Line {
 export interface Batch {event:Event;lines:Line[]}
 export interface Proposal {
   title:string;size:number;attack?:boolean;
+  requireApproval?:boolean;
   cost?:{key:string;state:Turn};
   build:(first:number,count:number,edits:Edit[])=>Batch;
 }
@@ -124,7 +125,7 @@ export async function submit(turn:ActiveTurn,expected:string,plan:Proposal) {
   const card:Card={plan,edits,lines,first:0,message,gm:game.user.id,mode:policy,visibility,stamp:turn.stamp,fingerprint:before,busy:false};
   if (cards.size>=60) cards.delete(cards.keys().next().value!);
   cards.set(message.id,card);
-  if (policy==="auto" && !lines.some(line=>line.trip)) {
+  if (policy==="auto" && !plan.requireApproval && !lines.some(line=>line.trip)) {
     try {await apply(card,plan.size);}
     finally {cards.delete(message.id);}
   }

@@ -162,7 +162,7 @@ function hero(a:Actor,root:HTMLElement) {
       s.rulings?.adjustments?.[k]!=null?` *Δ${s.rulings.adjustments[k]}`:""}</span>`).join("")}</div>
     ${s.rulings?`<small>* GM ${esc(s.rulings.gm)}: ${esc(s.rulings.reason)} · ${Object.entries(s.rulings.slots??{}).map(([k,v])=>
       `${esc(k)} ${t(v.mode)} ${v.amount} → ${s.spellSlots[k]?.capacity??"—"}`).join(" · ")}</small>`:""}
-    <small>${Object.entries(s.extensions.pools).map(([key,p])=>`${esc(key)} ${p.max-p.spent}/${p.max}`).join(" · ")}</small>
+    <small>${Object.entries(s.extensions.pools).map(([key,p])=>`${esc(key)} ${Math.max(0,p.max-p.spent)}/${p.max}`).join(" · ")}</small>
     <div class="reborn-actions" data-controls></div>
     <strong>${t(e.category)} · ${e.weight} lb · ${e.limits.join(" / ")}</strong>
     <small>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · ACP ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>

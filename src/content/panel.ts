@@ -1,14 +1,18 @@
 import { z } from "zod";
 import { character, cn, designated, guard, stamp, type Actor } from "../character/actor";
-import { ensureSettled } from "../economy/ledger";
+import { ensureSettled, equal } from "../economy/ledger";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
-import { checkMenu } from "../spells/cast";
+import { checkMenu, skillModifier } from "../spells/cast";
+import { passiveBonuses, passiveConditions } from "../spells/effects";
+import { providerRevision } from "../providers";
 import { derive } from "../character/rules";
+import { stature } from "../character/stature";
 import { applySpecialties, branchId, classPools, definition, family, specialties, traits } from "./character";
 import { itemView } from "./view";
+import { publicName } from "./catalog";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
 const receipt=z.strictObject({before:z.int().min(0),after:z.int().positive(),day:z.number().nullable(),
@@ -17,19 +21,22 @@ function roundKey(a:Actor) {
   const c=game.combat;
   return c?.started && c.active && c.turns.some(p=>p.actor===a)?`${c.id}:${c.round}`:"";
 }
-function prior(a:Actor,key:string) {
+function usage(a:Actor,key:string) {
   const old=a.getFlag(scope,`classUsage.${key}`);
-  return old==null?null:receipt.parse(old);
+  // 0.16.0 stored only the last debit. Retain it when extending the current rest window.
+  const log=old==null?[]:z.array(receipt).parse(Array.isArray(old)?old:[old]);
+  return log.filter(r=>r.day===a.system.lastRest);
 }
-export async function spendResource(a:Actor,key:string,undo:boolean,expected:string) {
+export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a)) {
   await turnWrite(async()=>{
     await ensureSettled();
     guard(a,expected);
+    if (roundKey(a)!==round) throw new LabError("StaleTurn");
     const d=a.system.build?character(a):undefined;
     const info=classPools(a,d).find(p=>p.key===key);
     const p=a.system.extensions.pools[key];
     if (!info?.available || !p || !Number.isSafeInteger(p.spent) || p.spent<0) throw new LabError("Invalid");
-    const current=prior(a,key),day=a.system.lastRest,round=roundKey(a);
+    const log=usage(a,key),current=log.at(-1),day=a.system.lastRest;
     const raw=a.toObject().system.extensions as typeof a.system.extensions;
     const address=`flags.${scope}.classUsage.${key}`;
     const slot=`system.extensions.pools.${key}`;
@@ -39,18 +46,19 @@ export async function spendResource(a:Actor,key:string,undo:boolean,expected:str
           current.after!==p.spent || current.before+1!==current.after || current.round!==round) throw new LabError("Conflict");
       if (current.existed) patch[`${slot}.spent`]=current.before;
       else patch[`system.extensions.pools.-=${key}`]=null;
-      patch[address]=null;
+      log.pop();
     } else {
-      if (p.spent>=p.max || (round && info.unit==="round" && current?.day===day && current.round===round))
+      if (p.spent>=p.max || (round && info.unit==="round" && log.some(r=>r.round===round)))
         throw new LabError("Blocked");
       const existed=Object.hasOwn(raw.pools,key);
-      patch[address]={gm:game.user.id,day,round,item:info.itemId,existed,before:p.spent,after:p.spent+1};
+      log.push({gm:game.user.id,day,round,item:info.itemId,existed,before:p.spent,after:p.spent+1});
       if (existed) patch[`${slot}.spent`]=p.spent+1;
       else patch[slot]={refresh:"rest",max:0,spent:p.spent+1};
     }
+    patch[address]=log.length?log:null;
     const after=p.spent+(undo?-1:1);
     if (!await a.update(patch) || a.system.extensions.pools[key]?.spent!==after ||
-        (undo?prior(a,key)!==null:prior(a,key)?.after!==after)) throw new LabError("Uncertain");
+        !equal(usage(a,key),log)) throw new LabError("Uncertain");
   });
 }
 
@@ -90,18 +98,22 @@ export async function configureBranch(a:Actor,item:foundry.documents.Item,copy:b
   });
 }
 
-async function rollSkill(a:Actor,id:string) {
+export async function rollSkill(a:Actor,id:string) {
   const expected=stamp(a);
   const d=character(a),s=d.ranks.find(r=>r.id===id);
-  if (!s || s.trained && !s.rank) throw new LabError("Manual");
-  const turn=activeTurn();
-  if (turn?.combat.turns.some(p=>p.actor===a)) {
+  if (!s || s.trained && !s.rank || stature(a).conflict) throw new LabError("Manual");
+  if (roundKey(a)) {
+    const turn=activeTurn();
+    if (!turn) throw new LabError("StaleTurn");
     return checkMenu(turn,{actor:a,id});
   }
   guard(a,expected);
+  const revision=providerRevision();
+  const modifier=skillModifier(s,passiveBonuses(a),passiveConditions(a));
   const roll=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
   guard(a,expected);
-  const content=`${a.name} · ${cn()?s.cn:s.en} · ${roll.total} + (${s.total}) = ${roll.total+s.total}`;
+  if (revision!==providerRevision() || roundKey(a)) throw new LabError("Conflict");
+  const content=`${a.name} · ${cn()?s.cn:s.en} · ${roll.total} + (${s.total}) + (${modifier}) = ${roll.total+s.total+modifier}`;
   if (!await foundry.documents.ChatMessage.create({whisper:[game.user.id],flags:{},content:`<p>${esc(content)}</p>`}))
     throw new LabError("Uncertain");
 }
@@ -123,7 +135,7 @@ function section(a:Actor,card:HTMLElement) {
     const changes=[...a.items].filter(i=>definition(i) && i.visible && i.testUserPermission(game.user,"OBSERVER")).flatMap(i=>{
       const display=itemView(i);
       return display.name===i.name && display.description===(i.system.summary??"")?[]:
-        [`${i.name} → ${display.name} · ${display.description.slice(0,100)}`];
+        [`${publicName(i.name)} → ${display.name} · ${display.description.slice(0,100)}`];
     });
     if (!changes.length) return ui.notifications.info(say("没有显示差异","No display differences"));
     if (await confirm(say("按来源刷新展示，不改原件","Refresh display only"),changes.join("\n"))) a.render(false);
@@ -159,11 +171,11 @@ function section(a:Actor,card:HTMLElement) {
         row.append(`${p.level} · ${p.key.slice(4)} · ${v?Math.max(0,v.max-v.spent):0}/${v?.max??0}`);
         if (!p.available) row.append(say("核对职业等级或属性","Check level or score"));
         else if (editable && v) {
-          const round=roundKey(a),old=prior(a,p.key);
-          if (v.spent<v.max && !(round && p.unit==="round" && old?.round===round && old.day===a.system.lastRest))
-            control("spendPool",p.unit==="round"?say("消耗一轮","Spend round"):say("消耗 1","Spend 1"),()=>spendResource(a,p.key,false,expected));
-          if (old && old.day===a.system.lastRest && old.round===round && old.after===v.spent)
-            control("undoPool",say("撤回上次","Undo last"),()=>spendResource(a,p.key,true,expected));
+          const round=roundKey(a),log=usage(a,p.key),old=log.at(-1);
+          if (v.spent<v.max && !(round && p.unit==="round" && log.some(r=>r.round===round)))
+            control("spendPool",p.unit==="round"?say("消耗一轮","Spend round"):say("消耗 1","Spend 1"),()=>spendResource(a,p.key,false,expected,round));
+          if (old && old.gm===game.user.id && old.item===i.id && old.round===round && old.after===v.spent)
+            control("undoPool",say("撤回上次","Undo last"),()=>spendResource(a,p.key,true,expected,round));
         }
       }
       if (editable && d && e.key==="magus") control("classRank",say("手填等级","Manual level"),()=>configureBranch(a,i,false));

@@ -26,7 +26,7 @@
 }
 ```
 
-`contentId` 是全局稳定键；英文开头，后续仅字母、数字、下划线、短横线，总长不超过 96。`docId` 为稳定的 16 位字母数字 Foundry ID。改名不改 ID，不回收旧 ID。`refs` 引用规范键；`legacyIds` 可补充旧键。`original` 保存英文本名，`aliases` 为通用别名。遇到专有名称时 `en.name` 填公开别名，并纳入 `aliases`；原名只用作匹配索引。例如区域背景使用 [AoN 原始键](https://aonprd.com/TraitDisplay.aspx?ItemName=Wayang%20Spellhunter) 桥接 [Metamagic Master](https://www.d20pfsrd.com/traits/regional-traits/metamagic-master/)，不自动减环。
+`contentId` 是全局稳定键；英文开头，后续仅字母、数字、下划线、短横线，总长不超过 96。`docId` 为稳定的 16 位字母数字 Foundry ID。改名不改 ID，不回收旧 ID。`refs` 引用规范键；`legacyIds` 可补充旧键。`aliases` 仅填通用别名。专有名称只保留 `originalHash`（`nameHash` 归一化后的 SHA-256，供旧译包匹配），不得把原名写入 `original`、公开字段或来源 URL。`en.name` 与 `aliases` 使用公开别名，`aliasSource` 记录命名依据。例如[区域背景](https://aonprd.com/Traits.aspx?Type=Region)桥接 [Metamagic Master](https://www.d20pfsrd.com/traits/regional-traits/metamagic-master/)，不自动减环。
 
 批产时每个作者领取互斥的键范围，交 JSON 片段和对照算例，不直接改公共接口或合并后的索引。主控合并到完整清单后运行 `npm run validate:content -- 路径/完整候选清单.json`。不带路径则验证项目实际源。再执行 `npm run package`；构建先跑同一校验，编包时再读取同一注册表。检查终端数量、打开合集和拖放实测。旧 ZIP 不代表当前构建成功。不要把开发脚本或样本世界塞入系统包。
 
@@ -46,7 +46,7 @@
 
 ### 资源与技能
 
-池定义包含 `id/unit/start/base/ability/growth/divisor/offset/minimum`。不到起始职业等级不可用；把职业等级减去偏移后乘成长值、除以分母并向下取整，取不低于 `minimum` 的值，再加基础和对应属性修正，最低为 0。`round` 按轮扣每日额度，`point` 和 `use` 按点/次扣。消耗由指定 GM 点按；同场遭遇的同一轮不能重复扣一轮，世界秒数不驱动扣款。可撤销最近一次同轮、同休息周期且未变动的消耗；冻结的最大值不写回原始角色。每日休息刷新，跨午夜不刷新。房规 `pool:crb-performance` 一类目标只计算一次。
+池定义包含 `id/unit/start/base/ability/growth/divisor/offset/minimum`。不到起始职业等级不可用；把职业等级减去偏移后乘成长值、除以分母并向下取整，取不低于 `minimum` 的值，再加基础和对应属性修正，最低为 0。`round` 按轮扣每日额度，`point` 和 `use` 按点/次扣。消耗由指定 GM 点按；按休息周期保留遭遇 ID 和轮次收据，回拨不允许重复扣轮。只能原 GM 撤销同条目、同轮、同休息周期且未变动的末笔，保留前面各轮。0.16.0 只有末笔可继承，不能反推更早的轮次。最大值不写回原始角色。每日休息刷新，跨午夜不刷新。房规 `pool:crb-performance` 一类目标只计算一次。
 
 技能分支的 `id` 是实际检定键；`key` 和 `contentId` 标记创建它的模板，例如从奥秘新增 Nature 后检定用 `knowledgeNature`。本职、检定属性、受训限制、总技能点及单项等级上限重新计算。未知知识专业不借用模板专属职业加值。战斗内走原检定与确认流程，战外用原生 Roll 私发 GM。模板数据不能提供宏、函数、HTML 脚本、动态表达式或任意文档更新路径。
 
@@ -70,5 +70,5 @@
 |---|---|
 | `getActorSummary(actorId)` | 世界角色基础面板、种族、职业等级、六维、资源、特征生效标志、分支、武器、状态、物品及法术位。异常书目显式报错，不冒充空书。 |
 | `getTokenSummary(sceneId,tokenId)` | 当前活动场景可见棋子；同时核对场景、原型、实际 Actor 与参战者，非关联用自身差异值。 |
-| `await searchCatalog(query,filters)` | `source` 取 `world/pack/token`，`type` 取原生条目类型或 `character/npc`，`book/level` 必须同一绑定成立；支持 `size/creatureType/challengeRating/traits/hasSpells/limit`。NPC 只用明确登记的 `system.creature` 资料，不按名称猜 CR。 |
-| `await requestItemUse(actorId,itemId,targets)` | 指定在线 GM 的活动回合，目标为当前场景 Token ID。仅返回 `pending` 与请求号。确认后进入原面板；审批前改变回合、权限或目标即拒绝。详见[独立补丁说明](../integrations/foundry-mcp-bridge/README.md)。 |
+| `await searchCatalog(query,filters)` | `source` 取 `world/pack/token`，`packType` 取 `Item/Actor` 并限定合集；`type` 取原生条目类型或 `character/npc`，`book/level` 必须同一绑定成立；支持 `size/creatureType/challengeRating/traits/hasSpells/limit`。自建合集保留自定义名；NPC 只用明确登记的 `system.creature` 资料，不按名称猜 CR。 |
+| `await requestItemUse(actorId,itemId,targets)` | 指定在线 GM 的活动回合，目标为当前场景 Token ID；未传目标时列出 GM 当前选择。仅返回 `pending` 与请求号。首次确认只允许投骰和预览；即使世界全自动仍需 GM 明确应用。审批前改变回合、权限或目标即拒绝。详见[独立补丁说明](../integrations/foundry-mcp-bridge/README.md)。 |

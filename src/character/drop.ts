@@ -13,7 +13,7 @@ import { featLevel } from "./craft-feats";
 import { casting } from "./daily";
 import { validRule } from "./house";
 import { feats, type Derived } from "./rules";
-import { catalogById, catalogByDoc, packItem } from "../content/catalog";
+import { catalogById, catalogByDoc, packItem, safeContentText } from "../content/catalog";
 import { branchId, specialties } from "../content/character";
 
 type Item = foundry.documents.Item & {documentName:string; uuid:string};
@@ -86,7 +86,7 @@ async function resolve(a:Actor,p:Source) {
 }
 
 function plain(v:unknown,max:number) {
-  if (typeof v!=="string" || v.length>max || /<[/!?a-z]|\[\[|[\u0000-\u0008\u000b\u000c\u000e-\u001f]/iu.test(v)) throw invalid();
+  if (typeof v!=="string" || v.length>max || !safeContentText(v)) throw invalid();
   return v.trim();
 }
 
@@ -230,6 +230,7 @@ function bookPlan(a:Actor,s:SpellDefinition|undefined,hero?:Derived):BookPlan {
 }
 
 function existing(a:Actor,t:Template,p:Source) {
+  if (t.type==="gear" && t.system.contentId) return false;
   if (t.type==="skill") {
     const e=catalogById.get(String(t.system.contentId));
     return e?.type==="skill" && specialties(a).some(v=>v.id===branchId(e.key,e.branch??""));

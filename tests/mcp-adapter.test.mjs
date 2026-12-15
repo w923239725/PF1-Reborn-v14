@@ -111,11 +111,10 @@ describe('bridge payloads for character tools', () => {
 });
 
 describe('bridge catalog tools', () => {
-  it('passes all eight native item types for Item packs and leaves type unset by default', async () => {
+  it('queries the entire Item family in one pass before limiting and leaves type unset by default', async () => {
     const { route, api } = fixture();
     await route('searchCompendium', { query: 'elf', packType: 'Item' });
-    expect(api.searchCatalog.mock.calls.map(([, filters]) => filters.type))
-      .toEqual(['gear', 'spell', 'feat', 'buff', 'race', 'class', 'skill', 'trait']);
+    expect(api.searchCatalog).toHaveBeenCalledExactlyOnceWith('elf',{source:'pack',limit:50,packType:'Item'});
     await route('searchCompendium', { query: 'elf' });
     expect(api.searchCatalog).toHaveBeenLastCalledWith('elf', { source: 'pack', limit: 50 });
   });

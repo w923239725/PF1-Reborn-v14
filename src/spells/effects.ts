@@ -8,7 +8,8 @@ import { emit, notify } from "../lifecycle";
 import type { Use } from "../rules/pools";
 import { ruleBonuses } from "../character/house";
 import { activeRules } from "../character/actor";
-import { timedBonuses } from "../time/effects";
+import { timedBonuses, visibleTimers } from "../time/effects";
+import { conditions } from "../rules/encounter";
 import { evidence, levelOf, regionContains } from "../lab/space";
 import { reached } from "../lab/clock";
 import { openEvents } from "../lab/private-events";
@@ -88,9 +89,21 @@ export function liveGrants(c: Combat, id: string): LiveGrant[] {
   return result;
 }
 
+export function passiveBonuses(actor:foundry.documents.Actor) {
+  return [...ruleBonuses(activeRules(actor)),...timedBonuses(actor),...provided(actor)];
+}
+export function passiveConditions(actor:foundry.documents.Actor) {
+  const result=new Set<string>();
+  for (const t of visibleTimers(actor)) if (t.kind==="condition" && conditions.some(k=>k===t.key)) result.add(t.key);
+  for (const r of activeRules(actor)) if (conditions.some(k=>k===r.target)) {
+    if (r.kind==="grant") result.add(r.target);
+    if (r.kind==="suppress") result.delete(r.target);
+  }
+  return result;
+}
 export function bonuses(c: Combat, p: Participant, against?: Participant) {
   const list = liveGrants(c, p.id).flatMap(g => g.bonuses.filter(b => b.filter !== "marked"));
-  list.push(...ruleBonuses(activeRules(p.actor)),...timedBonuses(p.actor),...provided(p.actor));
+  list.push(...passiveBonuses(p.actor));
   if (against) {
     for (const g of liveGrants(c, against.id)) {
       if (g.caster === p.id) list.push(...g.bonuses.filter(b => b.filter === "marked"));

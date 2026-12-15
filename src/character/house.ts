@@ -17,7 +17,7 @@ export type Rule = {
   amount:number; type:typeof bonusTypes[number]; ability:Ability; reason:string;
 };
 export interface Rules {entries:Rule[]; previous?:Rule[]; gm?:string}
-export type Source = Rule & {source:string};
+export type Source = Omit<Rule,"type"> & {type:Rule["type"]|"trait";source:string};
 export type Ruling = {values:Overrides; adjustments?:Overrides; slots?:Record<string,{mode:"set"|"adjust";amount:number}>;
   reason:string;gm:string};
 export type Facts = {armored:boolean;wounded:boolean;bow:boolean};

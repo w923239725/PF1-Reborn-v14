@@ -1,5 +1,5 @@
 import { displayText } from "../legacy/babele";
-import type { Entry } from "./catalog";
+import { publicName, type Entry } from "./catalog";
 
 export type Locales = Record<string, Record<string, { name?: string; description?: string; displayName?: string }>>;
 export type LocaleText = Locales[string][string];
@@ -42,7 +42,7 @@ export function localeText(value: unknown, field: typeof localeFields[number]): 
   let text = value;
   for (let i = 0; i < 8; i++) {
     const cleaned = displayText(text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""), field === "description");
-    if (cleaned === text) return text || undefined;
+    if (cleaned === text) return text?publicName(text):undefined;
     text = cleaned;
   }
 }

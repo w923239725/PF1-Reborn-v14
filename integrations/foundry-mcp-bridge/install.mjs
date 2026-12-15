@@ -10,6 +10,7 @@ const QUERIES = 'queries.js';
 const ADAPTER = 'pf1-reborn-adapter.mjs';
 const BACKUP = `${QUERIES}.pf1-reborn-0.8.4-original`;
 const MARKER = '// PF1 Reborn MCP v1 adapter';
+const PREVIOUS_ADAPTER = '7b34a5f3c5590b69853517d48904325796c5950c933c23800d045516d04e08ac';
 const LOCK = '.pf1-reborn-install.lock';
 export const RELEASE = Object.freeze({
   'queries.js': '33253527acba6fb2f2e710e7888d2e24e03779f1ecb30274ce9e44cf511f140d',
@@ -57,14 +58,15 @@ export function verifyManifest(manifest) {
 export function inspectQueries(current, backup, adapter, expectedAdapter, originalHash = RELEASE[QUERIES]) {
   const pristine = hash(current) === originalHash;
   if (backup && hash(backup) !== originalHash) error('original backup checksum mismatch');
-  if (adapter && !adapter.equals(expectedAdapter)) error('installed adapter bytes differ; refusing to overwrite or delete');
+  const upgrade=adapter && !adapter.equals(expectedAdapter) && hash(adapter)===PREVIOUS_ADAPTER;
+  if (adapter && !upgrade && !adapter.equals(expectedAdapter)) error('installed adapter bytes differ; refusing to overwrite or delete');
   if (!pristine && !backup) error('queries.js checksum mismatch and no verified original backup');
   const original = backup ?? current;
   const patched = Buffer.from(patchQueries(original.toString('utf8')));
   if (!pristine && !current.equals(patched)) error('queries.js checksum mismatch: not the pinned original or exact patch');
   return {
-    original, patched, pristine,
-    status: pristine ? (adapter ? 'original queries with staged adapter' : 'pristine') :
+    original, patched, pristine, upgrade,
+    status: upgrade ? 'upgrade available' : pristine ? (adapter ? 'original queries with staged adapter' : 'pristine') :
       (adapter ? 'installed' : 'patched queries missing adapter'),
   };
 }
@@ -118,7 +120,7 @@ async function operate(action, root, dist) {
   if (action === 'check') return state.status;
   if (action === 'install') {
     if (!backup) await atomic(backupPath, state.original, queries.mode);
-    if (!adapter) await atomic(adapterPath, expected, queries.mode);
+    if (!adapter || state.upgrade) await atomic(adapterPath, expected, queries.mode, !!adapter);
     if (state.pristine) await atomic(queriesPath, state.patched, queries.mode, true);
     return 'installed';
   }

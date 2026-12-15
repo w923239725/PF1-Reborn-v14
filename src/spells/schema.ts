@@ -67,12 +67,17 @@ export type Recipe = Automatic | Assisted | (Common & { kind: "record" | "manual
 export type Recipes = Record<string, Recipe>;
 export type SpellDefinition = CatalogRow & { rule: Recipe };
 
+export function checkedDefinition(spell:SpellDefinition) {
+  const {id,tier,rule}=spell;
+  if (({auto:"L1",assist:"L2",record:"L3",manual:"L4"})[rule.kind]!==tier ||
+      !rule.zh.trim() || !rule.en.trim()) throw new Error(`Recipe mismatch: ${id}`);
+  return spell;
+}
 export function definitions(recipes: Recipes) {
   return Object.entries(recipes).map(([id, rule]): SpellDefinition => {
     const row = baseline.find(r => r.id === id);
-    if (!row || ({ auto: "L1", assist: "L2", record: "L3", manual: "L4" })[rule.kind] !== row.tier ||
-        !rule.zh.trim() || !rule.en.trim()) throw new Error(`Recipe mismatch: ${id}`);
-    return { ...row, rule };
+    if (!row) throw new Error(`Recipe mismatch: ${id}`);
+    return checkedDefinition({...row,rule});
   });
 }
 
