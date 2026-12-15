@@ -12,9 +12,10 @@ import { derive } from "../character/rules";
 import { stature } from "../character/stature";
 import { applySpecialties, bondSource, branchId, classPools, definition, family, pathsFor, sharedDomain, specialties, traits } from "./character";
 import { itemView, readableItem, skillLabels } from "./view";
-import { publicName, type ClassEntry } from "./catalog";
+import { publicName, type ClassEntry, type Pool } from "./catalog";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
+export const poolUnit=(unit:Pool["unit"])=>say({round:"轮",use:"次",point:"点",foot:"尺",minute:"分钟"}[unit],unit);
 const receipt=z.strictObject({before:z.int().min(0),after:z.int().positive(),day:z.number().nullable(),
   round:z.string(),item:z.string(),existed:z.boolean(),gm:z.string(),amount:z.int().positive().optional()});
 function roundKey(a:Actor) {
@@ -28,7 +29,14 @@ function usage(a:Actor,key:string) {
   return log.filter(r=>r.day===a.system.lastRest);
 }
 export function poolControls(a:Actor,p:ReturnType<typeof classPools>[number]) {
-  const v=a.system.extensions.pools[p.key],round=roundKey(a),log=usage(a,p.key),old=log.at(-1);
+  let log:ReturnType<typeof usage>;
+  try {log=usage(a,p.key);}
+  catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    console.warn("Reborn | Unreadable class pool receipt",p.key,error);
+    return null;
+  }
+  const v=a.system.extensions.pools[p.key],round=roundKey(a),old=log.at(-1);
   const step=p.unit==="foot"?5:1;
   const spend=!!v && v.max-v.spent>=step && !(round && p.oncePerRound && log.some(r=>r.round===round));
   const undo=!!v && !!old && old.gm===game.user.id && old.item===p.itemId && old.after===v.spent && old.round===round;
@@ -225,13 +233,17 @@ function section(a:Actor,card:HTMLElement) {
         line.className="reborn-actions";line.dataset.pool=p.key;
         row.append(line);
         const v=a.system.extensions.pools[p.key];
-        const unit={round:"轮",use:"次",point:"点",foot:"尺",minute:"分钟"}[p.unit];
-        line.append(`${say(p.cn,p.en)} · ${p.atWill?"∞":`${v?Math.max(0,v.max-v.spent):0}/${v?.max??0}`} ${say(unit,p.unit)}`);
+        line.append(`${say(p.cn,p.en)} · ${p.atWill?"∞":`${v?Math.max(0,v.max-v.spent):0}/${v?.max??0}`} ${poolUnit(p.unit)}`);
         if (p.key==="crb-lay-on-hands" && level>=4) line.append(say(" · 引导正能量耗 2"," · Channel costs 2"));
         if (p.key==="crb-smite" && level>=11) line.append(say(" · 审判灵氲耗 2"," · Aura of justice costs 2"));
         if (!p.available) line.append(say("核对职业等级或属性","Check level or score"));
         else if (editable && v) {
-          const {round,step,spend,undo}=poolControls(a,p);
+          const controls=poolControls(a,p);
+          if (!controls) {
+            line.append(` · ${game.i18n.localize("Reborn.Dock.manual")}`);
+            continue;
+          }
+          const {round,step,spend,undo}=controls;
           if (spend) {
             const amount=card.ownerDocument.createElement("input");
             amount.type="number";amount.min=amount.step=amount.value=String(step);

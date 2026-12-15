@@ -394,6 +394,20 @@ it("rejects the original apply button after the reviewed turn expires", async ()
   expectUnwritten(f);
 });
 
+it("keeps the native tracker usable when the first ability has a broken receipt",()=>{
+  const f=fixture(),actor=f.source.actor,html=dom.createElement();
+  actor.flags[scope].techniqueUses={[f.item.id]:{ids:"bad"}};
+  actor.items.set("other",{...f.item,id:"other",name:"Healthy"});
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    actionBar(html,actor,true);
+    expect(descendants(html).filter(n=>n.dataset.reborn==="technique").map(n=>n.textContent)).toEqual(["Healthy (2)"]);
+    expect(control(html,"fullAttack")).toBeDefined();
+    expect(warn).toHaveBeenCalledOnce();
+    expectUnwritten(f);
+  } finally {warn.mockRestore();}
+});
+
 it.each(["auto", "chat"])("preserves native technique controls in a %s world", async settlement => {
   const f = fixture(settlement);
   const html = dom.createElement();

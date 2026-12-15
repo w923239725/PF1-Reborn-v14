@@ -5,6 +5,8 @@
   },
   "Reborn": {
     "Dock": {
+      "oneRound":"round",
+      "noMeta":"No metamagic variant is available. Check preparation, remaining slots and actions.",
       "name":"Combat dock","theme":"Interface theme","fantasy":"Gilded fantasy","classic":"Classic",
       "fold":"Collapse combat dock","expand":"Expand combat dock","sheet":"Open character sheet","round":"Round","selected":"Selected","request":"Request","preview":"Preview only · GM resolves",
       "attacks":"Attacks","spells":"Spells","items":"Items & abilities","powers":"Tactics & pools",

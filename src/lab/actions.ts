@@ -28,6 +28,15 @@ import { writeHealth } from "./health-write";
 import { stature } from "../character/stature";
 export {usesLeft};
 
+export function displayUsesLeft(actor:Actor,item:foundry.documents.Item) {
+  try {return usesLeft(actor,item);}
+  catch (error) {
+    if (!(error instanceof LabError && error.code==="Conflict")) throw error;
+    console.warn("Reborn | Unreadable ability counter",item.id,error);
+    return null;
+  }
+}
+
 function current(actor:Actor) {
   checkGM();
   const turn=activeTurn();
@@ -231,7 +240,13 @@ export function actionBar(root:HTMLElement,actor:Actor,hud=false) {
     });
   }
   for (const item of actor.items) if (item.system.technique) {
-    const n=usesLeft(actor,item);
+    const n=displayUsesLeft(actor,item);
+    if (n===null) {
+      const warning=root.ownerDocument.createElement("span");
+      warning.textContent=`${item.name} · ${game.i18n.localize("Reborn.Dock.manual")}`;
+      row.append(warning);
+      continue;
+    }
     add("technique",`${item.name}${n===Infinity?"":` (${n})`}`,()=>useTechnique(actor,item.id));
     if (!n) row.lastElementChild!.setAttribute("disabled","");
     if (!hud && !item.system.technique.spell && !item.system.technique.manual) {

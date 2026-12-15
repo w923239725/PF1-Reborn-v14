@@ -1,10 +1,10 @@
-import { character, stamp } from "../character/actor";
+import { character, cn, stamp } from "../character/actor";
 import { nameOf, switchLoadout } from "../character/loadout";
 import { classPools } from "../content/character";
-import { poolControls, spendResource } from "../content/panel";
+import { poolControls, poolUnit, spendResource } from "../content/panel";
 import { itemView, readableItem } from "../content/view";
 import { flow } from "../flow";
-import { difficulty, useScheme, useTechnique, usesLeft } from "../lab/actions";
+import { difficulty, displayUsesLeft, useScheme, useTechnique } from "../lab/actions";
 import { battleMenu, quickStrike } from "../lab/battle";
 import { disabled, member } from "../lab/battle-state";
 import { request } from "../lab/foundry";
@@ -21,7 +21,7 @@ import { deviceMenu } from "../spells/device-panel";
 import { text, tr } from "../spells/display";
 import { bonuses } from "../spells/effects";
 import { assistedFormula, scale } from "../spells/engine";
-import { metaAvailable, planSpell, restrictedUsed } from "../spells/metamagic";
+import { metaAvailable, metaChoices, planSpell, restrictedUsed } from "../spells/metamagic";
 import type { Meta } from "../spells/meta-contract";
 import { damageProfile } from "../spells/profile";
 import { binding, isBook, supportsInnate } from "../spells/schema";
@@ -138,7 +138,12 @@ function items({actor,gm}:Focus,turn:ActiveTurn) {
     if (!readableItem(item) || !item.system.technique) continue;
     const parsed=technique.safeParse(item.system.technique);
     if (!parsed.success) continue;
-    const t=parsed.data,left=usesLeft(actor,item),spell=t.spell?byId.get(t.spell):undefined;
+    const t=parsed.data,spell=t.spell?byId.get(t.spell):undefined;
+    const left=displayUsesLeft(actor,item);
+    if (left===null) {
+      rows.push({key:`ability:${item.id}`,name:itemView(item).name,icon:"ability",count:"?",hint:label("manual")});
+      continue;
+    }
     const supported=!t.spell || spell && supportsInnate(spell.rule);
     rows.push({key:`ability:${item.id}`,name:itemView(item).name,icon:"ability",count:left===Infinity?"∞":String(left),reference:String(item._stats.modifiedTime),
       hint:()=>[cost(t.action),t.attack!=="none"?`${label("base")} ${signed(t.bonus)}`:"",
@@ -148,24 +153,46 @@ function items({actor,gm}:Focus,turn:ActiveTurn) {
   }
   return rows;
 }
+function hasMetamagic(turn:ActiveTurn) {
+  const books=turn.actor.system.spellSlots;
+  return circles(turn.actor).some(({book,row,level})=>{
+    if (!spontaneous(book)) return row.metamagic?.some(({spell,meta})=>{
+      const s=byId.get(spell);
+      if (!s || !metaAvailable(books,book,s,meta)) return false;
+      const plan=planSpell(s,book,1,meta);
+      return plan.level===level && canSpend(turn,plan.action);
+    });
+    return row.known?.some(id=>{
+      const s=byId.get(id);
+      return s?.rule.kind==="auto" && metaChoices(books,book,s).some(meta=>canSpend(turn,planSpell(s,book,1,meta).action));
+    });
+  });
+}
 function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
   const c=turn.combat,id=current(turn).id;
   const active=activeStances(c,id),committed=committedStances(c,id);
   const rows:Tile[]=switches.map(key=>({key,name:turnText(key),icon:key,pressed:active.includes(key),
     hint:`${label("switch")} · ${turnText(key)}`,run:gm && !committed.includes(key)?()=>toggle(turn,key):undefined}));
-  if (gm && Object.keys(actor.system.spellSlots).length)
-    rows.push({key:"meta",name:label("meta"),icon:"spells",hint:["extend","empower","maximize","quicken"].map(tr).join(" · "),
-      run:()=>castMenu(turn,flow(),undefined,false,{metaOnly:true})});
+  if (gm && Object.keys(actor.system.spellSlots).length) {
+    const available=hasMetamagic(turn);
+    rows.push({key:"meta",name:label("meta"),icon:"spells",
+      hint:available?["extend","empower","maximize","quicken"].map(tr).join(" · "):label("noMeta"),
+      run:available?()=>castMenu(turn,flow(),undefined,false,{metaOnly:true}):undefined});
+  }
   const d=actor.system.build?character(actor):undefined;
   for (const p of classPools(actor,d)) {
     const item=actor.items.get(p.itemId),v=actor.system.extensions.pools[p.key];
     if (!item || !readableItem(item) || !p.available || !v && !p.atWill) continue;
-    const name=game.i18n.lang==="cn"?p.cn:p.en;
+    const name=cn()?p.cn:p.en;
     const controls=gm && !actor.isToken && !p.atWill?poolControls(actor,p):undefined;
+    if (controls===null) {
+      rows.push({key:`pool:${p.key}`,name,icon:"pool",count:"?",hint:label("manual")});
+      continue;
+    }
     const count=p.atWill?"∞":`${Math.max(0,v.max-v.spent)}/${v.max}`;
     const use=(undo:boolean)=>spendResource(actor,p.key,undo,stamp(actor),controls?.round,controls?.step);
     rows.push({key:`pool:${p.key}`,name,icon:"pool",count,reference:p.itemId,
-      hint:`${itemView(item).name} · ${count}\n${label("debit")} ${controls?.step??1} ${p.unit}`,
+      hint:`${itemView(item).name} · ${count}\n${label("debit")} ${p.unit==="foot"?5:1} ${poolUnit(p.unit)}`,
       run:controls?.spend?()=>use(false):undefined});
     if (controls?.undo) rows.push({key:`refund:${p.key}`,name:label("refund"),icon:"undo",hint:name,reference:`${p.itemId}:${v.spent}`,run:()=>use(true)});
   }

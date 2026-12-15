@@ -64,6 +64,36 @@ async function fixture(pet=false) {
   return {actor,source,combat,spend,spent,messages};
 }
 
+it("isolates a malformed class receipt and keeps readable resource units localized",async()=>{
+  const {actor,source,combat}=await fixture();
+  foundry.documents.Combat=class{};
+  const {tiles}=await import("../src/hud/actions");
+  const {poolUnit}=await import("../src/content/panel");
+  game.i18n.lang="cn";
+  const token={actor,actorLink:true,parent:{}};
+  game.scenes.active=token.parent;
+  const p={id:"bard",actor,token};
+  combat.combatant=p;combat.turns=[p];combat.turn=0;
+  actor.items.get=id=>actor.items.find(i=>i.id===id);
+  const view={actor,token,gm:true,turn:{actor,token,combat,state:{entries:[]}}};
+  const resources=()=>tiles(view,"powers","");
+  const pool=()=>resources().find(t=>t.key===`pool:${key}`);
+  expect(pool().hint).toContain("1 轮");
+  expect(pool().run).toBeTypeOf("function");
+  expect(poolUnit("foot")).toBe("尺");
+  expect(poolUnit("use")).toBe("次");
+  source.flags[scope].classUsage[key]={before:"invalid"};
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    const rows=resources();
+    const bad=rows.find(t=>t.key===`pool:${key}`);
+    expect(bad).toMatchObject({hint:"Reborn.Dock.manual",count:"?"});
+    expect(bad.run).toBeUndefined();
+    expect(rows.some(t=>t.key.startsWith("refund:"))).toBe(false);
+    expect(rows.find(t=>t.key==="power").run).toBeTypeOf("function");
+    expect(warn).toHaveBeenCalledOnce();
+  } finally {warn.mockRestore();}
+});
 it.each([
   ["armor-breastplate",1,0,"magic-vestment",8,1],
   ["armor-breastplate",3,0,"magic-vestment",9,0],

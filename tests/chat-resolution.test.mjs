@@ -63,9 +63,9 @@ it("keeps previews unposted until authorized confirmation and rejects replay fro
   expect(finish).toHaveBeenCalledOnce();
   expect(finish.mock.calls[0][2]).toMatchObject({private:true,card:{first:0,count:1,total:1}});
 });
-it("keeps the remaining strike after a stale discard, double click or cancelled confirmation",async()=>{
-  const {propose,controls}=fixture();
-  const confirm=vi.fn(async()=>false);
+it.each([false,true])("ignores stale/double discards and honors the remaining-strike confirmation (%s)",async accepted=>{
+  const {propose,controls,render}=fixture();
+  const confirm=vi.fn(async()=>accepted);
   foundry.applications={api:{DialogV2:{confirm}}};
   const read=game.combat.getFlag;
   game.combat.getFlag=(s,k)=>k==="events"?finish.mock.calls.map(call=>({...call[2],private:false,phase:"done"})):read(s,k);
@@ -79,6 +79,13 @@ it("keeps the remaining strike after a stale discard, double click or cancelled 
   expect(confirm).not.toHaveBeenCalled();
   await controls.discardCard({detail:1});
   expect(confirm).toHaveBeenCalledOnce();
+  if (accepted) {
+    const root=await render(game.messages.get("m0"));
+    expect(root.children[0].children.some(n=>n.dataset.reborn==="applyCard")).toBe(false);
+    expect(root.children[0].children.some(n=>n.dataset.reborn==="undoCard")).toBe(true);
+    expect(finish).toHaveBeenCalledOnce();
+    return;
+  }
   await controls.applyCard();
   expect(finish).toHaveBeenCalledTimes(2);
   expect(finish.mock.calls[1][2].card).toMatchObject({first:1,count:1});

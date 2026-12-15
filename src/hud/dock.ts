@@ -16,7 +16,8 @@ export function skin(parent:ParentNode) {
 }
 
 let root:HTMLElement|undefined,previous:Focus|null=null;
-let folded=false,busy=false,scheduled=false,tab:Tab="attacks",circle="",page=0,slots=5,selection="";
+let folded=false,busy=false,tab:Tab="attacks",circle="",page=0,slots=5,selection="";
+let scheduled:false|(()=>void)=false,frame:number|undefined,deadline:number|undefined;
 let observer:ResizeObserver|undefined,restoring=false;
 function node<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,cls="",value="") {
   const el=document.createElement(tag);
@@ -25,12 +26,19 @@ function node<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,cl
   parent.append(el);
   return el;
 }
+function cancelPending() {
+  scheduled=false;
+  if (frame!==undefined) cancelAnimationFrame(frame);
+  if (deadline!==undefined) clearTimeout(deadline);
+  frame=deadline=undefined;
+}
 function remove() {
+  cancelPending();
   root?.remove();
   root=undefined;previous=null;
   observer?.disconnect();
 }
-function place() {
+function place(redraw=true) {
   if (!root) return;
   const box=(id:string)=>document.getElementById(id)?.getBoundingClientRect();
   const hot=box("hotbar"),tools=box("scene-controls");
@@ -49,16 +57,17 @@ function place() {
   root.style.bottom=`${hot?.height && hot.top>innerHeight/2?Math.max(8,innerHeight-hot.top+8):12}px`;
   const edges=width<440?38:width<580?206:width<760?285:364;
   const count=Math.max(2,Math.min(8,Math.floor((width-edges-42)/78)));
-  if (count!==slots) {slots=count;page=0;refreshHud();}
+  if (count!==slots) {slots=count;page=0;if (redraw) refreshHud();}
 }
-function watchLayout() {
-  if (!observer) observer=new ResizeObserver(place);
+function watchLayout(redraw=true) {
+  if (!root) return;
+  if (!observer) observer=new ResizeObserver(()=>place());
   observer.disconnect();
   for (const id of ["sidebar","ui-right","chat-notifications","hotbar","scene-controls"]) {
     const target=document.getElementById(id);
     if (target) observer.observe(target);
   }
-  place();
+  place(redraw);
 }
 function hint(view:Focus,el:HTMLElement,title:string,detail:Tile["hint"]) {
   const show=()=>{
@@ -188,7 +197,7 @@ export function renderHud() {
   if (!root) {
     root=node(document.body,"aside","pf1-reborn-dock");
     root.setAttribute("aria-label",label("name"));
-    watchLayout();
+    watchLayout(false);
   }
   const dock=root;
   const focused=previous?.token===view.token && dock.contains(document.activeElement) && document.activeElement instanceof HTMLElement?
@@ -222,7 +231,8 @@ export function renderHud() {
 }
 export function portraitPath(img:string) {
   const fallback="icons/svg/mystery-man.svg";
-  if (!img || !URL.canParse(img,document.baseURI)) return fallback;
+  img=img?.trim();
+  if (!img || /^[.?#]/.test(img) || !URL.canParse(img,document.baseURI)) return fallback;
   const path=new URL(img,document.baseURI);
   return path.origin===location.origin && !path.username && !path.password && /^https?:$/.test(path.protocol)?path.href:fallback;
 }
@@ -230,22 +240,21 @@ export function refreshHud() {
   if (!game.ready) return;
   if (!game.settings.get(scope,"nativeHUD")) {remove();return;}
   if (scheduled) return;
-  scheduled=true;
   const draw=()=>{
-    scheduled=false;
+    if (scheduled!==draw) return;
+    cancelPending();
     try {renderHud();}
     catch (error) {remove();report(error);}
   };
   // Embedded WebKit can suspend frame callbacks while document hooks still run.
   // Race one timer per batch, never poll a hidden canvas or leave a stale frame queued.
-  const frame=requestAnimationFrame(()=>{
-    clearTimeout(deadline);
+  scheduled=draw;
+  frame=requestAnimationFrame(()=>{
+    if (scheduled!==draw) return;
+    frame=undefined;
     draw();
   });
-  const deadline=setTimeout(()=>{
-    cancelAnimationFrame(frame);
-    draw();
-  },100);
+  deadline=setTimeout(draw,100);
 }
 export function initHud() {
   game.settings.register(scope,"theme",{name:"Reborn.Dock.theme",scope:"client",type:String,default:themes[0],config:true,
@@ -266,7 +275,8 @@ export function initHud() {
   Hooks.on("updateWorldTime",()=>{if (previous?.actor.system.timed?.entries.length) refreshHud();});
   Hooks.on("updateActor",actor=>{
     if (!previous || actor===previous.actor || actor===previous.token.baseActor ||
-        ("id" in actor && actor.id===previous.actor.system.bond?.master)) refreshHud();
+        ("id" in actor && actor.id===previous.actor.system.bond?.master) ||
+        game.combat?.turns.some(p=>p.actor===actor)) refreshHud();
   });
   Hooks.on("updateToken",(token,changes)=>{
     if (!previous || token===previous.token || "hidden" in changes || "actorId" in changes ||
@@ -277,6 +287,6 @@ export function initHud() {
   });
   Hooks.on("updateActorDelta",refreshHud);
   Hooks.on("updateSetting",s=>{if (s.key.startsWith(`${scope}.`)) refreshHud();});
-  for (const name of ["collapseSidebar","renderSidebar","renderHotbar"] as const) Hooks.on(name,watchLayout);
-  window.addEventListener("resize",place);
+  for (const name of ["collapseSidebar","renderSidebar","renderHotbar"] as const) Hooks.on(name,()=>watchLayout());
+  window.addEventListener("resize",()=>place());
 }

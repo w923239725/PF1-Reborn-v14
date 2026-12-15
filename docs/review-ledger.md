@@ -10,7 +10,8 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.20.0** | **P8-UI** | 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD：角色铭牌、几何动作经济指示灯、分页快捷栏与悬停预览、回合控制、双主题切换（`fantasy`/`classic`）、统一角色/极简 NPC/聊天战报卡样式与双端双视口真机实测 | 46 文件 / 2,006 项 | [验收](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | **待审查** |
+| **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | **待复审** |
+| **v0.20.0** | **P8-UI** | 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD：角色铭牌、几何动作经济指示灯、分页快捷栏与悬停预览、回合控制、双主题切换（`fantasy`/`classic`）、统一角色/极简 NPC/聊天战报卡样式与双端双视口真机实测 | 46 文件 / 2,006 项 | [验收](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已返工至 v0.20.1 |
 | **v0.19.1** | **CRB-3 返工** | 闭环 `v0.19.0` 审查指出的 `C3-H1`、`C3-M1`～`C3-M5`、`C3-L1`/`L3`/`L5`，并附 AoN 原典核实处理 `C3-M6`/`C3-L2`（新增 20 项回归并双端复验） | 46 文件 / 1,980 项 | [验收第 6 节](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) | 已验收封板 |
 | **v0.19.0** | **CRB-3** | 全 CRB 法术补齐与千条压测：新增 526 条补全 AoN CRB 全部 623 法术/1,455 绑定（合计 656 法术、七类 1,304 条），完成千条检索与 20 级满载高环卡回归压测，带入 `C2-R2-L1` | 46 文件 / 1,960 项 | [验收](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.19.1 |
 | **v0.18.2** | **CRB-2 复审补丁** | 闭环 `v0.18.1` 复审余项 `C2-H3-R1`、`C2-H3-R2`、`C2-R-L1`、`C2-R-L2` 及迟到读取/空账本恢复防护（新增 7 项回归） | 45 文件 / 1,384 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | 已验收封板 |
@@ -38,7 +39,17 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审] v0.20.0 · P8-UI 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD
+### [待复审] v0.20.1 · P8-UI 独立审查收口补丁
+- **交付版本**：`v0.20.1`（基于 `f7e79a3`；请用 `git diff f7e79a3..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P8-M1`～`P8-M4`（Medium）：`dock.ts` `watchLayout()` 无 `root` 提前返回防重挂 `ResizeObserver`；`cancelPending()` 在 `remove()` 时统一清除 `rAF`/100 ms 定时并复位 `scheduled`；`actions.ts`（并同步加固原生侧栏）单条 `try/catch` 隔离损坏 `techniqueUses`/`classUsage` flag；`turn.ts` `statuses()` 合并 `liveGrants` 期限使法术限时状态倒计时一致；
+  - `P8-L1`～`P8-L4`（Low）：多击确认放弃剩余项回归、`updateActor` 覆盖参战施法者与 `portraitPath()` 空路径防护、无超魔禁用提示与中文单位本地化、多选中只读回退选首个可展示候选。
+- **验证结果**：`npm run validate:content` 通过（1,304 条），`npm test` 46 文件 / **2,016 项通过**（+10 项），Foundry 14.360 中英双端隔离复验与 Gemini 4 Neon 独立复核均通过。
+- **审核结论**：`待复审（请审查会话核验后在此填写：通过 / 需返工）`
+
+---
+
+### [历史审查记录] v0.20.0 · P8-UI 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD
 - **交付版本**：`v0.20.0`（基于 `d604cb9`；请用 `git diff d604cb9..HEAD` 核验）
 - **本轮开发任务范围（P8-UI）**：
   1. **底部停靠式奇幻快捷战斗 HUD（`src/hud/`、`public/hud.css`）**：接入 `nativeHUD` 偏好与折叠按钮；左侧角色铭牌（立绘头像、HP/临时 HP 条、AC/先攻盾徽、状态/Buff 微徽标）、顶/中段彩色几何动作经济指示灯（标准/移动/迅捷·直觉/5 尺快步/借机）、主区分页快捷栏（武器与多武器/全力、按环级法术、消耗品与特技、主动开关与职业资源池）及富悬停预览、右侧回合控制（结束/延迟/预备/撤销）；
@@ -54,7 +65,19 @@
 - **验证结果**：
   - 独立验证：`npm run validate:content` 通过（1,304 条），`npm test` 46 个测试文件、**2,006 项全部通过**（新增 26 项）；
   - 真机验收：Foundry 14.360 中文 GM / 英文 PC、1440×900 与 1024×768 双视口全流程实测通过，Gemini 4 Neon 独立复核提出的 4 项问题已整改复核。
-- **审核结论**：`待审核（请审查会话完成后在此填写：通过 / 需返工 + 问题清单）`
+- **审核结论**：**需返工（0 Critical / 0 High / 4 项小体量 Medium，补丁收口即可封板移交 Release）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉实证，审阅基线 `d604cb9..f7e79a3`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（46 文件 / 2,006 项，+26 项）全通过；静态扫描 `public/fantasy.css`、`public/hud.css`、`src/hud/*` 零外链资源、零 `@import`/`url(`、零 `innerHTML` 注入点。
+  - **高危红线核验全部通过**：零 XSS/HTML 注入（HUD 全程 DOM API + `textContent`，`cards.ts`/`attack.ts`/`sheet.ts` 均做转义）、`portraitPath()` 同源协议拦截 `//evil.com`/`javascript:`/`data:`/`user@origin`、观察权限裁剪与暗骰/GM 私账/隐藏目标隔离严密、普通玩家（含伴生 NPC）绝无法借 HUD 绕过 GM 审批写账、CSS 严格限定在系统根节点内零宿主污染、双主题 `fantasy`/`classic` 跨世界预设同步与回滚校验完好。
+  - **Medium（封板前必修复，4 项，合计约 30 行改动）**：
+    - `P8-M1`（双路共识）**关闭 `nativeHUD` 或 `canvasTearDown` 后，`watchLayout()` 会重挂 `ResizeObserver`**：`src/hud/dock.ts:28-32,54-62,280` 在 `remove()` 断开 `observer` 后，后续 `collapseSidebar`/`renderSidebar`/`renderHotbar` 仍调用 `watchLayout()` 并未判断 `if (!root) return;`，重新对 5 个宿主 DOM 节点调用 `observe()`。建议首行加 `if (!root) return;` 并补可观测 `observe`/`disconnect` 回归。
+    - `P8-M2` **`remove()` 未取消挂起的 `rAF` 与 100 ms 兜底定时器，也未复位 `scheduled`**：`src/hud/dock.ts:19,28-32,229-249` 在 `canvasTearDown` 或短时开关 `nativeHUD` 的 100 ms 窗口内，旧回调可能重新渲染底栏或吞掉新 `refreshHud()`。建议提升 `frame`/`deadline` 为模块级句柄，提取 `cancelPending()` 统一清除并复位 `scheduled = false`。
+    - `P8-M3` **`items()` 调 `usesLeft()`（及 `powers()` 调 `poolControls()`）缺少单条 `try/catch` 隔离**：`src/hud/actions.ts:141,164` 未像 `dashboard.ts:170-175`/`compact.ts:241-243` 做异常隔离，单件损坏 `techniqueUses`（或 `classUsage`）flag 抛 `Conflict` 会直接触发 `remove()` 击溃整条 HUD。建议单条 `try/catch` 降级为只读手裁占位并 `console.warn`。
+    - `P8-M4` **法术赋予的限时状态在 HUD 徽标中误标为“持续生效”**：`src/hud/turn.ts:76-93` 遍历 `statuses(c,id)` 时仅从普通战斗事件 `effects()` 查结束轮次，漏查 `liveGrants(c,id)` 中赋予该状态的法术期限，导致限时法术状态显示“持续生效”而下方同名法术徽标显示剩余轮数。建议状态期限同步合并 `liveGrants` 对应过期轮次并补单测。
+  - **Low（非阻断，可顺手整理，4 项）**：
+    - `P8-L1` `src/lab/cards.ts:204-205` 已应用多击汇总战报仅展示目标聚合结果徽标（未命中可能不单列徽标，展开公式完整保留）；`tests/chat-resolution.test.mjs:66-85` 可补确认放弃多击剩余项的成功分支回归。
+    - `P8-L2` `src/hud/dock.ts:267-270` `updateActor` 补 `|| game.combat?.turns.some(p=>p.actor===actor)` 防 GM 单独设施法者 `secret` 时玩家徽标延迟刷新；`dock.ts:223-228` `portraitPath()` 过滤纯空白与 `/^[.?#]/` 避免向 `/game` 发破图 GET；`dock.ts:52,191` 首次挂载 `watchLayout(false)` 避免重复排队重绘。
+    - `P8-L3` `src/hud/actions.ts:156-158` 无可用超魔变式时禁用按钮并提示；`actions.ts:163,168` 资源池提示复用来中文单位映射与 `cn()`（避免中文出现 `消耗 1 use`/`5 foot`）。
+    - `P8-L4` `src/hud/turn.ts:30-44` 多选中 Token 只读回退改为选择首个满足完整展示条件的候选，而非仅校验首个自有 Token。
 
 ---
 

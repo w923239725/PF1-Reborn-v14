@@ -145,6 +145,10 @@ it("does not requeue rendering or issue notifications for a preview needing a GM
 it("offers an owned selection as read-only when the active combatant is hidden",async()=>{
   const f=await dockFixture(true),scene=f.token.parent;
   f.token.hidden=true;
+  f.token.object.controlled=true;
+  const secret={...f.actor,id:"secret",system:{...f.actor.system,secret:true}};
+  game.actors.set(secret.id,secret);
+  scene.tokens.push({id:"skip",parent:scene,actor:secret,actorId:secret.id,object:{isVisible:true,controlled:true}});
   const own={...f.actor,id:"ally",name:"Open"};
   game.actors.set(own.id,own);
   scene.tokens.push({id:"other",parent:scene,actor:own,actorId:own.id,object:{isVisible:true,controlled:true}});
@@ -153,6 +157,55 @@ it("offers an owned selection as read-only when the active combatant is hidden",
   expect(view.turn).toBeNull();
   expect(f.controls(view)).toEqual([]);
   expect(f.economy(view)).toEqual([]);
+});
+it.each([false,true])("counts down a granted condition, capped by spell expiry (anonymous: %s)",async player=>{
+  const f=await dockFixture(player);
+  const grant={subject:"combatant",condition:"blind",rounds:6,bonuses:[]};
+  const end={round:4,turn:0};
+  f.log.push({id:"effect",phase:"done",clock:{round:1,turn:0},kind:"cast",source:"",targets:[],
+    ...(player?{private:true,playerEffects:[grant],expiry:end}:
+      {magic:{grants:[{...grant,spell:"glitterdust",caster:"combatant"}],end}})});
+  const badge=()=>f.badges(f.focus()).find(b=>b.name==="Reborn.Battle.blind");
+  expect(badge().detail).toContain("3 Reborn.Dock.turns");
+  f.combat.round=3;
+  expect(badge().detail).toContain("1 Reborn.Dock.oneRound");
+  f.combat.round=4;
+  expect(badge()).toBeUndefined();
+});
+it("retains the longest active grant when an ordinary effect with the same condition ends earlier",async()=>{
+  const f=await dockFixture(),clock={round:1,turn:0};
+  f.log.push({id:"short",phase:"done",clock,effect:{subject:"combatant",kind:"stunned",end:{round:2,turn:0}}},
+    {id:"long",phase:"done",clock,magic:{grants:[{subject:"combatant",condition:"stunned",rounds:4,bonuses:[],spell:"shout"}]}});
+  const badge=()=>f.badges(f.focus()).find(b=>b.name==="Reborn.Battle.stunned");
+  expect(badge().detail).toContain("4 Reborn.Dock.turns");
+  f.combat.round=3;
+  expect(badge().detail).toContain("2 Reborn.Dock.turns");
+});
+it("isolates a damaged ability counter without disabling healthy actions or inventing a remaining use",async()=>{
+  const f=await dockFixture();
+  const ability=id=>({id,name:id,parent:f.actor,type:"feat",visible:true,testUserPermission:()=>true,_stats:{modifiedTime:1},
+    system:{technique:{template:"special",uses:2,parts:[{type:"fire",count:1,faces:6,flat:0}]}}});
+  f.actor.items.push(ability("bad"),ability("good"));
+  f.actor.getFlag=(_,k)=>k==="techniqueUses.bad"?{ids:"broken"}:undefined;
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const [bad,good]=f.tiles(f.focus(),"items","");
+  expect(bad).toMatchObject({count:"?",hint:"Reborn.Dock.manual"});
+  expect(bad.run).toBeUndefined();
+  expect(good.count).toBe("2");
+  expect(good.run).toBeTypeOf("function");
+  expect(warn).toHaveBeenCalledOnce();
+});
+it.each(["wizard","sorcerer"])("disables metamagic until a matching %s variant has an unspent slot",async book=>{
+  const f=await dockFixture(),slots=f.actor.system.spellSlots;
+  const tile=()=>f.tiles(f.focus(),"powers","").find(t=>t.key==="meta");
+  slots[`${book}-1`]={capacity:1,known:["burning-hands"],prepared:[],spent:[]};
+  expect(tile().run).toBeUndefined();
+  expect(tile().hint).toBe("Reborn.Dock.noMeta");
+  const variant={spell:"burning-hands",meta:["empower"]};
+  const row=slots[`${book}-3`]={capacity:1,prepared:[],spent:[],metamagic:book==="wizard"?[variant]:[]};
+  expect(tile().run).toBeTypeOf("function");
+  row.spent.push({id:"use",...variant});
+  expect(tile().run).toBeUndefined();
 });
 it("presents unlimited, prepared, specialist, spontaneous and spent spell variants without rolling",async()=>{
   const f=await dockFixture();

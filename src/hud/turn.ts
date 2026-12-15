@@ -33,15 +33,17 @@ export function focus():Focus|null {
   if (!scene || (user.isGM && !gm) || (c?.started && (!c.getFlag(scope,"turnTracker") ||
       !readyForPrivate(c) || pending(c)))) return null;
   const turn=activeTurn();
-  const token=turn?.token??[...scene.tokens].find(t=>t.object?.controlled && t.actor?.isOwner);
-  const actor=token?.actor;
   // An owner can play on a visible active canvas without directory access to its Scene.
-  if (!token || !actor || token.parent!==scene || scene.tokens.get(token.id)!==token ||
-      token.hidden || !token.object?.isVisible || !actor.isOwner || !actor.testUserPermission(user,"OWNER") ||
-      !searchable(actor) || (turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden))) return null;
-  const base=game.actors.get(token.actorId);
-  if (!base || (base!==actor && !searchable(base))) return null;
-  return {actor,token,user,turn,gm};
+  for (const token of turn?[turn.token]:scene.tokens) {
+    if (!turn && !token.object?.controlled) continue;
+    const actor=token.actor;
+    if (!actor || token.parent!==scene || scene.tokens.get(token.id)!==token ||
+        token.hidden || !token.object?.isVisible || !actor.isOwner || !actor.testUserPermission(user,"OWNER") ||
+        !searchable(actor) || (turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden))) continue;
+    const base=game.actors.get(token.actorId);
+    if (base && (base===actor || searchable(base))) return {actor,token,user,turn,gm};
+  }
+  return null;
 }
 
 export function recheck(view:Focus) {
@@ -57,7 +59,7 @@ export function badges({actor,token,gm}:Focus) {
   const add=(name:string,source:string,duration=label("constant"))=>{
     rows.push({name,detail:`${label("source")}: ${source}\n${label("timer")}: ${duration}`});
   };
-  const rounds=(n:number)=>`${Math.max(0,n)} ${label("turns")}`;
+  const rounds=(n:number)=>`${Math.max(0,n)} ${label(n===1?"oneRound":"turns")}`;
   const spellName=(id:string)=>{
     const s=byId.get(id);
     return s?text(s).name:label("private");
@@ -74,20 +76,27 @@ export function badges({actor,token,gm}:Focus) {
   const c=game.combat,id=c?.turns.find(p=>p.token===token && !p.hidden)?.id;
   if (c?.active && c.started && id) {
     const clock=effects(c,id),log=history(c);
+    const grants=liveGrants(c,id).map(g=>{
+      const e=log.find(v=>`${v.id}:${id}`===g.key);
+      const end=e?.magic?.end??e?.expiry;
+      const until=g.rounds!=null && e?Math.min(e.clock.round+g.rounds,end?.round??Infinity):end?.round;
+      return {g,e,until};
+    });
     for (const k of statuses(c,id)) {
-      const end=clock.find(e=>e.effect?.kind===k)?.effect?.end;
-      if (!rows.some(r=>r.name===battle(k))) add(battle(k),label("condition"),end?rounds(end.round-c.round):undefined);
+      // A condition remains active until its last source expires.
+      const ends=clock.flatMap(e=>e.effect?.kind===k?[e.effect.end.round]:[]);
+      for (const {g,until} of grants) if (g.condition===k) ends.push(until??Infinity);
+      const end=Math.max(...ends);
+      if (!rows.some(r=>r.name===battle(k))) add(battle(k),label("condition"),
+        Number.isFinite(end)?rounds(end-c.round):ends.length?label("manual"):undefined);
     }
     if (grapple(c,id)) add(turnText("grapple"),label("condition"));
     for (const key of activeStances(c,id)) add(turnText(key),label("powers"),rounds(1));
-    for (const g of liveGrants(c,id)) {
-      const e=log.find(v=>`${v.id}:${id}`===g.key);
+    for (const {g,e,until} of grants) {
       const caster=c.turns.find(p=>p.id===g.caster);
       const known=gm || (!e?.private && caster?.actor && !caster.hidden && !caster.token?.hidden &&
         caster.token?.object?.isVisible && searchable(caster.actor));
       const source=known?caster?.token?.name:undefined;
-      const end=e?.magic?.end??e?.expiry;
-      const until=g.rounds!=null && e?Math.min(e.clock.round+g.rounds,end?.round??Infinity):end?.round;
       add(known && g.spell?spellName(g.spell):label("private"),source??label("spells"),
         until==null?label("manual"):rounds(until-c.round));
     }

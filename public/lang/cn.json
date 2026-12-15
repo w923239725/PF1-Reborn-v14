@@ -5,6 +5,8 @@
   },
   "Reborn": {
     "Dock": {
+      "oneRound":"轮",
+      "noMeta":"当前没有可施放的超魔变式，请核对准备、剩余法术位和动作。",
       "name":"底部战斗栏","theme":"界面主题","fantasy":"暗金奇幻","classic":"经典简约",
       "fold":"收起战斗栏","expand":"展开战斗栏","sheet":"打开角色卡","round":"轮","selected":"已选中","request":"申请","preview":"仅预览 · 由 GM 结算",
       "attacks":"攻击","spells":"法术","items":"物品与能力","powers":"战术与资源",
