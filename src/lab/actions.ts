@@ -1,0 +1,248 @@
+import { character, designated, type Actor } from "../character/actor";
+import { penalty, type Condition } from "../rules/encounter";
+import { selected } from "../rules/loadout";
+import { energyTypes } from "../rules/mitigation";
+import { afterTemporary, consume, type Use } from "../rules/pools";
+import { resolveTechnique, technique, type Technique } from "../rules/technique";
+import { battleSignal, localDice } from "../lifecycle";
+import { byId } from "../spells/catalog";
+import { innateCast } from "../spells/cast";
+import { button, confirm, esc, input } from "../spells/display";
+import { bonuses, liveGrants, pool, pools, saveBonus } from "../spells/effects";
+import { stacked } from "../spells/engine";
+import { defenseModifier } from "../spells/profile";
+import { checkGM, scope } from "./authority";
+import { costFor, runCommand, signature, start } from "./battle";
+import { change } from "./battle-ledger";
+import { disabled, member, participants, pending, statuses } from "./battle-state";
+import { mode, say } from "./cards";
+import { charge, usesLeft } from "./capacity";
+import { submitEffects, type TargetRoll } from "./outcomes";
+import { dexLoss, grapple, stance, unseen, veil } from "./relations";
+import { LabError, remaining } from "./settlement";
+import { inReach, requireLine } from "./space";
+import { activeTurn, requireTurn, turnText, turnWrite, type ActiveTurn } from "./turn";
+import { routine, volley } from "./volley";
+import { workbench } from "../character/workbench";
+import { writeHealth } from "./health-write";
+import { stature } from "../character/stature";
+export {usesLeft};
+
+function current(actor:Actor) {
+  checkGM();
+  const turn=activeTurn();
+  if (!turn || turn.actor!==actor || !turn.combat.combatant || pending(turn.combat)) throw new LabError("StaleTurn");
+  const source=member(turn.combat,turn.combat.combatant.id);
+  if (disabled(turn.combat,source) || (!source.token.actorLink && actor.hasPlayerOwner)) throw new LabError("Blocked");
+  return {turn,source};
+}
+function picked(turn:ActiveTurn) {
+  const list=participants(turn.combat);
+  const targets=[...game.user.targets].map(t=>{
+    const p=list.find(v=>v.token===t.document);
+    if (!t.isVisible || !p || p.defeated) throw new LabError("Manual");
+    return p;
+  });
+  if (new Set(targets.map(p=>p.actor.uuid)).size!==targets.length) throw new LabError("Manual");
+  return targets;
+}
+export async function useScheme(actor:Actor,id:string,full:boolean) {
+  const {turn,source}=current(actor);
+  const before=signature(turn);
+  let targets=picked(turn);
+  if (!targets.length) throw new LabError("Manual");
+  if (full && targets.length>1) {
+    const rows=routine(source,id,true,stacked(bonuses(turn.combat,source),"extraAttack")>0);
+    const form=await input(turnText("FullAttack"),rows.map((s,i)=>`<label>${i+1}. ${esc(s.scheme?.name??"")} ${s.offset}
+      <select name="hit${i}">${targets.map((p,j)=>`<option value="${p.id}" ${j===i%targets.length?"selected":""}>${esc(p.token.name)} · ${p.token.id.slice(-4)}</option>`).join("")}</select></label>`).join(""));
+    if (!form) return;
+    targets=rows.map((_,i)=>{
+      const p=targets.find(v=>v.id===form[`hit${i}`]);
+      if (!p) throw new LabError("Invalid");
+      return p;
+    });
+  }
+  await turnWrite(()=>{
+    const live=requireTurn(turn.stamp);
+    if (before!==signature(live)) throw new LabError("StaleTurn");
+    return volley(live,source,targets,id,full);
+  });
+}
+export async function toggleCondition(actor:Actor,condition:Condition) {
+  checkGM();
+  const turn=activeTurn();
+  if (!turn) throw new LabError("StaleTurn");
+  const matches=participants(turn.combat).filter(p=>p.actor===actor);
+  if (matches.length!==1) throw new LabError("Manual");
+  const id=matches[0].id;
+  await turnWrite(()=>runCommand(turn,statuses(turn.combat,id).has(condition)?"clear":"status",id,[id],condition,1));
+}
+async function refreshDaily(actor:Actor) {
+  checkGM();
+  if (!await confirm(turnText("Workbench"),say("确认手填角色已休息？只恢复原创能力和类法术次数，先前消耗不再可退。",
+    "Confirm this manual actor rested? Refresh only custom and spell-like uses. Earlier uses cannot be undone."))) return;
+  await turnWrite(async()=>{
+    checkGM();
+    const token=actor.token;
+    if (actor.system.build || (actor.isToken?(!token || token.actor!==actor || token.actorLink || actor.hasPlayerOwner ||
+        game.scenes.get(token.parent.id)?.tokens.get(token.id)!==token):game.actors.get(actor.id)!==actor) ||
+        [...game.combats].some(c=>pending(c) && c.turns.some(t=>t.actor===actor))) throw new LabError("Conflict");
+    const patch={[`flags.${scope}.==techniqueUses`]:{}};
+    const saved=token && actor.isToken?await writeHealth(token,actor,patch):await actor.update(patch);
+    if (!saved || JSON.stringify((token?.actor??actor).getFlag(scope,"techniqueUses"))!=="{}") throw new LabError("Uncertain");
+    actor.render(false);
+    ui.combat?.render();
+  });
+}
+async function dice(formula="1d20") {
+  const d=await new foundry.dice.Roll(formula).evaluate({allowInteractive:false});
+  localDice(d);
+  return d.total;
+}
+export function difficulty(actor:Actor,t:Technique) {
+  if (t.save==="none" && !t.spell) return 1;
+  const score=t.ability && actor.system.npcScores?.[t.ability];
+  const modifier=!t.ability?0:actor.system.build?character(actor).mods[t.ability]:
+    typeof score==="number"?Math.floor((score-10)/2):NaN;
+  const dc=t.dc+modifier;
+  if (!Number.isSafeInteger(dc) || dc<1 || dc>100) throw new LabError("Manual");
+  return dc;
+}
+export async function useTechnique(actor:Actor,itemId:string) {
+  const {turn,source}=current(actor),c=turn.combat;
+  const item=actor.items.get(itemId);
+  if (!item || item.parent!==actor || !usesLeft(actor,item)) throw new LabError("NoSlots");
+  const t=technique.parse(item.system.technique);
+  if (t.manual) {
+    ui.notifications.warn(say("仅手裁，不会自动结算","Manual resolution only"));
+    await input(item.name,`<p>${esc(t.manual)}</p>`,say("关闭","Close"));
+    return;
+  }
+  const spell=t.spell?byId.get(t.spell):undefined;
+  if (t.spell && !spell) throw new LabError("Manual");
+  const dc=difficulty(actor,t),expected=signature(turn);
+  const self=spell?.rule.kind==="auto" && spell.rule.target==="self";
+  const targets=self?[source]:picked(turn);
+  if (!targets.length && t.template==="buff") targets.push(source);
+  if (!targets.length || targets.some(p=>p.actor===actor && t.attack!=="none")) throw new LabError("Manual");
+  if (grapple(c,source.id) && !await confirm(item.name,say("确认擒抱中可发动且已通过必要的专注检定？","Confirm eligibility and concentration while grappled?"))) return;
+  const hidden=veil(c,source.id)==="invisible";
+  let hostile=t.template!=="buff";
+  if (hidden) {
+    const choice=await input(item.name,`<select name="hostile"><option value="yes">${say("敌对，解除普通隐形","Hostile: reveal")}</option>
+      <option value="no">${say("非敌对，保留隐形","Harmless: stay invisible")}</option></select>`);
+    if (!choice) return;
+    hostile=choice.hostile==="yes";
+  }
+  await turnWrite(async()=>{
+    checkGM();
+    if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
+        JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
+    if (spell) return innateCast(turn,source,item,spell,targets,t.cl,dc,hostile?"yes":"no");
+    const e=start(turn,source,targets,"cast");
+    e.technique=charge(actor,item);
+    const key=`technique:${item.id}`;
+    e.magic={owner:actor.uuid,spell:key,debit:null,grants:[]};
+    if (hidden && hostile) e.reveal=true;
+    const cost=costFor(turn,source,e,t.action);
+    const checks=targets.map(p=>{
+      if (t.attack!=="none" && (stature(source.actor).conflict || stature(p.actor).conflict)) throw new LabError("Manual");
+      const stats=p.actor.system;
+      const cover=requireLine(source.token,p.token)==="cover";
+      const list=bonuses(c,p),conditions=statuses(c,p.id);
+      const save=t.save==="none"?null:stats.battle[t.save];
+      if (t.save!=="none" && save==null) throw new LabError("MissingSave");
+      const held=grapple(c,p.id),denied=unseen(c,source.id,p.id);
+      const flat=denied || conditions.has("blind") || conditions.has("unconscious") || conditions.has("stunned");
+      const touch=t.attack==="touch" || t.attack==="rangedTouch";
+      if (t.attack==="touch" && !inReach(source.token,p.token)) throw new LabError("Manual");
+      const defense=touch?(flat?stats.defenses.flatTouch:stats.defenses.touch):flat?stats.defenses.flat:stats.ac;
+      if (t.attack!=="none" && defense==null) throw new LabError("MissingDefense");
+      const ac=defense===null?null:defense+defenseModifier(list,p.actor,touch,flat)+(cover?4:0)+
+        (flat?0:stance(c,p).dodge)+(held?dexLoss(p,flat):0);
+      const mod=save===null?null:save+saveBonus(list,t.save)+penalty(conditions)+(t.save==="ref"?2*(Number(cover)-Number(!!held)):0);
+      return {p,list,stats,mod,ac,denied};
+    });
+    battleSignal(c,e,"actionDeclared");
+    const amounts:number[]=[];
+    for (const part of t.parts) amounts.push(Math.max(0,part.flat+(part.count?await dice(`${part.count}d${part.faces}`):0)));
+    const rows:TargetRoll[]=[];
+    e.results={};
+    for (const {p,list,stats,mod,ac,denied} of checks) {
+      const uses:Use[]=[],grants=liveGrants(c,p.id);
+      const attackDie=t.attack==="none"?1:await dice();
+      const offense=bonuses(c,source,p);
+      const attack=t.bonus+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
+        {filters:[t.attack==="rangedTouch"?"ranged":"melee","marked"]})-stacked(offense,"negativeLevels")-
+        (grapple(c,source.id)?(t.attack==="rangedTouch"?4:2):0);
+      const miss=t.attack!=="none" && (unseen(c,p.id,source.id) || statuses(c,source.id).has("blind"))?await dice("1d100"):0;
+      const penetration=t.sr && stats.battle.sr?await dice():1;
+      const saveDie=t.save==="none"?1:await dice();
+      const out=resolveTechnique(t,{key,caster:source.id,subject:p.id,amounts,dc,attackDie,attack,ac,miss:miss>0 && miss<=50,
+        sr:stats.battle.sr,penetration,saveDie,save:mod});
+      const notes:string[]=[];
+      if (out.hit!==undefined) notes.push(`d20 ${attackDie} + ${attack} / AC ${ac}${miss?` · d100 ${miss} / 50`:""}`);
+      if (out.resisted!==undefined) notes.push(`SR ${penetration} + ${t.cl} / ${stats.battle.sr}`);
+      if (out.saved!==undefined) {
+        notes.push(`${game.i18n.localize(`Reborn.Battle.${t.save}`)} ${saveDie} + ${mod} / DC ${dc} · ${t.check}`);
+        consume(uses,pool(grants,"guidance"),1);
+      }
+      if (out.grant) e.magic.grants.push({...out.grant,recipient:p.actor.uuid});
+      for (const damage of out.damage) {
+        const energy=energyTypes.find(v=>v===damage.type),raw=damage.amount;
+        if (energy) {
+          const protection=stats.energy[energy];
+          damage.amount=protection.immune?0:Math.max(0,consume(uses,pool(grants,"absorb",energy),raw)-
+            Math.max(protection.resistance,stacked(list,"resist",{energy})));
+        } else if (damage.type==="physical" && !["touch","rangedTouch"].includes(t.attack)) damage.amount=Math.max(0,raw-stats.dr);
+        notes.push(`${damage.type} ${raw} → ${damage.amount}`);
+      }
+      const loss=afterTemporary(uses,pools(grants,"temp"),stats.hp.temp,out.damage.reduce((n,d)=>n+d.amount,0));
+      if (loss) e.changes.push(change(p,remaining({hp:stats.hp.value,temp:stats.hp.temp,target:p.actor.uuid,
+        inherited:false,tempInherited:false,head:null},loss)));
+      e.results[p.id]={hit:out.hit,saved:out.saved,resisted:out.resisted,damage:out.damage};
+      rows.push({p,detail:notes.join(" · "),uses});
+    }
+    battleSignal(c,e,"actionRolled");
+    const values=t.parts.map((v,i)=>`${v.type} ${v.count}d${v.faces} ${v.flat>=0?"+":""}${v.flat} = ${amounts[i]}`);
+    const left=usesLeft(actor,item);
+    const title=[source.token.name,item.name,turnText(t.action),...values,...(t.uses?[`${left} → ${left-1}`]:[])].join(" · ");
+    await submitEffects(turn,expected,title,e,cost,rows);
+  });
+}
+
+export function actionBar(root:HTMLElement,actor:Actor,hud=false) {
+  if (!designated() || !actor.isOwner) return;
+  const row=root.ownerDocument.createElement("div");
+  row.className="reborn-actions";
+  function add(key:string,label:string,run:()=>Promise<unknown>) {
+    button(row,key,run);
+    row.lastElementChild!.textContent=label;
+  }
+  add("workbench",turnText("Workbench"),()=>workbench(actor));
+  if (!hud && !actor.system.build && [...actor.items].some(i=>i.system.technique?.uses)) {
+    add("dailyUses",say("恢复能力次数","Refresh daily uses"),()=>refreshDaily(actor));
+  }
+  if (hud) {
+    add("fullAttack",turnText("FullAttack"),()=>useScheme(actor,selected(actor)?.id??"",true));
+    add("mode",`${turnText(mode()==="auto"?"autoResolve":"chatResolve")} ↔`,async()=>{
+      checkGM();
+      await game.settings.set(scope,"settlement",mode()==="auto"?"chat":"auto");
+    });
+  }
+  for (const item of actor.items) if (item.system.technique) {
+    const n=usesLeft(actor,item);
+    add("technique",`${item.name}${n===Infinity?"":` (${n})`}`,()=>useTechnique(actor,item.id));
+    if (!n) row.lastElementChild!.setAttribute("disabled","");
+    if (!hud && !item.system.technique.spell && !item.system.technique.manual) {
+      add("editTechnique",say("编辑","Edit"),()=>workbench(actor,item));
+    }
+  }
+  root.append(row);
+}
+export function initActions() {
+  Hooks.on("renderCreatureSheet",({actor},html)=>{
+    const root=html.querySelector<HTMLElement>(".reborn-card");
+    if (root && !root.querySelector('[data-reborn="workbench"]')) actionBar(root,actor);
+  });
+}

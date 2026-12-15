@@ -1,0 +1,267 @@
+import { checkGM, report } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { button, confirm, esc, input } from "../spells/display";
+import { character, cn, designated, guard, invalidateHealth, label as t, protectedPath, stamp, write } from "./actor";
+import type { Actor } from "./actor";
+import { dailyReset } from "./daily";
+import { abilities, coins, jobs, totals } from "./rules";
+import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
+import { wolf } from "./companion";
+import { bind, summon } from "./lifecycle";
+import { ensureSettled } from "../economy/ledger";
+import { itemView } from "../content/view";
+
+export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
+  button(node,key,action);
+  node.lastElementChild!.textContent = t(key);
+}
+
+export async function gear(a:Actor,id?:string) {
+  const expected = stamp(a);
+  const item = id && a.items.get(id);
+  const row = item ? item.system : null;
+  if (row?.reserved) throw new LabError("Blocked");
+  const types = ["gear","armor","shield"];
+  const data = await input(t("inventory"),`<label>${t("name")}<input name="name" required maxlength="100" value="${item?esc(item.name):""}"></label>
+    ${select("kind",types.sort((x,y)=>Number(y===row?.kind)-Number(x===row?.kind)))}
+    <label>${t("quantity")}${numeric("quantity",row?.quantity??1)}</label>
+    <label>${t("weight")}<input type="number" min="0" max="1000000" step="0.01" name="weight" value="${row?.weight??0}" required></label>
+    <label>${t("price")}${numeric("price",row?.price??0,0,100000000000)}</label>
+    ${row?.product?`<p>${esc(row.product.recipe.kind)} · CL ${row.product.recipe.cl} · ${esc(row.product.recipe.slot)} · ${t("charges")} ${row.product.charges}</p>`:""}
+    ${(["carried","equipped","restrictive","heavy"] as const).map(k=>`<label><input type="checkbox" name="${k}" ${(row?.[k]??(k==="carried"))?"checked":""}>${t(k==="heavy"?"heavyArmor":k)}</label>`).join("")}
+    ${(["defense","dexCap","penalty"] as const).map(k=>`<label>${t(k)}${numeric(k,row?.[k]??(k==="dexCap"?-1:0),k==="dexCap"?-1:0,99)}</label>`).join("")}
+    ${item ? `<label><input type="checkbox" name="remove">${t("remove")}</label>` : ""}`);
+  if (!data) return;
+  if (item && data.remove===true) {
+    if (!await confirm(t("remove"),item.name)) return;
+    return turnWrite(async()=>{
+      guard(a,expected);
+      await a.deleteEmbeddedDocuments("Item",[item.id]);
+      if (a.items.get(item.id)) throw new LabError("Uncertain");
+    });
+  }
+  const name = String(data.name??"").trim();
+  const weight = Number(data.weight);
+  const kind = types.find(k=>k===data.kind);
+  if (!name || !kind || data.weight==="" || !Number.isFinite(weight) || weight<0 || weight>1000000) throw new LabError("Invalid");
+  const system = {quantity:integer(data.quantity,0,1000000),kind,weight:Math.round(weight*100)/100,price:integer(data.price,0,100000000000),
+    carried:data.carried===true,equipped:data.equipped===true,restrictive:data.restrictive===true,heavy:data.heavy===true,
+    defense:integer(data.defense,0,99),dexCap:integer(data.dexCap,-1,99),penalty:integer(data.penalty,0,99)};
+  if (row?.product?.recipe.kind==="wand" && system.quantity>1) throw new LabError("InvalidNumber");
+  if (system.equipped && (!system.carried || !system.quantity || kind==="gear" ||
+      [...a.items].some(i=>i.id!==id && i.type==="gear" && i.system.kind===kind && i.system.equipped))) {
+    return ui.notifications.warn(t("equipConflict"));
+  }
+  await turnWrite(async()=>{
+    guard(a,expected);
+    const saved = item ? await item.update({name,system}) :
+      (await a.createEmbeddedDocuments("Item",[{type:"gear",name,system}]))[0];
+    if (!saved || !a.items.get(saved.id) || saved.name!==name ||
+        Object.entries(system).some(([key,v])=>Reflect.get(saved.system,key)!==v)) throw new LabError("Uncertain");
+  });
+}
+
+export async function wallet(a:Actor) {
+  const expected = stamp(a);
+  const data = await input(t("money"),coins.map(k=>`<label>${k}${numeric(k,a.system.wallet[k],0,100000000)}</label>`).join(""));
+  if (!data) return;
+  const values = Object.fromEntries(coins.map(k=>[k,integer(data[k],0,100000000)]));
+  await write(a,expected,{"system.wallet":values},()=>coins.every(k=>a.system.wallet[k]===values[k]));
+}
+
+async function rest(a:Actor) {
+  checkGM();
+  const expected = stamp(a);
+  const s = a.system;
+  const time = Math.floor(game.time.worldTime);
+  if (s.lastRest!==null && time-s.lastRest<86400) return ui.notifications.warn(t("tooSoon"));
+  const reset = dailyReset(time,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions);
+  if (!await confirm(t("rest"),`${t("restHint")}\nHP ${s.hp.value} → ${reset.hp}`)) return;
+  await turnWrite(async()=>{
+    await ensureSettled();
+    guard(a,expected);
+    if (Math.floor(game.time.worldTime)!==time) throw new LabError("Conflict");
+    if (!await a.update({...restPatch(a,time,reset.hp),...invalidateHealth}) || !restored(a,time,reset.hp)) throw new LabError("Uncertain");
+  });
+}
+
+export function restPatch(a:Actor,time:number,hp:number) {
+  const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp};
+  const saved=a.toObject().system.extensions as typeof a.system.extensions;
+  for (const [key,pool] of Object.entries(saved.pools)) {
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(key) || key in Object.prototype) throw new LabError("Invalid");
+    if (pool.refresh==="rest" && pool.spent) patch[`system.extensions.pools.${key}.spent`] = 0;
+  }
+  for (const [key,row] of Object.entries(a.system.spellSlots)) {
+    if (row.spent.length) patch[`system.spellSlots.${key}.spent`] = [];
+  }
+  return patch;
+}
+
+export function restored(a:Actor,time:number,hp:number) {
+  const saved=a.toObject().system.extensions as typeof a.system.extensions;
+  return a.system.lastRest===time && a.system.hp.value===hp &&
+    Object.values(saved.pools).every(p=>p.refresh!=="rest" || p.spent===0) &&
+    Object.values(a.system.spellSlots).every(r=>!r.spent.length);
+}
+
+function privacy(node:HTMLElement,a:Actor) {
+  control(node,"secret",async()=>{
+    const prior = a.system.secret;
+    const expected = stamp(a);
+    if (await confirm(t("secret"),t(prior?"unhide":"hide"))) {
+      await write(a,expected,{"system.secret":!prior},()=>a.system.secret!==prior);
+    }
+  });
+}
+
+export function lazyDetails(parent:HTMLElement,label:string,fill:(body:HTMLElement)=>void,
+                            open=false,onToggle?:(open:boolean)=>void) {
+  const doc = parent.ownerDocument;
+  const detail = doc.createElement("details");
+  const summary = doc.createElement("summary");
+  summary.textContent = label;
+  detail.append(summary);
+  parent.append(detail);
+  let body:HTMLElement|undefined;
+  function sync() {
+    if (detail.open && !body) {
+      body = doc.createElement("div");
+      body.className = "reborn-disclosure-body";
+      fill(body);
+      detail.append(body);
+    } else if (!detail.open && body) {
+      body.remove();
+      body = undefined;
+    }
+    onToggle?.(detail.open);
+  }
+  detail.addEventListener("toggle",sync);
+  detail.open = open;
+  if (open) sync();
+  return detail;
+}
+
+export function gearLabel(item:foundry.documents.Item,name=itemView(item).name) {
+  const g = item.system;
+  return `${g.equipped?"✓ ":!g.carried?"○ ":""}${name} ×${g.quantity} · ${g.weight} lb`+
+    (g.product?.recipe.kind==="wand"?` · ${t("charges")} ${g.product.charges}/50`:"");
+}
+
+function hero(a:Actor,root:HTMLElement) {
+  const s = a.system;
+  const build = s.build;
+  if (!build) return;
+  const d = character(a);
+  const e = d.enc;
+  const header = jobs.filter(k=>d.levels[k]).map(k=>`${t(k)} ${d.levels[k]}`).join(" / ");
+  root.innerHTML = `<strong>${t(build.race)} · ${header}</strong>
+    <div class="reborn-abilities">${abilities.map(k=>`<span>${t(k)} ${d.score[k]} (${d.mods[k]>=0?"+":""}${d.mods[k]})</span>`).join("")}</div>
+    <div class="reborn-abilities">${totals.map(k=>`<span>${t(k)} ${d.values[k]}${s.rulings?.values[k]!=null?" *=":
+      s.rulings?.adjustments?.[k]!=null?` *Δ${s.rulings.adjustments[k]}`:""}</span>`).join("")}</div>
+    ${s.rulings?`<small>* GM ${esc(s.rulings.gm)}: ${esc(s.rulings.reason)} · ${Object.entries(s.rulings.slots??{}).map(([k,v])=>
+      `${esc(k)} ${t(v.mode)} ${v.amount} → ${s.spellSlots[k]?.capacity??"—"}`).join(" · ")}</small>`:""}
+    <small>${Object.entries(s.extensions.pools).map(([key,p])=>`${esc(key)} ${p.max-p.spent}/${p.max}`).join(" · ")}</small>
+    <div class="reborn-actions" data-controls></div>
+    <strong>${t(e.category)} · ${e.weight} lb · ${e.limits.join(" / ")}</strong>
+    <small>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · ACP ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>
+    <small>${coins.map(k=>`${s.wallet[k]} ${k}`).join(" · ")} = ${e.money} cp</small>
+    <small>${t("lastRest")} ${s.lastRest??"—"} · ${t("time")} ${Math.floor(game.time.worldTime)} s</small>`;
+  const zh = cn();
+  lazyDetails(root,`${zh?"职业特性与专长":"Class features & feats"} (${d.features.length+d.taken.length})`,body=>{
+    const list = body.ownerDocument.createElement("ul");
+    for (const key of [...d.features,...d.taken]) {
+      const row = body.ownerDocument.createElement("li");
+      row.textContent = t(key);
+      list.append(row);
+    }
+    body.append(list);
+  }).dataset.heroSection = "features";
+  lazyDetails(root,`${t("history")} (${build.steps.length})`,body=>{
+    body.innerHTML = `<ol>${build.steps.map((step,i)=>{
+      const chosen = [...step.variants,...step.feats,step.choice].filter(Boolean).map(t);
+      const approval = step.exception;
+      return `<li>${i+1} · ${t(step.job)} · ${step.die} HP · ${chosen.join(" / ")}
+        ${approval ? `<br><strong>${t("exception")}</strong> ${esc(approval.gm)} · ${esc(approval.missing.join(", "))} · ${esc(approval.reason)}`:""}</li>`;
+    }).join("")}</ol>`;
+  }).dataset.heroSection = "history";
+  lazyDetails(root,`${t("skills")} (${d.ranks.length})`,body=>{
+    body.innerHTML = d.ranks.map(r=>`<div>${esc(zh?r.cn:r.en)} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
+  }).dataset.heroSection = "skills";
+  const controls = root.querySelector<HTMLElement>("[data-controls]")!;
+  const editable = designated() && !a.isToken;
+  if (editable) {
+    if (d.level<20) control(controls,"upgrade",()=>wizard(a));
+    if (d.level>1) control(controls,"revert",()=>revert(a));
+    control(controls,"override",()=>overrideStats(a));
+    if (s.rulings) control(controls,"clearRulings",()=>write(a,stamp(a),{"system.rulings":null},()=>a.system.rulings===null));
+    control(controls,"inventory",()=>gear(a));
+    control(controls,"money",()=>wallet(a));
+    control(controls,"rest",()=>rest(a));
+    if (d.companion) control(controls,"companion",()=>bind(a));
+    control(controls,"summon",()=>summon(a));
+    privacy(controls,a);
+  }
+  lazyDetails(root,t("inventory"),items=>{
+    items.dataset.gear = "";
+    for (const item of a.items) {
+      if (item.type!=="gear") continue;
+      const row = root.ownerDocument.createElement(editable?"button":"div");
+      row.textContent = gearLabel(item);
+      if (editable) {
+        row.setAttribute("type","button");
+        row.addEventListener("click",()=>void gear(a,item.id).catch(report));
+      }
+      items.append(row);
+    }
+  }).dataset.heroSection = "gear";
+}
+
+export function initCharacter() {
+  const protectedChange = (changes:object) => {
+    if (designated()) return;
+    const keys = Object.keys(foundry.utils.flattenObject(changes));
+    if (keys.some(protectedPath)) {
+      ui.notifications.warn(t("protected"));
+      return false;
+    }
+  };
+  Hooks.on("preUpdateActor",(_,changes)=>protectedChange(changes));
+  Hooks.on("preUpdateToken",(_,changes)=>protectedChange(changes));
+  Hooks.on("preUpdateActorDelta",(_,changes)=>protectedChange(changes));
+  Hooks.on("renderActorDirectory",(_,html)=>{
+    const parent = html.querySelector<HTMLElement>(".directory-header") ?? html;
+    if (designated() && !parent.querySelector("[data-reborn=create]")) control(parent,"create",()=>wizard());
+  });
+  Hooks.on("renderCreatureSheet",({actor:a},html)=>{
+    const card = html.querySelector<HTMLElement>(".reborn-card");
+    if (!card || card.querySelector(".reborn-hero")) return;
+    if (a.system.loadout?.active) {
+      for (const el of card.querySelectorAll<HTMLInputElement>("[name^='system.']")) {
+        if (/^system\.(damage\.|attack\.base$|magic\.(bow|natural|enhancement)$|battle\.(reach|minimum)$)/.test(el.name)) {
+          el.disabled=true;
+          el.removeAttribute("name");
+        }
+      }
+    }
+    if (!a.system.build && designated() && !a.isToken && !card.querySelector("[data-reborn=secret]")) privacy(card,a);
+    if (!a.system.build && !a.system.bond) return;
+    const root = html.ownerDocument.createElement("section");
+    root.className = "reborn-hero";
+    card.prepend(root);
+    if (a.system.build) hero(a,root);
+    if (a.system.bond) {
+      const w = wolf(a.system.bond.rank);
+      root.textContent = a.system.bond.suspended ? t("suspended") :
+        `${t("companion")} ${a.system.bond.rank} · HD ${w.hd} · BAB ${w.values.bab} · ${t("str")} ${w.score.str} · ${t("dex")} ${w.score.dex}`;
+    }
+    for (const el of card.querySelectorAll<HTMLInputElement>("[name^='system.']")) {
+      if (/^system\.(hp\.max|ac|speed|initiative|attack\.(base|cmb)|defenses\..+|magic\.(armor|shield)|battle\.(level|dc|fort|ref|will|reflexes|opportunities|strikes|threatens))$/.test(el.name) ||
+          (a.system.bond && el.name.startsWith("system.damage."))) {
+        el.disabled = true;
+        el.removeAttribute("name");
+      }
+    }
+  });
+}

@@ -1,0 +1,246 @@
+import { digest, type Row, type LegacyActor, type Snapshot } from "./contract";
+import { abilities, derive, dice, jobs, races, type Ability, type Build, type Scores } from "../character/rules";
+import { baseline } from "../spells/schema";
+import { byId } from "../spells/catalog";
+
+export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playlist"];
+export type Mapping = {
+  action:"create"|"skip"|"fixed"|"build"|"use";
+  target?:string; jobs?:string[]; race?:string; flexible?:Ability; spell?:string;
+};
+export interface Plan {
+  row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
+  notes:string[]; parent?:Plan; pack?:Plan;
+}
+export type Target = Record<string,unknown>;
+export const metrics = ["hp","max","temp","ac","touch","flat","cmd","fort","ref","will","bab","init","speed","wealth","nonlethal"] as const;
+export function differences(source:Snapshot,target:Snapshot,mode:string) {
+  const result = metrics.map(k=>({field:k,source:source[k],target:target[k],
+    reason:source[k]===null?"旧版无可靠值":source[k]===target[k]?"一致":k==="nonlethal"?"非致命伤单列核对":
+      k==="wealth"?"按铜币总值核对，装备价值不自动折价":mode==="build"?"按新职业、属性和已识别来源重算；旧特性与装备待核":
+      "保留原型或目标定值，未自动补差"}));
+  return {values:result,sourceSlots:source.slots,targetSlots:target.slots,
+    slotsNote:"按职业与环级核对：旧值为当前/上限；未确认的准备、已知及额外位需手动录入，不伪造消费收据。"};
+}
+
+export function kindOf(row:Row) {
+  if (row.kind==="ChatMessage") return "JournalEntry";
+  if (row.kind==="Macro" || row.kind==="Module" || row.kind==="Unsupported") return "Archive";
+  if (row.kind==="Pack" && !primary.includes(row.subtype??"")) return "Archive";
+  if (row.kind==="Folder" && ![...primary,"Compendium"].includes(row.subtype??"")) return "Archive";
+  return row.kind;
+}
+export const spellFor = (r:Row) => baseline.find(s=>r.links.some(k=>k===`Compendium.pf1.spells.Item.${s.legacyId}`)) ??
+  baseline.find(s=>[s.name,s.legacyName].some(n=>n.toLowerCase()===r.name.toLowerCase()));
+
+export function initial(row:Row):Mapping {
+  return {action:row.kind==="Actor"?"fixed":"create",
+    ...(row.kind==="Item" && row.subtype==="spell" && {spell:spellFor(row)?.id??""})};
+}
+
+export async function planRows(world:string,rows:Row[],choices:Map<string,Mapping>) {
+  const map = new Map<string,Plan>();
+  for (const row of rows) {
+    const id=(await digest(["pf1",world,row.uuid])).slice(0,16);
+    const mapping = choices.get(row.uuid)??initial(row);
+    const type=kindOf(row);
+    const dest=type==="Pack"?`world.rb${id}`:`${type}.${id}`;
+    map.set(row.uuid,{row,id,dest,type,hash:await digest([row.hash,mapping]),mapping,notes:[...row.notes]});
+  }
+  const ordered:Plan[]=[];
+  const visiting=new Set<Plan>(),finished=new Set<Plan>();
+  function order(p:Plan) {
+    if (finished.has(p)) return;
+    if (visiting.has(p) || visiting.size>24) throw new Error("目录或父级引用存在环路");
+    visiting.add(p);
+    const {row,mapping}=p;
+    const parent=row.parent ? map.get(row.parent):undefined;
+    const pack=row.pack ? map.get(row.pack):undefined;
+    const prototype=row.token?.actor && map.get(row.token.actor);
+    if (prototype) order(prototype);
+    if (parent) order(parent);
+    if (pack?.type==="Archive") p.type="Archive";
+    else if (pack) {
+      if (pack.type!=="Pack" || pack.row.pack || pack.row.parent) throw new Error("无效合集归属");
+      order(pack);
+      p.pack=pack;
+      p.dest=`Compendium.${pack.dest}.${p.type}.${p.id}`;
+    }
+    if (parent?.type==="Archive" || p.type==="Archive") p.type="Archive";
+    else if (parent) {
+      if (parent.row.pack!==row.pack) throw new Error("父级与合集不一致");
+      if (parent.type==="Actor" && p.type==="Item" || parent.type==="Scene" && p.type==="Token") {
+        if (parent.mapping.action==="use") p.notes.push("不改手动关联的既有父文档");
+        p.dest=`${parent.dest}.${p.type}.${p.id}`;
+      } else if (parent.type!=="Folder" || parent.row.subtype!==(p.type==="Folder"?row.subtype:p.type)) {
+        throw new Error("无效父文档");
+      }
+      p.parent=parent;
+    } else if (row.parent) p.notes.push(`未随包提供父级 ${row.parent}`);
+    if (pack && (!parent || parent.type==="Folder") && pack.row.subtype!==(p.type==="Folder"?row.subtype:p.type)) p.type="Archive";
+    if (row.pack && !pack || row.kind==="Token" && parent?.type!=="Scene" ||
+        row.kind==="Item" && row.parent && /(?:^|\.)Actor\./.test(row.parent) && parent?.type!=="Actor") p.type="Archive";
+    if (mapping.action==="use") {
+      if (row.pack || (parent && parent.type!=="Folder") || row.message ||
+          !primary.includes(p.type) || !mapping.target?.startsWith(`${p.type}.`) ||
+          !/^[A-Za-z]+[.][A-Za-z0-9]{16}$/.test(mapping.target)) throw new Error("手动目标类型不匹配");
+      p.dest=mapping.target;
+    }
+    visiting.delete(p);finished.add(p);ordered.push(p);
+  }
+  for (const p of map.values()) order(p);
+  return ordered;
+}
+
+export function spellLink(ref:string) {
+  const match=baseline.find(s=>ref===`Compendium.pf1.spells.Item.${s.legacyId}`);
+  return match ? `Compendium.pf1-reborn.spells.Item.${match.docId}` : undefined;
+}
+export const literal = (s:string)=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+  .replaceAll('"',"&quot;").replaceAll("'","&#39;").replaceAll("@","＠").replaceAll("[","［").replaceAll("]","］");
+
+export function richText(s:string,links:Map<string,string>,media:Map<string,string>) {
+  let html="",last=0;
+  for (const m of s.matchAll(/@UUID\[([\w.-]+)\](?:\{([^{}\n]*)\})?|\[media:([^\]\n]+)\]/g)) {
+    html+=literal(s.slice(last,m.index));
+    const to=links.get(m[1]);
+    const src=media.get(m[3])??media.get(m[3]?.replaceAll("%5D","]"));
+    if (to) html+=`@UUID[${to}]{${literal(m[2]||"Link")}}`;
+    else if (src && /\.(png|webp|gif|jpe?g|avif)$/i.test(src)) {
+      html+=`<img src="${src.split("/").map(k=>encodeURIComponent(decodeURIComponent(k))).join("/")}">`;
+    }
+    else html+=literal(m[0]);
+    last=(m.index??0)+m[0].length;
+  }
+  return `<p>${(html+literal(s.slice(last))).replaceAll("\n","<br>")}</p>`;
+}
+
+function mappedBuild(a:LegacyActor,choice:Mapping):Build {
+  const race=races.find(k=>k===choice.race);
+  if (!race || !choice.flexible || !abilities.includes(choice.flexible) || !a.classes.length ||
+      abilities.some(k=>a.attributes[k]==null)) throw new Error("正式推导需完整六维、种族与职业选择");
+  const build:Build={version:1,race,flexible:choice.flexible,scores:a.attributes as Scores,steps:[]};
+  for (const [i,entry] of a.classes.entries()) {
+    const job=jobs.find(k=>k===choice.jobs?.[i]);
+    const rank=entry.level,hp=entry.hp;
+    if (!job || !rank || rank<1 || rank+build.steps.length>20 || !hp || hp<rank || hp>rank*dice[job]) {
+      throw new Error("职业等级或生命骰合计无法确认，请在修复台选择手填卡");
+    }
+    // Preserve the class's verified HP sum. No level choices or approvals are invented.
+    for (let j=0;j<rank;j++) build.steps.push({job,die:Math.floor(hp/rank)+Number(j<hp%rank),
+      ranks:{},choice:"",variants:[],feats:[]});
+  }
+  derive(build);
+  return build;
+}
+
+function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[]) {
+  const x=a.stats;
+  const hp={value:x.hp??0,max:Math.max(1,x.max??1),temp:Math.max(0,x.temp??0)};
+  if (x.hp===null || x.max===null) throw new Error("缺少旧系统实时 HP，暂不创建角色");
+  if (x.max<1) notes.push("旧卡生命上限小于 1；新卡最小上限为 1，需核定。");
+  const wallet=Object.fromEntries(Object.entries(a.wallet).filter(([,n])=>n!==null && n>=0));
+  if (Object.keys(wallet).length!==4) notes.push("货币字段不完整，请核对");
+  const base={hp,wallet};
+  if (mapping.action==="build") {
+    const build=mappedBuild(a,mapping);
+    notes.push("按 GM 选择建立职业骨架；按职业均分原生命骰合计；种族原始调整、升级顺序与可选能力待核");
+    return {...base,build};
+  }
+  notes.push("经确认按旧卡实时值建立手填模式，无隐藏加值；职业、装备、资源与法术书待核");
+  return {...base,ac:x.ac??10,speed:x.speed,initiative:x.init??0,defenses:{touch:x.touch,flat:x.flat,maneuver:x.cmd},
+    battle:{fort:x.fort,ref:x.ref,will:x.will}};
+}
+
+export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
+  const {row:r,id,notes}=p;
+  const data:Target={_id:id,name:r.name};
+  if (p.parent?.type==="Folder" && links.has(p.parent.row.uuid)) data.folder=p.parent.id;
+  if (primary.includes(p.type) && p.type!=="Scene") data.ownership={default:0};
+  const img = r.img && media.get(r.img);
+  if (r.img && !img) notes.push("资源缺失或未授权，保留清单路径");
+  if (r.body && ["Actor","Item"].includes(p.type)) data.flags={"pf1-reborn":{archiveText:richText(r.body,links,media)}};
+  switch (r.kind) {
+    case "Folder": data.type=r.subtype;break;
+    case "Actor":
+      data.type=r.subtype==="npc"?"npc":"character";
+      data.system=actorSystem(r.actor!,p.mapping,notes);
+      data.prototypeToken={actorLink:data.type==="character"};
+      if (img) data.img=img;
+      break;
+    case "Item": {
+      const s=r.item!;
+      const spell=byId.get(p.mapping.spell??"");
+      if (spell) {
+        data.type="spell";data.system={contentId:spell.id,summary:spell.rule.en};
+        notes.push("法术已关联目录；抄录、准备和消耗请对照原书核定");
+      } else if (["feat","class","spell","buff","race"].includes(r.subtype??"")) {
+        data.type=r.subtype==="buff"?"buff":"feat";
+        data.system={summary:r.body??"",contentId:""};
+        notes.push(`按无脚本条目保留 ${r.subtype}，不启用原效果`);
+      } else {
+        data.type="gear";data.system={quantity:Math.max(0,s.count??1),weight:s.weight??0,equipped:false,carried:true};
+        if (s.equipped || s.weight===null || s.count===null) notes.push("装备、数量或重量需人工检查");
+      }
+      if (img) data.img=img;
+      break;
+    }
+    case "Scene": {
+      const s=r.scene!;
+      Object.assign(data,{active:false,navigation:false,width:s.width,height:s.height,padding:s.padding,
+        grid:{type:s.gridType,size:s.grid,distance:s.distance,units:s.units},walls:s.walls.map(c=>({c})),
+        levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img||null}}]});
+      break;
+    }
+    case "Token": {
+      const token=r.token!;
+      const uuid=token.actor && links.get(token.actor);
+      if (!uuid || !/^Actor\.[A-Za-z0-9]{16}$/.test(uuid)) throw new Error("原型未关联，请先修复角色链接");
+      Object.assign(data,{actorId:uuid.slice(6),actorLink:token.linked,hidden:token.hidden,
+        x:token.x,y:token.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
+      if (img) data.texture={src:img};
+      if (!token.linked && r.actor) {
+        const system=actorSystem(r.actor,{action:"fixed"},notes);
+        data.delta={_id:id,system:{...system,build:null,bond:null,rulings:null},items:[],effects:[]};
+        notes.push(`独立棋子核对：${token.changed.join(", ")||"继承"}`);
+      }
+      break;
+    }
+    case "JournalEntry":
+      data.pages=r.pages?.map(page=>{
+        const key=page.uuid.split(".").at(-1);
+        const valid=key && /^[a-zA-Z0-9]{16}$/.test(key);
+        if (!valid) notes.push("旧页 ID 不规范，已交由新系统生成");
+        return {...(valid&&{_id:key}),name:page.name,type:"text",
+          text:{content:richText(`${page.text}${page.img?`\n[media:${page.img}]`:""}`,links,media)}};
+      })??[];
+      break;
+    case "RollTable":
+      data.formula=/^\d{1,4}d\d{1,6}(?:\s*[+-]\s*\d{1,6})?$/i.test(r.body??"")?r.body:`1d${Math.max(1,...(r.results??[]).map(t=>t.high))}`;
+      data.results=r.results?.map(v=>{
+        const uuid=v.ref && links.get(v.ref);
+        const weight=Math.max(1,Math.round(v.weight));
+        if (weight!==v.weight) notes.push(`权重 ${v.weight} → ${weight}`);
+        return {name:literal(v.name).slice(0,250),description:richText(v.description||v.name,links,media),
+          range:[v.low,v.high],weight,type:uuid?"document":"text",...(uuid&&{documentUuid:uuid})};
+      })??[];
+      break;
+    case "Playlist":
+      data.sounds=r.sounds?.flatMap(s=>{
+        const path=media.get(s.path);
+        if (!path) { notes.push(`未找到音源：${s.name}`);return []; }
+        return [{...s,path,playing:false}];
+      })??[];
+      break;
+    case "ChatMessage": {
+      const m=r.message!;
+      if (m.private) throw new Error("私聊必须走专用归档");
+      data.name=`[PF1] ${new Date(m.at).toISOString()} · ${m.author}`;
+      data.ownership={default:2};
+      data.pages=[{name:"History",type:"text",text:{content:`<pre>${literal([m.author,new Date(m.at).toISOString(),r.body,...m.rolls].join("\n"))}</pre>`}}];
+      break;
+    }
+    default: throw new Error("仅隔离报告");
+  }
+  return data;
+}

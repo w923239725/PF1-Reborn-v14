@@ -1,0 +1,108 @@
+import { CreatureData, GearData, SpellData, SpecialtyData } from "./models";
+import { initLibrary } from "./library";
+import { initRegions } from "./spells/effects";
+import { initLab } from "./lab/foundry";
+import { initCombat } from "./lab/combat";
+import { initLifecycle } from "./lifecycle";
+import { initCharacter } from "./character/sheet";
+import { initDaily } from "./character/lifecycle";
+import { initRules } from "./character/editor";
+import { initImport } from "./exchange/panel";
+import { initEconomy } from "./economy/panel";
+import { initIntegrations } from "./integrations";
+import { initSbc } from "./sbc/panel";
+import { initFlow } from "./flow";
+import { initPresets } from "./presets/panel";
+import { initClock } from "./time/panel";
+import { initDevices } from "./spells/device-panel";
+import { initPassages } from "./lab/passage";
+import { initPrivateEvents } from "./lab/private-events";
+import { initLoadouts } from "./character/loadout";
+import { initOptions } from "./lab/options";
+import { initCards } from "./lab/cards";
+import { initActions } from "./lab/actions";
+import { initCompact } from "./character/compact";
+import { initDrops } from "./character/drop";
+import { initDashboard } from "./character/dashboard";
+import { initSizes } from "./character/size-panel";
+import { initContentPanel } from "./content/panel";
+
+const { api, apps, sheets } = foundry.applications;
+const systemId = "pf1-reborn";
+
+class CreatureSheet extends api.HandlebarsApplicationMixin(sheets.ActorSheetV2) {
+  static override DEFAULT_OPTIONS = {
+    tag: "form",
+    form: { submitOnChange: false, closeOnSubmit: false },
+    position: { width: 400 }
+  };
+
+  static override PARTS = {
+    body: { template: `systems/${systemId}/templates/actor.hbs` }
+  };
+}
+
+class GearSheet extends api.HandlebarsApplicationMixin(sheets.ItemSheetV2) {
+  static override DEFAULT_OPTIONS = {
+    tag: "form",
+    form: { submitOnChange: false, closeOnSubmit: false },
+    position: { width: 360 }
+  };
+
+  static override PARTS = {
+    body: { template: `systems/${systemId}/templates/item.hbs` }
+  };
+}
+
+class SpellSheet extends GearSheet {
+  static override PARTS = { body: { template: `systems/${systemId}/templates/spell.hbs` } };
+}
+
+Hooks.once("init", () => {
+  CONFIG.Actor.dataModels.character = CreatureData;
+  CONFIG.Actor.dataModels.npc = CreatureData;
+  CONFIG.Item.dataModels.gear = GearData;
+  CONFIG.Item.dataModels.spell = SpellData;
+  CONFIG.Item.dataModels.feat = SpellData;
+  CONFIG.Item.dataModels.buff = SpellData;
+  CONFIG.Item.dataModels.race = SpellData;
+  CONFIG.Item.dataModels.class = SpecialtyData;
+  CONFIG.Item.dataModels.trait = SpellData;
+  CONFIG.Item.dataModels.skill = SpecialtyData;
+  apps.DocumentSheetConfig.registerSheet(foundry.documents.Item, systemId, SpellSheet, {
+    label: "Reborn.Magic.card", types: ["spell","feat","buff","race","class","trait","skill"], makeDefault: true
+  });
+  apps.DocumentSheetConfig.registerSheet(foundry.documents.Actor, systemId, CreatureSheet, {
+    label: "Reborn.ActorSheet", types: ["character", "npc"], makeDefault: true
+  });
+  apps.DocumentSheetConfig.registerSheet(foundry.documents.Item, systemId, GearSheet, {
+    label: "Reborn.ItemSheet", types: ["gear"], makeDefault: true
+  });
+  initLab();
+  initPrivateEvents();
+  initLoadouts();
+  initOptions();
+  initFlow();
+  initPresets();
+  initClock();
+  initDevices();
+  initPassages();
+  initLifecycle();
+  initLibrary();
+  initCharacter();
+  initDaily();
+  initRules();
+  initImport();
+  initIntegrations();
+  initSbc();
+  initEconomy();
+  initRegions();
+  initCards();
+  initActions();
+  initCombat();
+  initSizes();
+  initCompact();
+  initDashboard();
+  initContentPanel();
+  initDrops();
+});

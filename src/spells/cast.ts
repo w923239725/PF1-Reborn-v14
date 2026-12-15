@@ -1,0 +1,560 @@
+import { battleSignal, localDice } from "../lifecycle";
+import { liveInput } from "../flow";
+import { evidence, levelOf, regionContains, requireLine, spatialLabel } from "../lab/space";
+import type { Flow } from "../flow";
+import { character, cn, label as heroLabel } from "../character/actor";
+import { skills } from "../character/skills";
+import { casting } from "../character/daily";
+import { checkGM } from "../lab/authority";
+import { costFor, finish, signature, start } from "../lab/battle";
+import { change } from "../lab/battle-ledger";
+import { disabled, effects, flatFooted, participants, pending, statuses } from "../lab/battle-state";
+import type { Event, Participant } from "../lab/battle-state";
+import { LabError, remaining } from "../lab/settlement";
+import { requireTurn, turnText, turnWrite } from "../lab/turn";
+import type { ActiveTurn } from "../lab/turn";
+import { conditions, penalty } from "../rules/encounter";
+import { after, dueSwift } from "../lab/clock";
+import { grapple, stance, unseen, veil } from "../lab/relations";
+import { metaAvailable, metaChoices, planSpell, variableTotal } from "./metamagic";
+import type { Meta } from "./meta-contract";
+import type { Book } from "./schema";
+import { energyTypes } from "../rules/mitigation";
+import { available, slotKey } from "./books";
+import { byId, allSpells as spells } from "./catalog";
+import { confirm, esc, input, text, tr } from "./display";
+import { bonuses, liveGrants, pool, pools, saveBonus } from "./effects";
+import type { MagicCast } from "./effects";
+import { afterTemporary, consume } from "../rules/pools";
+import type { Use } from "../rules/pools";
+import { resolveSpell, scale, stacked } from "./engine";
+import { defenseModifier, touchModifier } from "./profile";
+import { rounds } from "./schema";
+import type { SpellDefinition } from "./schema";
+import type { Stat } from "./schema";
+import { deviceAction, type Device } from "./consumable";
+import { mode as resolution } from "../lab/cards";
+import { submitEffects, type TargetRoll } from "../lab/outcomes";
+import { charge } from "../lab/capacity";
+import { branchGrant, technique } from "../rules/technique";
+import { drainedLevels, stature } from "../character/stature";
+
+const label = (p: Participant) => `${p.token.name} · ${p.token.id.slice(-4)}`;
+const battle = (key: string) => game.i18n.localize(`Reborn.Battle.${key}`);
+async function roll(formula="1d20") {
+  const result=await new foundry.dice.Roll(formula).evaluate({allowInteractive:false});
+  localDice(result);
+  return result.total;
+}
+const field = (key: string, n: number, max: number, min = 0) =>
+  `<input type="number" name="${key}" min="${min}" max="${max}" value="${n}" required>`;
+function number(value: unknown, max: number, min = 0) {
+  const n = Number(value);
+  if (value === "" || value == null || !Number.isSafeInteger(n) || n < min || n > max) throw new LabError("InvalidNumber");
+  return n;
+}
+
+interface Selection {
+  innate?:foundry.documents.Item;
+  source:Participant;spell:SpellDefinition;book:Book;level:number;left:number;
+  device?:Device;qualification?:string;meta?:Meta[];
+}
+function options(turn: ActiveTurn):Selection[] {
+  return participants(turn.combat).flatMap(source => spells.flatMap(spell => {
+    if (source.id !== turn.combat.combatant?.id && spell.rule.action !== "immediate") return [];
+    return spell.bindings.flatMap(({book,level}) => {
+      const books=source.actor.system.spellSlots;
+      const row = books[slotKey(book,level)];
+      const left = available(row,book,spell);
+      const entries:Selection[]=left>0?[{source,spell,book,level,left}]:[];
+      if (source.id===turn.combat.combatant?.id && Object.keys(books).some(k=>k.startsWith(`${book}-`) && Number(k.split("-")[1])>level)) {
+        for (const meta of metaChoices(books,book,spell)) {
+          entries.push({source,spell,book,level,meta,left:metaAvailable(books,book,spell,meta)});
+        }
+      }
+      return entries;
+    });
+  }));
+}
+
+function variant(s:Selection) {
+  if (!s.meta) return "";
+  const plan=planSpell(s.spell,s.book,1,s.meta);
+  return ` · ${plan.meta.map(tr).join(" + ")} · ${plan.base} → ${plan.level} · ${turnText(plan.action)}`;
+}
+
+function spellStats({source,book,level,device}: Selection) {
+  if (device) return {cl:device.use.cl,dc:device.use.dc};
+  const formal = source.actor.system.build && casting(character(source.actor),book,level);
+  const cl=formal?.cl??source.actor.system.battle.level;
+  return {cl:cl-drainedLevels(source.actor),dc:formal?.dc??source.actor.system.battle.dc};
+}
+
+function fastSelfCast({spell}: Selection) {
+  const r = spell.rule;
+  return r.kind === "auto" && r.target === "self" && (!r.action || r.action === "standard" || r.action === "swift") &&
+    !r.save && !r.sr && !r.touch && !r.dice && !r.successDice && !r.missiles && !r.healing && !r.damage &&
+    !r.region && !r.chooseEnergy && !r.undead && !r.cleanse && !r.counter &&
+    !r.modifiers?.some(m => m.filter === "ally" || m.filter === "enemy") &&
+    r.duration !== "manual" && r.duration !== "concentration";
+}
+
+function targetsForm(turn: ActiveTurn, selection: Selection) {
+  const {source,spell} = selection;
+  const r = spell.rule;
+  const {cl,dc} = spellStats(selection);
+  const self = selection.device?.use.kind==="potion" || r.kind === "auto" && r.target === "self";
+  const region = !self && (r.kind === "auto" ? r.region : r.kind === "assist" && (r.aid === "region" || r.radius));
+  const area = region ? [...source.token.parent.regions].filter(a => !a.hidden).map(a =>
+    `<option value="${a.id}">${esc(a.name)} · ${a.tokens.size}</option>`).join("") : "";
+  const targets = participants(turn.combat).map(p => {
+    const checked = [...game.user.targets].some(t => t.document === p.token);
+    const friendly = p.id === source.id || source.token.disposition * p.token.disposition === 1;
+    return `<label><input type="checkbox" name="t${p.id}" ${checked ? "checked" : ""}>${esc(label(p))}
+      ${p===source || p.id===source.id?"":`<small>${esc(spatialLabel(source.token,p.token))}</small>`}
+      ${r.kind === "auto" && r.modifiers?.some(m => m.filter === "ally") ?
+        `<input type="checkbox" name="a${p.id}" ${friendly ? "checked" : ""}>${tr("ally")}` : ""}
+      ${r.kind === "auto" && r.missiles ? field(`m${p.id}`,1,5,1) : ""}</label>`;
+  }).join("");
+  const action=selection.device?deviceAction(selection.device):selection.meta?planSpell(spell,selection.book,cl,selection.meta).action:r.action??"standard";
+  return `<strong>${tr(spell.tier)} · ${action==="manual"?tr("manualAction"):turnText(action)}</strong>
+    ${r.kind==="auto" && r.body?`<label><input type="checkbox" name="room" required>${cn()?"已核对人形目标、空间与一轮施法完成时点":"Humanoid, room and one-round casting completion verified"}</label>
+      <label><input type="checkbox" name="willing">${cn()?"自愿放弃豁免（法抗另算）":"Voluntarily waive save (SR still applies)"}</label>`:""}
+    <p>${esc(text(spell).summary)}</p>${selection.device?`<strong>CL ${cl} · DC ${dc}</strong>`:
+    `<label>CL ${field("cl",cl,20,1)} DC ${field("dc",dc,100,1)}</label>`}
+    ${esc(variant(selection))}
+    ${grapple(turn.combat,source.id)?`<label><input type="checkbox" name="concentration" required>${tr("concentration")}</label>`:""}
+    ${veil(turn.combat,source.id)==="invisible"?`<label>${tr("hostile")}<select name="hostile" required>
+      <option value="">—</option><option value="yes">${tr("breakVeil")}</option><option value="no">${tr("safeSpell")}</option></select></label>`:""}
+    ${r.kind === "auto" && r.chooseEnergy ? `<select name="energy">${energyTypes.map(e => `<option value="${e}">${game.i18n.localize(`Reborn.Attack.Type.${e}`)}</option>`).join("")}</select>` : ""}
+    ${area ? `<label>${tr(r.kind === "auto" ? "aura" : "area")}<select name="region"><option value="">—</option>${area}</select></label>` : ""}
+    ${self ? esc(label(source)) : `<p>${tr("targets")}</p>${targets}`}`;
+}
+
+async function dice(s: SpellDefinition, cl: number,meta:Meta[]=[]) {
+  const r = s.rule;
+  if (r.kind === "assist" && r.roll) {
+    if (!/^\d+d\d+(?: \+ (?:@cl|\d+))*$/.test(r.roll)) throw new LabError("InvalidRoll");
+    const formula = r.roll.replace("@cl",String(cl));
+    return { formula, amount: await roll(formula), partial:0 };
+  }
+  if (r.kind !== "auto" || !r.dice || r.missiles) return { formula:"",amount:0,partial:0 };
+  const n=scale(r.dice.count,cl),bonus=scale(r.dice.bonus??0,cl);
+  const formula = `${n}d${r.dice.faces} + ${bonus}`;
+  const maximum=n*r.dice.faces+bonus;
+  if (meta.includes("maximize") && !meta.includes("empower")) return {formula,amount:maximum,partial:0,maximum};
+  const partial = r.successDice ? await roll(`${scale(r.successDice.count,cl)}d${r.successDice.faces}`) : 0;
+  return {formula, amount:await roll(formula), partial,maximum};
+}
+
+async function resolve(turn: ActiveTurn, selection: Selection, data: Record<string,unknown>, expected: string,
+                       singleStep = false,reviewItem?:()=>void) {
+  const c = turn.combat;
+  const {source,spell,book,level} = selection;
+  const r = spell.rule;
+  const device=selection.device;
+  if (r.kind==="auto" && r.body && data.room!==true) throw new LabError("Manual");
+  const innate=selection.innate;
+  const linked=innate && technique.parse(innate.system.technique);
+  const automated=!device && !!resolution() && (r.kind==="auto" || r.kind==="assist" && !!r.onFailedSave);
+  const cl = number(device?.use.cl??data.cl,20,1);
+  const dc = number(device?.use.dc??data.dc,100,1);
+  const plan=selection.meta?planSpell(spell,book,cl,selection.meta):undefined;
+  if (grapple(c,source.id) && data.concentration!==true) throw new LabError("Manual");
+  const hidden=veil(c,source.id);
+  if (hidden==="invisible" && !["yes","no"].includes(String(data.hostile))) throw new LabError("Manual");
+  const region = data.region ? source.token.parent.regions.get(String(data.region)) : undefined;
+  if (data.region && (!region || region.hidden)) throw new LabError("Conflict");
+  const roster = participants(c);
+  const checked = roster.filter(p => data[`t${p.id}`] === true);
+  const targets = device?.use.kind==="potion" || r.kind === "auto" && r.target === "self" ? [source] :
+    region ? roster.filter(p => regionContains(region,p.token) &&
+      ["clear","cover"].includes(evidence(source.token,p.token).kind) &&
+      (r.kind === "assist" || !checked.length || checked.includes(p))) : checked;
+  if (region && r.kind === "auto" && checked.some(p => !targets.includes(p))) throw new LabError("Manual");
+  if (!targets.length && r.kind !== "auto" && !region && !automated) targets.push(source);
+  if (!targets.length || new Set(targets.map(p => p.actor.uuid)).size !== targets.length ||
+      (r.kind === "auto" && r.target === "one" && targets.length !== 1)) throw new LabError("Manual");
+  const covered=new Set(targets.filter(p=>requireLine(source.token,p.token)==="cover").map(p=>p.id));
+  const missiles = r.kind === "auto" && r.missiles && r.dice ? scale(r.dice.count,cl) : 0;
+  if (missiles && targets.reduce((sum,p) => sum + number(data[`m${p.id}`],5,1),0) !== missiles) throw new LabError("Manual");
+  const e = start(turn,source,targets,"cast");
+  if (innate) e.technique=charge(source.actor,innate);
+  const duration = plan?.duration??rounds(r.duration,cl);
+  const magic: MagicCast = {
+    spell:spell.id, owner:source.actor.uuid, debit:innate?null:{id:e.id,book,level:plan?.level??level,spell:spell.id,
+      ...(plan && {meta:plan.meta})}, grants:[],
+    ...(device && {item:device.use})
+  };
+  if (region && r.kind === "auto" && r.region) {
+    magic.region=region.id;
+    const level=levelOf(source.token);
+    if (!level) throw new LabError("Manual");
+    magic.plane={level,elevation:source.token.elevation};
+  }
+  if (duration) magic.end = after(c,duration);
+  e.magic = magic;
+  const invisibility=spell.id==="invisibility" || spell.id==="greater-invisibility";
+  if (hidden || invisibility || targets.some(p=>veil(c,p.id))) e.private=true;
+  if (hidden==="invisible" && data.hostile==="yes") e.reveal=true;
+  const action = device?deviceAction(device):innate?.system.technique?.action??plan?.action??r.action ?? "standard";
+  if (action === "immediate" && flatFooted(c,source)) throw new LabError("NoReaction");
+  const cost = action === "manual" ? undefined : costFor(turn,source,e,action,
+    action === "immediate" ? dueSwift(c,source.id) : c.round);
+  if (!singleStep) battleSignal(c,e,"actionDeclared");
+  const shared = await dice(spell,cl,plan?.meta);
+  const checks = r.kind === "auto" || r.kind === "assist" ? r : null;
+  const rows = [];
+  for (const p of targets) {
+    const actor = p.actor.system;
+    const hostile = r.kind === "auto" && r.undead && actor.magic.undead;
+    const save = checks?.save && !(r.kind === "auto" && (r.healing && !hostile || r.body && data.willing===true)) ? checks.save : undefined;
+    const attack = hostile || (r.kind === "auto" && r.touch);
+    const sr = (hostile || checks?.sr) && actor.battle.sr > 0;
+    const n = missiles ? number(data[`m${p.id}`],5,1) : 0;
+    const mod = save ? actor.battle[save] : null;
+    if ((r.kind === "auto" || automated) && save && mod === null) throw new LabError("MissingSave");
+    if (attack && actor.defenses.touch === null) throw new LabError("MissingDefense");
+    const list = bonuses(c,p);
+    rows.push({ p, save, miss:attack && unseen(c,p.id,source.id)?await roll("1d100"):0,mod: save && mod !== null ? mod + saveBonus(list,save) + penalty(statuses(c,p.id)) +
+      (save==="ref" && covered.has(p.id)?2:0) - (save==="ref" && grapple(c,p.id)?2:0) : null,
+      die:save ? await roll() : 0, sr:sr ? await roll() : 0, attack:attack ? await roll() : 0,
+      amount:n ? await roll(`${n}d4`) + n : 0, n });
+  }
+  if (shared.formula || rows.some(x => x.die || x.sr || x.attack || x.n)) battleSignal(c,e,"actionRolled");
+  const title = innate?`${innate.name} · SLA · CL ${cl} · DC ${dc}`:`${text(spell).name} · ${tr(book)} ${level} · ${spell.tier}${variant(selection)}`;
+  const review = shared.formula || rows.some(x => x.die || x.sr || x.attack || x.n) || r.kind === "assist";
+  const edits:Record<string,unknown>|null = automated ? {amount:shared.amount,partial:shared.partial,
+    ...Object.fromEntries(rows.flatMap(x=>Object.entries({die:x.die,sr:x.sr,attack:x.attack,miss:x.miss,amount:x.amount})
+      .map(([k,v])=>[k+x.p.id,v])))} : review ? await input(title,
+    `<p>${esc(text(spell).summary)}</p>` +
+    (shared.formula ? `<label>${shared.formula} = ${shared.amount}${plan?.meta.includes("maximize") && !plan.meta.includes("empower")?
+      tr("maximize"):field("amount",shared.amount,10000)}</label>` : "") +
+    (invisibility?`<p>${tr("veilHint")}</p>`:"")+
+    (shared.partial ? `<label>5d6 = ${shared.partial}${field("partial",shared.partial,30)}</label>` : "") +
+    rows.map(({p,die,sr,attack,n,amount,save,mod,miss}) =>
+      `<strong>${esc(label(p))}</strong>` +
+      (miss?`<label>50% · d100 ${miss}${field(`miss${p.id}`,miss,100,1)}</label>`:"")+
+      (invisibility?`<label><input type="checkbox" name="veil${p.id}">${tr("applyVeil")}</label>`:"")+
+      (attack ? `<label>${tr("touch")} ${attack}${field(`attack${p.id}`,attack,20,1)}</label>` : "") +
+      (sr ? `<label>SR ${sr} + ${cl} / ${p.actor.system.battle.sr}${field(`sr${p.id}`,sr,20,1)}</label>` : "") +
+      (save ? `<label>${battle(save)} ${die} + ${mod ?? "?"} / ${dc}${field(`die${p.id}`,die,20,1)}</label>` : "") +
+      (n ? `<label>${n}d4 + ${n} = ${amount}${field(`amount${p.id}`,amount,10000)}</label>` : "") +
+      (r.kind === "assist" ? `<label>${tr("apply")}<select name="condition${p.id}"><option value="">—</option>
+        ${conditions.map(k => `<option value="${k}">${battle(k)}</option>`).join("")}</select></label>
+        <label>${battle("rounds")}${field(`time${p.id}`,duration || 1,999999,1)}</label>` : "")
+    ).join("")) : {};
+  if (!edits) return;
+  const summary = [`${label(source)} · ${title}`,tr(spell.tier),text(spell).summary,
+    `CL ${cl} · ${duration === null ? tr("manualTime") : `${duration} ${battle("rounds")}`}`];
+  if (device) summary.unshift(`${action==="manual"?tr("manualAction"):turnText(action)} · ${device.name} · ${device.left} → ${device.left-1} · CL ${cl} · DC ${dc}`,
+    selection.qualification??"");
+  const fixed=plan?.meta.includes("maximize") && !plan.meta.includes("empower");
+  const rolled=shared.formula?(fixed?shared.amount:number(edits.amount,10000)):0;
+  const amount=plan?variableTotal(rolled,shared.maximum??0,plan.meta):rolled;
+  if (plan) summary.push(`${variant(selection)} · DC ${dc} · ${tr("metaApproval")}`);
+  if (hidden) summary.push(e.reveal?tr("breakVeil"):tr("safeSpell"));
+  if (invisibility) {
+    const subjects=targets.filter(p=>edits[`veil${p.id}`]===true).map(p=>p.id);
+    if (subjects.length) e.veil={subjects,kind:spell.id==="invisibility"?"invisible":"greater",end:magic.end};
+    summary.push(`${tr("applyVeil")}: ${subjects.length}`);
+  }
+  if (shared.formula) summary.push(`${shared.formula}: ${shared.amount}${rolled!==shared.amount && plan?` → ${rolled}`:""} → ${amount}`);
+  const uses: Use[] = [];
+  e.uses = uses;
+  e.cancel = [];
+  e.results = {};
+  const preview = [];
+  const rolls:TargetRoll[]=[];
+  for (const row of rows) {
+    const startUse=uses.length;
+    const {p,save,mod} = row;
+    const stats = p.actor.system;
+    const id = p.id;
+    const die = row.die ? number(edits[`die${id}`],20,1) : 1;
+    const penetration = row.sr ? number(edits[`sr${id}`],20,1) : 1;
+    const attackDie = row.attack ? number(edits[`attack${id}`],20,1) : 1;
+    const notes = [label(p)];
+    if (source.id!==p.id) notes.push(spatialLabel(source.token,p.token));
+    if (row.n) notes.push(`${row.n}d4 + ${row.n}: ${row.amount} → ${edits[`amount${id}`]}`);
+    if (shared.partial) notes.push(`5d6: ${shared.partial} → ${edits.partial}`);
+    if (row.attack) notes.push(`${tr("touch")} ${row.attack}→${attackDie}`);
+    const grants = liveGrants(c,id);
+    const list = bonuses(c,p);
+    const energy = r.kind === "auto" && r.chooseEnergy ? energyTypes.find(v => v === data.energy) :
+      r.kind === "auto" && r.damage === "sonic" ? "sonic" : "fire";
+    if (!energy) throw new LabError("Invalid");
+    const defense = stats.energy[energy];
+    const offense = bonuses(c,source,p);
+    const denied=unseen(c,source.id,id);
+    const losesDodge=denied || [...statuses(c,id)].some(k=>["stunned","blind","unconscious"].includes(k));
+    const willing=r.kind==="auto" && r.body && data.willing===true;
+    const out = resolveSpell(willing?{...spell,rule:{...r,save:undefined}}:spell,{
+      cl,dc,caster:source.id,subject:id,allied:data[`a${id}`] === true,
+      hp:stats.hp.value,max:stats.hp.max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,
+      touch:stats.defenses.touch === null ? null : (denied?stats.defenses.flatTouch??stats.defenses.touch:stats.defenses.touch) +
+        defenseModifier(list,p.actor,true,denied)+(covered.has(id)?4:0)+
+        (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0),
+      attack:row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) +
+        penalty(statuses(c,source.id))+(denied?2:0)-(grapple(c,source.id)?(r.kind==="auto" && r.touch?4:2):0) : 0,
+      penetration,saveDie:die,attackDie,amount:row.n ? number(edits[`amount${id}`],10000) : amount,
+      partial:shared.partial ? number(edits.partial,30) : 0, energy, resist:0, immune:defense.immune,
+      missileImmune:!!stacked(list,"missileImmunity"), favored:source.actor.system.magic.favored
+    });
+    if (row.miss) {
+      const percent=number(edits[`miss${id}`],100,1);
+      notes.push(`50% · d100 ${percent}`);
+      if (percent<=50) {
+        out.hit=false;
+        out.damage=[];out.healing=0;
+        delete out.grant;delete out.counter;delete out.cleanse;delete out.saved;delete out.resisted;
+      }
+    }
+    if (plan?.meta.includes("extend") && out.grant) out.grant.rounds=duration;
+    if (r.kind === "assist") {
+      if (row.sr) out.resisted = penetration + cl < stats.battle.sr;
+      if (save && mod !== null && !out.resisted) out.saved = die === 20 || (die !== 1 && die + mod >= dc);
+      if (automated) delete out.grant;
+      const condition = automated ? (out.saved===false?r.onFailedSave:undefined) : conditions.find(k => k === edits[`condition${id}`]);
+      if (condition) {
+        delete magic.end;
+        out.grant = {caster:source.id,subject:id,spell:spell.id,rounds:automated?(condition==="prone"?null:duration):number(edits[`time${id}`],999999,1),bonuses:[],condition};
+        notes.push(`${battle(condition)} · ${out.grant.rounds??tr("manualTime")}`);
+      }
+    }
+    if (innate && linked && out.hit!==false && !out.resisted) {
+      const branch=out.saved?linked.success:linked.fail;
+      if (branch) {
+        if (out.grant && (out.grant.rounds!==branch.rounds ||
+            (out.grant.condition && branch.condition && out.grant.condition!==branch.condition))) throw new LabError("Manual");
+        const extra=branchGrant(`technique:${innate.id}`,source.id,id,branch);
+        if (out.grant) {
+          out.grant.bonuses.push(...extra.bonuses);
+          out.grant.condition??=extra.condition;
+        } else out.grant=extra;
+        delete magic.end;
+      }
+    }
+    if (out.hit !== undefined) {
+      notes.push(out.hit ? tr("hit") : tr("miss"));
+      consume(uses,pool(liveGrants(c,source.id),"guidance"),1);
+    }
+    if (willing) notes.push(cn()?"自愿放弃豁免":"Save waived");
+    if (row.sr && out.hit!==false) notes.push(`SR ${penetration} + ${cl} / ${stats.battle.sr}`);
+    if (!row.sr && automated) delete out.resisted;
+    if (out.resisted) notes.push(battle("resisted"));
+    if (out.saved !== undefined) {
+      notes.push(`${battle(save!)} ${die} + ${mod} / DC ${dc}`);
+      notes.push(battle(out.saved ? "saved" : "failed"));
+      if (r.kind === "auto" || automated) consume(uses,pool(grants,"guidance"),1);
+    }
+    if (out.cleanse) {
+      const cures = ["blind","sickened","stunned"];
+      (e.removed ??= []).push(...effects(c,id).filter(x => cures.includes(x.effect!.kind)).map(x => x.id));
+      e.cancel.push(...grants.filter(g => (g.condition && cures.includes(g.condition)) ||
+        g.bonuses.some(b => b.stat === "dazed")).map(g => g.key));
+    }
+    const counters = grants.filter(g => g.spell === out.counter);
+    if (counters.length) e.cancel.push(...counters.map(g => g.key));
+    else if (out.grant) magic.grants.push({...out.grant,recipient:p.actor.uuid});
+    for (const packet of out.damage) {
+      if (packet.type === energy) {
+        const net = consume(uses,pool(grants,"absorb",energy),packet.amount);
+        packet.amount = Math.max(0,net - Math.max(defense.resistance,stacked(list,"resist",{energy})));
+      }
+      notes.push(`${packet.type} −${packet.amount}`);
+    }
+    const total = out.damage.filter(d => d.type !== "drain").reduce((n,d) => n + d.amount,0);
+    const drain = out.damage.filter(d => d.type === "drain").reduce((n,d) => n + d.amount,0);
+    const hp = stats.hp;
+    const loss = afterTemporary(uses,pools(grants,"temp"),hp.temp,total);
+    const after = remaining({hp:hp.value,temp:hp.temp,target:p.actor.uuid,head:null,inherited:false,tempInherited:false},loss);
+    after.value += out.healing - drain;
+    if (out.healing) notes.push(`+${out.healing}`);
+    if (after.value !== hp.value || after.temp !== hp.temp) e.changes.push(change(p,after));
+    if (r.kind === "auto") {
+      if (out.grant) notes.push(counters.length ? tr("counter") :
+        out.grant.bonuses.map(b => `${b.stat} ${b.value}${b.energy ? ` (${b.energy})` : ""}`).join(", "));
+      preview.push(`${label(p)} · HP ${hp.value} → ${after.value} · ${tr("temp")} ${hp.temp} → ${after.temp}`);
+    }
+    const {hit,saved,resisted,damage,healing} = out;
+    e.results[id] = {hit,saved,resisted,damage,healing};
+    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · ")});
+    summary.push(notes.join(" · "));
+  }
+  for (const use of uses) summary.push(`${tr(use.stat)} −${use.amount}`);
+  e.summary = summary.join("\n");
+  if (automated) {
+    if (singleStep) battleSignal(c,e,"actionDeclared");
+    return submitEffects(turn,expected,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls);
+  }
+  if (singleStep) preview.push(`${turnText(action)} · CL ${cl} · DC ${dc}`);
+  if (!await confirm(title,[e.summary,...preview,tr(device?"commitDevice":innate?"commitAbility":"commit")].join("\n"))) return;
+  reviewItem?.();
+  if (singleStep) {
+    checkGM();
+    const live = requireTurn(turn.stamp);
+    if (pending(live.combat) || signature(live) !== expected) throw new LabError("StaleTurn");
+    battleSignal(c,e,"actionDeclared");
+  }
+  await finish(turn,expected,e,cost);
+}
+
+export async function innateCast(turn:ActiveTurn,source:Participant,item:foundry.documents.Item,spell:SpellDefinition,
+                                 targets:Participant[],cl:number,dc:number,hostile:string) {
+  const r=spell.rule;
+  const config=technique.parse(item.system.technique);
+  if (r.kind==="auto" || r.kind==="assist") {
+    if (config.attack!=="none" || (config.save!=="none" && config.save!==r.save) ||
+        (config.success && !r.save) || (r.action==="manual" || r.action==="immediate")) throw new LabError("Manual");
+  }
+  if (!(r.kind==="auto" || r.kind==="assist" && r.onFailedSave) || !resolution() ||
+      (r.kind==="auto" && (r.chooseEnergy || (r.missiles && targets.length!==1)))) throw new LabError("Manual");
+  if (config.fail && r.kind==="assist" && (r.onFailedSave==="prone" ||
+      config.fail.rounds!==rounds(r.duration,cl) ||
+      (config.fail.condition && config.fail.condition!==r.onFailedSave))) throw new LabError("Manual");
+  if (r.kind==="auto" && (config.fail || config.success) && (r.modifiers || r.counter || r.damage==="negative")) {
+    throw new LabError("Manual");
+  }
+  const {book,level}=spell.bindings[0];
+  const data:Record<string,unknown>={cl,dc,hostile,concentration:true};
+  for (const p of targets) {
+    data[`t${p.id}`]=true;
+    data[`a${p.id}`]=p.id===source.id || p.token.disposition*source.token.disposition===1;
+    if (r.kind==="auto" && r.missiles && r.dice) data[`m${p.id}`]=scale(r.dice.count,cl);
+  }
+  return resolve(turn,{source,spell,book,level,innate:item,left:1},data,signature(turn));
+}
+
+export async function useDevice(turn:ActiveTurn,device:Device,access:string,reviewItem:()=>void) {
+  checkGM();
+  const source=participants(turn.combat).find(p=>p.id===turn.combat.combatant?.id);
+  if (!source || source.actor!==turn.actor || !source.token.actorLink) throw new LabError("Manual");
+  if (pending(turn.combat) || disabled(turn.combat,source)) throw new LabError("Blocked");
+  const expected=signature(turn);
+  const selection:Selection={...device,source,device};
+  const potion=device.use.kind==="potion";
+  const data=await input(device.name,`${targetsForm(turn,selection)}<p>${esc(access)}</p>
+    ${potion?"":`<label>${tr("qualification")}<input required name="qualification" maxlength="160"></label>`}`);
+  if (!data) return;
+  const reason=potion?tr("drink"):String(data.qualification??"").trim();
+  if (!reason || reason.length>160) throw new LabError("Manual");
+  selection.qualification=reason;
+  await turnWrite(async()=>{
+    reviewItem();
+    const live=requireTurn(turn.stamp);
+    if (pending(live.combat) || disabled(live.combat,source) || signature(live)!==expected) throw new LabError("StaleTurn");
+    await resolve(live,selection,data,expected,false,reviewItem);
+  });
+}
+
+// Callers outside the native tracker retain the step-by-step flow.
+export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell?:string) {
+  checkGM();
+  const choices = options(turn).filter(s=>!onlySpell || (s.source.actor===turn.actor && s.spell.id===onlySpell));
+  if (!choices.length) throw new LabError("NoSlots");
+  const expected = signature(turn);
+  let selected = choices[0];
+  const defaults = mode === "auto" && choices.length === 1 && !selected.meta && fastSelfCast(selected) &&
+    !grapple(turn.combat,selected.source.id) && !veil(turn.combat,selected.source.id)?spellStats(selected):undefined;
+  const singleStep = !!defaults && Number.isSafeInteger(defaults.cl) && defaults.cl >= 1 && defaults.cl <= 20 &&
+    Number.isSafeInteger(defaults.dc) && defaults.dc >= 1 && defaults.dc <= 100;
+  let data: Record<string,unknown> | null;
+  if (singleStep) data = defaults;
+  else {
+    const choiceForm = `<select name="choice" required>${choices.map(({source,spell,book,level,left},i) =>
+      `<option value="${i}">${esc(label(source))} · ${tr(book)} ${level} · ${esc(text(spell).name)} · ${spell.tier}${esc(variant(choices[i]))} (${left === Infinity ? "∞" : left})</option>`
+    ).join("")}</select>`;
+    if (mode === "manual") {
+      const pick = await input(tr("cast"),choiceForm);
+      if (!pick) return;
+      selected = choices[number(pick.choice,choices.length-1)];
+      data = await input(text(selected.spell).name,targetsForm(turn,selected));
+    } else {
+      data = await liveInput(tr("cast"),`${choiceForm}<div data-reborn-cast-params>${targetsForm(turn,selected)}</div>`,
+        tr("next"), node => {
+          const choice = node.querySelector<HTMLSelectElement>('[name="choice"]')!;
+          const params = node.querySelector<HTMLElement>("[data-reborn-cast-params]")!;
+          choice.addEventListener("change", () => {
+            const next = choices[Number(choice.value)];
+            if (next) params.innerHTML = targetsForm(turn,next);
+          });
+        });
+      if (data) selected = choices[number(data.choice,choices.length-1)];
+    }
+  }
+  if (!data) return;
+  const params = data;
+  await turnWrite(async () => {
+    checkGM();
+    const live = requireTurn(turn.stamp);
+    if (pending(live.combat) || signature(live) !== expected || disabled(live.combat,selected.source)) throw new LabError("StaleTurn");
+    await resolve(live,selected,params,expected,singleStep);
+  });
+}
+
+export async function manageEffects(turn: ActiveTurn) {
+  checkGM();
+  const expected = signature(turn);
+  const rows = participants(turn.combat).flatMap(p => liveGrants(turn.combat,p.id).map(g => {
+    const s = byId.get(g.spell);
+    const mods = g.bonuses.map(b => `${b.stat} ${b.value}`).join(", ");
+    return { p, key:g.key, name:`${label(p)} · ${s ? text(s).name : g.spell} · ${g.rounds ?? tr("manualTime")} · ${mods} · ${g.key.slice(0,5)}` };
+  }));
+  if (!rows.length) return ui.notifications.info(tr("none"));
+  const choice = await input(tr("effects"),`<select name="which">${rows.map((r,i) =>
+    `<option value="${i}">${esc(r.name)}</option>`).join("")}</select>`,tr("end"));
+  if (!choice) return;
+  const row = rows[number(choice.which,rows.length-1)];
+  if (!await confirm(tr("end"),row.name)) return;
+  await turnWrite(async () => {
+    const e: Event = start(turn,row.p,[row.p],"clear");
+    e.cancel = [row.key];
+    e.summary = row.name;
+    await finish(turn,expected,e);
+  });
+}
+
+const checks: Record<string,Stat[]> = {
+  skill:["skill","guidance"], perception:["skill","perception","guidance"],
+  strength:["strength"], strengthSkill:["strength","skill","guidance"], fear:["save","fearSave","guidance"]
+};
+
+export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.documents.Actor;id:string}) {
+  checkGM();
+  const expected = signature(turn);
+  const c = turn.combat;
+  const roster = participants(c);
+  const options = roster.map(p => `<option value="${p.id}">${esc(label(p))}</option>`).join("");
+  const matches=selected?roster.filter(p=>p.actor===selected.actor):[];
+  if (selected && matches.length!==1) throw new LabError("Manual");
+  const data = selected?{actor:matches[0].id,kind:`auto:${selected.id}`,against:"",base:0}:await input(tr("check"),`<select name="actor">${options}</select>
+    <select name="kind">${Object.keys(checks).map(k => `<option value="${k}">${tr(k)}</option>`).join("")}
+      ${roster.some(p=>p.actor.system.build) ? skills.map(s=>`<option value="auto:${s.id}">${heroLabel("autoSkill")} · ${cn()?s.cn:s.en}</option>`).join("") : ""}
+      ${roster.flatMap(p=>p.actor.system.build?character(p.actor).ranks.filter(s=>s.id.includes(":")).map(s=>
+        `<option value="branch:${p.id}:${esc(s.id)}">${esc(label(p))} · ${esc(cn()?s.cn:s.en)}</option>`):[]).join("")}</select>
+    <label>${tr("base")}${field("base",0,999,-999)}</label>
+    <label>${tr("against")}<select name="against"><option value="">—</option>${options}</select></label>`);
+  if (!data) return;
+  const p = roster.find(x => x.id === data.actor);
+  const target = roster.find(x => x.id === data.against);
+  if (!p) throw new LabError("Invalid");
+  if (stature(p.actor).conflict) throw new LabError("Manual");
+  const skill = p.actor.system.build ? character(p.actor).ranks.find(s=>`auto:${s.id}`===data.kind || `branch:${p.id}:${s.id}`===data.kind) : undefined;
+  const kind = skill ? (skill.id==="perception" ? "perception" : skill.ability==="str" ? "strengthSkill" : "skill") : String(data.kind);
+  if (!Object.hasOwn(checks,kind) || (skill?.trained && !skill.rank)) throw new LabError("Manual");
+  const list = bonuses(c,p,target);
+  const e = start(turn,p,target ? [target] : [p],"check");
+  battleSignal(c,e,"actionDeclared");
+  if (kind === "fear" && stacked(list,"fearImmunity")) e.summary = `${label(p)} · ${tr("fearImmunity")}`;
+  else {
+    const die = await roll();
+    battleSignal(c,e,"actionRolled");
+    const base = (skill?.total ?? 0)+number(data.base,999,-999);
+    const mod = stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") + penalty(statuses(c,p.id));
+    e.uses = [];
+    if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
+    e.summary = `${label(p)} · ${skill ? (cn()?skill.cn:skill.en) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;
+  }
+  if (await confirm(tr("check"),e.summary)) await turnWrite(() => finish(turn,expected,e));
+}

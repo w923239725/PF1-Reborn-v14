@@ -1,0 +1,112 @@
+import type { Derived, Extensions } from "../character/rules";
+import { z } from "zod";
+import { mod, rankBudget } from "../character/rules";
+import type { Source } from "../character/house";
+import { branchId, catalogById, family, type Pool } from "./catalog";
+export {branchId,family} from "./catalog";
+
+type Actor=foundry.documents.Actor;
+type Item=foundry.documents.Item;
+const creature=z.strictObject({
+  level:z.int().min(0).max(30).optional(),challengeRating:z.number().min(0).max(100).optional(),
+  creatureType:z.string().regex(/^[a-z][a-z -]{0,59}$/i).optional(),
+  traits:z.array(z.string().regex(/^[\p{L}\p{N} _-]{1,60}$/u)).max(40).optional()
+});
+export function creatureTags(a:Actor) {
+  const parsed=creature.safeParse(a.system.creature??{});
+  if (!parsed.success) {
+    console.warn("PF1 Reborn | Invalid creature tags",a.uuid);
+    return {};
+  }
+  return parsed.data;
+}
+export function definition(i:Item) {
+  const e=catalogById.get(i.system.contentId??"");
+  return e?.type===i.type?e:undefined;
+}
+
+export function traits(a:Actor) {
+  const seen=new Set<string>();
+  return [...(a.items??[])].flatMap(i=>{
+    if (i.type!=="trait") return [];
+    const entry=definition(i);
+    return entry?.type==="trait"?[{item:i,entry}]:[];
+  }).sort((a,b)=>(a.item.sort??0)-(b.item.sort??0) || a.item.id.localeCompare(b.item.id)).map(row=>{
+    const active=row.item.system.enabled!==false && !seen.has(row.entry.category);
+    if (active) seen.add(row.entry.category);
+    return {...row,active};
+  });
+}
+
+export function traitRules(a:Actor) {
+  const best=new Map<string,Source>();
+  for (const {entry,active} of traits(a)) if (active) for (const {target,amount} of entry.bonuses) {
+    if ((best.get(target)?.amount??0)>=amount) continue;
+    best.set(target,{target,amount,kind:"adjust",when:"always",type:"untyped",ability:"str",
+      reason:entry.en.name,source:`trait:${entry.contentId}`});
+  }
+  return [...best.values()];
+}
+
+export function capacity(p:Pool,level:number,modifier:number) {
+  if (level<p.start) return 0;
+  return Math.max(0,p.base+Math.max(p.minimum,Math.floor((level-p.offset)*p.growth/p.divisor))+modifier);
+}
+export function classPools(a:Actor,d?:Derived) {
+  const ids=new Set<string>();
+  return [...(a.items??[])].flatMap(item=>{
+    if (item.type!=="class" || item.system.enabled===false) return [];
+    const e=definition(item);
+    if (e?.type!=="class" || ids.has(e.key)) return [];
+    ids.add(e.key);
+    const level=d && e.key!=="magus"?d.levels[e.key]:item.system.rank??0;
+    return e.pools.map(p=>{
+      const ability=d?.mods[p.ability]??(a.system.npcScores?.[p.ability]!=null?mod(a.system.npcScores[p.ability]!):undefined);
+      const key=`crb-${p.id}`;
+      return {key,itemId:item.id,job:e.key,level,unit:p.unit,available:!!d && level>=p.start && ability!==undefined,
+        max:ability===undefined?0:capacity(p,level,ability)};
+    });
+  });
+}
+export function derivedPools(a:Actor,base:Extensions["pools"],d?:Derived) {
+  const pools={...base};
+  for(const k of ownedPools) delete pools[k];
+  for (const p of classPools(a,d)) pools[p.key]={max:p.max,spent:base[p.key]?.spent??0,refresh:"rest"};
+  return pools;
+}
+
+const ownedPools=new Set([...catalogById.values()].flatMap(e=>e.type==="class"?e.pools.map(p=>`crb-${p.id}`):[]));
+export function specialties(a:Actor) {
+  return [...(a.items??[])].flatMap(item=>{
+    if (item.type!=="skill" || item.system.enabled===false) return [];
+    const e=definition(item);
+    if (e?.type!=="skill") return [];
+    const branch=item.system.branch?.trim()||e.branch||"";
+    const id=branchId(e.key,branch);
+    return [{id,key:e.key,branch,rank:item.system.rank??0,itemId:item.id,contentId:e.contentId}];
+  });
+}
+export function applySpecialties(d:Derived,list:ReturnType<typeof specialties>,human:boolean) {
+  const base=new Map(d.ranks.map(r=>[r.id,r]));
+  const seen=new Set<string>();
+  let left=Math.max(0,rankBudget(d,human)-d.ranks.reduce((sum,s)=>sum+s.rank,0));
+  for (const row of list) {
+    const builtin=base.get(row.id);
+    const skill=builtin??base.get(row.key);
+    if (!skill || seen.has(row.id)) continue;
+    seen.add(row.id);
+    const old=builtin?.rank??0;
+    const rank=Math.max(old,Math.min(d.level,row.rank,old+left));
+    left-=rank-old;
+    if (builtin) {
+      skill.total+=rank-skill.rank+Number(!skill.rank && !!rank && skill.classSkill)*3;
+      skill.rank=rank;
+    } else {
+      const classSkill=family(skill.id)==="knowledge"?!!(d.levels.wizard || d.levels.bard):skill.classSkill;
+      const total=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty;
+      d.ranks.push({...skill,classSkill,id:row.id,en:`${skill.en.split(" (")[0]} (${row.branch})`,
+        cn:`${skill.cn.split("（")[0]}（${row.branch}）`,rank,total});
+    }
+  }
+  return d;
+}

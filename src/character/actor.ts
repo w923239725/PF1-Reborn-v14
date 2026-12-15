@@ -1,0 +1,103 @@
+import { checkGM } from "../lab/authority";
+import { pending } from "../lab/battle-state";
+import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { derive, feats, type Derived, type Inventory } from "./rules";
+import { actorRules } from "./house";
+import { selected } from "../rules/loadout";
+import { stature } from "./stature";
+import { applySpecialties, specialties, traitRules } from "../content/character";
+
+export type Actor = foundry.documents.Actor;
+export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
+export const cn = () => game.i18n.lang==="cn";
+export const designated = () => game.user.isGM && game.settings.get("pf1-reborn","labGM")===game.user.id;
+
+const cached=new WeakMap<Actor,{key:string;value:Derived}>();
+function immutable<T>(value:T):T {
+  if (value && typeof value==="object") {
+    for (const v of Object.values(value)) immutable(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+const naked=new WeakMap<Actor,{key:string;max:number}>();
+function baseMax(actor:Actor,extra:string[]) {
+  const build=actor.system.build;
+  if (!build) return actor.system.hp.max;
+  const key=JSON.stringify([build,extra]);
+  const hit=naked.get(actor);
+  if (hit?.key===key) return hit.max;
+  const max=derive(build,{wallet:actor.system.wallet,gear:[],feats:extra}).values.hp;
+  naked.set(actor,{key,max});
+  return max;
+}
+function itemFeats(actor:Actor) {
+  const extra:string[]=[];
+  for (const item of actor.items??[]) if (item.type==="feat" && item.system.enabled!==false) {
+    const key=feats.find(k=>k===item.system.contentId);
+    if (key) extra.push(key);
+  }
+  return extra;
+}
+export function activeRules(actor:Actor,extra?:string[]) {
+  if (!actor.system.house) return [];
+  const rules=actorRules(actor,()=>baseMax(actor,extra??itemFeats(actor)));
+  return actor.system.build?rules.concat(traitRules(actor)):rules;
+}
+export function inventory(actor:Actor,body=stature(actor)):Inventory {
+  const {wallet,magic} = actor.system;
+  const extra=itemFeats(actor);
+  return {wallet,bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
+    body,gear:[...actor.items].filter(i=>i.type==="gear").map(i=>i.system)};
+}
+
+export function character(actor:Actor,body=stature(actor)) {
+  if (!actor.system.build) throw new RangeError("build");
+  const bag=inventory(actor,body);
+  const branches=specialties(actor);
+  // Only values used by derive belong in the cache. HP-dependent rules have
+  // already been selected, so a routine wound need not rebuild every skill.
+  const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
+    bag.ruling,bag.rules,bag.body,bag.feats,bag.gear.map(g=>[g.quantity,g.weight,g.carried,g.equipped,g.kind,
+      g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy])]);
+  const hit=cached.get(actor);
+  if (hit?.key===key) return hit.value;
+  const value=immutable(structuredClone(applySpecialties(derive(actor.system.build,bag,actor.system.rulings?.values),
+    branches,actor.system.build.race==="human")));
+  cached.set(actor,{key,value});
+  return value;
+}
+
+export function stamp(a:Actor,omit?:string) {
+  return JSON.stringify([a.toObject().system,[...a.items].filter(i=>!omit || i.id!==omit).map(i=>[i.id,i.name,i.system]),game.settings.get("pf1-reborn","house")]);
+}
+
+export function guard(a:Actor,expected:string,omit?:string) {
+  checkGM();
+  if (a.isToken || game.actors.get(a.id)!==a || expected!==stamp(a,omit)) throw new LabError("Conflict");
+  if ([...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor?.uuid===a.uuid))) throw new LabError("Pending");
+}
+
+export async function write(a:Actor,expected:string,patch:Record<string,unknown>,verify:()=>boolean) {
+  await turnWrite(async()=>{
+    guard(a,expected);
+    const saved = await a.update("system.hp.value" in patch ? {...patch,...invalidateHealth} : patch);
+    if (!saved || !verify()) throw new LabError("Uncertain");
+  });
+}
+
+export const invalidateHealth = {"flags.pf1-reborn.m1Head":null,"flags.pf1-reborn.labHead":null};
+
+export function protectedPath(path:string) {
+  const parts = path.split(".");
+  if (parts[0]==="delta") parts.shift();
+  const [root,namespace,key]=parts.map(k=>k.replace(/^(?:==|-=)/,""));
+  if (root==="flags" && (parts.length===1 || parts[0]!=="flags" || (namespace==="pf1-reborn" &&
+      (parts.length===2 || parts[1]!==namespace ||
+       ["financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage"].includes(key))))) return true;
+  if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
+  if (parts[0]!=="system") return false;
+  return parts.length===1 || ["build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","creature"]
+    .includes(parts[1].replace(/^(?:==|-=)/,""));
+}

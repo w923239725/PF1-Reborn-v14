@@ -1,0 +1,30 @@
+<section class="reborn-battle">
+  {{#if pending}}<strong>{{localize "Reborn.Lab.Pending"}}</strong>{{/if}}
+  <label>{{localize "Reborn.Battle.action"}}
+    <select name="command">
+      {{#unless pending}}
+        {{#each commands}}<option value="{{this}}">{{localize (concat "Reborn.Battle." this)}}</option>{{/each}}
+      {{/unless}}
+      {{#if canUndo}}<option value="reverse">{{localize "Reborn.Battle.reverse"}}</option>{{/if}}
+    </select>
+  </label>
+  <label>{{localize "Reborn.Battle.source"}}
+    <select name="source">{{#each options}}<option value="{{id}}" {{#if current}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+  </label>
+  <label>{{localize "Reborn.Battle.target"}}
+    <select name="target">{{#each options}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+  </label>
+  <details>
+    <summary>{{localize "Reborn.Battle.status"}}</summary>
+    <select name="condition">{{#each conditions}}<option value="{{this}}">{{localize (concat "Reborn.Battle." this)}}</option>{{/each}}</select>
+    <label>{{localize "Reborn.Battle.rounds"}}<input type="number" name="duration" value="1" min="1" max="100" required></label>
+  </details>
+  <small>{{localize "Reborn.Battle.hint"}}</small>
+  {{#each options}}
+    <small>{{name}} · {{localize "Reborn.Battle.used"}} {{used}}/{{max}} {{#if canReact}}✓{{/if}} {{effects}}</small>
+  {{/each}}
+  <details>
+    <summary>{{localize "Reborn.Battle.recent"}}</summary>
+    {{#each recent}}<p><b>#{{round}} {{label}} · {{phase}}</b><br>{{summary}}</p>{{/each}}
+  </details>
+</section>

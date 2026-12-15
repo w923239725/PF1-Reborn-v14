@@ -1,0 +1,25 @@
+{
+  "name": "pf1-reborn",
+  "version": "0.16.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "validate:content": "node tools/validate-content.mjs",
+    "build": "npm run validate:content && tsc --noEmit && vite build && node --experimental-strip-types tools/pack.mjs && node tools/licenses.mjs dist/pf1-reborn",
+    "build:exporter": "vite build --config vite.exporter.mjs && node tools/licenses.mjs dist/pf1-reborn-export",
+    "inspect:legacy": "node --experimental-strip-types tools/inspect-legacy.mjs",
+    "test": "vitest run",
+    "package": "npm run build && npm run build:exporter && npm test && cd dist && rm -f pf1-reborn.zip pf1-reborn-export.zip && zip -qr pf1-reborn.zip pf1-reborn && zip -qr pf1-reborn-export.zip pf1-reborn-export"
+  },
+  "dependencies": { "@noble/hashes": "2.0.1", "fflate": "0.8.4", "zod": "4.6.7" },
+  "devDependencies": {
+    "@foundryvtt/foundryvtt-cli": "3.0.5",
+    "handlebars": "4.7.10",
+    "typescript": "6.0.3",
+    "vite": "8.4.3",
+    "vitest": "4.1.12"
+  }
+}

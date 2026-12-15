@@ -1,0 +1,26 @@
+<section class="reborn-card">
+  <label>{{localize "Reborn.Name"}}
+    <input type="text" name="name" value="{{document.name}}" required>
+  </label>
+  <label>{{localize "Reborn.Quantity"}}
+    <input type="number" name="system.quantity" value="{{document.system.quantity}}" step="1" min="0" required>
+  </label>
+  <label>{{localize "Reborn.Hero.weight"}}<input name="system.weight" type="number" min="0" step="0.01" value="{{document.system.weight}}"></label>
+  <label>{{localize "Reborn.Hero.price"}}<input name="system.price" type="number" min="0" step="1" value="{{document.system.price}}"></label>
+  {{#if document.system.product}}
+    <small>{{document.system.product.recipe.kind}} · CL {{document.system.product.recipe.cl}} · {{document.system.product.recipe.slot}} · {{localize "Reborn.Hero.charges"}} {{document.system.product.charges}}</small>
+  {{/if}}
+  <label>{{localize "Reborn.Hero.kind"}}<select name="system.kind">
+    <option value="gear" {{#if (eq document.system.kind "gear")}}selected{{/if}}>{{localize "Reborn.Hero.gear"}}</option>
+    <option value="armor" {{#if (eq document.system.kind "armor")}}selected{{/if}}>{{localize "Reborn.Hero.armor"}}</option>
+    <option value="shield" {{#if (eq document.system.kind "shield")}}selected{{/if}}>{{localize "Reborn.Hero.shield"}}</option>
+  </select></label>
+  <label>{{localize "Reborn.Hero.carried"}}<input type="checkbox" name="system.carried" {{checked document.system.carried}}></label>
+  <label>{{localize "Reborn.Hero.equipped"}}<input type="checkbox" name="system.equipped" {{checked document.system.equipped}}></label>
+  <label>{{localize "Reborn.Hero.restrictive"}}<input type="checkbox" name="system.restrictive" {{checked document.system.restrictive}}></label>
+  <label>{{localize "Reborn.Hero.heavyArmor"}}<input type="checkbox" name="system.heavy" {{checked document.system.heavy}}></label>
+  <label>{{localize "Reborn.Hero.defense"}}<input name="system.defense" type="number" min="0" value="{{document.system.defense}}"></label>
+  <label>{{localize "Reborn.Hero.dexCap"}}<input name="system.dexCap" type="number" min="-1" value="{{document.system.dexCap}}"></label>
+  <label>{{localize "Reborn.Hero.penalty"}}<input name="system.penalty" type="number" min="0" value="{{document.system.penalty}}"></label>
+  {{#if editable}}<button type="submit">{{localize "Reborn.Save"}}</button>{{/if}}
+</section>

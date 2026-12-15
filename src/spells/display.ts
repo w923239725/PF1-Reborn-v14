@@ -1,0 +1,47 @@
+import { report } from "../lab/authority";
+import { catalogById } from "../content/catalog";
+import { localizeEntry } from "../content/locale";
+import { LabError } from "../lab/settlement";
+import type { SpellDefinition } from "./schema";
+
+export const tr = (key: string) => game.i18n.localize(`Reborn.Magic.${key}`);
+export const esc = (s: string) => foundry.utils.escapeHTML(s);
+export function text(s: SpellDefinition, cn?:boolean) {
+  const entry=catalogById.get(s.id);
+  const t=entry && localizeEntry(entry,cn===undefined?undefined:cn?"cn":"en");
+  return {
+    name:t?.displayName??t?.name??s.name,
+    summary:t?.description??s.rule.en,
+    bindings: s.bindings.map(b => `${tr(b.book)} ${b.level}${b.rank ? ` (#${b.rank})` : ""}`).join(" · ")
+  };
+}
+
+export function input(title: string, content: string, label = tr("next")) {
+  return foundry.applications.api.DialogV2.input({
+    window: {title}, content: `<div class="reborn-battle">${content}</div>`, rejectClose: false, ok: {label}
+  });
+}
+
+export function confirm(title: string, detail: string) {
+  return foundry.applications.api.DialogV2.confirm({
+    window: { title }, content: `<div class="reborn-route">${esc(detail)}</div>`, rejectClose: false
+  });
+}
+
+export function button(parent: HTMLElement, key: string, run: () => Promise<unknown>) {
+  const b = parent.ownerDocument.createElement("button");
+  b.type = "button";
+  b.dataset.reborn = key;
+  b.textContent = tr(key);
+  b.addEventListener("click", async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    try { await run(); }
+    catch (error) {
+      if (error instanceof LabError) return report(error);
+      console.error("PF1 Reborn", error);
+      ui.notifications.error(tr("invalid"));
+    } finally { b.disabled = false; }
+  });
+  parent.append(b);
+}

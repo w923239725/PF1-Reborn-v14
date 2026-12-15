@@ -1,0 +1,287 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { commit, jobs, ledger, sameGoods, undo, walletStep } from "../src/economy/ledger";
+import { approve, pay, quoteTransfer, split, transfer } from "../src/economy/trade";
+import { progress, schedule } from "../src/economy/crafting";
+import { basic, quote, total } from "../src/economy/pricing";
+
+afterEach(()=>vi.unstubAllGlobals());
+const money=gp=>({pp:0,gp,sp:0,cp:0});
+const id=n=>String(n).padStart(16,"0");
+const copy=structuredClone;
+it("accepts only empty new item fields when checking older receipts",()=>{
+  const prior={name:"Bag",img:"bag",system:{quantity:1}};
+  const current={...prior,system:{quantity:1,contentId:"",summary:"",technique:null}};
+  expect(sameGoods(prior,current)).toBe(true);
+  for(const patch of [{quantity:2},{contentId:"gear-backpack"},{summary:"edited"},{technique:{dc:10}}]){
+    expect(sameGoods(prior,{...current,system:{...current.system,...patch}})).toBe(false);
+  }
+});
+function fixture() {
+  const gm={id:id(1),isGM:true,active:true},pc={id:id(2),isGM:false,active:true};
+  let seq=80,log=[];
+  const rnd=()=>id(seq++);
+  const flags={labGM:gm.id,economy:true,crafting:true,externalTrade:false};
+  const doc={
+    getFlag:()=>copy(log),
+    update:vi.fn(async patch=>{
+      const rows=Object.values(patch)[0];
+      if (JSON.stringify(log)===JSON.stringify(rows)) return;
+      log=copy(rows);
+      return doc;
+    })
+  };
+  const pack={metadata:{packageType:"world"},ownership:{PLAYER:"NONE",TRUSTED:"NONE"},testUserPermission:u=>u.isGM,
+    locked:false,documentName:"JournalEntry",getDocument:async()=>doc};
+  class Item {
+    constructor({name,img="item.svg",system={},type="gear",_id=rnd(),flags}) {
+      this.name=name;this.id=_id;this.img=img;this.type=type;this._stats={modifiedTime:1};
+      this.proof=flags?.["pf1-reborn"]?.financeStep;
+      this.system={quantity:1,price:100,kind:"gear",equipped:false,carried:true,reserved:"",...system};
+    }
+    testUserPermission(){return true;}
+    getFlag(){return this.proof;}
+    toObject(){return {system:copy(this.system)};}
+    async update(data){this.proof=data["flags.pf1-reborn.financeStep"];this.system=copy(data["==system"]);this.name=data.name;this._stats.modifiedTime++;return this;}
+  }
+  const person=(n,venue="none")=>{
+    const a={id:id(n),name:`A${n}`,type:venue==="none"?"character":"npc",visible:true,
+      prototypeToken:{hidden:false},items:[],system:{venue,wallet:money(10000),battle:{level:10},spellSlots:{}},
+      testUserPermission:(user,mode)=>user.isGM||mode==="OBSERVER"||n===3,
+      getFlag:()=>a.proof,
+      update:vi.fn(async data=>{
+        a.proof=data["flags.pf1-reborn.financeStep"];
+        if (data["system.wallet"]) a.system.wallet=copy(data["system.wallet"]);
+        return a;
+      }),
+      createEmbeddedDocuments:vi.fn(async (_,rows)=>{
+        const items=rows.map(r=>new Item(r));a.items.push(...items);return items;
+      }),
+      deleteEmbeddedDocuments:vi.fn(async(_,ids)=>a.items.splice(a.items.findIndex(i=>i.id===ids[0]),1))
+    };
+    a.items.get=k=>a.items.find(i=>i.id===k);
+    return a;
+  };
+  const buyer=person(3),other=person(4),shop=person(5,"shop"),loot=person(6,"loot");
+  const item=new Item({name:"Gem",system:{price:1234}});
+  shop.items.push(item);
+  const people=[buyer,other,shop,loot];
+  vi.stubGlobal("game",{user:gm,users:new Map([[gm.id,gm],[pc.id,pc]]),actors:new Map(people.map(a=>[a.id,a])),
+    packs:new Map([["world.rebornledger",pack]]),combats:[],scenes:[],messages:new Map(),time:{worldTime:0},
+    socket:{connected:true},settings:{get:(_,key)=>flags[key]},i18n:{localize:s=>s}});
+  vi.stubGlobal("foundry",{utils:{randomID:rnd,escapeHTML:v=>v},documents:{Item},
+    applications:{api:{DialogV2:{confirm:vi.fn(async()=>true)}}}});
+  vi.stubGlobal("ui",{notifications:{info:vi.fn()}});
+  const intent={buyer:buyer.id,shop:shop.id,item:item.id,quantity:1};
+  const balances=()=>people.map(a=>total(a.system.wallet));
+  const latest=async()=>(await ledger()).filter(e=>e.phase!=="undone").at(-1);
+  const msg={id:id(61),whisper:[gm.id,pc.id],isContentVisible:true,author:pc};
+  const order=quoteTransfer(intent);
+  msg.getFlag=()=>order;
+  game.messages.set(msg.id,msg);
+  return {gm,pc,buyer,other,shop,loot,item,Item,balances,latest,flags,pack,doc,intent,msg};
+}
+
+it("does not quote or transfer an empty wand or an ambiguous stack of wands",()=>{
+  const {shop,item,buyer,intent}=fixture();
+  item.system.product={recipe:{...basic,kind:"wand"},charges:0};
+  expect(()=>quoteTransfer(intent)).toThrow("Conflict");
+  expect(()=>transfer(shop,buyer,item.id,1,0)).toThrow("Blocked");
+  item.system.product.charges=12;
+  item.system.quantity=2;
+  expect(()=>quoteTransfer(intent)).toThrow("Conflict");
+  item.system.quantity=1;
+  expect(quoteTransfer(intent).stock).toBe(1);
+});
+
+it("only one of two competing last-unit buyers commits and the surviving receipt is reversible",async()=>{
+  const {buyer,other,shop,item,balances,latest}=fixture();
+  const before=balances();
+  const results=await Promise.allSettled([buyer,other].map(a=>
+    commit("trade",a.id,()=>transfer(shop,a,item.id,1,1234))));
+  expect(results.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+  expect(item.system.quantity).toBe(0);
+  expect(buyer.items.length+other.items.length).toBe(1);
+  expect(balances().reduce((a,b)=>a+b)).toBe(before.reduce((a,b)=>a+b));
+  await undo((await latest()).id);
+  expect(balances()).toEqual(before);
+  expect(item.system.quantity).toBe(1);
+  expect(buyer.items.length+other.items.length).toBe(0);
+  await expect(commit("trade",buyer.id,()=>transfer(shop,buyer,item.id,1,1234))).rejects.toThrow("Duplicate");
+});
+
+it("checks authorship, current ownership, updated stock and disabled writer at confirmation",async()=>{
+  const {buyer,other,shop,msg,flags,pc,balances,intent,pack}=fixture();
+  const before=balances();
+  const order=msg.getFlag();
+  msg.getFlag=()=>({...order,buyer:other.id});
+  await expect(approve(msg)).rejects.toThrow("Invalid");
+  msg.getFlag=()=>order;
+  msg.blind=true;
+  await expect(approve(msg)).rejects.toThrow("Invalid");
+  msg.blind=false;
+  game.combats=[{combatants:[{hidden:true,actorId:buyer.id}]}];
+  await expect(approve(msg)).rejects.toThrow("Invalid");
+  game.combats=[];
+  flags.externalTrade=true;
+  expect(quoteTransfer(intent).price).toBe(1234);
+  await expect(approve(msg)).rejects.toThrow("Blocked");
+  flags.externalTrade=false;
+  foundry.applications.api.DialogV2.confirm.mockImplementationOnce(async()=>{shop.items[0]._stats.modifiedTime++;return true;});
+  await expect(approve(msg)).rejects.toThrow("Conflict");
+  game.user=pc;
+  await expect(ledger()).rejects.toThrow("Unavailable");
+  game.user=game.users.get(id(1));
+  pack.ownership.PLAYER="OBSERVER";
+  await expect(ledger()).rejects.toThrow("Unavailable");
+  expect(balances()).toEqual(before);
+});
+
+it("compensates a vetoed split, resumes interrupted undo, and leaves no partial payout",async()=>{
+  const {buyer,other,loot,Item,latest,balances}=fixture();
+  loot.system.wallet={pp:0,gp:11,sp:2,cp:3};
+  const gems=new Item({name:"Amber",system:{quantity:5}});
+  loot.items.push(gems);
+  const before=balances();
+  other.createEmbeddedDocuments.mockResolvedValueOnce([]);
+  await expect(commit("trade",undefined,()=>split(loot,[buyer,other]))).rejects.toThrow("Uncertain");
+  expect((await latest()).phase).toBe("applying");
+  expect(balances()[3]).toBe(1);
+  expect(buyer.items[0].system.quantity).toBe(2);
+  await expect(commit("trade",undefined,()=>split(loot,[buyer,other]))).rejects.toThrow("Pending");
+  buyer.deleteEmbeddedDocuments.mockResolvedValueOnce([]);
+  const action=(await latest()).id;
+  await expect(undo(action)).rejects.toThrow("Uncertain");
+  expect((await latest()).phase).toBe("undoing");
+  await undo(action);
+  expect(balances()).toEqual(before);
+  expect(gems.system.quantity).toBe(5);
+  expect(buyer.items).toHaveLength(0);
+  expect(other.items).toHaveLength(0);
+});
+
+it("will not undo while external trade owns the books or overwrite later inventory changes",async()=>{
+  const {shop,item,buyer,latest,flags,balances}=fixture();
+  await commit("trade",undefined,()=>transfer(shop,buyer,item.id,1,1234));
+  const e=await latest(),paid=balances();
+  flags.externalTrade=true;
+  await expect(undo(e.id)).rejects.toThrow("Blocked");
+  flags.externalTrade=false;
+  buyer.items[0].system.quantity=0;
+  await expect(undo(e.id)).rejects.toThrow("Conflict");
+  expect(balances()).toEqual(paid);
+  expect((await latest()).phase).toBe("done");
+});
+
+it("does not mistake an unrelated matching value for an interrupted debit",async()=>{
+  const {buyer,latest}=fixture();
+  buyer.update.mockImplementationOnce(async data=>{buyer.system.wallet=copy(data["system.wallet"]);return undefined;});
+  await expect(commit("trade",undefined,()=>({summary:"test",steps:[walletStep(buyer,-123)]}))).rejects.toThrow("Uncertain");
+  await expect(undo((await latest()).id)).rejects.toThrow("Conflict");
+  expect(total(buyer.system.wallet)).toBe(999877);
+});
+
+it("recovers the marked write if the connection is lost before the cursor is advanced",async()=>{
+  const {buyer,other,latest,balances,doc}=fixture();
+  const before=balances();
+  const persist=doc.update.getMockImplementation();
+  doc.update.mockImplementationOnce(persist).mockResolvedValueOnce(undefined);
+  await expect(commit("trade",undefined,()=>pay(buyer,other,1))).rejects.toThrow("Uncertain");
+  expect((await latest()).cursor).toBe(0);
+  expect(total(buyer.system.wallet)).toBe(before[0]-1);
+  await undo((await latest()).id);
+  expect(balances()).toEqual(before);
+  await commit("trade",undefined,()=>pay(buyer,other,1));
+  expect(balances().slice(0,2)).toEqual([before[0]-1,before[1]+1]);
+  await undo((await latest()).id);
+  expect(balances()).toEqual(before);
+});
+
+it("reserves a priced mundane base, excludes it from transfer, and restores it if work fails",async()=>{
+  const {buyer,other,Item,latest}=fixture();
+  const baseItem=new Item({name:"Blank",system:{price:35000,defense:4,weight:25,kind:"armor"}});
+  buyer.items.push(baseItem);
+  const design={name:"Finished",recipe:{...basic,base:35000},masterwork:true,original:baseItem.id,
+    start:0,reason:"GM approval"};
+  await commit("craft",undefined,()=>schedule(buyer,design,id(75)));
+  const queued=await latest();
+  expect(queued.job.quote.cost).toBe(50000);
+  expect(()=>transfer(buyer,other,baseItem.id,1,0)).toThrow("Conflict");
+  await commit("craft",undefined,log=>progress(buyer,queued.job,log,"work",8,2));
+  expect((await latest()).job.state).toBe("failed");
+  expect(baseItem.system).toMatchObject({quantity:1,reserved:"",price:35000,defense:4,weight:25});
+  expect(total(buyer.system.wallet)).toBe(950000);
+});
+
+it("won't spend tomorrow's spell today or resume two active jobs for one crafter",()=>{
+  const {buyer}=fixture();
+  const design={name:"Scroll",recipe:{...basic,kind:"scroll",slot:"none",cl:1,enhancement:0,spell:"cure-light-wounds"},
+    start:1,reason:"GM approval"};
+  const entry={...schedule(buyer,design,id(73)),phase:"done"};
+  expect(entry.job.quote.exceptions).not.toContain("spellReady");
+  expect(()=>progress(buyer,entry.job,[entry],"work",2,20)).toThrow("Blocked");
+  game.time.worldTime=86400;
+  expect(()=>progress(buyer,entry.job,[entry],"work",2,20)).toThrow("NoSlots");
+  const a={...entry,job:{...entry.job,hours:8,state:"paused"}};
+  const b={...entry,job:{...entry.job,id:id(74),hours:8,state:"working"}};
+  expect(()=>progress(buyer,a.job,[a,b],"resume")).toThrow("Blocked");
+});
+
+it("tracks prepayment, locked material, work days, upgrade differential, cancellation and exact unwind",async()=>{
+  const {buyer,Item,latest,flags}=fixture();
+  const gem=new Item({name:"Dust",system:{quantity:5}});
+  const armor=new Item({name:"A+1",system:{quantity:1,price:135000,product:{recipe:{...basic,base:35000},charges:0},
+    kind:"armor",defense:5,weight:25,dexCap:3}});
+  buyer.items.push(gem,armor);
+  const design={name:"A+2",recipe:{...basic,cl:6,enhancement:2,base:35000},masterwork:true,original:armor.id,
+    start:0,material:{id:gem.id,quantity:2},reason:"GM fixture"};
+  const initial=copy(buyer.system.wallet);
+  const work=async(op,hours=0,check)=>commit("craft",undefined,log=>progress(buyer,jobs(log)[0],log,op,hours,check));
+  await commit("craft",undefined,()=>schedule(buyer,design,id(71)));
+  expect(total(buyer.system.wallet)).toBe(850000);
+  expect(armor.system).toMatchObject({reserved:id(71),quantity:0});
+  expect(gem.system.quantity).toBe(3);
+  await work("cancel");
+  expect(total(buyer.system.wallet)).toBe(1000000);
+  expect(gem.system.quantity).toBe(5);
+  await undo((await latest()).id);
+  await work("work",8);
+  await work("pause");
+  flags.crafting=false;
+  await expect(work("resume")).rejects.toThrow("Blocked");
+  flags.crafting=true;
+  await work("resume");
+  await expect(work("work",8)).rejects.toThrow("Blocked");
+  await work("cancel");
+  expect((await latest()).job.hours).toBe(8);
+  expect(armor.system.quantity).toBe(1);
+  expect(gem.system).toMatchObject({quantity:3,reserved:""});
+  expect(total(buyer.system.wallet)).toBe(850000);
+  await undo((await latest()).id);
+  game.time.worldTime+=86400;await work("work",8);
+  game.time.worldTime+=86400;await work("work",8,20);
+  expect(armor.system).toMatchObject({quantity:1,defense:6,price:435000,weight:25,dexCap:3,reserved:""});
+  expect((await latest()).job.state).toBe("complete");
+  while(await latest()) await undo((await latest()).id);
+  expect(buyer.system.wallet).toEqual(initial);
+  expect(armor.system).toMatchObject({quantity:1,defense:5,price:135000,reserved:""});
+  expect(gem.system).toMatchObject({quantity:5,reserved:""});
+});
+
+it("returns a failed enchantment's mundane base, not its consumed ingredients",async()=>{
+  const {buyer}=fixture();
+  const plan=schedule(buyer,{name:"A",recipe:{...basic,base:35000},properties:{defense:4,weight:25},masterwork:true,
+    start:0,reason:"test"},id(44));
+  const finish=progress(buyer,plan.job,[{...plan,phase:"done"}],"work",8,1);
+  expect(finish.job.state).toBe("failed");
+  expect(finish.steps[0].after.system).toMatchObject({price:35000,defense:4,weight:25});
+  expect(finish.steps.some(s=>s.kind==="wallet")).toBe(false);
+});
+
+it("uses overall caster level for feats but the actual supplying class for consumables",()=>{
+  const q={level:5,bookLevel:1,feats:["craftArms","craftWand"],masterwork:true,spellReady:true,eligibleTarget:true};
+  expect(quote({...basic,cl:10,equivalent:1},q)).toMatchObject({exceptions:[],dc:15});
+  const r={...basic,kind:"wand",slot:"none",cl:1,enhancement:0,spell:"cure-light-wounds"};
+  expect(quote(r,q).exceptions).toEqual([]);
+  expect(quote({...r,cl:2},q).exceptions).toEqual(["casterLevel"]);
+  expect(()=>quote({...basic,fixed:1},q)).toThrow("fraction");
+});

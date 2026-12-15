@@ -1,0 +1,150 @@
+.reborn-compact {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: .3rem;
+  min-width: 0;
+  max-height: calc(100vh - 7.5rem);
+  overflow: auto;
+  padding: .15rem;
+}
+
+.reborn-card:has(> .reborn-compact) {
+  overflow: hidden;
+}
+
+.reborn-compact :is(h2, h3, p, dl, dd) {
+  margin: 0;
+}
+
+.reborn-compact h2 {
+  flex: 1 1 8rem;
+  font-size: 1.12rem;
+  overflow-wrap: anywhere;
+}
+
+.reborn-compact h3 {
+  font-size: .9rem;
+}
+
+.reborn-compact :is(button, input),
+.reborn-compact-back {
+  min-height: 1.7rem;
+  height: auto;
+  padding: .15rem .4rem;
+  line-height: 1.2;
+}
+
+.reborn-compact button {
+  width: auto;
+}
+
+.reborn-compact :is(button, input):focus-visible,
+.reborn-compact-back:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.reborn-compact :is(.reborn-compact-toolbar, .reborn-compact-health, .reborn-compact-row, .reborn-compact-conditions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.reborn-compact .reborn-compact-health > :is(label, span) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: .28rem;
+  font-weight: bold;
+}
+
+.reborn-compact-health input {
+  width: 4.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-compact :is(.reborn-compact-stats, .reborn-compact-mitigation) {
+  display: grid;
+  gap: .22rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.95rem), 1fr));
+  font-size: .83rem;
+}
+
+.reborn-compact .reborn-compact-mitigation {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.reborn-compact-stat {
+  padding: .2rem .28rem;
+  border-radius: .2rem;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.reborn-compact-stat dd {
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-compact-section {
+  display: grid;
+  gap: .18rem;
+}
+
+.reborn-compact [data-compact-section="techniques"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+}
+
+.reborn-compact [data-compact-section="techniques"] :is(h3, p) {
+  grid-column: 1 / -1;
+}
+
+.reborn-compact [data-compact-item] .reborn-compact-name {
+  flex-basis: 4rem;
+}
+
+.reborn-compact-group {
+  display: grid;
+  gap: .12rem;
+}
+
+.reborn-compact-group[data-compact-group] {
+  border-inline-start: 2px solid color-mix(in srgb, currentColor 40%, transparent);
+  padding-inline-start: .25rem;
+}
+
+.reborn-compact-name {
+  flex: 1 1 6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reborn-compact-name[data-compact-active] {
+  font-weight: bold;
+}
+
+.reborn-compact button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px currentColor;
+  font-weight: bold;
+}
+
+.reborn-compact button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.reborn-compact-condition {
+  border: 1px solid currentColor;
+  border-radius: .2rem;
+  padding: .08rem .25rem;
+  font-size: .82rem;
+}
+
+.reborn-compact-manual {
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+}
+
+.reborn-compact-manual[hidden] {
+  display: none;
+}

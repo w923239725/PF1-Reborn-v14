@@ -1,0 +1,195 @@
+import { checkGM } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { confirm, esc, input } from "../spells/display";
+import { character, cn, inventory, label as t, stamp, write } from "./actor";
+import type { Actor } from "./actor";
+import { abilities, advance, allowance, choiceList, derive, dice, featSlots, feats, jobs, Prerequisite,
+  races, replacements, totals } from "./rules";
+import type { Build, Job, Level, Overrides, Scores } from "./rules";
+import { skills } from "./skills";
+import { companionHP } from "./companion";
+import type { Ruling } from "./house";
+import { sourceRules } from "./house";
+import { emptyBag } from "./rules";
+import { classes } from "../spells/schema";
+import { tr } from "../spells/display";
+
+export function select(name:string,values:readonly string[],optional=false) {
+  return `<label>${t(name)}<select name="${name}">${optional ? '<option value="">—</option>' : ""}
+    ${values.map(v=>`<option value="${v}">${t(v)}</option>`).join("")}</select></label>`;
+}
+
+export function numeric(name:string,value:number|string,min=0,max=1000000,required=true) {
+  return `<input type="number" name="${name}" min="${min}" max="${max}" value="${value}" ${required?"required":""}>`;
+}
+
+export function integer(value:unknown,min:number,max:number) {
+  const n = Number(value);
+  if ((typeof value!=="number" && typeof value!=="string") || !String(value).trim() ||
+      !Number.isSafeInteger(n) || n<min || n>max) throw new LabError("InvalidNumber");
+  return n;
+}
+
+function pick<T extends string>(list:readonly T[],v:unknown) {
+  const chosen = list.find(k=>k===v);
+  if (!chosen) throw new LabError("Invalid");
+  return chosen;
+}
+
+function levelForm(b:Build,job:Job) {
+  const next = b.steps.length+1;
+  const rank = b.steps.filter(s=>s.job===job).length+1;
+  const slots = featSlots(b,job);
+  const choice = choiceList(job,rank);
+  const count = slots.general+Number(slots.fighter);
+  return `<b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b>
+    ${next===1 ? "" : `<label>${t("die")}${numeric("die",dice[job]/2+1,1,dice[job])}</label>`}
+    ${next%4===0 ? select("boost",abilities) : ""}
+    ${choice.length ? select("choice",choice) : ""}
+    ${job==="wizard" && rank===1 ? `<label><input type="checkbox" name="specialist">${t("specialist")}</label>` : ""}
+    ${job==="druid" && rank===1 ? Object.keys(replacements).map(k=>
+      `<label><input type="checkbox" name="${k}">${t(k)}</label>`).join("") : ""}
+    <p>${t("featAllowance")} ${slots.general} · ${t("fighterBonus")} ${Number(slots.fighter)}</p>
+    ${Array.from({length:count},(_,i)=>select(`feat${i}`,feats,true)).join("")}
+    ${choice.includes("combatTrick") ? select("bonusFeat",feats,true) : ""}
+    <details><summary>${t("ranks")} · ${allowance(b,job)} ${t("rankHint")}
+    ${next%4===0 ? ` · ${t("int")} +1: ${allowance(b,job,"int")}` : ""}</summary>
+    ${skills.map(s=>`<label>${cn()?s.cn:s.en} ${s.classes.includes(job)?"★":""}${numeric(`r${s.id}`,0,0,next)}</label>`).join("")}</details>`;
+}
+
+function startingBag() {
+  return {...emptyBag(),rules:sourceRules(game.settings.get("pf1-reborn","house"),"world",{armored:false,bow:false,wounded:false})};
+}
+function summary(b:Build,actor?:Actor) {
+  const d = derive(b,actor ? inventory(actor) : startingBag(),actor?.system.rulings?.values);
+  const step = b.steps.at(-1)!;
+  const v = d.values;
+  return [`${t(b.race)} · ${t(step.job)} ${d.levels[step.job]} · ${t("level")} ${d.level}`,
+    abilities.map(k=>`${t(k)} ${d.score[k]}`).join(" · "),
+    `HP ${v.hp} · AC ${v.ac}/${v.touch}/${v.flat} · BAB ${v.bab} · CMB ${v.cmb} · CMD ${v.cmd}`,
+    `${t("fort")} ${v.fort} · ${t("ref")} ${v.ref} · ${t("will")} ${v.will}`,
+    [...d.taken,...d.features].map(t).join(" · "),step.exception?.reason ?? ""].join("\n");
+}
+
+function dailyState(actor:Actor) {
+  const raw = actor.toObject().system;
+  return JSON.stringify([raw.spellSlots,raw.lastRest,raw.extensions,raw.rulings]);
+}
+
+export async function wizard(actor?:Actor) {
+  checkGM();
+  const prior = actor?.system.build;
+  if (actor && !prior) throw new LabError("Invalid");
+  const before = actor && stamp(actor);
+  const title = t(prior?"upgrade":"create");
+  const first = await input(title, (prior ? `<strong>${esc(actor!.name)} · ${t("level")} ${prior.steps.length}</strong>` :
+    `<label>${t("name")}<input name="name" maxlength="100" required></label>${select("race",races)}
+    ${select("flexible",abilities)}<small>${t("baseHint")}</small>
+    ${abilities.map(k=>`<label>${t(k)}${numeric(k,10,1,50)}</label>`).join("")}`)+select("job",jobs));
+  if (!first) return;
+  const job = pick(jobs,first.job);
+  const name = actor?.name ?? String(first.name??"").trim();
+  if (!name || name.length>100) throw new LabError("Invalid");
+  const build:Build = prior ?? {version:1,race:pick(races,first.race),flexible:pick(abilities,first.flexible),
+    scores:Object.fromEntries(abilities.map(k=>[k,integer(first[k],1,50)])) as Scores,steps:[]};
+  const form = await input(title,levelForm(build,job));
+  if (!form) return;
+  const step:Level = {
+    job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
+    ranks:Object.fromEntries(skills.filter(s=>Number(form[`r${s.id}`])>0).map(s=>[s.id,integer(form[`r${s.id}`],0,20)])),
+    variants:Object.keys(replacements).filter(k=>form[k]===true),
+    feats:["feat0","feat1","feat2","bonusFeat"].flatMap(k=>form[k] ? [pick(feats,form[k])] : []),
+    choice:String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
+    ...(form.specialist===true ? {specialist:true} : {})
+  };
+  let next:Build;
+  try { next = advance(build,step); }
+  catch (error) {
+    if (error instanceof RangeError) return ui.notifications.warn(t(error.message));
+    if (!(error instanceof Prerequisite)) throw error;
+    const missing = error.missing.map(k=>k.includes(" ") ? k : t(k)).join(", ");
+    ui.notifications.warn(`${t("blocked")}: ${missing}`);
+    const exception = await input(t("blocked"),`<p>${esc(missing)}</p><label>${t("exception")}
+      <input name="reason" maxlength="250" required></label>`,t("approve"));
+    if (!exception || typeof exception.reason!=="string" || !exception.reason.trim()) return;
+    checkGM();
+    next = advance(build,step,{gm:game.user.id,reason:exception.reason});
+  }
+  const worldRules=JSON.stringify(startingBag().rules);
+  if (!await confirm(title,`${name}\n${summary(next,actor)}`)) return;
+  if (!actor || !before) {
+    await turnWrite(async()=>{
+      checkGM();
+      if (worldRules!==JSON.stringify(startingBag().rules)) throw new LabError("Conflict");
+      const created = await foundry.documents.Actor.create({name,type:"character",ownership:{default:0},
+        prototypeToken:{actorLink:true},system:{build:next,hp:{value:derive(next,startingBag()).values.hp}}});
+      if (!created || created.system.build?.steps.length!==1 || created.system.hp.max!==created.system.hp.value) {
+        throw new LabError("Uncertain");
+      }
+      await created.sheet.render({force:true});
+    });
+    return;
+  }
+  const hp = actor.system.hp.value;
+  const after = hp+derive(next,inventory(actor),actor.system.rulings?.values).values.hp-actor.system.hp.max;
+  next.steps.at(-1)!.undo = {hp,after,daily:dailyState(actor)};
+  await write(actor,before,{"system.build.steps":next.steps,"system.hp.value":after},
+    ()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps));
+}
+
+export async function revert(actor:Actor) {
+  checkGM();
+  const b = actor.system.build;
+  const last = b?.steps.at(-1);
+  const saved = last?.undo;
+  if (!b || b.steps.length<2 || !saved || actor.system.hp.value!==saved.after ||
+      saved.daily!==dailyState(actor)) throw new LabError("Conflict");
+  const before = stamp(actor);
+  const steps = b.steps.slice(0,-1);
+  const rank = derive({...b,steps}).companion;
+  const pets = [...game.actors].filter(a=>a.system.bond?.master===actor.id);
+  const prior = pets.map(p=>stamp(p));
+  const notice = pets.map(p=>`${p.name} · HP ${p.system.hp.value} → ${rank ?
+    p.system.hp.value+companionHP(rank,p.system.rulings)-p.system.hp.max : t("suspended")}`).join("\n");
+  if (!await confirm(t("revert"),`${summary({...b,steps},actor)}\n${notice}`)) return;
+  if (pets.some((p,i)=>stamp(p)!==prior[i])) throw new LabError("Conflict");
+  await write(actor,before,{"system.build.steps":steps,"system.hp.value":saved.hp},
+    ()=>actor.system.hp.value===saved.hp && JSON.stringify(actor.system.build?.steps)===JSON.stringify(steps));
+}
+
+export async function overrideStats(actor:Actor) {
+  checkGM();
+  const before = stamp(actor);
+  const d = character(actor);
+  const prior = actor.system.rulings;
+  const slots = Object.keys(actor.system.spellSlots);
+  const row = (key:string,name:string,current:number,amount:number|undefined,adjust:boolean) =>
+    `<label>${esc(name)} (${current})<select name="mode_${key}"><option value="set">${t("set")}</option>
+      <option value="adjust" ${adjust?"selected":""}>${t("adjust")}</option></select>
+      ${numeric(key,amount??"",-999,9999,false)}</label>`;
+  const data = await input(t("override"),`<p>${t("overrideHint")}</p>`+totals.map(k=>
+    row(k,t(k),d.values[k],prior?.values[k]??prior?.adjustments?.[k],prior?.adjustments?.[k]!=null)
+  ).join("")+slots.map(k=>{
+    const [book,level] = k.split("-");
+    return row(k,`${tr(book)} ${level}`,actor.system.spellSlots[k].capacity,prior?.slots?.[k]?.amount,prior?.slots?.[k]?.mode==="adjust");
+  }).join("")+`<label>${t("reason")}<input name="reason" value="${esc(prior?.reason??"")}" maxlength="250"></label>`);
+  if (!data) return;
+  const values:Overrides = {};
+  const adjustments:Overrides = {};
+  const capacities:NonNullable<Ruling["slots"]> = {};
+  for (const k of totals) if (data[k]!=null && data[k]!=="") {
+    if (data[`mode_${k}`]==="adjust") adjustments[k] = integer(data[k],-999,999);
+    else values[k] = integer(data[k],k==="hp"?1:k==="speed"?0:-999,9999);
+  }
+  for (const k of slots) if (data[k]!=null && data[k]!=="") {
+    if (!classes.some(c=>k.startsWith(`${c}-`))) throw new LabError("Invalid");
+    const mode = data[`mode_${k}`]==="adjust"?"adjust":"set";
+    capacities[k] = {mode,amount:integer(data[k],mode==="set"?0:-99,99)};
+  }
+  const reason = String(data.reason??"").trim();
+  const active = [values,adjustments,capacities].some(group=>Object.keys(group).length);
+  if (active && !reason) return ui.notifications.warn(t("reason"));
+  const ruling = active ? {values,adjustments,slots:capacities,reason,gm:game.user.id} : null;
+  await write(actor,before,{"system.==rulings":ruling},()=>JSON.stringify(actor.system.rulings)===JSON.stringify(ruling));
+}

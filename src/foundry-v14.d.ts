@@ -1,0 +1,386 @@
+// Narrow declarations for the v14 globals used by this prototype, not runtime shims.
+declare namespace foundry {
+  namespace data.fields {
+    class ObjectField {
+      constructor(options: { required: boolean; nullable: boolean; initial: object | null });
+    }
+    class StringField {
+      constructor(options: { required: boolean; initial: string });
+    }
+    class NumberField {
+      constructor(options: {
+        required: boolean;
+        nullable: boolean;
+        integer: boolean;
+        initial: number | null;
+        min?: number;
+        max?: number;
+      });
+    }
+    class BooleanField {
+      constructor(options: { initial: boolean });
+    }
+    class SchemaField {
+      constructor(fields: Record<string, NumberField | BooleanField | SchemaField>);
+    }
+  }
+  namespace abstract {
+    class TypeDataModel {
+      prepareDerivedData(): void;
+      static defineSchema(): Record<string, data.fields.NumberField | data.fields.SchemaField | data.fields.StringField | data.fields.ObjectField>;
+    }
+  }
+  namespace documents {
+    class Actor {
+      clone(patch:Record<string,unknown>,options:{keepId:boolean}):Actor;
+      reset():void;
+      render(force:boolean):void;
+      static create(data: Record<string, unknown>, options?: {keepId:true}): Promise<Actor | undefined>;
+      items: Iterable<Item> & {get(id:string):Item|undefined};
+      img:string;
+      prototypeToken: {hidden:boolean;texture:{src:string}};
+      getTokenDocument(data:Record<string,unknown>):Promise<LabToken>;
+      createEmbeddedDocuments(type:"Item",data:Record<string,unknown>[],options?:{keepId:boolean}):Promise<Item[]>;
+      deleteEmbeddedDocuments(type:"Item",ids:string[]):Promise<Item[]>;
+      toObject(): {system:Record<string,unknown>};
+      sheet: LabSheet;
+      visible: boolean;
+      id: string;
+      uuid: string;
+      name: string;
+      type: string;
+      token: LabToken | null;
+      isToken: boolean;
+      isOwner: boolean;
+      hasPlayerOwner: boolean;
+      system: {
+        venue:string;
+        creature?:{challengeRating?:number;creatureType?:string;traits?:string[];level?:number}|null;
+        loadout:import("./rules/loadout").Loadout;
+        npcScores:Partial<import("./character/rules").Scores>;
+        stature:import("./rules/size").Stature;
+        timed:{entries:import("./time/effects").Timed[]};
+        build: import("./character/rules").Build | null;
+        bond: import("./character/rules").Bond | null;
+        wallet: import("./character/rules").Wallet;
+        rulings: import("./character/house").Ruling | null;
+        house:import("./character/house").Rules;
+        extensions: import("./character/rules").Extensions;
+        lastRest:number|null;
+        secret:boolean;
+        spellSlots: import("./spells/books").Books;
+        magic: { undead: boolean; favored: number; natural: boolean; bow: boolean; armor: number; shield: number; enhancement: number };
+        initiative: number;
+        speed: number | null;
+        battle: {
+          reach:number;minimum:number;
+          threatens: boolean; reflexes: boolean; opportunities: number; strikes: number;
+          level: number; slots: number; dc: number; sr: number;
+          fort: number | null; ref: number | null; will: number | null;
+        };
+        hp: { value: number; max: number; temp: number };
+        ac: number;
+        defenses: { touch: number | null; flat: number | null; flatTouch: number | null; maneuver: number | null };
+        dr: number;
+        energy: Record<import("./rules/mitigation").EnergyType, { resistance: number; immune: boolean }>;
+        damage: import("./rules/attack").DamageProfile;
+        attack: { base: number; cmb: number | null; morale: number; markedMorale: number };
+      };
+      getFlag(scope: string, key: string): unknown;
+      setFlag(scope: string, key: string, value: string | null): Promise<Actor | undefined>;
+      update(changes: Record<string, unknown>): Promise<Actor | undefined>;
+      testUserPermission(user: LabUser, permission: "OWNER" | "OBSERVER"): boolean;
+    }
+    class Item {
+      uuid:string;
+      sort:number;
+      getFlag(scope:string,key:string):unknown;
+      _stats:{modifiedTime:number|null};
+      constructor(data:Record<string,unknown>);
+      img:string;
+      parent:Actor|null;
+      isOwner:boolean;
+      toObject():{system:object};
+      id:string;
+      update(data:Record<string,unknown>,options?:{rebornLedger:boolean}):Promise<Item|undefined>;
+      name: string;
+      type: string;
+      visible: boolean;
+      system: {branch?:string;rank?:number;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
+        product:import("./economy/ledger").Product|null} & import("./character/rules").Gear;
+      sheet: LabSheet;
+      testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
+    }
+    class JournalEntry {
+      static create(data: {
+        name: string; ownership: { default: number };
+        pages: { name: string; type: "text"; text: { content: string } }[];
+      }): Promise<JournalEntry | undefined>;
+    }
+    class Combat {
+      id: string;
+      active: boolean;
+      started: boolean;
+      round: number;
+      turn: number;
+      combatant: LabCombatant | null;
+      turns: LabCombatant[];
+      combatants: Iterable<LabCombatant>;
+      scene: LabScene | null;
+      endCombat(): Promise<Combat>;
+      getFlag(scope: string, key: string): unknown;
+      update(changes: Record<string, unknown>): Promise<Combat | undefined>;
+      protected _sortCombatants(a: LabCombatant, b: LabCombatant): number;
+    }
+    class ChatMessage {
+      static create(data: {
+        content: string; whisper: string[]; flags: Record<string, unknown>;
+        flavor?: string; rolls?: dice.Roll[];
+      }): Promise<LabMessage | undefined>;
+    }
+  }
+  namespace dice {
+    class Roll {
+      constructor(formula: string);
+      toJSON():{evaluated:boolean};
+      static fromData(data:object):Roll;
+      formula: string;
+      total: number;
+      dice: { faces: number; values: number[] }[];
+      evaluate(options?: { allowInteractive: boolean }): Promise<Roll>;
+    }
+  }
+  namespace utils {
+    function escapeHTML(value: string): string;
+    function flattenObject(data: object): Record<string, unknown>;
+    function setProperty(data: object, path: string, value: unknown): boolean;
+    function randomID(): string;
+  }
+  namespace applications {
+    namespace handlebars {
+      function renderTemplate(path: string, context: Record<string, unknown>): Promise<string>;
+    }
+    namespace sheets {
+      class ActorSheetV2 { actor: documents.Actor }
+      class ItemSheetV2 { item: documents.Item }
+    }
+    namespace api {
+      class DialogV2 {
+        static input(options: {
+          window: { title: string }; content: string; rejectClose: false;
+          render?: (event:Event,dialog:{element:HTMLElement})=>void;
+          ok: { label: string };
+        }): Promise<Record<string, unknown> | null>;
+        static confirm(options: {
+          window: { title: string }; content: string; rejectClose: false
+          yes?: { label: string; disabled: boolean };
+          no?: { label: string };
+          render?: (event: Event, dialog: { element: HTMLElement; setPosition(position: { height: "auto" }): void }) => void;
+        }): Promise<boolean | null>;
+      }
+      class HandlebarsSheet {
+        static DEFAULT_OPTIONS: {
+          tag: string;
+          form: { submitOnChange: boolean; closeOnSubmit: boolean };
+          position: { width: number };
+        };
+        static PARTS: Record<string, { template: string }>;
+      }
+      function HandlebarsApplicationMixin(
+        sheet: typeof sheets.ActorSheetV2 | typeof sheets.ItemSheetV2
+      ): typeof HandlebarsSheet;
+    }
+    namespace apps.DocumentSheetConfig {
+      function registerSheet(
+        document: typeof documents.Actor | typeof documents.Item,
+        scope: string,
+        sheet: typeof api.HandlebarsSheet,
+        options: { label: string; types: string[]; makeDefault: boolean }
+      ): void;
+    }
+  }
+}
+
+declare const CONFIG: {
+  Combat: { documentClass: typeof foundry.documents.Combat; initiative: { formula: string } };
+  Actor: { dataModels: Record<"character" | "npc", typeof foundry.abstract.TypeDataModel> };
+  Item: { dataModels: Record<"gear" | "spell" | "feat" | "buff" | "race" | "class" | "trait" | "skill", typeof foundry.abstract.TypeDataModel> };
+};
+interface LabSheet { render(options: {force: true}): Promise<unknown> }
+interface LabPack {
+  index?:{has(id:string):boolean};
+  collection: string;
+  visible: boolean;
+  documentName: string;
+  testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
+  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:{contentId?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
+  getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
+}
+interface LabUser {
+  id: string;
+  name: string;
+  active: boolean;
+  isGM: boolean;
+  targets: Set<{ document: LabToken; isVisible: boolean }>;
+}
+interface LabMessage {
+  blind: boolean;
+  id: string;
+  isContentVisible: boolean;
+  rolls: foundry.dice.Roll[];
+  author: LabUser | null;
+  whisper: string[];
+  getFlag(scope: string, key: string): unknown;
+}
+interface LabScene {
+  id: string;
+  name:string;
+  navigation:boolean;
+  ownership:{default?:number};
+  testUserPermission(user:LabUser,permission:"OBSERVER"):boolean;
+  createEmbeddedDocuments(type:"Token",data:object[],options?:{keepId:boolean}):Promise<LabToken[]>;
+  deleteEmbeddedDocuments(type:"Token",ids:string[]):Promise<LabToken[]>;
+  regions: Iterable<LabRegion> & { size: number; get(id: string): LabRegion | undefined };
+  grid: { type: number; distance: number; units: string; size: number };
+  levels: Iterable<LabLevel> & { size: number;get(id:string):LabLevel|undefined };
+  walls: Iterable<LabWall> & { size: number };
+  dimensions: { sceneRect: { contains(x: number, y: number): boolean } };
+  tokens: Iterable<LabToken> & { get(id: string): LabToken | undefined };
+}
+interface LabLevel {
+  id:string;name:string;elevation:{bottom:number|null;top:number|null;base:number};
+}
+interface LabWall {
+  id:string;c:number[];levels:Set<string>;dir:number;move:number;sight:number;door:number;ds:number;
+}
+interface LabRegion {
+  behaviors: Iterable<{type:string;disabled:boolean;system:{difficulties?:{walk?:number}}}> & {size: number};
+  levels:Set<string>;
+  elevation:{bottom:number|null;top:number|null};
+  testPoint(point:{x:number;y:number;level:string;elevation:number}):boolean;
+  getFlag(scope:string,key:string):unknown;
+  update(data:Record<string,unknown>):Promise<LabRegion|undefined>;
+  toObject():object;
+  id: string;
+  name: string;
+  hidden: boolean;
+  tokens: Set<LabToken>;
+}
+interface LabCombatant {
+  actorId?:string;
+  id: string;
+  initiative: number | null;
+  hidden: boolean;
+  defeated: boolean;
+  actor: foundry.documents.Actor | null;
+  token: LabToken | null;
+}
+interface LabToken {
+  getFlag(scope:string,key:string):unknown;
+  level:string;
+  x: number;
+  y: number;
+  elevation: number;
+  width: number;
+  height: number;
+  disposition: number;
+  object: { isVisible: boolean } | null;
+  movement: { id: string; animation: { ended: Promise<void> } };
+  move(destination: { x: number; y: number },options?:{animate:boolean}): Promise<boolean>;
+  id: string;
+  name: string;
+  actorLink: boolean;
+  actorId: string;
+  hidden: boolean;
+  parent: LabScene;
+  actor: foundry.documents.Actor | null;
+  baseActor: foundry.documents.Actor | null;
+  delta: { toObject(): { system?: { hp?: { value?: number; temp?: number } } } };
+  toObject(): { delta: object | null;_id:string;level:string;x:number;y:number;elevation:number;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
+  update(changes: Record<string, unknown>,options?:{animate:boolean;rebornPassage?:boolean}): Promise<LabToken | undefined>;
+}
+declare const CONST: { USER_ROLES: { GAMEMASTER: number }; GRID_TYPES: { SQUARE: number } };
+declare const game: {
+  time:{worldTime:number;advance(delta:number,options?:{rebornClock:boolean}):Promise<unknown>};
+  ready: boolean;
+  combat: foundry.documents.Combat | null;
+  combats: Iterable<foundry.documents.Combat>;
+  world: { id: string };
+  data: { users: { _id: string; name: string; role: number }[] };
+  user: LabUser;
+  users: Map<string, LabUser>;
+  messages: Map<string, LabMessage>;
+  scenes: Iterable<LabScene> & { active: LabScene | undefined; get(id: string): LabScene | undefined };
+  actors: Iterable<foundry.documents.Actor> & { get(id: string): foundry.documents.Actor | undefined };
+  items: Iterable<foundry.documents.Item>;
+  packs: Iterable<LabPack> & { get(id:"world.rebornledger"):import("./economy/ledger").Register|undefined; get(id: string): LabPack | undefined };
+  modules:{get(id:string):{active:boolean;version:string}|undefined};
+  system:{api?:unknown};
+  dice3d?:{showForRoll(roll:foundry.dice.Roll,user:LabUser,synchronize:false,whisper:string[],blind:false):Promise<unknown>};
+  socket: { connected: boolean };
+  i18n: { lang: string; localize(key: string): string; format(key: string, data: Record<string, unknown>): string };
+  settings: {
+    get(scope:string,key:"locales"):import("./content/locale").Locales;
+    set(scope:string,key:"locales",value:object):Promise<unknown>;
+    register(scope:string,key:"locales",config:{name:string;scope:"world";config:false;type:ObjectConstructor;default:object;onChange:()=>void}):void;
+    get(scope:string,key:"contentLanguage"):string;
+    set(scope:string,key:"contentLanguage",value:string):Promise<unknown>;
+    register(scope:string,key:"contentLanguage",config:{name:string;scope:"client";config:false;type:StringConstructor;default:string;onChange:()=>void}):void;
+    get(scope:"core",key:"messageMode"):string;
+    get(scope:string,key:"settlement"):string;
+    set(scope:string,key:"settlement",mode:"auto"|"chat"):Promise<unknown>;
+    register(scope:string,key:"settlement",options:{name:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
+    get(scope:string,key:"flow"):string;
+    register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
+    get(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD"):boolean;
+    register(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD",
+      config:{name:string;scope:"world"|"client";type:BooleanConstructor;default:boolean;config:true;requiresReload?:boolean}):void;
+    get(scope:string,key:"house"):import("./character/house").Rules;
+    set(scope:string,key:"house",data:import("./character/house").Rules):Promise<unknown>;
+    register(scope:string,key:"house",config:{scope:"world";type:ObjectConstructor;default:object;config:false;onChange:()=>void}):void;
+    get(scope: string,key:"summons"):import("./character/lifecycle").Summon[];
+    set(scope: string,key:"summons",value:import("./character/lifecycle").Summon[]):Promise<unknown>;
+    register(scope:string,key:"summons",options:{scope:"world";config:false;type:ArrayConstructor;default:never[]}):void;
+    get(scope: string, key: "translations"): Record<string, {name: string; description?: string}>;
+    set(scope: string, key: "translations", value: object): Promise<unknown>;
+    register(scope: string, key: "translations", config: {name:string;scope:"world";type:ObjectConstructor;default:object;config:false}): void;
+    get(scope: string, key: "lifecycle"): boolean;
+    register(scope: string, key: "lifecycle", config: {name: string; scope: "client"; type: BooleanConstructor; default: boolean; config: boolean}): void;
+    get(scope: string, key: "labGM"): string;
+    register(scope: string, key: "labGM", config: {
+      name: string; scope: "world"; config: boolean; type: StringConstructor;
+      default: string; choices: Record<string, string>;
+    }): void;
+  };
+};
+declare const ui: {
+  combat?:{render():unknown};
+  chat: { updateMessage(message: LabMessage): Promise<void> };
+  notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
+};
+declare const Hooks: {
+  on(event:`pf1-reborn.${string}`,callback:(data:NonNullable<ReturnType<typeof import("./lifecycle").project>>)=>void):void;
+  on(event:"renderGearSheet"|"renderSpellSheet",callback:(sheet:foundry.applications.sheets.ItemSheetV2,html:HTMLElement)=>void):void;
+  on(event:"preUpdateItem",callback:(item:foundry.documents.Item,changes:object,options:{rebornLedger?:boolean})=>boolean|undefined):void;
+  on(event:"preCreateItem"|"preDeleteItem",callback:(item:foundry.documents.Item)=>boolean|undefined):void;
+  on(event: "renderActorDirectory" | "renderItemDirectory" | "renderCompendiumDirectory" | "renderSceneDirectory", callback: (app: unknown, html: HTMLElement) => void): void;
+  on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
+  on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
+    "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
+  on(event:"updateSetting",callback:(setting:{key:string})=>void):void;
+  on(event:"updateJournalEntry",callback:(doc:{id:string;pack?:string;getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined})=>void):void;
+  on(event:"updateWorldTime",callback:(time:number,delta:number,options?:{rebornClock?:boolean})=>void):void;
+  on(event:"preUpdateActorDelta",callback:(doc:object,changes:object)=>boolean|undefined):void;
+  events: Record<string, {id: number; once: boolean; fn: (data: unknown) => unknown}[]>;
+  off(key: string, id: number): void;
+  on(event: "combatTurnChange", callback: (c: foundry.documents.Combat, previous: {round: number; turn: number}, current: {round: number; turn: number}) => void): void;
+  once(event: "init", callback: () => void): void;
+  on(event: "renderCreatureSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
+  on(event: "renderChatMessageHTML", callback: (message: LabMessage, html: HTMLElement) => void): void;
+  on(event: "renderCombatTracker", callback: (app: { viewed: foundry.documents.Combat | null }, html: HTMLElement) => void): void;
+  on(event:"moveToken",callback:(token:LabToken,move:{id:string;method:string;origin:LabPoint;destination:LabPoint;pending:{waypoints:unknown[]}},options:{rebornPassage?:boolean;isUndo?:boolean},user:LabUser)=>void):void;
+  on(event: "preUpdateActor", callback: (actor: foundry.documents.Actor, changes: object) => void): void;
+  on(event: "preUpdateToken", callback: (token: LabToken, changes: object) => void): void;
+  on(event: "updateActor" | "updateToken", callback: (doc: object, changes: object) => void): void;
+};
+interface LabPoint {x:number;y:number;level:string;elevation:number}

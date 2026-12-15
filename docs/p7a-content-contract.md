@@ -1,0 +1,74 @@
+# P7-A 内容生产契约 v1
+
+适用 0.16.0。这里冻结的是**数据接口**，不是完整 CRB 目录。正文、图像和译文另做许可审查。不得把旧合集当作可直接再分发的素材。
+
+## 先定来源，再交样板
+
+| 用途 | 唯一允许的来源 | 校验方式 |
+|---|---|---|
+| 规则、数值、法表、FAQ 与勘误 | [AoN](https://aonprd.com/) | `rules` 固定；每条 `source` 必须为该站 HTTPS 详情地址。与旧系统不同的地方以 AoN 为准。 |
+| 对外通用名称 | [d20PFSRD](https://www.d20pfsrd.com/) | `naming` 固定；有通用别名则必须填写本站 `aliasSource`，不从该站导入数值或第三方内容。 |
+| 中文术语 | [中文参考站](https://chm.zhtrpg.com/) | `terminology` 固定。Babele 本地译文优先；只查缺失的名词，不搬正文。 |
+
+机器能检查引用、字段、范围和一致性，**不能替代人工核对来源页上的规则或判断授权**。新增机制先核对来源、写独立算例、复核后再给内容作者开放模板。资源池公式来自 [吟游诗人](https://aonprd.com/ClassDisplay.aspx?ItemName=Bard)、[野蛮人](https://aonprd.com/ClassDisplay.aspx?ItemName=Barbarian)、[牧师](https://aonprd.com/ClassDisplay.aspx?ItemName=Cleric)、[圣武士](https://aonprd.com/ClassDisplay.aspx?ItemName=Paladin)、[武僧](https://aonprd.com/ClassDisplay.aspx?ItemName=Monk)、[魔战士](https://aonprd.com/ClassDisplay.aspx?ItemName=Magus)各自的职业页。
+
+## 文件、标识与并行生产
+
+[样板 JSON](../src/content/samples.json) 是可执行范例，[校验器](../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
+
+```json
+{
+  "contentId": "trait-reactionary", "docId": "TraitReaction001", "type": "trait",
+  "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Reactionary",
+  "en": {"name":"Reactionary","description":"Gain a +2 trait bonus to initiative."},
+  "cn": {"name":"应变者","description":"先攻获得 +2 背景加值。"},
+  "category": "combat", "bonuses": [{"target":"initiative","amount":2}]
+}
+```
+
+`contentId` 是全局稳定键；英文开头，后续仅字母、数字、下划线、短横线，总长不超过 96。`docId` 为稳定的 16 位字母数字 Foundry ID。改名不改 ID，不回收旧 ID。`refs` 引用规范键；`legacyIds` 可补充旧键。`original` 保存英文本名，`aliases` 为通用别名。遇到专有名称时 `en.name` 填公开别名，并纳入 `aliases`；原名只用作匹配索引。例如区域背景使用 [AoN 原始键](https://aonprd.com/TraitDisplay.aspx?ItemName=Wayang%20Spellhunter) 桥接 [Metamagic Master](https://www.d20pfsrd.com/traits/regional-traits/metamagic-master/)，不自动减环。
+
+批产时每个作者领取互斥的键范围，交 JSON 片段和对照算例，不直接改公共接口或合并后的索引。主控合并到完整清单后运行 `npm run validate:content -- 路径/完整候选清单.json`。不带路径则验证项目实际源。再执行 `npm run package`；构建先跑同一校验，编包时再读取同一注册表。检查终端数量、打开合集和拖放实测。旧 ZIP 不代表当前构建成功。不要把开发脚本或样本世界塞入系统包。
+
+## 七种类型
+
+| `type` | 机械字段、生产位置与约束 |
+|---|---|
+| `race` | `key` 引用已有种族。正式角色的 `build.race` 是唯一计算来源；相同种族不重复叠加，不同种族为参考。 |
+| `class` | `key` 和 `pools[]`。使用对应职业等级，不用总等级；不隐式创建职业等级。魔战士仅有资源公式，需 GM 指定参考等级。 |
+| `trait` | `category` 和 `bonuses[]`。同类按排序只取首个启用项；可关闭它切换选择。不同分类的同一目标背景加值只取最大。只接受有限目标及正整数；没有可执行效果时写 `[]`，标明手裁。 |
+| `skill` | `key` 引用[现有技能表](../src/character/skills.ts)。35 个原生技能记录含十种知识；另有三个独立分支样板。`branch` 仅知识、手艺、表演、专业可用。卡上 `rank` 不反写升级步骤；同名本职、已有级数不重复加。 |
+| `feat` | `contentId` 与 `key` 等于已注册专长键。特性与建卡记录合并去重。没有获批的规则词汇不要伪造同名自动化。 |
+| `gear` | `subtype` 为 `gear/armor/weapon/magic`。`price` 单位 cp，`weight` 单位磅。防具另填 `defense/dexCap/penalty`；武器另填 `weapon` 的基础骰、物理类型、重击阈值、倍率、射程。只登记库存与数据，不自动替换攻击方案。 |
+| `spell` | 保留[法术 JSON](../src/spells/frozen.json)、两条体型法术和已有配方注册表，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。新法术先注册并批准配方，不向内容包开放 JS。 |
+
+物品保存稳定键，规则由登记表读取。标准装备继续使用原库存模型；已有交易记录只有缺失与空白展示字段可视为等价。三套合集为 `pf1-reborn.content`、`pf1-reborn.spells`、`pf1-reborn.sizes`。体型合集的四个辅助 Buff 不计为第八种生产类型。
+
+### 资源与技能
+
+池定义包含 `id/unit/start/base/ability/growth/divisor/offset/minimum`。不到起始职业等级不可用；把职业等级减去偏移后乘成长值、除以分母并向下取整，取不低于 `minimum` 的值，再加基础和对应属性修正，最低为 0。`round` 按轮扣每日额度，`point` 和 `use` 按点/次扣。消耗由指定 GM 点按；同场遭遇的同一轮不能重复扣一轮，世界秒数不驱动扣款。可撤销最近一次同轮、同休息周期且未变动的消耗；冻结的最大值不写回原始角色。每日休息刷新，跨午夜不刷新。房规 `pool:crb-performance` 一类目标只计算一次。
+
+技能分支的 `id` 是实际检定键；`key` 和 `contentId` 标记创建它的模板，例如从奥秘新增 Nature 后检定用 `knowledgeNature`。本职、检定属性、受训限制、总技能点及单项等级上限重新计算。未知知识专业不借用模板专属职业加值。战斗内走原检定与确认流程，战外用原生 Roll 私发 GM。模板数据不能提供宏、函数、HTML 脚本、动态表达式或任意文档更新路径。
+
+## 翻译包与同步
+
+合集目录的「整合翻译包」只给指定 GM。「内容语言」是各端偏好，空值跟随 Foundry。接受 UTF-8 JSON 和普通 ZIP 的存储/Deflate 数据，单 JSON 8 MiB、压缩包及所提取 JSON 合计各 32 MiB、最多 512 个文件项。危险路径、元数据文件不参与整合。示例：
+
+```json
+{"language":"zh-TW","entries":{"haste":{"name":"加速術","displayName":"加速","description":"每級一輪。"}}}
+```
+
+`entries` 可为字典或数组。未标语言时填入界面指定代码；多语整合包按自身 `locales` 分槽。精确规范 ID → 旧 ID/本版 docId → 英文本名 → 通用别名。名称归一化，不拿目标译名反猜原名。`Fly` 可指技能或法术，带类型提示或 ID；不明确则列清单。仅允许 `name/description/displayName`，逐字段刷新。缺字段不删旧译，冲突、清洗及待译项先预览。未命中时 `cn` 可回退原中文法术覆盖，中文系用内置中文，其余语言回退英文。
+
+导出 ZIP 内 `locales.json` 为 `{format:"pf1-reborn-locales",version:1,locales:{语言代码:{规范键:{展示字段}}}}`。内容语言不重写原件；自定义名称保留。「预览来源译文」列出卡片与展示差异。跨世界使用「内置翻译覆盖」组；与增量导入不同，它按预设替换整个所选设置，先核对差异，再应用或回滚。
+
+## 公开接口
+
+调用 `game.system.api.v1`。角色、棋子、检索和法术书返回深冻结的普通数据，不包含活动文档、flags、原骰、账本或可执行回调。
+
+| 方法 | 行为 |
+|---|---|
+| `getActorSummary(actorId)` | 世界角色基础面板、种族、职业等级、六维、资源、特征生效标志、分支、武器、状态、物品及法术位。异常书目显式报错，不冒充空书。 |
+| `getTokenSummary(sceneId,tokenId)` | 当前活动场景可见棋子；同时核对场景、原型、实际 Actor 与参战者，非关联用自身差异值。 |
+| `await searchCatalog(query,filters)` | `source` 取 `world/pack/token`，`type` 取原生条目类型或 `character/npc`，`book/level` 必须同一绑定成立；支持 `size/creatureType/challengeRating/traits/hasSpells/limit`。NPC 只用明确登记的 `system.creature` 资料，不按名称猜 CR。 |
+| `await requestItemUse(actorId,itemId,targets)` | 指定在线 GM 的活动回合，目标为当前场景 Token ID。仅返回 `pending` 与请求号。确认后进入原面板；审批前改变回合、权限或目标即拒绝。详见[独立补丁说明](../integrations/foundry-mcp-bridge/README.md)。 |

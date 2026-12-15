@@ -1,0 +1,44 @@
+<section class="reborn-attack">
+  <p>{{player}} · {{source}} → <strong>{{target}}</strong> <small>({{token}})</small></p>
+  <p>{{localize "Reborn.Attack.Original"}}: {{die}} · {{#if modeLabel}}{{modeLabel}}{{else}}{{localize "Reborn.Attack.AC"}}{{/if}}: {{ac}}</p>
+  {{#if defense}}<p>{{defense}}</p>{{/if}}
+  <div class="reborn-inputs">
+    <label>{{localize "Reborn.Attack.Die"}}
+      <input type="number" name="die" min="1" max="20" step="1" required value="{{die}}">
+    </label>
+    <label>{{localize "Reborn.Attack.Adjustment"}}
+      <input type="number" name="adjustment" step="1" required value="0">
+    </label>
+    {{#if heldManeuver}}
+      <label><input type="checkbox" name="grappleCheck">{{localize "Reborn.Attack.GrappleCheck"}}</label>
+    {{/if}}
+    {{#if confirmation}}
+    <label>{{localize "Reborn.Attack.Confirm"}}
+      <input type="number" name="confirmation" min="1" max="20" step="1" required disabled value="{{confirmation}}">
+    </label>
+    {{/if}}
+  </div>
+  {{#if space}}<p class="reborn-space">{{space}}</p>{{/if}}
+  {{#if tactics}}
+  <details class="reborn-tactics">
+    <summary>{{localize "Reborn.Battle.tactics"}}</summary>
+    <div class="reborn-inputs">
+      <label><input type="checkbox" name="ranged" {{checked tactics.ranged}} {{#if tactics.charge}}disabled{{/if}}> {{localize "Reborn.Battle.ranged"}}</label>
+      <label><input type="checkbox" name="flank" {{checked tactics.flank}}> {{localize "Reborn.Battle.flank"}}</label>
+      <label><input type="checkbox" name="cover" {{checked tactics.cover}}> {{localize "Reborn.Battle.cover"}}</label>
+      <label><input type="checkbox" name="totalCover"> {{localize "Reborn.Battle.totalCover"}}</label>
+      <label>{{localize "Reborn.Battle.conceal"}}
+        <select name="conceal"><option value="0">0%</option><option value="20">20%</option><option value="50" {{#if tactics.conceal}}selected{{/if}}>50%</option></select>
+      </label>
+      <label>d100<input name="percentile" type="number" value="{{tactics.percentile}}" min="1" max="100" required></label>
+    </div>
+  </details>
+  {{/if}}
+  <div class="reborn-trace" aria-live="polite"></div>
+  {{#unless maneuver}}
+  <label>{{#if autoDamage}}{{localize "Reborn.Attack.Optional"}}{{else}}{{localize "Reborn.Attack.Damage"}}{{/if}}
+    <input type="number" name="damage" step="1" min="0" {{#unless autoDamage}}value="0"{{/unless}}>
+  </label>
+  {{/unless}}
+  <strong class="reborn-hp"></strong>
+</section>

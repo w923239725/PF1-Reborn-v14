@@ -1,0 +1,141 @@
+import { z } from "zod";
+import { checkGM, scope, writer } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { disclosed, searchable } from "../library";
+import { assertNative, account, addGoods, commit, equal, goods, quantityStep, walletStep } from "./ledger";
+import type { Draft, Step } from "./ledger";
+import { cp, gold, total } from "./pricing";
+import type { Actor } from "../character/actor";
+import { confirm, esc } from "../spells/display";
+
+const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
+export const intent=z.strictObject({shop:id,buyer:id,item:id,quantity:z.int().min(1).max(1000000)});
+export type Intent=z.infer<typeof intent>;
+const order=intent.extend({price:cp,stock:z.int().positive(),name:z.string().max(256),revision:z.int().nonnegative()});
+export type Order=z.infer<typeof order>;
+export const t=(k:string)=>game.i18n.localize(`Reborn.Economy.${k}`);
+export function tradable(item:foundry.documents.Item) {
+  const s=item.system;
+  return s.product?.recipe.kind!=="wand" || (s.quantity===1 && Number.isInteger(s.product.charges) &&
+    s.product.charges>0 && s.product.charges<=50);
+}
+
+function venue(a:Actor,kind:"shop"|"loot") {
+  if (a.type!=="npc" || a.hasPlayerOwner || a.system.venue!==kind || !disclosed(a,game.user)) throw new LabError("Invalid");
+}
+function publicOrder(input:Intent,user:LabUser):Order {
+  if (!game.settings.get(scope,"economy")) throw new LabError("Blocked");
+  const v=intent.parse(input);
+  const shop=account(v.shop), buyer=account(v.buyer);
+  venue(shop,"shop");
+  if (buyer.id===shop.id || buyer.type!=="character" || !buyer.testUserPermission(user,"OWNER") ||
+      !disclosed(shop,user) || !disclosed(buyer,user)) throw new LabError("Invalid");
+  const item=shop.items.get(v.item);
+  if (!item || item.type!=="gear" || !tradable(item) || item.system.equipped || item.system.reserved || item.system.quantity<v.quantity ||
+      !item.testUserPermission(user,"OBSERVER")) throw new LabError("Conflict");
+  const price=cp.parse(item.system.price*v.quantity);
+  if (!price || total(buyer.system.wallet)<price) throw new LabError("Blocked");
+  return order.parse({...v,price,stock:item.system.quantity,name:item.name,revision:item._stats.modifiedTime??0});
+}
+export function quoteTransfer(input:Intent) {
+  if (!game.settings.get(scope,"economy")) throw new LabError("Blocked");
+  const v=intent.parse(input);
+  if (!searchable(account(v.shop)) || !searchable(account(v.buyer))) throw new LabError("Invalid");
+  return Object.freeze(publicOrder(v,game.user));
+}
+export const terms=(o:Order)=>`${account(o.buyer).name} ← ${account(o.shop).name} · ${o.name} × ${o.quantity} · ${gold(o.price)}`;
+const values=(o:Order):Intent=>({shop:o.shop,buyer:o.buyer,item:o.item,quantity:o.quantity});
+
+export function transfer(from:Actor,to:Actor,itemId:string,quantity:number,price:number):Draft {
+  if (from===to || from.id===to.id || !Number.isSafeInteger(quantity) || quantity<=0) throw new LabError("Invalid");
+  cp.parse(price);
+  const source=quantityStep(from,itemId,-quantity);
+  const item=from.items.get(itemId)!;
+  if (!tradable(item)) throw new LabError("Blocked");
+  const value=goods(item);
+  const steps:Step[]=[source];
+  if (price) steps.push(walletStep(to,-price),walletStep(from,price));
+  steps.push(addGoods(to,{...value,system:{...value.system,quantity,equipped:false,carried:true}}));
+  return {steps,summary:`${from.name} → ${to.name} · ${item.name} × ${quantity} · ${gold(price)}`};
+}
+
+export function pay(from:Actor,to:Actor,amount:number):Draft {
+  if (from.id===to.id || !amount) throw new LabError("Invalid");
+  cp.parse(amount);
+  return {summary:`${from.name} → ${to.name} · ${gold(amount)}`,steps:[walletStep(from,-amount),walletStep(to,amount)]};
+}
+
+export function split(from:Actor,players:Actor[]):Draft {
+  venue(from,"loot");
+  if (!players.length || new Set(players.map(p=>p.id)).size!==players.length ||
+      players.some(p=>p.type!=="character" || p===from)) throw new LabError("Invalid");
+  const value=total(from.system.wallet);
+  const share=Math.floor(value/players.length);
+  const steps:Step[]=share?[walletStep(from,-share*players.length),...players.map(p=>walletStep(p,share))]:[];
+  const lines=[`${from.name} → ${players.map(p=>p.name).join(", ")} · ${t("each")} ${gold(share)} · ${t("remainder")} ${value%players.length} cp`];
+  for (const item of from.items) {
+    if (item.type!=="gear" || item.system.equipped || item.system.reserved || !item.system.quantity || !tradable(item)) continue;
+    const n=Math.floor(item.system.quantity/players.length);
+    lines.push(`${item.name} · ${t("each")} ${n} · ${t("remainder")} ${item.system.quantity%players.length}`);
+    if (!n) continue;
+    steps.push(quantityStep(from,item.id,-n*players.length));
+    const value=goods(item);
+    for (const player of players) steps.push(addGoods(player,{...value,system:{...value.system,quantity:n,carried:true}}));
+  }
+  if (!steps.length) throw new LabError("Blocked");
+  return {steps,summary:lines.join("\n")};
+}
+
+function authenticated(m:LabMessage) {
+  checkGM();
+  assertNative("trade");
+  const user=m.author;
+  if (!user || user.isGM || game.users.get(user.id)!==user || game.messages.get(m.id)!==m ||
+      m.blind || !m.isContentVisible || !m.whisper.includes(game.user.id) || !m.whisper.includes(user.id)) {
+    throw new LabError("Invalid");
+  }
+  const original=order.parse(m.getFlag(scope,"purchase"));
+  const live=publicOrder(values(original),user);
+  if (!equal(live,original)) throw new LabError("Conflict");
+  return live;
+}
+async function checkout(expected:Order,message?:LabMessage) {
+  const author=message?.author;
+  await commit("trade",message?.id,()=>{
+    const live=message?authenticated(message):quoteTransfer(values(expected));
+    if (message?.author!==author || !equal(expected,live)) throw new LabError("Conflict");
+    return transfer(account(live.shop),account(live.buyer),live.item,live.quantity,live.price);
+  });
+  ui.notifications.info(t("settled"));
+}
+export async function buy(value:Intent,reviewed?:Order) {
+  assertNative("trade");
+  const original=quoteTransfer(value);
+  const gm=writer();
+  if (reviewed && !equal(reviewed,original)) throw new LabError("Conflict");
+  if (!reviewed && !await confirm(t("order"),terms(original))) return;
+  assertNative("trade");
+  if (!equal(original,quoteTransfer(value)) || writer()!==gm) throw new LabError("Conflict");
+  if (game.user.isGM) return checkout(original);
+  const sent=await foundry.documents.ChatMessage.create({whisper:[gm.id,game.user.id],
+    content:`<p>${esc(t("order"))} · ${esc(terms(original))}</p>`,flags:{[scope]:{purchase:original}}});
+  if (!sent) throw new LabError("Uncertain");
+  ui.notifications.info(t("sent"));
+}
+export async function approve(m:LabMessage) {
+  const original=authenticated(m);
+  if (await confirm(t("approve"),`${m.author!.name}\n${terms(original)}`)) await checkout(original,m);
+}
+
+export async function decide(preview:()=>Draft,reviewed?:Draft) {
+  checkGM();assertNative("trade");
+  const original=reviewed??preview();
+  if (!reviewed && !await confirm(t("confirm"),original.summary)) return;
+  await commit("trade",undefined,()=>{
+    const live=preview();
+    const normalize=(d:Draft)=>d.steps.map(s=>s.kind==="item" && !s.before?{...s,id:"new"}:s);
+    if (!equal(normalize(original),normalize(live)) || original.summary!==live.summary) throw new LabError("Conflict");
+    return original;
+  });
+  ui.notifications.info(t("settled"));
+}

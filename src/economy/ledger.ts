@@ -1,0 +1,321 @@
+import { checkGM, scope } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { pending } from "../lab/battle-state";
+import { turnWrite } from "../lab/turn";
+import { exchange, total } from "./pricing";
+import type { Recipe, Quote } from "./pricing";
+import type { Wallet, Gear } from "../character/rules";
+import type { Actor } from "../character/actor";
+import type { Slot } from "../spells/books";
+
+export type Product = {recipe:Recipe;charges:number;dc?:number};
+export type Goods = {name:string;img:string;system:Record<string,unknown>};
+export interface Job {
+  id:string;actor:string;name:string;recipe:Recipe;quote:Quote;reason:string;
+  state:"queued"|"working"|"paused"|"complete"|"cancelled"|"failed";
+  start:number;hours:number;day:number|null;material?:{id:string;quantity:number};
+  original?:{id:string;goods:Goods};result?:string;check?:number;
+  properties?:Partial<Gear>;materialImage?:Goods;
+}
+export type Step = {actor:string} & (
+  {kind:"wallet";before:Wallet;after:Wallet} |
+  {kind:"item";id:string;before:Goods|null;after:Goods|null} |
+  {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
+);
+export interface Entry {
+  id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
+  version?:1;
+  phase:"applying"|"done"|"undoing"|"undone";cursor:number;
+}
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request">;
+interface Book {
+  getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
+  getFlag(scope:string,key:"passageV1"):string|null|undefined;
+  getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined;
+  update(data:Record<string,unknown>):Promise<unknown>;
+}
+export interface Register {
+  locked:boolean; documentName:string;ownership:Record<string,string>;metadata:{packageType:string};
+  index:{size:number};folders:{size:number};
+  configure(data:object):Promise<unknown>;
+  deleteCompendium():Promise<unknown>;
+  testUserPermission(user:LabUser,level:"LIMITED"):boolean;
+  getDocument(id:string):Promise<Book|undefined>;
+}
+declare const foundry:{
+  documents:{
+    collections:{CompendiumCollection:{createCompendium(data:object):Promise<Register>}};
+    JournalEntry:{create(data:object,options:object):Promise<Book|undefined>};
+  };
+  utils:{randomID():string};
+};
+const collection="world.rebornledger";
+const bookId="RebornLedger0001";
+const key="economyV1";
+const fail=()=>new LabError("Conflict");
+export function assertNative(domain:"craft"|"trade") {
+  if (domain==="craft" ? !game.settings.get(scope,"crafting") :
+    !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) throw new LabError("Blocked");
+}
+function stable(x:unknown):unknown {
+  if (Array.isArray(x)) return x.map(stable);
+  if (x && typeof x==="object") return Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))
+    .map(([k,v])=>[k,stable(v)]));
+  return x;
+}
+export const equal=(a:unknown,b:unknown)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+export function account(id:string) {
+  const a=game.actors.get(id);
+  if (!a || a.isToken) throw fail();
+  return a;
+}
+export function goods(item:foundry.documents.Item):Goods {
+  if (item.type!=="gear") throw fail();
+  return {name:item.name,img:item.img,system:{...item.toObject().system}};
+}
+// Earlier receipts predate the optional display fields. Never ignore a populated field.
+export function sameGoods(a:Goods|null,b:Goods|null) {
+  const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,...g.system}};
+  return equal(image(a),image(b));
+}
+export function walletStep(a:Actor,delta:number):Step {
+  const before={...a.system.wallet};
+  return {kind:"wallet",actor:a.id,before,after:exchange(before,delta)};
+}
+export function quantityStep(a:Actor,id:string,delta:number,reserve="",release=""):Extract<Step,{kind:"item"}> {
+  const item=a.items.get(id);
+  if (!item || item.system.equipped || (item.system.reserved??"")!==release) throw fail();
+  const quantity=item.system.quantity+delta;
+  if (!Number.isSafeInteger(quantity) || quantity<0 || quantity>1_000_000) throw fail();
+  const before=goods(item);
+  return {kind:"item",actor:a.id,id,before,after:{...before,system:{...before.system,quantity,reserved:reserve}}};
+}
+export function addGoods(actor:Actor,product:Goods):Step {
+  return {kind:"item",actor:actor.id,id:foundry.utils.randomID(),before:null,after:product};
+}
+function matches(s:Step,after:boolean) {
+  const a=account(s.actor);
+  if (s.kind==="item") {
+    const item=a.items.get(s.id);
+    return sameGoods(item?goods(item):null,after?s.after:s.before);
+  }
+  const current=s.kind==="wallet"?{...a.system.wallet}:a.system.spellSlots[s.key]?.spent;
+  return equal(current,after?s.after:s.before);
+}
+function verify(s:Step,after:boolean) {
+  if (!matches(s,after)) throw fail();
+}
+function stepKey(s:Step) {
+  return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:s.kind==="spell"?s.key:""}`;
+}
+function safeActors(steps:Step[]) {
+  if (new Set(steps.map(stepKey)).size!==steps.length) throw fail();
+  for (const s of steps) {
+    account(s.actor);
+    if ([...game.combats].some(c=>pending(c) && c.turns.some(t=>t.actor?.id===s.actor))) throw new LabError("Pending");
+    if (s.kind==="wallet") {total(s.before);total(s.after);}
+    if (s.kind==="spell" && !/^(bard|cleric|druid|paladin|ranger|sorcerer|wizard)-[0-9]$/.test(s.key)) throw fail();
+    if (s.kind==="item" && !/^[a-zA-Z0-9]{16}$/.test(s.id)) throw fail();
+  }
+}
+function marker(e:Entry,index:number,reverse:boolean) {
+  return `${e.id}:${index}:${reverse?"undo":"apply"}`;
+}
+function landed(e:Entry,index:number,reverse:boolean) {
+  const s=e.steps[index];
+  const value=reverse?s.before:s.after;
+  if (!matches(s,!reverse)) return false;
+  if (value===null) return true;
+  const a=account(s.actor);
+  const owner=s.kind==="item"?a.items.get(s.id):a;
+  return owner?.getFlag(scope,"financeStep")===marker(e,index,reverse);
+}
+async function apply(e:Entry,index:number,reverse:boolean) {
+  const s=e.steps[index];
+  checkGM();
+  verify(s,reverse);
+  const actor=account(s.actor);
+  const proof=marker(e,index,reverse);
+  const mark={[`flags.${scope}.financeStep`]:proof};
+  let saved;
+  if (s.kind==="wallet") saved=await actor.update({...mark,"system.wallet":reverse?s.before:s.after});
+  else if (s.kind==="spell") saved=await actor.update({...mark,[`system.spellSlots.${s.key}.spent`]:reverse?s.before:s.after});
+  else {
+    const value=reverse?s.before:s.after;
+    if (!value) saved=(await actor.deleteEmbeddedDocuments("Item",[s.id]))[0];
+    else if (!actor.items.get(s.id)) saved=(await actor.createEmbeddedDocuments("Item",
+      [{...value,_id:s.id,type:"gear",flags:{[scope]:{financeStep:proof}}}],{keepId:true}))[0];
+    else saved=await actor.items.get(s.id)!.update({...mark,name:value.name,img:value.img,"==system":value.system},{rebornLedger:true});
+  }
+  if (!saved || !landed(e,index,reverse)) throw new LabError("Uncertain");
+}
+
+function validPack(p:Register) {
+  return p.documentName==="JournalEntry" && p.metadata.packageType==="world" && !p.locked &&
+    p.ownership?.PLAYER==="NONE" && p.ownership.TRUSTED==="NONE" &&
+    ![...game.users.values()].some(u=>!u.isGM && p.testUserPermission(u,"LIMITED"));
+}
+function existing() {
+  const p=game.packs.get(collection);
+  if (!p) return;
+  if (!validPack(p)) throw new LabError("Unavailable");
+  return p;
+}
+async function book(create:boolean):Promise<Book|undefined> {
+  checkGM();
+  let pack:Register|undefined=existing();
+  if (!pack && create) {
+    const ownership={PLAYER:"NONE",TRUSTED:"NONE",ASSISTANT:"NONE"};
+    pack=await foundry.documents.collections.CompendiumCollection.createCompendium({
+      name:"rebornledger",label:"Reborn · GM ledger",type:"JournalEntry",ownership
+    });
+    try {
+      if (!validPack(pack)) {checkGM();await pack.configure({ownership,locked:false});}
+      if (!validPack(pack) || existing()!==pack) throw new LabError("Unavailable");
+    } catch (error) {
+      if (!pack.index.size && !pack.folders.size && game.packs.get(collection)===pack) {
+        checkGM();await pack.deleteCompendium();
+      }
+      throw error;
+    }
+  }
+  if (!pack) return;
+  const doc=await pack.getDocument(bookId);
+  if (doc || !create) return doc;
+  checkGM();
+  const created=await foundry.documents.JournalEntry.create({_id:bookId,name:"P4 · Ledger v1",ownership:{default:0},flags:{[scope]:{[key]:[]}}},
+    {pack:collection,keepId:true});
+  if (!created) throw new LabError("Uncertain");
+  return created;
+}
+function records(doc:Book) {
+  const rows=doc.getFlag(scope,key);
+  if (!Array.isArray(rows)) throw new LabError("Uncertain");
+  const log=structuredClone(rows);
+  for (const e of log) if (!e.version) {
+    for (const s of e.steps) if (s.kind==="item") {
+      if (s.before) s.before.system.reserved??="";
+      if (s.after) s.after.system.reserved??="";
+    }
+  }
+  return log;
+}
+export async function ledger() {
+  const doc=await book(false);
+  checkGM();
+  return doc?records(doc):[];
+}
+export async function passageReceipt(value?:string|null) {
+  const doc=await book(value!==undefined);
+  checkGM();
+  const current=doc?.getFlag(scope,"passageV1")??null;
+  if (value===undefined || value===current) return current;
+  if (!doc || !existing() || !await doc.update({[`flags.${scope}.passageV1`]:value}) ||
+      (doc.getFlag(scope,"passageV1")??null)!==value) throw new LabError("Uncertain");
+  return value;
+}
+export async function combatPrivate(id?:string,value?:string) {
+  const doc=await book(id!==undefined);
+  checkGM();
+  const pack=existing();
+  if (pack && pack.ownership.ASSISTANT!=="NONE") {
+    await pack.configure({ownership:{PLAYER:"NONE",TRUSTED:"NONE",ASSISTANT:"NONE"},locked:false});
+    checkGM();
+    if (existing()?.ownership.ASSISTANT!=="NONE") throw new LabError("Unavailable");
+  }
+  if (id!==undefined) {
+    if (!/^[a-zA-Z0-9]{32}$/.test(id) || !doc || !value || !existing()) throw new LabError("Conflict");
+    const old=doc.getFlag(scope,"combatPrivate")?.[id];
+    if (old!==undefined && old!==value) throw new LabError("Conflict");
+    if (!old && (!await doc.update({[`flags.${scope}.combatPrivate.${id}`]:value}) ||
+        doc.getFlag(scope,"combatPrivate")?.[id]!==value)) throw new LabError("Uncertain");
+    checkGM();
+    if (existing()?.ownership.ASSISTANT!=="NONE") throw new LabError("Unavailable");
+  }
+  return doc?.getFlag(scope,"combatPrivate")??{};
+}
+export function jobs(log:Entry[]) {
+  const list=new Map<string,Job>();
+  for (const e of log) if (e.phase==="done" && e.job) list.set(e.job.id,e.job);
+  return [...list.values()];
+}
+export function interrupted(log:Entry[]) {
+  return log.some(e=>e.phase==="applying" || e.phase==="undoing");
+}
+export async function ensureSettled() {
+  checkGM();
+  if (game.packs?.get(collection) && interrupted(await ledger())) throw new LabError("Pending");
+  checkGM();
+}
+async function persist(doc:Book,log:Entry[]) {
+  checkGM();
+  if (!existing() || !await doc.update({[`flags.${scope}.${key}`]:log}) || !equal(records(doc),log)) {
+    throw new LabError("Uncertain");
+  }
+}
+
+// One designated writer. Reserve before touching inventory; a failed or
+// uncertain write must be reconciled against both images, never replayed.
+export async function commit(domain:"craft"|"trade",request:string|undefined,build:(log:Entry[])=>Draft) {
+  await turnWrite(()=>commitInTurn(domain,request,build));
+}
+
+// The world clock already holds the same single-writer lock across all domains.
+export async function commitInTurn(domain:"craft"|"trade",request:string|undefined,build:(log:Entry[])=>Draft) {
+    checkGM(); assertNative(domain);
+    const doc=await book(true);
+    if (!doc) throw fail();
+    const log=records(doc);
+    if (interrupted(log)) throw new LabError("Pending");
+    if (request && log.some(e=>e.request===request)) throw new LabError("Duplicate");
+    checkGM(); assertNative(domain);
+    const draft=build(log);
+    const e:Entry={...draft,version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
+      ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
+    safeActors(e.steps);
+    for (const s of e.steps) verify(s,false);
+    log.push(e);
+    await persist(doc,log);
+    if (!e.steps.length) return;
+    for (const [index] of e.steps.entries()) {
+      assertNative(domain);
+      await apply(e,index,false);
+      e.cursor++;
+      await persist(doc,log);
+    }
+    for (const s of e.steps) verify(s,true);
+    e.phase="done";
+    await persist(doc,log);
+}
+
+export async function undo(id:string) {
+  await turnWrite(async()=>{
+    const doc=await book(false);
+    if (!doc) throw fail();
+    const log=records(doc);
+    const e=log.filter(r=>r.phase!=="undone").at(-1);
+    if (!e || e.id!==id) throw fail();
+    const domain=e.job?"craft":"trade";
+    assertNative(domain);
+    safeActors(e.steps);
+    // At most the operation immediately after the last confirmed cursor
+    // could have landed between an update and a disconnect.
+    let n=e.cursor;
+    if (e.phase==="applying" && n<e.steps.length && landed(e,n,false)) n++;
+    if (e.phase==="undoing" && n && landed(e,n-1,true)) n--;
+    for (const [i,s] of e.steps.entries()) verify(s,i<n);
+    if (e.phase!=="undoing" || e.cursor!==n) {
+      e.cursor=n;e.phase="undoing";
+      await persist(doc,log);
+    }
+    while (e.cursor>0) {
+      assertNative(domain);
+      await apply(e,e.cursor-1,true);
+      e.cursor--;
+      await persist(doc,log);
+    }
+    for (const s of e.steps) verify(s,false);
+    e.phase="undone";
+    await persist(doc,log);
+  });
+}

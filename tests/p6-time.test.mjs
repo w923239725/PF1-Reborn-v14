@@ -1,0 +1,116 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { workPlan } from "../src/time/plan";
+import { advance, plan, tick } from "../src/time/panel";
+import { turnWrite } from "../src/lab/turn";
+import { timedBonuses } from "../src/time/effects";
+import { defenseModifier } from "../src/spells/profile";
+import * as actor from "../src/character/actor";
+
+const job=(patch={})=>({id:"one",name:"Armor",actor:"maker",start:0,day:null,state:"queued",hours:0,
+  recipe:{spell:""},quote:{hours:32},...patch});
+const day=86400;
+it("reports a final check only once the next workday starts, without advancing that day",()=>{
+  expect(workPlan(601,3*day+601,[job()])).toMatchObject([{hours:24,days:[0,1,2],stop:"check"}]);
+  const [late]=workPlan(64800,3*day+64800,[job()]);
+  expect(late.days).toEqual([1,2,3]);
+  expect(late.stop).toBeUndefined();
+});
+it("combines timed shield and mage armor against normal and flat AC but not touch",()=>{
+  const {caster}=fixture();
+  caster.system.magic={armor:0,shield:0};
+  caster.system.timed.entries.forEach((r,i)=>Object.assign(r,{kind:"spell",key:i?"shield":"mage-armor"}));
+  const list=timedBonuses(caster);
+  expect(list.some(b=>b.stat==="missileImmunity")).toBe(true);
+  expect([[false,false],[true,false],[false,true]].map(([t,f])=>11+defenseModifier(list,caster,t,f))).toEqual([19,11,19]);
+});
+it("advances only whole work blocks on distinct available days; never passes a required check",()=>{
+  expect(workPlan(0,28799,[job()])).toEqual([]);
+  expect(workPlan(0,day*5,[job()])).toMatchObject([{days:[0,1,2],hours:24,stop:"check"}]);
+  expect(workPlan(0,day*5,[job({recipe:{spell:"haste"}})])).toMatchObject([{days:[],hours:0,stop:"spell"}]);
+  expect(workPlan(day-600,day+28800,[job()])).toMatchObject([{days:[1],hours:8}]);
+  expect(workPlan(0,3*day,[job({day:2,hours:8,state:"working"})])).toEqual([]);
+  expect(workPlan(day*4,day*2,[job()])).toEqual([]);
+});
+it("does not start a second job, spend a paused day twice or work before the scheduled date",()=>{
+  const queue=[job({state:"paused",day:1}),job({id:"two",start:3}),job({id:"three",start:2})];
+  expect(workPlan(0,day*2,queue)).toEqual([]);
+  expect(workPlan(0,day*3,queue)).toMatchObject([{id:"three",days:[2]}]);
+  expect(workPlan(0,day*4,[...queue,job({id:"active",state:"working",hours:16,day:1})]))
+    .toMatchObject([{id:"active",days:[2],stop:"check"}]);
+});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
+function fixture(){
+  const gm={id:"gm",isGM:true,active:true};
+  const caster={id:"caster",name:"A",items:[],isToken:false,system:{timed:{entries:[
+    {id:"T000000000000001",key:"heroism",kind:"spell",level:3,end:day},
+    {id:"T000000000000002",key:"shaken",kind:"condition",level:1,end:day+10}
+  ]}},toObject(){return {system:this.system}},async update(p){this.system.timed.entries=p["system.timed.entries"];return this}};
+  const actors=Object.assign([caster],{get:id=>id===caster.id?caster:undefined});
+  const time={worldTime:day-1,advance:vi.fn(async n=>{time.worldTime+=n})};
+  const store=new Map();
+  vi.stubGlobal("localStorage",{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)});
+  vi.stubGlobal("game",{time,ready:true,world:{id:"test"},actors,combats:[],user:gm,users:new Map([[gm.id,gm]]),
+    socket:{connected:true},i18n:{localize:k=>k,lang:"en"},settings:{get:(_,k)=>k==="labGM"?gm.id:[]}});
+  return {caster,gm,time,store};
+}
+const none={effects:false,rest:[],craft:false,summons:false};
+it("keeps unchecked timers through midnight and rewinds without resurrecting a settled source",async()=>{
+  const {caster,time,store}=fixture();
+  await advance(await plan(time.worldTime,day,none));
+  expect(timedBonuses(caster).map(v=>v.value)).toEqual([2,2,2]);
+  await advance(await plan(day,day+1,{...none,effects:true}));
+  expect(timedBonuses(caster)).toHaveLength(0);
+  await advance(await plan(day+1,0,{effects:true,rest:["missing"],craft:true,summons:true}));
+  expect(caster.system.timed.entries.map(t=>t.key)).toEqual(["shaken"]);
+  expect(JSON.parse([...store.values()][0])).toHaveLength(3);
+  expect(time.worldTime).toBe(0);
+});
+it("does not change the clock after a stale preview, role change or unavailable audit storage",async()=>{
+  const {gm,caster,time}=fixture();
+  const preview=await plan(time.worldTime,day,{...none,effects:true});
+  caster.system.timed.entries[0].end++;
+  await expect(advance(preview)).rejects.toThrow("Conflict");
+  gm.isGM=false;
+  await expect(advance(preview)).rejects.toThrow("Unavailable");
+  gm.isGM=true;
+  localStorage.setItem=()=>{throw Error("storage")};
+  await expect(advance(await plan(time.worldTime,day,none))).rejects.toThrow("storage");
+  expect(time.advance).not.toHaveBeenCalled();
+});
+it("refuses a rest-only jump when an interrupted economic entry owns a spell debit",async()=>{
+  const {caster,time}=fixture();
+  caster.type="character";
+  Object.assign(caster.system,{lastRest:null,build:{},hp:{value:8},spellSlots:{"wizard-1":{spent:[{id:"reserved"}]}},extensions:{pools:{}}});
+  const stats=vi.spyOn(actor,"character").mockReturnValue({level:1,values:{hp:10}});
+  game.packs=new Map([["world.rebornledger",{documentName:"JournalEntry",metadata:{packageType:"world"},
+    ownership:{PLAYER:"NONE",TRUSTED:"NONE"},getDocument:async()=>({getFlag:()=>[{version:1,phase:"applying",steps:[{kind:"spell"}]}]})}]]);
+  try {
+    await expect(plan(time.worldTime,day,{...none,rest:["caster"]})).rejects.toThrow("Pending");
+    expect(caster.system.spellSlots["wizard-1"].spent).toHaveLength(1);
+    expect(time.advance).not.toHaveBeenCalled();
+  } finally {stats.mockRestore()}
+});
+it("preflights interrupted combat and duplicate actors before moving any clock",async()=>{
+  const {time,caster}=fixture();
+  game.combats.push({getFlag:()=>[{phase:"applying"}],turns:[{actor:caster}]});
+  await expect(plan(time.worldTime,day,{...none,effects:true})).rejects.toThrow("Pending");
+  await expect(plan(time.worldTime,day,{...none,rest:["caster","caster"]})).rejects.toThrow("Invalid");
+  expect(time.advance).not.toHaveBeenCalled();
+});
+it("defers positive native ticks during a write and ignores panel ticks and rewinds",async()=>{
+  vi.useFakeTimers();
+  const {time,caster}=fixture();
+  time.worldTime=day;
+  tick(day,1,{rebornClock:true});
+  tick(day,-1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(timedBonuses(caster)).toHaveLength(3);
+  await turnWrite(async()=>{
+    tick(day,1);
+    await vi.advanceTimersByTimeAsync(90);
+    expect(timedBonuses(caster)).toHaveLength(3);
+  });
+  await vi.advanceTimersByTimeAsync(110);
+  expect(timedBonuses(caster)).toHaveLength(0);
+  expect(caster.system.timed.entries[0].key).toBe("shaken");
+});

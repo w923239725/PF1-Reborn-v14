@@ -1,0 +1,11 @@
+<section class="reborn-card">
+  {{#unless (eq document.type "spell")}}
+    <label>{{localize "Reborn.Name"}}<input name="name" value="{{document.name}}" required></label>
+    <label>{{localize "Reborn.Hero.feat"}}<textarea name="system.summary">{{document.system.summary}}</textarea></label>
+    {{#if editable}}<button type="submit">{{localize "Reborn.Save"}}</button>{{/if}}
+  {{else}}
+  <h3 data-spell-name>{{document.name}}</h3>
+  <p data-spell-summary>{{document.system.summary}}</p>
+  <small data-spell-bindings>{{document.system.contentId}}</small>
+  {{/unless}}
+</section>

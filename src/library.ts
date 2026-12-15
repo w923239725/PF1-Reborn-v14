@@ -1,0 +1,222 @@
+import { checkGM, scope } from "./lab/authority";
+import { turnWrite } from "./lab/turn";
+import { chooseLanguage, translate } from "./content/translator";
+import { catalogByDoc, catalogById } from "./content/catalog";
+import { displayLabel, itemView, names as entryNames } from "./content/view";
+import { confirmedHP, fingerprint, inspectSource, mapSource } from "./legacy/import";
+import { allSpells, byId } from "./spells/catalog";
+import { button, confirm, esc, input, text, tr } from "./spells/display";
+import { classes, isBook } from "./spells/schema";
+import { configure } from "./spells/configure";
+import { feats } from "./character/rules";
+import { featLevel } from "./character/craft-feats";
+import { label } from "./character/actor";
+
+const selectBook = () => classes.map(k => `<option value="${k}">${tr(k)}</option>`).join("");
+const readable = (p?: LabPack) => p?.visible && p.testUserPermission(game.user, "OBSERVER");
+
+export function searchable(actor:foundry.documents.Actor,seen=new Set<string>()):boolean {
+  if (!actor.visible || !actor.testUserPermission(game.user,"OBSERVER")) return false;
+  if (game.user.isGM) return true;
+  return disclosed(actor,game.user,seen);
+}
+
+export function disclosed(actor:foundry.documents.Actor,user:LabUser,seen=new Set<string>()):boolean {
+  if (!actor.testUserPermission(user,"OBSERVER")) return false;
+  if (actor.system.secret || actor.prototypeToken?.hidden || seen.has(actor.id)) return false;
+  seen.add(actor.id);
+  if (actor.system.bond) {
+    const master = game.actors.get(actor.system.bond.master);
+    if (!master || !disclosed(master,user,seen)) return false;
+  }
+  for (const scene of game.scenes) {
+    for (const token of scene.tokens) if (token.actorId===actor.id && token.hidden) return false;
+  }
+  for (const combat of game.combats) {
+    for (const p of combat.combatants ?? combat.turns) {
+      if (p.hidden && (p.actorId===actor.id || p.actor?.id===actor.id || p.token?.actorId===actor.id)) return false;
+    }
+  }
+  return true;
+}
+
+export async function search(query: string, book?: string) {
+  const matches = (name: string) => typeof name === "string" && name.toLowerCase().includes(query.trim().toLowerCase());
+  const rows: { name: string; open: () => Promise<unknown>; rank?: number }[] = [];
+  for (const pack of game.packs) {
+    if (!readable(pack) || !["Actor", "Item"].includes(pack.documentName)) continue;
+    const core = pack.collection === `${scope}.spells` || pack.collection===`${scope}.sizes`;
+    if (book && !core) continue;
+    // v14 Document.getUserLevel delegates compendium ownership to the pack.
+    let index;
+    try { index = await pack.getIndex(pack.documentName==="Actor" ?
+      {fields:["system.secret","prototypeToken.hidden","system.bond.master"]} : undefined); }
+    catch (error) {
+      console.warn("PF1 Reborn | Unavailable index",pack.collection,error);
+      ui.notifications.warn(tr("indexError"));
+      continue;
+    }
+    if (!readable(pack)) continue;
+    for (const item of index) {
+      if (pack.documentName==="Actor" && !game.user.isGM &&
+          (item.system?.secret!==false || item.prototypeToken?.hidden!==false || item.system.bond?.master)) continue;
+      const s = core ? allSpells.find(s => s.docId === item._id) : undefined;
+      const rank = s?.bindings.find(b => b.book === book)?.rank;
+      if (book && !rank) continue;
+      const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
+      const names = entry ? [...entryNames(entry),item.name] : [item.name];
+      if (!names.some(matches)) continue;
+      const title=entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):item.name;
+      const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${text(s).bindings}` :
+        `${pack.collection} · ${title}`;
+      rows.push({ name, rank, open: async () => {
+        if (!readable(pack)) throw new Error("Permission changed");
+        const doc = await pack.getDocument(item._id);
+        if (!doc?.visible || !readable(pack) || !doc.testUserPermission(game.user,"OBSERVER") ||
+            (!game.user.isGM && pack.documentName==="Actor" && (!("prototypeToken" in doc) ||
+              doc.system.secret!==false || doc.prototypeToken?.hidden!==false || doc.system.bond))) throw new Error("Unavailable");
+        await doc.sheet.render({force:true});
+      } });
+    }
+  }
+  if (book) return rows.sort((a,b) => Number(a.rank) - Number(b.rank));
+  for (const feat of feats) {
+    const title = label(feat);
+    const english = feat.replace(/[A-Z]/g,ch=>" "+ch.toLowerCase());
+    const craft=Object.entries(featLevel).find(([key])=>key===feat);
+    const chinese = craft ? label(`craftAlias.${feat}`) : game.i18n.localize(`Reborn.Hero.alias.${feat}`);
+    if ([feat,title,english,chinese].some(matches)) rows.push({name:`${label("feat")} · ${title} / ${english}`,
+      open:()=>confirm(title,`${english} · ${chinese}\n${craft?`CL ${craft[1]}`:label(`requires.${feat}`)}`)});
+  }
+  for (const actor of game.actors) {
+    if (!searchable(actor)) continue;
+    const open = async () => {
+      if (game.actors.get(actor.id)!==actor || !searchable(actor)) throw new Error("Permission changed");
+      await actor.sheet.render({force:true});
+    };
+    if (matches(actor.name)) rows.push({name:`${tr("world")} · ${actor.name}`,open});
+    if (!actor.isOwner) continue;
+    for (const step of actor.system.build?.steps ?? []) for (const feat of step.feats) {
+      const alias=Object.hasOwn(featLevel,feat) ? label(`craftAlias.${feat}`) : label(`alias.${feat}`);
+      if ([feat,label(feat),alias,feat.replace(/[A-Z]/g,ch=>" "+ch)].some(matches)) {
+        rows.push({name:`${actor.name} · ${label(feat)}`,open});
+      }
+    }
+    for (const item of actor.items) {
+      if (!item.visible || !item.testUserPermission(game.user,"OBSERVER")) continue;
+      const view=itemView(item);
+      if ([item.name,view.name,...view.aliases].some(matches)) {
+        rows.push({name:`${actor.name} · ${view.name}`,open});
+      }
+    }
+  }
+  for (const doc of game.items) {
+    if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) continue;
+    const view=itemView(doc);
+    if (![doc.name,view.name,...view.aliases].some(matches)) continue;
+    rows.push({ name: `${tr("world")} · ${view.name}`, open: async () => {
+      if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) throw new Error("Permission changed");
+      await doc.sheet.render({ force:true });
+    } });
+  }
+  return rows;
+}
+
+async function library() {
+  const filter = await input(tr("search"), `<input name="q" placeholder="${tr("query")}">
+    <select name="book"><option value="">${tr("all")}</option>${selectBook()}</select>`);
+  if (!filter) return;
+  const rows = await search(String(filter.q ?? ""), isBook(filter.book) ? filter.book : undefined);
+  if (!rows.length) return ui.notifications.info(tr("none"));
+  const result = await input(`${tr("search")} · ${rows.length}`, `<select name="index" size="10" required>
+    ${rows.map((row,i) => `<option value="${i}">${esc(row.name)}</option>`).join("")}</select>`);
+  if (result) await rows[Number(result.index)].open();
+}
+
+const paste = () => `<label>${tr("paste")}<textarea name="json" rows="6" required></textarea></label>`;
+
+async function migrate() {
+  checkGM();
+  const data = await input(tr("import"), `${paste()}<label>${tr("origin")}<input name="world" required></label>
+    <label>${tr("current")}<input type="number" name="value" required></label>
+    <label>${tr("maximum")}<input type="number" name="max" min="1" required></label>`);
+  if (!data) return;
+  const raw = JSON.parse(String(data.json));
+  const source = inspectSource(raw,String(data.world).trim());
+  const mapped = mapSource(source, confirmedHP(data.value), confirmedHP(data.max));
+  const digest = await fingerprint(JSON.stringify([raw,mapped]));
+  const id = (await fingerprint(source.key)).slice(0,16);
+  const report = `${source.name} · ${source.key}\nHP ${mapped.system.hp.value}/${mapped.system.hp.max} · ${tr("temp")} ${source.temp} · ${tr("speed")} ${source.speed ?? "—"}\n` +
+    `${tr("offset")} ${source.offset} · ${tr("nonlethal")} ${source.nonlethal}\n${tr("skipped")} ${source.items} · ${source.classes.join(", ")}\n${tr("review")}`;
+  const existing = () => [...game.actors].find(a => a.id === id || a.getFlag(scope,"origin.key") === source.key);
+  const prior = existing();
+  if (prior) {
+    const hp = prior.system.hp;
+    const same = prior.getFlag(scope,"origin.digest") === digest && prior.name === mapped.name &&
+      hp.value === mapped.system.hp.value && hp.max === mapped.system.hp.max && hp.temp === source.temp &&
+      prior.system.speed === source.speed;
+    await confirm(tr(same ? "duplicate" : "conflict"), `${report}\n${tr("unchanged")} · ${prior.name} · HP ${hp.value}/${hp.max}`);
+    return;
+  }
+  const clash = [...game.actors].some(a => a.name === mapped.name);
+  if (!await confirm(tr("import"), `${report}\n${clash ? tr("sameName") : ""}`)) return;
+  await turnWrite(async () => {
+    checkGM();
+    if (existing()) throw new Error("Duplicate import");
+    const actor = await foundry.documents.Actor.create({ ...mapped, _id:id,
+      flags:{ [scope]:{origin:{key:source.key,digest,report}} } }, { keepId:true });
+    if (!actor || actor.id !== id || existing() !== actor || actor.system.hp.value !== mapped.system.hp.value ||
+        actor.system.hp.max !== mapped.system.hp.max || actor.system.hp.temp !== source.temp) throw new Error("Import mismatch");
+    await actor.sheet.render({force:true});
+  });
+}
+
+export function initLibrary() {
+  const refresh=()=>{
+    if (!game.ready) return;
+    for (const a of game.actors) if (a.isOwner) a.render(false);
+  };
+  game.settings.register(scope,"locales",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{},onChange:refresh});
+  game.settings.register(scope,"contentLanguage",{name:"Reborn.Magic.language",scope:"client",config:false,type:String,default:"",onChange:refresh});
+  game.settings.register(scope,"translations",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{}});
+  for (const hook of ["renderActorDirectory","renderItemDirectory","renderCompendiumDirectory"] as const) {
+    Hooks.on(hook, (_,html) => {
+      const parent = html.querySelector<HTMLElement>(".directory-header") ?? html;
+      if (parent.querySelector("[data-reborn=search]")) return;
+      button(parent,"search",library);
+      if (hook==="renderCompendiumDirectory") button(parent,"language",chooseLanguage);
+      if (!game.user.isGM || game.settings.get(scope,"labGM") !== game.user.id) return;
+      if (hook === "renderActorDirectory") button(parent,"import",migrate);
+      if (hook === "renderCompendiumDirectory") button(parent,"translate",translate);
+    });
+  }
+  Hooks.on("renderCreatureSheet", ({actor},html) => {
+    const parent = html.querySelector<HTMLElement>(".reborn-card");
+    if (!parent || parent.querySelector("[data-reborn=search]")) return;
+    button(parent,"search",library);
+    if (actor.isOwner) button(parent,"book",() => configure(actor));
+    const origin = actor.getFlag(scope,"origin.report");
+    if (game.user.isGM && typeof origin === "string") button(parent,"report",() => confirm(tr("report"),origin));
+  });
+  for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
+    if (item.type!=="spell") {
+      const e=catalogById.get(item.system.contentId??"");
+      if (e?.type!==item.type || !item.visible || !item.testUserPermission(game.user,"OBSERVER")) return;
+      const view=itemView(item);
+      const panel=html.ownerDocument.createElement("p");
+      panel.dataset.translated=e.contentId;
+      panel.textContent=`${view.name} · ${view.description}`;
+      html.querySelector(".reborn-card")?.prepend(panel);
+      return;
+    }
+    const s = byId.get(item.system.contentId ?? "");
+    if (!s) return;
+    const view=itemView(item);
+    const name = html.querySelector("[data-spell-name]");
+    const summary = html.querySelector("[data-spell-summary]");
+    const bindings = html.querySelector("[data-spell-bindings]");
+    if (name) name.textContent = `${s.tier} · ${view.name}`;
+    if (summary) summary.textContent = view.description;
+    if (bindings) bindings.textContent = `${s.source} · ${text(s).bindings} · ${tr(s.tier)}`;
+  });
+}

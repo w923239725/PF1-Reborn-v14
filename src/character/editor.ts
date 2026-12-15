@@ -1,0 +1,147 @@
+import { checkGM, scope } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { conditions } from "../rules/encounter";
+import { confirm, esc, input } from "../spells/display";
+import { abilityKeys, bonusTypes, circles, predicates, replacements, rolls, ruleKinds,
+  stats, validRule } from "./house";
+import type { Rule, Rules } from "./house";
+import { activeRules, designated, guard, label as t, protectedPath, stamp } from "./actor";
+import { technique } from "../rules/technique";
+import { pending } from "../lab/battle-state";
+import { control } from "./sheet";
+import { numeric } from "./wizard";
+
+type Owner = foundry.documents.Actor | foundry.documents.Item;
+function description(r:Rule) {
+  const target = r.target.includes("-") || r.target.includes(":") ? r.target :
+    conditions.some(k=>k===r.target) ? game.i18n.localize(`Reborn.Battle.${r.target}`) : t(r.target);
+  return `${t(r.when)} · ${t(r.kind)} · ${target} ${
+    r.kind==="substitute" ? t(r.ability) : ["grant","suppress"].includes(r.kind) ? "" :
+      `${r.amount} ${r.kind==="bonus"?t(r.type):""}`} · ${r.reason}`;
+}
+function options(key:string,values:readonly string[],current?:string) {
+  return `<select name="${key}">${values.map(v=>`<option value="${v}" ${current===v?"selected":""}>${esc(
+    circles.includes(v) ? v : conditions.some(k=>k===v) ? game.i18n.localize(`Reborn.Battle.${v}`) : t(v))}</option>`).join("")}</select>`;
+}
+async function edit(owner?:Owner) {
+  checkGM();
+  const read = () => owner ? owner.system.house : game.settings.get(scope,"house");
+  const prior = read();
+  const baseline = JSON.stringify(prior);
+  const list = prior.entries;
+  const choice = await input(`${t("rules")} · ${owner?.name??t("world")}`,
+    `<p>${t("ruleHint")}</p><select name="index"><option value="-1">${t("addRule")}</option>`+
+    list.map((r,i)=>`<option value="${i}">${esc(description(r))}</option>`).join("")+
+    `</select>${options("kind",ruleKinds)}<label><input type="checkbox" name="remove">${t("removeRule")}</label>`+
+    (prior.previous?`<label><input type="checkbox" name="undo">${t("undoRule")}</label>`:""));
+  if (!choice) return;
+  const entries = list.slice();
+  const index = Number(choice.index);
+  const old = entries[index];
+  if (choice.undo && prior.previous) entries.splice(0,entries.length,...prior.previous);
+  else if (choice.remove && old) entries.splice(index,1);
+  else {
+    const kind = ruleKinds.find(k=>k===choice.kind);
+    if (!kind || (choice.remove && !old) || (list.length>=64 && !old)) throw new LabError("Invalid");
+    const targets:readonly string[] = kind==="substitute" ? replacements : kind==="bonus" ? rolls :
+      ["grant","suppress"].includes(kind) ? conditions : [...stats,...circles,"pool"];
+    const pool = old?.target.startsWith("pool:");
+    const data = await input(t(kind),options("when",predicates,old?.when)+options("target",targets,pool?"pool":old?.target)+
+      (targets.includes("pool")?`<label>${t("poolHint")}<input name="pool" value="${pool?esc(old.target.slice(5)):"focus"}"></label>`:"")+
+      (kind==="substitute" ? options("ability",abilityKeys,old?.ability) : "")+
+      (kind==="bonus"?options("type",bonusTypes,old?.type):"")+
+      (["adjust","set","bonus"].includes(kind)?numeric("amount",old?.amount??1,-999,999):"")+
+      `<label>${t("reason")}<input name="reason" required maxlength="120" value="${esc(old?.reason??"")}"></label>`);
+    if (!data) return;
+    const rule = {kind,when:data.when,target:data.target==="pool"?`pool:${data.pool}`:data.target,
+      amount:Number(data.amount??0),type:data.type??"untyped",ability:data.ability??"str",reason:data.reason};
+    if (!validRule(rule)) throw new LabError("Invalid");
+    if (old) entries[index] = rule; else entries.push(rule);
+  }
+  if (!entries.every(validRule) || !await confirm(t("rules"),entries.map(description).join("\n")||t("empty"))) return;
+  await turnWrite(async()=>{
+    checkGM();
+    if ([...game.combats].some(pending)) throw new LabError("Pending");
+    if (JSON.stringify(read())!==baseline) throw new LabError("Conflict");
+    const next:Rules = {entries,previous:list,gm:game.user.id};
+    if (owner) {
+      if (!await owner.update({"system.house":next})) throw new LabError("Uncertain");
+    } else await game.settings.set(scope,"house",next);
+    if (JSON.stringify(read().entries)!==JSON.stringify(entries)) throw new LabError("Uncertain");
+  });
+}
+
+export function initRules() {
+  game.settings.register(scope,"house",{scope:"world",type:Object,config:false,default:{entries:[]},onChange:()=>{
+    const actors = new Set(game.actors);
+    for (const s of game.scenes) for (const token of s.tokens) if (token.actor && !token.actorLink) actors.add(token.actor);
+    for (const a of actors) { a.reset(); a.render(false); }
+  }});
+  const protectedItem=(item:foundry.documents.Item)=>{
+    if (item.parent && !designated() && (item.system.sizeChange || item.system.contentId ||
+        ["race","class","skill","trait"].includes(item.type))) return false;
+    if (item.system.technique && (!designated() || !technique.safeParse(item.system.technique).success)) return false;
+    if (item.type==="gear" && item.parent && !designated()) return false;
+    const entries=item.system.house?.entries;
+    if (entries!==undefined && (!Array.isArray(entries) || entries.length>64 || !entries.every(validRule) ||
+        (entries.length && !designated()))) return false;
+  };
+  Hooks.on("preCreateItem",protectedItem);
+  Hooks.on("preDeleteItem",item=>{
+    if (item.system.reserved || (!designated() && (item.system.technique || item.system.sizeChange || item.system.house?.entries?.length ||
+        (item.parent && (item.type==="gear" || item.system.contentId || ["race","class","skill","trait"].includes(item.type)))))) return false;
+  });
+  Hooks.on("preUpdateItem",(item,data,options)=>{
+    if (item.type==="gear" && item.parent && (!designated() || (item.system.reserved && !options.rebornLedger))) return false;
+    if (!designated() && (item.system.technique || (item.parent && item.system.contentId) ||
+      item.system.house?.entries?.length || Object.keys(foundry.utils.flattenObject(data)).some(protectedPath))) return false;
+  });
+  Hooks.on("renderItemDirectory",(_,html)=>{
+    if (designated() && !html.querySelector("[data-reborn=worldRules]")) control(html.querySelector(".directory-header")??html,"worldRules",()=>edit());
+  });
+  for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
+    const root = html.querySelector<HTMLElement>(".reborn-card");
+    if (root && ["feat","buff","gear"].includes(item.type) && designated() && item.isOwner) control(root,"rules",()=>edit(item));
+  });
+  Hooks.on("renderCreatureSheet",({actor},html)=>{
+    const root = html.querySelector<HTMLElement>(".reborn-card");
+    if (!root || !actor.isOwner) return;
+    const active = activeRules(actor);
+    if (active.length) {
+      const detail = html.ownerDocument.createElement("details");
+      const summary = html.ownerDocument.createElement("summary");
+      summary.textContent = t("activeRules");
+      detail.append(summary);
+      for (const rule of active) {
+        const p = html.ownerDocument.createElement("div");
+        p.textContent = `${actor.items.get(rule.source.slice(5))?.name??rule.source} · ${description(rule)}`;
+        detail.append(p);
+      }
+      (root.querySelector(".reborn-hero")??root).append(detail);
+    }
+    if (!designated() || actor.isToken) return;
+    control(root,"rules",()=>edit(actor));
+    control(root,"itemRules",async()=>{
+      const supportsRules=(i:foundry.documents.Item)=>["feat","gear","buff"].includes(i.type);
+      const items = [...actor.items].filter(supportsRules);
+      const world = [...game.items].filter(supportsRules);
+      const pick = await input(t("itemRules"),`<select name="item">${[...items,...world].map((i,n)=>
+        `<option value="${n}">${n<items.length?t("rules"):t("attach")} · ${esc(i.name)}</option>`).join("")}</select>`);
+      if (!pick) return;
+      const index = Number(pick.item);
+      if (items[index]) return edit(items[index]);
+      const item = world[index-items.length];
+      checkGM();
+      if (!item || !await confirm(t("attach"),item.name)) return;
+      const expected = stamp(actor);
+      await turnWrite(async()=>{
+        guard(actor,expected);
+        const system=item.toObject().system;
+        if (item.type==="gear") Object.assign(system,{equipped:false});
+        const [added] = await actor.createEmbeddedDocuments("Item",[{name:item.name,type:item.type,system}]);
+        if (!added) throw new LabError("Uncertain");
+      });
+    });
+  });
+}

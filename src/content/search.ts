@@ -1,0 +1,115 @@
+import { z } from "zod";
+import { searchable } from "../library";
+import { LabError } from "../lab/settlement";
+import { freeze, visibleToken } from "../summaries";
+import { classes } from "../spells/schema";
+import { stature } from "../character/stature";
+import { catalogByDoc, catalogById, normalize, type Entry } from "./catalog";
+import { itemView, names } from "./view";
+import { localizeEntry, localeText } from "./locale";
+import { creatureTags } from "./character";
+
+const cr=z.number().min(0).max(100);
+const filters=z.strictObject({
+  type:z.enum(["race","class","trait","skill","feat","gear","spell","buff","character","npc"]).optional(),
+  book:z.enum(classes).optional(),level:z.int().min(0).max(30).optional(),
+  source:z.enum(["pack","world","token"]).optional(),limit:z.int().min(1).max(1000).default(50),
+  size:z.string().max(30).optional(),creatureType:z.string().max(60).optional(),hasSpells:z.boolean().optional(),
+  traits:z.array(z.string().min(1).max(60)).max(40).optional(),
+  challengeRating:z.union([cr,z.strictObject({min:cr.default(0),max:cr.default(100)}).refine(r=>r.min<=r.max)]).optional()
+});
+type Hit={id:string;uuid:string;name:string;type:string;source:"pack"|"world"|"token";pack?:string;
+  contentId?:string;description?:string;level?:number;size?:string;traits?:string[];challengeRating?:number;
+  creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[]};
+function monster(a:foundry.documents.Actor) {
+  const s=a.system,meta=creatureTags(a);
+  const items=[...a.items].filter(i=>i.visible && i.testUserPermission(game.user,"OBSERVER"));
+  return {size:stature(a).current.name,level:s.build?.steps.length??meta.level,
+    hasSpells:items.some(i=>i.type==="spell" || !!i.system.technique?.spell) || Object.keys(s.spellSlots??{}).length>0,
+    challengeRating:meta.challengeRating,creatureType:meta.creatureType,traits:meta.traits??[]};
+}
+const readable=(pack:LabPack)=>pack.visible && pack.testUserPermission(game.user,"OBSERVER");
+export async function searchCatalog(query:string,input:z.input<typeof filters>={}) {
+  if (!game.ready || typeof query!=="string" || query.length>200) throw new LabError("Invalid");
+  const f=filters.parse(input),user=game.user,q=normalize(query);
+  const hits:Hit[]=[];
+  const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
+  function add(hit:Hit,e?:Entry) {
+    if (hits.length>=f.limit || (f.type && f.type!==hit.type)) return;
+    if (e?.type===hit.type) {
+      if (![hit.name,...names(e)].some(n=>normalize(n).includes(q))) return;
+      const t=localizeEntry(e);
+      hit.contentId=e.contentId;
+      if (hit.source==="pack") hit.name=t.displayName??t.name;
+      hit.description??=t.description;
+      if (e.type==="spell") {
+        const allowed=e.bindings.filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
+        if (!allowed.length) return;
+        hit.bindings=allowed.map(({book,level})=>({book,level}));
+        if (new Set(allowed.map(b=>b.level)).size===1) hit.level=allowed[0].level;
+      }
+    } else if (!normalize(hit.name).includes(q)) return;
+    if (f.book && !hit.bindings || f.level!==undefined && f.level!==hit.level) return;
+    if (creature && !["npc","character"].includes(hit.type) ||
+        f.hasSpells!==undefined && f.hasSpells!==hit.hasSpells ||
+        f.size && normalize(hit.size??"")!==normalize(f.size) ||
+        f.creatureType && normalize(hit.creatureType??"")!==normalize(f.creatureType) ||
+        f.traits?.some(t=>!hit.traits?.some(v=>normalize(v)===normalize(t)))) return;
+    const rating=f.challengeRating;
+    if (rating!==undefined && (hit.challengeRating==null || (typeof rating==="number"?hit.challengeRating!==rating:
+        hit.challengeRating<rating.min || hit.challengeRating>rating.max))) return;
+    hits.push(hit);
+  }
+  // All asynchronous lookups finish before the final visibility pass.
+  const indexes=[];
+  if (!f.source || f.source==="pack") for (const pack of game.packs) {
+    if (!readable(pack) || !["Actor","Item"].includes(pack.documentName)) continue;
+    if ((f.book || f.type && !["npc","character"].includes(f.type)) && pack.documentName!=="Item") continue;
+    if ((creature || f.type==="npc" || f.type==="character") && pack.documentName!=="Actor") continue;
+    const index=await pack.getIndex({fields:["type","system.contentId","system.secret","system.bond.master","prototypeToken.hidden"]});
+    const docs=[];
+    if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
+      if (docs.length>=f.limit && !creature && f.level===undefined) break;
+      if (!user.isGM && (row.system?.secret!==false || row.prototypeToken?.hidden!==false || row.system?.bond?.master) ||
+          !normalize(row.name).includes(q) || (f.type && row.type!==f.type)) continue;
+      if (!readable(pack)) break;
+      const doc=await pack.getDocument(row._id);
+      if (doc && "prototypeToken" in doc && doc.visible && doc.testUserPermission(user,"OBSERVER")) docs.push(doc);
+    }
+    indexes.push({pack,index,docs});
+  }
+  if (game.user!==user || !game.ready) throw new LabError("Unavailable");
+  for(const {pack,index,docs} of indexes) {
+    if (game.packs.get(pack.collection)!==pack || !readable(pack)) continue;
+    for(const a of docs) if (pack.index?.has(a.id)!==false && searchable(a) && (user.isGM ||
+        a.system.secret===false && a.prototypeToken?.hidden===false && !a.system.bond))
+      add({id:a.id,uuid:a.uuid,pack:pack.collection,name:a.name,type:a.type,source:"pack",...monster(a)});
+    if (pack.documentName==="Item") for (const row of index) {
+      if (hits.length>=f.limit) break;
+      if (pack.index?.has(row._id)===false) continue;
+      const e=["pf1-reborn.spells","pf1-reborn.sizes","pf1-reborn.content"].includes(pack.collection)?
+        catalogByDoc.get(row._id):catalogById.get(row.system?.contentId??"");
+      add({id:row._id,uuid:`Compendium.${pack.collection}.Item.${row._id}`,pack:pack.collection,name:row.name,
+        type:row.type??e?.type??"item",source:"pack"},e);
+    }
+  }
+  if (!f.source || f.source==="world") {
+    if (!f.book) for (const a of game.actors) {
+      if (hits.length>=f.limit) break;
+      if (searchable(a) && (!f.type || f.type===a.type))
+        add({id:a.id,uuid:a.uuid,name:a.name,type:a.type,source:"world",...monster(a)});
+    }
+    for (const i of game.items) if (i.visible && i.testUserPermission(user,"OBSERVER")) {
+      const view=itemView(i);
+      add({id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world",description:localeText(view.description,"description")},
+        catalogById.get(i.system.contentId??""));
+    }
+  }
+  const scene=(!f.source || f.source==="token") && game.scenes.active;
+  if (scene && !f.book && (!f.source || f.source==="token")) for (const t of scene.tokens) {
+    if (hits.length>=f.limit) break;
+    if (visibleToken(scene,t) && t.actor) add({id:t.id,uuid:`Scene.${scene.id}.Token.${t.id}`,name:t.name,
+      type:t.actor.type,source:"token",...monster(t.actor)});
+  }
+  return freeze(structuredClone(hits));
+}

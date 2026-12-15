@@ -1,0 +1,89 @@
+import frozen from "./frozen.json";
+import { sizeSpells } from "./size";
+
+export const classes = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "wizard"] as const;
+export type Book = typeof classes[number];
+export type Save = "fort" | "ref" | "will";
+export type Tier = "L1" | "L2" | "L3" | "L4";
+export type ClassSpellBinding = { book: Book; level: number; rank?: number };
+export interface CatalogRow {
+  id: string; docId: string; name: string; cn: string; source: string; tier: Tier;
+  legacyId: string; legacyName: string; bindings: ClassSpellBinding[];
+}
+
+export function isBook(v: unknown): v is Book { return classes.some(k => k === v); }
+function checkRow(row: typeof frozen[number]): row is CatalogRow {
+  return ["L1", "L2", "L3", "L4"].includes(row.tier) && row.bindings.every(b =>
+    isBook(b.book) && Number.isInteger(b.level) && b.level >= 0 && b.level <= 9 &&
+    (b.rank === undefined || (Number.isInteger(b.rank) && b.rank >= 1 && b.rank <= 30)));
+}
+export const baseline: CatalogRow[] = frozen.map(row => {
+  if (!checkRow(row)) throw new Error(`Invalid spell: ${row.id}`);
+  return row;
+});
+export const availableSpells:CatalogRow[]=[...baseline,...sizeSpells];
+export type Duration = number | "round/level" | "minute/level" | "10min/level" | "hour/level" |
+  "day/level" | "manual" | "concentration";
+export type Stat = "attack" | "damage" | "ac" | "save" | "ref" | "skill" | "fearSave" |
+  "speed" | "halfSpeed" | "extraAttack" | "staggered" | "resist" | "absorb" | "missileImmunity" |
+  "fearImmunity" | "perception" | "strength" | "size" | "critical" | "temp" | "negativeLevels" | "dazed" | "guidance";
+export type Scale = number | { per: number; cap: number; min?: number; base?: number; factor?: number; offset?: number } |
+  { steps: [number, number][] };
+export interface Modifier {
+  stats: Stat[];
+  type: string;
+  value: Scale;
+  filter?: "natural" | "melee" | "bow" | "ranged" | "enemy" | "ally" | "marked";
+}
+type Common = {
+  en: string; zh: string; duration: Duration;
+  action?: "standard" | "swift" | "immediate" | "full" | "manual";
+};
+export type Automatic = Common & {
+  body?:1|-1;
+  kind: "auto"; target: "self" | "one" | "many";
+  save?: Save; sr?: boolean; touch?: boolean;
+  check?: "half" | "negate" | "partial";
+  dice?: { count: Scale; faces: number; bonus?: Scale };
+  damage?: "fire" | "split" | "force" | "sonic" | "untyped" | "negative";
+  missiles?: boolean;
+  successDice?: { count: Scale; faces: number };
+  healing?: Scale | "dice";
+  cleanse?: boolean;
+  undead?: boolean;
+  chooseEnergy?: boolean;
+  modifiers?: Modifier[];
+  counter?: string;
+  region?: boolean;
+};
+export type Assisted = Common & {
+  onFailedSave?:import("../rules/encounter").Condition;
+  kind: "assist";
+  aid: "save" | "check" | "region" | "condition" | "roll" | "choice";
+  save?: Save; sr?: boolean; radius?: number;
+  roll?: string; condition?: string;
+};
+export type Recipe = Automatic | Assisted | (Common & { kind: "record" | "manual" });
+export type Recipes = Record<string, Recipe>;
+export type SpellDefinition = CatalogRow & { rule: Recipe };
+
+export function definitions(recipes: Recipes) {
+  return Object.entries(recipes).map(([id, rule]): SpellDefinition => {
+    const row = baseline.find(r => r.id === id);
+    if (!row || ({ auto: "L1", assist: "L2", record: "L3", manual: "L4" })[rule.kind] !== row.tier ||
+        !rule.zh.trim() || !rule.en.trim()) throw new Error(`Recipe mismatch: ${id}`);
+    return { ...row, rule };
+  });
+}
+
+export function binding(spell: CatalogRow, book: Book) {
+  const match = spell.bindings.find(b => b.book === book);
+  if (!match) throw new RangeError("Spell not available to this class");
+  return match;
+}
+
+export function rounds(duration: Duration, cl: number) {
+  if (typeof duration === "number") return duration;
+  if (duration === "manual" || duration === "concentration") return null;
+  return cl * ({ "round/level": 1, "minute/level": 10, "10min/level": 100, "hour/level": 600, "day/level": 14400 })[duration];
+}

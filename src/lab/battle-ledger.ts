@@ -1,0 +1,225 @@
+import { checkGM, report, scope } from "./authority";
+import { events, member, pending, undoCandidate } from "./battle-state";
+import type { Change, Combat, Event, Participant } from "./battle-state";
+import { LabError } from "./settlement";
+import { requireTurn } from "./turn";
+import { writeHealth } from "./health-write";
+import { battleSignal } from "../lifecycle";
+import { reservation, updateSlot } from "../spells/resources";
+import { checkUse, debitItem } from "../spells/consumable";
+import { ensureSettled } from "../economy/ledger";
+import { orderPatch, sequence } from "./sequence";
+import { projected, readyForPrivate, secure } from "./private-events";
+import { activeStances, recordedHold, veil } from "./relations";
+import { playerUses } from "../spells/effects";
+import { chargeState, writeCharge } from "./capacity";
+import type { ActiveTurn } from "./turn";
+import type { Turn } from "../rules/turn";
+
+const path = `flags.${scope}`;
+
+export function change(p: Participant, after: { value: number; temp: number }): Change {
+  const hp = p.actor.system.hp;
+  const delta = p.token.actorLink ? null : p.token.delta.toObject().system?.hp;
+  if (![after.value, after.temp, after.value - hp.value, after.temp - hp.temp].every(Number.isSafeInteger) ||
+      after.temp < 0) throw new LabError("InvalidNumber");
+  return {
+    id: p.id, uuid: p.actor.uuid, hp: after.value - hp.value, temp: after.temp - hp.temp,
+    inheritHP: !p.token.actorLink && delta?.value === undefined,
+    inheritTemp: !p.token.actorLink && delta?.temp === undefined
+  };
+}
+
+function guard(c: Combat) {
+  checkGM();
+  if (!readyForPrivate(c)) throw new LabError("Unavailable");
+  if (game.combat !== c || !c.active || !c.started) throw new LabError("StaleTurn");
+}
+
+async function store(c: Combat, log: Event[], cost?: { key: string; state: Turn }, last=log.at(-1)) {
+  guard(c);
+  const patch: Record<string, unknown> = { [`${path}.events`]: log.map(e=>projected(e,c)) };
+  const undo=last?.phase==="undone";
+  if (last?.order) Object.assign(patch,orderPatch(c,last,undo));
+  if (cost) patch[`${path}.${cost.key}`] = cost.state;
+  const saved = await c.update(patch);
+  if (!saved || (last?.order && JSON.stringify(sequence(c))!==JSON.stringify(undo?last.order.before:last.order.after)) ||
+      JSON.stringify(events(c)) !== JSON.stringify(log) ||
+      (cost && JSON.stringify(c.getFlag(scope, cost.key)) !== JSON.stringify(cost.state))) {
+    throw new LabError("Uncertain");
+  }
+}
+
+function subject(c: Combat, delta: Change, undo = false) {
+  const p = undo ? c.turns.find(t => t.id === delta.id) : member(c, delta.id);
+  if (!p?.token || !p.actor || p.token.actor !== p.actor || p.token.parent !== game.scenes.active) {
+    throw new LabError("Conflict");
+  }
+  if (p.actor.uuid !== delta.uuid || (!p.token.actorLink && p.actor.hasPlayerOwner)) throw new LabError("Conflict");
+  return { ...p, token: p.token, actor: p.actor };
+}
+
+function marker(p: Participant, id: string) {
+  return p.actor.getFlag(scope, `m1Writes.${id}`);
+}
+
+function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
+  guard(c);
+  const p = subject(c, d, undo);
+  const head = p.actor.getFlag(scope, "m1Head");
+  const mark = marker(p, e.id);
+  if (undo && e.phase !== "done" && (mark === "undone" || mark == null)) return;
+  if (undo ? mark !== "done" || head !== e.id : mark != null) throw new LabError("Conflict");
+  const hp = p.actor.system.hp;
+  const value = hp.value + (undo ? -d.hp : d.hp);
+  const temp = hp.temp + (undo ? -d.temp : d.temp);
+  if (!Number.isSafeInteger(value) || !Number.isSafeInteger(temp) || temp < 0) throw new LabError("Conflict");
+  const restoreHP = undo && d.hp !== 0 && d.inheritHP;
+  const restoreTemp = undo && d.temp !== 0 && d.inheritTemp;
+  if ((restoreHP && p.token.baseActor?.system.hp.value !== value) ||
+      (restoreTemp && p.token.baseActor?.system.hp.temp !== temp)) throw new LabError("Conflict");
+  if (undo && !p.token.actorLink) {
+    const delta = p.token.delta.toObject().system?.hp;
+    if ((d.hp && delta?.value === undefined) || (d.temp && delta?.temp === undefined)) throw new LabError("Conflict");
+  }
+  const status = undo ? "undone" : "done";
+  const patch: Record<string, unknown> = {
+    [`${path}.m1Writes.${e.id}`]: status,
+    [`${path}.m1Head`]: undo ? d.previous??null : e.id,
+    [`${path}.labHead`]: null
+  };
+  if (d.hp) patch[`system.hp.${restoreHP ? "-=value" : "value"}`] = restoreHP ? null : value;
+  if (d.temp) patch[`system.hp.${restoreTemp ? "-=temp" : "temp"}`] = restoreTemp ? null : temp;
+  return { p, patch, value, temp, status };
+}
+
+async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
+  const prepared = prepare(c, e, d, undo);
+  if (!prepared) return;
+  const { p, patch, value, temp, status } = prepared;
+  const saved = await writeHealth(p.token, p.actor, patch);
+  const live = subject(c, d, undo);
+  if (!saved || live.actor.system.hp.value !== value || live.actor.system.hp.temp !== temp ||
+      marker(live, e.id) !== status || (live.actor.getFlag(scope, "m1Head") ?? null) !== (undo ? d.previous??null : e.id)) {
+    throw new LabError("Uncertain");
+  }
+}
+
+// A 14.360 batch can omit a vetoed operation. Persist the reservation first;
+// interrupted casts can only be compensated, never automatically replayed.
+export async function commit(turn: ActiveTurn, event: Event, cost?: { key: string; state: Turn }) {
+  if (event.magic) await ensureSettled();
+  const c = turn.combat;
+  requireTurn(turn.stamp);
+  if (pending(c) || events(c).some(e => e.id === event.id)) throw new LabError("Pending");
+  const slot = reservation(c, event, false);
+  chargeState(c,event,false);
+  checkUse(c,event,false);
+  if (new Set(event.changes.map(d => d.uuid)).size !== event.changes.length) throw new LabError("Manual");
+  const before = event.changes.map(d => {
+    const target = prepare(c, event, d, false);
+    if (!target) throw new LabError("Conflict");
+    return { ...target.p.actor.system.hp };
+  });
+  const log = events(c);
+  const incapacitated=[event.effect,...(event.magic?.grants??[])]
+    .flatMap(g=>g && ["prone","stunned","unconscious"].includes(("kind" in g?g.kind:g.condition)??"")?[g.subject]:[]);
+  for (const [i,d] of event.changes.entries()) if (before[i].value+d.hp<0) incapacitated.push(d.id);
+  if (event.kind==="release") incapacitated.push(event.source);
+  for (const id of incapacitated) {
+    const pair=recordedHold(c,id);
+    if (!pair) continue;
+    event.freed=[...new Set([...(event.freed??[]),pair.source,...pair.targets])];
+    if (!pair.private && !event.releasedHolds?.includes(pair.id)) (event.releasedHolds??=[]).push(pair.id);
+    if (pair.private) event.private=true;
+  }
+  if (event.source===c.combatant?.id && ["strike","series","rush"].includes(event.kind)) {
+    const actor=c.turns.find(t=>t.id===event.source)?.actor;
+    const ranged=event.ranged??actor?.system.magic?.bow;
+    const keys=activeStances(c,event.source).filter(k=>k==="defensive" || (ranged?k==="aim":k!=="aim"));
+    if (keys.length) event.committedStances=keys;
+  }
+  if ([event.source,...event.targets,...(event.order?.after.list.map(p=>p._id)??[])].some(id=>veil(c,id)) ||
+      event.cancel?.some(k=>log.some(row=>row.private && k.startsWith(`${row.id}:`))) ||
+      event.removed?.some(id=>log.some(row=>row.private && row.id===id))) event.private=true;
+  await secure(c,event);
+  requireTurn(turn.stamp);
+  const phase = event.changes.length || event.magic ? "applying" : "done";
+  await store(c, [...log, { ...event, phase }], cost);
+  if (phase === "applying") {
+    await writeCharge(c,event,false);
+    await debitItem(c,event,false);
+    if (slot) {
+      const current = reservation(c,event,false);
+      if (current?.token !== slot.token || JSON.stringify(current.next) !== JSON.stringify(slot.next)) throw new LabError("Conflict");
+      await updateSlot(c, event, false);
+    }
+    for (const [i, d] of event.changes.entries()) {
+      const live = subject(c, d).actor.system.hp;
+      if (live.value !== before[i].value || live.temp !== before[i].temp || live.max !== before[i].max ||
+          c.round !== event.clock.round || c.turn !== event.clock.turn) throw new LabError("Pending");
+      await apply(c, event, d, false);
+    }
+    if (slot && (c.round !== event.clock.round || c.turn !== event.clock.turn ||
+        JSON.stringify(slot.token.actor?.system.spellSlots[slot.key]?.spent) !== JSON.stringify(slot.next.spent))) throw new LabError("Pending");
+    checkUse(c,event,false,true);
+    if (event.technique) chargeState(c,event,true);
+    if (c.round!==event.clock.round || c.turn!==event.clock.turn) throw new LabError("Pending");
+    await store(c, [...log, { ...event, phase: "done" }]);
+  }
+  battleSignal(c, event, "actionResolved");
+  if (event.effect || event.removed?.length || event.uses?.length || event.magic?.grants.length || event.cancel?.length) {
+    battleSignal(c, event, "effectChanged");
+  }
+}
+
+export async function reverse(c: Combat, expectedId: string) {
+  guard(c);
+  if (undoCandidate(c)?.magic) await ensureSettled();
+  guard(c);
+  const log = events(c);
+  const e = undoCandidate(c);
+  if (!e || e.id !== expectedId || e.phase === "undone" || e.phase === "manual" || e.gm !== game.user.id) throw new LabError("Conflict");
+  const cost = e.cost;
+  if (e.magic?.grants.length && playerUses(c).some(u =>
+    [u.key,...(u.overlapping ?? [])].some(k => k.startsWith(`${e.id}:`)))) throw new LabError("Conflict");
+  const live=cost?c.getFlag(scope,cost.key) as Turn|undefined:undefined;
+  if (cost && live?.revision!==cost.revision &&
+      (!cost.after || JSON.stringify(live?.entries)!==JSON.stringify(cost.after))) throw new LabError("Conflict");
+  for (const d of e.changes) prepare(c, e, d, true);
+  reservation(c, e, true);
+  chargeState(c,e,true);
+  checkUse(c,e,true);
+
+  if (e.changes.length || e.magic) {
+    if (e.phase !== "undoing") await store(c,log.map(row=>row.id===e.id?{...row,phase:"undoing"}:row));
+    for (const d of e.changes) await apply(c, e, d, true);
+    if (e.magic) await updateSlot(c, e, true);
+    await debitItem(c,e,true);
+    await writeCharge(c,e,true);
+  }
+  const undone:Event={...e,phase:"undone"};
+  await store(c, log.map(row=>row.id===e.id?undone:row), cost && {
+    key: cost.key, state: { ...cost.before, revision: (live?.revision??cost.revision)+1 }
+  },undone);
+  battleSignal(c, e, "actionUndone");
+  for (const message of game.messages?.values()??[]) {
+    if (message.isContentVisible && (message.getFlag(scope,"attackReport")===e.id ||
+        (e.card && e.card.id===message.id))) {
+      void ui.chat.updateMessage(message).catch(report);
+    }
+  }
+  if (e.effect || e.removed?.length || e.uses?.length || e.magic?.grants.length || e.cancel?.length) {
+    battleSignal(c, e, "effectChanged");
+  }
+}
+
+export async function closeManually(c: Combat, id: string) {
+  guard(c);
+  const log = events(c);
+  const last = undoCandidate(c);
+  if (!last || last.id !== id || !pending(c)) throw new LabError("Conflict");
+  await store(c,log.map(e=>e.id===id?{...e,phase:"manual"}:e));
+  const message=last.card && game.messages.get(last.card.id);
+  if (message?.isContentVisible) void ui.chat.updateMessage(message).catch(report);
+}

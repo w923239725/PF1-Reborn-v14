@@ -1,0 +1,309 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { initDashboard, toggleBuff } from "../src/character/dashboard";
+import { initCharacter } from "../src/character/sheet";
+import { advance } from "../src/character/rules";
+import { castMenu } from "../src/spells/cast";
+import { useScheme } from "../src/lab/actions";
+
+const runtime = vi.hoisted(()=>({turn:null}));
+vi.mock("../src/lab/actions",()=>({useScheme:vi.fn(),useTechnique:vi.fn(),usesLeft:()=>2}));
+vi.mock("../src/spells/cast",()=>({castMenu:vi.fn()}));
+vi.mock("../src/lab/turn",async importOriginal=>({...await importOriginal(),activeTurn:()=>runtime.turn}));
+
+const dataKey = key => key.slice(5).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());
+const split = selector => selector.split(/,(?![^()]*\))/);
+class Element {
+  constructor(tag,doc) {
+    Object.assign(this,{tagName:tag.toUpperCase(),ownerDocument:doc,children:[],dataset:{},
+      attrs:{},listeners:{},className:"",value:"",defaultValue:"",open:false,disabled:false,text:""});
+    this.type = tag==="input"?"text":"";
+  }
+  get textContent() {return this.text+this.children.map(n=>n.textContent).join("");}
+  get lastElementChild() {return this.children.at(-1);}
+  set textContent(value) {this.text=value;this.replaceChildren();}
+  get innerHTML() {return this.markup??"";}
+  set innerHTML(markup) {
+    this.markup=markup;
+    this.replaceChildren();
+    if (markup.includes("data-controls")) {
+      const controls=this.ownerDocument.createElement("div");
+      controls.dataset.controls="";
+      this.append(controls);
+    }
+  }
+  remove() {
+    if (!this.parentElement) return;
+    this.parentElement.children.splice(this.parentElement.children.indexOf(this),1);
+    this.parentElement=null;
+  }
+  append(...nodes) {
+    for (const n of nodes) {
+      n.remove();
+      n.parentElement=this;
+      this.children.push(n);
+    }
+  }
+  prepend(...nodes) {
+    for (const n of nodes) {
+      n.remove();
+      n.parentElement=this;
+    }
+    this.children.unshift(...nodes);
+  }
+  replaceChildren(...nodes) {
+    for (const child of [...this.children]) child.remove();
+    this.append(...nodes);
+  }
+  setAttribute(key,value) {
+    if (key.startsWith("data-")) this.dataset[dataKey(key)]=value;
+    else this.attrs[key]=value;
+  }
+  getAttribute(key) {
+    if (key.startsWith("data-")) return this.dataset[dataKey(key)];
+    return this.attrs[key]??this[key];
+  }
+  matches(selector) {
+    return split(selector).some(s=>{
+      if (s.includes(" ")) {
+        const [ancestor,leaf]=s.split(" ",2);
+        return !!this.parentElement?.closest(ancestor) && this.matches(leaf);
+      }
+      if (s===":disabled") return this.disabled;
+      let ok=true;
+      s=s.replace(/:(not|is)\(([^()]*)\)/g,(_,kind,inner)=>{
+        ok&&=this.matches(inner)===(kind==="is");
+        return "";
+      }).replace(/\[([\w-]+)(?:(\$?=)"?([^"\]]*)"?\s*)?\]/g,(_,key,op,value)=>{
+        const actual=this.getAttribute(key);
+        ok&&=op==="$="?typeof actual==="string"&&actual.endsWith(value):op==="="?actual===value:
+          actual!==undefined&&(key!=="type"||actual!=="");
+        return "";
+      }).replace(/\.([\w-]+)/g,(_,clazz)=>{
+        ok&&=this.className.split(" ").includes(clazz);
+        return "";
+      });
+      return ok && (!s||this.tagName===s.toUpperCase());
+    });
+  }
+  childrenMatching(selector) {
+    return this.children.flatMap(n=>[...(n.matches(selector)?[n]:[]),...n.childrenMatching(selector)]);
+  }
+  querySelectorAll(selector) {return this.childrenMatching(selector);}
+  querySelector(selector) {return this.querySelectorAll(selector)[0]??null;}
+  closest(selector) {return this.matches(selector)?this:this.parentElement?.closest(selector)??null;}
+  contains(child) {return child===this || this.children.some(n=>n.contains(child));}
+  addEventListener(type,listener) {(this.listeners[type]??=[]).push(listener);}
+  async fire(type,data={}) {
+    const event={target:this,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...data};
+    for (const listener of this.listeners[type]??[]) await listener(event);
+    return event;
+  }
+}
+
+function setup({gm=true,lang="en",hero=false}={}) {
+  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s.replaceAll("<","&lt;")}});
+  const doc={createElement:tag=>new Element(tag,doc)};
+  doc.head=doc.createElement("head");
+  const calls=new Map();
+  vi.stubGlobal("Hooks",{on:(hook,fn)=>{
+    if (!calls.has(hook)) calls.set(hook,[]);
+    calls.get(hook).push(fn);
+  }});
+  const user={id:gm?"gm":"player",isGM:gm,active:true};
+  const game={
+    user,users:new Map([["gm",{id:"gm",isGM:true,active:true}]]),socket:{connected:true},
+    authority:"gm",settings:{get:(_scope,key)=>key==="labGM"?game.authority:{entries:[]}},
+    actors:new Map(),combats:[],time:{worldTime:0},i18n:{lang,localize:key=>key.split(".").at(-1)}
+  };
+  vi.stubGlobal("game",game);
+  const error=vi.fn();
+  vi.stubGlobal("ui",{notifications:{error}});
+  const first=advance({version:1,race:"human",flexible:"wis",scores:{str:10,dex:14,con:14,int:12,wis:16,cha:12},steps:[]},
+    {job:"druid",die:8,choice:"animal",variants:["menhir"],feats:["improvedInitiative","dodge"],ranks:{perception:1,stealth:1}});
+  const build=advance(first,{job:"druid",die:5,choice:"",variants:[],feats:[],ranks:{perception:1}});
+  const actor={id:"hero",uuid:"Actor.hero",name:"Rin <demo>",type:"character",isOwner:true,isToken:false,
+    system:{hp:{value:-2,max:12,temp:4},ac:20,initiative:2,speed:30,build:hero?build:null,magic:{},
+      house:{entries:[]},wallet:{cp:0,sp:0,gp:0,pp:0},extensions:{pools:{}},spellSlots:{},
+      rulings:{gm:"gm",reason:"Testing <override>",values:{ac:20},adjustments:{speed:5}}},
+    items:new Map(),toObject:()=>({system:structuredClone(actor.system)})
+  };
+  actor.items[Symbol.iterator]=actor.items.values;
+  game.actors.set(actor.id,actor);
+  if (hero) initCharacter();
+  initDashboard();
+  const add=(parent,tag)=>{const el=doc.createElement(tag);parent.append(el);return el;};
+  function item(type,id,data={}) {
+    const i={id,name:`${type} ${id}`,type,parent:actor,visible:true,isOwner:true,
+      testUserPermission:()=>true,_stats:{modifiedTime:1},system:{quantity:1,weight:1,kind:"gear",
+        carried:true,equipped:false,enabled:true,...data},sheet:{render:vi.fn()}};
+    i.update=vi.fn(async patch=>{i.system.enabled=patch["system.enabled"];i._stats.modifiedTime++;return i;});
+    actor.items.set(id,i);
+    return i;
+  }
+  function render(sheet={actor}) {
+    const form=doc.createElement("form");
+    const card=add(form,"section");
+    card.className="reborn-card";
+    const field=add(add(card,"label"),"input");
+    field.name="system.hp.value";
+    field.value=field.defaultValue="-2";
+    const derived=add(add(card,"details"),"input");
+    derived.disabled=true;
+    const save=add(card,"button");
+    save.type="submit";
+    const approve=add(card,"button");
+    approve.dataset.actionName="Attack";
+    approve.className="reborn-lab";
+    const hit=vi.fn();
+    approve.addEventListener("click",hit);
+    const stature=add(card,"div");
+    stature.dataset.stature="";
+    const stance=add(card,"div");
+    stance.dataset.stances="";
+    const rule=add(card,"button");
+    rule.dataset.reborn="itemRules";
+    const book=add(card,"button");
+    book.dataset.reborn="book";
+    for (const hook of calls.get("renderCreatureSheet")) hook(sheet,form);
+    const query=(selector)=>card.querySelector(selector);
+    const panel=(name)=>query(`[data-dashboard-panel="${name}"]`);
+    const toggle=async(name,open=true)=>{
+      const detail=panel(name);
+      detail.open=open;
+      await detail.fire("toggle");
+      return detail;
+    };
+    return {card,form,field,derived,save,stature,stance,approve,hit,rule,book,query,panel,toggle};
+  }
+  return {actor,game,item,render,error};
+}
+
+afterEach(()=>{
+  runtime.turn=null;
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("keeps the PC drop card, form nodes and listeners, places stature first and leaves NPCs alone",async()=>{
+  const {actor,render}=setup({gm:false,lang:"cn"});
+  const v=render();
+  const editor=v.query("[data-dashboard-edit]");
+  expect(editor.open).toBe(false);
+  expect(editor.contains(v.field)&&editor.contains(v.derived)&&editor.contains(v.save)).toBe(true);
+  expect(v.query("[data-dashboard-overview]").contains(v.stature)).toBe(true);
+  expect(v.query("[data-dashboard-ruling]").textContent).toContain("GM 覆写");
+  expect(v.query("[data-dashboard-combat]").contains(v.stance)).toBe(true);
+  expect(v.query("[data-dashboard-action=cast]")).toBeNull();
+  expect(v.approve.type).toBe("button");
+  expect(v.save.type).toBe("submit");
+  await v.approve.fire("click");
+  expect(v.hit).toHaveBeenCalledOnce();
+  await v.toggle("tools");
+  await v.toggle("spell");
+  expect(v.panel("tools").contains(v.rule)&&v.panel("spell").contains(v.book)).toBe(true);
+  v.field.value="-9";
+  expect((await v.card.fire("keydown",{key:"Enter",target:v.field})).defaultPrevented).toBe(true);
+  expect((await v.card.fire("keydown",{key:"Enter",target:v.save})).defaultPrevented).toBe(false);
+  await v.card.fire("invalid",{target:v.field});
+  expect(editor.open).toBe(true);
+  editor.open=false;
+  expect(v.field.value).toBe("-9");
+  expect(render({actor:{...actor,type:"npc"}}).query("[data-dashboard]")).toBeNull();
+});
+
+it("creates hero detail and high-volume item and spellbook rows only on demand",async()=>{
+  const {actor,render,item}=setup({hero:true});
+  for (let n=0;n<105;n++) item("gear",`gear-${n}`);
+  for (let n=0;n<64;n++) item("feat",`feat-${n}`);
+  for (let n=0;n<100;n++) item("spell",`spell-${n}`);
+  actor.system.spellSlots["wizard-1"]={capacity:90,spent:[],prepared:Array.from({length:90},(_,n)=>`test-${n}`)};
+  const v=render();
+  expect(v.query("[data-dashboard-item]")).toBeNull();
+  expect(v.query("[data-dashboard-circle]")).toBeNull();
+  const hero=await v.toggle("hero");
+  for (const name of ["features","history","skills"]) {
+    const detail=hero.querySelector(`[data-hero-section="${name}"]`);
+    expect(detail.children.map(n=>n.tagName)).toEqual(["SUMMARY"]);
+    detail.open=true;
+    await detail.fire("toggle");
+    expect(detail.querySelector(".reborn-disclosure-body")).not.toBeNull();
+    detail.open=false;
+    await detail.fire("toggle");
+    expect(detail.children).toHaveLength(1);
+  }
+  expect(hero.querySelector("[data-reborn=upgrade]")).not.toBeNull();
+  expect(hero.querySelector("[data-reborn=revert]")).not.toBeNull();
+  const gear=await v.toggle("gear");
+  expect(gear.querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
+  await gear.querySelector("[data-dashboard-action=next]").fire("click");
+  expect(gear.querySelector("[data-dashboard-item]").dataset.dashboardItem).toBe("gear-20");
+  const search=gear.querySelector("input");
+  search.value="gear-104";
+  await search.fire("input");
+  expect(gear.querySelectorAll("[data-dashboard-item]").map(n=>n.dataset.dashboardItem)).toEqual(["gear-104"]);
+  await v.toggle("gear",false);
+  expect(gear.querySelector("[data-dashboard-item]")).toBeNull();
+  const spell=await v.toggle("spell");
+  expect(spell.querySelectorAll("li")).toHaveLength(40);
+  expect(spell.querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
+  expect((await v.toggle("feat")).querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
+});
+
+it("routes GM combat shortcuts through existing handlers and keeps Buff state explicit",async()=>{
+  const {actor,item,render}=setup();
+  actor.system.loadout={active:"1234567890123456",bab:1,bypass:"none",profiles:[{
+    id:"1234567890123456",name:"Blade",style:"main",ability:"manual",bonus:2,count:1,faces:6,flat:1,
+    threshold:20,multiplier:2,reach:5,minimum:5,range:0,type:"slashing",enhancement:0,tags:[],parts:[]
+  }]};
+  actor.system.spellSlots["wizard-1"]={capacity:1,spent:[],prepared:[]};
+  const buff=item("buff","bless");
+  runtime.turn={actor};
+  const v=render();
+  await v.query("[data-dashboard-action=full-attack]").fire("click");
+  await v.query("[data-dashboard-action=cast]").fire("click");
+  expect(useScheme).toHaveBeenCalledWith(actor,actor.system.loadout.active,true);
+  expect(castMenu).toHaveBeenCalledWith(runtime.turn);
+  const buffs=await v.toggle("buff");
+  const button=buffs.querySelector("[data-dashboard-action=toggle-buff]");
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  await button.fire("click");
+  expect(buff.update).toHaveBeenCalledExactlyOnceWith({"system.enabled":false});
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  expect(v.query("[data-dashboard-buff-count]").textContent).toContain("0/1");
+  await button.fire("click");
+  expect(buff.update).toHaveBeenLastCalledWith({"system.enabled":true});
+});
+
+it("rejects unauthorized, replaced, pending, concurrent and unverified Buff writes",async()=>{
+  const {actor,game,item,render}=setup({gm:false});
+  const buff=item("buff","bless");
+  const sheet={actor};
+  const v=render();
+  await v.toggle("buff");
+  expect(v.query("[data-dashboard-action=toggle-buff]")).toBeNull();
+  await expect(toggleBuff(sheet,buff,true,1)).rejects.toMatchObject({code:"Unavailable"});
+  game.user=game.users.get("gm");
+  game.authority="other";
+  await expect(toggleBuff(sheet,buff,true,1)).rejects.toMatchObject({code:"Unavailable"});
+  game.authority="gm";
+  await expect(toggleBuff({...sheet,isEditable:false},buff,true,1)).rejects.toMatchObject({code:"Unavailable"});
+  buff.isOwner=false;
+  await expect(toggleBuff(sheet,buff,true,1)).rejects.toMatchObject({code:"Unavailable"});
+  buff.isOwner=true;
+  buff._stats.modifiedTime++;
+  await expect(toggleBuff(sheet,buff,true,1)).rejects.toMatchObject({code:"Conflict"});
+  game.combats.push({getFlag:()=>[{phase:"applying"}],turns:[{actor}]});
+  await expect(toggleBuff(sheet,buff,true,2)).rejects.toMatchObject({code:"Pending"});
+  game.combats.length=0;
+  const other=item("buff","shield");
+  let release;
+  buff.update.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+  const inFlight=toggleBuff(sheet,buff,true,2);
+  await expect(toggleBuff(sheet,other,true,1)).rejects.toMatchObject({code:"Conflict"});
+  release(buff);
+  await expect(inFlight).rejects.toMatchObject({code:"Uncertain"});
+  const replacement=item("buff","bless");
+  await expect(toggleBuff(sheet,buff,true,2)).rejects.toMatchObject({code:"Conflict"});
+  expect(replacement.update).not.toHaveBeenCalled();
+  expect(other.update).not.toHaveBeenCalled();
+});

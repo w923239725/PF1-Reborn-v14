@@ -1,0 +1,24 @@
+{
+  "id": "pf1-reborn",
+  "title": "PF1 Reborn (P7-A)",
+  "description": "PF1 Reborn core engine for Foundry VTT 14.360.",
+  "version": "0.16.0",
+  "compatibility": { "minimum": "14", "verified": "14.360", "maximum": "14" },
+  "esmodules": ["main.mjs"],
+  "styles": ["sheet.css","compact.css","dashboard.css"],
+  "languages": [
+    { "lang": "en", "name": "English", "path": "lang/en.json" },
+    { "lang": "cn", "name": "中文", "path": "lang/cn.json" }
+  ],
+  "documentTypes": {
+    "Actor": { "character": {}, "npc": {} },
+    "Item": { "gear": {}, "spell": {}, "feat": {}, "buff": {}, "race": {}, "class": {}, "trait": {}, "skill": {} }
+  },
+  "packs": [
+    { "name": "content", "label": "Reborn · Character & Gear / 角色与物品", "path": "packs/content", "type": "Item", "system": "pf1-reborn", "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" } },
+    { "name": "spells", "label": "Reborn · Spells", "path": "packs/spells", "type": "Item", "system": "pf1-reborn", "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" } },
+    { "name": "sizes", "label": "Reborn · Size / 体型", "path": "packs/sizes", "type": "Item", "system": "pf1-reborn", "ownership": { "PLAYER": "OBSERVER", "ASSISTANT": "OWNER" } }
+  ],
+  "primaryTokenAttribute": "hp",
+  "grid": { "distance": 5, "units": "ft" }
+}

@@ -1,0 +1,9 @@
+{
+  "id":"pf1-reborn-export",
+  "title":"PF1 Reborn · 只读迁移导出 / Migration Export",
+  "description":"Read-only ZIP export from PF1 11.11 on Foundry 13.351. Run in an isolated copy.",
+  "version":"0.7.0",
+  "compatibility":{"minimum":"13","verified":"13.351","maximum":"13"},
+  "relationships":{"systems":[{"id":"pf1","type":"system","compatibility":{"minimum":"11.11","maximum":"11.11"}}]},
+  "esmodules":["export.mjs"]
+}

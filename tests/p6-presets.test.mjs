@@ -1,0 +1,127 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { apply, collect, decode, diff, encode, rollback, saved } from "../src/presets/settings";
+import { baseline } from "../src/spells/schema";
+
+afterEach(()=>vi.unstubAllGlobals());
+const scope="pf1-reborn";
+const rule={kind:"bonus",target:"attack",amount:2,ability:"dex",type:"morale",when:"always",reason:"Table rule"};
+function fixture(){
+  const gm={id:"gm",isGM:true,active:true};
+  const registrations=new Map(),values=new Map(),store=new Map();
+  function add(namespace,key,type,value,area="world",extra={}){
+    const id=`${namespace}.${key}`;
+    registrations.set(id,{namespace,key,scope:area,type,config:true,...extra});
+    values.set(id,value);
+  }
+  add(scope,"labGM",String,gm.id);
+  add(scope,"summons",Array,[]);
+  add(scope,"migrationPacks",Object,{});
+  add(scope,"house",Object,{entries:[rule],previous:[],gm:"local-only"});
+  add(scope,"translations",Object,{[baseline[0].docId]:{name:"示例"}});
+  add(scope,"sbc",Boolean,true);
+  add(scope,"flow",String,"auto","client");
+  add("demo","compact",Boolean,true);
+  add("demo","density",Number,2,"world",{range:{min:1,max:5,step:1}});
+  add("demo","theme",String,"dawn","client",{choices:{dawn:"A",dusk:"B"}});
+  add("demo","apiToken",String,"hidden");
+  add("demo","accessKey",Number,451);
+  add("demo","actorId",String,"0123456789ABCDEF");
+  add("demo","state",Object,{id:9});
+  add("demo","endpoint",String,"private");
+  const settings={settings:registrations,get:(id,k)=>values.get(`${id}.${k}`),
+    set:vi.fn(async(id,k,v)=>{values.set(`${id}.${k}`,v);return v})};
+  vi.stubGlobal("localStorage",{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)});
+  vi.stubGlobal("game",{world:{id:"first"},settings,modules:new Map([["demo",{active:true}]]),combats:[],
+    i18n:{localize:k=>k==="DEMO.Sensitive"?"密钥":k},
+    socket:{connected:true},user:gm,users:new Map([[gm.id,gm]])});
+  return {values,gm,settings,store,add};
+}
+it("exports only portable settings and current house entries, then skips absent modules",()=>{
+  fixture();
+  const raw=encode(collect());
+  const {result}=decode(raw);
+  expect(result.map(r=>r.key)).toEqual(["house","translations","sbc","flow","compact","density","theme"]);
+  expect(raw).not.toMatch(/apiToken|accessKey|local-only|previous|actorId|migrationPacks|labGM|summons|endpoint/);
+  game.modules.clear();
+  expect(decode(raw).missing).toEqual(["demo"]);
+  expect(decode(raw).result).toHaveLength(4);
+});
+it("revalidates the imported scope, value and registration, never authorizes a user from a preset",()=>{
+  const {gm}=fixture();
+  const raw=JSON.parse(encode(collect()));
+  raw.entries=[["labGM","gm"],["house",{entries:[{...rule,command:"invalid"}]}],["translations",{foreign:{name:"Bad"}}],
+    ["flow","auto"],["demo","x"]].map(([key,value])=>({module:scope,scope:"world",key,value}));
+  raw.entries.push({module:"demo",scope:"world",key:"density",value:12});
+  expect(decode(JSON.stringify(raw))).toMatchObject({result:[],blocked:6});
+  gm.isGM=false;
+  expect(()=>decode(JSON.stringify(raw))).toThrow("Unavailable");
+  expect(()=>collect()).toThrow("Unavailable");
+});
+it("captures local history, scopes rollback by world and stops before overwriting later edits",async()=>{
+  const {values}=fixture();
+  const rows=collect().filter(r=>r.key==="house" || r.key==="sbc");
+  const prior=structuredClone(values);
+  await apply(diff(rows.map(r=>({...r,value:r.key==="house"?{entries:[]}:false}))));
+  expect(values.get(`${scope}.sbc`)).toBe(false);
+  const snapshot=saved();
+  game.world.id="second";
+  expect(saved()).toBeUndefined();
+  await expect(rollback(snapshot)).rejects.toThrow("Conflict");
+  game.world.id="first";
+  values.set(`${scope}.sbc`,true);
+  await expect(rollback(snapshot)).rejects.toThrow("Conflict");
+  expect(values.get(`${scope}.house`)).toEqual({entries:[]});
+  values.set(`${scope}.sbc`,false);
+  await rollback(snapshot);
+  expect(values).toEqual(prior);
+  expect(saved()).toBeUndefined();
+});
+it("preflights the entire preview and compensates on a rejected write",async()=>{
+  const {values,settings}=fixture();
+  const rows=collect().filter(r=>["sbc","compact"].includes(r.key)).map(r=>({...r,value:false}));
+  const changes=diff(rows);
+  values.set("demo.compact",false);
+  await expect(apply(changes)).rejects.toThrow("Conflict");
+  expect(settings.set).not.toHaveBeenCalled();
+  values.set("demo.compact",true);
+  settings.set.mockImplementationOnce(settings.set.getMockImplementation()).mockRejectedValueOnce(Error("cancelled"));
+  await expect(apply(changes)).rejects.toThrow("cancelled");
+  expect(values.get(`${scope}.sbc`)).toBe(true);
+  expect(saved()).toBeUndefined();
+});
+it("rejects localized private fields, identity-bearing choices and repeated keys",()=>{
+  const {add}=fixture();
+  add("demo","display",Boolean,true,"world",{hint:"DEMO.Sensitive"});
+  add("demo","primaryGM",Number,3);
+  add("demo","palette",String,"none","world",{choices:{none:"None",GvOU5fKaoIzirFB2:"A"}});
+  const rows=collect();
+  expect(rows.some(r=>["palette","primaryGM","display"].includes(r.key))).toBe(false);
+  expect(()=>encode([rows[0],rows[0]])).toThrow("Conflict");
+  expect(()=>diff([rows[0],rows[0]])).toThrow("Conflict");
+});
+it("allows a new sync after module removal, but checks target history and interrupted combat",async()=>{
+  const {values}=fixture();
+  const compact=collect().find(r=>r.key==="compact");
+  await apply(diff([{...compact,value:false}]));
+  game.modules.clear();
+  await expect(rollback(saved())).rejects.toThrow("Conflict");
+  const house=collect().find(r=>r.key==="house");
+  const local={entries:[{...rule,reason:"https://example.invalid/local"}],gm:"old"};
+  values.set(`${scope}.house`,local);
+  const changes=diff([{...house,value:{entries:[]}}]);
+  game.combats.push({getFlag:()=>[{phase:"applying"}]});
+  await expect(apply(changes)).rejects.toThrow("Pending");
+  game.combats=[];
+  await apply(changes);
+  await rollback(saved());
+  expect(values.get(`${scope}.house`)).toEqual(local);
+});
+it("rolls earlier settings back even if a module substitutes an unexpected value",async()=>{
+  const {settings,values}=fixture();
+  const rows=collect().filter(r=>["sbc","density"].includes(r.key)).map(r=>({...r,value:r.key==="sbc"?false:3}));
+  settings.set.mockImplementationOnce(settings.set.getMockImplementation()).mockImplementationOnce(async()=>values.set("demo.density",4));
+  await expect(apply(diff(rows))).rejects.toThrow("Uncertain");
+  expect(values.get(`${scope}.sbc`)).toBe(true);
+  expect(values.get("demo.density")).toBe(4);
+  expect(saved()).toBeUndefined();
+});

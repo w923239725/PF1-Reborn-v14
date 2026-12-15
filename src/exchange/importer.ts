@@ -1,0 +1,218 @@
+import { checkGM, scope } from "../lab/authority";
+import { digest, type Transfer } from "./contract";
+import { differences, mapDocument, planRows, spellLink, type Mapping, type Plan, type Target } from "./mapping";
+import { actual, createNative, find, lookup, packAllowed, receipt, recordOf, removeIfUntouched, saveReceipt, signature, type Native } from "./native";
+import { restoreMedia } from "./media";
+import { seal } from "./private";
+
+type Status = "automatic"|"review"|"skipped"|"failed";
+type Audit = {
+  sourceHash:string; mapping?:Mapping; item?:Plan["row"]["item"];
+  source:string; kind:string; name:string; target?:string; status:Status; reason:string; notes:string[];
+  links:{source:string;target?:string;valid:boolean}[]; comparison?:ReturnType<typeof differences>;
+};
+export interface Result {world:string; created:number; paused:boolean; entries:Audit[]; media:string[]}
+
+export function tally(result:Result) {
+  const counts:Record<string,Record<Status|"input",number>>={};
+  for (const e of result.entries) {
+    const row=counts[e.kind]??={input:0,automatic:0,review:0,skipped:0,failed:0};
+    row.input++;
+    row[e.status]++;
+  }
+  return counts;
+}
+export function redact(result:Result) {
+  return {counts:tally(result),created:result.created,paused:result.paused,mediaIssues:result.media.length,
+    linksNeedingReview:result.entries.reduce((n,e)=>n+e.links.filter(l=>!l.valid).length,0),
+    changedFields:result.entries.flatMap(e=>e.comparison?.values.filter(v=>v.source!==v.target).map(v=>v.field)??[])};
+}
+
+export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repairs:Map<string,string>) {
+  checkGM();
+  const plans=await planRows(transfer.manifest.world,transfer.rows,choices);
+  const links=new Map<string,string>();
+  const prior=new Set<Plan>();
+  for (const p of plans) {
+    if (p.type==="Archive" || p.row.message?.private ||
+        (p.parent && p.parent.type!=="Folder" && p.parent.mapping.action==="use")) continue;
+    if (p.mapping.action==="skip") {
+      const doc=await find(p);
+      if (!doc || !recordOf(doc) || ("getFlag" in doc ? doc.getFlag(scope,"source")!==p.id : !packAllowed(doc))) continue;
+      prior.add(p);
+    }
+    if (p.type==="Pack") continue;
+    if (p.mapping.action==="use" && !await lookup(p.dest)) throw new Error("关联对象已不存在");
+    links.set(p.row.uuid,p.dest);
+    for (const page of p.row.pages??[]) {
+      const id=page.uuid.split(".").at(-1);
+      if (!id || !/^[a-zA-Z0-9]{16}$/.test(id)) continue;
+      const dest=`${p.dest}.JournalEntryPage.${id}`;
+      if (p.mapping.action!=="use" || await lookup(dest)) links.set(page.uuid,dest);
+    }
+  }
+  for (const [from,to] of repairs) {
+    if (!/^(Actor|Item|JournalEntry|RollTable|Playlist|Scene)\.[A-Za-z0-9]{16}$/.test(to) || !await lookup(to)) {
+      throw new Error("修复目标无效");
+    }
+    links.set(from,to);
+  }
+  for (const p of plans) {
+    for (const ref of p.row.links) {
+      const paired=spellLink(ref);
+      if (paired && !links.has(ref)) links.set(ref,paired);
+    }
+    p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null)]);
+  }
+  return {plans,links,prior};
+}
+
+export async function inspectPlan(p:Plan) {
+  if (p.type==="Archive") return "本地隔离";
+  if (p.mapping.action==="use") return "仅关联";
+  const doc=await find(p);
+  if (!doc) return "新增";
+  return recordOf(doc)===await receipt(p,doc) ? "已导入" : "冲突：来源、映射或目标变化；保留原件";
+}
+
+async function writeOne(p:Plan,data:Target) {
+  checkGM();
+  if (await find(p)) throw new Error("预览后出现同 ID 目标，未覆盖");
+  const created=await createNative(p,data);
+  const original=await signature(created);
+  try {
+    const hash=await digest([p.hash,original]);
+    await saveReceipt(created,hash);
+    const live=await find(p);
+    if (!live || recordOf(live)!==hash || await signature(live)!==original) throw new Error("写入回读不一致");
+    return live;
+  } catch (error) {
+    let removed=false;
+    try { removed=await removeIfUntouched(p,created,original); }
+    catch (cleanup) { console.error("PF1 Reborn | Recovery requires GM verification",p.id,cleanup); }
+    throw new Error(removed?"收据失败，已退回本笔未修改的新文档":"文档已改变或身份不确定，保留现场，请恢复备份核对",{cause:error});
+  }
+}
+
+export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<typeof prepare>>,options:{
+  secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number)=>void; media:boolean
+}) {
+  checkGM();
+  const {plans,links}=prepared;
+  const result:Result={world:transfer.manifest.world,created:0,paused:false,entries:[],media:[]};
+  const assets=new Map<string,string>();
+  const seenMedia=new Set<string>();
+  const manifest=new Map(transfer.manifest.media.map(m=>[m.path,m]));
+  const accepted=new Set(prepared.prior);
+  const sources=new Map(plans.map(p=>[p.row.uuid,p]));
+  const checked = new Map<string,boolean>();
+  for (const p of plans) {
+    const r=p.row;
+    const a:Audit={source:r.uuid,kind:r.kind,name:r.message?.private?"私聊（不展示内容）":r.name,status:"skipped",
+      sourceHash:r.hash,...(!r.message && {mapping:p.mapping,item:r.item}),
+      reason:"未选择",links:[],notes:r.message?.private?[]:[...p.notes]};
+    result.entries.push(a);
+    if (p.mapping.action==="skip") continue;
+    if (p.type==="Archive") {
+      a.reason="仅限本地隔离报告，不创建或执行";
+      a.status="review";
+      continue;
+    }
+    if (result.paused || options.stop() || result.created>=options.limit) {
+      result.paused=true;a.reason="中断待续：重新选择同包";continue;
+    }
+    checkGM();
+    options.progress(result.entries.length,plans.length);
+    if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use") ||
+        p.pack && !accepted.has(p.pack)) {
+      a.status="review";a.reason="依赖未导入或冲突，未向其他文档写入";continue;
+    }
+    try {
+      if (r.token) {
+        const key=r.token.actor;
+        const dest=key && links.get(key);
+        const source=key && sources.get(key);
+        if (!dest || !/^Actor\.[a-zA-Z0-9]{16}$/.test(dest) || (source && source.dest===dest && !accepted.has(source)) ||
+            !await lookup(dest)) {
+          a.status="review";a.reason="未找到已确认的原型，未写入棋子";continue;
+        }
+      }
+      const state=await inspectPlan(p);
+      if (state.startsWith("冲突")) {a.status="review";a.reason=state;continue;}
+      let doc:Native|undefined;
+      if (state==="新增") {
+        const paths=[r.img,...(r.sounds??[]).map(s=>s.path),...(r.pages??[]).map(s=>s.img)];
+        if (!r.message) for (const text of [r.body,...(r.pages??[]).map(s=>s.text),...(r.results??[]).map(s=>s.description)]) {
+          for (const match of text?.matchAll(/\[media:([^\]\n]+)\]/g)??[]) {
+            paths.push(manifest.has(match[1])?match[1]:match[1].replaceAll("%5D","]"));
+          }
+        }
+        for (const path of paths) {
+          if (!path || seenMedia.has(path) || options.stop()) continue;
+          const m=manifest.get(path);
+          seenMedia.add(path);
+          if (!m) { result.media.push(`清单没有此媒体：${path}`); continue; }
+          const key=`media/${m.sha256}`;
+          const resolved=await restoreMedia([options.media?m:{...m,included:false}],
+            options.media && m.included?{[key]:transfer.files[key]}:{},checkGM);
+          result.media.push(...resolved.issues);
+          for (const [from,to] of resolved.paths) assets.set(from,to);
+        }
+        if (options.stop()) {result.paused=true;a.reason="中断待续：重新选择同包";continue;}
+        if (paths.some(path=>path && !assets.has(path))) p.notes.push("部分媒体未能重连");
+        let data:Target;
+        if (r.message?.private) {
+          if (!options.secret) {a.reason="未授权私聊";continue;}
+          const sealed=await seal(r,options.secret,p.id);
+          data={_id:p.id,name:`[PF1] 受限归档 ${p.id.slice(-5)}`,ownership:{default:0},
+            pages:[{name:"GM",type:"text",text:{content:"<p>仅指定 GM 可从迁移面板解锁此历史记录。</p>"}}],
+            flags:{[scope]:{sealed}}};
+        } else data=p.type==="Pack"?{}:mapDocument(p,links,assets);
+        const flags=data.flags as Record<string,Target>|undefined;
+        data.flags={[scope]:{...flags?.[scope],source:p.id}};
+        if (p.parent?.type==="Folder" && !accepted.has(p.parent)) {
+          delete data.folder;p.notes.push("目录缺失，暂放根目录");
+        }
+        doc=await writeOne(p,data);
+        result.created++;
+        a.notes=r.message?.private?[]:[...p.notes];
+        a.reason="新增并回读确认";
+        a.status=a.notes.length?"review":"automatic";
+      } else {
+        doc=await find(p);
+        if (!doc) throw new Error("目标已变化");
+        a.reason=state;
+        if (state==="仅关联") a.status="review";
+      }
+      accepted.add(p);a.target=p.dest;
+      if (r.actor) {
+        const values=actual(doc);
+        if (values) {
+          a.comparison=differences(r.actor.stats,values,p.mapping.action);
+          if (a.comparison.values.some(v=>v.source!==v.target) ||
+              JSON.stringify(a.comparison.sourceSlots)!==JSON.stringify(a.comparison.targetSlots)) a.status="review";
+        } else { a.status="review";a.notes.push("目标实时值不可用"); }
+      }
+    } catch (error) {
+      a.status="failed";
+      a.reason=r.message?.private?"受限归档失败，核对权限与口令":error instanceof Error?error.message:"写入失败";
+      console.error("PF1 Reborn | Migration",p.id,r.message?.private?"Private archive failed":error);
+    }
+  }
+  for (const [i,p] of plans.entries()) {
+    const entry=result.entries[i];
+    if (!entry.target) continue;
+    for (const ref of p.row.links) {
+      const target=links.get(ref);
+      if (target && !checked.has(target)) {
+        try { checked.set(target,!!await lookup(target)); }
+        catch (error) { console.warn("PF1 Reborn | Unresolved link",error);checked.set(target,false); }
+      }
+      const valid=!!target && !!checked.get(target);
+      entry.links.push({source:ref,target,valid});
+      if (!valid && entry.status!=="failed") entry.status="review";
+    }
+  }
+  checkGM();
+  return result;
+}

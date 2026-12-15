@@ -1,0 +1,60 @@
+import { expect, it } from "vitest";
+import { plan, remaining, requireWriter, singleWriter, undoValue } from "../src/lab/settlement";
+
+const initial = { target: "Scene.A.Token.one.Actor.npc", hp: 10, temp: 0, tempInherited: true, head: null, inherited: true };
+const applied = { ...initial, hp: 8, head: "request1", inherited: false };
+const receipt = plan("request1", "gm", "pc", initial, initial);
+it("does not copy GM-only notes or immunity information into shared receipts",()=>{
+  const attack={loss:2,hit:true,notes:["hidden source"],confirmed:true,criticalImmune:true,uses:[]};
+  expect(plan("request1","gm","pc",initial,initial,attack).attack).toEqual({loss:2,hit:true,uses:[]});
+  expect(attack.notes).toEqual(["hidden source"]);
+});
+
+it("allows only the designated, connected GM", () => {
+  expect(() => requireWriter("gm", "gm", true, true)).not.toThrow();
+  for (const args of [["gm2", "gm", true, true], ["pc", "pc", false, true], ["gm", "gm", true, false]]) {
+    expect(() => requireWriter(...args)).toThrow("Unavailable");
+  }
+});
+
+it("invalidates a pending preview on changed HP, token or previous action", () => {
+  for (const change of [{ hp: 11 }, { target: "Scene.A.Token.two.Actor.npc" }, { head: "other" }]) {
+    expect(() => plan("request1", "gm", "pc", initial, { ...initial, ...change })).toThrow("Conflict");
+  }
+});
+
+it("undo restores only the matching token and refuses an intervening heal or repeat", () => {
+  expect(undoValue(receipt, "gm", applied)).toEqual({ value: 10, temp: 0 });
+  for (const change of [{ hp: 9, head: null }, { head: null }, { target: "Scene.A.Token.two.Actor.npc" }]) {
+    expect(() => undoValue(receipt, "gm", { ...applied, ...change })).toThrow("Conflict");
+  }
+  expect(() => undoValue(receipt, "gm2", applied)).toThrow("Conflict");
+});
+
+it.each([[1, 9, 0], [2, 10, 0], [5, 10, 3]])(
+  "resolves the temporary pool first and restores the correct split with %i temporary HP", (temp, value, left) => {
+    const before = { ...initial, temp };
+    const saved = plan("req", "gm", "pc", before, before);
+    const after = remaining(before, saved.loss);
+    expect(after).toEqual({ value, temp: left });
+    const live = { ...before, head: "req", hp: value, temp: left, tempInherited: false, inherited: value === 10 };
+    expect(undoValue(saved, "gm", live)).toEqual({ value: 10, temp });
+    expect(() => undoValue({ ...saved, absorbed: 3 }, "gm", live)).toThrow("Conflict");
+  }
+);
+
+it("checks temporary HP before approval and supports older receipts without a temporary pool", () => {
+  expect(() => plan("other", "gm", "pc", initial, { ...initial, temp: 5 })).toThrow("Conflict");
+  const { absorbed, tempInherited, ...legacy } = receipt;
+  expect(undoValue(legacy, "gm", applied)).toEqual({ value: 10, temp: 0 });
+});
+
+it("refuses overlapping confirmation and releases the writer after a failed save", async () => {
+  const run = singleWriter();
+  let fail;
+  const writing = run(() => new Promise((_, reject) => { fail = reject; }));
+  await expect(run(async () => {})).rejects.toThrow("Conflict");
+  fail(new Error("cancelled"));
+  await expect(writing).rejects.toThrow("cancelled");
+  await expect(run(async () => {})).resolves.toBeUndefined();
+});

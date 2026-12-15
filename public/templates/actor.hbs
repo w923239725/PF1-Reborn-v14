@@ -1,0 +1,144 @@
+<section class="reborn-card">
+  <label>{{localize "Reborn.Name"}}
+    <input type="text" name="name" value="{{document.name}}" required>
+  </label>
+  <div class="reborn-health">
+    <label>{{localize "Reborn.HP"}}
+      <input type="number" name="system.hp.value" value="{{document.system.hp.value}}" step="1" required>
+    </label>
+    <label>{{localize "Reborn.MaxHP"}}
+      <input type="number" name="system.hp.max" value="{{document.system.hp.max}}" step="1" min="1" required>
+    </label>
+  </div>
+  <div class="reborn-health">
+    <label>{{localize "Reborn.TempHP"}}
+      <input type="number" name="system.hp.temp" value="{{document.system.hp.temp}}" step="1" min="0" required>
+    </label>
+    <label>{{localize "Reborn.Attack.AC"}}
+      <input type="number" name="system.ac" value="{{document.system.ac}}" step="1" required>
+    </label>
+  </div>
+  <div class="reborn-health">
+    <label>{{localize "Reborn.Turn.Initiative"}}
+      <input type="number" name="system.initiative" value="{{document.system.initiative}}" step="1" required>
+    </label>
+    <label>{{localize "Reborn.Turn.Speed"}}
+      <input type="number" name="system.speed" value="{{document.system.speed}}" step="1" min="0">
+    </label>
+  </div>
+  <details>
+    <summary>{{localize "Reborn.Battle.title"}}</summary>
+    <div class="reborn-health">
+      <label>{{localize "Reborn.Battle.threatens"}}<input type="checkbox" name="system.battle.threatens" {{checked document.system.battle.threatens}}></label>
+      <label>{{localize "Reborn.Space.reach"}}<input name="system.battle.reach" type="number" min="5" step="5" max="10" value="{{document.system.battle.reach}}" required></label>
+      <label>{{localize "Reborn.Space.minimum"}}<input name="system.battle.minimum" type="number" min="5" step="5" max="10" value="{{document.system.battle.minimum}}" required></label>
+      <label>{{localize "Reborn.Battle.reflexes"}}<input type="checkbox" name="system.battle.reflexes" {{checked document.system.battle.reflexes}}></label>
+      <label>{{localize "Reborn.Battle.opportunities"}}<input name="system.battle.opportunities" type="number" value="{{document.system.battle.opportunities}}" min="0" max="20" required></label>
+      <label>{{localize "Reborn.Battle.strikes"}}<input name="system.battle.strikes" type="number" value="{{document.system.battle.strikes}}" min="1" max="4" required></label>
+      <label>{{localize "Reborn.Magic.favored"}}<input name="system.magic.favored" type="number" value="{{document.system.magic.favored}}" min="0" max="30" required></label>
+      <label>{{localize "Reborn.Magic.undead"}}<input type="checkbox" name="system.magic.undead" {{checked document.system.magic.undead}}></label>
+      <label>{{localize "Reborn.Magic.bow"}}<input type="checkbox" name="system.magic.bow" {{checked document.system.magic.bow}}></label>
+      <label>{{localize "Reborn.Magic.natural"}}<input type="checkbox" name="system.magic.natural" {{checked document.system.magic.natural}}></label>
+      {{#each document.system.magic}}
+      {{#if (eq @key "armor")}}<label>{{localize "Reborn.Magic.armor"}}<input name="system.magic.armor" type="number" value="{{this}}" min="0" max="99" required></label>{{/if}}
+      {{#if (eq @key "shield")}}<label>{{localize "Reborn.Magic.shield"}}<input name="system.magic.shield" type="number" value="{{this}}" min="0" max="99" required></label>{{/if}}
+      {{#if (eq @key "enhancement")}}<label>{{localize "Reborn.Magic.enhancement"}}<input name="system.magic.enhancement" type="number" value="{{this}}" min="0" max="99" required></label>{{/if}}
+      {{/each}}
+      <label>CL<input name="system.battle.level" type="number" value="{{document.system.battle.level}}" min="1" max="20" required></label>
+      <label>DC<input name="system.battle.dc" type="number" value="{{document.system.battle.dc}}" min="1" max="100" required></label>
+      <label>SR<input name="system.battle.sr" type="number" value="{{document.system.battle.sr}}" min="0" max="100" required></label>
+      <label>{{localize "Reborn.Battle.fort"}}<input name="system.battle.fort" type="number" value="{{document.system.battle.fort}}"></label>
+      <label>{{localize "Reborn.Battle.ref"}}<input name="system.battle.ref" type="number" value="{{document.system.battle.ref}}"></label>
+      <label>{{localize "Reborn.Battle.will"}}<input name="system.battle.will" type="number" value="{{document.system.battle.will}}"></label>
+    </div>
+  </details>
+  <details>
+    <summary>{{localize "Reborn.Attack.Defenses"}}</summary>
+    <div class="reborn-health">
+      <label>{{localize "Reborn.Attack.Mode.touch"}}
+        <input type="number" name="system.defenses.touch" value="{{document.system.defenses.touch}}" step="1">
+      </label>
+      <label>{{localize "Reborn.Attack.Mode.flat"}}
+        <input type="number" name="system.defenses.flat" value="{{document.system.defenses.flat}}" step="1">
+      </label>
+      <label>{{localize "Reborn.Attack.Mode.flatTouch"}}
+        <input type="number" name="system.defenses.flatTouch" value="{{document.system.defenses.flatTouch}}" step="1">
+      </label>
+      <label>{{localize "Reborn.Attack.Mode.maneuver"}}
+        <input type="number" name="system.defenses.maneuver" value="{{document.system.defenses.maneuver}}" step="1">
+      </label>
+    </div>
+  </details>
+  <details>
+    <summary>{{localize "Reborn.Attack.Mitigation"}}</summary>
+    <label>{{localize "Reborn.Attack.DR"}}
+      <input type="number" name="system.dr" value="{{document.system.dr}}" min="0" max="10000" step="1" required>
+    </label>
+    {{#each document.system.energy}}
+    <div class="reborn-guard">
+      <label>{{localize (concat "Reborn.Attack.Type." @key)}} · {{localize "Reborn.Attack.Resistance"}}
+        <input type="number" name="system.energy.{{@key}}.resistance" value="{{resistance}}" min="0" max="10000" step="1" required>
+      </label>
+      <label><input type="checkbox" name="system.energy.{{@key}}.immune" {{checked immune}}> {{localize "Reborn.Attack.Immune"}}</label>
+    </div>
+    {{/each}}
+  </details>
+  <fieldset>
+    <legend>{{localize "Reborn.Attack.Title"}}</legend>
+    <div class="reborn-health">
+      <label>{{localize "Reborn.Attack.Base"}}
+        <input type="number" name="system.attack.base" value="{{document.system.attack.base}}" step="1" required>
+      </label>
+      <label>{{localize "Reborn.Attack.CMB"}}
+        <input type="number" name="system.attack.cmb" value="{{document.system.attack.cmb}}" step="1">
+      </label>
+      <label>{{localize "Reborn.Attack.Morale"}}
+        <input type="number" name="system.attack.morale" value="{{document.system.attack.morale}}" step="1" min="0" required>
+      </label>
+      <label>{{localize "Reborn.Attack.Marked"}}
+        <input type="number" name="system.attack.markedMorale" value="{{document.system.attack.markedMorale}}" step="1" min="0" required>
+      </label>
+    </div>
+  </fieldset>
+  <details>
+    <summary>{{localize "Reborn.Attack.Profile"}}</summary>
+    <div class="reborn-health">
+      <label>{{localize "Reborn.Attack.Count"}}
+        <input type="number" name="system.damage.count" value="{{document.system.damage.count}}" min="0" max="10" step="1" required>
+      </label>
+      <label>{{localize "Reborn.Attack.Faces"}}
+        <input type="number" name="system.damage.faces" value="{{document.system.damage.faces}}" min="2" max="100" step="1" required>
+      </label>
+      <label>{{localize "Reborn.Attack.Flat"}}
+        <input type="number" name="system.damage.flat" value="{{document.system.damage.flat}}" min="-10000" max="10000" step="1" required>
+      </label>
+      <label>{{localize "Reborn.Attack.Extra"}}
+        <input type="number" name="system.damage.extraD6" value="{{document.system.damage.extraD6}}" min="0" max="10" step="1" required>
+      </label>
+      <label>{{localize "Reborn.Attack.Threshold"}}
+        <input type="number" name="system.damage.threshold" value="{{document.system.damage.threshold}}" min="2" max="20" step="1" required>
+      </label>
+      <label>{{localize "Reborn.Attack.Multiplier"}}
+        <input type="number" name="system.damage.multiplier" value="{{document.system.damage.multiplier}}" min="2" max="4" step="1" required>
+      </label>
+    </div>
+  </details>
+  {{#if editable}}<button type="submit">{{localize "Reborn.Save"}}</button>{{/if}}
+  {{#if (eq document.type "character")}}
+  <div class="reborn-health">
+    <select class="reborn-mode" aria-label="{{localize "Reborn.Attack.Defenses"}}" hidden>
+      <option value="normal">{{localize "Reborn.Attack.Mode.normal"}}</option>
+      <option value="touch">{{localize "Reborn.Attack.Mode.touch"}}</option>
+      <option value="flat">{{localize "Reborn.Attack.Mode.flat"}}</option>
+      <option value="flatTouch">{{localize "Reborn.Attack.Mode.flatTouch"}}</option>
+      <option value="maneuver">{{localize "Reborn.Attack.Mode.maneuver"}}</option>
+    </select>
+    <select class="reborn-damage-type" aria-label="{{localize "Reborn.Attack.Packet"}}" hidden>
+      <option value="physical">{{localize "Reborn.Attack.Type.physical"}}</option>
+      {{#each document.system.energy}}
+      <option value="{{@key}}">{{localize (concat "Reborn.Attack.Type." @key)}}</option>
+      {{/each}}
+    </select>
+  </div>
+  {{/if}}
+</section>

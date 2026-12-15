@@ -1,0 +1,282 @@
+import { classes } from "../spells/schema";
+import { skills } from "./skills";
+import { featLevel } from "./craft-feats";
+import { ruleValue, stats } from "./house";
+import type { Body } from "../rules/size";
+import { sizeStats } from "../rules/size";
+import type { Ruling, Source } from "./house";
+
+export const abilities = ["str","dex","con","int","wis","cha"] as const;
+export type Ability = typeof abilities[number];
+export type Scores = Record<Ability,number>;
+export const jobs = [...classes,"barbarian","fighter","monk","rogue"] as const;
+export type Job = typeof jobs[number];
+export const races = ["human","elf","dwarf","gnome","halfling","halfElf","halfOrc"] as const;
+type Race = typeof races[number];
+export const coins = ["pp","gp","sp","cp"] as const;
+export type Wallet = Record<typeof coins[number],number>;
+export type Gear = {
+  quantity:number; weight:number; carried:boolean; equipped:boolean; kind:string;
+  defense:number; dexCap:number; penalty:number; restrictive:boolean; heavy:boolean;
+};
+export const totals = stats;
+export type Overrides = Partial<Record<typeof totals[number],number>>;
+export interface Level {
+  job:Job;
+  die:number;
+  ranks:Record<string,number>;
+  boost?:Ability;
+  specialist?:boolean;
+  variants:string[];
+  feats:string[];
+  choice:string;
+  exception?:{gm:string;reason:string;missing:string[]};
+  undo?:{hp:number;after:number;daily:string};
+}
+export interface Build {
+  version:1;
+  race:Race;
+  flexible:Ability;
+  scores:Scores;
+  steps:Level[];
+}
+export interface Extensions {
+  tracks:Record<string,number>;
+  pools:Record<string,{max:number;spent:number;refresh:"rest"|"manual"}>;
+}
+export interface Bond { master:string; rank:number; suspended?:boolean }
+export type Inventory = {wallet:Wallet; gear:Gear[]; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
+export const emptyBag = ():Inventory => ({wallet:{pp:0,gp:0,sp:0,cp:0},gear:[]});
+export const mod = (score:number) => Math.floor((score-10)/2);
+export const dice:Record<Job,number> = {
+  barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,rogue:8,sorcerer:6,wizard:6
+};
+const points:Record<Job,number> = {
+  barbarian:4,bard:6,cleric:2,druid:4,fighter:2,monk:4,paladin:2,ranger:6,rogue:8,sorcerer:2,wizard:2
+};
+const good:Record<"fort"|"ref"|"will",Job[]> = {
+  fort:["barbarian","cleric","druid","fighter","monk","paladin","ranger"],
+  ref:["bard","monk","ranger","rogue"],
+  will:["bard","cleric","druid","monk","paladin","sorcerer","wizard"]
+};
+const raceMods:Partial<Record<Race,Partial<Scores>>> = {
+  dwarf:{con:2,wis:2,cha:-2},elf:{dex:2,int:2,con:-2},
+  gnome:{con:2,cha:2,str:-2},halfling:{dex:2,cha:2,str:-2}
+};
+
+export function load(strength:number, small:boolean, bag:Inventory) {
+  const heavy = [0,10,20,30,40,50,60,70,80,90,100,115,130,150,175,200,230,260,300,350,
+    400,460,520,600,700,800,920,1040,1200,1400];
+  const steps = Math.max(0,Math.floor((strength-20)/10));
+  const max = heavy[strength-10*steps];
+  const scale = 4**steps * (small ? 0.75 : 1);
+  const limits = [Math.floor(max/3)*scale,Math.floor(max*2/3)*scale,max*scale];
+  const {wallet:w,gear} = bag;
+  const money = w.pp*1000+w.gp*100+w.sp*10+w.cp;
+  const hundredths = coins.reduce((n,k)=>n+w[k]*2,0) + gear.reduce((n,g)=>
+    n+(g.carried ? g.quantity*Math.round(g.weight*100) : 0),0);
+  if (!Number.isSafeInteger(money) || !Number.isSafeInteger(hundredths) || hundredths<0 ||
+      !Number.isFinite(max)) throw new RangeError("Invalid load");
+  const weight = hundredths/100;
+  const category = weight<=limits[0] ? "light" : weight<=limits[1] ? "medium" : weight<=limits[2] ? "heavy" : "over";
+  const worn = gear.filter(g=>g.equipped && g.carried && g.quantity>0 && ["armor","shield"].includes(g.kind));
+  const best = (kind:string) => Math.max(0,...worn.filter(g=>g.kind===kind).map(g=>g.defense));
+  const cap = Math.min(category==="light" ? Infinity : category==="medium" ? 3 : category==="heavy" ? 1 : 0,
+    ...worn.filter(g=>g.dexCap>=0).map(g=>g.dexCap));
+  const penalty = Math.max(category==="light" ? 0 : category==="medium" ? 3 : 6,
+    worn.reduce((n,g)=>n+g.penalty,0));
+  return {weight,money,limits,category,armor:best("armor"),shield:best("shield"),cap,penalty,
+    slowed:category!=="light" || worn.some(g=>g.restrictive || g.heavy),armored:worn.length>0,
+    heavyArmor:worn.some(g=>g.kind==="armor" && g.heavy)};
+}
+
+export const replacements = {
+  menhir:[
+    {at:1,remove:["natureSense","wildEmpathy"],give:"spiritSense"},
+    {at:2,remove:["woodlandStride","tracklessStep"],give:"placeMagic"},
+    {at:9,remove:[],give:"walkLines"},
+    {at:13,remove:["thousandFaces"],give:"emptyBody"}
+  ],
+  natureFang:[
+    {at:1,remove:["natureSense","wildEmpathy","woodlandStride"],give:"study"},
+    {at:4,remove:["wildShape"],give:"slayerTalent"},
+    {at:4,remove:["resistLure"],give:"sneak"},
+    {at:9,remove:["venomImmunity"],give:"swiftStudy"}
+  ]
+};
+export function featureChain(rank:number, variants:string[]) {
+  const base:Record<string,number> = {natureSense:1,wildEmpathy:1,woodlandStride:2,tracklessStep:3,
+    resistLure:4,wildShape:4,venomImmunity:9,thousandFaces:13,timeless:15};
+  const claims = new Set<string>();
+  const changes = variants.flatMap(id=>{
+    if (id!=="menhir" && id!=="natureFang") throw new RangeError("variant");
+    return replacements[id];
+  });
+  for (const change of changes) for (const id of change.remove) {
+    if (claims.has(id)) throw new RangeError("conflict");
+    claims.add(id);
+  }
+  return [...Object.keys(base).filter(k=>base[k]<=rank && !claims.has(k)),
+    ...changes.filter(c=>c.at<=rank).map(c=>c.give)];
+}
+
+export const feats = ["improvedInitiative","toughness","dodge","mobility","powerAttack","cleave",
+  "greatFortitude","lightningReflexes","ironWill","combatReflexes","combatExpertise","naturalSpell","deadlyAim",
+  "craftArms","scribeScroll","brewPotion","craftWand","craftWondrous","forgeRing"] as const;
+export const choices = ["animal","domain","hunter","allies","familiar","object","fastStealth","bleedingAttack",
+  "combatTrick","surpriseAttack","resiliency","slowReactions","minorMagic","majorMagic",
+  "finesseRogue","ledgeWalker","quickDisable","standUp","trapSpotter"] as const;
+export function choiceList(job:Job,rank:number) {
+  if (job==="druid" && rank===1) return ["animal","domain"];
+  if (job==="ranger" && rank===4) return ["hunter","allies"];
+  if (job==="wizard" && rank===1) return ["familiar","object"];
+  if (job==="rogue" && rank%2===0) return choices.slice(6);
+  return [];
+}
+
+export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides={}) {
+  const {steps,race,scores,flexible} = build;
+  const level = steps.length;
+  if (build.version!==1 || !races.includes(race) || !abilities.includes(flexible) || level>20 ||
+      !abilities.every(k=>Number.isInteger(scores[k]) && scores[k]>=1 && scores[k]<=50)) throw new RangeError("scores");
+  const changes = raceMods[race] ?? {[flexible]:2};
+  const score = {...scores};
+  const mods = {...scores};
+  let originalStrength=0;
+  for (const k of abilities) {
+    score[k] += (changes[k] ?? 0) + steps.filter(s=>s.boost===k).length;
+    if (score[k]<1) throw new RangeError("scores");
+    if (k==="str") originalStrength=mod(score[k]);
+    if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
+    mods[k] = mod(score[k]);
+  }
+  const levels = Object.fromEntries(jobs.map(k=>[k,steps.filter(s=>s.job===k).length])) as Record<Job,number>;
+  const trained = jobs.filter(k=>levels[k]);
+  const progression = (job:Job) => ["wizard","sorcerer"].includes(job) ? 0.5 :
+    ["barbarian","fighter","paladin","ranger"].includes(job) ? 1 : 0.75;
+  const base = trained.reduce((sum,k)=>sum+Math.floor(levels[k]*progression(k)),0);
+  const rules = bag.rules ?? [];
+  const bab = overrides.bab ?? ruleValue(base,"bab",rules,bag.ruling);
+  const variants = steps.flatMap(s=>s.variants);
+  const features = [...featureChain(levels.druid,variants),...steps.map(s=>s.choice).filter(Boolean)];
+  if (steps.some(s=>s.specialist)) features.push("specialist");
+  const taken = [...new Set([...steps.flatMap(s=>s.feats),...(bag.feats??[])])];
+  const small = race==="halfling" || race==="gnome";
+  const actual=bag.body?.current??sizeStats(small?3:4);
+  const size=actual.attack;
+  const enc = load(score.str,small,bag);
+  const dex = Math.min(enc.cap,mods.dex);
+  const monk = levels.monk && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
+  const dodge = Number(taken.includes("dodge"));
+  const flat = 10+size+Math.min(0,dex)+monk;
+  const touch = 10+size+dex+monk+dodge;
+  const armor = enc.armor+enc.shield;
+  const naturalSpeed = small || race==="dwarf" ? 20 : 30;
+  const normal = naturalSpeed+(levels.barbarian && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0) +
+    (levels.monk && !enc.armored && enc.category==="light" ? Math.floor(levels.monk/3)*10 : 0);
+  const speed = enc.category==="over" ? 0 : race==="dwarf" || !enc.slowed ? normal : Math.ceil(normal*2/15)*5;
+  const save = (k:keyof typeof good,ability:Ability,feat:string) => mods[ability]+
+    trained.reduce((sum,job)=>sum+(good[k].includes(job) ? 2+Math.floor(levels[job]/2) : Math.floor(levels[job]/3)),0)+
+    (levels.paladin>=2 ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling");
+  const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+mods.con),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
+  const ability=bag.scheme?.ability??(bag.bow?"dex":"str");
+  const values = {bab,hp,ac:touch+armor,touch,flat:flat+armor,flatTouch:flat,
+    cmb:bab+(actual.index<=2?mods.dex:mods.str)-size,cmd:10+bab+mods.str+mods.dex-size+dodge+monk,
+    fort:save("fort","con","greatFortitude"),ref:save("ref","dex","lightningReflexes"),will:save("will","wis","ironWill"),
+    initiative:mods.dex+(taken.includes("improvedInitiative")?4:0),speed,
+    attack:(ability==="manual"?size-(bag.body?.original.attack??size):bab+mods[ability]+size)+(bag.scheme?.bonus??0)+(bag.enhancement ?? 0)};
+  const defaults:Partial<Record<typeof totals[number],Ability>> = {
+    attack:ability==="manual"?undefined:ability,initiative:"dex",fort:"con",ref:"dex",will:"wis",cmb:actual.index<=2?"dex":"str"
+  };
+  for (const k of totals) if (k!=="bab") {
+    values[k] = overrides[k] ?? ruleValue(values[k],k,rules,bag.ruling,mods,defaults[k]);
+  }
+  values.hp = Math.max(1,values.hp);
+  const restedMax=rules.some(r=>r.when==="wounded" && r.target==="hp") ?
+    Math.max(1,overrides.hp??ruleValue(hp,"hp",rules.filter(r=>r.when!=="wounded"),bag.ruling)):values.hp;
+  values.speed = Math.max(0,values.speed);
+  const ranks = skills.map(skill=>{
+    const rank = steps.reduce((sum,s)=>sum+(s.ranks[skill.id] ?? 0),0);
+    const classSkill = trained.some(job=>skill.classes.includes(job));
+    const raceBonus = (skill.id==="intimidate" && race==="halfOrc") ||
+      (skill.id==="perception" && ["elf","halfElf","gnome","halfling"].includes(race)) ||
+      (race==="halfling" && ["acrobatics","climb"].includes(skill.id)) ? 2 : 0;
+    const special = features.includes("natureSense") && ["knowledgeNature","survival"].includes(skill.id) ? 2 : 0;
+    const adjustment = skill.id==="stealth" ? actual.stealth : skill.id==="fly" ? actual.fly : 0;
+    return {...skill,rank,classSkill,total:rank+mods[skill.ability]+(classSkill && rank ? 3 : 0)-
+      enc.penalty*skill.penalty+adjustment+raceBonus+special};
+  });
+  const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
+  return {score,mods,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+    strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};
+}
+
+export type Derived = ReturnType<typeof derive>;
+export function rankBudget(d:Derived,human:boolean) {
+  return jobs.reduce((sum,j)=>sum+d.levels[j]*(Math.max(1,points[j]+d.mods.int)+Number(human)),0);
+}
+export function allowance(build:Build,job:Job,boost?:Ability) {
+  const d = derive(build);
+  const now = mod(d.score.int+Number(boost==="int"));
+  const earned = (j:Job,bonus:number)=>Math.max(1,points[j]+bonus);
+  const retroactive = build.steps.reduce((n,s)=>n+earned(s.job,now)-earned(s.job,d.mods.int),0);
+  return earned(job,now)+Number(build.race==="human")+retroactive;
+}
+
+export function featSlots(build:Build,job:Job) {
+  const next = build.steps.length+1;
+  const rank = build.steps.filter(s=>s.job===job).length+1;
+  return {general:next%2+Number(next===1 && build.race==="human"),
+    fighter:job==="fighter" && (rank===1 || rank%2===0)};
+}
+
+export function advance(build:Build,step:Level,approval?:{gm:string;reason:string}) {
+  const before = derive(build);
+  const rank = before.levels[step.job]+1;
+  const next = before.level+1;
+  const choices = choiceList(step.job,rank);
+  const slots = featSlots(build,step.job);
+  if (!jobs.includes(step.job) || next>20 || !Number.isInteger(step.die) || step.die<1 || step.die>dice[step.job] ||
+      (step.specialist && (step.job!=="wizard" || rank!==1)) ||
+      (next===1 && step.die!==dice[step.job]) || (step.variants.length && (step.job!=="druid" || rank!==1)) ||
+      (next%4===0 ? !step.boost || !abilities.includes(step.boost) : !!step.boost) ||
+      (choices.length ? !choices.includes(step.choice) : !!step.choice) ||
+      (step.choice && before.features.includes(step.choice)) || step.exception || step.undo) throw new RangeError("step");
+  const draft = {...build,steps:[...build.steps,{...step,feats:[]}]};
+  const d = derive(draft);
+  if (Object.entries(step.ranks).some(([k,n])=>!skills.some(s=>s.id===k) || !Number.isInteger(n) || n<0) ||
+      d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost)) {
+    throw new RangeError("ranks");
+  }
+  const combat = ["improvedInitiative","dodge","mobility","powerAttack","cleave","combatReflexes","combatExpertise","deadlyAim"];
+  const bonus = Number(slots.fighter)+Number(step.choice==="combatTrick");
+  if (step.feats.length>slots.general+bonus || step.feats.filter(f=>!combat.includes(f)).length>slots.general ||
+      step.feats.some(f=>!feats.some(k=>k===f)) || new Set([...before.taken,...step.feats]).size!==before.taken.length+step.feats.length) {
+    throw new RangeError("feats");
+  }
+  const missing:string[] = [];
+  const held = new Set([...before.taken,...step.feats]);
+  for (const f of step.feats) {
+    const craft=Object.entries(featLevel).find(([id])=>id===f);
+    if (craft && Math.max(...classes.map(k=>d.levels[k]-(k==="paladin"||k==="ranger"?3:0)))<craft[1]) missing.push(`CL ${craft[1]}`);
+    if (["powerAttack","cleave"].includes(f) && (d.score.str<13 || d.values.bab<1)) missing.push("STR 13 / BAB 1");
+    if (f==="cleave" && !held.has("powerAttack")) missing.push("powerAttack");
+    if ((f==="dodge" || f==="mobility") && d.score.dex<13) missing.push("DEX 13");
+    if (f==="mobility" && !held.has("dodge")) missing.push("dodge");
+    if (f==="combatExpertise" && d.score.int<13) missing.push("INT 13");
+    if (f==="deadlyAim" && (d.score.dex<13 || d.values.bab<1)) missing.push("DEX 13 / BAB 1");
+    if (f==="naturalSpell" && (d.score.wis<13 || !d.features.includes("wildShape"))) missing.push("WIS 13 / wildShape");
+  }
+  if (step.choice==="minorMagic" && d.score.int<10) missing.push("INT 10");
+  if (step.choice==="majorMagic") {
+    if (d.score.int<11) missing.push("INT 11");
+    if (!before.features.includes("minorMagic")) missing.push("minorMagic");
+  }
+  if (missing.length && (!approval?.gm || !approval.reason.trim())) throw new Prerequisite(missing);
+  const granted = missing.length && approval ? {...step,exception:{gm:approval.gm,reason:approval.reason.trim(),missing}} : step;
+  return {...build,steps:[...build.steps,granted]};
+}
+
+export class Prerequisite extends Error {
+  constructor(readonly missing:string[]) { super(missing.join(", ")); }
+}

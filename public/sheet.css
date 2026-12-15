@@ -1,0 +1,228 @@
+.reborn-resolution {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.reborn-resolution summary { cursor: pointer; font-weight: 700; padding: 3px 5px; }
+.reborn-resolution details { border-inline-start: 3px solid currentColor; padding-inline-start: 5px; }
+.reborn-resolution .passed { background: #25956930; }
+.reborn-resolution .failed { background: #cf552a33; }
+.reborn-resolution button { white-space: normal; height: auto; }
+
+.reborn-card,
+.reborn-card label,
+.reborn-card .reborn-health,
+.reborn-card fieldset,
+.reborn-attack,
+.reborn-attack .reborn-inputs {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.reborn-card label {
+  gap: 0.25rem;
+}
+
+.reborn-card {
+  min-height: 0;
+  overflow-y: auto;
+  grid-auto-rows: max-content;
+  gap: 0.5rem;
+}
+
+.reborn-card summary {
+  cursor: pointer;
+  padding-block: 0.25rem;
+}
+
+.reborn-hero {
+  display: grid;
+  gap: .45rem;
+  padding: .65rem;
+  border: 1px solid var(--color-warm-2);
+  border-radius: .4rem;
+}
+
+.reborn-hero .reborn-abilities {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .35rem;
+  font-size: .85rem;
+}
+
+.reborn-hero button, .directory-header button[data-reborn] {
+  height: auto;
+  white-space: normal;
+  line-height: 1.3;
+  padding-block: .35rem;
+}
+
+.reborn-hero [data-gear] button {
+  width: 100%;
+}
+
+.reborn-card select {
+  width: 100%;
+  min-width: 0;
+}
+
+.reborn-card .reborn-guard,
+.reborn-card .reborn-guard label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block: 0.2rem;
+}
+
+.reborn-card .reborn-guard label:first-child {
+  flex: 1;
+  justify-content: space-between;
+}
+
+.reborn-guard input[type="number"] {
+  max-width: 5rem;
+}
+
+.reborn-trace {
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+.reborn-card .reborn-health,
+.reborn-attack .reborn-inputs {
+  grid-template-columns: 1fr 1fr;
+}
+
+.reborn-attack p {
+  margin: 0;
+}
+
+.reborn-attack .reborn-inputs:has([name="confirmation"]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.reborn-attack input {
+  width: 100%;
+}
+
+/* WebKit collapses the auto-height dialog with Foundry's default zero flex basis. */
+dialog.application > .window-content:has(.reborn-attack, .reborn-legacy, .reborn-route, .reborn-battle) {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.reborn-battle {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 0.45rem;
+  max-height: 65vh;
+  overflow-y: auto;
+  grid-auto-rows: max-content;
+}
+
+.reborn-battle select[size] {
+  height: 16rem;
+  width: 100%;
+}
+
+.reborn-battle textarea {
+  min-height: 7rem;
+}
+
+.sbc-review {
+  overflow-wrap: anywhere;
+}
+
+.sbc-review .sbc-warning {
+  border-inline-start: .23rem solid #d58b22;
+  background: rgb(213 139 34 / 16%);
+  padding-inline-start: .35rem;
+}
+
+.sbc-review :is(th, td) {
+  padding: .25rem;
+  text-align: start;
+}
+
+.sbc-review td input {
+  width: 5rem;
+}
+
+.sbc-review label {
+  margin-block: .5rem;
+  flex-wrap: wrap;
+}
+
+.reborn-battle label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.reborn-battle :is(input[type="number"], select) {
+  flex: 1;
+  min-width: 0;
+}
+
+.reborn-battle p,
+.reborn-route {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.reborn-tactics input[type="checkbox"] {
+  width: 1rem;
+}
+
+.reborn-breakdown {
+  border-inline-start: 3px solid var(--color-warm-2);
+  padding-inline-start: 0.65rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.reborn-breakdown summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.reborn-turn {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  overflow-y: auto;
+  border-block: 1px solid var(--color-warm-2);
+}
+
+.reborn-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.reborn-turn button {
+  white-space: normal;
+  height: auto;
+  line-height: 1.25;
+  padding: 0.35rem 0.15rem;
+}
+
+.reborn-actions button:disabled {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.reborn-route label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.reborn-route :is(input, select) {
+  max-width: 7rem;
+}

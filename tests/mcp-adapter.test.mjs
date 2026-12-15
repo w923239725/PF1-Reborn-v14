@@ -1,0 +1,243 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { routePf1 } from '../integrations/foundry-mcp-bridge/adapter.mjs';
+import { inspectQueries, patchQueries, verifyManifest } from '../integrations/foundry-mcp-bridge/install.mjs';
+
+const actorId = 'ada';
+const sceneId = 'lair';
+const tokenUuid = id => `Scene.${sceneId}.Token.${id}`;
+const spell = Object.freeze({ id: 'embedded', name: 'Grease', type: 'spell', contentId: 'grease-spell',
+  aliases: Object.freeze(['油腻术']), description: '<p>Slippery terrain</p>', level: 1 });
+const gem = Object.freeze({ id: 'gem', name: 'Obsidian', type: 'gear', contentId: '', aliases: [],
+  description: '', quantity: 0, equipped: false });
+const summary = Object.freeze({
+  id: actorId, type: 'character', name: 'Ada', level: 0,
+  hp: Object.freeze({ value: 0, max: 12, temp: 3 }), ac: Object.freeze({ normal: 16, touch: 14, flat: 12 }),
+  items: Object.freeze([spell, gem]), conditions: Object.freeze(['prone']),
+  saves: Object.freeze({ fort: 2, ref: 0, will: 3 }),
+});
+
+function fixture() {
+  const toggles = { enabled: true, allowWriteOperations: true };
+  const token = (id, name, extra = {}) => ({ id, name, actorId, hidden: false, object:{isVisible:true}, ...extra });
+  const scene = { id: sceneId, tokens: [
+    token('caster', 'Clone'), token('goblin', 'Goblin'),
+    token('secret', 'Secret', { hidden: true }), token('occluded', 'Occluded', { object: { isVisible: false } }),
+  ] };
+  const api = {
+    getActorSummary: vi.fn(() => summary),
+    getTokenSummary: vi.fn((_scene, tokenId) => ({ ...summary, id: tokenId, name: 'Clone',
+      hp: { value: 4, max: 12, temp: 0 }, spellbook: { slots: [{ book: 'cleric', level: 2, remaining: 1 }] } })),
+    getSpellbookSummary: vi.fn(() => ({ slots: [{ book: 'wizard', level: 0, capacity: 1, atWill: true }] })),
+    searchCatalog: vi.fn(async () => []),
+    requestItemUse: vi.fn(async () => ({ status: 'pending', requestId: 'queue-id' })),
+  };
+  const game = {
+    user:{isGM:true},
+    packs:{get:()=>({visible:true,testUserPermission:()=>true,index:{has:()=>true}})},
+    actors: { contents: [{ id: actorId, name: 'Ada',visible:true,testUserPermission:()=>true, get system() { throw new Error('raw read'); } }] },
+    system: { id: 'pf1-reborn', api: { v1: api } },
+    scenes: { active: scene, get: id => id === scene.id ? scene : undefined },
+    settings: { get: vi.fn((_module, key) => toggles[key]) },
+  };
+  const access = { auditLog: vi.fn() };
+  return { api, game, scene, toggles, access, route: (route, data) => routePf1(game, access, route, data) };
+}
+
+describe('bridge payloads for character tools', () => {
+  it('requires current GM rights and never returns a stale catalog after the bridge was disabled', async()=>{
+    const {game,route,api,toggles}=fixture();
+    game.user.isGM=false;
+    await expect(route('getCharacterInfo',{characterId:actorId})).rejects.toThrow('disabled');
+    expect(api.getActorSummary).not.toHaveBeenCalled();
+    game.user.isGM=true;
+    api.searchCatalog.mockImplementation(async()=>{toggles.enabled=false;return []});
+    await expect(route('searchCompendium',{query:'haste'})).rejects.toThrow('disabled');
+  });
+  it('returns the full summary only through the read-only virtual entity',async()=>{
+    const {route}=fixture();
+    const data=await route('getCharacterEntity',{characterIdentifier:actorId,entityIdentifier:'pf1-reborn:summary'});
+    expect(data.entity.system.pf1Reborn).toEqual(summary);
+  });
+  it('projects HP/AC/level into the Node consumer fields without reading actor data or using a base actor for tokens', async () => {
+    const { api, route } = fixture();
+    const data = await route('getCharacterInfo', { characterName: ' aDA ' });
+    expect(api.getActorSummary).toHaveBeenCalledWith(actorId);
+    expect(data).toMatchObject({
+      id: actorId, system: { level: 0, attributes: { hp: { value: 0, max: 12, temp: 3 },
+        ac: { value: 16, touch: 14, flat: 12 } }, saves: { ref: { value: 0 } } },
+      items: [{ id: 'embedded', system: { level: 1 } }, { id: 'gem', system: { equipped: false, quantity: 0 } }],
+      effects: [{ id: 'condition:prone', disabled: false }],
+      spellcasting: [{ name: 'wizard', slots: { 0: { atWill: true } } }],
+    });
+    const token = await route('getCharacterInfo', { characterId: tokenUuid('caster') });
+    expect(api.getTokenSummary).toHaveBeenCalledWith(sceneId, 'caster');
+    expect(token).toMatchObject({ id: tokenUuid('caster'), system: { attributes: { hp: { value: 4 } } } });
+    expect(token.spellcasting).toEqual([{ name: 'cleric', type: 'spellcasting', slots: { 2: { remaining: 1 } } }]);
+    expect(api.getActorSummary).toHaveBeenCalledTimes(1);
+    expect(api.getSpellbookSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches exact identities only and fails closed on ambiguous or missing public methods', async () => {
+    const { game, api, route } = fixture();
+    game.actors.contents.push({ id: 'other', name: 'ADA',visible:true,testUserPermission:()=>true });
+    await expect(route('getCharacterInfo', { characterName: 'Ada' })).rejects.toThrow('ambiguous');
+    await expect(route('getCharacterInfo', { characterName: 'Ad' })).rejects.toThrow('not found');
+    await expect(route('getCharacterInfo', { characterName: 'Ada', characterId: 'ada' })).rejects.toThrow('one character');
+    await expect(route('getCharacterInfo', { characterName: 'Scene.a.Token.b.extra' })).rejects.toThrow('invalid token UUID');
+    delete api.getTokenSummary;
+    await expect(route('getCharacterInfo', { characterName: tokenUuid('caster') })).rejects.toThrow('getTokenSummary');
+    expect(api.getActorSummary).not.toHaveBeenCalled();
+    await expect(route('getCharacterInfo', { characterId: actorId })).resolves.toMatchObject({ id: actorId });
+  });
+
+  it('searches published aliases, descriptions, and conditions and serves the entity envelope', async () => {
+    const { api, access, route } = fixture();
+    const search = (query, extra = {}) => route('searchCharacterItems', { characterIdentifier: tokenUuid('caster'), query, ...extra });
+    await expect(search('油腻')).resolves.toMatchObject({ characterId: tokenUuid('caster'), matches: [spell], totalMatches: 1 });
+    await expect(search('slippery', { type: 'spell', limit: 1 })).resolves.toMatchObject({ matches: [spell] });
+    await expect(search('PrOnE', { type: 'effect' })).resolves.toMatchObject({ matches: [{ id: 'condition:prone' }] });
+    await expect(search('', { category: 'prepared' })).rejects.toThrow('unsupported item category');
+    expect(access.auditLog.mock.invocationCallOrder[0]).toBeLessThan(api.getTokenSummary.mock.invocationCallOrder[0]);
+    const entity = entityIdentifier => route('getCharacterEntity', { characterIdentifier: actorId, entityIdentifier });
+    await expect(entity('grease-spell')).resolves.toMatchObject({
+      success: true, entityType: 'item', entity: { system: { description: { value: spell.description }, level: 1 } },
+    });
+    await expect(entity('condition:prone')).resolves.toMatchObject({ entityType: 'effect', entity: { scope: 'actor' } });
+    api.getActorSummary.mockReturnValue({ ...summary, items: [spell, { ...spell, id: 'second' }] });
+    await expect(entity('油腻术')).rejects.toThrow('ambiguous');
+    await expect(entity('embedded')).resolves.toMatchObject({ entity: { id: 'embedded' } });
+  });
+});
+
+describe('bridge catalog tools', () => {
+  it('passes all eight native item types for Item packs and leaves type unset by default', async () => {
+    const { route, api } = fixture();
+    await route('searchCompendium', { query: 'elf', packType: 'Item' });
+    expect(api.searchCatalog.mock.calls.map(([, filters]) => filters.type))
+      .toEqual(['gear', 'spell', 'feat', 'buff', 'race', 'class', 'skill', 'trait']);
+    await route('searchCompendium', { query: 'elf' });
+    expect(api.searchCatalog).toHaveBeenLastCalledWith('elf', { source: 'pack', limit: 50 });
+  });
+
+  it('passes shorthand and named spell filters as true API criteria, preserving level zero', async () => {
+    const { route, api } = fixture();
+    const search = query => route('searchCompendium', { query, packType: 'Item' });
+    const hit = { id: 'one', uuid: 'Compendium.reborn.spells.Item.one', pack: 'reborn.spells',
+      name: 'Light', type: 'spell', source: 'pack', level: 0, contentId: 'light', description: 'Light source' };
+    api.searchCatalog.mockResolvedValue(Object.freeze([Object.freeze(hit)]));
+    await expect(search('wizard:3')).resolves.toMatchObject([{ ...hit, system: { level: 0, description: { value: 'Light source' } } }]);
+    expect(api.searchCatalog).toHaveBeenLastCalledWith('', { book: 'wizard', level: 3, type: 'spell', source: 'pack', limit: 50 });
+    await search('book:Wizard level:0 light');
+    expect(api.searchCatalog).toHaveBeenLastCalledWith('light', { book: 'wizard', level: 0, type: 'spell', source: 'pack', limit: 50 });
+    await expect(search('wizard:3 level:2')).rejects.toThrow('conflicting level');
+    await expect(search('book: level:2')).rejects.toThrow('invalid spell query');
+    await expect(route('searchCompendium', { query: 'wizard:3', packType: 'Actor' })).rejects.toThrow('conflicting compendium');
+    await expect(route('searchCompendium', { query: 'fireball', filters: { rarity: 'rare' } })).rejects.toThrow('unsupported field');
+    expect(api.searchCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it('queries world, token and pack NPCs, preserves criteria and suppresses non-visible token hits', async () => {
+    const { route, api } = fixture();
+    const hit = (source, id, uuid) => Object.freeze({
+      id, source, type: 'npc', name: id, uuid, size: 'small', creatureType: 'humanoid', challengeRating: 0.5,
+      hasSpells: false, traits: ['goblinoid'], ...(source === 'pack' ? { pack: 'reborn.npcs' } : {}),
+    });
+    api.searchCatalog.mockImplementation(async (_query, { source }) => Object.freeze(
+      source === 'token' ? ['goblin', 'secret', 'occluded', 'missing'].map(id => hit(source, id, tokenUuid(id))) :
+        [hit(source, source, source === 'world' ? 'Actor.world' : 'Compendium.reborn.npcs.Actor.pack')],
+    ));
+    const filters = { challengeRating: { min: 0, max: 1 }, hasSpells: false, traits: ['Goblinoid'], size: 'small' };
+    const result = await route('listCreaturesByCriteria', filters);
+    for (const source of ['world', 'token', 'pack']) {
+      expect(api.searchCatalog).toHaveBeenCalledWith('', { ...filters, traits: ['goblinoid'], type: 'npc', source, limit: 100 });
+    }
+    expect(result.creatures.map(({ id }) => id)).toEqual([tokenUuid('goblin'), 'pack', 'world']);
+    expect(result.searchSummary).toMatchObject({ packsSearched: 1, totalCreaturesFound: 3,
+      pf1Reborn: [{ id: tokenUuid('goblin'), challengeRating: 0.5, hasSpells: false }, {}, {}] });
+    await expect(route('listCreaturesByCriteria', { challengeRating: { min: 2, max: 1 } })).rejects.toThrow('invalid challenge');
+    api.searchCatalog.mockRejectedValue(new Error('catalog unavailable'));
+    await expect(route('listCreaturesByCriteria', { source: 'token' })).rejects.toThrow('catalog unavailable');
+  });
+});
+
+describe('item use queues only a GM request', () => {
+  const request = { actorIdentifier: tokenUuid('caster'), itemIdentifier: '油腻术',
+    options: { consume: true, skipDialog: true }, targets: ['self', tokenUuid('goblin')] };
+
+  it('audits before resolving and queuing, uses canonical item and target IDs, and reports pending', async () => {
+    const { api, access, route } = fixture();
+    const result = await route('useItem', request);
+    expect(access.auditLog.mock.invocationCallOrder[0]).toBeLessThan(api.getTokenSummary.mock.invocationCallOrder[0]);
+    expect(api.requestItemUse).toHaveBeenCalledExactlyOnceWith(tokenUuid('caster'), 'embedded', ['caster', 'goblin']);
+    expect(access.auditLog).toHaveBeenLastCalledWith('useItem', expect.objectContaining({ requestId: 'queue-id' }), 'success');
+    expect(result).toMatchObject({ success: true, status: 'pending', requestId: 'queue-id', requiresGMInteraction: true });
+  });
+
+  it('does not queue after disabled switches, rejected audit, or invalid/ambiguous targets', async () => {
+    const { toggles, api, route, scene, access } = fixture();
+    toggles.enabled = false;
+    await expect(route('useItem', request)).rejects.toThrow('bridge is disabled');
+    toggles.enabled = true;
+    toggles.allowWriteOperations = false;
+    await expect(route('useItem', request)).rejects.toThrow('write operations are disabled');
+    expect(api.getTokenSummary).not.toHaveBeenCalled();
+    expect(access.auditLog).not.toHaveBeenCalled();
+    toggles.allowWriteOperations = true;
+    access.auditLog.mockRejectedValueOnce(new Error('audit failed'));
+    await expect(route('useItem', request)).rejects.toThrow('audit failed');
+    scene.tokens.push({ id: 'other', name: 'Goblin', hidden: false,object:{isVisible:true} });
+    await expect(route('useItem', { ...request, targets: ['Goblin'] })).rejects.toThrow('ambiguous target');
+    await expect(route('useItem', { ...request, targets: ['secret'] })).rejects.toThrow('target not found');
+    await expect(route('useItem', { ...request, targets: ['self', 'caster'] })).rejects.toThrow('duplicate targets');
+    await expect(route('useItem', { ...request, options: { spellLevel: 3 } })).rejects.toThrow('unsupported item use options');
+    expect(api.requestItemUse).not.toHaveBeenCalled();
+  });
+
+  it('reports an invalid or rejected system response as a failure, never as an applied item', async () => {
+    const { api, access, route } = fixture();
+    api.requestItemUse.mockResolvedValue({ status: 'applied', requestId: 'invalid' });
+    await expect(route('useItem', request)).rejects.toThrow('did not return a pending GM request');
+    expect(access.auditLog).toHaveBeenLastCalledWith('useItem', expect.objectContaining({ itemId: 'embedded' }),
+      'failure', expect.any(String));
+    delete api.requestItemUse;
+    await expect(route('useItem', request)).rejects.toThrow('requestItemUse is unavailable');
+  });
+});
+
+describe('pinned installer state machine', () => {
+  const anchors = [
+    'return await this.dataAccess.getCharacterInfo(identifier);',
+    'return await this.dataAccess.getCharacterEntity(data);',
+    'return await this.dataAccess.searchCompendium(data.query, data.packType, data.filters);',
+    'const result = await this.dataAccess.listCreaturesByCriteria(data);',
+    'return await this.dataAccess.useItem({',
+    'return await this.dataAccess.searchCharacterItems({',
+  ];
+  const source = anchors.map(line => `            ${line}\n`).join('');
+  const original = Buffer.from(source);
+  const digest = createHash('sha256').update(original).digest('hex');
+  const asset = Buffer.from('adapter asset');
+  const inspect = (live, backup, adapter) => inspectQueries(live, backup, adapter, asset, digest);
+
+  it('requires the known module and one precise anchor per route; retains original branches', () => {
+    expect(() => verifyManifest({ id: 'foundry-mcp-bridge', version: '0.8.5', esmodules: ['dist/main.js'] })).toThrow('0.8.4');
+    expect(() => patchQueries(source + source)).toThrow('unexpected query signature');
+    const patched = patchQueries(source);
+    expect(patched.match(/game.system\?\.id === 'pf1-reborn'/gu)).toHaveLength(6);
+    for (const line of anchors.filter(line => !line.startsWith('const result'))) expect(patched).toContain(line);
+    expect(patched).toContain(': await this.dataAccess.listCreaturesByCriteria(data);');
+  });
+
+  it('accepts repeat installs and recoverable interruptions, rejects changed targets or backups', () => {
+    const fresh = inspect(original);
+    expect(fresh.status).toBe('pristine');
+    expect(inspect(fresh.patched, original, asset).status).toBe('installed');
+    expect(inspect(fresh.patched, original).status).toBe('patched queries missing adapter');
+    expect(inspect(original, original, asset).status).toBe('original queries with staged adapter');
+    expect(() => inspect(fresh.patched)).toThrow('no verified original backup');
+    expect(() => inspect(fresh.patched, asset)).toThrow('backup checksum mismatch');
+    expect(() => inspect(asset, original, asset)).toThrow('not the pinned original or exact patch');
+    expect(() => inspect(original, original, Buffer.from('unexpected'))).toThrow('adapter bytes differ');
+  });
+});

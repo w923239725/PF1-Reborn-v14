@@ -1,0 +1,278 @@
+import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
+import { casting, dailyReset } from "../character/daily";
+import { restPatch, restored } from "../character/sheet";
+import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
+import { commitInTurn, ensureSettled, equal, interrupted, jobs, ledger } from "../economy/ledger";
+import { progress } from "../economy/crafting";
+import { checkGM, report, scope } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { conditions } from "../rules/encounter";
+import { button, confirm, esc, input, text, tr } from "../spells/display";
+import { available, slotKey, spendSlot } from "../spells/books";
+import { rounds } from "../spells/schema";
+import { timers, timedSpells, visibleTimers, type Timed } from "./effects";
+import { jumps, workPlan } from "./plan";
+
+const t=(k:string)=>game.i18n.localize(`Reborn.Time.${k}`);
+const actors=()=>[...game.actors].filter(a=>!a.isToken);
+const title=(r:Timed)=>r.kind==="spell"?text(timedSpells.find(s=>s.id===r.key)!).name:
+  game.i18n.localize(`Reborn.Battle.${r.key}`);
+const check=(name:string,label:string)=>`<label><input type="checkbox" name="${name}">${esc(label)}</label>`;
+const option=(key:string,label:string)=>`<option value="${esc(key)}">${esc(label)}</option>`;
+const auditKey=()=>`${scope}.clock:${game.world.id}:${game.user.id}`;
+function history():string[] {
+  const raw=localStorage.getItem(auditKey());
+  if (!raw) return [];
+  try {
+    const values=JSON.parse(raw);
+    if (Array.isArray(values) && values.every(v=>typeof v==="string")) return values;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  localStorage.setItem(`${auditKey()}:corrupt`,raw);
+  localStorage.removeItem(auditKey());
+  ui.notifications.warn(t("auditError"));
+  return [];
+}
+async function timerMenu(a:Actor) {
+  checkGM();
+  const prior=stamp(a),current=timers(a),now=game.time.worldTime;
+  const casts=timedSpells.flatMap(spell=>spell.bindings.flatMap(({book,level})=>{
+    const key=slotKey(book,level);
+    const row=a.system.spellSlots[key];
+    if (!available(row,book,spell)) return [];
+    const cl=a.system.build?casting(character(a),book,level).cl:a.system.battle.level;
+    return [{spell,key,book,level,cl,row}];
+  }));
+  const data=await input(t("timer"),`<p>${t("timeHint")}</p><select name="choice">
+    ${casts.map((c,i)=>option(`cast${i}`,`${t("cast")} · ${text(c.spell).name} · ${tr(c.book)} ${c.level} · CL ${c.cl}`)).join("")}
+    ${timedSpells.map(s=>option(s.id,`${t("received")} · ${text(s).name}`)).join("")}
+    ${conditions.map(k=>option(k,game.i18n.localize(`Reborn.Battle.${k}`))).join("")}
+    ${current.map(r=>option(r.id,`${t("remove")} · ${title(r)} · ${r.end}s`)).join("")}</select>
+    <label>CL<input type="number" name="level" min="1" max="20" value="1" required></label>
+    <label>${t("seconds")}<input type="number" min="1" max="31536000" name="duration"></label>`);
+  if (!data) return;
+  const removed=current.find(v=>v.id===data.choice);
+  const cast=casts.find((_,i)=>`cast${i}`===data.choice);
+  const spell=cast?.spell??timedSpells.find(s=>s.id===data.choice);
+  const condition=conditions.find(k=>k===data.choice);
+  const level=cast?.cl??Number(data.level);
+  const seconds=data.duration==null || data.duration==="" ? (spell?6*(rounds(spell.rule.duration,level)??0):0) : Number(data.duration);
+  if (!removed && ((!spell && !condition) || !Number.isSafeInteger(level) || level<1 || level>20 ||
+      !Number.isSafeInteger(seconds) || seconds<=0 || seconds>31536000 || current.length>=100)) throw new LabError("InvalidNumber");
+  const row:Timed=removed??{id:foundry.utils.randomID(),end:Math.floor(now)+seconds,kind:spell?"spell":"condition",
+    key:spell?.id??condition!,level};
+  const entries=removed?current.filter(v=>v.id!==removed.id):[...current,row];
+  const action=removed?t("remove"):cast?`${t("cast")} ${tr(cast.book)} ${cast.level}`:t("received");
+  if (!await confirm(t("timer"),`${a.name} · ${action} · ${title(row)} · CL ${row.level} → ${row.end}s`)) return;
+  await turnWrite(async()=>{
+    if (cast?.level) await ensureSettled();
+    guard(a,prior);
+    if (game.time.worldTime!==now) throw new LabError("Conflict");
+    const patch:Record<string,unknown>={"system.timed.entries":entries};
+    if (cast && cast.level) {
+      patch[`system.spellSlots.${cast.key}.spent`]=spendSlot(cast.row,{id:row.id,book:cast.book,level:cast.level,spell:cast.spell.id}).spent;
+    }
+    if (!await a.update(patch) || !equal(timers(a),entries) ||
+        (cast && cast.level && !a.system.spellSlots[cast.key]?.spent.some(s=>s.id===row.id))) throw new LabError("Uncertain");
+  });
+}
+
+type Selection={effects:boolean;summons:boolean;craft:boolean;rest:string[]};
+function eligible(row:Summon) {
+  const token=game.scenes.get(row.scene)?.tokens.get(row.token);
+  return token && !token.actorLink && token.actorId===row.template && token.getFlag(scope,"summon")===row.key &&
+    ![...game.combats].some(c=>c.turns.some(p=>p.token===token));
+}
+export async function plan(from:number,to:number,selection:Selection) {
+  checkGM();
+  if (!Number.isFinite(from) || !Number.isSafeInteger(to) || to<0 || to>1e12 || to===from) throw new LabError("InvalidNumber");
+  if (to<from) selection={effects:false,summons:false,craft:false,rest:[]};
+  if (new Set(selection.rest).size!==selection.rest.length) throw new LabError("Invalid");
+  const list=actors();
+  const effects=selection.effects?list.flatMap(a=>{
+    const expired=timers(a).filter(r=>r.end<=to);
+    return expired.length?[{actor:a.id,name:a.name,expired}]:[];
+  }):[];
+  const due=selection.summons?expiringSummons(to):[];
+  const summons=due.filter(eligible);
+  const blocked=due.length-summons.length;
+  const rests=selection.rest.map(id=>{
+    const a=game.actors.get(id);
+    if (!a || a.isToken || !a.system.build || a.type!=="character") throw new LabError("Invalid");
+    const s=a.system;
+    const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
+    const hp=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions).hp;
+    return {id,name:a.name,tooSoon,hp,before:s.hp.value,stamp:stamp(a),
+      spent:Object.values(s.spellSlots).reduce((sum,r)=>sum+r.spent.length,0)};
+  });
+  if (selection.craft && !game.settings.get(scope,"crafting")) throw new LabError("Blocked");
+  if (!selection.craft && rests.some(r=>!r.tooSoon)) await ensureSettled();
+  const log=selection.craft?await ledger():[];
+  if (interrupted(log)) throw new LabError("Pending");
+  const queue=jobs(log);
+  const work=workPlan(from,to,queue);
+  if (work.reduce((n,w)=>n+w.days.length,0)>100) throw new LabError("InvalidNumber");
+  const writing=[...effects.map(e=>e.actor),...rests.filter(r=>!r.tooSoon).map(r=>r.id),
+    ...work.filter(w=>w.days.length).map(w=>w.actor)];
+  for (const id of new Set(writing)) {
+    const a=game.actors.get(id);
+    if (!a) throw new LabError("Conflict");
+    guard(a,stamp(a));
+  }
+  const last=log.filter(e=>e.phase!=="undone").at(-1);
+  return {from,to,selection,effects,summons,blocked,rests,work,revision:[log.length,last?.id,last?.phase]};
+}
+type Plan=Awaited<ReturnType<typeof plan>>;
+function describe(p:Plan) {
+  const names=p.summons.map(s=>game.scenes.get(s.scene)?.tokens.get(s.token)?.name);
+  return [`${p.from}s → ${p.to}s`,p.to<p.from?t("rewind"):t("independent"),
+    ...(["effects","summons","craft"] as const).map(k=>`${p.selection[k]?"✓":"—"} ${t(k)}`),
+    ...p.effects.map(e=>`${e.name}: ${e.expired.map(title).join(", ")}`),
+    ...(names.length?[`${t("summons")}: ${names.join(", ")}`]:[]),
+    ...(p.blocked?[`${t("protected")}: ${p.blocked}`]:[]),
+    ...p.work.map(w=>`${game.actors.get(w.actor)?.name} · ${w.name}: +${w.days.length*8}h${w.stop?` · ${t(w.stop)}`:""}`),
+    ...p.rests.map(r=>`${t("rest")} · ${r.name}: ${r.tooSoon?t("early"):`HP ${r.before} → ${r.hp}, ${t("slots")} ${r.spent}`}`)
+  ].join("\n");
+}
+async function expireEffects(items:Plan["effects"]) {
+  for (const e of items) {
+    const a=game.actors.get(e.actor);
+    if (!a) throw new LabError("Conflict");
+    guard(a,stamp(a));
+    const live=timers(a);
+    if (e.expired.some(r=>r.end>game.time.worldTime || !live.some(v=>equal(v,r)))) throw new LabError("Conflict");
+    const entries=live.filter(r=>!e.expired.some(v=>v.id===r.id));
+    if (!await a.update({"system.timed.entries":entries}) || !equal(timers(a),entries)) throw new LabError("Uncertain");
+  }
+}
+let advancing=false;
+export async function advance(p:Plan) {
+  await turnWrite(async()=>{
+    checkGM();
+    if (!equal(p,await plan(p.from,p.to,p.selection)) || game.time.worldTime!==p.from) throw new LabError("Conflict");
+    const previous=history().slice(-49);
+    const note=`${new Date().toISOString()} · ${describe(p)}`;
+    const audit=(stage:string)=>localStorage.setItem(auditKey(),JSON.stringify([...previous,`${note}\n${stage}`]));
+    const finishAudit=(stage:string)=>{
+      try {audit(stage);}
+      catch (error) {
+        console.error("Reborn | Clock audit",error);
+        ui.notifications.error(t("auditError"));
+      }
+    };
+    const verify=()=>{
+      checkGM();
+      if (game.time.worldTime!==p.to) throw new LabError("Conflict");
+    };
+    audit(t("pending"));
+    advancing=true;
+    let count=0;
+    try {
+      await game.time.advance(p.to-p.from,{rebornClock:true});
+      verify();
+      for (const r of p.rests) {
+        if (r.tooSoon) continue;
+        const a=game.actors.get(r.id);
+        if (!a) throw new LabError("Conflict");
+        guard(a,r.stamp);
+        if (!await a.update({...restPatch(a,p.to,r.hp),...invalidateHealth}) || !restored(a,p.to,r.hp)) throw new LabError("Uncertain");
+        count++;verify();
+      }
+      for (const e of p.effects) {await expireEffects([e]);count++;verify();}
+      for (const s of p.summons) {await expireSeconds([s]);count++;verify();}
+      for (const w of p.work) for (const day of w.days) {
+        await commitInTurn("craft",undefined,log=>{
+          verify();
+          const job=jobs(log).find(j=>j.id===w.id);
+          const a=game.actors.get(w.actor);
+          if (!job || !a || job.actor!==w.actor) throw new LabError("Conflict");
+          guard(a,stamp(a));
+          return progress(a,job,log,"work",8,undefined,day);
+        });
+        count++;verify();
+      }
+      finishAudit(`${t("done")} · ${count}`);
+    } catch (error) {
+      finishAudit(`${t("interrupted")} · ${count} · ${game.time.worldTime}s`);
+      ui.notifications.error(t("interrupted"));
+      throw error;
+    } finally {advancing=false;}
+  });
+}
+let scheduled:ReturnType<typeof setTimeout>;
+export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
+  if (!designated() || !game.ready || !game.socket.connected) return;
+  clearTimeout(scheduled);
+  if (advancing || options?.rebornClock || !(delta>0) || !Number.isFinite(time) || time<0) return;
+  const run=()=>{
+    if (!designated() || !game.ready || !game.socket.connected || advancing || game.time.worldTime!==time) return;
+    const effects=actors().flatMap(a=>{
+      const expired=visibleTimers(a).filter(r=>r.end<=time);
+      return expired.length?[{actor:a.id,name:a.name,expired}]:[];
+    });
+    const summons=expiringSummons(time).filter(eligible);
+    if (!effects.length && !summons.length) return;
+    let acquired=false;
+    void turnWrite(async()=>{
+      acquired=true;
+      const done:string[]=[];
+      for (const e of effects) {
+        if (game.time.worldTime!==time) break;
+        try {await expireEffects([e]);done.push(`${e.name}: ${e.expired.map(title).join(", ")}`);}
+        catch (error) {report(error);}
+      }
+      for (const s of summons) {
+        if (game.time.worldTime!==time) break;
+        try {await expireSeconds([s]);done.push(`${t("summons")}: ${s.token}`);}
+        catch (error) {report(error);}
+      }
+      if (done.length) localStorage.setItem(auditKey(),JSON.stringify([...history().slice(-49),
+        `${new Date().toISOString()} · ${time}s · ${done.join("; ")}`]));
+    }).catch(error=>{
+      if (!acquired && error instanceof LabError && error.code==="Conflict") scheduled=setTimeout(run,100);
+      else report(error);
+    });
+  };
+  scheduled=setTimeout(run,80);
+}
+async function panel() {
+  checkGM();
+  const from=game.time.worldTime;
+  const targets=actors().filter(a=>a.type==="character" && a.system.build);
+  const data=await input(`${t("title")} · ${from}s`,
+    `<select name="jump">${jumps.map((n,i)=>option(String(n),t(`jump${i}`))).join("")}${option("set",t("set"))}</select>
+     <label>${t("absolute")}<input name="absolute" type="number" min="0" step="1"></label>
+     <p>${t("independent")}</p>${check("effects",t("effects"))}${check("summons",t("summons"))}
+     ${check("craft",t("craft"))}${check("rest",t("rest"))}
+     <details><summary>${t("party")}</summary>${targets.map(a=>check(`a${a.id}`,a.name)).join("")}</details>
+     <details><summary>${t("audit")}</summary>${history().reverse().map(v=>`<p>${esc(v)}</p>`).join("")}</details>`,t("preview"));
+  if (!data) return;
+  const delta=jumps.find(n=>String(n)===data.jump);
+  const to=delta?Math.floor(from)+delta:data.jump==="set" && data.absolute!=="" && data.absolute!=null?Number(data.absolute):NaN;
+  const rest=data.rest===true?targets.filter(a=>data[`a${a.id}`]===true).map(a=>a.id):[];
+  if (data.rest && !rest.length && to>=from) throw new LabError("Invalid");
+  const p=await plan(from,to,{effects:data.effects===true,summons:data.summons===true,craft:data.craft===true,rest});
+  if (!await confirm(t("preview"),describe(p))) return;
+  await advance(p);
+  const held=p.work.filter(w=>w.stop);
+  if (held.length) ui.notifications.warn(`${t("hold")} · ${esc(held.map(w=>w.name).join(", "))}`);
+  else ui.notifications.info(t("done"));
+}
+export function initClock() {
+  Hooks.on("renderActorDirectory",(_,html)=>{
+    if (designated() && !html.querySelector("[data-reborn=clock]")) button(html.querySelector(".directory-header")??html,"clock",panel);
+  });
+  Hooks.on("renderCreatureSheet",({actor:a},html)=>{
+    const root=html.querySelector<HTMLElement>(".reborn-card");
+    if (!root || !a.isOwner || a.isToken || root.querySelector("[data-reborn=timer]")) return;
+    if (designated()) button(root,"timer",()=>timerMenu(a));
+    for (const r of visibleTimers(a)) {
+      const item=html.ownerDocument.createElement("small");
+      item.textContent=`${title(r)} · CL ${r.level} · ${t("until")} ${r.end}s`;
+      root.append(item);
+    }
+  });
+  Hooks.on("updateWorldTime",tick);
+}

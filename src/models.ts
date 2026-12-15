@@ -1,0 +1,223 @@
+import { energyTypes } from "./rules/mitigation";
+import { coins, mod, type Derived } from "./character/rules";
+import { character } from "./character/actor";
+import { drainedLevels, prepareProfile, stature } from "./character/stature";
+import { deriveBooks } from "./character/daily";
+import { companionHP, wolf } from "./character/companion";
+import { ruleValue } from "./character/house";
+import { defaultLoadout, selected } from "./rules/loadout";
+import { derivedPools } from "./content/character";
+
+const { NumberField, SchemaField } = foundry.data.fields;
+const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
+type Model=foundry.documents.Actor["system"];
+const books=new WeakMap<foundry.documents.Actor,{key:string;value:Model["spellSlots"]}>();
+function spellbooks(a:foundry.documents.Actor,d:Derived,stored:Model["spellSlots"]) {
+  const key=JSON.stringify([d.levels,d.score,d.features,d.rules,d.ruling,stored]);
+  const old=books.get(a);
+  if (old?.key===key) return structuredClone(old.value);
+  const value=structuredClone(deriveBooks(d,stored));
+  books.set(a,{key,value});
+  return structuredClone(value);
+}
+
+function optionalScore() {
+  return new NumberField({ required: true, nullable: true, integer: true, initial: null });
+}
+
+function bounded(initial: number, min: number, max: number) {
+  return new NumberField({ required: true, nullable: false, integer: true, initial, min, max });
+}
+
+export class CreatureData extends foundry.abstract.TypeDataModel {
+  declare parent:foundry.documents.Actor;
+  declare _source:Model;
+
+  static override defineSchema() {
+    const { ObjectField, BooleanField } = foundry.data.fields;
+    const optional = () => new ObjectField({required:true,nullable:true,initial:null});
+    return {
+      build:optional(), bond:optional(), rulings:optional(), creature:optional(), house:house(),
+      npcScores:new ObjectField({required:true,nullable:false,initial:{}}),
+      stature:new ObjectField({required:true,nullable:false,initial:{base:"auto",shape:"tall"}}),
+      loadout:new ObjectField({required:true,nullable:false,initial:defaultLoadout}),
+      timed:new ObjectField({required:true,nullable:false,initial:{entries:[]}}),
+      venue:new foundry.data.fields.StringField({required:true,initial:"none"}),
+      secret:new BooleanField({initial:false}),
+      wallet:new SchemaField(Object.fromEntries(coins.map(k=>[k,bounded(0,0,100000000)]))),
+      extensions:new ObjectField({required:true,nullable:false,initial:{tracks:{},pools:{}}}),
+      lastRest:optionalScore(),
+      initiative: new NumberField({ required: true, nullable: false, integer: true, initial: 0 }),
+      speed: optionalScore(),
+      spellSlots: new foundry.data.fields.ObjectField({ required: true, nullable: false, initial: {} }),
+      magic: new SchemaField({
+        undead: new foundry.data.fields.BooleanField({ initial: false }),
+        favored: bounded(0, 0, 30),
+        natural: new foundry.data.fields.BooleanField({ initial: false }),
+        bow: new foundry.data.fields.BooleanField({ initial: false }),
+        armor: bounded(0, 0, 99), shield: bounded(0, 0, 99), enhancement: bounded(0, 0, 99)
+      }),
+      battle: new SchemaField({
+        reach:bounded(5,5,10),minimum:bounded(5,5,10),
+        threatens: new foundry.data.fields.BooleanField({ initial: false }),
+        reflexes: new foundry.data.fields.BooleanField({ initial: false }),
+        opportunities: bounded(1, 0, 20),
+        strikes: bounded(1, 1, 4),
+        level: bounded(1, 1, 20),
+        slots: bounded(0, 0, 99),
+        dc: bounded(15, 1, 100),
+        sr: bounded(0, 0, 100),
+        fort: optionalScore(), ref: optionalScore(), will: optionalScore()
+      }),
+      ac: new NumberField({ required: true, nullable: false, integer: true, initial: 10 }),
+      defenses: new SchemaField({
+        touch: optionalScore(), flat: optionalScore(), flatTouch: optionalScore(), maneuver: optionalScore()
+      }),
+      dr: bounded(0, 0, 10000),
+      energy: new SchemaField(Object.fromEntries(energyTypes.map(key => [key, new SchemaField({
+        resistance: bounded(0, 0, 10000),
+        immune: new foundry.data.fields.BooleanField({ initial: false })
+      })]))),
+      damage: new SchemaField({
+        count: bounded(0, 0, 10), faces: bounded(6, 2, 100), flat: bounded(0, -10000, 10000),
+        extraD6: bounded(0, 0, 10), threshold: bounded(20, 2, 20), multiplier: bounded(2, 2, 4)
+      }),
+      attack: new SchemaField({
+        cmb: optionalScore(),
+        base: new NumberField({ required: true, nullable: false, integer: true, initial: 0 }),
+        morale: new NumberField({ required: true, nullable: false, integer: true, initial: 0, min: 0 }),
+        markedMorale: new NumberField({ required: true, nullable: false, integer: true, initial: 0, min: 0 })
+      }),
+      hp: new SchemaField({
+        value: new NumberField({ required: true, nullable: false, integer: true, initial: 10 }),
+        temp: new NumberField({ required: true, nullable: false, integer: true, initial: 0, min: 0 }),
+        max: new NumberField({ required: true, nullable: false, integer: true, initial: 10, min: 1 })
+      })
+    };
+  }
+
+  override prepareDerivedData() {
+    const actor = this.parent;
+    const s = actor.system;
+    const raw=this._source;
+    const body=stature(actor);
+    const drain=5*drainedLevels(actor);
+    const scheme=selected(actor);
+    if (raw) {
+      Object.assign(s.damage,raw.damage);
+      Object.assign(s.magic,raw.magic);
+      Object.assign(s.battle,{reach:raw.battle.reach,minimum:raw.battle.minimum,threatens:raw.battle.threatens});
+    }
+    if (scheme) {
+      Object.assign(s.magic,{bow:scheme.style==="bow",natural:["natural","secondary"].includes(scheme.style),enhancement:scheme.enhancement});
+      Object.assign(s.battle,{reach:scheme.reach,minimum:scheme.minimum});
+      Object.assign(s.damage,{count:scheme.count,faces:scheme.faces,flat:scheme.flat+scheme.enhancement,
+        threshold:scheme.threshold,multiplier:scheme.multiplier,extraD6:0});
+      s.attack.base=scheme.bonus+scheme.enhancement;
+    }
+    const oldStr=s.npcScores?.str,oldDex=s.npcScores?.dex;
+    const delta=(n:number|undefined,amount:number)=>n==null?amount/2:mod(Math.max(1,n+amount))-mod(n);
+    const str=delta(oldStr,body.str),dex=delta(oldDex,body.dex);
+    const factor=scheme?.style==="twoHanded"?1.5:(scheme?.style==="offHand" || scheme?.style==="secondary")?0.5:1;
+    const flat=(n:number)=>n<0?n:Math.floor(n*factor);
+    if (!s.build && !s.bond) {
+      const base=raw??s;
+      if (base.extensions) s.extensions={...base.extensions,pools:derivedPools(actor,base.extensions.pools)};
+      if (base.hp) s.hp.max=Math.max(1,base.hp.max-drain);
+      const size=body.current.attack-body.original.attack;
+      const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
+      const beforeStr=oldStr==null?0:mod(oldStr);
+      const deny=Math.min(0,beforeDex+dex)-Math.min(0,beforeDex);
+      s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size+
+        (scheme?scheme.ability==="dex"?dex:scheme.ability==="str"?str:0:s.magic?.bow?dex:str);
+      if (base.attack.cmb!=null) s.attack.cmb=base.attack.cmb-size+
+        (body.current.index<=2?beforeDex+dex:beforeStr+str)-(body.original.index<=2?beforeDex:beforeStr);
+      if (base.defenses?.maneuver!=null) s.defenses.maneuver=base.defenses.maneuver-size+str+dex;
+      if (base.defenses?.touch!=null) s.defenses.touch=base.defenses.touch+size+dex;
+      if (base.defenses?.flat!=null) s.defenses.flat=base.defenses.flat+size+deny;
+      if (base.defenses?.flatTouch!=null) s.defenses.flatTouch=base.defenses.flatTouch+size+deny;
+      if (base.battle?.ref!=null) s.battle.ref=base.battle.ref+dex;
+      if (base.ac!=null) s.ac=base.ac+size+dex;
+      if (base.initiative!=null) s.initiative=base.initiative+dex;
+      if (s.damage && s.battle && s.magic) prepareProfile(actor,body,s.magic.bow?0:flat(beforeStr+str)-flat(beforeStr));
+      return;
+    }
+    const companion = s.bond && wolf(s.bond.rank,body);
+    const hero = s.build && character(actor,body);
+    const values = hero?.values ?? (companion && {...companion.values,...s.rulings?.values});
+    if (!values) return;
+    const maximum=companion && s.bond?companionHP(s.bond.rank,s.rulings,companion.values.hp):values.hp;
+    s.hp.max = Math.max(1,maximum-drain);
+    s.ac = values.ac;
+    s.speed = values.speed;
+    s.initiative = values.initiative;
+    Object.assign(s.defenses,{touch:values.touch,flat:values.flat,flatTouch:values.flatTouch,maneuver:values.cmd});
+    Object.assign(s.attack,{base:scheme && !hero?s.attack.base+body.current.attack-body.original.attack+
+      (scheme.ability==="dex" || s.magic.bow?dex:str):values.attack,cmb:values.cmb});
+    Object.assign(s.battle,{fort:values.fort,ref:values.ref,will:values.will,threatens:true,
+      strikes:hero?.strikes ?? companion?.strikes ?? 1,
+      reflexes:hero?.reflexes ?? false,opportunities:1+(hero?.reflexes ? Math.max(0,hero.mods.dex) : 0)});
+    if (hero) {
+      Object.assign(s.magic,{armor:hero.enc.armor,shield:hero.enc.shield});
+      s.spellSlots = spellbooks(actor,hero,raw?.spellSlots??s.spellSlots);
+      const pools = derivedPools(actor,(raw??s).extensions.pools,hero);
+      for (const target of new Set(hero.rules.map(r=>r.target))) if (target.startsWith("pool:")) {
+        const key = target.slice(5);
+        const old = Object.hasOwn((raw??s).extensions.pools,key) ? (raw??s).extensions.pools[key] : {max:0,spent:0,refresh:"rest" as const};
+        const base=pools[key]??old;
+        pools[key] = {...base,max:Math.max(0,ruleValue(base.max,target,hero.rules))};
+      }
+      s.extensions = {...s.extensions,pools};
+    }
+    if (companion && !scheme) {
+      Object.assign(s.damage,companion.damage);
+      s.magic.natural = true;
+    }
+    const before=hero?.originalStrength??companion?.originalStrength??0;
+    const change=hero?flat(hero.mods.str)-flat(before):scheme?flat(before+str)-flat(before):0;
+    prepareProfile(actor,body,s.magic.bow?0:change);
+  }
+}
+
+export class GearData extends foundry.abstract.TypeDataModel {
+  static override defineSchema() {
+    return {
+      contentId:new foundry.data.fields.StringField({required:false,initial:""}),
+      summary:new foundry.data.fields.StringField({required:false,initial:""}),
+      quantity: bounded(1,0,1000000),house:house(),
+      technique:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),
+      price:bounded(0,0,100000000000),
+      reserved:new foundry.data.fields.StringField({required:true,initial:""}),
+      product:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),
+      weight:new NumberField({required:true,nullable:false,integer:false,initial:0,min:0,max:1000000}),
+      kind:new foundry.data.fields.StringField({required:true,initial:"gear"}),
+      carried:new foundry.data.fields.BooleanField({initial:true}),
+      equipped:new foundry.data.fields.BooleanField({initial:false}),
+      restrictive:new foundry.data.fields.BooleanField({initial:false}),
+      heavy:new foundry.data.fields.BooleanField({initial:false}),
+      defense:bounded(0,0,99),dexCap:bounded(-1,-1,99),penalty:bounded(0,0,99)
+    };
+  }
+
+}
+
+export class SpellData extends foundry.abstract.TypeDataModel {
+  static override defineSchema() {
+    const { StringField } = foundry.data.fields;
+    return {
+      contentId: new StringField({ required: true, initial: "" }),house:house(),
+      enabled:new foundry.data.fields.BooleanField({initial:true}),
+      sizeChange:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),
+      technique:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),
+      summary: new StringField({ required: true, initial: "" })
+    };
+  }
+
+}
+
+export class SpecialtyData extends SpellData {
+  static override defineSchema() {
+    return {...super.defineSchema(),rank:bounded(0,0,20),
+      branch:new foundry.data.fields.StringField({required:true,initial:""})};
+  }
+}

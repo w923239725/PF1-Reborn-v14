@@ -1,0 +1,158 @@
+import { checkGM } from "../lab/authority";
+import { pending } from "../lab/battle-state";
+import { writeHealth } from "../lab/health-write";
+import { turnWrite } from "../lab/turn";
+import { slot, slotKey, spontaneous } from "./books";
+import type { Slot } from "./books";
+import { allSpells as spells } from "./catalog";
+import { confirm, esc, input, text, tr } from "./display";
+import type { Meta, Preparation } from "./meta-contract";
+import { metaPlans, sameMeta } from "./metamagic";
+import { classes, isBook } from "./schema";
+import type { Book } from "./schema";
+import { casting, storedSlot, validateList } from "../character/daily";
+import { character, cn, label, stamp, write } from "../character/actor";
+
+type Variant = {name:string; prep:Preparation; count:number; allowed:boolean};
+const metaName = (key: Meta) => ({
+  extend:cn() ? "法术延时" : "Extend",
+  empower:cn() ? "法术强效" : "Empower",
+  maximize:cn() ? "法术极效" : "Maximize",
+  quicken:cn() ? "法术瞬发" : "Quicken"
+})[key];
+
+function variants(actor: foundry.documents.Actor, row: Slot, book: Book, level: number): Variant[] {
+  if (!level || spontaneous(book)) return [];
+  return spells.flatMap(spell => {
+    const base = spell.bindings.find(b => b.book === book)?.level;
+    if (base === undefined || base >= level) return [];
+    const known = actor.system.spellSlots[slotKey(book,base)]?.known;
+    const allowed = book !== "wizard" || (known ? known.includes(spell.id) : !actor.system.build);
+    return metaPlans(spell,book).filter(p => p.level === level).flatMap(({meta}) => {
+      const count = row.metamagic?.filter(p => p.spell === spell.id && sameMeta(p.meta,meta)).length ?? 0;
+      return allowed || count ? [{name:`${text(spell).name} (${base} → ${level}) · ${meta.map(metaName).join(" + ")}`,
+        prep:{spell:spell.id,meta},count,allowed}] : [];
+    });
+  });
+}
+
+function variantFields(entries: Variant[], capacity: number) {
+  if (!entries.length) return "";
+  return `<details${entries.some(e => e.count) ? " open" : ""}><summary>${cn() ? "超魔预备" : "Metamagic preparation"}</summary>
+    <p>${cn() ? "与普通法术共用本环通用位；不能使用专用位。" : "Shares this level’s ordinary capacity; restricted slots cannot be used."}</p>` +
+    entries.map(({name,count,allowed},i) => `<label>${esc(name)}
+      ${allowed ? "" : `<small>${cn() ? "已不在法术书中，请清除此预备。" : "No longer in the spellbook; remove this preparation."}</small>`}
+      <input type="number" name="meta${i}" value="${count}" min="0" max="${allowed ? capacity : 0}" required></label>`).join("") +
+    "</details>";
+}
+
+function preparations(form: Record<string,unknown>, entries: Variant[], capacity: number, row: Slot) {
+  if (!entries.length && row.metamagic === undefined) return undefined;
+  return entries.flatMap(({prep,allowed},i) => {
+    const count = Number(form[`meta${i}`]);
+    if (!Number.isInteger(count) || count < 0 || count > (allowed ? capacity : 0)) throw new RangeError("Invalid preparation");
+    return Array<Preparation>(count).fill(prep);
+  });
+}
+
+export async function configure(actor: foundry.documents.Actor) {
+  if (!actor.isOwner) throw new Error("Permission changed");
+  const selection = await input(`${actor.name} · ${tr("book")}`,
+    `<select name="book">${classes.map(b => `<option value="${b}">${tr(b)}</option>`).join("")}</select>
+    <label>${tr("level")}<input type="number" min="0" max="9" name="level" value="1" required></label>`);
+  if (!selection) return;
+  const book = selection.book;
+  const level = Number(selection.level);
+  if (!isBook(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
+  const list = spells.filter(s => s.bindings.some(b => b.book === book && b.level === level));
+  const key = slotKey(book,level);
+  const before = JSON.stringify(actor.system.spellSlots[key]);
+  const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);
+  const free = spontaneous(book);
+  const entries = variants(actor,row,book,level);
+  if (actor.system.build) {
+    const expected = stamp(actor);
+    const rule = casting(character(actor),book,level);
+    if (!rule.unlocked) return ui.notifications.warn(label("locked"));
+    const learns = free || book==="wizard";
+    const known = row.known ?? [];
+    const form = await input(`${tr(book)} · ${level}`,
+      `<strong>CL ${rule.cl} · DC ${rule.dc} · ${label(rule.ability)} · ${tr("capacity")} ${rule.capacity}
+       · ${tr("spent")} ${level ? row.spent.length : 0}</strong>
+       <p>${free ? `${label("known")} ≤ ${rule.limit}` : label("prepare")}</p>`+
+      (rule.restricted ? `<label>${label("restricted")}<select name="special"><option value="">—</option>`+
+        list.map(s=>`<option value="${s.id}" ${s.id===row.special?"selected":""}>${esc(text(s).name)}</option>`).join("")+
+        `</select></label>` : "")+
+      list.map(s=>`<label>${esc(text(s).name)}
+        ${learns ? `<input type="checkbox" name="learn${s.docId}" ${known.includes(s.id)?"checked":""}>${label("known")}` : ""}
+        ${free ? "" : `<input type="number" name="n${s.docId}" value="${row.prepared.filter(id=>id===s.id).length}" min="0" max="${rule.capacity}" required>`}
+        </label>`).join("")+variantFields(entries,rule.capacity),game.user.isGM ? tr("save") : tr("close"));
+    if (!form || !game.user.isGM) return;
+    if (level && row.spent.length) return ui.notifications.warn(label("restFirst"));
+    const learned = list.filter(s=>learns && form[`learn${s.docId}`]===true).map(s=>s.id);
+    const prepared = free ? [] : list.flatMap(s=>{
+      const count = Number(form[`n${s.docId}`]);
+      if (!Number.isInteger(count) || count<0 || count>rule.capacity) throw new Error("Invalid preparation");
+      return Array<string>(count).fill(s.id);
+    });
+    const special = rule.restricted && form.special ? String(form.special) : "";
+    let metamagic: Preparation[] | undefined;
+    try {
+      validateList(book,level,rule.capacity,rule.limit,learned,prepared);
+      if (special) validateList(book,level,1,rule.limit,learned,[special]);
+      ({metamagic} = slot(rule.capacity,prepared,book,level,preparations(form,entries,rule.capacity,row)));
+    }
+    catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return ui.notifications.warn(label("spellList"));
+    }
+    const next = storedSlot({...row,known:learned,prepared,metamagic,preparedAt:rule.capacity,...(rule.restricted && {special})});
+    await write(actor,expected,{[`system.spellSlots.${key}`]:next},()=>
+      JSON.stringify(storedSlot(actor.system.spellSlots[key]))===JSON.stringify(next));
+    return ui.notifications.info(`${tr(book)} ${level} · ${rule.capacity}`);
+  }
+  const data = await input(`${tr(book)} · ${level}`,
+    `<p>${tr(free ? "spontaneous" : "prepare")} · ${tr("spent")} ${level ? row.spent.length : 0}</p>
+    <label>${tr("capacity")}<input name="capacity" type="number" min="0" max="99" required value="${row.capacity}"></label>` +
+    (free && list.length ? `<p>${cn() ? "勾选已知法术以明确书目；未设置书目时，普通施法不受书目限制，但不能超魔。" :
+      "Check known spells to set an explicit list. Without a list, ordinary casting remains unrestricted but metamagic is unavailable."}</p>` : "") +
+    list.map(s => {
+      const n = row.prepared.filter(id => id === s.id).length;
+      const used = row.spent.filter(x => x.spell === s.id && x.meta === undefined).length;
+      return `<label>${esc(text(s).name)} · ${tr("spent")} ${level ? used : 0}
+        ${free ? `<input type="checkbox" name="learn${s.docId}" ${row.known?.includes(s.id) ? "checked" : ""}>${label("known")}` :
+          `<input type="number" name="${s.id}" value="${n}" min="0" max="99" required>`}</label>`;
+    }).join("") + variantFields(entries,99) +
+    (level && row.spent.length ? `<label><input type="checkbox" name="reset">${tr("reset")}</label>` : ""),
+    game.user.isGM ? tr("save") : tr("close"));
+  if (!data || !game.user.isGM) return;
+  checkGM();
+  if (level && row.spent.length && (!data.reset || !await confirm(tr("reset"),tr("resetHint")))) return;
+  const prepared = free ? [] : list.flatMap(s => {
+    const count = Number(data[s.id]);
+    if (!Number.isInteger(count) || count < 0 || count > 99) throw new Error("Invalid preparation");
+    return Array<string>(count).fill(s.id);
+  });
+  const capacity = Number(data.capacity);
+  const learned = free ? list.filter(s => data[`learn${s.docId}`] === true).map(s => s.id) : [];
+  let next: Slot;
+  try {
+    next = {...row,...slot(capacity,prepared,book,level,preparations(data,entries,capacity,row)),
+      ...(free && (row.known !== undefined || learned.length > 0) && {known:learned})};
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return ui.notifications.warn(label("spellList"));
+  }
+  // Cantrip receipts protect retries and undo, but never lock preparation.
+  if (!level) next.spent = row.spent;
+  await turnWrite(async () => {
+    checkGM();
+    if ([...game.combats].some(c => pending(c) && c.turns.some(p => p.actor?.uuid === actor.uuid)) ||
+        before !== JSON.stringify(actor.system.spellSlots[key])) throw new Error("Conflict");
+    const patch = { [`system.spellSlots.${key}`]: next };
+    const saved = actor.token ? await writeHealth(actor.token,actor,patch) : await actor.update(patch);
+    const live = actor.token?.actor ?? game.actors.get(actor.id);
+    if (!saved || JSON.stringify(live?.system.spellSlots[key]) !== JSON.stringify(next)) throw new Error("Slot write mismatch");
+    ui.notifications.info(`${tr(book)} ${level} · ${next.capacity}`);
+  });
+}

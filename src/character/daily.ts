@@ -1,0 +1,85 @@
+import { baseSlots, knownLimit } from "./progression";
+import { availableSpells, classes } from "../spells/schema";
+import type { Book } from "../spells/schema";
+import { slot, slotKey, spontaneous } from "../spells/books";
+import type { Books, Slot } from "../spells/books";
+import type { Ability, Derived, Extensions } from "./rules";
+import { ruleValue } from "./house";
+
+const ability:Record<Book,Ability> = {
+  bard:"cha",cleric:"wis",druid:"wis",paladin:"cha",ranger:"wis",sorcerer:"cha",wizard:"int"
+};
+
+export function casting(d:Derived,book:Book,level:number) {
+  const rank = d.levels[book];
+  const cl = rank - (book==="paladin" || book==="ranger" ? 3 : 0);
+  const score = d.score[ability[book]];
+  const modifier = d.mods[ability[book]];
+  const base = baseSlots(book,rank)[level];
+  const extra = level>0 && modifier>=level ? 1+Math.floor((modifier-level)/4) : 0;
+  const unlocked = cl>0 && base>=0 && base+extra>0 && score>=10+level;
+  const capacity = Math.max(0,Math.min(99,ruleValue(base+extra,slotKey(book,level),d.rules,d.ruling)));
+  const restricted = unlocked && capacity>0 && level>0 && (book==="cleric" ||
+    (book==="druid" && d.features.includes("domain")) || (book==="wizard" && d.features.includes("specialist")));
+  return {cl,dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
+    limit:knownLimit(book,rank)[level],ability:ability[book]};
+}
+
+const offers=new Map<string,Set<string>>();
+for (const s of availableSpells) for (const b of s.bindings) {
+  const key=slotKey(b.book,b.level);
+  if (!offers.has(key)) offers.set(key,new Set());
+  offers.get(key)!.add(s.id);
+}
+export function validateList(book:Book,level:number,capacity:number,limit:number,known:string[],prepared:string[]) {
+  const free = spontaneous(book);
+  const offered=offers.get(slotKey(book,level))??new Set<string>();
+  if (new Set(known).size!==known.length || (free && (prepared.length || known.length>limit)) ||
+      prepared.length>capacity || [...known,...prepared].some(id=>!offered.has(id)) ||
+      (book==="wizard" && prepared.some(id=>!known.includes(id)))) throw new RangeError("spellList");
+}
+
+export function deriveBooks(d:Derived,stored:Books):Books {
+  const books:Books = {};
+  for (const book of classes) {
+    if (!d.levels[book]) continue;
+    for (let level=0;level<=9;level++) {
+      const {capacity,baseCapacity,unlocked,restricted,limit} = casting(d,book,level);
+      if (!unlocked) continue;
+      const key = slotKey(book,level);
+      const row = stored[key];
+      const known = row?.known ?? [];
+      const prepared = row?.prepared ?? [];
+      const special = restricted ? row?.special : undefined;
+      const preparedAt = row?.preparedAt ?? baseCapacity;
+      if (!Number.isInteger(preparedAt) || preparedAt<0 || preparedAt>99) throw new RangeError("spellList");
+      const allowed = Math.max(preparedAt,capacity);
+      validateList(book,level,allowed+Number(!!special),limit,known,special ? [...prepared,special] : prepared);
+      const metamagic = row?.metamagic === undefined ? undefined : slot(allowed,prepared,book,level,row.metamagic).metamagic;
+      books[key] = {capacity,prepared:prepared.slice(0,capacity),spent:row?.spent ?? [],known,...(restricted && {special:special??""}),
+        ...(row?.preparedAt!==undefined && {preparedAt}),
+        ...(metamagic !== undefined && {metamagic:metamagic.slice(0,Math.max(0,capacity-prepared.length))})};
+    }
+  }
+  return books;
+}
+
+export function dailyReset(time:number,last:number|null,hp:number,d:Derived,books:Books,extensions:Extensions) {
+  if (!Number.isFinite(time) || (last!==null && (!Number.isFinite(last) || time-last<86400))) throw new RangeError("tooSoon");
+  const slots:Books = {};
+  for (const [key,row] of Object.entries(books)) slots[key] = {...row,spent:[]};
+  const pools:Extensions["pools"] = {};
+  for (const [key,pool] of Object.entries(extensions.pools)) {
+    pools[key] = {...pool,spent:pool.refresh==="rest" ? 0 : pool.spent};
+  }
+  const cap=Math.min(d.restedMax??d.values.hp,d.values.hp);
+  return {time,hp:hp>=cap ? hp : Math.min(cap,hp+d.level),slots,pools};
+}
+
+// The prepared capacity belongs to the class table, never to the saved source.
+export function storedSlot(row:Slot) {
+  return {prepared:row.prepared,spent:row.spent,known:row.known ?? [],
+    ...(row.preparedAt!==undefined && {preparedAt:row.preparedAt}),
+    ...(row.special!==undefined && {special:row.special}),
+    ...(row.metamagic!==undefined && {metamagic:row.metamagic})};
+}
