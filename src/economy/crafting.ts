@@ -29,7 +29,7 @@ export function qualification(a:Actor,d:Design) {
   const r=d.recipe;
   const level=hero?Math.max(0,...classes.map(book=>casting(hero,book,0).cl)):a.system.battle.level;
   const bookLevel=hero?casting(hero,r.book,0).cl:level;
-  const feats=[...(hero?.taken??[]),...[...a.items].filter(i=>i.type==="feat").map(i=>i.system.contentId??"")];
+  const feats=[...(hero?.taken??[]),...[...a.items].filter(i=>i.type==="feat" && i.system.enabled!==false).map(i=>i.system.contentId??"")];
   if (hero?.levels.wizard) feats.push("scribeScroll");
   return {level,bookLevel,feats,spellReady:!!spellSlot(a,r) || d.start>Math.floor(game.time.worldTime/86400),
     eligibleTarget:d.eligibleTarget,masterwork:d.masterwork};

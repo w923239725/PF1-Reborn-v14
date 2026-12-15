@@ -4,7 +4,7 @@ import { evidence, levelOf, regionContains, requireLine, spatialLabel } from "..
 import type { Flow } from "../flow";
 import { character, cn, label as heroLabel } from "../character/actor";
 import { skills } from "../character/skills";
-import { skillLabel, skillLabels } from "../content/view";
+import { skillLabel, skillLabels, visibleRanks } from "../content/view";
 import { casting } from "../character/daily";
 import { checkGM } from "../lab/authority";
 import { costFor, finish, signature, start } from "../lab/battle";
@@ -545,7 +545,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
       ${roster.flatMap(p=>{
         if (!p.actor.system.build) return [];
         const name=skillLabels(p.actor);
-        return character(p.actor).ranks.filter(s=>s.id.includes(":")).map(s=>
+        return visibleRanks(p.actor,character(p.actor)).filter(s=>s.id.includes(":")).map(s=>
           `<option value="branch:${p.id}:${esc(s.id)}">${esc(label(p))} · ${esc(name(s))}</option>`);
       }).join("")}</select>
     <label>${tr("base")}${field("base",0,999,-999)}</label>

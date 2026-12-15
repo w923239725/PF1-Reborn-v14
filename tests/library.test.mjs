@@ -1,8 +1,32 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { search } from "../src/library";
 import { byId } from "../src/spells/catalog";
+import { catalogById } from "../src/content/catalog";
+import { growthLabel, itemView } from "../src/content/view";
+import cn from "../public/lang/cn.json";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(["greatFortitude","craftArms","scribeScroll","brewPotion"])("finds both Chinese names for %s on the catalog and level history",async key=>{
+  const entry=catalogById.get(key);
+  const primary=entry.cn.name;
+  const old=cn.Reborn.Hero.alias[key]??cn.Reborn.Hero.craftAlias[key];
+  const actor={name:"PC",id:"test",visible:true,isOwner:true,testUserPermission:()=>true,
+    system:{build:{steps:[{feats:[key]}]}},items:[]};
+  const pack={collection:"pf1-reborn.content",visible:true,documentName:"Item",testUserPermission:()=>true,
+    getIndex:async()=>[{_id:entry.docId,name:entry.en.name,type:"feat"}]};
+  vi.stubGlobal("game",{user:{isGM:true},actors:[actor],packs:[pack],items:[],settings:{get:()=>undefined},
+    i18n:{lang:"cn",localize:k=>k.split(".").reduce((o,p)=>o?.[p],cn)??k}});
+  expect(old).not.toBe(primary);
+  expect(cn.Reborn.Hero[key]).toBe(primary);
+  if(key!=="greatFortitude") expect(cn.Reborn.Economy[key]).toBe(primary);
+  expect(growthLabel(key)).toBe(primary);
+  expect(itemView({type:"feat",name:old,system:{contentId:key}}).name).toBe(primary);
+  for(const query of [primary,old]) {
+    const results=await search(query);
+    expect(results.map(r=>r.name)).toEqual([expect.stringContaining(primary),`PC · ${primary}`]);
+  }
+});
 
 it("excludes secret, hidden-token and hidden-combatant actors including their inventory and granted feats", async()=>{
   const actor = {name:"Rowan",id:"x",visible:true,isOwner:true,testUserPermission:()=>true,
@@ -13,7 +37,7 @@ it("excludes secret, hidden-token and hidden-combatant actors including their in
   const actors = [actor];
   actors.get = ()=>actor;
   vi.stubGlobal("game",{user:{isGM:false},actors,items:[],packs:[],scenes:[{tokens:[token]}],
-    combats:[{turns:[combatant]}],i18n:{localize:k=>k}});
+    combats:[{turns:[combatant]}],i18n:{localize:k=>k},settings:{get:()=>undefined}});
   const rows = await search("Rowan");
   expect(rows).toHaveLength(1);
   expect(await search("Seal")).toHaveLength(1);

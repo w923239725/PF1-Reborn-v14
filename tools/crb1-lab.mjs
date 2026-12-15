@@ -6,7 +6,7 @@ const k="pf1-reborn", name="CRB-1 · 星穹";
 export const pc=()=>game.actors.getName(name);
 export const read=()=>game.system.api.v1.getActorSummary(pc().id);
 export async function prepare(ack) {
-  if (ack!=="ISOLATED-CRB1" || game.world.id!=="reborn-lab" || game.system.version!=="0.17.0" ||
+  if (ack!=="ISOLATED-CRB1" || game.world.id!=="reborn-lab" || !game.system.version.startsWith("0.17.") ||
       !game.user.isGM || pc()) throw Error("Fresh isolated copy required");
   const rows=await game.packs.get(k+".content").getDocuments();
   const ids=new Set(rows.map(v=>v.system.contentId));

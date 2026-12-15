@@ -8,6 +8,7 @@ import { character } from "../src/character/actor";
 import { checkCore } from "../tools/validate-content.mjs";
 import { initLibrary } from "../src/library";
 import { wizard } from "../src/character/wizard";
+import { initRules } from "../src/character/editor";
 
 afterEach(()=>vi.unstubAllGlobals());
 const item=(id,extra={})=>({...packItem(catalogById.get(id)),id,system:{contentId:id,...extra}});
@@ -28,6 +29,29 @@ it("anchors the exact AoN feat list and rejects a substitution even at the same 
   missing.entries.find(e=>e.key==="wizard").features.splice(5,1);
   expect(()=>validateContent(missing)).toThrow("progression");
   for (const job of jobs) expect(klass(job).features.map(f=>f.level)).toEqual(Array.from({length:20},(_,i)=>i+1));
+});
+it.each([
+  ["a manual feat promoted to GM-only",rows=>rows.find(r=>r.key==="acrobatic").tier="L4"],
+  ["a GM-only feat demoted to a record",rows=>rows.find(r=>r.key==="leadership").tier="L3"],
+  ["an eleventh basic trait",rows=>rows.push({...rows.find(r=>r.category==="combat" && r.type==="trait")})],
+  ["a ranger missing medium armor",rows=>rows.find(r=>r.key==="ranger").features[8].cn="轻甲或无甲"],
+  ["an altered cleric die count",rows=>rows.find(r=>r.key==="cleric").features[8].en="Channel Energy 4d6"]
+])("blocks %s before packing",(_,change)=>{
+  const rows=structuredClone(catalog);
+  change(rows);
+  expect(()=>checkCore(rows)).toThrow(/tier|Incomplete CRB|class feature/);
+});
+it.each(["feat","buff"])("renders one rules button on a %s for both v14 sheet hooks",type=>{
+  const handlers=new Map(),gm={isGM:true,id:"gm"};
+  vi.stubGlobal("game",{user:gm,settings:{register(){},get:()=>gm.id},i18n:{localize:key=>key}});
+  vi.stubGlobal("Hooks",{on:(key,fn)=>handlers.set(key,fn)});
+  initRules();
+  const buttons=[];
+  const root={ownerDocument:{createElement:()=>({dataset:{},addEventListener(){}})},
+    get lastElementChild(){return buttons.at(-1)},append:b=>buttons.push(b),
+    querySelector:s=>s==="[data-reborn=rules]"?buttons.find(b=>b.dataset.reborn==="rules"):null};
+  for(const hook of ["renderSpellSheet","renderGearSheet"]) handlers.get(hook)({item:{type,isOwner:true}},{querySelector:()=>root});
+  expect(buttons.map(b=>b.dataset.reborn)).toEqual(["rules"]);
 });
 it("renders one class table when v14 invokes both the parent and concrete sheet hooks",()=>{
   const handlers=new Map();

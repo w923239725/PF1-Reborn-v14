@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initDashboard, toggleBuff } from "../src/character/dashboard";
 import { initCharacter } from "../src/character/sheet";
+import { initContentPanel } from "../src/content/panel";
 import { advance } from "../src/character/rules";
 import { castMenu } from "../src/spells/cast";
 import { useScheme } from "../src/lab/actions";
@@ -15,7 +16,7 @@ const split = selector => selector.split(/,(?![^()]*\))/);
 class Element {
   constructor(tag,doc) {
     Object.assign(this,{tagName:tag.toUpperCase(),ownerDocument:doc,children:[],dataset:{},
-      attrs:{},listeners:{},className:"",value:"",defaultValue:"",open:false,disabled:false,text:""});
+      attrs:{},listeners:{},style:{},className:"",value:"",defaultValue:"",open:false,disabled:false,text:""});
     this.type = tag==="input"?"text":"";
   }
   get textContent() {return this.text+this.children.map(n=>n.textContent).join("");}
@@ -38,6 +39,7 @@ class Element {
   }
   append(...nodes) {
     for (const n of nodes) {
+      if (typeof n==="string") {this.text+=n;continue;}
       n.remove();
       n.parentElement=this;
       this.children.push(n);
@@ -100,7 +102,7 @@ class Element {
   }
 }
 
-function setup({gm=true,lang="en",hero=false}={}) {
+function setup({gm=true,lang="en",hero=false,content=false}={}) {
   vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s.replaceAll("<","&lt;")}});
   const doc={createElement:tag=>new Element(tag,doc)};
   doc.head=doc.createElement("head");
@@ -130,7 +132,8 @@ function setup({gm=true,lang="en",hero=false}={}) {
   actor.items[Symbol.iterator]=actor.items.values;
   game.actors.set(actor.id,actor);
   if (hero) initCharacter();
-  initDashboard();
+  if (content) initContentPanel();
+  else initDashboard();
   const add=(parent,tag)=>{const el=doc.createElement(tag);parent.append(el);return el;};
   function item(type,id,data={}) {
     const i={id,name:`${type} ${id}`,type,parent:actor,visible:true,isOwner:true,
@@ -211,6 +214,42 @@ it("keeps the PC drop card, form nodes and listeners, places stature first and l
   expect(render({actor:{...actor,type:"npc"}}).query("[data-dashboard]")).toBeNull();
 });
 
+it("omits hidden branch rows and counts, hidden pools and locked ranger allowances from the hero sheet",async()=>{
+  const {actor,item,render}=setup({hero:true});
+  actor.system.build.steps=[{job:"ranger",die:10,variants:[],choice:"",feats:[],ranks:{}},
+    {job:"bard",die:6,variants:[],choice:"",feats:[],ranks:{}}];
+  item("class","hunter",{contentId:"class-ranger"});
+  item("class","hidden",{contentId:"class-bard"}).visible=false;
+  item("skill","hidden-skill",{contentId:"skill-perform-dance",branch:"Quiet",rank:1}).testUserPermission=()=>false;
+  item("skill","shown",{contentId:"skill-perform-dance",branch:"Stage",rank:1}).name="Perform (Dance)";
+  actor.system.extensions.pools={"crb-hunter-1":{max:0,spent:0},"crb-performance":{max:4,spent:1},custom:{max:2,spent:1}};
+  const v=render(),hero=await v.toggle("hero");
+  const top=hero.querySelector(".reborn-hero").innerHTML;
+  expect(top).toContain("custom 1/2");
+  expect(top).not.toMatch(/crb-hunter|crb-performance/);
+  const detail=hero.querySelector('[data-hero-section="skills"]');
+  expect(detail.textContent).toContain("(36)");
+  detail.open=true;
+  await detail.fire("toggle");
+  const html=detail.querySelector(".reborn-disclosure-body").innerHTML;
+  expect(html).toContain("Stage");
+  expect(html).not.toMatch(/Quiet|Private specialty/);
+});
+it("does not reveal a panel for unobservable items, and stops offering five-foot debits below five",()=>{
+  const {actor,item,render}=setup({hero:true,content:true});
+  item("feat","hidden",{contentId:"dodge"}).visible=false;
+  item("class","restricted",{contentId:"class-bard"}).testUserPermission=()=>false;
+  expect(render().query("[data-catalog-panel]")).toBeNull();
+  actor.system.build.steps=Array.from({length:8},(_,i)=>({job:"cleric",die:5,variants:[],choice:"",feats:[],ranks:{},
+    ...((i+1)%4===0 && {boost:"wis"})}));
+  item("class","cleric",{contentId:"class-cleric",path:"travel"});
+  actor.getFlag=()=>undefined;
+  const p=actor.system.extensions.pools["crb-hop"]={max:79,spent:75};
+  const control='[data-pool="crb-hop"] [data-reborn="spendPool"]';
+  expect(render().query(control)).toBeNull();
+  p.max=80;
+  expect(render().query(control)).not.toBeNull();
+});
 it("creates hero detail and high-volume item and spellbook rows only on demand",async()=>{
   const {actor,render,item}=setup({hero:true});
   for (let n=0;n<105;n++) item("gear",`gear-${n}`);

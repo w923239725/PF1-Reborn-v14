@@ -14,19 +14,33 @@ export function checkCore(rows) {
   const automatic=new Set(["dodge","combatReflexes","greatFortitude","improvedInitiative","ironWill","lightningReflexes","toughness"]);
   const assisted=new Set(["powerAttack","deadlyAim","combatExpertise","craftArms","craftWand","craftWondrous","forgeRing",
     "scribeScroll","brewPotion","empowerSpell","extendSpell","quickenSpell","maximizeSpell"]);
+  const adjudicated=new Set(["augmentSummoning","blindingCritical","commandUndead","diehard","improvedFamiliar",
+    "leadership","masterCraftsman"]);
   const legacyKeys=new Map([["Craft Magic Arms and Armor","craftArms"],["Craft Wondrous Item","craftWondrous"]]);
   for (const f of feats) {
     const key=legacyKeys.get(f.en.name)??f.en.name.replaceAll("'","").toLowerCase().replace(/[^a-z0-9]+(.)/g,(_,c)=>c.toUpperCase());
-    if (f.key!==key || (f.tier==="L1")!==automatic.has(key) || (f.tier==="L2")!==assisted.has(key))
+    const tier=automatic.has(key)?"L1":assisted.has(key)?"L2":adjudicated.has(key)?"L4":"L3";
+    if (f.key!==key || f.tier!==tier)
       throw Error(`Unverified automation tier: ${f.key}`);
   }
   if (of("race").length!==7 || of("class").filter(c=>c.key!=="magus").length!==11 ||
       skills.filter(s=>!s.branch).length!==35 || skills.filter(s=>s.key==="perform").length!==9 ||
       skills.filter(s=>s.key==="craft").length!==21 || skills.filter(s=>s.key==="profession").length!==30 ||
-      ["combat","faith","magic","social"].some(c=>traits.filter(t=>t.category===c).length<10))
+      ["combat","faith","magic","social"].some(c=>traits.filter(t=>t.category===c).length!==10))
     throw Error("Incomplete CRB-1 catalog");
   for (const [job,n] of Object.entries({cleric:33,druid:7,wizard:9,sorcerer:10})) {
     if (of("class").find(c=>c.key===job)?.options.length!==n) throw Error(`Incomplete paths: ${job}`);
+  }
+  for (const [job,level,en,cn] of [
+    ["ranger",9,/Evasion.*light, medium, or no armor.*helpless/i,/反射闪避.*轻甲、中甲或无甲.*无助/],
+    ["cleric",9,/Channel Energy 5d6/i,/引导能量\s*5d6/],
+    ["paladin",4,/Smite Evil 2\/day/i,/制裁邪恶每日\s*2\s*次/],
+    ["rogue",10,/advanced talents/i,/高级绝技/],
+    ["druid",20,/wild shape at will/i,/自然变身.*随意/]
+  ]) {
+    const feature=of("class").find(r=>r.key===job)?.features[level-1];
+    if (feature?.level!==level || !en.test(feature.en) || !cn.test(feature.cn))
+      throw Error(`CRB class feature mismatch: ${job} ${level}`);
   }
   const pages={race:"RacesDisplay",class:"ClassDisplay",trait:"TraitDisplay",feat:"FeatDisplay",skill:"Skills"};
   for (const r of rows) {

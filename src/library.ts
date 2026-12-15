@@ -2,7 +2,7 @@ import { checkGM, scope } from "./lab/authority";
 import { turnWrite } from "./lab/turn";
 import { chooseLanguage, translate } from "./content/translator";
 import { catalogByDoc, catalogById } from "./content/catalog";
-import { displayLabel, itemView, names as entryNames } from "./content/view";
+import { displayLabel, growthLabel, itemView, names as entryNames } from "./content/view";
 import { confirmedHP, fingerprint, inspectSource, mapSource } from "./legacy/import";
 import { allSpells, byId } from "./spells/catalog";
 import { button, confirm, esc, input, text, tr } from "./spells/display";
@@ -89,8 +89,10 @@ export async function search(query: string, book?: string) {
     if (!actor.isOwner) continue;
     for (const step of actor.system.build?.steps ?? []) for (const feat of step.feats) {
       const alias=Object.hasOwn(featLevel,feat) ? label(`craftAlias.${feat}`) : label(`alias.${feat}`);
-      if ([feat,label(feat),alias,feat.replace(/[A-Z]/g,ch=>" "+ch)].some(matches)) {
-        rows.push({name:`${actor.name} · ${label(feat)}`,open});
+      const e=catalogById.get(feat);
+      const names=e?.type==="feat"?entryNames(e):[feat];
+      if ([...names,label(feat),alias,feat.replace(/[A-Z]/g,ch=>" "+ch)].some(matches)) {
+        rows.push({name:`${actor.name} · ${growthLabel(feat)}`,open});
       }
     }
     for (const item of actor.items) {

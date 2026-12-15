@@ -69,26 +69,36 @@ export function sharedDomain(a:Actor,d:Derived,override?:{job:string;path:string
   const [nature]=path("druid");
   return nature && path("cleric").includes(nature)?nature:undefined;
 }
-function selectedPowers(e:ClassEntry,item:Item,d:Derived|undefined,conflict?:string) {
+export function bondSource(a:Actor,d:Derived) {
+  if (d.features.includes("familiar")) return "familiar";
+  if (d.levels.wizard && d.features.includes("object") && [...a.items].some(i=>
+    i.type==="class" && i.system.enabled!==false && i.system.contentId==="class-wizard")) return "wizard";
+  return "sorcerer";
+}
+function selectedPowers(e:ClassEntry,item:Item,d:Derived|undefined,bond:ReturnType<typeof bondSource>|undefined,conflict?:string) {
   if (!d) return e.pools.filter(p=>!p.feature);
   const paths=pathsFor(e,d);
   const selected=new Set([e.key==="wizard" && !d.features.includes("specialist")?"universalist":item.system.path]);
   if (e.key==="cleric") selected.add(item.system.secondPath);
   const extra=paths.filter(o=>selected.has(o.id) &&
     (!(e.key==="cleric" || e.key==="druid") || o.id!==conflict)).flatMap(o=>o.pools);
-  return [...e.pools,...extra].filter(p=>!p.feature ||
-    (p.feature==="bloodObject"?!d.levels.wizard && item.system.secondPath==="object":d.features.includes(p.feature)));
+  return [...e.pools,...extra].filter(p=>{
+    if (p.feature==="object") return bond==="wizard";
+    if (p.feature==="bloodObject") return bond==="sorcerer" && item.system.secondPath==="object";
+    return !p.feature || d.features.includes(p.feature);
+  });
 }
 export function classPools(a:Actor,d?:Derived) {
   const ids=new Set<string>();
   const conflict=d && sharedDomain(a,d);
+  const bond=d && bondSource(a,d);
   return [...(a.items??[])].sort(byOrder).flatMap(item=>{
     if (item.type!=="class" || item.system.enabled===false) return [];
     const e=definition(item);
     if (e?.type!=="class" || ids.has(e.key)) return [];
     ids.add(e.key);
     const level=d && e.key!=="magus"?d.levels[e.key]:item.system.rank??0;
-    return selectedPowers(e,item,d,conflict).filter(p=>level<=(p.end??20)).map(p=>{
+    return selectedPowers(e,item,d,bond,conflict).filter(p=>level<=(p.end??20)).map(p=>{
       const ability=!p.ability?0:d?.mods[p.ability]??(a.system.npcScores?.[p.ability]!=null?mod(a.system.npcScores[p.ability]!):undefined);
       // A multiclass character never gains a second daily use by acquiring a wizard level.
       const key=p.feature==="bloodObject"?"crb-bonded-object":`crb-${p.id}`;

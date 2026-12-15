@@ -10,7 +10,7 @@ import { integer, numeric, overrideStats, revert, select, wizard } from "./wizar
 import { wolf } from "./companion";
 import { bind, summon } from "./lifecycle";
 import { ensureSettled } from "../economy/ledger";
-import { itemView, skillLabels } from "../content/view";
+import { growthLabel, itemView, skillLabels, visiblePools, visibleRanks } from "../content/view";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
   button(node,key,action);
@@ -162,7 +162,7 @@ function hero(a:Actor,root:HTMLElement) {
       s.rulings?.adjustments?.[k]!=null?` *Δ${s.rulings.adjustments[k]}`:""}</span>`).join("")}</div>
     ${s.rulings?`<small>* GM ${esc(s.rulings.gm)}: ${esc(s.rulings.reason)} · ${Object.entries(s.rulings.slots??{}).map(([k,v])=>
       `${esc(k)} ${t(v.mode)} ${v.amount} → ${s.spellSlots[k]?.capacity??"—"}`).join(" · ")}</small>`:""}
-    <small>${Object.entries(s.extensions.pools).map(([key,p])=>`${esc(key)} ${Math.max(0,p.max-p.spent)}/${p.max}`).join(" · ")}</small>
+    <small>${visiblePools(a,d).map(([key,p])=>`${esc(key)} ${Math.max(0,p.max-p.spent)}/${p.max}`).join(" · ")}</small>
     <div class="reborn-actions" data-controls></div>
     <strong>${t(e.category)} · ${e.weight} lb · ${e.limits.join(" / ")}</strong>
     <small>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · ACP ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>
@@ -173,22 +173,23 @@ function hero(a:Actor,root:HTMLElement) {
     const list = body.ownerDocument.createElement("ul");
     for (const key of [...d.features,...d.taken]) {
       const row = body.ownerDocument.createElement("li");
-      row.textContent = t(key);
+      row.textContent = growthLabel(key);
       list.append(row);
     }
     body.append(list);
   }).dataset.heroSection = "features";
   lazyDetails(root,`${t("history")} (${build.steps.length})`,body=>{
     body.innerHTML = `<ol>${build.steps.map((step,i)=>{
-      const chosen = [...step.variants,...step.feats,step.choice].filter(Boolean).map(t);
+      const chosen = [...step.variants,...step.feats,step.choice].filter(Boolean).map(k=>esc(growthLabel(k)));
       const approval = step.exception;
       return `<li>${i+1} · ${t(step.job)} · ${step.die} HP · ${chosen.join(" / ")}
         ${approval ? `<br><strong>${t("exception")}</strong> ${esc(approval.gm)} · ${esc(approval.missing.join(", "))} · ${esc(approval.reason)}`:""}</li>`;
     }).join("")}</ol>`;
   }).dataset.heroSection = "history";
-  lazyDetails(root,`${t("skills")} (${d.ranks.length})`,body=>{
+  const ranks=visibleRanks(a,d);
+  lazyDetails(root,`${t("skills")} (${ranks.length})`,body=>{
     const name=skillLabels(a);
-    body.innerHTML = d.ranks.map(r=>`<div>${esc(name(r))} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
+    body.innerHTML = ranks.map(r=>`<div>${esc(name(r))} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
   }).dataset.heroSection = "skills";
   const controls = root.querySelector<HTMLElement>("[data-controls]")!;
   const editable = designated() && !a.isToken;

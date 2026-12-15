@@ -309,13 +309,13 @@
     "type": "skill", "contentId": "skill-profession-tanner", "docId": "c633412e2228564e",
     "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Tanner",
     "en": {"name": "Profession (Tanner)", "description": "Trained Wisdom specialty for running tanning work and processing raw hides, distinct from making finished leather goods."},
-    "cn": {"name": "专业（制革工）", "description": "需受训的感知分支，涵盖处理生皮和管理制革作业；皮具成品另属手艺。"}
+    "cn": {"name": "专业（制革工）", "description": "需受训的感知分支，涵盖处理生皮和管理制革作业；皮具成品另属工艺。"}
   },
   {
     "type": "skill", "contentId": "skill-profession-trapper", "docId": "7d3f9b24328690fb",
     "source": "https://aonprd.com/Skills.aspx?ItemName=Profession", "key": "profession", "branch": "Trapper",
     "en": {"name": "Profession (Trapper)", "description": "Trained Wisdom specialty for making a living by trapping game; manufacturing mechanical traps is a separate Craft."},
-    "cn": {"name": "专业（捕兽人）", "description": "需受训的感知分支，涵盖以陷捕猎物为生的日常工作；制作机械陷阱另属手艺。"}
+    "cn": {"name": "专业（捕兽人）", "description": "需受训的感知分支，涵盖以陷捕猎物为生的日常工作；制作机械陷阱另属工艺。"}
   },
   {
     "type": "skill", "contentId": "skill-profession-woodcutter", "docId": "1a2224b9b9b35935",

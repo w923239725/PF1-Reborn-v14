@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { character, stamp } from "../src/character/actor";
 import { restPatch, restored } from "../src/character/sheet";
 import { itemView, skillLabels } from "../src/content/view";
-import { rollSkill, spendResource } from "../src/content/panel";
+import { configurePaths, rollSkill, spendResource } from "../src/content/panel";
+import { wizard, revert } from "../src/character/wizard";
 import { catalogById, packItem } from "../src/content/catalog";
 import { registerRuleProvider } from "../src/providers";
 import { energyTypes } from "../src/rules/mitigation";
@@ -60,6 +61,58 @@ async function fixture(pet=false) {
   const spent=()=>actor.system.extensions.pools[key].spent;
   return {actor,source,combat,spend,spent,messages};
 }
+
+it.each(["object","familiar"])("preserves the sorcerer's selection through a wizard %s level and its actual rollback",async choice=>{
+  const {actor,source}=await fixture();
+  const sorcerer=actor.items[0];
+  Object.assign(sorcerer.system,{contentId:"class-sorcerer",path:"arcane",secondPath:"object"});
+  sorcerer.update=vi.fn(async patch=>{
+    for(const [path,value] of Object.entries(patch)) sorcerer.system[path.slice(7)]=value;
+    actor.reset();
+    return sorcerer;
+  });
+  actor.items.get=id=>actor.items.find(i=>i.id===id);
+  source.system.build.steps=[{...source.system.build.steps[0],job:"sorcerer",die:6}];
+  game.actors[Symbol.iterator]=game.actors.values;
+  game.combat=null;
+  game.combats=[];
+  actor.reset();
+  const read=()=>getActorSummary(actor.id).resources.filter(p=>p.key==="crb-bonded-object");
+  const bond=(job,remaining)=>[{job,remaining,max:1}];
+  expect(read()).toMatchObject(bond("sorcerer",1));
+  await spendResource(actor,"crb-bonded-object",false,stamp(actor));
+  const input=vi.fn().mockResolvedValueOnce({job:"wizard"}).mockResolvedValueOnce({die:4,choice})
+    .mockResolvedValueOnce({path:"arcane"});
+  foundry.applications={api:{DialogV2:{input,confirm:async()=>true}}};
+  await wizard(actor);
+  expect(source.system.build.steps).toHaveLength(2);
+  const expected=job=>choice==="object"?bond(job,0):[];
+  expect(read()).toMatchObject(expected("sorcerer"));
+  await configurePaths(actor,sorcerer,catalogById.get("class-sorcerer"));
+  expect(sorcerer.system.secondPath).toBe("object");
+  expect(input.mock.calls.at(-1)[0].content).toContain("Sorcerer bond retained");
+  input.mockResolvedValueOnce({path:"draconic"}).mockResolvedValueOnce({path:"arcane"});
+  await configurePaths(actor,sorcerer,catalogById.get("class-sorcerer"));
+  expect(read()).toEqual([]);
+  await configurePaths(actor,sorcerer,catalogById.get("class-sorcerer"));
+  expect(sorcerer.update.mock.calls.map(([data])=>data)).toEqual([{"system.path":"draconic"},{"system.path":"arcane"}]);
+  expect(read()).toMatchObject(expected("sorcerer"));
+  const template={id:"mage",name:"Wizard",type:"class",visible:true,testUserPermission:()=>true,system:{contentId:"class-wizard"}};
+  actor.items.unshift(template);
+  actor.reset();
+  expect(read()).toMatchObject(expected("wizard"));
+  template.system.enabled=false;
+  actor.reset();
+  expect(read()).toMatchObject(expected("sorcerer"));
+  actor.items.shift();
+  actor.reset();
+  expect(read()).toMatchObject(expected("sorcerer"));
+  await revert(actor);
+  expect(source.system.build.steps).toHaveLength(1);
+  expect(read()).toMatchObject(bond("sorcerer",0));
+  await spendResource(actor,"crb-bonded-object",true,stamp(actor));
+  expect(read()).toMatchObject(bond("sorcerer",1));
+});
 
 it("prepares unavailable companion pool rows from source without changing the persisted extension",async()=>{
   const {actor,source}=await fixture(true);

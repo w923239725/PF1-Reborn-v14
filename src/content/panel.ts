@@ -10,8 +10,8 @@ import { passiveBonuses, passiveConditions } from "../spells/effects";
 import { providerRevision } from "../providers";
 import { derive } from "../character/rules";
 import { stature } from "../character/stature";
-import { applySpecialties, branchId, classPools, definition, family, pathsFor, sharedDomain, specialties, traits } from "./character";
-import { itemView, skillLabels } from "./view";
+import { applySpecialties, bondSource, branchId, classPools, definition, family, pathsFor, sharedDomain, specialties, traits } from "./character";
+import { itemView, readableItem, skillLabels } from "./view";
 import { publicName, type ClassEntry } from "./catalog";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -63,13 +63,20 @@ export async function spendResource(a:Actor,key:string,undo:boolean,expected:str
   });
 }
 
-async function configurePaths(a:Actor,item:foundry.documents.Item,e:ClassEntry) {
+export async function configurePaths(a:Actor,item:foundry.documents.Item,e:ClassEntry) {
   const expected=stamp(a),hero=character(a),paths=pathsFor(e,hero);
+  const keepBond=e.key==="sorcerer" && hero.levels.wizard>0;
+  const bond=keepBond?bondSource(a,hero):undefined;
+  const bondHint=bond==="familiar"?say("魔宠生效，物品联结暂停。","Familiar active; bonded object suspended."):
+    bond==="wizard"?say("由法师模板承接。","Managed by the wizard template."):
+      say("仅奥术血统可使用原选择。","The saved choice applies only to the arcane bloodline.");
   const pick=(key:string,value?:string)=>`<select name="${key}"><option value="">—</option>${paths.map(p=>
     `<option value="${p.id}" ${value===p.id?"selected":""}>${esc(say(p.cn,p.en))}</option>`).join("")}</select>`;
   const inputData=await input(itemView(item).name,`<p>${say("仅登记已取得的能力，资格由 GM 核对。切换不恢复消耗。",
     "Record granted powers only. GM checks eligibility. Changing paths does not refund uses.")}</p>`+
-    pick("path",item.system.path)+(e.key==="cleric"?pick("second",item.system.secondPath):e.key==="sorcerer" && !hero.levels.wizard?
+    pick("path",item.system.path)+(e.key==="cleric"?pick("second",item.system.secondPath):keepBond?
+      `<p>${say("兼职期间保留术士物品联结选择","Sorcerer bond retained while multiclassed")}: ${
+        item.system.secondPath==="object"?say("已选","selected"):say("未选","not selected")} · ${bondHint}</p>`:e.key==="sorcerer"?
       `<label><input type="checkbox" name="bond" ${item.system.secondPath==="object"?"checked":""}>${say("奥术血统：物品联结","Arcane bloodline: bonded object")}</label>`:""));
   if (!inputData) return;
   const path=String(inputData.path??""),second=String(inputData.second??"");
@@ -77,11 +84,13 @@ async function configurePaths(a:Actor,item:foundry.documents.Item,e:ClassEntry) 
     throw new LabError("Invalid");
   if ((e.key==="cleric" || e.key==="druid") && sharedDomain(a,hero,{job:e.key,path,second}))
     return ui.notifications.warn(say("两职业的同名领域须由 GM 裁决，未增加第二份额度。","Shared domain: GM review required. No second allowance granted."));
-  const other=e.key==="sorcerer" && !hero.levels.wizard && path==="arcane" && inputData.bond===true?"object":second;
+  // A hidden checkbox is not a request to discard the pre-multiclass choice.
+  const other=keepBond?item.system.secondPath:e.key==="sorcerer" && path==="arcane" && inputData.bond===true?"object":second;
   await turnWrite(async()=>{
     guard(a,expected);
     if (a.items.get(item.id)!==item) throw new LabError("Conflict");
-    if (!await item.update({"system.path":path,"system.secondPath":other}) ||
+    if (item.system.path===path && item.system.secondPath===other) return;
+    if (!await item.update({"system.path":path,...(!keepBond && {"system.secondPath":other})}) ||
         item.system.path!==path || item.system.secondPath!==other) throw new LabError("Uncertain");
   });
 }
@@ -144,9 +153,9 @@ export async function rollSkill(a:Actor,id:string) {
 
 function section(a:Actor,card:HTMLElement) {
   if (!a.isOwner || a.isToken || a.type!=="character" || card.querySelector("[data-catalog-panel]")) return;
-  const list=[...a.items].filter(i=>["race","class","trait","skill"].includes(i.type) && definition(i) &&
-    i.visible && i.testUserPermission(game.user,"OBSERVER"));
-  if (!list.length && ![...a.items].some(i=>definition(i))) return;
+  const readable=[...a.items].filter(i=>readableItem(i) && definition(i));
+  if (!readable.length) return;
+  const list=readable.filter(i=>["race","class","trait","skill"].includes(i.type));
   const d=a.system.build?character(a):undefined,editable=designated();
   const pools=classPools(a,d),chosen=traits(a),branches=specialties(a);
   const root=card.ownerDocument.createElement("details");
@@ -157,7 +166,7 @@ function section(a:Actor,card:HTMLElement) {
   root.append(summary);
   const expected=stamp(a);
   button(root,"refreshContent",async()=>{
-    const changes=[...a.items].filter(i=>definition(i) && i.visible && i.testUserPermission(game.user,"OBSERVER")).flatMap(i=>{
+    const changes=[...a.items].filter(i=>readableItem(i) && definition(i)).flatMap(i=>{
       const display=itemView(i);
       return display.name===i.name && display.description===(i.system.summary??"")?[]:
         [`${publicName(i.name)} → ${display.name} · ${display.description.slice(0,100)}`];
@@ -216,9 +225,10 @@ function section(a:Actor,card:HTMLElement) {
         if (!p.available) line.append(say("核对职业等级或属性","Check level or score"));
         else if (editable && v) {
           const round=roundKey(a),log=usage(a,p.key),old=log.at(-1);
-          if (v.spent<v.max && !(round && p.oncePerRound && log.some(r=>r.round===round))) {
+          const step=p.unit==="foot"?5:1;
+          if (v.max-v.spent>=step && !(round && p.oncePerRound && log.some(r=>r.round===round))) {
             const amount=card.ownerDocument.createElement("input");
-            amount.type="number";amount.min=amount.step=amount.value=p.unit==="foot"?"5":"1";
+            amount.type="number";amount.min=amount.step=amount.value=String(step);
             amount.max=String(v.max-v.spent);amount.style.width="5em";
             amount.setAttribute("aria-label",say("消耗数量","Amount"));
             if (!p.oncePerRound && v.max-v.spent>1) line.append(amount);

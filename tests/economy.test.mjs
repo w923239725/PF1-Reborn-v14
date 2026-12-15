@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { commit, jobs, ledger, sameGoods, undo, walletStep } from "../src/economy/ledger";
 import { approve, pay, quoteTransfer, split, transfer } from "../src/economy/trade";
-import { progress, schedule } from "../src/economy/crafting";
+import { estimate, progress, schedule } from "../src/economy/crafting";
 import { basic, quote, total } from "../src/economy/pricing";
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -196,6 +196,16 @@ it("recovers the marked write if the connection is lost before the cursor is adv
   expect(balances()).toEqual(before);
 });
 
+it("requires an exception when the only matching crafting feat is disabled",()=>{
+  const {buyer,Item}=fixture();
+  const feat=new Item({name:"Craft",type:"feat",system:{contentId:"craftArms",enabled:false}});
+  buyer.items.push(feat);
+  const design={name:"Armor",recipe:{...basic,base:35000},masterwork:true,start:0,reason:""};
+  expect(estimate(buyer,design).q.exceptions).toEqual(["craftArms"]);
+  expect(()=>schedule(buyer,design,id(75))).toThrow("Blocked");
+  feat.system.enabled=true;
+  expect(estimate(buyer,design).q.exceptions).toEqual([]);
+});
 it("reserves a priced mundane base, excludes it from transfer, and restores it if work fails",async()=>{
   const {buyer,other,Item,latest}=fixture();
   const baseItem=new Item({name:"Blank",system:{price:35000,defense:4,weight:25,kind:"armor"}});

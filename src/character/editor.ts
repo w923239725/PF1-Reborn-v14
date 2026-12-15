@@ -102,7 +102,8 @@ export function initRules() {
   });
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
     const root = html.querySelector<HTMLElement>(".reborn-card");
-    if (root && ["feat","buff","gear"].includes(item.type) && designated() && item.isOwner) control(root,"rules",()=>edit(item));
+    if (root && !root.querySelector("[data-reborn=rules]") && ["feat","buff","gear"].includes(item.type) &&
+        designated() && item.isOwner) control(root,"rules",()=>edit(item));
   });
   Hooks.on("renderCreatureSheet",({actor},html)=>{
     const root = html.querySelector<HTMLElement>(".reborn-card");

@@ -10,7 +10,8 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.17.0** | **CRB-1** | 角色核心全量：全 7 核心种族、全 11 核心职业（220 条等级记录与完整资源池）、全 35 技能 + 57 分支、四类基础背景 40 条、AoN 官方 CRB 全部 176 项专长，并收口 `v0.16.2` 审查 2 项小建议 | 44 文件 / 1,304 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) · [契约](p7a-content-contract.md) | **待审查** |
+| **v0.17.1** | **CRB-1 返工** | 闭环 `v0.17.0` 审查指出的 `C1-H1`、`C1-M1`～`C1-M5` 与 `C1-L2`～`C1-L4`（新增 16 项回归测试并真机复验） | 44 文件 / 1,320 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) | **待与 CRB-2 合并复审** |
+| **v0.17.0** | **CRB-1** | 角色核心全量：全 7 核心种族、全 11 核心职业（220 条等级记录与完整资源池）、全 35 技能 + 57 分支、四类基础背景 40 条、AoN 官方 CRB 全部 176 项专长，并收口 `v0.16.2` 审查 2 项小建议 | 44 文件 / 1,304 项 | [验收](crb1-acceptance.md) · [边界](crb1-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.17.1 |
 | **v0.16.2** | **P7-A 复审补丁** | 闭环 `v0.16.1` 复审指出的全部问题：`R-H1`（存量语言槽兼容）、`R-M1`～`R-M3`、`R-L1`～`R-L2` 及异构复核查出的 3 处联动细节（新增 25 项回归测试并真机复验） | 43 文件 / 1,281 项 | [验收报告](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已验收封板 |
 | **v0.16.1** | **P7-A 返工** | 闭环 `v0.16.0` 审查指出的全部工程缺陷：`H-1`～`H-4`、`M-1`～`M-7`、`L-1`～`L-3` 及运行时 PI 专名清理（新增 55 项回归测试并完成双端真机复验） | 43 文件 / 1,256 项 | [验收第 7 节](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已返工至 v0.16.2 |
 | **v0.16.0** | **P7-A** | 全内容 7 大类型统一 Schema（185 条结构化内容含 55 条新合集）、自动化校验编包脚本、全内容原生多语言 Babele 整合器（简中/繁中/日文分槽+增量+跨世界同步）；扩展 `api.v1` 并交付 `foundry-mcp-bridge` 的 `pf1-reborn` 独立适配 | 41 文件 / 1,201 项 | [验收](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) · [边界](p7a-deferred-issues.md) | 已返工至 v0.16.1 |
@@ -31,7 +32,18 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审] v0.17.0 · CRB-1 角色核心全量（种族 / 职业与资源池 / 技能分支 / 基础背景 / 全 CRB 专长）
+### [待与 CRB-2 合并复审] v0.17.1 · CRB-1 独立审查返工补丁
+- **交付版本**：`v0.17.1`（基于 `ca154fc`；请与后续 CRB-2 合并审核时一并用 `git diff ca154fc..HEAD` 核验）
+- **本轮返工范围**：
+  - `C1-H1`（High）：统一解析唯一 `crb-bonded-object` 联结来源，术士兼职法师/启停或移除法师模板/撤回升级均不丢失联结池也不清空术士 `secondPath`；
+  - `C1-M1`～`C1-M5`（Medium）：游侠 9 级反射闪避中英文补全中甲；`crafting.ts` 过滤已禁用制造专长；`editor.ts` 规则元素按钮幂等防双渲染；对齐 `panel.ts` 与 `sheet.ts` 权限可见性裁剪并隐藏顶栏未解锁 `0/0` 未来资源池；统一 `greatFortitude`/`craftArms`/`scribeScroll`/`brewPotion` 4 项专长主名与旧名检索兼容；
+  - `C1-L2`～`C1-L4`（Low）：清理 4 处旧译术语、距离池 `< 5` 尺禁用消费按钮、补强 `validate:content` 门禁校验（`C1-L1` 吟游诗人技能联动保留为后续延后项）。
+- **验证结果**：`npm run validate:content` 通过（462 条），`npm test` 44 个测试文件、**1,320 项全部通过**（新增 16 项），双端真机复验及 Gemini 4 Neon 独立复核均通过。
+- **审核结论**：`待与 CRB-2（v0.18.0）合并复审`
+
+---
+
+### [历史审查记录] v0.17.0 · CRB-1 角色核心全量（种族 / 职业与资源池 / 技能分支 / 基础背景 / 全 CRB 专长）
 - **交付版本**：`v0.17.0`（基于 `7b636cf`；请用 `git diff 7b636cf..HEAD` 核验）
 - **本轮开发任务范围（CRB-1）**：
   1. 收口 `v0.16.2` 审查留下的 2 项非阻断建议（`wizard.ts` 技能名多语同步、`view.ts` `skillLabels()` 条目可见性过滤）；
@@ -49,7 +61,22 @@
 - **验证结果**：
   - 独立验证：`npm run validate:content` 通过（**462 条**：7 种族、12 职业、41 背景、92 技能及分支、4 装备、176 专长、130 法术），`npm test` 44 个测试文件、**1,304 项全部通过**（新增 23 项）；
   - 真机抽验：Foundry 14.360 双端验证多职业资源消耗/撤回/休息、种族与专长防重、背景同类压制、技能多语显示及 MCP 查询；Gemini 4 Neon 独立复核发现的资源重复、权限和窗口重复显示问题均已修复。
-- **审核结论**：`待审核（请审查会话完成后在此填写：通过 / 需返工 + 问题清单）`
+- **审核结论**：**需返工**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉仲裁，审阅基线 `7b636cf..ca154fc`）
+  - **主管实测基线**：`npm run validate:content`（462 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（44 文件 / 1,304 项，+23 项）全通过；宽口径 Paizo 设定/神祇/地区专名扫描 `dist/pf1-reborn/main.mjs` 与 `src/content/crb1/*` 全部零命中。CRB-2/CRB-3、公开发布合规项及 `docs/crb1-deferred-issues.md` 手裁边界不作本轮阻断。
+  - **整体评估**：全 7 种族、40 条基础背景（13 条自动加值零失效）、AoN 官方 176/176 CRB 专长（L1–L4 分级诚实）、92 技能分支、11 职业 127 项核心资源公式及 MCP 观察权限/深冻结边界整体质量极高；但查出 **1 项 High 兼职联结池丢失缺陷** 及 **5 项小体量 Medium**，建议定向补丁收口后封板 CRB-1：
+  - **High（封板前必修复，1 项）**：
+    - `C1-H1` **奥术血统术士兼职法师后物品联结资源池丢失**：`src/content/character.ts:75-76` 写死 `!d.levels.wizard && item.system.secondPath==="object"`，导致术士升级兼职法师但尚未拖入（或已禁用/移除）法师职业模板时 `crb-bonded-object` 立刻消失；且此时打开术士路线弹窗（`src/content/panel.ts:72,80`）保存会清空 `secondPath`，撤销升级也无法恢复。建议：统一按实际可用的联结来源解析唯一 `crb-bonded-object`（仅存在已启用法师模板且 `d.features.includes("object")` 时由法师承接，并与魔宠互斥），兼职不清空术士既有 `secondPath`。
+  - **Medium（建议本轮一并修复，5 项）**：
+    - `C1-M1` **游侠 9 级反射闪避漏中甲**：`src/content/crb1/classes.json:9` 中英文均写为“穿轻甲或无甲时生效 / in light or no armor”；AoN 官方游侠反射闪避明确包含**轻甲、中甲或无甲**（非无助状态），请同步修正中英文文本。
+    - `C1-M2` **已禁用制造专长仍满足 L2 制造资格**：`src/economy/crafting.ts:31` 收集 `[...a.items].filter(i=>i.type==="feat")` 未检查 `i.system.enabled!==false`，禁用制造专长条目后仍免除缺专长特批。
+    - `C1-M3` **v14 物品双钩子导致专长/增益卡重复渲染「规则元素」按钮**：`src/character/editor.ts:103-106` 同时监听 `renderGearSheet` 与 `renderSpellSheet` 且未做 `!root.querySelector("[data-reborn=rules]")` 幂等检查，指定 GM 打开任意 176 项专长卡均出现双按钮。
+    - `C1-M4` **角色卡/面板可见性裁剪不对称且顶栏暴露未解锁 `0/0` 未来池**：`src/content/panel.ts:149` 漏了 `i.visible && i.testUserPermission(game.user,"OBSERVER")`；`src/character/sheet.ts:165,190` 直接遍历全部 `extensions.pools` 与 `d.ranks`，既未与摘要/内容面板对齐可见性裁剪（不可见自定义分支仅改名未隐行），也将 1–19 级游侠 5 条未解锁 `crb-hunter-1..5 0/0` 等未来池全部铺在顶栏。
+    - `C1-M5` **4 项核心专长在 `public/lang/cn.json` 与 CRB-1 目录间中文主名不统一**：`greatFortitude`（健壮强韧 vs 强韧加强）、`craftArms`（及 vs 和）、`scribeScroll`（抄录 vs 抄写）、`brewPotion`（调制魔药 vs 制造药水）（`public/lang/cn.json:42,46,48,65,67`、`src/content/crb1/feats-a.json:19,27,65`、`feats-b.json:45`），导致角色卡成长区与合集卡展示分裂，且 `src/library.ts:90-95` 检索新中文名时漏掉建卡习得该专长的角色。
+  - **Low（非阻断，可顺手优化，4 项）**：
+    - `C1-L1` 吟游诗人逸闻知识（1 级起知识 +½ 等级且可未受训）与万事通（10 级限受训可未受训、16 级全本职）尚未接入 `src/character/rules.ts:198-207` 技能推导（属既有引擎能力边界，非 CRB-1 回归，可后续联动）。
+    - `C1-L2` 摘要 4 处旧译残留：`src/content/crb1/feats-a.json:55`（斗气→气）、`feats-a.json:7`（驯兽→驯养动物）、`src/content/crb1/skills.json:312,318`（手艺→工艺）。
+    - `C1-L3` `src/content/panel.ts:219-225` 距离池经非 5 尺倍数房规调整后剩余 `< 5` 尺时应禁用/隐藏消费按钮。
+    - `C1-L4` `tools/validate-content.mjs:8-40` 可补 L4 显式白名单、精确背景分类计数（`=== 10`）及关键职业等级算例门禁。
 
 ---
 
