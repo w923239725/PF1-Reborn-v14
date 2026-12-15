@@ -228,6 +228,17 @@ describe('pinned installer state machine', () => {
     expect(patched).toContain(': await this.dataAccess.listCreaturesByCriteria(data);');
   });
 
+  it('offers an upgrade only for the pinned previous adapter with a verified query backup', () => {
+    const prior = Buffer.from('previous adapter asset');
+    const previousHash = createHash('sha256').update(prior).digest('hex');
+    const { patched } = inspect(original);
+    const check = (backup, data) => inspectQueries(patched, backup, data, asset, digest, previousHash);
+    expect(check(original, prior)).toMatchObject({upgrade:true, status:'upgrade available'});
+    expect(check(original, asset)).toMatchObject({upgrade:false, status:'installed'});
+    expect(() => check(undefined, prior)).toThrow('no verified original backup');
+    expect(() => check(original, Buffer.concat([prior, Buffer.from('!')]))).toThrow('adapter bytes differ');
+  });
+
   it('accepts repeat installs and recoverable interruptions, rejects changed targets or backups', () => {
     const fresh = inspect(original);
     expect(fresh.status).toBe('pristine');

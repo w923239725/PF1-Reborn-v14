@@ -2,11 +2,12 @@ import { zipSync } from "fflate";
 import { download } from "../exchange/contract";
 import { checkGM } from "../lab/authority";
 import { turnWrite } from "../lab/turn";
+import { equal } from "../economy/ledger";
 import { esc } from "../spells/display";
 import { catalog, nameHash, normalize, publicName, type Entry } from "./catalog";
 import {
   canonicalLanguage, language, localeFields, localeFileLimit, localeLanguageLimit, localeRecord, localeRowLimit,
-  localeScope, localeText, own, safeKey, validLocales, type Locales, type LocaleText
+  localeScope, publicLocaleText, own, safeKey, validLocales, type Locales, type LocaleText
 } from "./locale";
 
 type Field = typeof localeFields[number];
@@ -44,7 +45,11 @@ function lookup(rows: readonly Entry[]) {
   const indexes = Array.from({ length: 4 }, () => new Map<string, Set<Entry>>());
   for (const row of rows) {
     const english = row.originalHash?[]:[row.original,row.en.name];
-    if (row.originalHash) indexes[2].set(row.originalHash,new Set([row]));
+    if (row.originalHash) {
+      const ids=indexes[2].get(row.originalHash)??new Set<Entry>();
+      ids.add(row);
+      indexes[2].set(row.originalHash,ids);
+    }
     const groups = [[row.contentId], [row.docId, ...row.legacyIds], english, row.aliases];
     groups.forEach((keys, tier) => {
       for (const raw of keys) {
@@ -112,7 +117,7 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
   const allowed = new Set<string>([...localeFields, ...aliases, "type"]);
   const known = new Map(rows.map(row => [row.contentId, row]));
   const oldText = (code: string, id: string, field: Field) => code === "cn" && field !== "displayName"
-    ? localeText(own(own(legacy, known.get(id)?.docId ?? ""), field), field) : undefined;
+    ? publicLocaleText(own(own(legacy, known.get(id)?.docId ?? ""), field), field) : undefined;
   let scanned = 0;
   const identifier = (value: unknown) => typeof value === "string" && value.length <= 512 ? value.trim() : "";
   for (const { path, value } of sources) {
@@ -173,7 +178,7 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
         for (const field of localeFields) {
           if (!Object.hasOwn(value, field)) continue;
           const raw = own(value, field);
-          const text = localeText(raw, field);
+          const text = publicLocaleText(raw, field);
           if (typeof raw === "string" && raw !== (text ?? "")) issue("cleaned", `${source} · ${field}`);
           if (!text) {
             issue("missing", `${source} · ${field}`);
@@ -204,7 +209,7 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
       let changed = false;
       for (const [field, after] of fields) {
         if (after === null) continue;
-        const before = previous?.[field] ?? oldText(code, id, field);
+        const before = publicLocaleText(previous?.[field],field) ?? oldText(code, id, field);
         if (after===before) continue;
         if (before !== undefined && before !== after) {
           issue("conflict", `${code}:${id}.${field}: 将覆盖已有译文 / Replaces existing text`);
@@ -355,14 +360,15 @@ export function exportLocales(value: Locales, rows: readonly Entry[] = catalog, 
   const ids = new Set(rows.map(row => row.contentId));
   for (const [code, dictionary] of Object.entries(value)) {
     for (const [id, text] of Object.entries(dictionary)) {
-      if (ids.has(id)) (locales[code] ??= Object.create(null))[id] = { ...text };
+      if (ids.has(id)) (locales[code] ??= Object.create(null))[id] = Object.fromEntries(
+        Object.entries(text).map(([field,value])=>[field,publicName(value)]));
     }
   }
   for (const { contentId, docId } of rows) {
     const old = own(legacy, docId);
     const text: LocaleText = { ...locales.cn?.[contentId] };
     for (const field of ["name", "description"] as const) {
-      const fallback = localeText(own(old, field), field);
+      const fallback = publicLocaleText(own(old, field), field);
       if (fallback && text[field] === undefined) text[field] = fallback;
     }
     if (Object.keys(text).length) (locales.cn ??= Object.create(null))[contentId] = text;
@@ -471,6 +477,7 @@ export async function translate(): Promise<void> {
         legacy === JSON.stringify(game.settings.get(localeScope, "translations")),
       "译文设置已变动，请重新预览 / Translations changed; preview again");
       await game.settings.set(localeScope, "locales", preview.next);
+      assert(equal(world(),preview.next),"译文写入后核对失败 / Locale write verification failed");
     });
     ui.notifications.info(`已合并 / Merged: ${changes.length}`);
   } catch (error) { fail(error); }

@@ -55,10 +55,10 @@ export function verifyManifest(manifest) {
   }
 }
 
-export function inspectQueries(current, backup, adapter, expectedAdapter, originalHash = RELEASE[QUERIES]) {
+export function inspectQueries(current, backup, adapter, expectedAdapter, originalHash = RELEASE[QUERIES], previousHash = PREVIOUS_ADAPTER) {
   const pristine = hash(current) === originalHash;
   if (backup && hash(backup) !== originalHash) error('original backup checksum mismatch');
-  const upgrade=adapter && !adapter.equals(expectedAdapter) && hash(adapter)===PREVIOUS_ADAPTER;
+  const upgrade=adapter && !adapter.equals(expectedAdapter) && hash(adapter)===previousHash;
   if (adapter && !upgrade && !adapter.equals(expectedAdapter)) error('installed adapter bytes differ; refusing to overwrite or delete');
   if (!pristine && !backup) error('queries.js checksum mismatch and no verified original backup');
   const original = backup ?? current;

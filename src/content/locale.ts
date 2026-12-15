@@ -42,9 +42,15 @@ export function localeText(value: unknown, field: typeof localeFields[number]): 
   let text = value;
   for (let i = 0; i < 8; i++) {
     const cleaned = displayText(text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""), field === "description");
-    if (cleaned === text) return text?publicName(text):undefined;
+    if (cleaned === text) return text || undefined;
     text = cleaned;
   }
+}
+
+// Storage validation must accept safe text saved before the public alias was introduced.
+export function publicLocaleText(value: unknown, field: typeof localeFields[number]) {
+  const text=localeText(value,field);
+  return text && publicName(text);
 }
 
 export function validLocales(value: unknown): boolean {
@@ -88,8 +94,8 @@ export function localizeEntry(entry: Entry, code = language()): {
   const fallback = /^(?:cn|zh)(?:-|$)/.test(lang) ? entry.cn : entry.en;
   const override = own(own(game.settings.get(localeScope, "locales"), lang), entry.contentId);
   const legacy = lang === "cn" ? own(game.settings.get(localeScope, "translations"), entry.docId) : undefined;
-  const translated = (field: typeof localeFields[number]) => localeText(own(override, field), field) ??
-    (field === "displayName" ? undefined : localeText(own(legacy, field), field));
+  const translated = (field: typeof localeFields[number]) => publicLocaleText(own(override, field), field) ??
+    (field === "displayName" ? undefined : publicLocaleText(own(legacy, field), field));
   const displayName = translated("displayName");
   return {
     name: translated("name") ?? fallback.name,

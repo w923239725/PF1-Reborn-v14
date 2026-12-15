@@ -1,7 +1,7 @@
 import type { Derived, Extensions } from "../character/rules";
 import { z } from "zod";
 import { mod, rankBudget } from "../character/rules";
-import type { Source } from "../character/house";
+import { ruleValue, type Source } from "../character/house";
 import { branchId, catalogByBranch, catalogById, family, type Pool } from "./catalog";
 export {branchId,family} from "./catalog";
 
@@ -72,7 +72,16 @@ export function classPools(a:Actor,d?:Derived) {
 export function derivedPools(a:Actor,base:Extensions["pools"],d?:Derived) {
   const pools={...base};
   for(const k of ownedPools) delete pools[k];
-  for (const p of classPools(a,d)) pools[p.key]={max:p.max,spent:base[p.key]?.spent??0,refresh:"rest"};
+  for (const p of classPools(a,d)) {
+    const max=p.available && d?Math.max(0,ruleValue(p.max,`pool:${p.key}`,d.rules)):p.max;
+    pools[p.key]={max,spent:base[p.key]?.spent??0,refresh:"rest"};
+  }
+  if (d) for (const target of new Set(d.rules.map(r=>r.target))) if (target.startsWith("pool:")) {
+    const key=target.slice(5);
+    if (ownedPools.has(key)) continue;
+    const pool=base[key]??{max:0,spent:0,refresh:"rest" as const};
+    pools[key]={...pool,max:Math.max(0,ruleValue(pool.max,target,d.rules))};
+  }
   return pools;
 }
 
@@ -104,6 +113,7 @@ export function applySpecialties(d:Derived,list:ReturnType<typeof specialties>,h
     } else {
       const classSkill=family(skill.id)==="knowledge"?!!(d.levels.wizard || d.levels.bard):skill.classSkill;
       const total=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty;
+      // Cache only canonical fallbacks. The view resolves current client translations at display time.
       const mapped=catalogByBranch.get(row.id);
       d.ranks.push({...skill,classSkill,id:row.id,en:mapped?.en.name??`${skill.en.split(" (")[0]} (${row.branch})`,
         cn:mapped?.cn.name??`${skill.cn.split("（")[0]}（${row.branch}）`,rank,total});

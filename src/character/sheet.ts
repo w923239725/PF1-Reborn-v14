@@ -1,4 +1,4 @@
-import { checkGM, report } from "../lab/authority";
+import { checkGM, report, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
@@ -10,7 +10,7 @@ import { integer, numeric, overrideStats, revert, select, wizard } from "./wizar
 import { wolf } from "./companion";
 import { bind, summon } from "./lifecycle";
 import { ensureSettled } from "../economy/ledger";
-import { itemView } from "../content/view";
+import { itemView, skillLabels } from "../content/view";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
   button(node,key,action);
@@ -87,7 +87,7 @@ async function rest(a:Actor) {
 }
 
 export function restPatch(a:Actor,time:number,hp:number) {
-  const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp};
+  const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp,[`flags.${scope}.-=classUsage`]:null};
   const saved=a.toObject().system.extensions as typeof a.system.extensions;
   for (const [key,pool] of Object.entries(saved.pools)) {
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(key) || key in Object.prototype) throw new LabError("Invalid");
@@ -101,7 +101,7 @@ export function restPatch(a:Actor,time:number,hp:number) {
 
 export function restored(a:Actor,time:number,hp:number) {
   const saved=a.toObject().system.extensions as typeof a.system.extensions;
-  return a.system.lastRest===time && a.system.hp.value===hp &&
+  return a.system.lastRest===time && a.system.hp.value===hp && a.getFlag(scope,"classUsage")==null &&
     Object.values(saved.pools).every(p=>p.refresh!=="rest" || p.spent===0) &&
     Object.values(a.system.spellSlots).every(r=>!r.spent.length);
 }
@@ -187,7 +187,8 @@ function hero(a:Actor,root:HTMLElement) {
     }).join("")}</ol>`;
   }).dataset.heroSection = "history";
   lazyDetails(root,`${t("skills")} (${d.ranks.length})`,body=>{
-    body.innerHTML = d.ranks.map(r=>`<div>${esc(zh?r.cn:r.en)} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
+    const name=skillLabels(a);
+    body.innerHTML = d.ranks.map(r=>`<div>${esc(name(r))} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
   }).dataset.heroSection = "skills";
   const controls = root.querySelector<HTMLElement>("[data-controls]")!;
   const editable = designated() && !a.isToken;

@@ -4,7 +4,6 @@ import { character } from "./character/actor";
 import { drainedLevels, prepareProfile, stature } from "./character/stature";
 import { deriveBooks } from "./character/daily";
 import { companionHP, wolf } from "./character/companion";
-import { ruleValue } from "./character/house";
 import { defaultLoadout, selected } from "./rules/loadout";
 import { derivedPools } from "./content/character";
 
@@ -164,12 +163,6 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       Object.assign(s.magic,{armor:hero.enc.armor,shield:hero.enc.shield});
       s.spellSlots = spellbooks(actor,hero,raw?.spellSlots??s.spellSlots);
       const pools = derivedPools(actor,(raw??s).extensions.pools,hero);
-      for (const target of new Set(hero.rules.map(r=>r.target))) if (target.startsWith("pool:")) {
-        const key = target.slice(5);
-        const old = Object.hasOwn((raw??s).extensions.pools,key) ? (raw??s).extensions.pools[key] : {max:0,spent:0,refresh:"rest" as const};
-        const base=pools[key]??old;
-        pools[key] = {...base,max:Math.max(0,ruleValue(base.max,target,hero.rules))};
-      }
       s.extensions = {...s.extensions,pools};
     }
     if (companion && !scheme) {

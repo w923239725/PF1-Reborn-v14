@@ -1,8 +1,9 @@
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
-import { catalog } from "../src/content/catalog";
+import { catalog, nameHash } from "../src/content/catalog";
 import { names, itemView } from "../src/content/view";
-import { language, localizeEntry, validLocales } from "../src/content/locale";
+import { language, localeText, localizeEntry, validLocales } from "../src/content/locale";
+import { searchCatalog } from "../src/content/search";
 import { chooseLanguage, exportLocales, previewLocales, readLocaleFile, translate } from "../src/content/translator";
 
 const spell = (name) => catalog.find(row => row.type === "spell" && row.en.name === name);
@@ -138,6 +139,36 @@ it("uses an internal key for a legacy original without echoing it in issues, pub
   expect([view.name,...names(entry)]).toContain("Metamagic Master");
   expect(JSON.stringify([p,view,names(entry)])).not.toContain(original);
 });
+it("accepts a 0.16.0 slot unchanged but projects only the public name on display, preview and export",async()=>{
+  const e=sample("trait-metamagic-master"),original="Wayang Spellhunter";
+  const old={name:original,description:original,displayName:original};
+  const locales={cn:{[e.contentId]:old}};
+  setup({locales,contentLanguage:"cn"});
+  const saved=structuredClone(locales);
+  expect(localeText(original,"name")).toBe(original);
+  expect(validLocales(locales)).toBe(true);
+  expect(validLocales({cn:{haste:{name:`\u202e${original}`}}})).toBe(false);
+  const preview=previewLocales([source({entries:{haste:{name:"新译"}}})],locales);
+  expect(preview.next.cn).toEqual({...saved.cn,haste:{name:"新译"}});
+  const update=previewLocales([source({entries:{[original]:{name:"新译"}}})],locales);
+  expect(update.changes[0].before).toBe(e.en.name);
+  const {sources}=await readLocaleFile("export.zip",exportLocales(locales));
+  expect(previewLocales(sources,locales)).toMatchObject({changes:[],added:0});
+  const item={type:"trait",id:"old",uuid:"Item.old",name:original,visible:true,testUserPermission:()=>true,
+    system:{contentId:e.contentId,summary:original}};
+  Object.assign(game,{ready:true,actors:[],items:[item]});
+  const hits=await searchCatalog("Metamagic Master",{source:"world"});
+  expect(hits).toHaveLength(1);
+  expect(localizeEntry(e)).toEqual({name:e.en.name,displayName:e.en.name,description:e.en.name});
+  expect(JSON.stringify([hits,names(e),itemView(item),update.changes,sources])).not.toContain(original);
+  expect(locales).toEqual(saved);
+});
+it("keeps every candidate when an original hash collides with an earlier English key",()=>{
+  const first=sample("race-human"),second={...sample("race-elf"),originalHash:nameHash(first.en.name)};
+  const result=previewLocales([source({entries:{Human:{name:"待审"}}})],{},"cn",[first,second]);
+  expect(result.counts.ambiguous).toBe(1);
+  expect(result.changes).toEqual([]);
+});
 it("does not promote a same-world fallback to an override but imports it in a new world",async()=>{
   const haste=spell("Haste"),current={cn:{haste:{name:"新名"}}};
   const legacy={[haste.docId]:{description:"<p>旧说明</p>"},[spell("Slow").docId]:{name:"旧缓慢"}};
@@ -211,6 +242,16 @@ it("writes only the locale setting after confirmation, never on cancellation, st
   expect(set).toHaveBeenCalledExactlyOnceWith("pf1-reborn", "locales",
     { ja: state.locales.ja, cn: { [haste.contentId]: { name: "新版" } } });
   expect(api.confirm).toHaveBeenCalledTimes(4);
+});
+
+it("does not announce a merge when Foundry accepts the call but retains the old slot",async()=>{
+  const {api,set,notifications}=setup();
+  pick(api);
+  api.confirm.mockResolvedValue(true);
+  set.mockResolvedValueOnce(true);
+  await translate();
+  expect(notifications.info).not.toHaveBeenCalled();
+  expect(notifications.error).toHaveBeenCalledWith(expect.stringContaining("Locale write verification failed"));
 });
 
 it("lets players switch only their client language and return to Foundry's language", async () => {

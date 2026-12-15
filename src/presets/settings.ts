@@ -8,7 +8,7 @@ import { pending } from "../lab/battle-state";
 import { equal } from "../economy/ledger";
 import { preferences } from "../preferences";
 import { validLocales, canonicalLanguage, type Locales } from "../content/locale";
-import { catalogById } from "../content/catalog";
+import { catalogById, publicName } from "../content/catalog";
 
 export const limit=1024*1024;
 const identifier=z.string().regex(/^[A-Za-z][\w-]{0,79}$/).refine(k=>!(k in Object.prototype));
@@ -87,6 +87,11 @@ function allowed(r:Setting,local=false) {
       Math.abs((v-s.range.min)/s.range.step-Math.round((v-s.range.min)/s.range.step))<1e-7)));
   return typeof v==="string" && /^[a-zA-Z0-9_-]{1,32}$/.test(v) && !unsafeText.test(v);
 }
+export function visibleValue(r:Setting) {
+  if (r.module!==scope || (r.key!=="locales" && r.key!=="translations")) return r.value;
+  // Only project strings in translation data. Keep the exact local snapshot for rollback.
+  return JSON.parse(JSON.stringify(r.value,(_,v)=>typeof v==="string"?publicName(v):v)) as Setting["value"];
+}
 function portable(r:Ref,value:unknown) {
   if (r.module===scope && r.key==="house") {
     if (!value || typeof value!=="object" || !("entries" in value)) throw new LabError("Invalid");
@@ -99,6 +104,7 @@ function current(r:Ref,local=false) {
   const value=game.settings.get(r.module,r.key);
   const item=row.parse({...r,value:local?value:portable(r,value)});
   if (!allowed(item,local)) throw new LabError("Invalid");
+  if (!local) item.value=visibleValue(item);
   return item;
 }
 export function collect() {
@@ -117,7 +123,8 @@ export function encode(rows:Setting[]) {
   checkGM();
   unique(rows);
   if (!rows.length || !rows.every(r=>allowed(r))) throw new LabError("Invalid");
-  const value=JSON.stringify(schema.parse({format:"pf1-reborn.preferences",version:1,entries:rows}),null,2);
+  const value=JSON.stringify(schema.parse({format:"pf1-reborn.preferences",version:1,
+    entries:rows.map(r=>({...r,value:visibleValue(r)}))}),null,2);
   if (new TextEncoder().encode(value).length>limit) throw new LabError("Invalid");
   return value;
 }
@@ -132,7 +139,7 @@ export function decode(raw:string) {
     if (seen.has(address(r))) throw new LabError("Conflict");
     seen.add(address(r));
     if (r.module!==scope && r.module!=="core" && !game.modules.get(r.module)?.active) missing.add(r.module);
-    else if (allowed(r)) result.push(r);
+    else if (allowed(r)) result.push({...r,value:visibleValue(r)});
     else blocked++;
   }
   return {result,missing:[...missing],blocked};
@@ -152,7 +159,7 @@ export function diff(rows:Setting[]) {
   return rows.flatMap(after=>{
     if (!allowed(after)) throw new LabError("Invalid");
     const before=current(after,true);
-    if (equal(portable(after,before.value),after.value)) return [];
+    if (equal(portable(after,visibleValue(before)),visibleValue(after))) return [];
     return [{before,after}];
   });
 }

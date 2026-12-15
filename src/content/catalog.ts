@@ -14,7 +14,7 @@ const key=z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,95}$/).refine(v=>!(v in Obj
 const docId=z.string().regex(/^[a-zA-Z0-9]{16}$/);
 const title=z.string().refine(s=>!/\p{C}/u.test(s)).pipe(text).refine(s=>s.length<=160);
 const label=z.strictObject({name:title,description:text});
-const origin=(host:string)=>z.string().regex(/^[^\s\p{C}]+$/u).pipe(z.url()).refine(raw=>{
+const origin=(host:string)=>z.string().regex(/^https:\/\/[^@/\\?#\s\p{C}]+\/[^\s\p{C}]*$/iu).pipe(z.url()).refine(raw=>{
   const u=new URL(raw);
   return u.origin===`https://${host}` && !u.username && !u.password && u.pathname!=="/";
 },`expected https://${host}/`);

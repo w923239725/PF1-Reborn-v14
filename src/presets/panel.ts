@@ -3,7 +3,7 @@ import { checkGM, report } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { button, confirm, esc, input } from "../spells/display";
 import { liveInput } from "../flow";
-import { address, apply, collect, decode, diff, discardCorrupt, encode, group, limit, rollback, saved, type Setting } from "./settings";
+import { address, apply, collect, decode, diff, discardCorrupt, encode, group, limit, rollback, saved, visibleValue, type Setting } from "./settings";
 
 declare const CONFIG:{ux:{FilePicker:{
   browse(source:"data",root:string):Promise<{files:string[];dirs:string[]}>;
@@ -107,7 +107,7 @@ async function receive(shared:boolean) {
   if (!changes.length) return ui.notifications.info(t("same"));
   const answer=await input(t("preview"),`<p>${t("replace")}</p>`+changes.map(({before,after},i)=>
     `<label><input type="checkbox" name="p${i}" checked>${esc(address(after))} (${t(after.scope)})</label>
-    <p>${esc(JSON.stringify(before.value))} → ${esc(JSON.stringify(after.value))}</p>`).join(""),t("apply"));
+    <p>${esc(JSON.stringify(visibleValue(before)))} → ${esc(JSON.stringify(visibleValue(after)))}</p>`).join(""),t("apply"));
   if (!answer) return;
   const approved=changes.filter((_,i)=>answer[`p${i}`]===true);
   if (!approved.length) return ui.notifications.warn(t("empty"));

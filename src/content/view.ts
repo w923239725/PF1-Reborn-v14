@@ -1,5 +1,6 @@
-import { branchId, catalogByBranch, catalogById, nameHash, type Entry } from "./catalog";
+import { branchId, catalogByBranch, catalogById, publicName, type Entry } from "./catalog";
 import { localizeEntry } from "./locale";
+import { specialties } from "./character";
 
 export function names(e:Entry) {
   const t=localizeEntry(e);
@@ -10,13 +11,27 @@ export function displayLabel(e:Entry,code?:string) {
   const t=localizeEntry(e,code);
   return t.displayName??t.name;
 }
+export function skillLabel(skill:{id:string;en:string;cn:string}) {
+  const entry=catalogByBranch.get(skill.id);
+  return entry?displayLabel(entry):game.i18n.lang==="cn"?skill.cn:skill.en;
+}
+export function skillLabels(actor:foundry.documents.Actor) {
+  const labels=new Map<string,string>();
+  const items=new Map([...actor.items].map(i=>[i.id,i]));
+  for (const row of specialties(actor)) {
+    const item=items.get(row.itemId);
+    if (item && !labels.has(row.id)) labels.set(row.id,itemView(item).name);
+  }
+  return (skill:Parameters<typeof skillLabel>[0])=>labels.get(skill.id)??skillLabel(skill);
+}
 export function itemView(item:foundry.documents.Item) {
   const s=item.system;
   const e=catalogById.get(s?.contentId??"");
-  if (!e || e.type!==item.type) return {name:item.name,description:s?.summary??"",aliases:[] as string[]};
+  const title=publicName(item.name);
+  const summary=s?.summary && publicName(s.summary);
+  if (!e || e.type!==item.type) return {name:title,description:summary??"",aliases:[] as string[]};
   const t=localizeEntry(e);
-  const custom=item.name!==e.en.name && item.name!==e.original && item.name!==e.cn.name &&
-    (!e.originalHash || nameHash(item.name)!==e.originalHash);
+  const custom=title!==e.en.name && title!==e.original && title!==e.cn.name;
   const translated=t.displayName??t.name;
   if (!custom && e.type==="skill" && s.branch && s.branch!==e.branch) {
     const mapped=catalogByBranch.get(branchId(e.key,s.branch));
@@ -24,6 +39,6 @@ export function itemView(item:foundry.documents.Item) {
     const name=mapped?displayLabel(mapped):`${translated.split(/[（(]/)[0].trim()} (${s.branch})`;
     return {name,description:base?localizeEntry(base).description:"",aliases:[name,s.branch]};
   }
-  return {name:custom?item.name:translated,
-    description:s.summary && s.summary!==e.en.description?s.summary:t.description,aliases:names(e)};
+  return {name:custom?title:translated,
+    description:summary && summary!==e.en.description?summary:t.description,aliases:names(e)};
 }

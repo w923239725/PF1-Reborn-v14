@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { stamp } from "../src/character/actor";
-import { restPatch } from "../src/character/sheet";
+import { character, stamp } from "../src/character/actor";
+import { restPatch, restored } from "../src/character/sheet";
+import { itemView, skillLabels } from "../src/content/view";
 import { rollSkill, spendResource } from "../src/content/panel";
 import { catalogById, packItem } from "../src/content/catalog";
 import { registerRuleProvider } from "../src/providers";
@@ -70,6 +71,48 @@ it("prepares unavailable companion pool rows from source without changing the pe
   delete actor.system.extensions.pools[key];
   expect(getActorSummary(actor.id).resources[0].available).toBe(false);
 });
+it("returns a zero maximum when a normally available class has no derived pool",async()=>{
+  const {actor}=await fixture();
+  delete actor.system.extensions.pools[key];
+  expect(getActorSummary(actor.id).resources[0]).toMatchObject({available:false,max:0,remaining:0,spent:0});
+});
+it("applies a pool rule once to an active class, never revives it and preserves unrelated pools",async()=>{
+  const {actor,source,spend}=await fixture();
+  source.system.house.entries=[key,"table"].map(name=>({kind:"adjust",target:`pool:${name}`,amount:3,
+    when:"always",type:"untyped",ability:"cha",reason:"Extra uses"}));
+  actor.reset();
+  await spend();
+  expect(actor.system.extensions.pools[key]).toMatchObject({max:23,spent:1});
+  actor.items[0].system.enabled=false;
+  actor.reset();
+  expect(actor.system.extensions.pools).toEqual({table:{max:3,spent:0,refresh:"rest"}});
+  expect(getActorSummary(actor.id).resources).toEqual([]);
+  expect(source.system.extensions.pools[key].spent).toBe(1);
+  actor.items[0].system.enabled=true;
+  actor.reset();
+  expect(actor.system.extensions.pools[key]).toMatchObject({max:23,spent:1});
+  actor.items.shift();
+  actor.reset();
+  expect(actor.system.extensions.pools[key]).toBeUndefined();
+});
+it.each(["rejected","receipt","debit"])("does not report success on a %s write or incomplete readback",async part=>{
+  const {actor,spend}=await fixture();
+  const save=actor.update.bind(actor);
+  actor.update=async patch=>{
+    if (part==="rejected") return undefined;
+    delete patch[part==="receipt"?`flags.${scope}.classUsage.${key}`:rawPool];
+    return save(patch);
+  };
+  await expect(spend()).rejects.toThrow("Uncertain");
+});
+it("detects a partial rest that reset the pool but failed to delete its old receipts",async()=>{
+  const {actor,spend}=await fixture();
+  await spend();
+  const patch=restPatch(actor,86400,30);
+  delete patch[`flags.${scope}.-=classUsage`];
+  await actor.update(patch);
+  expect(restored(actor,86400,30)).toBe(false);
+});
 it("keeps all charged rounds across backward jumps, undo, reload and distinct encounters",async()=>{
   const {spend,combat,spent,source,actor}=await fixture();
   await spend();
@@ -100,6 +143,8 @@ it("honors a legacy receipt, rejects stale forms, and prevents refunds across a 
   await spend();
   combat.round=1;await expect(spend()).rejects.toThrow("Blocked");
   await actor.update(restPatch(actor,86400,30));
+  expect(actor.getFlag(scope,"classUsage")).toBeUndefined();
+  expect(restored(actor,86400,30)).toBe(true);
   expect(spent()).toBe(0);
   await expect(spend(true)).rejects.toThrow("Conflict");
   await spend();expect(spent()).toBe(1);
@@ -116,6 +161,27 @@ it("refuses non-GMs and concurrent spending, and does not charge a different rou
   expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);
   expect(spent()).toBe(1);
   expect(getActorSummary(actor.id).resources[0].remaining).toBe(19);
+});
+it("uses current display overrides for a cached specialty and sanitizes historic actor aliases",async()=>{
+  const {actor,messages}=await fixture();
+  game.combat=null;
+  const current=character(actor),rank=current.ranks.find(r=>r.id==="perform:dance");
+  const original="Wayang Spellhunter";
+  const settings={labGM:"gm",contentLanguage:"ja",locales:{
+    ja:{"skill-perform-dance":{name:"舞踊",displayName:"演芸（舞踊）"},"trait-metamagic-master":{name:original},
+      "skill-perception":{name:"知覚"}},
+    cn:{"skill-perform-dance":{name:"舞技"}}}};
+  game.settings.get=(_,k)=>settings[k];
+  expect(JSON.stringify(getActorSummary(actor.id))).not.toContain(original);
+  expect(skillLabels(actor)(current.ranks.find(r=>r.id==="perception"))).toBe("知覚");
+  for(const [code,title] of [["ja","演芸（舞踊）"],["cn","舞技"]]) {
+    settings.contentLanguage=code;
+    expect(character(actor)).toBe(current);
+    expect(itemView(actor.items[1]).name).toBe(title);
+    expect(skillLabels(actor)(rank)).toBe(title);
+    await rollSkill(actor,rank.id);
+    expect(messages.at(-1).content).toContain(` · ${title} · `);
+  }
 });
 it("does not treat an unready combat tracker as an out-of-combat skill check",async()=>{
   const {actor,messages}=await fixture();

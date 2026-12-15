@@ -11,7 +11,7 @@ import { providerRevision } from "../providers";
 import { derive } from "../character/rules";
 import { stature } from "../character/stature";
 import { applySpecialties, branchId, classPools, definition, family, specialties, traits } from "./character";
-import { itemView } from "./view";
+import { itemView, skillLabels } from "./view";
 import { publicName } from "./catalog";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -113,7 +113,7 @@ export async function rollSkill(a:Actor,id:string) {
   const roll=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
   guard(a,expected);
   if (revision!==providerRevision() || roundKey(a)) throw new LabError("Conflict");
-  const content=`${a.name} · ${cn()?s.cn:s.en} · ${roll.total} + (${s.total}) + (${modifier}) = ${roll.total+s.total+modifier}`;
+  const content=`${a.name} · ${skillLabels(a)(s)} · ${roll.total} + (${s.total}) + (${modifier}) = ${roll.total+s.total+modifier}`;
   if (!await foundry.documents.ChatMessage.create({whisper:[game.user.id],flags:{},content:`<p>${esc(content)}</p>`}))
     throw new LabError("Uncertain");
 }

@@ -10,7 +10,8 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.16.1** | **P7-A 返工** | 闭环 `v0.16.0` 审查指出的全部工程缺陷：`H-1`～`H-4`、`M-1`～`M-7`、`L-1`～`L-3` 及运行时 PI 专名清理（新增 55 项回归测试并完成双端真机复验） | 43 文件 / 1,256 项 | [验收第 7 节](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | **待复审** |
+| **v0.16.2** | **P7-A 复审补丁** | 闭环 `v0.16.1` 复审指出的全部问题：`R-H1`（存量语言槽兼容）、`R-M1`～`R-M3`、`R-L1`～`R-L2` 及异构复核查出的 3 处联动细节（新增 25 项回归测试并真机复验） | 43 文件 / 1,281 项 | [验收报告](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | **待复审** |
+| **v0.16.1** | **P7-A 返工** | 闭环 `v0.16.0` 审查指出的全部工程缺陷：`H-1`～`H-4`、`M-1`～`M-7`、`L-1`～`L-3` 及运行时 PI 专名清理（新增 55 项回归测试并完成双端真机复验） | 43 文件 / 1,256 项 | [验收第 7 节](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) | 已返工至 v0.16.2 |
 | **v0.16.0** | **P7-A** | 全内容 7 大类型统一 Schema（185 条结构化内容含 55 条新合集）、自动化校验编包脚本、全内容原生多语言 Babele 整合器（简中/繁中/日文分槽+增量+跨世界同步）；扩展 `api.v1` 并交付 `foundry-mcp-bridge` 的 `pf1-reborn` 独立适配 | 41 文件 / 1,201 项 | [验收](p7a-acceptance.md) · [契约](p7a-content-contract.md) · [MCP](../integrations/foundry-mcp-bridge/README.md) · [边界](p7a-deferred-issues.md) | 已返工至 v0.16.1 |
 | **v0.15.0** | **P6-Final** | 核心引擎总验收与封板：跑通三套脱敏真实跑团 Log 回放剧本（含超尺寸武器+变巨术专项），集中修复 11 项深层缺陷 | 38 文件 / 1,148 项 | [验收](p6-final-acceptance.md) · [剧本](p6-final-replay-scenarios.md) | 已验收封板 |
 | **v0.14.0** | **P6-E** | 九档体型联动、20 级满载高环卡压测与 DOM 减半、开放受控 Provider API 与 MCP 只读摘要 API、角色卡降噪与自由拖放 | 38 文件 / 1,117 项 | [验收](p6e-acceptance.md) · [API](p6e-api.md) · [边界](p6e-deferred-issues.md) | 已验收 |
@@ -29,7 +30,20 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待复审] v0.16.1 · P7-A 独立审查返工修复
+### [待复审] v0.16.2 · P7-A 复审收口补丁
+- **交付版本**：`v0.16.2`（基于 `8954796` 的收口提交；请用 `git diff 8954796..HEAD` 核验逐项改动）
+- **本轮补丁范围**：
+  - `R-H1`（High）：将 `publicName()` 从 `localeText()` 移至展示层与新译包导入归一化处，恢复 `v0.16.0` 存量语言槽平滑升级兼容，同时保持界面/API 零 PI 专名回显；
+  - `R-M1`～`R-M3`（Medium）：`requestItemUse` 前置拦截未登记/纯手裁类法术；`models.ts` 仅对已启用职业应用 `ownedPools` 房规防僵尸池；统一动态技能卡面与战外检定名称读取多语译文覆盖；
+  - `R-L1`～`R-L2`（Low）：URL `decodeURIComponent` 后做专名校验、`summaries.ts` 缺池兜底 `max: 0`、`originalHash` 改 `Set` 追加、休息补丁清空旧 `classUsage`、Actor 合集过滤后再计限额、拦截空 userinfo URL，并补齐 `device` `auto` 审批/`PREVIOUS_ADAPTER`/写入失败回读用例及异构复核顺带发现的目标数量、属性 DC 与内置技能译名细节。
+- **验证结果**：
+  - 独立验证：`npm run validate:content` 通过（185 条），`npm test` 43 个测试文件、**1,281 项全部通过**（新增 25 项回归测试）；
+  - 真机复验：在隔离副本复现旧语言槽升级故障并验证修复后旧译文平滑可用、导出回读零变更、界面与 MCP 零专名回显；中日文技能名、类法术审批、禁用职业资源池及休息清账均通过；Gemini 4 Neon 独立复核通过。
+- **审核结论**：`待复审（请审查会话核验 R-H1、R-M1~R-M3、R-L1~R-L2 后填写：通过 / 需返工）`
+
+---
+
+### [历史审查记录] v0.16.1 · P7-A 独立审查返工修复
 - **交付版本**：`v0.16.1`（基于 `66df558` 的定向返工提交；请用 `git diff 66df558..HEAD` 核验逐项改动）
 - **本轮返工范围**：
   - 全部 4 项 High：`H-1`（动物伙伴持有 `class` 时 `extensions.pools` 与摘要防崩）、`H-2` & 运行时 `B-2`（`original` 专名严格限于内部索引不入公开 `aliases`/MCP 输出，清理 `frozen.json` 中的 `Cheliax` PI 专名并补门禁检查）、`H-3`（职业轮数资源按遭遇+轮次防倒回重复扣费）、`H-4`（新增 `tests/content-resources.test.mjs`、`tests/item-request.test.mjs` 真实函数级回归测试）；
@@ -40,7 +54,18 @@
 - **验证结果**：
   - 独立验证：`npm run validate:content` 通过（185 条），`npm test` 43 个测试文件、**1,256 项全部通过**（较 `v0.16.0` 新增 55 项）；
   - 真机复验：Foundry 14.360 双端复测动物伙伴摘要、倒回轮次防重、全自动模式下 MCP 首次确认仅预览且双击不重扣、动态技能加值、中英文分支去重、译包回读零变更与运行时专名清理均通过；三路 Gemini 4 Neon 独立复核通过。
-- **审核结论**：`待复审（请审查会话核验 H-1~H-4、M-1~M-7、L-1~L-3 及运行时 PI 清理后填写：通过 / 需返工）`
+- **审核结论**：**需返工**（2026-12-15，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉仲裁，审阅基线 `66df558..8954796`）
+  - **主管实测基线**：`npm run validate:content`（185 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（43 文件 / 1,256 项）及 6 组新负例（全部 exit=1）均通过；`dist/pf1-reborn/main.mjs` 零残留 `Cheliax`/`Wayang`；`docs/review-ledger.md` 原 MCP 死链已修复。`B-1`、文档级 OGL、`M-8`、`L-4` 按既定规划延后至 `v1.0.0`，不作本轮阻断。
+  - **原缺陷闭环状态**：`H-1`、`H-2`（含运行时 PI 清理）、`H-3`、`H-4`（两路均核实 `content-resources.test.mjs` 与 `item-request.test.mjs` 零受测业务 mock、真实有效）、`M-1`、`M-2`、`M-3`、`M-5`、`M-6`、`L-1`～`L-3` 均已高质量闭环；但本轮改码引入 **1 项 High 升级回归**，并遗留 **3 项小体量 Medium**，需补丁收口后再封板 P7-A：
+  - **High（封板前必修复，1 项）**：
+    - `R-H1` **存量语言槽升级阻断回归**：`src/content/locale.ts:45` 将 `publicName()` 放入 `localeText()`，而 `validLocales()`（`src/content/locale.ts:74`）要求 `localeText(text, key) === text`。导致 `v0.16.0` 合法保存过旧原名的世界升级后 `validLocales()` 返回 `false`，全面阻断 `exportLocales()`、`previewLocales()`（`src/content/translator.ts:100,353`，连更新无关词条也失败）与跨世界预设校验（`src/presets/settings.ts:62`）。建议：`localeText()` 仅做 XSS/markup/BiDi 清洗以保持存量兼容，将 `publicName()` 移至展示层（`localizeEntry`/`itemView`/`searchCatalog`）与新译包导入归一化处，并补回归用例。
+  - **Medium（建议随补丁一并修复，3 项）**：
+    - `R-M1` **不可执行类法术仍进审批队列**：`src/content/requests.ts:29` 仅检查 `usesLeft(actor, item)` 与 `technique?.manual`，未校验 `technique.spell` 是否已登记且支持 `innateCast`（`src/lab/actions.ts:121-122`、`src/spells/cast.ts:404-419`），导致未登记法术或纯手裁法术（如 `silent-image`）仍排队弹窗、确认后才报错（无静默扣账）。
+    - `R-M2` **禁用职业叠加 `pool:crb-*` 房规重建僵尸池**：`src/models.ts:166-173` 在 `derivedPools()` 删除已禁用职业池后，仍对所有 `pool:` 房规遍历并重建对应键，使主卡展示僵尸池而职业面板/摘要均视为禁用（`src/content/character.ts:74-78`）。建议：对 `ownedPools` 中的键仅在对应职业已派生启用时应用房规。
+    - `R-M3` **动态技能检定名未同步多语译文覆盖**：`src/content/view.ts:21-26` 卡面走 `displayLabel(mapped)` 读取 `locales` 覆盖，但 `src/content/character.ts:107-108` 与 `src/content/panel.ts:116` 仍使用硬编码 `en.name`/`cn.name`，导入多语译包后卡面名与战外检定名不一致。
+  - **Low（非阻断，可顺手加固）**：
+    - `R-L1` `tools/validate-content.mjs:6` 对 URL 做 `decodeURIComponent` 后再做专名门禁检查，防百分号编码绕过构建期门禁。
+    - `R-L2` `src/summaries.ts:88-92` 缺池兜底显式返回 `max: 0`；`src/content/translator.ts:46-47` `originalHash` 索引改为追加 `Set` 而非覆盖；`src/character/sheet.ts:89-106` 休息补丁可顺带物理清空旧 `classUsage`；`src/content/search.ts:79-85` Actor 合集先过滤原生类型再计入 `docs.length` 限额；`src/content/catalog.ts:16-20` 拦截空 userinfo URL；后续顺手补 `device` 的 MCP `auto` 用例、`PREVIOUS_ADAPTER` 升级状态测试及写入失败回读测试。
 
 ---
 

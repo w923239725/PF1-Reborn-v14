@@ -3,8 +3,9 @@ import { activeTurn, requireTurn } from "../lab/turn";
 import { disabled, member, pending } from "../lab/battle-state";
 import { signature } from "../lab/battle";
 import { LabError } from "../lab/settlement";
-import { usesLeft, useTechnique } from "../lab/actions";
-import { castMenu } from "../spells/cast";
+import { difficulty, usesLeft, useTechnique } from "../lab/actions";
+import { technique } from "../rules/technique";
+import { castMenu, checkInnate } from "../spells/cast";
 import { devices } from "../spells/consumable";
 import { deviceMenu } from "../spells/device-panel";
 import { confirm } from "../spells/display";
@@ -31,6 +32,13 @@ export async function requestItemUse(actorId:string,itemId:string,targets:string
   // A technique can immediately roll against the current map selection. Show and pin it, even when omitted by the bridge.
   const selected=targets.length?targets.map(id=>scene.tokens.get(id)):[...owner.targets].map(t=>t.document);
   if (selected.length>100) throw new LabError("Invalid");
+  if (!spell && !device && item.system.technique?.spell) {
+    const innate=byId.get(item.system.technique.spell);
+    if (!innate) throw new LabError("Manual");
+    const config=technique.parse(item.system.technique);
+    checkInnate(config,innate,selected.length);
+    difficulty(actor,config);
+  }
   const verify=()=>{
     checkGM();
     const live=requireTurn(turn.stamp);

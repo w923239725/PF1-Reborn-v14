@@ -226,6 +226,58 @@ it("does not queue exhausted, malformed or manual-only techniques", async () => 
   expectNoProposal(f);
 });
 
+it.each(["not-registered","silent-image","enlarge-person","resist-energy"])(
+  "rejects an unsupported innate spell %s before acknowledging or prompting", async spell => {
+    const f = fixture();
+    f.item.system.technique = {template:"sla",spell,uses:2,cl:7,dc:17};
+    await expect(f.request()).rejects.toThrow("Manual");
+    expect(f.dialogs).toEqual([]);
+    expectNoProposal(f);
+  });
+
+it.each([["fireball",0],["cure-light-wounds",2],["haste",1]])(
+  "rejects impossible innate %s target counts or missing DC scores up front", async (spell,count) => {
+    const f = fixture();
+    f.item.system.technique = {template:"sla",spell,cl:7,dc:17,...(count===1 && {ability:"cha"})};
+    f.gm.targets.clear();
+    const ids=[f.target.token.id,f.source.token.id].slice(0,count);
+    await expect(requestItemUse(f.source.actor.id,f.item.id,ids)).rejects.toThrow("Manual");
+    expect(f.dialogs).toEqual([]);
+    expectNoProposal(f);
+  });
+it("allows an innate self spell without a map selection",async()=>{
+  const f=fixture();
+  f.gm.targets.clear();
+  f.item.system.technique={template:"sla",spell:"shield",cl:3,dc:12};
+  await expect(requestItemUse(f.source.actor.id,f.item.id)).resolves.toMatchObject({status:"pending"});
+  await f.answer(false);
+  expectNoProposal(f);
+});
+
+it.each([false,true])("requires final device confirmation in an auto world (apply: %s)", async apply => {
+  const f = fixture();
+  const recipe = {kind:"potion",slot:"none",cl:5,book:"wizard",spell:"haste",base:0,
+    enhancement:0,equivalent:0,fixed:0,additional:0,component:0,custom:0,missing:0};
+  const potion = documentData({...f.item,type:"gear",name:"Haste potion",_stats:{modifiedTime:1},
+    system:{quantity:2,carried:true,product:{recipe,charges:1}}});
+  f.source.actor.items.set(potion.id,potion);
+  f.gm.targets = new Set([f.source.token.object]);
+  await requestItemUse(f.source.actor.id,potion.id,[f.source.token.id]);
+  await f.answer(true);
+  await f.answer({id:potion.id});
+  await f.answer({});
+  expect(f.errors).toEqual([]);
+  expect(f.dialogs.at(-1).options.content).toContain("Reborn.Magic.commitDevice");
+  expectNoProposal(f);
+  expect(potion.writes).toEqual([]);
+  await f.answer(apply);
+  expect(f.errors).toEqual([]);
+  expect(potion.system.quantity).toBe(apply?1:2);
+  expect(potion.writes).toHaveLength(Number(apply));
+  if (apply) expect(events(f.combat)).toMatchObject([{phase:"done",magic:{item:{id:potion.id}}}]);
+  else expectNoProposal(f);
+});
+
 it("only allows one outstanding MCP request per combat and releases the gate after cancellation", async () => {
   const f = fixture();
   const [first, second] = [f.request(), f.request()];

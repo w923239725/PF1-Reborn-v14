@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 export function checkPublicData(rows) {
-  const text=JSON.stringify(rows).normalize("NFKC").replace(/%20|[+_-]/gi," ");
+  const text=JSON.stringify(rows).replace(/https?:\/\/[^"\\\s]+/gi,url=>decodeURIComponent(url))
+    .normalize("NFKC").replace(/%20|[+_-]/gi," ");
   if (/\b(?:Cheliax|Wayang\s+Spellhunter|Golarion|Absalom|Varisia)\b/i.test(text))
     throw Error("Private setting name in distributed content; use the public alias and a hashed match key");
 }

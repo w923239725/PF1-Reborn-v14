@@ -4,9 +4,9 @@ import { LabError } from "../lab/settlement";
 import { freeze, visibleToken } from "../summaries";
 import { classes } from "../spells/schema";
 import { stature } from "../character/stature";
-import { catalogByDoc, catalogById, nameHash, normalize, type Entry } from "./catalog";
+import { catalogByDoc, catalogById, publicName, normalize, type Entry } from "./catalog";
 import { itemView, names } from "./view";
-import { localizeEntry, localeText } from "./locale";
+import { localizeEntry, publicLocaleText } from "./locale";
 import { creatureTags } from "./character";
 
 const cr=z.number().min(0).max(100);
@@ -43,11 +43,12 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
   function add(hit:Hit,e?:Entry,official=false) {
     if (hits.length>=f.limit || (f.type && f.type!==hit.type)) return;
+    hit.name=publicName(hit.name);
     if (e?.type===hit.type) {
       if (![hit.name,...names(e)].some(n=>normalize(n).includes(q))) return;
       const t=localizeEntry(e);
       hit.contentId=e.contentId;
-      if (official || e.originalHash && nameHash(hit.name)===e.originalHash) hit.name=t.displayName??t.name;
+      if (official) hit.name=t.displayName??t.name;
       hit.description??=t.description;
       if (e.type==="spell") {
         const allowed=e.bindings.filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
@@ -77,12 +78,13 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     const index=await pack.getIndex({fields:["type","system.contentId","system.secret","system.bond.master","prototypeToken.hidden"]});
     const docs=[];
     if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
+      if (row.type!=="character" && row.type!=="npc") continue;
       if (docs.length>=f.limit && !creature && f.level===undefined) break;
       if (!user.isGM && (row.system?.secret!==false || row.prototypeToken?.hidden!==false || row.system?.bond?.master) ||
           !normalize(row.name).includes(q) || (f.type && row.type!==f.type)) continue;
       if (!readable(pack)) break;
       const doc=await pack.getDocument(row._id);
-      if (doc && "prototypeToken" in doc && doc.visible && doc.testUserPermission(user,"OBSERVER")) docs.push(doc);
+      if (doc && "prototypeToken" in doc && doc.type===row.type && doc.visible && doc.testUserPermission(user,"OBSERVER")) docs.push(doc);
     }
     indexes.push({pack,index,docs});
   }
@@ -111,7 +113,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     }
     for (const i of game.items) if (i.visible && i.testUserPermission(user,"OBSERVER")) {
       const view=itemView(i);
-      add({id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world",description:localeText(view.description,"description")},
+      add({id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world",description:publicLocaleText(view.description,"description")},
         catalogById.get(i.system.contentId??""));
     }
   }

@@ -15,7 +15,7 @@ import { energyTypes } from "./rules/mitigation";
 import { wolf } from "./character/companion";
 import { classPools, creatureTags, definition, specialties, traits } from "./content/character";
 import { itemView } from "./content/view";
-import { localeText } from "./content/locale";
+import { publicLocaleText } from "./content/locale";
 import { abilities, jobs, mod } from "./character/rules";
 
 function observe(id:string) {
@@ -79,7 +79,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     const bindings=e?.type==="spell"?e.bindings.map(({book,level})=>({book,level})):undefined;
     const levels=new Set(bindings?.filter(b=>!hero || hero.levels[b.book]).map(b=>b.level));
     return {id:i.id,type:i.type,name:view.name,contentId:i.system.contentId??"",aliases:view.aliases,
-      description:localeText(view.description,"description")??"",enabled:i.system.enabled!==false,
+      description:publicLocaleText(view.description,"description")??"",enabled:i.system.enabled!==false,
       ...(e?.type==="gear" && {subtype:e.subtype,weapon:e.weapon}),
       ...(bindings && {bindings,tier:e?.type==="spell"?e.tier:undefined,...(levels.size===1 && {level:[...levels][0]})}),
       ...(i.type==="gear" && {equipped:i.system.equipped,carried:i.system.carried,quantity:i.system.quantity,
@@ -87,7 +87,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
   });
   const pools=classPools(a,hero??undefined).filter(p=>visible.has(p.itemId)).map(p=>{
     const v=s.extensions?.pools?.[p.key];
-    if (!v) return {...p,available:false,spent:0,remaining:0,refresh:"rest"};
+    if (!v) return {...p,available:false,max:0,spent:0,remaining:0,refresh:"rest"};
     return {...p,max:v.max,spent:v.spent,remaining:Math.max(0,v.max-v.spent),refresh:v.refresh};
   });
   const branches=specialties(a).filter(r=>visible.has(r.itemId)).map(r=>{

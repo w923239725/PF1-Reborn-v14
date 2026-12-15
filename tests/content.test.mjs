@@ -29,6 +29,8 @@ it.each([
   ["bad tier",(_d,f)=>f[0].tier="L0"],
   ["third-party mechanics",d=>d.entries[0].source="https://www.d20pfsrd.com/races/"],
   ["wrong host",d=>d.entries[0].source="https://aonprd.com.example/path"],
+  ["empty userinfo",d=>d.entries[0].source="https://@aonprd.com/path"],
+  ["empty username and password",d=>d.entries[0].source="https://:@aonprd.com/path"],
   ["wrong terminology",d=>d.terminology="https://www.d20pfsrd.com/"],
   ["unsafe branch",d=>entry(d,"skill").branch="[[1d20]]"],
   ["control before branch",d=>entry(d,"skill").branch="\nDance"],
@@ -53,7 +55,9 @@ const build={version:1,race:"human",flexible:"cha",scores:{str:12,dex:14,con:12,
   steps:Array.from({length:7},()=>({job:"bard",die:5,variants:[],choice:"",ranks:{},feats:[]}))};
 const template=(id,sort=0)=>({...packItem(catalogById.get(id)),id,sort});
 it("rejects private display names and source URLs even if syntactically valid",()=>{
-  for(const v of ["Wayang Spellhunter","Wayang%20Spellhunter","Cheliax p.23"])expect(()=>checkPublicData([{name:v}])).toThrow();
+  for(const v of ["Wayang Spellhunter","Wayang%20Spellhunter","Cheliax p.23",
+    "https://aonprd.com/TraitDisplay.aspx?ItemName=%57ayang%20%53pellhunter",
+    "https://aonprd.com/%43%68%65%6c%69%61%78"])expect(()=>checkPublicData([{name:v}])).toThrow();
   expect(()=>checkPublicData([...catalogById.values()])).not.toThrow();
 });
 it.each(sizeSpells)("checks the supplemental $id recipe using the same tiers as ranked spells",spell=>{
@@ -145,6 +149,16 @@ it("combines book and level on the same binding, and checks pack rights after as
   expect(Object.isFrozen(list[0].bindings[0])).toBe(true);
   pack.getIndex=async()=>{pack.visible=false;return [{_id:s.docId,name:s.en.name}]};
   expect(await searchCatalog("",f)).toEqual([]);
+});
+it("ignores non-native actor rows before the pack result budget is spent",async()=>{
+  const npc={id:"n",name:"Native",type:"npc",uuid:"Actor.n",prototypeToken:{},system:{},items:[],
+    visible:true,testUserPermission:()=>true};
+  const pack={collection:"world.actors",documentName:"Actor",visible:true,testUserPermission:()=>true,
+    getIndex:async()=>[{_id:"x",type:"foreign",name:"Other"},{_id:"n",type:"npc",name:"Native"}],
+    getDocument:vi.fn(async id=>id==="n"?npc:{...npc,id,type:"foreign",name:"Other"})};
+  vi.stubGlobal("game",{ready:true,user:{isGM:true},packs:Object.assign([pack],{get:()=>pack})});
+  expect(await searchCatalog("",{packType:"Actor",limit:1})).toMatchObject([{type:"npc",name:"Native"}]);
+  expect(pack.getDocument).toHaveBeenCalledExactlyOnceWith("n");
 });
 it("searches translated aliases in one Item pass while preserving a third-party name",async()=>{
   const def=catalogById.get("haste");

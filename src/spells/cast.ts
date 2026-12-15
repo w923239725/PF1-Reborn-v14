@@ -4,6 +4,7 @@ import { evidence, levelOf, regionContains, requireLine, spatialLabel } from "..
 import type { Flow } from "../flow";
 import { character, cn, label as heroLabel } from "../character/actor";
 import { skills } from "../character/skills";
+import { skillLabel, skillLabels } from "../content/view";
 import { casting } from "../character/daily";
 import { checkGM } from "../lab/authority";
 import { costFor, finish, signature, start } from "../lab/battle";
@@ -36,7 +37,7 @@ import { deviceAction, type Device } from "./consumable";
 import { mode as resolution } from "../lab/cards";
 import { submitEffects, type TargetRoll } from "../lab/outcomes";
 import { charge } from "../lab/capacity";
-import { branchGrant, technique } from "../rules/technique";
+import { branchGrant, technique, type Technique } from "../rules/technique";
 import { drainedLevels, stature } from "../character/stature";
 
 const label = (p: Participant) => `${p.token.name} · ${p.token.id.slice(-4)}`;
@@ -401,22 +402,27 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   await finish(turn,expected,e,cost);
 }
 
-export async function innateCast(turn:ActiveTurn,source:Participant,item:foundry.documents.Item,spell:SpellDefinition,
-                                 targets:Participant[],cl:number,dc:number,hostile:string,requireApproval=false) {
+export function checkInnate(config:Technique,spell:SpellDefinition,targetCount:number) {
   const r=spell.rule;
-  const config=technique.parse(item.system.technique);
+  const count=r.kind==="auto" && r.target==="self"?1:targetCount || Number(config.template==="buff");
   if (r.kind==="auto" || r.kind==="assist") {
     if (config.attack!=="none" || (config.save!=="none" && config.save!==r.save) ||
         (config.success && !r.save) || (r.action==="manual" || r.action==="immediate")) throw new LabError("Manual");
   }
-  if (!(r.kind==="auto" || r.kind==="assist" && r.onFailedSave) || !resolution() ||
-      (r.kind==="auto" && (r.chooseEnergy || (r.missiles && targets.length!==1)))) throw new LabError("Manual");
+  if (!(r.kind==="auto" || r.kind==="assist" && r.onFailedSave) || !resolution() || !count ||
+      (r.kind==="auto" && (r.body || r.chooseEnergy || ((r.target==="one" || r.missiles) && count!==1)))) throw new LabError("Manual");
   if (config.fail && r.kind==="assist" && (r.onFailedSave==="prone" ||
-      config.fail.rounds!==rounds(r.duration,cl) ||
+      config.fail.rounds!==rounds(r.duration,config.cl) ||
       (config.fail.condition && config.fail.condition!==r.onFailedSave))) throw new LabError("Manual");
   if (r.kind==="auto" && (config.fail || config.success) && (r.modifiers || r.counter || r.damage==="negative")) {
     throw new LabError("Manual");
   }
+}
+
+export async function innateCast(turn:ActiveTurn,source:Participant,item:foundry.documents.Item,spell:SpellDefinition,
+                                 targets:Participant[],cl:number,dc:number,hostile:string,requireApproval=false) {
+  checkInnate(technique.parse(item.system.technique),spell,targets.length);
+  const r=spell.rule;
   const {book,level}=spell.bindings[0];
   const data:Record<string,unknown>={cl,dc,hostile,concentration:true};
   for (const p of targets) {
@@ -535,9 +541,13 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
   if (selected && matches.length!==1) throw new LabError("Manual");
   const data = selected?{actor:matches[0].id,kind:`auto:${selected.id}`,against:"",base:0}:await input(tr("check"),`<select name="actor">${options}</select>
     <select name="kind">${Object.keys(checks).map(k => `<option value="${k}">${tr(k)}</option>`).join("")}
-      ${roster.some(p=>p.actor.system.build) ? skills.map(s=>`<option value="auto:${s.id}">${heroLabel("autoSkill")} · ${cn()?s.cn:s.en}</option>`).join("") : ""}
-      ${roster.flatMap(p=>p.actor.system.build?character(p.actor).ranks.filter(s=>s.id.includes(":")).map(s=>
-        `<option value="branch:${p.id}:${esc(s.id)}">${esc(label(p))} · ${esc(cn()?s.cn:s.en)}</option>`):[]).join("")}</select>
+      ${roster.some(p=>p.actor.system.build) ? skills.map(s=>`<option value="auto:${s.id}">${heroLabel("autoSkill")} · ${esc(skillLabel(s))}</option>`).join("") : ""}
+      ${roster.flatMap(p=>{
+        if (!p.actor.system.build) return [];
+        const name=skillLabels(p.actor);
+        return character(p.actor).ranks.filter(s=>s.id.includes(":")).map(s=>
+          `<option value="branch:${p.id}:${esc(s.id)}">${esc(label(p))} · ${esc(name(s))}</option>`);
+      }).join("")}</select>
     <label>${tr("base")}${field("base",0,999,-999)}</label>
     <label>${tr("against")}<select name="against"><option value="">—</option>${options}</select></label>`);
   if (!data) return;
@@ -560,7 +570,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
       stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") + penalty(statuses(c,p.id));
     e.uses = [];
     if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
-    e.summary = `${label(p)} · ${skill ? (cn()?skill.cn:skill.en) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;
+    e.summary = `${label(p)} · ${skill ? skillLabels(p.actor)(skill) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;
   }
   if (await confirm(tr("check"),e.summary)) await turnWrite(() => finish(turn,expected,e));
 }

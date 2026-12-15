@@ -46,6 +46,23 @@ it("exports only portable settings and current house entries, then skips absent 
   expect(decode(raw).missing).toEqual(["demo"]);
   expect(decode(raw).result).toHaveLength(4);
 });
+it("accepts historical locale presets, exports the alias and rolls back to the unmodified local value",async()=>{
+  const {add,values}=fixture(),original="Wayang Spellhunter";
+  const value={cn:{"trait-metamagic-master":{name:original}}};
+  add(scope,"locales",Object,value);
+  const rows=collect().filter(r=>r.key==="locales");
+  expect(rows).toHaveLength(1);
+  const encoded=encode(rows);
+  expect(encoded).toContain("Metamagic Master");
+  expect(encoded).not.toContain(original);
+  const {result,blocked}=decode(encoded.replace("Metamagic Master",original));
+  expect(blocked).toBe(0);
+  expect(result).toEqual(rows);
+  expect(diff(result)).toEqual([]);
+  await apply(diff([{...rows[0],value:{cn:{haste:{name:"加速"}}}}]));
+  await rollback(saved());
+  expect(values.get(`${scope}.locales`).cn["trait-metamagic-master"].name).toBe(original);
+});
 it("revalidates the imported scope, value and registration, never authorizes a user from a preset",()=>{
   const {gm}=fixture();
   const raw=JSON.parse(encode(collect()));
