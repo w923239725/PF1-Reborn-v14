@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { abilities, jobs, races } from "../character/rules";
 import { skills } from "../character/skills";
-import { classes } from "../spells/schema";
+import { classes, spellIndexName } from "../spells/schema";
 import { allSpells, byId } from "../spells/catalog";
 export { allSpells as spellDefinitions } from "../spells/catalog";
 import frozen from "../spells/frozen.json";
@@ -117,8 +117,8 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
       throw Error(`Spell registry mismatch: ${r.id}`);
   }
   for (const s of allSpells) {
-    const title=s.id==="summon-monster-3"?"Summon Monster 3":s.legacyName;
-    rows.push(entry.parse({type:"spell",contentId:s.id,docId:s.docId,original:s.legacyName,
+    const title=spellIndexName(s);
+    rows.push(entry.parse({type:"spell",contentId:s.id,docId:s.docId,original:title,
       legacyIds:s.legacyId?[s.legacyId]:[],source:s.source.startsWith("https://")?s.source:
         `https://aonprd.com/SpellDisplay.aspx?ItemName=${encodeURIComponent(title)}`,
       en:{name:s.name,description:s.rule.en},cn:{name:s.cn,description:s.rule.zh},tier:s.tier,bindings:s.bindings}));

@@ -1,6 +1,7 @@
 import { conditions } from "../rules/encounter";
 import { technique, type Technique } from "../rules/technique";
 import { allSpells as spells } from "../spells/catalog";
+import { spellIndexName, supportsInnate } from "../spells/schema";
 import { energyOf, physicalOf, splitDamage, splitOutside, typedDice } from "./strikes";
 
 export const slaHeader=/^(?:spell[- ]like abilities\b|类法术能力)\s*:?\s*(.*)/i;
@@ -10,10 +11,34 @@ const dcLabel=/(?:\bDC\b|难度(?:等级)?|豁免难度(?:等级)?)\s*:?\s*(\d+)
 const frequency=/^(at[- ]will|随意(?:施展|使用)?|无限次|constant|常驻|每[日天周月年时]\s*\d+\s*次|\d+\s*次?\s*\/\s*(?:day\b|week\b|month\b|year\b|hour\b|[日天周月年时]))\s*[-—:]+\s*(.+)$/i;
 const spellKey=(s:string)=>s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ");
 const byName=new Map<string,Set<typeof spells[number]>>();
-for (const spell of spells) for (const alias of [spell.id,spell.name,spell.cn,spell.legacyName]) {
+for (const spell of spells) for (const alias of [spell.id,spell.name,spell.cn,spellIndexName(spell)]) {
   const key=spellKey(alias);
   if (!byName.has(key)) byName.set(key,new Set());
   byName.get(key)!.add(spell);
+}
+// A comma can belong to an indexed spell name. Never join across semicolons
+// or list marks, and leave the trailing CL/DC notes attached to the full name.
+export function spellEntries(text:string) {
+  const groups=splitOutside(text,/[、;]/);
+  if (!groups.length) return [text];
+  return groups.flatMap(group=>{
+    const pieces=splitOutside(group,/[,，]/),result:string[]=[];
+    for (let i=0;i<pieces.length;i++) {
+      let entry=pieces[i];
+      if (i+1<pieces.length && !entry.includes("(")) {
+        const pair=`${entry}, ${pieces[i+1]}`;
+        // Match just the title. Unsupported qualifiers stay on the whole entry
+        // for review rather than turning a variant into its base spell.
+        const name=pair.split("(",1)[0].trim().replace(/[*†.。]+$/,"");
+        if (byName.has(spellKey(name))) {
+          entry=pair;
+          i++;
+        }
+      }
+      result.push(entry.replace(/[*†.。]+$/,"").trim());
+    }
+    return result;
+  });
 }
 export type AbilityEntry={name:string;source:string;value:Technique|null;slaId?:string};
 
@@ -29,8 +54,7 @@ export function slaEntries(text:string,header:string):AbilityEntry[]|null {
   const headerCl=clOf(header);
   const digits=tier[1].match(/\d+/)?.[0];
   const uses=digits?(/day|日|天/i.test(tier[1]) && +digits>0?+digits:undefined):/^(?:constant|常驻)$/i.test(tier[1])?undefined:0;
-  const entries=splitOutside(tier[2],/[,、;]/);
-  return (entries.length?entries:[tier[2]]).map(source=>{
+  return spellEntries(tier[2]).map(source=>{
     const spellText=source.match(/^(.*?)\s*\(([^()]*)\)$/);
     const name=spellText?.[1]??source;
     const notes=spellText?splitOutside(spellText[2],/[,、;]/):[];
@@ -42,9 +66,8 @@ export function slaEntries(text:string,header:string):AbilityEntry[]|null {
     const spell=defs?.size===1?[...defs][0]:undefined;
     const rule=spell?.rule;
     const entry={name,source:`${tier[1]} — ${source}`,slaId:spell?.id};
-    if (!spell || !rule || !cl || uses===undefined || rule.action==="manual" || rule.action==="immediate" ||
-        !(rule.kind==="auto" || rule.kind==="assist" && ["glitterdust","grease"].includes(spell.id)) ||
-        (rule.kind==="auto" && (rule.touch || rule.chooseEnergy || rule.check==="partial" || spell.id==="instant-enemy")) ||
+    if (!spell || !rule || !cl || uses===undefined || !supportsInnate(rule) ||
+        (rule.kind==="auto" && (rule.touch || rule.check==="partial" || spell.id==="instant-enemy")) ||
         localCls.length>1 || notes.length!==dcs.length+localCls.length ||
         (rule.save ? dcs.length!==1 || !dc || +dc[1]<1 : dcs.length!==0))
       return {...entry,value:null};

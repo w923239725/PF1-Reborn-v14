@@ -41,7 +41,7 @@ export function scale(v: Scale, cl: number) {
 }
 
 export function assistedFormula(roll:NonNullable<Assisted["roll"]>,cl:number) {
-  if (typeof roll==="string") return roll.replace("@cl",String(cl));
+  if (typeof roll==="string") return roll.replaceAll("@cl",String(cl));
   const extra=scale(roll.bonus??0,cl);
   return `${scale(roll.count,cl)}d${roll.faces}${extra?` + ${extra}`:""}`;
 }

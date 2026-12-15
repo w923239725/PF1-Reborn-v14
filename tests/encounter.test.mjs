@@ -166,6 +166,46 @@ it.each([...spells,...supplements].filter(s => s.tier === "L1"))("casts and reve
   await expect(reverse(c,event.id)).rejects.toThrow("Conflict");
 });
 
+it.each([
+  ["fire-trap",false],["sepia-snake-sigil",false],["symbol-of-stunning",false],
+  ["shout",true],["shout-greater",true]
+])("offers creature defenses only at the correct time for %s",async(id,immediate)=>{
+  const {c,target}=spellFixture(supplements.find(s=>s.id===id));
+  target.actor.system.battle.sr=15;
+  await castMenu(activeTurn());
+  const review=foundry.applications.api.DialogV2.input.mock.calls[2][0].content;
+  expect(review.includes(`name="sr${target.id}"`)).toBe(immediate);
+  expect(review.includes(`name="die${target.id}"`)).toBe(immediate);
+  const [event]=events(c);
+  expect(event.results[target.id].saved).toBe(immediate?false:undefined);
+  expect(event.results[target.id].resisted).toBe(immediate?false:undefined);
+  expect(event.changes).toEqual([]);
+  await reverse(c,event.id);
+});
+
+it("resolves one mass cure on living and undead targets, then reverses both and one slot",async()=>{
+  const spell=supplements.find(s=>s.id==="cure-serious-wounds-mass");
+  const {c,turns,source,key,data}=spellFixture(spell);
+  const living=turns[1].actor,undead=turns[2].actor;
+  living.system.hp.max=80;
+  undead.system.magic.undead=true;
+  undead.system.defenses.touch=null;
+  undead.system.battle.sr=12;
+  undead.system.hp.value=40;
+  undead.system.hp.max=40;
+  data.tC2=true;
+  foundry.applications.api.DialogV2.input.mockResolvedValue({amount:23,dieC2:20,srC2:15});
+  const before=structuredClone(turns.map(p=>p.actor.system));
+  await castMenu(activeTurn());
+  const [event]=events(c);
+  expect(living.system.hp.value).toBe(33);
+  expect(undead.system.hp.value).toBe(29);
+  expect(source.actor.system.spellSlots[key].spent).toHaveLength(1);
+  await reverse(c,event.id);
+  expect(turns.map(p=>p.actor.system)).toEqual(before);
+  expect(activeTurn().state.entries).toEqual([]);
+});
+
 it("rolls back an interrupted spell including the actual slot but not an unrelated spellbook", async () => {
   const {c,turns,source,key} = spellFixture(spells.find(s => s.id === "fireball"));
   const {next,event} = reservation(turns);

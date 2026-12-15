@@ -30,7 +30,7 @@ import { afterTemporary, consume } from "../rules/pools";
 import type { Use } from "../rules/pools";
 import { assistedFormula, resolveSpell, scale, stacked, type Bonus } from "./engine";
 import { defenseModifier, touchModifier } from "./profile";
-import { rounds } from "./schema";
+import { rounds, supportsInnate } from "./schema";
 import type { SpellDefinition } from "./schema";
 import type { Stat } from "./schema";
 import { deviceAction, type Device } from "./consumable";
@@ -407,12 +407,9 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
 export function checkInnate(config:Technique,spell:SpellDefinition,targetCount:number) {
   const r=spell.rule;
   const count=r.kind==="auto" && r.target==="self"?1:targetCount || Number(config.template==="buff");
-  if (r.kind==="auto" || r.kind==="assist") {
-    if (config.attack!=="none" || (config.save!=="none" && config.save!==r.save) ||
-        (config.success && !r.save) || (r.action==="manual" || r.action==="immediate")) throw new LabError("Manual");
-  }
-  if (!(r.kind==="auto" || r.kind==="assist" && r.onFailedSave) || !resolution() || !count ||
-      (r.kind==="auto" && (r.body || r.chooseEnergy || ((r.target==="one" || r.missiles) && count!==1)))) throw new LabError("Manual");
+  if (!supportsInnate(r) || config.attack!=="none" || (config.save!=="none" && config.save!==r.save) ||
+      (config.success && !r.save) || !resolution() || !count ||
+      (r.kind==="auto" && (r.target==="one" || r.missiles) && count!==1)) throw new LabError("Manual");
   if (config.fail && r.kind==="assist" && (r.onFailedSave==="prone" ||
       config.fail.rounds!==rounds(r.duration,config.cl) ||
       (config.fail.condition && config.fail.condition!==r.onFailedSave))) throw new LabError("Manual");

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { parseBlock } from "../src/sbc/parser";
 import { accept, convert, identity, options } from "../src/sbc/conversion";
 import { wizard } from "../src/sbc/panel";
-import { byId } from "../src/spells/catalog";
+import { allSpells, byId } from "../src/spells/catalog";
 
 const en=`Copper Finch CR 2
 N Small magical beast
@@ -76,6 +76,59 @@ async function imported(raw) {
   const b=parseBlock(raw);
   return convert(b,await identity(b,""),accept(b,options(b,[]),form(b)));
 }
+it("keeps every catalog comma title and legacy alias intact in ordinary and SLA lists",()=>{
+  for (const s of allSpells) for (const name of new Set([s.name,s.legacyName])) {
+    if (!name.includes(",")) continue;
+    const list=`light, ${name} (DC 19), haste`;
+    const ordinary=parseBlock(`Heron\nSpells Known (CL 13th)\n7th—${list}`);
+    const innate=parseBlock(`Heron\nSpell-Like Abilities (CL 13th)\n1/day—${list}`);
+    for(const b of [ordinary,innate]) expect(b.requests.map(r=>r.name)).toEqual(["light",name,"haste"]);
+    expect(innate.abilities[1].slaId).toBe(s.id);
+  }
+});
+it("imports the mass cure, not the single-target version, and keeps CL/DC notes with the SLA",async()=>{
+  const b=parseBlock(`Heron\nAC 17\nhp 35\nSpells Prepared (CL 14th)
+7th—Cure Serious Wounds,Mass (DC 20); Teleport, Greater
+Spell-Like Abilities (CL 14th)
+2/day—Cure Serious Wounds，Mass (CL 13th, DC 19), fireball (DC 17)`);
+  expect(b.requests.map(r=>r.name)).toEqual(["Cure Serious Wounds, Mass","Teleport, Greater","fireball"]);
+  expect(b.slaOnly).toEqual([false,false,true]);
+  const choices=options(b,["cure-serious-wounds","cure-serious-wounds-mass","teleport-greater"].map(id=>{
+    const s=byId.get(id);
+    return {kind:"spell",contentId:id,name:s.name,aliases:[],uuid:`Compendium.pf1-reborn.spells.Item.${s.docId}`};
+  }));
+  const review=accept(b,choices,{...form(b),ref0:choices[0][0].uuid,ref1:choices[1][0].uuid});
+  const data=await convert(b,await identity(b,""),review);
+  expect(data.items.filter(i=>i.type==="spell").map(i=>i.system.contentId)).toEqual(["cure-serious-wounds-mass","teleport-greater"]);
+  expect(data.items.filter(i=>i.type==="feat").map(i=>i.system.technique)).toMatchObject([
+    {spell:"cure-serious-wounds-mass",cl:13,dc:19,uses:2},{spell:"fireball",cl:14,dc:17}]);
+});
+it("does not fuse neighboring titles or offer uncastable size SLAs",async()=>{
+  const raw=`Heron\nAC 17\nhp 35\nSpells Known\n1st—Invisibility, Greater Command; Heal、Mass
+Spell-Like Abilities (CL 7th)
+3/day—Enlarge Person (DC 16), Reduce Person (DC 16), magic missile`;
+  const b=parseBlock(raw);
+  expect(b.requests.slice(0,4).map(r=>r.name)).toEqual(["Invisibility","Greater Command","Heal","Mass"]);
+  expect(b.abilities.slice(0,2)).toMatchObject([{slaId:"enlarge-person",value:null},{slaId:"reduce-person",value:null}]);
+  expect(b.rows.at(-1).manual).toBe(true);
+  expect((await imported(raw.replace("Spells Known\n1st—Invisibility, Greater Command; Heal、Mass\n",""))).items
+    .map(i=>i.system.technique.spell)).toEqual(["magic-missile"]);
+});
+it("preserves variants with footnotes, repeated qualifiers and broken parentheses for review",()=>{
+  const b=parseBlock(`Heron
+Spells Prepared
+7th—Cure Serious Wounds, Mass (2) (DC 22).
+3rd—Fireball (DC 18, Haste, Slow
+Spell-Like Abilities (CL 12th)
+1/day—Heroism, Greater (CL 15th)*, Cure Serious Wounds, Mass (DC 22).
+2/day—Invisibility, Greater (CL 15th) (self only)`);
+  expect(b.requests.slice(0,2).map(r=>r.name)).toEqual(["Cure Serious Wounds, Mass","Fireball (DC 18, Haste, Slow"]);
+  expect(b.abilities[0].value).toMatchObject({spell:"greater-heroism",cl:15});
+  expect(b.abilities[1].value).toMatchObject({spell:"cure-serious-wounds-mass",dc:22});
+  expect(b.abilities[2].value).toBeNull();
+  expect(b.abilities[2].source).toContain("Invisibility, Greater");
+  expect(b.requests.map(r=>r.name)).not.toContain("Invisibility");
+});
 it("does not treat narrative text, unsupported reach or a weekly frequency as combat defaults",()=>{
   const b=parseBlock(`铜羽兽
 防御

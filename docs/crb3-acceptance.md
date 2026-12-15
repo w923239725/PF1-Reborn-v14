@@ -115,3 +115,30 @@ Linux x86-64，Xeon E5-1650 v4 3.60 GHz，可见内存 15 GiB；14.360 本机回
 最终性能优化后，又在原演练世界对 15 张代表卡从头施放、逐笔撤回。累计 31 笔演练均已撤回，无残余扣位，目标恢复 250 HP。两次测试使用单独的世界副本，不在原世界生成战报。
 
 部署前停机备份 `Backups/reborn-before-0.19.0.tar.gz`，逐文件核对并保留 `Backups/spells-before-0.19.0`；启动时另创建 Foundry 世界备份。只替换系统脚本、两份语言文件、manifest 和法术库。原服仅监听 `127.0.0.1:30360`，MCP 与原生双端回报 14.360 / 0.19.0。GM、玩家分别查到 656 个不同法术，玩家可用中文查到法师 0 环 Acid Splash，看不到 GM 账本。MCP 限法师九环检索 Meteor Swarm 命中 1 条。原世界仍是 30 个角色、57 条聊天、战斗第 5 轮、世界秒数 1,209,601、经济流水 41 笔、未结 0；无演练卡或测试译文。
+
+## 六、v0.19.1 · 独立审查第一轮返工
+
+基线 `d528e6c`。本轮复核发现两项建议与 PF1 的 AoN 正文冲突，按项目约定以 AoN 为准，**没有把以下两项建议值写入系统**：
+
+- **C3-M6**：[飞击掌](https://aonprd.com/SpellDisplay.aspx?ItemName=Forceful%20Hand)、[擒拿掌](https://aonprd.com/SpellDisplay.aspx?ItemName=Grasping%20Hand)、[粉碎掌](https://aonprd.com/SpellDisplay.aspx?ItemName=Crushing%20Hand)的战技用施法者等级代替基础攻击加值，加巨手的力量与大型修正，分别为 CL +9、+11、+13。施法属性调整值属于[金刚拳](https://aonprd.com/SpellDisplay.aspx?ItemName=Clenched%20Fist)的直接击打，不是这三条战技的额外加值。已在双语说明中区分，并移除飞击掌布置时的预掷。
+- **C3-L2**：[Animal Growth](https://aonprd.com/SpellDisplay.aspx?ItemName=Animal%20Growth) 与 [AoN 旧站 CRB](https://legacy.aonprd.com/coreRulebook/spells/animalGrowth.html)均仅指定一只巨型或更小的动物。已写明尺寸翻倍、体重八倍及体型增一档；未添加多目标、DR 10/魔法或豁免 +4。
+
+| 编号 | 修复与回归 |
+|---|---|
+| C3-H1 | 普通法术及 SLA 共用目录分词。只有逗号两侧能组成已登记名称时才合并，保留 CL、DC 和分隔符边界。[SBC 回归](../tests/sbc.test.mjs)覆盖 41 个带逗号的新名称及旧英文别名、脚注、句号、连续注解和括号不配对。未知限定仍交 GM 核对，不回落到同名单体。 |
+| C3-M1、M2 | 数字名与罗马数字名共享检索和 Babele 匹配键，不改 `summon-monster-3`、`d62c915d1c67c4c6` 或榜位。SBC 与实际 SLA 施放共用准入判断，变巨术、缩小术不生成无法发动的按钮。 |
+| C3-M3 | 火焰陷阱、蛇纹法印、刺石术、八种符文及传送法阵共 12 项在布置时不投豁免、法抗或触发骰。双语说明保留触发条件与实际检定。 |
+| C3-M4、M5、L1、L3 | 次元锚补生物法抗；两种咆哮术补强韧及法抗，物品保护反射另判；灵动法球补反射及法抗。鹰之威仪、狐之狡黠及其群体版不再对自愿友方强制投法抗，提示未降低法抗时另判。重伤术补意志；冷热金属及心灵遥控补持用者法抗。辅助骰式替换所有 `@cl`。 |
+| C3-L5 | [治疗算例](../tests/crb3.test.mjs)独立核对七个新治疗的骰数、骰面、等级上限和非满血治疗量；[遭遇回归](../tests/encounter.test.mjs)验证同一次群疗对活物恢复、对不死目标意志减半、不要求群体近战接触，撤回时恢复双方和唯一法术位。 |
+
+Gemini 4 Neon 独立比对 AoN 及分词逻辑，确认上述两处规则分歧；其发现的尾部注释和括号不闭合问题已修复并复看。C3-L4 的魔药与油剂区分按要求留待后续。未修改审核结论，未启动 P8-UI。
+
+### 真机与交付
+
+Foundry 14.360 双端隔离世界，GM 经原生 SBC 创建两张新 NPC 卡。第一张普通法术为 `Cure Serious Wounds, Mass`、`Teleport, Greater`，另有群疗 SLA（CL 13、DC 19、每日两次），两种体型能力均显示“手裁；不导入”。第二张的 `Heroism, Greater (CL 15th)*` 正确生成高等版本，双重限定的隐形术整条保留手裁，未误导入基础版。
+
+原生检索 `Summon Monster 3` 找到法师第 27 名；玩家端 API 两种拼法均只命中同一文档，MCP `wizard:3 Summon Monster 3` 及 Babele 数字名预览同样命中。对 SR 15、强韧 +6 的测试 NPC，火焰陷阱布置窗有 0 个豁免、0 个法抗输入；咆哮术分别有 1 个，实掷法抗 11 + 14 对 15、强韧 13 + 6 对 DC 20。两条均按 L2 辅助施法并撤回，目标 HP 保持 75，玩家观察到四环余量从 1 恢复到 2。
+
+`npm run package` 通过：1,304 条内容、严格类型检查、两套构建、46 个测试文件 **1,980 项通过**（净增 20 项），两份 ZIP 完整性通过。系统 ZIP SHA-256：`6fa6197e4be02575387e871881028ff56ce66a5fca2ec5920d1f3a7b51cdc851`。解包核对 28 条法术数据调整，其中 27 条更新原生英文摘要；所有文档名、键和法表保持不变。部署前核验 `Backups/reborn-before-0.19.1.tar.gz`，保留 `Backups/spells-before-0.19.1`，另做 Foundry 世界迁移备份。
+
+原服两端与 MCP 均回报 0.19.1。原 30 名角色、57 条消息、第 5 轮、世界秒数 1,209,601、41 笔流水（0 笔未结）不变，没有演练 NPC。玩家端可查数字召唤名，仍不可见 GM 账本。

@@ -10,7 +10,8 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.19.0** | **CRB-3** | 全 CRB 法术补齐与千条压测：新增 526 条补全 AoN CRB 全部 623 法术/1,455 绑定（合计 656 法术、七类 1,304 条），完成千条检索与 20 级满载高环卡回归压测，带入 `C2-R2-L1` | 46 文件 / 1,960 项 | [验收](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) · [契约](p7a-content-contract.md) | **待审查** |
+| **v0.19.1** | **CRB-3 返工** | 闭环 `v0.19.0` 审查指出的 `C3-H1`、`C3-M1`～`C3-M5`、`C3-L1`/`L3`/`L5`，并附 AoN 原典核实处理 `C3-M6`/`C3-L2`（新增 20 项回归并双端复验） | 46 文件 / 1,980 项 | [验收第 6 节](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) | **待复审** |
+| **v0.19.0** | **CRB-3** | 全 CRB 法术补齐与千条压测：新增 526 条补全 AoN CRB 全部 623 法术/1,455 绑定（合计 656 法术、七类 1,304 条），完成千条检索与 20 级满载高环卡回归压测，带入 `C2-R2-L1` | 46 文件 / 1,960 项 | [验收](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.19.1 |
 | **v0.18.2** | **CRB-2 复审补丁** | 闭环 `v0.18.1` 复审余项 `C2-H3-R1`、`C2-H3-R2`、`C2-R-L1`、`C2-R-L2` 及迟到读取/空账本恢复防护（新增 7 项回归） | 45 文件 / 1,384 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | 已验收封板 |
 | **v0.18.1** | **CRB-2 返工** | 闭环 `v0.18.0` 合并审查指出的全部 `C2-H1`～`C2-H3`、`C1-M4-R1`、`C2-M1`～`C2-M4`、`C2-L1`～`C2-L4` 及冷加载/账本保护细节（新增 22 项回归并双端复验） | 45 文件 / 1,377 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) | 已返工至 v0.18.2 |
 | **v0.18.0** | **CRB-2** | 装备与标志性魔法物品全量：320 件装备（82 武器弹药、21 护甲盾牌、124 冒险/炼金/工具、93 标志性魔法物品含 48 件自动穿戴加值），联动负重/穿戴限制/同类取高/商店/工坊升级与 MCP 检索 | 45 文件 / 1,355 项 | [验收](crb2-acceptance.md) · [边界](crb2-deferred-issues.md) · [契约](p7a-content-contract.md) | 已返工至 v0.18.1 |
@@ -36,7 +37,19 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审] v0.19.0 · CRB-3 全 CRB 0–9 环法术全量补齐与千条合集性能压测
+### [待复审] v0.19.1 · CRB-3 独立审查返工补丁
+- **交付版本**：`v0.19.1`（基于 `d528e6c`；请用 `git diff d528e6c..HEAD` 核验）
+- **本轮返工范围**：
+  - `C3-H1`（High）：修复 SBC 普通法术与 SLA 含逗号复合法术名（及带脚注名）被错误拆分为单体法术的问题；
+  - `C3-M1`～`C3-M5`（Medium）：补全 `Summon Monster 3` 检索/API/Babele 数字匹配键；SBC SLA 排除体型法术 `rule.body`；移除延迟/陷阱触发法术立即 `save`/`sr`；修复 `dimensional-anchor`/`shout`/`shout-greater`/`telekinetic-sphere` 4 条生物豁免/SR 与摘要；移除 4 条无害属性 Buff 误标 `"sr":true`；
+  - `C3-L1`/`C3-L3`/`C3-L5`（Low）：`harm` 补 `"save":"will"`、`engine.ts` `replaceAll`、持用生物 SR 摘要与 7 条新增 Cure 非满血/不死生物回归；
+  - **两处按 AoN 官方原典复核说明（请审查对照 `docs/crb3-acceptance.md` 第 6 节 AoN 原文链接复核）**：`C3-M6` 力场手系列（飞击掌/擒拿掌/粉碎掌）战技按 PF1 AoN 为 `CL+9/+11/+13`（不含施法属性调整值，已移除飞击掌预掷并说明）；`C3-L2` PF1 AoN `Animal Growth` 为单只巨型或更小动物（无 3.5e 的每 2 级一只、DR 10/magic 与豁免 +4）。
+- **验证结果**：`npm run validate:content` 通过（1,304 条），`npm test` 46 文件 / **1,980 项通过**（+20 项），Foundry 14.360 双端复验与 Gemini 4 Neon 独立复核均通过。
+- **审核结论**：`待复审（请审查会话核验后在此填写：通过 / 需返工）`
+
+---
+
+### [历史审查记录] v0.19.0 · CRB-3 全 CRB 0–9 环法术全量补齐与千条合集性能压测
 - **交付版本**：`v0.19.0`（基于 `89d2437`；请用 `git diff 89d2437..HEAD` 核验）
 - **本轮开发任务范围（CRB-3）**：
   1. 顺手带入 `v0.18.2` 遗留的 1 项 Low 加固 `C2-R2-L1`（`src/economy/ledger.ts:248` 过时代次读不一致时置位 `uncertain`）；
@@ -52,7 +65,24 @@
 - **验证结果**：
   - 独立验证：`npm run validate:content` 通过（**1,304 条**：7 种族、12 职业、41 背景、92 技能、176 专长、320 装备、**656 法术**），`npm test` 46 个测试文件、**1,960 项全部通过**（净增 576 项）；
   - 真机验收：Foundry 14.360 双端验证 0–9 环 L1–L4、准备/自发、Babele ZIP、MCP 路由及 31 笔演练全撤回，完成检索与 20 级卡压测；两路 Gemini 4 Neon 独立复核通过。
-- **审核结论**：`待审核（请审查会话完成后在此填写：通过 / 需返工 + 问题编号）`
+- **审核结论**：**需返工**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉实证，审阅基线 `89d2437..d528e6c`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条，含 656 法术）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（46 文件 / 1,960 项，+576 项）全通过；宽口径专名扫描（含 Paizo 设定/神祇及 WotC 版权法师名）对 `dist/pf1-reborn/main.mjs` 与 `src/content/crb3/*` 全部零命中。
+  - **已核实通过项**：`C2-R2-L1`（`src/economy/ledger.ts:248-252` 迟到缓存失配锁闭与 `writeBook` 三域共用写保护）、623 CRB 法术 / 1,455 职业环级绑定零差异、全部 15 条 L1 模板公式与不死生物分支、检索静态索引与 20 级卡性能优化（无脏缓存、无越权泄露、无跳过快照/权限校验）及新增 4 魔药定价均已核验通过。
+  - **High（封板前必修复，1 项）**：
+    - `C3-H1` **SBC 英文含逗号复合法术名被拆分为错误单体法术**：`src/sbc/abilities.ts:32-49` 与 `src/sbc/parser.ts:173-180` 按 `/[,、;]/` 拆分法术列表，而新增 CRB 法术含 41 条带逗号英文名（如 `Cure Serious Wounds, Mass`，`src/content/crb3/a-c.json:101-102`），会被拆成 `Cure Serious Wounds`（直接命中真实 L1 单体法术）与 `Mass`，静默导入错误的法术身份、目标与环级。建议：普通法术与 SLA 在拆分前识别 `, Mass` / `, Greater` / `, Lesser` 等目录合法后缀或执行最长目录名匹配，并补回归测试。
+  - **Medium（建议本轮一并修复，6 项）**：
+    - `C3-M1` **`Summon Monster III` 仅修详情 URL，未补数字名 `Summon Monster 3` 检索与译包匹配**：`src/content/catalog.ts:119-124` 仅将 `Summon Monster 3` 用于生成 `source`，未纳入匹配索引（与 `docs/crb3-deferred-issues.md:12` 承诺不符）。建议：在投影层为其补充数字英文匹配键（不改冻结 `id`/`docId`/榜位），并补 API/原生检索/Babele 测试。
+    - `C3-M2` **SBC 未排除体型法术 `rule.body`，将 `Enlarge Person`/`Reduce Person` 识别为必报 `Manual` 的 SLA**：`src/sbc/abilities.ts:45-54` 接入 `allSpells` 后未排除 `rule.body`，而 `src/spells/cast.ts:407-426` `checkInnate()` 明确拒绝 `r.body`。建议：在 `slaEntries` 中排除 `rule.body`（与 `checkInnate` 共用判据）。
+    - `C3-M3` **延迟/陷阱触发型 L2 法术在布置施法时提前掷豁免与法抗**：`src/content/crb3/d-f.json:76`（`fire-trap`）、`q-s.json:42,76`（`sepia-snake-sigil`、`spike-stones`）、`s-z.json:33-40,48`（`symbol-of-*`、`teleportation-circle`）仍带立即 `save`/`sr`，布置时会对选中或默认施法者目标提前检定。建议：参照 `sanctuary`（`q-s.json:28`）移除立即 `save`/`sr`，保留在双语提示中。
+    - `C3-M4` **`yes (object)` 规则误读致 4 条进攻/控制 L2 法术漏配生物 SR 或豁免**：`src/content/crb3/d-f.json:27`（`dimensional-anchor` 漏 `"sr":true` 且摘要误写“只在适用物品上核对法抗”）、`q-s.json:54-55`（`shout`/`shout-greater` 漏 `"save":"fort","sr":true` 且摘要偏窄）、`s-z.json:44`（`telekinetic-sphere` 漏 `"save":"ref","sr":true`，与 `resilient-sphere` `q-s.json:21` 不一致）。建议补全字段并修正摘要。
+    - `C3-M5` **4 条无害友方属性 Buff 误标 `"sr": true`**：`src/content/crb3/d-f.json:47-48,91-92`（`eagles-splendor`、`eagles-splendor-mass`、`foxs-cunning`、`foxs-cunning-mass`）误配 `"sr":true`，与同组其余 8 条对称属性 Buff 及全仓 `(harmless)` Buff 不一致。建议移除。
+    - `C3-M6` **`forceful-hand` 辅助战技骰与力场手系列摘要漏算施法属性调整值**：`src/content/crb3/d-f.json:86`（`forceful-hand` `roll:"1d20 + @cl + 9"`）、`g-l.json:17`（`grasping-hand`）与 `a-c.json:95`（`crushing-hand`）均漏了施法属性调整值（对比 `clenched-fist` `a-c.json:68`）。建议补全 3 条摘要并移除 `forceful-hand` 不完整 `roll`（或显式标明未含施法属性调整值）。
+  - **Low（非阻断，可顺手整理，5 项）**：
+    - `C3-L1` `src/content/crb3/g-l.json:23` `harm` 补 `"save":"will"`（对齐 8 条 `inflict-*-wounds`）。
+    - `C3-L2` `src/content/crb3/a-c.json:10` `animal-growth` 摘要补正目标数（每 2 级 1 只动物）及 DR 10/magic、豁免 +4 抗力。
+    - `C3-L3` `src/spells/engine.ts:44` `roll.replace("@cl",...)` 改 `replaceAll`；`a-c.json:64`/`g-l.json:26`/`s-z.json:43` 摘要明确持用生物亦查 SR。
+    - `C3-L4` `src/economy/pricing.ts:53-60` 基线魔药白名单含仅物件法术（`bless-weapon`/`greater-magic-weapon`/`magic-vestment`），后续可区分油剂。
+    - `C3-L5` `tests/encounter.test.mjs` / `tests/crb3.test.mjs` 可为 7 条新增 Cure 补非满血骰面/上限独立断言及混合不死生物目标回归。
 
 ---
 

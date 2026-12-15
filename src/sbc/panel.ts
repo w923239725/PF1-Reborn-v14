@@ -3,6 +3,7 @@ import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { byDoc } from "../spells/catalog";
+import { spellIndexName } from "../spells/schema";
 import { button, confirm, esc, input, text } from "../spells/display";
 import { fields, keyOf, parseBlock, type Parsed } from "./parser";
 import { accept, attackFields, convert, identity, options, structuredAttack, type Candidate } from "./conversion";
@@ -36,7 +37,7 @@ async function lookup(block:Parsed) {
       if (i.type!=="spell" && i.type!=="feat") continue;
       const s=[`${scope}.spells`,`${scope}.sizes`].includes(pack.collection) && i.type==="spell"?byDoc.get(i._id):undefined;
       candidates.push({kind:i.type,name:i.name,uuid:`Compendium.${pack.collection}.Item.${i._id}`,
-        aliases:s?[s.name,s.cn,s.legacyName,text(s,true).name]:[],contentId:s?.id});
+        aliases:s?[s.name,s.cn,spellIndexName(s),text(s,true).name]:[],contentId:s?.id});
     }
   }
   guard();

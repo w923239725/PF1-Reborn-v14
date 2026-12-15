@@ -99,6 +99,56 @@ it("does not require melee contact for mass cures against undead; single cures s
   expect(resolve("heal-mass",hostile).damage).toEqual([{type:"positive",amount:7}]);
   expect(resolve("heal-mass",{cl:20,hp:1,max:400}).healing).toBe(200);
 });
+it.each([
+  ["cure-moderate-wounds",2,10],["cure-serious-wounds",3,15],["cure-critical-wounds",4,20],
+  ["cure-light-wounds-mass",1,25],["cure-moderate-wounds-mass",2,30],
+  ["cure-serious-wounds-mass",3,35],["cure-critical-wounds-mass",4,40]
+])("checks %s dice and CL ceiling without overhealing hiding errors",(id,count,cap)=>{
+  const {dice}=byId.get(id).rule;
+  expect([scale(dice.count,9),dice.faces]).toEqual([count,8]);
+  expect(dice.bonus.cap).toBe(cap);
+  for (const cl of [9,20]) {
+    const amount=count*6+scale(dice.bonus,cl);
+    expect(resolve(id,{cl,amount,hp:10,max:150}).healing).toBe(count*6+Math.min(cl,cap));
+  }
+});
+it("expands every caster-level token in permitted assisted expressions",()=>{
+  expect(assistedFormula("1d20 + @cl + @cl",7)).toBe("1d20 + 7 + 7");
+});
+it("distinguishes a placement from a hostile creature check or a willing buff",()=>{
+  const delayed=["fire-trap","sepia-snake-sigil","spike-stones","teleportation-circle",
+    ...supplements.filter(s=>s.id.startsWith("symbol-of-")).map(s=>s.id)];
+  for (const id of delayed) {
+    const r=byId.get(id).rule;
+    expect([r.save,r.sr,r.roll],id).toEqual([undefined,undefined,undefined]);
+  }
+  for (const [id,save] of [["shout","fort"],["shout-greater","fort"],["dimensional-anchor",undefined],
+    ["telekinetic-sphere","ref"],["harm","will"]]) {
+    const r=byId.get(id).rule;
+    expect([r.save,r.sr],id).toEqual([save,true]);
+  }
+  for (const id of ["eagles-splendor","foxs-cunning"]) for(const suffix of ["","-mass"])
+    expect(byId.get(id+suffix).rule.sr).toBeUndefined();
+});
+it("links numeric and Roman summoning titles to the same spell in both searches and Babele",async()=>{
+  const rows=allSpells.filter(s=>/^Summon (Monster|Nature's Ally) /.test(s.name));
+  expect(rows).toHaveLength(18);
+  const pack={collection:"pf1-reborn.spells",documentName:"Item",visible:true,testUserPermission:()=>true,
+    getIndex:async()=>rows.map(s=>packItem(catalogById.get(s.id)))};
+  vi.stubGlobal("game",{ready:true,user:{isGM:false},packs:Object.assign([pack],{get:()=>pack}),actors:[],items:[],
+    i18n:{lang:"en",localize:k=>k},settings:{get:()=>undefined}});
+  for(const s of rows) {
+    const entry=catalogById.get(s.id),numeric=new URL(entry.source).searchParams.get("ItemName");
+    expect((await searchCatalog(numeric,{source:"pack"})).map(r=>r.id)).toEqual([s.docId]);
+    expect(await search(numeric)).toHaveLength(1);
+    for(const originalName of [numeric,s.name]) {
+      const result=previewLocales([{path:"spells.json",value:{entries:[{originalName,name:"試譯"}]}}],{},"ja",[entry]);
+      expect(result.next.ja[s.id].name).toBe("試譯");
+    }
+  }
+  expect((await searchCatalog("Summon Monster 3",{source:"pack",book:"wizard",level:3}))[0])
+    .toMatchObject({id:"d62c915d1c67c4c6",contentId:"summon-monster-3",name:"Summon Monster III"});
+});
 it("keeps all three non-automatic tiers free of hidden damage or modifiers",()=>{
   for(const s of supplements.filter(x=>x.tier!=="L1")) {
     const out=resolve(s.id);

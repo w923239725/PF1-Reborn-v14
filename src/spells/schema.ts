@@ -70,6 +70,16 @@ export type Recipe = Automatic | Assisted | (Common & { kind: "record" | "manual
 export type Recipes = Record<string, Recipe>;
 export type SpellDefinition = CatalogRow & { rule: Recipe };
 
+export function supportsInnate(rule:Recipe):rule is Automatic|Assisted {
+  if (rule.action==="manual" || rule.action==="immediate") return false;
+  return rule.kind==="auto" ? !rule.body && !rule.chooseEnergy : rule.kind==="assist" && !!rule.onFailedSave;
+}
+
+export function spellIndexName(spell:CatalogRow) {
+  // Only this frozen entry predates the numeric AoN summoning keys.
+  return spell.id==="summon-monster-3"?"Summon Monster 3":spell.legacyName;
+}
+
 export function checkedDefinition(spell:SpellDefinition) {
   const {id,tier,rule}=spell;
   if (({auto:"L1",assist:"L2",record:"L3",manual:"L4"})[rule.kind]!==tier ||

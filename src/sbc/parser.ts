@@ -2,7 +2,7 @@ import { mod } from "../character/rules";
 import type { LegacyActor } from "../exchange/contract";
 import { attackGroups, attackLine } from "./strikes";
 import { defenseEntries, uniqueDefenses } from "./defenses";
-import { slaEntries, slaHeader, specialEntries, specialHeader, uniqueSla, type AbilityEntry } from "./abilities";
+import { slaEntries, slaHeader, specialEntries, specialHeader, spellEntries, uniqueSla, type AbilityEntry } from "./abilities";
 
 export const fields=["hp","ac","touch","flat","fort","ref","will","init","speed","bab","cmb","cmd","sr","cl","attack","count","faces","flatDamage","threshold","multiplier"] as const;
 export type Field=typeof fields[number];
@@ -173,7 +173,7 @@ export function parseBlock(raw:string) {
     const entries=feat?.[1]??tier?.[1]??(!newSla?spell?.[1]?.replace(/^\(.*?\)\s*/,""):undefined);
     if (entries) {
       const list=feat?entries:entries.replace(/\((?:\d+|DC\s*\d+|难度\s*\d+)\)/gi,"");
-      for (const entry of list.split(/[,、;，]/)) {
+      for (const entry of feat?list.split(/[,、;，]/):spellEntries(list)) {
         const value=entry.replace(/[*†]+$/g,"").trim();
         reference(feat?"feat":"spell",value,true);
       }
