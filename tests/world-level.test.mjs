@@ -41,6 +41,19 @@ async function fixture(rows, { compact = false, afterCompact } = {}) {
   }
 }
 
+it("ignores only detached measured templates on an existing scene with a valid template list",async()=>{
+  const entry=["!scenes.templates!S.Old",{_id:"Old"}];
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    const scene=["!scenes!S",{_id:"S",templates:[]}];
+    expect(await readLevel(await fixture([scene,entry]))).toEqual([{collection:"scenes",document:scene[1]}]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("detached"),1);
+    for(const rows of [[entry],[scene,["!scenes.tiles!S.Old",{_id:"Old"}]],[["!scenes!S",{_id:"S",templates:["Live"]}],entry]]) {
+      await expect(readLevel(await fixture(rows))).rejects.toThrow();
+    }
+  } finally {warn.mockRestore();}
+});
+
 it("joins only supported roots and keeps child order, nested token deltas and inert payloads", async () => {
   const command = "throw new Error('inert synthetic macro');";
   const files = await fixture([

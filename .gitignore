@@ -20,3 +20,4 @@ temp/
 backups/
 Backups/
 .DS_Store
+/resource/

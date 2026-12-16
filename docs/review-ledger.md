@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
 | **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 已验收封板 |
 | **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | **需返工** |
 | **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
@@ -45,6 +46,28 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.2.2 · P11.5-RealServerMigration 正式服真实迁移媒体与视觉修复（含媒体按用途归整与选图器预设目录）
+- **交付版本**：`v1.2.2`（基于 `4da8148`；请用 `git diff 4da8148..HEAD` 核验）
+- **本轮开发任务范围（P11.5-RealServerMigration）**：
+  1. **任意自定义目录合法媒体抓取与精准安全边界（`src/exchange/media.ts`、`media-plan.ts`、`offline/assets.ts`）**：解除对 `worlds/` 等合法媒体目录的正则误杀，无差别识别 `Data/` 下任意自定义目录中的合法图片/音视频，支持数字缓存后缀、中文/空格/标点/URL 编码与静态图形安全检查后的 `.svg`（不放行数据库 `.ldb`/`.db`/`.json`/配置/凭据目录或 `..` 路径穿越）；离线兼容错后缀 PNG（不转码、按真实格式更正落盘后缀）与脱离父场景的孤立测量模板；
+  2. **缺失媒体路径忠实保留与视觉字段补全（`src/exchange/mapping.ts`、`exporter.ts`、`visual.ts`、`offline/convert.ts`、`scene.ts`）**：仅对已列清单且确认缺文件的合法本地路径延后保留写入目标文档（未申报或校验失败仍拒写），支持“先导后拷”与“先拷后导”；在线导出补齐 `Actor.prototypeToken`（纹理与尺寸/缩放）、`Scene.tiles` 基础几何与纹理、`Scene.navigation`、`Scene.background` 偏移/缩放、离线/在线完整日志页与富文本图片路径归一化；
+  3. **非 HTTPS 纯 JS SHA-256 与大服媒体迁移闭环（`src/exchange/media.ts`、`exporter.ts`、`tools/convert-world.mjs`、`tools/copy-media.mjs`）**：用纯 JS SHA-256 替换 `crypto.subtle` 解决非 HTTPS HTTP 服务器媒体校验崩溃（私聊加密仍保持 HTTPS/localhost 安全要求）；在线助手提供模式 A（轻量数据 + 待复制媒体目录/文件清单）与模式 B（按需随包去重）；离线 CLI 新增 `--copy-media` 直拷并按用途归整全部引用媒体；
+  4. **媒体按用途归整与原生选图器预设目录（`src/exchange/media-plan.ts`、`picker.ts`、`panel.ts`、`public/templates/*.hbs`、`src/character/*.ts`）**：导入/搬运媒体按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（保留内容哈希去重防覆盖，同时兼容复用既有旧散列路径）；新系统选图器在默认图标或空路径时自动打开对应分类预设目录（保留用户自定义路径、遵守 Foundry 权限、目录不可用优雅回退）；修复导入进度弹窗硬编码文案为双语 i18n 与百分比进度；
+  5. **隐私与版权红线**：`.gitignore` 新增 `/resource/`，全仓、测试、文档与构建产物零正式服账号/角色名/世界名/剧情/媒体泄露，所有自动化回归采用原创脱敏合成夹具。
+- **明确非目标（不审作缺漏）**：不通过重导覆盖已损坏的旧版导入卡（旧版缺失字段须重新导出至空世界）；不还原第三方模块动态脚本/触发器；`--copy-media` 面向已解压本地世界备份（Linux `/proc`、不跟随符号链接、不处理压缩归档）；私聊解锁/加密仍须安全上下文。
+- **关键文件与产出**：`.gitignore`、`exporter/module.json`、`src/exchange/{contract,exporter,importer,mapping,media,media-plan,panel,picker,private,visual}.ts`、`src/exchange/offline/{assets,convert,scene}.ts`、`tools/{convert-world,copy-media,world-level,licenses}.mjs`、`public/templates/{actor,item,spell}.hbs`、`tests/{copy-media,media-picker,media-plan,exchange,media,offline-world,world-level}.test.mjs`、`docs/p11.5-real-migration-acceptance.md`、`docs/p11.5-real-migration-deferred-issues.md`、`docs/p9-world-import-cli.md`。
+- **重点审核焦点**：
+  1. **任意自定义目录媒体抓取与防越权/防泄密红线**：确认放行 `Data/` 下任意奇异自定义目录中合法媒体（含 `worlds/<id>/...`、中文/空格/标点/`%20`/数字缓存后缀/安全 `.svg`）的同时，仍严格阻断 `..` 路径穿越、符号链接、`Config/`、`worlds/<id>/data/`、`.ldb`/`.db`/`.json`/凭据与非媒体文件；相对 `data/` 不回退至世界数据库目录；
+  2. **按用途归整 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`、去重防覆盖与旧路径兼容**：核查在线模式 A/B 与离线 `--copy-media` 的六类目录归整、内容哈希防覆盖、冲突报错不静默覆盖、旧散列路径兼容复用，以及“仅已列清单且缺文件才延后保留路径、未申报或校验失败拒写”；
+  3. **选图器预设目录、视觉字段、非 HTTPS 兼容与弹窗 i18n**：核查默认图标/空路径自动打开对应预设目录且保留已有自定义路径/玩家权限边界/目录不可用回退；核查 `prototypeToken`/`Scene.tiles`/`Scene.navigation`/日志页/富文本图片导入与 v1（`0.7.0`/`1.0.0`/`1.2.2`）及离线（`0.21.0`～`1.2.2`）向后兼容；纯 JS SHA-256 正确性、弹窗双语与百分比无 XSS；
+  4. **隐私与仓库洁净度**：确认 `/resource/` 已忽略且零跟踪文件，全仓与 `dist/` 零正式服私密信息或第三方版权内容泄露，`1.2.2` 元信息与第三方许可证清单一致。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 58 个测试文件、**2,273 项全部通过**（新增 41 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双链路真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板与三份 ZIP `unzip -tq`）全绿；隔离 Foundry 13.351/11.11 → 14.360 在线与离线双链路各新建 1,758 文档（失败 0、重导新增 0）、1,774/1,774 路径与 HTTP 200、1,773/1,773 图像解码、15/15 导航、6/6 日志页、316 文件与源 SHA-256 一致、90 MiB 合成音频直拷通过、5 处原生选图器正确；Gemini 4 Neon 首审 2 High + 2 Medium 已修复并复核闭环；临时服务与解压副本已全部清理。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已封板] v1.2.1 · P11-GMPrep 独立审查收口补丁
 - **交付版本**：`v1.2.1`（基于 `4240747`；请用 `git diff 4240747..HEAD` 核验）

@@ -23,7 +23,7 @@ export function bindImportGrid(root:HTMLElement,transfer:Transfer,rows:Row[],dra
         }
         if (!src) ui.notifications.warn(say("未附可预览的位图，仅显示网格。","No bundled raster; showing the grid only."));
         const input={name:row.name,src,width:scene.width,height:scene.height,padding:scene.padding,
-          size:scene.grid,shiftX:0,shiftY:0};
+          size:scene.grid,shiftX:scene.shiftX??0,shiftY:scene.shiftY??0};
         // Retain the unrounded measurement separately from the import mapping, never the temporary URL.
         const session=structuredClone(sessions.get(row.uuid)??{draft:initialGrid(input),scaleMap:false,translate:false});
         const result=await gridPanel(input,guard,session);

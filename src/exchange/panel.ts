@@ -150,6 +150,7 @@ async function repair(t:Transfer) {
     choices.set(r.uuid,choice);
   }
   const secret=data.private===true?String(data.secret??""):"";
+  if (data.private===true && !globalThis.crypto?.subtle) throw new Error("私聊归档需要 HTTPS 或 localhost / Private archives require HTTPS or localhost");
   if (data.private===true && secret.length<12) throw new Error("Password too short");
   const prepared=await prepare(t,choices,repairs);
   const selected=prepared.plans.filter(p=>p.mapping.action!=="skip");
@@ -163,17 +164,21 @@ ${placeholders?`其中 ${placeholders} 张卡缺少实时生命，确认仅建�
 已备份目标世界，确认开始？公开聊天将对玩家只读，私聊以口令加密，其他文档默认仅 GM。`)) return;
   const progress=document.createElement("dialog");
   if (grids.size) guardPrep();
-  progress.innerHTML="<p>准备中…</p><button>本笔后暂停 / Pause</button>";
+  const status=document.createElement("p"),pause=document.createElement("button");
+  status.textContent=game.i18n.localize("Reborn.Import.Preparing");
+  pause.type="button";
+  pause.textContent=game.i18n.localize("Reborn.Import.PauseAfterCurrent");
+  progress.append(status,pause);
   document.body.append(progress);
   let stop=false;
   progress.addEventListener("cancel",()=>{stop=true;});
-  progress.querySelector("button")!.onclick=()=>{stop=true;};
+  pause.onclick=()=>{stop=true;pause.disabled=true;};
   progress.showModal();
   try {
     let outcome:Result|undefined;
     await turnWrite(async()=>{
       outcome=await migrate(t,prepared,{secret,limit:limit||Infinity,media:data.media===true,stop:()=>stop,
-        progress:(n,total)=>{progress.querySelector("p")!.textContent=`${n} / ${total}`;}});
+        progress:(n,total)=>{status.textContent=`${Math.floor(n*100/Math.max(1,total))}% · ${n} / ${total}`;}});
     });
     return outcome;
   } finally {progress.remove();}
@@ -183,9 +188,13 @@ async function report(result:Result) {
   checkGM();
   const counts=tally(result);
   const view=Object.entries(counts).map(([kind,v])=>`${kind} ${v.input} = ${v.automatic} / ${v.review} / ${v.skipped} / ${v.failed}`);
+  const scenes=result.entries.filter(e=>e.kind==="Scene" && e.target);
+  const navHint=scenes.length && scenes.every(e=>![...game.scenes].some(s=>`Scene.${s.id}`===e.target && s.navigation));
   const data=await input("迁移签收 / Audit",`<strong>${result.paused?"已暂停":"处理结束"} · 新增 ${result.created} · 核账 ${result.entries.length}</strong>
     <p>输入 = 自动 / 待审 / 跳过 / 失败\n${esc(view.join("\n"))}</p>
-    <details><summary>媒体待核对 ${result.media.length}</summary><p>${esc(result.media.join("\n"))}</p></details>
+    ${navHint?`<p>${esc(game.i18n.localize("Reborn.Import.NoNavigation"))}</p>`:""}
+    <details><summary>${esc(game.i18n.localize("Reborn.Import.CopyList"))} (${result.media.length})</summary>
+    <pre style="white-space:pre-wrap">${esc(result.media.join("\n"))}</pre></details>
     <label><input type="checkbox" name="full">下载完整报告（仅本地 GM）</label>
     <label><input type="checkbox" name="redacted">下载脱敏统计</label>
     <label><input type="checkbox" name="sign">已核对，签收无待续、无失败批次</label>`+

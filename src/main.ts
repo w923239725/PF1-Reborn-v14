@@ -8,6 +8,7 @@ import { initCharacter } from "./character/sheet";
 import { initDaily } from "./character/lifecycle";
 import { initRules } from "./character/editor";
 import { initImport } from "./exchange/panel";
+import { initMediaPicker } from "./exchange/picker";
 import { initEconomy } from "./economy/panel";
 import { initIntegrations } from "./integrations";
 import { initSbc } from "./sbc/panel";
@@ -104,6 +105,7 @@ Hooks.once("init", () => {
   initActions();
   initCombat();
   initSizes();
+  initMediaPicker();
   initCompact();
   initDashboard();
   initContentPanel();

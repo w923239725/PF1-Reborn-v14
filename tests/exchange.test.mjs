@@ -5,6 +5,9 @@ import { initial, mapDocument, planRows, richText, spellLink } from "../src/exch
 import { prepare, redact, tally } from "../src/exchange/importer";
 import { packAllowed, signature } from "../src/exchange/native";
 import { seal, unseal } from "../src/exchange/private";
+import { mediaCategories } from "../src/exchange/visual";
+import { restoreMedia } from "../src/exchange/media";
+import { readFile } from "node:fs/promises";
 
 const header={format:"pf1-reborn",version:1,world:"origin",core:"13.351",system:"pf1",systemVersion:"11.11",
   created:"2026-12-15",exporter:"0.7.0",groups:["chat","archive","journals","items","packs","scenes","actors"],modules:[],media:[],whispers:false};
@@ -12,6 +15,60 @@ const chat={uuid:"ChatMessage.1234567890abcdef",name:"Chat",group:"chat",kind:"C
   body:"<button>secret</button> [[1d20]] @Macro[expr]",message:{author:"private alias",private:false,at:100,rolls:["1d6 = 3"]}};
 const privateChat={...chat,message:{...chat.message,private:true}};
 afterEach(()=>vi.unstubAllGlobals());
+
+it("round-trips the v13 assistant's visual fields over HTTP before any files exist",async()=>{
+  vi.stubGlobal("Hooks",{on:vi.fn()});
+  vi.stubGlobal("crypto",{});
+  const {snapshot}=await import("../src/exchange/exporter");
+  const paths=new Set();
+  const legacy=(kind,data,extra={})=>({uuid:`${kind}.fixture`,name:"Example",type:"npc",
+    documentName:kind,system:{},toObject:()=>data,...extra});
+  const actor=legacy("Actor",{img:"/worlds/demo/users/portrait.png?123",prototypeToken:{
+    width:2,height:3,actorLink:false,texture:{src:"tokenizer/t #2.webp?123",scaleX:-1.5,scaleY:1.25}}},
+    {system:{attributes:{hp:{value:6,max:9}}}});
+  const token=legacy("Token",{actorId:"fixture",actorLink:true,texture:{src:"books/t.png",scaleX:.9,scaleY:.8},
+    x:12,y:30,width:1,height:1,elevation:0,disposition:1});
+  const scene=legacy("Scene",{width:800,height:600,padding:.1,grid:{size:50,distance:5,units:"ft",type:1},
+    background:{src:"奇/异 路径.webp",offsetX:-3,offsetY:4,scaleX:.75,scaleY:.75},
+    foreground:"assets/clouds.webp",navigation:true,
+    tiles:[{x:7,y:8,width:55,height:41,hidden:true,sort:2,elevation:8,texture:{src:"art/top.png"}}]}, {tokens:[token]});
+  const journal=legacy("JournalEntry",{pages:[{_id:"UnloadedPage0001",name:"Archive",src:"art/second.png"}]},
+    {pages:[legacy("JournalEntryPage",{image:{src:"journals/icon.svg"}})]});
+  const playlist=legacy("Playlist",{}, {sounds:[legacy("PlaylistSound",{path:"sound/a.ogg",volume:.5})]});
+  const rows=[...snapshot(actor,"actors",paths),...snapshot(scene,"scenes",paths),
+    ...snapshot(journal,"journals",paths),...snapshot(playlist,"playlists",paths)];
+  const transfer=await readZip(await makeZip({...header,exporter:"1.2.2",groups:[...header.groups,"playlists"],
+    media:[...paths].map(path=>({path,sha256:null,size:null,included:false,issue:""}))},rows,{}));
+  expect([...mediaCategories(transfer.rows).keys()].sort()).toEqual([...paths].sort());
+  const plans=await planRows(header.world,transfer.rows,new Map());
+  const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:404})));
+  const restored=await restoreMedia(transfer.manifest.media,{},vi.fn());
+  expect(restored.issues).toHaveLength(paths.size);
+  const data=kind=>mapDocument(plans.find(p=>p.type===kind),links,restored.paths);
+  expect(data("Actor")).toMatchObject({img:"worlds/demo/users/portrait.png",prototypeToken:{
+    width:2,height:3,actorLink:false,texture:{src:"tokenizer/t%20%232.webp",scaleX:-1.5,scaleY:1.25}}});
+  expect(data("Scene")).toMatchObject({active:false,navigation:true,shiftX:-3,shiftY:4,
+    levels:[{background:{src:encodeURI("奇/异 路径.webp")},foreground:{src:"assets/clouds.webp"},textures:{scaleX:.75,scaleY:.75}}],
+    tiles:[{x:7,y:8,width:55,height:41,hidden:true,sort:2,elevation:8,texture:{src:"art/top.png"}}]});
+  expect(data("Token").texture).toMatchObject({src:"books/t.png",scaleX:.9,scaleY:.8});
+  expect(data("JournalEntry").pages[0]).toMatchObject({type:"image",src:"journals/icon.svg"});
+  expect(data("JournalEntry").pages[1]).toMatchObject({type:"image",src:"art/second.png"});
+  expect(data("Playlist").sounds[0].path).toBe("sound/a.ogg");
+});
+
+it("retains only valid local rich media and uses matching Chinese and English import controls",async()=>{
+  const allowed=new Map(["art/book.svg","art/a.webm","s/a.mp3"].map(path=>[path,path]));
+  const markup=richText("[media:art/book.svg][media:../skip.png][media:art/a.webm][media:s/a.mp3]",new Map(),allowed);
+  expect(markup).toContain('<img src="art/book.svg">');
+  expect(markup).not.toContain('src="../skip.png"');
+  expect(markup).toContain("<video controls");
+  expect(markup).toContain("<audio controls");
+  for(const [locale,start,pause] of [["cn","准备中…","完成当前项后暂停"],["en","Preparing…","Pause After Current"]]) {
+    const labels=JSON.parse(await readFile(`public/lang/${locale}.json`,"utf8")).Reborn.Import;
+    expect(labels).toMatchObject({Preparing:start,PauseAfterCurrent:pause});
+  }
+});
 
 it("rejects active macro fields, invalid timestamps and mixed private metadata",()=>{
   const macro={kind:"Macro",group:"archive",name:"unknown",uuid:"Macro.abcdefgh12345678",notes:[],links:[]};

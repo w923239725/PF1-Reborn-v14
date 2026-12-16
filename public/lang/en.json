@@ -4,6 +4,12 @@
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {
+    "Import": {
+      "Preparing": "Preparing…",
+      "PauseAfterCurrent": "Pause After Current",
+      "CopyList": "Data media to copy or check (copy omitted files at their relative paths and refresh)",
+      "NoNavigation": "None of the imported scenes are in navigation. Open the Scenes directory and enable navigation in Scene Configuration."
+    },
     "Governance": "Content governance",
     "Dock": {
       "oneRound":"round",

@@ -1,6 +1,8 @@
-import { download, groups, makeZip, validReference } from "./contract";
+import { download, groups, makeZip, onlineExporter, validReference } from "./contract";
 import type { Data, LegacyActor, Snapshot } from "./contract";
-import { collectMedia, safePath } from "./media";
+import { collectMedia, normalizeMedia } from "./media";
+import { prototypeVisual, sceneVisual, texture } from "./visual";
+import { mediaPlan, mediaSummary } from "./media-plan";
 
 type Group = typeof groups[number];
 type Dict = Record<string,unknown>;
@@ -69,14 +71,16 @@ function actorSnapshot(doc:LegacyDocument):LegacyActor {
 const restricted=".secret,.gm-only,.gm-sensitive-data,[data-visibility='gm'],[data-visibility='owner'],[data-visibility='self']";
 function cleanPath(path:unknown,media:Set<string>,notes:string[]) {
   if (!path) return;
-  if (typeof path!=="string" || path.length>2048 || !safePath(path)) {
+  const clean=typeof path==="string" && normalizeMedia(path);
+  if (!clean) {
     notes.push("内联或不支持的媒体未搬运，请人工核对");
     return;
   }
-  media.add(path);
-  return path;
+  media.add(clean);
+  return clean;
 }
 function plain(html:unknown,media?:Set<string>,notes:string[]=[]) {
+  if (!html) return "";
   const el=document.createElement("template");
   el.innerHTML=str(html);
   const content=el.content;
@@ -84,13 +88,14 @@ function plain(html:unknown,media?:Set<string>,notes:string[]=[]) {
   if (hidden.length) notes.push("发现受限内容，未拍平成公开文本");
   if (media) for (const node of hidden) node.remove();
   for (const node of content.querySelectorAll("script,style,iframe,object,form,button,input,svg,template,noscript")) node.remove();
-  for (const link of content.querySelectorAll<HTMLElement>("[data-uuid]")) {
-    const uuid=link.dataset.uuid;
-    link.replaceWith(`@UUID[${uuid}]{${link.textContent?.trim()??""}}`);
-  }
-  for (const img of content.querySelectorAll("img,video,audio")) {
+  for (const img of content.querySelectorAll("img,video,audio,source")) {
     const path=media && cleanPath(img.getAttribute("src"),media,notes);
     if (path) img.replaceWith(`\n[media:${path.replaceAll("]","%5D")}]\n`);
+  }
+  for (const link of content.querySelectorAll<HTMLElement>("[data-uuid]")) {
+    const uuid=link.dataset.uuid;
+    const label=link.textContent??"";
+    link.replaceWith(`@UUID[${uuid}]{${label.replace(/\[media:[^\]\n]+\]/g,"").trim()}}${label.match(/\[media:[^\]\n]+\]/g)?.join("")??""}`);
   }
   for (const block of content.querySelectorAll("p,br,div,li,h1,h2,h3,tr")) block.after("\n");
   return (content.textContent??"").trim().replace(/\n{3,}/g,"\n\n");
@@ -98,7 +103,7 @@ function plain(html:unknown,media?:Set<string>,notes:string[]=[]) {
 function refs(text:string) {
   return [...text.matchAll(/@UUID\[([a-zA-Z0-9_.-]+)\]/g)].map(m=>m[1]);
 }
-function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:string,parent?:string):Data[] {
+export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:string,parent?:string):Data[] {
   const raw=doc.toObject();
   const kind = doc.documentName;
   const system=record(doc.system);
@@ -114,6 +119,7 @@ function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:string,
       row.kind=kind;row.subtype=str(raw.type);break;
     case "Actor":
       row.kind=kind;row.actor=actorSnapshot(doc);row.img=mediaPath(raw.img);
+      if (raw.prototypeToken) row.actor.prototype=prototypeVisual(raw.prototypeToken,mediaPath);
       row.body=plain(record(record(system.details).biography).value,media,row.notes);
       for (const item of doc.items??[]) children.push(...snapshot(item,group,media,pack,doc.uuid));
       break;
@@ -133,12 +139,13 @@ function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:string,
       row.kind=kind;row.img=mediaPath(record(raw.background).src);
       const grid=record(raw.grid);
       row.scene={width:Number(raw.width),height:Number(raw.height),padding:Number(raw.padding),grid:Number(grid.size),
-        distance:Number(grid.distance),units:str(grid.units),gridType:Number(grid.type),walls:[]};
+        distance:Number(grid.distance),units:str(grid.units),gridType:Number(grid.type),walls:[],
+        ...sceneVisual(raw,mediaPath,row.notes)};
       for (const w of Array.isArray(raw.walls)?raw.walls:[]) {
         const c=record(w).c;
         if (Array.isArray(c) && c.length===4 && c.every(Number.isSafeInteger)) row.scene.walls.push([c[0],c[1],c[2],c[3]]);
       }
-      for (const field of ["drawings","tiles","regions","lights","notes","templates","sounds","walls"]) {
+      for (const field of ["drawings","regions","lights","notes","templates","sounds","walls"]) {
         const values=raw[field];
         if (Array.isArray(values) && values.length) row.notes.push(`${field}: ${values.length}（几何/行为需核对）`);
       }
@@ -147,7 +154,7 @@ function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:string,
     }
     case "Token": {
       row.kind=kind;row.img=mediaPath(record(raw.texture).src);
-      row.token={actor:raw.actorId?`Actor.${raw.actorId}`:null,linked:raw.actorLink===true,hidden:raw.hidden===true,
+      row.token={actor:raw.actorId?`Actor.${raw.actorId}`:null,linked:raw.actorLink===true,hidden:raw.hidden===true,texture:texture(raw.texture),
         x:Number(raw.x),y:Number(raw.y),width:Number(raw.width),height:Number(raw.height),
         elevation:Number(raw.elevation),disposition:Number(raw.disposition),changed:Object.keys(record(record(raw.delta).system))};
       if (doc.actor && !row.token.linked) row.actor=actorSnapshot(doc.actor);
@@ -158,14 +165,25 @@ function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:string,
       }
       break;
     }
-    case "JournalEntry":
-      row.kind=kind;row.pages=Array.from(doc.pages??[],p=>{
-        const raw=p.toObject();
-        const text=plain(record(raw.text).content,media,row.notes);
+    case "JournalEntry": {
+      const page=(raw:Dict,uuid:string,title:string)=>{
+        const text=plain(record(raw.text).content??raw.content,media,row.notes);
         row.links.push(...refs(text));
-        return {uuid:p.uuid,name:name(p.name),text,img:mediaPath(raw.src)};
-      });
+        return {uuid,name:name(title),text,img:mediaPath(raw.src||record(raw.image).src||raw.img)};
+      };
+      row.kind=kind;row.pages=Array.from(doc.pages??[],p=>page(p.toObject(),p.uuid,p.name));
+      // A disabled page subtype can still be present in _source but absent from the live collection.
+      const present=new Set(row.pages.map(p=>p.uuid));
+      for (const value of Array.isArray(raw.pages)?raw.pages:[]) {
+        const source=record(value),id=str(source._id);
+        const uuid=`${doc.uuid}.JournalEntryPage.${id}`;
+        if (!/^[\w-]{1,128}$/.test(id) || present.has(uuid)) continue;
+        present.add(uuid);
+        row.pages.push(page(source,uuid,str(source.name)));
+        row.notes.push("未加载的日志页只恢复静态文字和媒体，原类型需核对");
+      }
       break;
+    }
     case "RollTable":
       row.kind=kind;row.body=str(raw.formula);
       row.results=Array.from(doc.results??[],r=>{
@@ -235,13 +253,20 @@ async function exportWorld(selected:Group[],privateOK:boolean,include:boolean) {
   if (selected.includes("archive")) for (const m of modules) {
     rows.push({kind:"Module",group:"archive",uuid:`Module.${m.id}`,name:name(m.id),subtype:m.version,links:[],notes:["仅版本清单，不执行脚本或移植设置"]});
   }
-  const {media,files} = await collectMedia([...mediaPaths],include,async size=>
-    !!await confirm(`确认媒体均为自建或已授权，打包 ${size} 字节（约 ${(size/1048576).toFixed(2)} MiB）？超大资源请单独复制媒体目录。`));
+  const priority=new Set(rows.flatMap(r=>r.kind==="Actor"?[r.img,r.actor?.prototype?.src]:r.kind==="Token"?[r.img]:[])
+    .filter((v):v is string=>!!v));
+  const {media,files} = await collectMedia([...priority,...mediaPaths],include,async size=>
+    !!await confirm(`确认仅打包自建或获授权的文件？优先头像与棋子，本次最多 ${(size/1048576).toFixed(2)} MiB；其余按清单复制。`));
+  localGM();
+  if (media.length && !await foundry.applications.api.DialogV2.confirm({window:{title:"媒体估算 / Media estimate"},
+    content:mediaSummary(media),rejectClose:false})) return;
   localGM();
   const zip = await makeZip({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
-    exporter:"1.0.0",world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
+    exporter:onlineExporter,sourceFormat:"v13-exporter",world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
   localGM();
-  download(`pf1-${game.world.id}-${Date.now()}.zip`,zip);
+  const filename=`pf1-${Date.now()}`;
+  download(`${filename}.zip`,zip);
+  if (media.length) download(`${filename}-media.txt`,mediaPlan(media));
   ui.notifications.info(`ZIP · ${rows.length} 条 / ${media.filter(m=>m.included).length} 媒体 / ${media.filter(m=>m.issue).length} 待核对`);
   if (include && media.some(m=>!m.included && m.issue.includes("单独复制"))) ui.notifications.warn("部分媒体未打包，请按清单单独复制本地资源目录。");
 }
@@ -255,16 +280,17 @@ async function panel() {
     content:`<div style="display:grid;gap:5px;max-height:60vh;overflow:auto">
       <select name="mode"><option value="all">一键全选整世界 / Entire world</option><option value="some">仅勾选项 / Selection</option></select>
       ${groups.map(k=>`<label><input type="checkbox" name="${k}">${labels[k]}</label>`).join("")}
-      <hr><label><input type="checkbox" name="media">附带本地媒体 / Include media</label>
+      <hr><select name="media"><option value="light">A · 轻量 ZIP + 本地媒体清单（大服推荐） / Data and checklist</option>
+      <option value="bundle">B · 优先打包头像和棋子 / Bundle media, portraits first</option></select>
       <label><input type="checkbox" name="private">另含私聊、暗骰归档（需再次确认）/ Private history</label>
-      <small>只读。全选不含私聊和媒体文件。宏仅列名称，不含命令。请只导出有权搬迁的内容。</small></div>`,
+      <small>全选默认不含私聊和媒体。模式 B 每件 30 MiB、合计 85 MiB；内置、SVG 和超限文件仅引用。清单仅供本地 GM，不要分享。浏览器请允许连续下载。只搬迁有权使用的文件。</small></div>`,
     ok:{label:"生成 ZIP / Export"},rejectClose:false});
   if (!data) return;
   const selected=groups.filter(k=>data.mode==="all"||data[k]===true);
   if (!selected.length) throw new Error("请至少选择一个类别");
   const privateOK = data.private===true && selected.includes("chat");
   if (privateOK && !await confirm("ZIP 里会包含明文私聊及暗骰。仅供受信任 GM 本地保管，禁止分享。确认继续？")) return;
-  await exportWorld(selected,privateOK,data.media===true);
+  await exportWorld(selected,privateOK,data.media==="bundle");
 }
 function install(_:unknown,html:HTMLElement) {
   if (!game.user.isGM || !(html instanceof HTMLElement) || html.querySelector("[data-pf1-export]")) return;

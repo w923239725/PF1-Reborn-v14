@@ -5,6 +5,7 @@ import { actual, createNative, find, lookup, packAllowed, receipt, recordOf, rem
 import { restoreMedia } from "./media";
 import { seal } from "./private";
 import { guard as guardPrep } from "../prep/store";
+import { mediaCategories } from "./visual";
 
 type Status = "automatic"|"review"|"skipped"|"failed";
 type Audit = {
@@ -103,6 +104,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
   const {plans,links}=prepared;
   const result:Result={world:transfer.manifest.world,created:0,paused:false,entries:[],media:[]};
   const assets=new Map<string,string>();
+  const pendingMedia=new Set<string>();
   const seenMedia=new Set<string>();
   const manifest=new Map(transfer.manifest.media.map(m=>[m.path,m]));
   const accepted=new Set(prepared.prior);
@@ -143,25 +145,28 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (state.startsWith("冲突")) {a.status="review";a.reason=state;continue;}
       let doc:Native|undefined;
       if (state==="新增") {
-        const paths=[r.img,r.actor?.offline?.portrait,...(r.sounds??[]).map(s=>s.path),...(r.pages??[]).map(s=>s.img)];
-        if (!r.message) for (const text of [r.body,...(r.pages??[]).map(s=>s.text),...(r.results??[]).map(s=>s.description)]) {
-          for (const match of text?.matchAll(/\[media:([^\]\n]+)\]/g)??[]) {
-            paths.push(manifest.has(match[1])?match[1]:match[1].replaceAll("%5D","]"));
-          }
-        }
+        const categories=mediaCategories([r]);
+        const paths=[...categories.keys()].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
         for (const path of paths) {
           if (!path || seenMedia.has(path) || options.stop()) continue;
           const m=manifest.get(path);
           seenMedia.add(path);
-          if (!m) { result.media.push(`清单没有此媒体：${path}`); continue; }
+          if (!m) {
+            result.media.push(`清单没有此媒体：${path}`);
+            pendingMedia.add(path);
+            assets.set(path,"");
+            continue;
+          }
           const key=`media/${m.sha256}`;
           const resolved=await restoreMedia([options.media?m:{...m,included:false}],
-            options.media && m.included?{[key]:transfer.files[key]}:{},checkGM);
+            options.media && m.included?{[key]:transfer.files[key]}:{},checkGM,categories);
           result.media.push(...resolved.issues);
-          for (const [from,to] of resolved.paths) assets.set(from,to);
+          if (resolved.issues.length) pendingMedia.add(path);
+          // Only a missing local reference may be deferred. Do not relink corrupt bytes.
+          assets.set(path,resolved.paths.get(path)??"");
         }
         if (options.stop()) {result.paused=true;a.reason="中断待续：重新选择同包";continue;}
-        if (paths.some(path=>path && !assets.has(path))) p.notes.push("部分媒体未能重连");
+        if (paths.some(path=>pendingMedia.has(path))) p.notes.push("媒体待核对：缺失文件按清单补齐后刷新；校验失败的文件未关联");
         let data:Target;
         if (r.message?.private) {
           if (!options.secret) {a.reason="未授权私聊";continue;}

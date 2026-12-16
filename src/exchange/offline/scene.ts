@@ -33,7 +33,7 @@ export function sceneData(doc:Raw,notes:string[]):Scene {
   if (!width || !height) throw new Error("Scene size missing");
   const distance=number(grid.distance??doc.gridDistance),gridType=int(grid.type??doc.gridType,0,5);
   if (!size || !distance || gridType===null || padding===null) notes.push("场景网格或留白不完整，需核对");
-  for (const key of ["tiles","drawings","sounds","regions","templates","notes"]) {
+  for (const key of ["drawings","sounds","regions","templates","notes"]) {
     const count=list(doc[key]).length;
     if (count) notes.push(`${key}: ${count}，需手工恢复`);
   }

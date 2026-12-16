@@ -386,7 +386,7 @@ it("reads a source directory without creating anything in it, refuses symlinks a
   expect(await readdir(dir)).toHaveLength(2);
 },20000);
 
-async function migrationFixture() {
+async function migrationFixture(omitMedia=false) {
   const gm={id:"gm",active:true,isGM:true};
   const user=gm;
   const docs=new Map();
@@ -402,11 +402,30 @@ async function migrationFixture() {
   });
   vi.stubGlobal("CONFIG",{Item:{documentClass:{create}}});
   const {header,items}=training(10);
-  const data=await readImport(zipSync({"world.json":json(header),"data/items.db":json(items[0])}));
+  if (omitMedia) {
+    items[0].img="art/unlisted.png";
+    items[0].system.description={value:'<img src="art/unlisted.png">'};
+    items.push({...items[0],_id:"SecondItem000001"});
+  }
+  const data=await readImport(zipSync({"world.json":json(header),"data/items.db":strToU8(items.map(item=>JSON.stringify(item)).join("\n"))}));
+  if (omitMedia) data.manifest.media=[];
   const plan=()=>prepare(data,new Map(),new Map());
   const run=async()=>migrate(data,await plan(),{limit:100,secret:"",stop:()=>false,progress:()=>{},media:false});
   return {docs,create,run};
 }
+it("does not relink undeclared images in documents, rich text or later repeated references",async()=>{
+  const fetch=vi.fn();
+  vi.stubGlobal("fetch",fetch);
+  const {docs,run}=await migrationFixture(true);
+  const result=await run();
+  expect(result.created).toBe(2);
+  expect(result.media).toEqual([expect.stringContaining("清单没有此媒体")]);
+  expect(fetch).not.toHaveBeenCalled();
+  for (const {raw} of docs.values()) {
+    expect(raw.img).toBeUndefined();
+    expect(raw.flags["pf1-reborn"].archiveText).not.toContain("<img");
+  }
+});
 it("reuses a verified receipt, never rewrites a local edit, and rejects a non-writer",async()=>{
   const {docs,create,run}=await migrationFixture();
   expect((await run()).created).toBe(1);

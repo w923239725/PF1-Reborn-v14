@@ -1,4 +1,8 @@
 <section class="reborn-card">
+  <div class="reborn-sheet-art" data-reborn-media="actors">
+    <img {{#unless (eq document.type "npc")}}{{#if document.img}}src="{{document.img}}"{{/if}}{{/unless}} alt="{{document.name}}">
+    {{#if editable}}<button type="button" class="icon fa-solid fa-file-import" data-reborn-media-browse hidden></button>{{/if}}
+  </div>
   <label>{{localize "Reborn.Name"}}
     <input type="text" name="name" value="{{document.name}}" required>
   </label>

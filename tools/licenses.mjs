@@ -13,7 +13,7 @@ checkPublicData(notices);
 
 for (const dir of process.argv.slice(2)) {
   const isExport = dir.endsWith("-export");
-  const included = isExport ? notices.slice(0,2) : notices;
+  const included = isExport ? notices.slice(0,3) : notices;
   await writeFile(`${dir}/THIRD-PARTY.txt`,included.join("\n\n"));
   for (const file of sharedLegal) await copyFile(file,`${dir}/${file}`);
   if (!isExport) {
