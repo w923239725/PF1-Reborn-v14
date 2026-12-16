@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
+| **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
@@ -52,7 +52,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.3.2 · P9-Matrix FVTT v9–v14 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug
+### [已验收封板] v1.3.2 · P9-Matrix FVTT v9–v14 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug
 - **交付版本**：`v1.3.2`（基于 `cf972ec`；请用 `git diff cf972ec..HEAD` 核验）
 - **本轮开发任务范围（P9-Matrix）**：
   1. **六代 × 多规则系统持续回归矩阵（`tests/fixtures/p9-matrix.mjs`、`tests/p9-matrix.test.mjs`）**：沉淀覆盖 FVTT `v9`、`v10`、`v11`、`v12`、`v13`、`v14` 全部 6 个主版本、每代一套 PF1 同源 + 一套跨系统（5e/3.5e/PF2e）共 12 套原创脱敏合成世界，真实生成 NeDB 与 LevelDB 数据库并在临时目录闭环验证；
@@ -74,7 +74,17 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,360 项全部通过**（新增 25 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离实机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离环境 25 对首导/重导全通过（零写入失败/冲突/重复），Gemini 4 Neon 首审 1 Medium（多组括号译名）已修并复核通过；临时服务与 741 MB 演练目录已清理，原实验服无污染。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P9-Matrix 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 3 非阻塞 Low 记录`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `cf972ec..9ad1bb8`（27 文件，+739 / -53 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（62 文件 / 2,360 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **四大焦点核验通过**：
+    1. **定向适配与安全隔离**：`src/exchange/offline/generations.ts:8-10,252-267`、`assets.ts:7,13` 严格将旧反斜杠兼容限定于 v9/v10 本地文档引用（实测 24 组路径穿越/UNC/盘符/`worlds\w1\data\`/现代版本负例全部拦截，`zip.ts` 成员校验未放宽）；v9 小数坐标灯光/棋子整像素归一仅作用于 v9 且保持输入不可变；`generations.ts:14-35` 旧日志名称链接严守 ID 优先、唯一顶层同类型同名其次，同名重复拒绝、零 ReDoS 与零 XSS（`pack` 成员已排除，Adventure 展平为目标世界顶层文档符合 Foundry `@Actor[...]` 语义）。
+    2. **`v1.3.1` 4 项 Low 收口与多组括号匹配**：`source.ts:110-112` 完成 8 类非规则嵌入子文档 `_stats.coreVersion` 采集；`generations.ts:5,78,245`、`convert.ts:163`、`exporter.ts:6,193-194` 统一 `textResult()` 显式文本表项判定；`matching.ts:21-50,89-95` 改为单趟状态机，分离括号译名与括号外分隔符并保留主名防误匹配约束。
+    3. **版本契约与六代矩阵质量**：`1.3.2` 全清单、`RELEASE_NOTES_v1.3.2.md`（经 `tools/licenses.mjs:7` 打包）、`contract.ts:120-165`（`1.3.0`/`1.3.1`/`1.3.2` 互通且在线/历史格式隔离无降级）完全一致；`tests/fixtures/p9-matrix.mjs` 与 `tests/p9-matrix.test.mjs` 真实构造并 `finally` 完整清理覆盖全部 6 代 × 双系统的 12 套 NeDB/LevelDB 回归矩阵。
+    4. **版权与隐私红线**：全仓 diff、测试夹具与验收/边界文档零任何社区样本版权名/媒体/剧情或正式服私密泄露，`git ls-files resource` 为 `0`；对真实 v12 损坏库拒收并如实单列。
+  - **非阻塞备注（Low × 3，留待后续迭代按需打磨，不阻断封板）**：
+    1. `src/exchange/offline/generations.ts:308-311`：`v14()` 查找 `initialLevel` 建议改用与 `scene.ts:15` 一致的 `levelKey()`（仅接受非空 `string` 与有限 `number`，避免畸形对象型 JSON 触发 `TypeError` 及空串口径差异）。
+    2. `src/exchange/matching.ts:31-33`：多组括号 `groups.find(...)` 可跳过形如 `^cr\d+` 的等级描述，提升 `狼（CR 5）（Wolf）` 前置等级写法时的译名召回率（主名约束已防止误匹配）。
+    3. `src/exchange/offline/generations.ts:29-33` 与 `source.ts:110-112`：统一 `@Actor[ A ]` 首尾空白 ID 查找与输出口径，并可顺手补采场景 `drawings`/`notes`/`templates` 的 `_stats.coreVersion`。
 
 ---
 
