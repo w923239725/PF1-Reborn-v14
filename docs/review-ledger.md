@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
+| **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -50,7 +50,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.3.0 · P12-UniversalImport 通用跨系统团本导入助手 + FVTT v9–v14 主版本分层适配 + 六角格策略
+### [已审 · 需返工] v1.3.0 · P12-UniversalImport 通用跨系统团本导入助手 + FVTT v9–v14 主版本分层适配 + 六角格策略
 - **交付版本**：`v1.3.0`（基于 `c053508` / `v1.2.4`；请用 `git diff c053508..HEAD` 核验）
 - **本轮开发任务范围（P12-UniversalImport）**：
   1. **按 FVTT 主版本分层适配架构（`src/exchange/offline/generations.ts`、`geometry.ts`、`source.ts`、`scene.ts`、`tools/convert-world.mjs`）**：将离线导入管道重构为「统一识别入口 + `v9`/`v10`/`v11`/`v12`/`v13`/`v14` 独立纯函数前置归一化器」，支持按 `coreVersion`/`compatibility`/存储与字段形态自动路由，同时新增 CLI `--core-version <9|10|11|12|13|14>` 手动覆盖；支持上限由 v13 扩至 v14（含 v14 `Scene.levels` 多楼层与 v12+ 原生静态 `Region` 白名单形状，清除 Region 行为/脚本）；
@@ -67,7 +67,33 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 61 个测试文件、**2,327 项全部通过**（新增 37 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成 PF2e v14 世界与 5e v13 Adventure 双样本导入（原型匹配新增 12、占位模式新增 13，失败 0，冷重登重导新增 0）、六类媒体 HTTP 200、3.5e 合集 P10 开关匹配与复制、六角保留/转方格与 P11 跳转、v14 多楼层与图块初始层归属及玩家零入口验证；Gemini 4 Neon 首审 3 High + 6 Medium 已全部修复并复核闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 7 Medium / 5 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `c053508..0083eaf`（31 文件，+1,784 / -171 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（61 文件 / 2,327 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行核验裁决。
+  - **已通过的核心防线**：六代纯函数分层不改入参且强制绑定 NeDB/LevelDB 存储类型；跨系统占位卡反伪造数值与非关联棋子零异系统差量；多页日志 9 标签白名单 + 栈配对 + 全量 `esc()`/`.textContent` 零 XSS 注入；非 PF1 宏/脚本/效果/Region 行为/第三方 `flags` 100% 隔离清零；`matching.ts` 正常路径严格执行 P10 书目开关/Ban List/观察权限与 `checkGM()`；六角/无格显式策略与签收页跳转 P11 网格对齐助手权限边界完整；六类 `pf1-reborn-media/` 归整、SVG 白名单、防穿越红线及零第三方版权/私密泄露无回退。
+  - **High（1 项，阻断封板）**：
+    - **`P12-H1`（`src/exchange/importer.ts:39-48,124,145-147`、`src/exchange/native.ts:81,132,137-139`）**：合集副本重导时取消勾选父 Actor 仍可追加外来子物品导致角色卡污染与后续重导冲突。首次选 PF1 合集原型创建副本时，落库写入 `flags["pf1-reborn"].matchedTemplate` 且跳过外来子物品；二次重导若 GM 取消勾选该 Actor（`action="skip"`，无 `mapping.template`）但保留勾选其内嵌物品，父 Actor 因存在收据进入 `prior`/`accepted`，而 `importer.ts:145` 与 `native.ts:138` 均只检查当次 `mapping.template`/`mapping.action==="use"` 而**未检查父文档持久化标记 `parent.getFlag(scope,"matchedTemplate")`**，放行 `parent.createEmbeddedDocuments("Item", ...)` 将外来物品写入纯净 PF1 副本，并破坏基于 `items` 的 `signature()` 重导判重。
+      - **整改要求**：在 `prepare()` / `migrate()` 识别 `prior` 父文档及 `native.ts:138` `createNative()` 写入嵌入式文档前，统一拦截 `parent.getFlag(scope,"matchedTemplate")` 存在时的任何子物品附加，并补充三阶段重导（首次合集复制 → 二次取消勾选父卡仅勾子物品 → 三次正常重导）回归测试。
+  - **Medium（7 项，阻断封板）**：
+    - **`P12-M1`（`src/exchange/offline/source.ts:47-55,87-95`）**：清单系统声明矛盾与嵌入式规则文档 `_stats.systemId` 未校验。`selectedSystem()` 在 `info.system` 存在时直接返回，未核对非空 `relationships.systems`/`info.systems` 是否与之矛盾；`collect()` 仅检查顶层 `Actor`/`Item`/`Adventure` 的 `_stats.systemId`，遗漏 `Actor.items`、`Scene.tokens[*].delta`（及 `actorData`/`actorDelta`）与其 `items`，使外层声明 PF1 但内嵌异系统规则数据时绕过冲突拒绝。
+      - **整改要求**：当 `info.system` 与非空 `relationships.systems`/`systems` 冲突（后者不含 `info.system`）时抛错；在 `collect()` 递归核验 `Actor.items`、`Scene.tokens[*]` 差量及其 `items` 的 `_stats.systemId`，冲突或多系统混杂即拒绝并补齐单测。
+    - **`P12-M2`（`src/exchange/contract.ts:29-31,149-152`）**：`v13-exporter` 在线导出包未隔离 v14/离线平台新字段，且共享 `transform` 放宽历史包 `offsetX`/`offsetY` 校验。`contract.ts:149` 仅检查 `head.exporter!==offlineExporter` 而漏掉 `legacy ||`，允许 `sourceFormat: "v13-exporter"` + `exporter: "1.3.0"` 携带 `scene.levels`/`initialLevel`/`regions`/`token.level`/`token.sight` 等字段；同时共享 `transform` 新增 `offsetX`/`offsetY` 使 `1.2.2`–`1.2.4` 历史包及在线包非楼层纹理也可携带新字段。
+      - **整改要求**：第 149 行收紧为 `(legacy || head.exporter!==offlineExporter)`；将 `offsetX`/`offsetY` 从共享 `transform` 移出，仅为 `level.textures` 定义专用 `levelTransform`；补齐 `v13-exporter` 与历史包双向负例。
+    - **`P12-M3`（`src/exchange/contract.ts:35-45,96`、`src/exchange/offline/scene.ts:104`、`src/exchange/offline/geometry.ts:84`、`src/exchange/mapping.ts:320`）**：Region `visibility`/形状必填参数与 `token.rotation` 校验不足，可致 Foundry v14 DataModel 写入失败或形状静默丢失。`contract.ts:42` 允许任意整数 `visibility`（`scene.ts:104` 允许 `0..4`，超出 v14 `CONST.REGION_VISIBILITY` `0 | 1 | 2`）；`contract.ts:96` 未限制 `token.rotation` 为 `0..360` 且 `mapping.ts:320` 原样透传；`contract.ts:35-45` 的 `shape` 未按 `type` 强制校验必填尺寸（圆 `radius`、椭圆 `radiusX/Y`、矩形 `width/height`、线 `length/width`、锥 `radius/angle`），畸形形状通过 ZIP 校验后在 `nativeGeometry()` 被静默丢弃。
+      - **整改要求**：收紧 `region.visibility` 为 `z.literal([0,1,2]).optional()`（同步 `scene.ts:104` 为 `0..2`）；收紧 `token.rotation` 为 `0..360` 并在 `mapping.ts:320` 用 `rotation()` 归一；将 `shape` 改为按 `type` 区分的 discriminated union 与 `regionShape()` 对齐（并明确多边形至少 3 个顶点 / 6 个坐标值或给出一致校验策略），补齐契约负例。
+    - **`P12-M4`（`src/exchange/offline/generations.ts:62-84`）**：自动识别时清单低版本声明掩盖文档实际 v15+ 未来版本。`detectCore()` 在未传 `override` 且 `declared` 存在时于第 78 行提前返回，跳过第 82 行对 `versions` 中 `major > 14` 的未来版本拦截。
+      - **整改要求**：自动识别（`override === undefined`）时在提前返回前先检查 `versions` 中是否存在 `major > 14`，有即拒绝；保留显式 `--core-version` 覆盖的明确语义并补齐单测。
+    - **`P12-M5`（`src/exchange/offline/generations.ts:261-269`、`src/exchange/offline/scene.ts:53-60,138-165`、`src/exchange/mapping.ts:320-346`）**：混合格式多楼层场景丢失根级底图，且多楼层对象默认楼层归属不一致。① 若场景同时含根级 `background.src`（已登记媒体）与 `levels` 数组但初始层无 `background`，`mapping.ts:340` 的 `...geometry` 覆盖默认 `levels` 后根级底图彻底丢失；② `levelRefs()` 过滤全无效楼层 ID 后返回 `[]`（truthy），导致 `tile.levels ?? [...]` 不触发回退，且初始层非首层时未指定楼层的棋子/墙/灯未统一归入 `initialLevel`。
+      - **整改要求**：多楼层场景若初始层（或首层）缺背景/前景/纹理时，安全回退继承根级对应资源（不覆盖已有楼层资源）；`levelRefs()` 全无效时记待审并按缺省处理，统一多楼层未指定楼层对象归属 `initialLevel ?? s.levels[0]._id`，补齐混合多楼层与第二层为初始层的回归测试。
+    - **`P12-M6`（`src/exchange/offline/convert.ts:158-177`）**：显式文本 `RollTable` 项（`type==="text"` 或 `0`）若残留 `documentUuid` 仍被转为文档项。第 161 行无条件读取 `result.documentUuid`，导致 `mapping.ts:389-394` 在链接可重连时将其改为 `type:"document"`。
+      - **整改要求**：当 `result.type==="text" || result.type===0` 时强制忽略 `documentUuid` 与旧集合字段（`ref=""`），补齐含非空 `documentUuid` 的显式文本表项单测。
+    - **`P12-M7`（`src/exchange/matching.ts:51-84`）**：单个损坏可读合集阻断整个跨系统导入预检，且无待匹配生物时仍扫描全库。`creatureMatches([])` 未早退，且未对单个合集的 `getIndex()`/`getDocument()` 做异常隔离（或 `row.name` 非字符串保护），任一第三方合集异常将导致纯地图团本预检直接崩溃。
+      - **整改要求**：`!names.length` 直接早退；逐合集加 `try/catch`（捕获后复核 `checkGM()` 不吞权限错误，记录告警继续扫描其余合集）并兜底 `typeof row.name==="string"`，补充损坏合集容错单测。
+  - **Low（5 项，非阻塞，建议顺手收口）**：
+    - **`P12-L1`（`src/exchange/importer.ts:76-78,104-105`）**：`prepare()` 返回中绑定 `recordsHash`/`importMode` 供 `migrate()` 核对一致性，并将跨系统确认收紧为 `options.confirmAdventure!==true`。
+    - **`P12-L2`（`src/exchange/panel.ts:206`、`tools/copy-media.mjs:148-153`）**：`panel.ts` 校验 `gridMode${i}` 仅接受空/`"keep"`/`"square"`；`copy-media.mjs` 清单 `JSON.parse` 补禁用属性 reviver 并拒绝保留字 `worldId`。
+    - **`P12-L3`（`src/exchange/offline/scene.ts:169-181`）**：原样保留场景时区分显式空单位 `""` 与字段缺失，仅缺失或转 5 尺方格时默认 `"ft"`。
+    - **`P12-L4`（`src/exchange/matching.ts:21,61-69`）**：括号/斜杠拆分别名键时避免把通用修饰词（如 `Elite`/`精英`）当作独立名称造成误匹配。
+    - **`P12-L5`（`README.en.md:1,9,45-46,79`、`README.md:9,157`、`public/system.json:31`）**：同步英文 README 至 `v1.3.0`，并在发布说明就绪时对齐 `changelog` 链接。
 
 ---
 
