@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 待审核 |
+| **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
 | **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
 | **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
@@ -54,7 +54,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.3.4 · P12.5-LegacyTheme 独立审查收口补丁
+### [已验收封板] v1.3.4 · P12.5-LegacyTheme 独立审查收口补丁
 - **交付版本**：`v1.3.4`（基于 `2c45176`；请用 `git diff 2c45176..HEAD` 核验）
 - **本轮补丁范围**：
   - `P12.5-M1`（Medium）：`dock.ts` `updateTheme()` 对应用/文档/卡片逐层 `try/catch` 隔离（校验 `querySelectorAll` 与 `!closed`，跨域 `SecurityError`/异常 getter 仅告警不阻断其余文档与主文档），`parchment.ts` `mount()` 增加中途抛错自动回滚恢复原节点、监听与页签状态，补全自动化与真机故障中断回归；
@@ -64,7 +64,14 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,373 项全部通过**（新增 6 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离空世界完成单卡中断回滚（原输入 18 保留、残余页签 0、另一张卡正常 7 页）、隐藏消耗量超限不阻断保存（HP 21→20、消耗 0）、未保存技能检定拦截与恢复、NPC 亮色表单及 280×250 小窗复验；Gemini 4 Neon 复核确认 `M1`～`M3`/`L1`～`L4` 全闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P12.5-LegacyTheme 正式验收封板）**（`0 Critical / 0 High / 0 Medium`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `2c45176..1b9df2e`（22 文件，+377 / -83 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（62 文件 / 2,373 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **逐项闭环核验**：
+    - `P12.5-M1`（Medium）：**已闭环**（`src/hud/dock.ts:14-40` 三层 `try/catch` 隔离与 `querySelectorAll`/`!closed` 校验、先 `syncParchment` 再设主题属性；`src/character/parchment.ts:102-155,292-302` 中途失败 LIFO 逆序回滚并恢复 `state.tab`/`state.legacyEdit`/`hero` 延迟状态，`tests/dashboard.test.mjs:350-388` 覆盖全故障向量）。
+    - `P12.5-M2`（Medium）：**已闭环**（`src/content/panel.ts:253-260` `amount.setAttribute("form","")` 解除与角色保存 `<form>` 关联，资源按钮独立读取校验；全量排查无其他隐藏阻断 `<input>`，`tests/dashboard.test.mjs:574-590` 验证通过）。
+    - `P12.5-M3`（Medium）：**已闭环**（`src/content/panel.ts:270-284`、`src/character/parchment.ts:63-88,283-288` 按稳定 `dataset.skillId` 合并目录技能控件并统一单一含 `dirty()` 校验的检定按钮，退出 `legacy` 时 LIFO 原节点原顺序归位；`panel.ts:178` `designated()` 为三主题共用的既有目录权限策略，普通玩家零越权）。
+    - `P12.5-L1`～`P12.5-L4`：**已闭环**（`parchment.ts:133-143` 保留 `[device,search,book]` 原序；`parchment.ts:164-177` 主题选择器防重入与 `isConnected` 回滚；`dashboard.ts:402-406` 与 `parchment.ts:246-252` 隔离 `legacy` 展开记忆；`public/legacy.css:2,28,38-84,294-324,381-457` 补全 NPC `> .reborn-compact-back` 亮色控件、138 条顶层规则 100% 锚定零外链及矮窗外层滚动保护）。
+    - **发行包洁净度与 `1.3.4` 合规**：`tools/legacy-theme-lab.mjs` 仅限开发复验（且锁定 `skin-test` 世界与指定 GM），确认未打入 `dist/pf1-reborn/` 或 `dist/pf1-reborn-export/`；`1.3.4` 全清单、`RELEASE_NOTES_v1.3.4.md`、`contract.ts`（兼容 `1.3.0`–`1.3.4` 与历史包）、`tools/licenses.mjs` 一致且 `git ls-files resource` 为 `0`。
 
 ---
 
