@@ -9,16 +9,18 @@ import { text as spellText, tr } from "../spells/display";
 import { spontaneous } from "../spells/books";
 import { isBook } from "../spells/schema";
 import { cn, designated, guard, label as heroLabel, stamp, type Actor } from "./actor";
+import type { Derived } from "./rules";
 import { fillHero, gear, gearLabel, lazyDetails } from "./sheet";
 import { restrictedUsed } from "../spells/metamagic";
 import { itemView } from "../content/view";
 import { catalogById } from "../content/catalog";
 import { canEquip, magicSlot } from "../content/crb2/gear";
 import { ensureSettled } from "../economy/ledger";
+import { bindParchment, type TabState } from "./parchment";
 
 type Item = foundry.documents.Item;
 type Sheet = foundry.applications.sheets.ActorSheetV2 & {isEditable?:boolean};
-type State = {actor:Actor; open:Set<string>};
+type State = {open:Set<string>} & TabState;
 const pageSize = 20;
 const kinds = ["buff","spell","gear","feat"] as const;
 const text = (zh:string,en:string) => cn()?zh:en;
@@ -285,7 +287,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   }
   if (stature) header.append(stature);
   if (rulings) {
-    const badge = node(header,"small",`${text("GM 覆写","GM override")} · ${rulings.gm}: ${rulings.reason}`);
+    const badge = node(header,"small",text("GM 覆写","GM override")+(game.user.isGM?` · ${rulings.gm}: ${rulings.reason}`:""));
     badge.dataset.dashboardRuling = "";
     badge.title = `${heroLabel("set")} (*=) · ${heroLabel("adjust")} (*Δ)`;
   }
@@ -319,6 +321,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   sections.className = "reborn-dashboard-sections";
   function panel(key:string,title:string,fill:(body:HTMLElement)=>void) {
     const detail = lazyDetails(sections,title,fill,state.open.has(key),open=>{
+      if (card.dataset.pf1Theme==="legacy") return;
       if (open) state.open.add(key);
       else state.open.delete(key);
     });
@@ -356,7 +359,8 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
       if (type==="spell") {
         const actions = node(body,"div");
         actions.className = "reborn-dashboard-row";
-        actions.append(...spells);
+        actions.dataset.spellControls="";
+        actions.append(...spells.filter(el=>!el.closest("[data-legacy-page]")));
         book(body,actor);
         node(body,"h4",text("嵌入法术条目","Embedded spells"));
       }
@@ -367,21 +371,25 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
       updateBuffCount(card,visibleBuffs);
     }
   }
+  function prepareHero(derived?:Derived) {
+    if (!hero || hero.dataset.deferredGrowth===undefined) return;
+    const extras=[...hero.children];
+    fillHero(actor,hero,false,derived);
+    hero.append(...extras);
+    delete hero.dataset.deferredGrowth;
+  }
   if (hero) {
     hero.querySelector("[data-hero-section=gear]")?.remove();
     panel("hero",text("角色成长与数值","Build & statistics"),body=>{
-      if (hero.dataset.deferredGrowth!==undefined) {
-        // Other sheet hooks may already have attached their own controls to this section.
-        const extras=[...hero.children];
-        fillHero(actor,hero,false);
-        hero.append(...extras);
-        delete hero.dataset.deferredGrowth;
-      }
+      prepareHero();
       body.append(hero);
     });
     if (!state.open.has("hero")) hero.remove();
   }
-  if (tools.length) panel("tools",text("其他工具与管理","Other tools & management"),body=>body.append(...tools));
+  if (tools.length) panel("tools",text("其他工具与管理","Other tools & management"),body=>{
+    body.dataset.toolControls="";
+    body.append(...tools.filter(el=>!el.closest("[data-legacy-page]")));
+  });
 
   // Keep the original successful controls connected for Foundry serialization and validation.
   const editor = node(dashboard,"details");
@@ -389,6 +397,8 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   editor.open = state.open.has("edit");
   node(editor,"summary",text("完整表单","Full form"));
   editor.append(...form);
+  bindParchment({card,header,dashboard,combat,editor,sections,hero,prepareHero,tools,spells,state,
+    manageable:()=>canManage(sheet,actor),dirty:()=>dirty(card)});
   editor.addEventListener("toggle",()=>{
     if (editor.open) state.open.add("edit");
     else state.open.delete("edit");
@@ -412,12 +422,21 @@ export function initDashboard() {
     if (sheet.actor.type!=="character") return;
     const card = html.querySelector<HTMLElement>(".reborn-card");
     if (!card || card.querySelector("[data-dashboard],.reborn-compact")) return;
+    const a=sheet.actor;
+    if (!game.user.isGM && (!a.isOwner || a.visible===false || a.system.secret || a.token?.hidden ||
+        a.prototypeToken?.hidden || game.combat?.turns.some(p=>p.actor===a && (p.hidden || p.token?.hidden)))) {
+      card.dataset.rebornRestricted="";
+      card.textContent=label("Parchment.locked");
+      return;
+    }
     const head = card.ownerDocument.head;
     // Foundry loads the main document's styles in a cascade layer, not as individual links.
-    if (head && typeof document!=="undefined" && card.ownerDocument!==document && !head.querySelector('link[href$="dashboard.css"]')) {
-      const style = node(head,"link");
-      style.rel = "stylesheet";
-      style.href = "systems/pf1-reborn/dashboard.css";
+    if (head && typeof document!=="undefined" && card.ownerDocument!==document) {
+      for (const file of ["dashboard.css","legacy.css"]) if (!head.querySelector(`link[href$="${file}"]`)) {
+        const style = node(head,"link");
+        style.rel = "stylesheet";
+        style.href = `systems/pf1-reborn/${file}`;
+      }
     }
     const saved = views.get(sheet);
     const state = saved?.actor===sheet.actor?saved:{actor:sheet.actor,open:new Set<string>()};

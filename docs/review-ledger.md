@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 待审核 |
 | **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -51,6 +52,26 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.3.3 · P12.5-LegacyTheme 系统内置「旧版 PF1 熟悉过渡主题（legacy）」
+- **交付版本**：`v1.3.3`（基于 `1f947f4`；请用 `git diff 1f947f4..HEAD` 核验）
+- **本轮开发任务范围（P12.5-LegacyTheme）**：
+  1. **三主题扩展与原创暖羊皮纸样式（`src/preferences.ts`、`public/legacy.css`、`public/system.json`、`public/lang/{cn,en}.json`）**：将客户端 `themes` 扩展为 `["fantasy", "classic", "legacy"]`（默认仍 `fantasy`），完整接入个人设置与跨世界配置同步/回滚白名单枚举；纯原创 CSS 暖羊皮纸配色（六组对比度最低 5.30:1），零外链资源、零第三方商业资产、严格作用域限定在系统根节点下；
+  2. **PC 角色卡七页签熟悉布局（`src/character/parchment.ts`、`dashboard.ts`、`sheet.ts`、`editor.ts`、`drop.ts`）**：仅 `theme === "legacy"` 时启用顶部常驻身份头（含快捷主题切换）+ 七页签（概要、战斗、物品栏、法术书、特性与专长、技能、增益与房规）与键盘导航/页签记忆；采用移动与还原原 DOM 节点策略，**100% 复用原派生引擎、表单保存、自由拖放、权限裁剪与 GM 审批/撤销账本**，换肤与切页保留未保存输入且不写回派生值；同步支持跨同源独立窗口文档换肤；
+  3. **NPC 卡、聊天战报卡与底部 HUD 换装（`src/content/panel.ts`、`src/governance/index.ts`、`src/hud/dock.ts`、`public/legacy.css`）**：极简单页 NPC 卡、聊天战报/审批/公式展开卡与底部战斗 HUD 同步适配 `[data-pf1-theme="legacy"]`，并在说明中告知老玩家可随时关闭 `nativeHUD`。
+- **明确非目标（不审作缺漏）**：不复制第二套计算/审批逻辑；不认证所有第三方弹窗模块；手填卡无建卡记录时不猜六维/负重/技能；宿主 14.360 已知 `#handleUpdateDocuments` `_source` 日志按既有安全边界未放松合集权限或吞错。
+- **关键文件与产出**：`public/legacy.css`、`src/character/parchment.ts`、`src/character/{dashboard,drop,editor,sheet}.ts`、`src/preferences.ts`、`src/hud/dock.ts`、`src/content/panel.ts`、`src/governance/index.ts`、`src/exchange/contract.ts`、`tests/{dashboard,drop,p6-presets,sheets}.test.mjs`、`docs/p12.5-legacy-theme-acceptance.md`、`docs/p12.5-legacy-theme-deferred-issues.md`、`RELEASE_NOTES_v1.3.3.md`。
+- **重点审核焦点**：
+  1. **100% 原创视觉与严格 CSS 作用域隔离**：核查 `public/legacy.css` 零外链/`@import`/`url(`、零复制旧版 `pf1` 资产或第三方素材、全部选择器限定在本系统主题/窗口作用域内绝不污染 Foundry 本体；
+  2. **单一业务逻辑、DOM 还原与表单安全**：核查 `parchment.ts` 仅做展示编排与原节点移动/还原，切页或三主题往返切换不丢失未保存表单输入、不产生重复监听器/DOM 泄漏、保存表单绝不写回派生值，独立窗口文档同步换肤安全健壮；
+  3. **权限裁剪、XSS 防护与跨世界同步**：核查 `legacy` 模式下普通玩家严守零越权/零隐藏秘密字段泄露/零审批撤回按钮、动态文本严格纯文本防 XSS、`themes` 枚举白名单与跨世界预设同步/回滚无回归；
+  4. **版本一致性与合规**：核查 `1.3.3` 全清单/`RELEASE_NOTES_v1.3.3.md`/`contract.ts` 与 `tools/licenses.mjs` 完整一致，`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,367 项全部通过**（新增 7 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 双隔离世界中文 GM + 英文 PC 完成三主题切换、七页与键盘导航、HP 表单保存不写回派生值、原生拖放、攻击/施法及撤回、保密卡与玩家权限裁剪、NPC/聊天/HUD 适配、跨世界同步回滚、同源独立文档四次换肤不丢输入及 20 级满载卡（605 条目/412 已知/50 满准备）切页 P95 23.1 ms 实测；Gemini 4 Neon 首审 1 Medium（独立文档换肤不同步）已修并复核闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.3.2 · P9-Matrix FVTT v9–v14 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug
 - **交付版本**：`v1.3.2`（基于 `cf972ec`；请用 `git diff cf972ec..HEAD` 核验）

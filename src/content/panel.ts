@@ -199,6 +199,7 @@ function section(a:Actor,card:HTMLElement) {
     const row=card.ownerDocument.createElement("div");
     row.className="reborn-actions";
     row.dataset.contentId=e.contentId;
+    row.dataset.contentType=e.type;
     root.append(row);
     const control=(key:string,name:string,run:()=>Promise<unknown>)=>{
       button(row,key,run);row.lastElementChild!.textContent=name;
@@ -283,6 +284,6 @@ function section(a:Actor,card:HTMLElement) {
 export function initContentPanel() {
   Hooks.on("renderCreatureSheet",({actor},html)=>{
     const root=html.querySelector<HTMLElement>(".reborn-card");
-    if (root) section(actor,root);
+    if (root && root.dataset.rebornRestricted===undefined) section(actor,root);
   });
 }

@@ -1,4 +1,4 @@
-export const themes=["fantasy","classic"] as const;
+export const themes=["fantasy","classic","legacy"] as const;
 export const switches=[
   ["gmPrep","world",true],
   ["sbc","world",true],

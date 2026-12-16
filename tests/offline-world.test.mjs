@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("1.3.2");
+  expect(t.manifest.exporter).toBe("1.3.3");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();

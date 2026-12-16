@@ -4,6 +4,12 @@
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {
+    "Parchment": {
+      "summary":"Summary","combat":"Combat","inventory":"Inventory","spellbook":"Spellbook",
+      "features":"Features","skills":"Skills","buffs":"Buffs & rules","roll":"Roll",
+      "locked":"Character details are not available.","unbuilt":"No character build. Use the full form for manual statistics.",
+      "new":"Create another character","none":"No active effects","load":"Load (lb)","manual":"Manual character"
+    },
     "Import": {
       "Preparing": "Preparing…",
       "PauseAfterCurrent": "Pause After Current",
@@ -19,7 +25,8 @@
     "Dock": {
       "oneRound":"round",
       "noMeta":"No metamagic variant is available. Check preparation, remaining slots and actions.",
-      "name":"Combat dock","theme":"Interface theme","fantasy":"Gilded fantasy","classic":"Classic",
+      "name":"Combat dock","theme":"Interface theme","fantasy":"Gilded fantasy","classic":"Classic","legacy":"Classic PF1 Parchment",
+      "themeHint":"Classic PF1 Parchment adds seven character tabs. Prefer playing from the sheet? Turn off Combat dock (nativeHUD).",
       "fold":"Collapse combat dock","expand":"Expand combat dock","sheet":"Open character sheet","round":"Round","selected":"Selected","request":"Request","preview":"Preview only · GM resolves",
       "attacks":"Attacks","spells":"Spells","items":"Items & abilities","powers":"Tactics & pools",
       "end":"End turn","endConfirm":"End the current combatant’s turn?","delay":"Delay","ready":"Ready","undo":"Undo",

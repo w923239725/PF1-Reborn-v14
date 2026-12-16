@@ -167,7 +167,7 @@ declare namespace foundry {
     function randomID(): string;
   }
   namespace applications {
-    const instances:Map<string,{collection?:unknown;render(options:{force:true}):Promise<unknown>}>;
+    const instances:Map<string,{collection?:unknown;element?:HTMLElement|null;render(options:{force:true}):Promise<unknown>}>;
     namespace handlebars {
       function renderTemplate(path: string, context: Record<string, unknown>): Promise<string>;
     }
@@ -378,7 +378,7 @@ declare const game: {
     get(scope:string,key:"flow"):string;
     get(scope:string,key:"theme"):string;
     set(scope:string,key:"theme",value:typeof import("./preferences").themes[number]):Promise<unknown>;
-    register(scope:string,key:"theme",config:{name:string;scope:"client";config:true;type:StringConstructor;default:string;
+    register(scope:string,key:"theme",config:{name:string;hint:string;scope:"client";config:true;type:StringConstructor;default:string;
       choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     get(scope:string,key:typeof import("./preferences").switches[number][0]):boolean;

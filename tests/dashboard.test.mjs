@@ -5,6 +5,7 @@ import { initContentPanel } from "../src/content/panel";
 import { advance } from "../src/character/rules";
 import { castMenu } from "../src/spells/cast";
 import { useScheme } from "../src/lab/actions";
+import { syncParchment } from "../src/character/parchment";
 
 const runtime = vi.hoisted(()=>({turn:null}));
 vi.mock("../src/lab/actions",()=>({useScheme:vi.fn(),useTechnique:vi.fn(),usesLeft:()=>2}));
@@ -21,6 +22,14 @@ class Element {
   }
   get textContent() {return this.text+this.children.map(n=>n.textContent).join("");}
   get lastElementChild() {return this.children.at(-1);}
+  get parentNode() {return this.parentElement;}
+  get nextSibling() {return this.parentElement?.children[this.parentElement.children.indexOf(this)+1];}
+  insertBefore(el,next) {
+    if (!next) return this.append(el);
+    el.remove();
+    el.parentElement=this;
+    this.children.splice(this.children.indexOf(next),0,el);
+  }
   set textContent(value) {this.text=value;this.replaceChildren();}
   get innerHTML() {return this.markup??"";}
   set innerHTML(markup) {
@@ -97,6 +106,7 @@ class Element {
   closest(selector) {return this.matches(selector)?this:this.parentElement?.closest(selector)??null;}
   contains(child) {return child===this || this.children.some(n=>n.contains(child));}
   addEventListener(type,listener) {(this.listeners[type]??=[]).push(listener);}
+  removeEventListener(type,listener) {this.listeners[type]=this.listeners[type].filter(fn=>fn!==listener);}
   async fire(type,data={}) {
     const event={target:this,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...data};
     for (const listener of this.listeners[type]??[]) await listener(event);
@@ -127,6 +137,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
   const build=advance(first,{job:"druid",die:5,choice:"",variants:[],feats:[],ranks:{perception:1}});
   const actor={id:"hero",uuid:"Actor.hero",name:"Rin <demo>",type:"character",isOwner:true,isToken:false,
     system:{hp:{value:-2,max:12,temp:4},ac:20,initiative:2,speed:30,battle:{fort:5,ref:0,will:-1},build:hero?build:null,magic:{},
+      defenses:{touch:12,flat:10,maneuver:15},attack:{cmb:2},energy:{fire:{resistance:5}},dr:1,
       damage:{flat:0},_source:{damage:{flat:0}},
       house:{entries:[]},wallet:{cp:0,sp:0,gp:0,pp:0},extensions:{pools:{}},spellSlots:{},
       rulings:{gm:"gm",reason:"Testing <override>",values:{ac:20},adjustments:{speed:5}}},
@@ -252,6 +263,13 @@ it("coalesces dock updates, displays names as text, preserves the sheet and rele
   settings.theme="classic";skin(doc.body);
   expect(card.dataset.pf1Theme).toBe("classic");
   expect(dock.dataset.pf1Theme).toBe("classic");
+  const surfaces=["reborn-card","reborn-review","reborn-breakdown","reborn-resolution","reborn-owner-result","other"];
+  const roots=surfaces.map(name=>{const el=doc.createElement("section");el.className=name;doc.body.append(el);return el});
+  roots[0].append(Object.assign(doc.createElement("section"),{className:"reborn-compact"}));
+  settings.theme="legacy";skin(doc.body);
+  expect(roots.map(el=>el.dataset.pf1Theme)).toEqual(["legacy","legacy","legacy","legacy","legacy",undefined]);
+  expect(dock.dataset.pf1Theme).toBe("legacy");
+  settings.theme="classic";skin(doc.body);
   vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
   try {
     actor.system.hp.value=11;
@@ -296,6 +314,36 @@ it("coalesces dock updates, displays names as text, preserves the sheet and rele
   expect(query(".pf1-reborn-dock")).toBeNull();
   expect(query(".reborn-card")).toBe(card);
 });
+it("reskins a detached sheet once per document, including changes made from its own picker",async()=>{
+  const {game,render}=setup({hero:true});
+  const v=render(),popup=v.card.ownerDocument;
+  popup.querySelectorAll=vi.fn(selector=>v.form.querySelectorAll(selector));
+  const main={querySelectorAll:vi.fn(()=>[])};
+  vi.stubGlobal("document",main);
+  vi.stubGlobal("window",{addEventListener:vi.fn()});
+  foundry.documents={Combat:class{}};
+  foundry.applications={instances:new Map([["first",{element:v.form}],["second",{element:v.card}],["closed",{element:null}]])};
+  const {initHud}=await import("../src/hud/dock");
+  const get=game.settings.get;
+  let theme="classic";
+  game.settings.get=(k,name)=>name==="theme"?theme:get(k,name);
+  game.settings.register=vi.fn();
+  initHud();
+  const change=game.settings.register.mock.calls.find(([,key])=>key==="theme")[2].onChange;
+  game.settings.set=async(_,key,value)=>{expect(key).toBe("theme");theme=value;change();};
+  v.field.value="6";
+  await game.settings.set("pf1-reborn","theme","legacy");
+  expect(v.card.querySelectorAll("[data-legacy-tab]")).toHaveLength(7);
+  const picker=v.query("[data-legacy-theme]");
+  picker.value="fantasy";
+  await picker.fire("change");
+  expect(v.card.dataset.pf1Theme).toBe("fantasy");
+  expect(v.query("[data-legacy-tabs]")).toBeNull();
+  expect(v.field.value).toBe("6");
+  expect(main.querySelectorAll).toHaveBeenCalledTimes(2);
+  expect(popup.querySelectorAll).toHaveBeenCalledTimes(2);
+});
+
 it("rejects whitespace and page-relative portrait placeholders without loading the game document",async()=>{
   vi.stubGlobal("document",{baseURI:"http://localhost/game"});
   vi.stubGlobal("location",new URL(document.baseURI));
@@ -341,7 +389,7 @@ it("separates combat stat labels, signed values, and health details without repl
   expect(v.query("[data-dashboard-edit]").contains(v.field)).toBe(true);
 });
 
-it("does not submit a strength belt's derived damage on a full form save",async()=>{
+it.each(["classic","legacy"])("does not submit a strength belt's derived damage on a %s full form save",async theme=>{
   const {actor,item,render}=setup({hero:true});
   Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
   const {CreatureData}=await import("../src/models");
@@ -354,6 +402,7 @@ it("does not submit a strength belt's derived damage on a full form save",async(
   };
   prepare();
   const view=render();
+  syncParchment(view.card,theme==="legacy",()=>[]);
   expect(view.flat.value).toBe("5");
   expect(view.flat.disabled).toBe(true);
   expect(view.flat.name).toBeFalsy();
@@ -365,6 +414,63 @@ it("does not submit a strength belt's derived damage on a full form save",async(
   const after=render();
   expect(after.flat.name).toBe("system.damage.flat");
   expect(after.flat.value).toBe("3");
+});
+
+it("keeps the original form, listeners, selected tab and unsaved data when changing layout",async()=>{
+  const {actor,render}=setup({hero:true});
+  const sheet={actor};
+  const v=render(sheet),layout=enabled=>syncParchment(v.card,enabled,()=>[]);
+  const original=v.form.querySelectorAll("[name]");
+  const order=[...v.query("[data-dashboard]").children];
+  v.field.value="7";
+  layout(true);layout(true);
+  const tabs=v.card.querySelectorAll("[data-legacy-tab]");
+  expect(tabs.map(b=>b.dataset.legacyTab)).toEqual(["summary","combat","inventory","spellbook","features","skills","buffs"]);
+  for (const b of tabs) {
+    expect(b.type).toBe("button");
+    await b.fire("click");
+    const active=v.card.querySelectorAll("[data-legacy-page]").filter(el=>!el.hidden);
+    expect(active.map(el=>el.dataset.legacyPage)).toEqual([b.dataset.legacyTab]);
+  }
+  expect(v.query("[data-legacy-page=combat]").contains(v.approve)).toBe(true);
+  expect(v.query("[data-legacy-page=inventory]").contains(v.query("[data-reborn=money]"))).toBe(true);
+  expect(v.query("[data-legacy-page=buffs]").contains(v.rule)).toBe(true);
+  expect(v.card.querySelectorAll("[data-legacy-skill]")).toHaveLength(35);
+  expect(v.query("[data-legacy-skill=perception]").textContent).toContain("★");
+  expect(v.form.querySelectorAll("[name]")).toEqual(original);
+  const next=render(sheet);
+  syncParchment(next.card,true,()=>[]);
+  expect(next.query("[data-legacy-page=buffs]").hidden).toBe(false);
+  await v.card.fire("invalid",{target:v.field});
+  expect(v.query("[data-legacy-page=summary]").hidden).toBe(false);
+  expect(v.query("[data-dashboard-edit]").open).toBe(true);
+  layout(false);
+  expect(v.query("[data-dashboard]").children).toEqual(order);
+  expect(v.query("[data-legacy-tabs]")).toBeNull();
+  expect(v.field.value).toBe("7");
+  expect(v.form.querySelectorAll("[name]")).toEqual(original);
+  expect(v.form.contains(v.save)).toBe(true);
+  await v.approve.fire("click");
+  expect(v.hit).toHaveBeenCalledOnce();
+});
+
+it("does not include private branches, override reasons, hidden sources or GM controls in player tabs",async()=>{
+  const {actor,render,item}=setup({hero:true,gm:false});
+  item("skill","private",{contentId:"skill-perform-dance",branch:"Private Branch",rank:1}).visible=false;
+  item("gear","hidden-stock").testUserPermission=()=>false;
+  item("feat","visible").name="<b>plain</b>";
+  const v=render();
+  syncParchment(v.card,true,()=>[]);
+  await v.query("[data-legacy-tab=skills]").fire("click");
+  await v.toggle("gear");await v.toggle("feat");
+  expect(v.card.textContent).not.toMatch(/Private Branch|hidden-stock|Testing <override>/);
+  expect(v.card.textContent).toContain("<b>plain</b>");
+  expect(v.query("[data-dashboard-item=visible] b")).toBeNull();
+  expect(v.query("[data-reborn=rollBranch],[data-reborn=override],[data-reborn=create]")).toBeNull();
+  actor.system.secret=true;
+  const hidden=render();
+  syncParchment(hidden.card,true,()=>[]);
+  expect(hidden.query("input,button,[data-dashboard]")).toBeNull();
 });
 
 it("omits hidden branch rows and counts, hidden pools and locked ranger allowances from the hero sheet",async()=>{
@@ -456,7 +562,7 @@ it("creates hero detail and high-volume item and spellbook rows only on demand",
   expect((await v.toggle("feat")).querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
 });
 
-it("routes GM combat shortcuts through existing handlers and keeps Buff state explicit",async()=>{
+it.each(["classic","legacy"])("routes %s GM shortcuts through existing handlers and keeps Buff state explicit",async theme=>{
   const {actor,item,render}=setup();
   actor.system.loadout={active:"1234567890123456",bab:1,bypass:"none",profiles:[{
     id:"1234567890123456",name:"Blade",style:"main",ability:"manual",bonus:2,count:1,faces:6,flat:1,
@@ -466,6 +572,8 @@ it("routes GM combat shortcuts through existing handlers and keeps Buff state ex
   const buff=item("buff","bless");
   runtime.turn={actor};
   const v=render();
+  syncParchment(v.card,theme==="legacy",()=>[]);
+  if(theme==="legacy") expect(v.query("[data-legacy-page=spellbook]").contains(v.query("[data-dashboard-action=cast]"))).toBe(true);
   await v.query("[data-dashboard-action=full-attack]").fire("click");
   await v.query("[data-dashboard-action=cast]").fire("click");
   expect(useScheme).toHaveBeenCalledWith(actor,actor.system.loadout.active,true);

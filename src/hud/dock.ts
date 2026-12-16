@@ -1,18 +1,31 @@
 import { report, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { themes } from "../preferences";
+import { syncParchment } from "../character/parchment";
 import { circles, tabs, tiles, type Tab } from "./actions";
 import { glyph } from "./icons";
 import { badges, controls, dispatch, economy, focus, label, recheck, type Focus, type Tile } from "./turn";
 
-const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.pf1-reborn-dock";
+const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock";
 function theme() {
   const value=game.settings.get(scope,"theme");
   return themes.find(v=>v===value)??themes[0];
 }
 export function skin(parent:ParentNode) {
   const value=theme();
-  for (const el of parent.querySelectorAll<HTMLElement>(surfaces)) el.dataset.pf1Theme=value;
+  for (const el of parent.querySelectorAll<HTMLElement>(surfaces)) {
+    el.dataset.pf1Theme=value;
+    syncParchment(el,value==="legacy",badges);
+  }
+}
+
+function updateTheme() {
+  const documents=new Set([document]);
+  for (const app of foundry.applications.instances.values()) {
+    const doc=app.element?.ownerDocument;
+    if (doc && !doc.defaultView?.closed) documents.add(doc);
+  }
+  for (const doc of documents) skin(doc);
 }
 
 let root:HTMLElement|undefined,previous:Focus|null=null;
@@ -257,8 +270,8 @@ export function refreshHud() {
   deadline=setTimeout(draw,100);
 }
 export function initHud() {
-  game.settings.register(scope,"theme",{name:"Reborn.Dock.theme",scope:"client",type:String,default:themes[0],config:true,
-    choices:Object.fromEntries(themes.map(t=>[t,`Reborn.Dock.${t}`])),onChange:()=>skin(document)});
+  game.settings.register(scope,"theme",{name:"Reborn.Dock.theme",hint:"Reborn.Dock.themeHint",scope:"client",type:String,default:themes[0],config:true,
+    choices:Object.fromEntries(themes.map(t=>[t,`Reborn.Dock.${t}`])),onChange:updateTheme});
   Hooks.on("renderCreatureSheet",(_,html)=>skin(html));
   Hooks.on("renderChatMessageHTML",(_,html)=>skin(html));
   for (const name of ["ready","canvasReady","updateCombat","deleteCombat",

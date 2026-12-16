@@ -14,6 +14,7 @@ import { numeric } from "./wizard";
 import { canEquip } from "../content/crb2/gear";
 import { ensureSettled, internalItemWrite, inventoryBlocked } from "../economy/ledger";
 import { approval, itemRefs } from "../governance/changes";
+import { readableItem } from "../content/view";
 
 type Owner = foundry.documents.Actor | foundry.documents.Item;
 function description(r:Rule|Source) {
@@ -139,9 +140,14 @@ export function initRules() {
   Hooks.on("renderCreatureSheet",({actor},html)=>{
     const root = html.querySelector<HTMLElement>(".reborn-card");
     if (!root || !actor.isOwner) return;
-    const active = activeRules(actor);
+    const active = activeRules(actor).filter(rule=>{
+      if (game.user.isGM || rule.source==="actor" || rule.source==="world") return true;
+      return [...actor.items].some(item=>readableItem(item) && (rule.source===`item:${item.id}` ||
+        (item.type==="trait" && rule.source===`trait:${item.system.contentId}`)));
+    });
     if (active.length) {
       const detail = html.ownerDocument.createElement("details");
+      detail.dataset.activeRules="";
       const summary = html.ownerDocument.createElement("summary");
       summary.textContent = t("activeRules");
       detail.append(summary);

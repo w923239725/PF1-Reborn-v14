@@ -89,10 +89,12 @@ it("transfers only client theme choices and leaves snapshots without theme alone
     expect(()=>encode([{...row,value}])).toThrow("Invalid");
     expect(decode(JSON.stringify({...JSON.parse(old),entries:[{...row,value}]}))).toMatchObject({blocked:1,result:[]});
   }
-  await apply(diff([{...row,value:"classic"}]));
-  expect(values.get(`${scope}.theme`)).toBe("classic");
-  await rollback(saved());
-  expect(values.get(`${scope}.theme`)).toBe("fantasy");
+  for (const value of ["classic","legacy"]) {
+    await apply(diff(decode(encode([{...row,value}])).result));
+    expect(values.get(`${scope}.theme`)).toBe(value);
+    await rollback(saved());
+    expect(values.get(`${scope}.theme`)).toBe("fantasy");
+  }
 });
 it("accepts historical locale presets, exports the alias and rolls back to the unmodified local value",async()=>{
   const {add,values}=fixture(),original="Wayang Spellhunter";
