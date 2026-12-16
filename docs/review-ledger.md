@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
+| **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
 | **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
@@ -44,7 +44,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.1.1 · P10-ContentGovernance 独立审查收口补丁
+### [已封板] v1.1.1 · P10-ContentGovernance 独立审查收口补丁
 - **交付版本**：`v1.1.1`（基于 `2bcd68d`；请用 `git diff 2bcd68d..HEAD` 核验）
 - **本轮补丁范围**：
   - `P10-M1`（Medium）：`registry.ts` 为 `type === "gear"` 扩展条目增加受校验可选 `subtype`（默认 `"gear"`，非装备及未知子类拒注）；样板模块补 `"subtype": "gear"` 并重打独立 ZIP；`search.ts` 合并内置与外部子类投影筛选并输出 `hit.subtype`，补系统 API 与真实 MCP 路由联合回归；
@@ -54,7 +54,10 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 51 个测试文件、**2,168 项全部通过**（新增 14 项）；
   - 开发侧完整构建：`npm run package`（`tsc --noEmit`、双构建）、独立样板重打及三份 ZIP `unzip -tq` 全通过，核心 ZIP 不含样板目录或标识；Gemini 4 Neon 复核确认无剩余阻断。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P10-ContentGovernance 正式验收封板）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审仲裁，审阅基线 `2bcd68d..d162ab7`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、独立样板构建与 `npm test`（51 文件 / 2,168 项，+14 项）全部通过。
+  - **逐项闭环确认**：`P10-M1`（`src/governance/registry.ts:16-18,105` 扩展装备 `subtype` 枚举与非装备拒注、`integrations/pf1-reborn-sample-pack/module.json:24` 补 `"subtype":"gear"`、`src/content/search.ts:60-61,93,104` 合并内外部子类先筛后截断，系统 API 与真实 MCP 路由联合回归通过）、`P10-M2`（方案 B 边界明确写入 `docs/p10-governance-deferred-issues.md:6` 与 `integrations/foundry-mcp-bridge/README.md:35`，`tests/item-request.test.mjs:281-303` 实测真实 `requestItemUse()` 覆蓋关书/禁令/缺包及待批期间改策略零落账）、`P10-L1`～`P10-L6`（200,000 节点预算覆盖 5,000 条七职业绑定清单、中文警示去重与纯文本 `tooltipText`、`spellHistory()` 补查 `spent` 收据只读不计新增、体型法术页码 277/330、`ROADMAP.md` 与 `1.1.1` 全清单一致、`count = 1 + quantity` 封堵 `0→1` 与无 `contentId` 配方增栈及扁平路径/多 GM/面板输入回归）与战斗撤销精准返还（`src/spells/consumable.ts:83-105` 私有 `WeakMap` + `checkUse(...,true)` + 全量 `flattenObject` 精确补丁校验）及工坊取消退料（`src/economy/ledger.ts:372-379`）均核验通过。
+  - **残留问题**：`Critical: 0` / `High: 0` / `Medium: 0`（满足封板门槛）。记录 3 项非阻断 `Low` 顺手加固备忘：`P10-R-L1`（`src/governance/guards.ts:48` 可在 `!creating && options.rebornRefund !== undefined && !internalRefund(...)` 时直接返回 `false` 快速失败，当前回退普通 `authorize()` 仍严格阻断全部受限新增/增栈，零提权面）；`P10-R-L2`（`tests/item-request.test.mjs:281-303` 可补 `technique.spell`/`product.recipe.spell` 独立用例，`tests/encounter.test.mjs:468-478` 可用忠实 `mergeObject` 桩测全字段投影）；`P10-R-L3`（`src/governance/changes.ts:29` `spellHistory(slots: Books = {})` 补齐默认空对象参数）。
 
 ---
 
