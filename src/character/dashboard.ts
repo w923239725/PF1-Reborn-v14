@@ -400,6 +400,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   bindParchment({card,header,dashboard,combat,editor,sections,hero,prepareHero,tools,spells,state,
     manageable:()=>canManage(sheet,actor),dirty:()=>dirty(card)});
   editor.addEventListener("toggle",()=>{
+    if (editor.closest("[data-legacy-page]")) return;
     if (editor.open) state.open.add("edit");
     else state.open.delete("edit");
   });

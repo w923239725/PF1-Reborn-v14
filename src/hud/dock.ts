@@ -14,18 +14,29 @@ function theme() {
 export function skin(parent:ParentNode) {
   const value=theme();
   for (const el of parent.querySelectorAll<HTMLElement>(surfaces)) {
-    el.dataset.pf1Theme=value;
-    syncParchment(el,value==="legacy",badges);
+    try {
+      syncParchment(el,value==="legacy",badges);
+      el.dataset.pf1Theme=value;
+    } catch (error) {
+      console.warn("Reborn | Skipped a card during theme change",error);
+    }
   }
 }
 
 function updateTheme() {
   const documents=new Set([document]);
   for (const app of foundry.applications.instances.values()) {
-    const doc=app.element?.ownerDocument;
-    if (doc && !doc.defaultView?.closed) documents.add(doc);
+    try {
+      const doc=app.element?.ownerDocument;
+      if (typeof doc?.querySelectorAll==="function" && !doc.defaultView?.closed) documents.add(doc);
+    } catch (error) {
+      console.warn("Reborn | Cannot inspect application window",error);
+    }
   }
-  for (const doc of documents) skin(doc);
+  for (const doc of documents) {
+    try {skin(doc);}
+    catch (error) {console.warn("Reborn | Cannot update window theme",error);}
+  }
 }
 
 let root:HTMLElement|undefined,previous:Focus|null=null;

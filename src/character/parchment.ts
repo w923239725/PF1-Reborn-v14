@@ -12,7 +12,7 @@ import { wizard } from "./wizard";
 
 const tabs=["summary","combat","inventory","spellbook","features","skills","buffs"] as const;
 type Tab=typeof tabs[number];
-export type TabState={actor:Actor;tab?:Tab};
+export type TabState={actor:Actor;tab?:Tab;legacyEdit?:boolean};
 interface Parts {
   card:HTMLElement; header:HTMLElement; dashboard:HTMLElement; combat:HTMLElement; editor:HTMLDetailsElement;
   sections:HTMLElement; hero:HTMLElement|null; prepareHero:(derived?:Derived)=>void; tools:HTMLElement[]; spells:HTMLElement[];
@@ -60,17 +60,25 @@ function overview(parent:HTMLElement,actor:Actor) {
   return d;
 }
 
-function skills(page:HTMLElement,{state,manageable,dirty}:Parts) {
+type Move=(to:HTMLElement,el?:HTMLElement|null)=>void;
+
+function skills(page:HTMLElement,{state,manageable,dirty}:Parts,catalog:HTMLElement,move:Move) {
   const {actor}=state;
   if (!actor.system.build) return add(page,"small",t("unbuilt"));
   const names=skillLabels(actor);
+  const branches=[...catalog.children] as HTMLElement[];
   add(page,"h3",label("skills"));
   for (const skill of visibleRanks(actor,character(actor))) {
     const row=add(page,"div");
     row.className="reborn-dashboard-row";
     row.dataset.legacySkill=skill.id;
     const trained=!skill.trained || skill.rank>0;
-    add(row,"span",`${names(skill)} ${skill.classSkill?"★":""} · ${skill.rank} → ${trained?skill.total:"—"}`);
+    const sources=branches.filter(el=>el.dataset.skillId===skill.id);
+    if (!sources.length) add(row,"span",names(skill));
+    for (const source of sources) {
+      for (const el of source.querySelectorAll<HTMLElement>("button:not([data-reborn=rollBranch]),small")) move(row,el);
+    }
+    add(row,"span",`${skill.classSkill?"★ ":""}${skill.rank} → ${trained?skill.total:"—"}`);
     if (!manageable() || !trained) continue;
     button(row,"rollBranch",async()=>{
       if (!manageable() || !visibleRanks(actor,character(actor)).some(r=>r.id===skill.id)) throw new LabError("Unavailable");
@@ -92,37 +100,88 @@ function effects(page:HTMLElement,actor:Actor,readBadges:typeof badges) {
 }
 
 function mount(parts:Parts,readBadges:typeof badges) {
+  const restore:(()=>void)[]=[];
+  const close=()=>{
+    for (const back of restore.reverse()) {
+      try {back();}
+      catch (error) {console.warn("Reborn | Could not restore a sheet control",error);}
+    }
+  };
+  const {hero,state}=parts;
+  const previous=state.tab,previousEdit=state.legacyEdit;
+  const deferred=hero?.dataset.deferredGrowth!==undefined?[...hero.children]:undefined;
+  try {
+    arrange(parts,readBadges,restore);
+    return close;
+  } catch (error) {
+    close();
+    state.tab=previous;
+    state.legacyEdit=previousEdit;
+    if (hero && deferred) {
+      hero.replaceChildren(...deferred);
+      hero.dataset.deferredGrowth="";
+    }
+    throw error;
+  }
+}
+
+function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   const {card,dashboard,header,combat,editor,sections,hero,tools,spells,state}=parts;
   const {actor}=state;
   const original=[...dashboard.children];
   // Move live controls, not copies. Restore in reverse order so unsaved values and listeners survive.
-  const restore:(()=>void)[]=[];
+  restore.push(()=>{
+    dashboard.append(...original);
+    for (const [key,items] of [["spell",spells],["tool",tools]] as const) {
+      const controls=sections.querySelector(`[data-${key}-controls]`);
+      if (!controls) continue;
+      for (const [index,el] of items.entries()) if (!controls.contains(el)) {
+        const next=items.slice(index+1).find(other=>other.parentElement===controls);
+        controls.insertBefore(el,next??null);
+      }
+    }
+  });
+  function owned<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K) {
+    const el=parent.ownerDocument.createElement(tag);
+    restore.push(()=>el.remove());
+    parent.append(el);
+    return el;
+  }
   function move(to:HTMLElement,el?:HTMLElement|null) {
     if (!el) return;
     const parent=el.parentElement,next=el.nextSibling;
     restore.push(()=>{if (parent) parent.insertBefore(el,next?.parentNode===parent?next:null);else el.remove();});
     to.append(el);
   }
-  const identity=add(header,"small");
+  const identity=owned(header,"small");
   identity.dataset.legacyIdentity="";
-  const picker=add(header,"select");
+  const picker=owned(header,"select");
   picker.dataset.legacyTheme="";
   picker.title=dock("themeHint");
   picker.setAttribute("aria-label",dock("theme"));
   for (const theme of themes) add(picker,"option",dock(theme)).value=theme;
   picker.value="legacy";
   picker.addEventListener("change",async()=>{
+    if (picker.disabled || !picker.isConnected) return;
     const choice=themes.find(k=>picker.value===k);
+    if (choice==="legacy") return;
     if (!choice) {picker.value="legacy";return report(new LabError("Invalid"));}
+    picker.disabled=true;
     try {await game.settings.set(scope,"theme",choice);}
-    catch (error) {picker.value="legacy";report(error);}
+    catch (error) {
+      if (picker.isConnected) picker.value="legacy";
+      report(error);
+    } finally {
+      if (picker.isConnected) picker.disabled=false;
+    }
   });
-  const nav=add(dashboard,"nav");
+  const nav=owned(dashboard,"nav");
   nav.dataset.legacyTabs="";
   nav.setAttribute("role","tablist");
   const pages=new Map<Tab,HTMLElement>();
   const buttons=new Map<Tab,HTMLButtonElement>();
   const visited=new Set<Tab>();
+  const skillSources=card.ownerDocument.createElement("div");
   function activate(tab:Tab) {
     state.tab=tab;
     for (const [key,page] of pages) {
@@ -138,7 +197,7 @@ function mount(parts:Parts,readBadges:typeof badges) {
       effects(status,actor,readBadges);
     }
     if (visited.has(tab)) return;
-    if (tab==="skills") skills(page,parts);
+    if (tab==="skills") skills(page,parts,skillSources,move);
     for (const detail of page.querySelectorAll<HTMLDetailsElement>("[data-dashboard-panel],[data-catalog-panel],[data-hero-section=features]")) {
       const open=detail.open;
       restore.push(()=>{detail.open=open;});
@@ -161,7 +220,7 @@ function mount(parts:Parts,readBadges:typeof badges) {
       buttons.get(next)!.focus();
     });
     buttons.set(key,b);
-    const page=add(dashboard,"article");
+    const page=owned(dashboard,"article");
     page.dataset.legacyPage=key;
     page.setAttribute("role","tabpanel");
     page.setAttribute("aria-label",t(key));
@@ -184,7 +243,13 @@ function mount(parts:Parts,readBadges:typeof badges) {
     summary.lastElementChild!.textContent=t("new");
   }
   move(summary,hero?.querySelector("[data-hero-time]"));
+  const previousEdit=editor.open;
+  restore.push(()=>{
+    state.legacyEdit=editor.open;
+    editor.open=previousEdit;
+  });
   move(summary,editor);
+  editor.open=state.legacyEdit??false;
   move(fight,combat);
   move(book,combat.querySelector("[data-dashboard-action=cast]"));
   for (const page of [fight,buffs]) add(page,"div").dataset.legacyStatus="";
@@ -217,21 +282,17 @@ function mount(parts:Parts,readBadges:typeof badges) {
   }
   const catalog=dashboard.querySelector<HTMLElement>("[data-catalog-panel]");
   move(features,catalog);
-  if (catalog) for (const el of catalog.querySelectorAll<HTMLElement>("[data-content-type=skill]")) move(pages.get("skills")!,el);
+  if (catalog) for (const el of catalog.querySelectorAll<HTMLElement>("[data-content-type=skill]")) {
+    // Park ranked rows off-form; only their editor controls join the single derived skill row.
+    move(el.dataset.skillId?skillSources:pages.get("skills")!,el);
+  }
   for (const [key,page] of [["feat",features],["buff",buffs],["gear",inventory],["spell",book]] as const)
     move(page,sections.querySelector(`[data-dashboard-panel=${key}]`));
   sections.remove();
   const invalid=(event:Event)=>{if (editor.contains(event.target as Node)) activate("summary");};
+  restore.push(()=>card.removeEventListener("invalid",invalid,true));
   card.addEventListener("invalid",invalid,true);
   activate(state.tab??"summary");
-  return ()=>{
-    card.removeEventListener("invalid",invalid,true);
-    for (const back of restore.reverse()) back();
-    dashboard.append(...original);
-    if (device) sections.querySelector("[data-spell-controls]")?.append(device);
-    sections.querySelector("[data-tool-controls]")?.append(...tools);
-    for (const el of [nav,identity,picker,...pages.values()]) el.remove();
-  };
 }
 
 export function bindParchment(parts:Parts) {

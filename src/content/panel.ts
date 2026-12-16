@@ -251,6 +251,8 @@ function section(a:Actor,card:HTMLElement) {
           const {round,step,spend,undo}=controls;
           if (spend) {
             const amount=card.ownerDocument.createElement("input");
+            // The spend action validates this value independently of the actor form.
+            amount.setAttribute("form","");
             amount.type="number";amount.min=amount.step=amount.value=String(step);
             amount.max=String(v.max-v.spent);amount.style.width="5em";
             amount.setAttribute("aria-label",say("消耗数量","Amount"));
@@ -269,7 +271,12 @@ function section(a:Actor,card:HTMLElement) {
     if (e.type==="skill") {
       const b=branches.find(x=>x.itemId===i.id);
       const r=d?.ranks.find(s=>s.id===b?.id);
-      if (b && r && b.rank>r.rank) row.append(say("超出可用技能点，已限额","Capped at available ranks"));
+      if (r) row.dataset.skillId=r.id;
+      if (b && r && b.rank>r.rank) {
+        const note=card.ownerDocument.createElement("small");
+        note.textContent=say("超出可用技能点，已限额","Capped at available ranks");
+        row.append(note);
+      }
       row.append(r?` · ${r.rank} → ${r.trained && !r.rank?"—":r.total}`:say("需正式角色","Build required"));
       if (editable) {
         control("skillRank",say("调整","Edit"),()=>configureBranch(a,i,false));

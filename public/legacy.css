@@ -35,7 +35,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Bound the card inside Foundry's form/content area; only the active page scrolls. */
+/* Short windows can also scroll the header instead of collapsing the active page. */
 .reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard] > [data-legacy-page], > .reborn-compact) {
   display: flex;
   flex: 1 1 auto;
@@ -44,7 +44,7 @@
   block-size: 100%;
   max-block-size: calc(100vh - 4rem);
   max-block-size: calc(100dvh - 4rem);
-  overflow: hidden;
+  overflow: hidden auto;
 }
 
 .reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard]) {
@@ -76,7 +76,7 @@
   align-content: start;
   gap: .5rem;
   min-inline-size: 0;
-  min-block-size: 0;
+  min-block-size: 9rem;
   border: 0;
   padding: .125rem .25rem .35rem;
   overflow: hidden auto;
@@ -291,11 +291,11 @@
   border-color: var(--legacy-rule);
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is(.reborn-health, .reborn-abilities, .reborn-actions) {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(.reborn-health, .reborn-abilities, .reborn-actions) {
   min-inline-size: 0;
 }
 
-.reborn-card[data-pf1-theme="legacy"] .reborn-health {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact-back) .reborn-health {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -306,20 +306,20 @@
   margin-block: .2rem;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is(label, legend, fieldset, .reborn-dashboard-row > *, .reborn-dashboard-list > li > *, .reborn-abilities > span, .reborn-compact-row > *) {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(label, legend, fieldset, .reborn-dashboard-row > *, .reborn-dashboard-list > li > *, .reborn-abilities > span, .reborn-compact-row > *) {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) :is(label, legend) {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(label, legend) {
   color: var(--legacy-ink);
 }
 
-.reborn-card[data-pf1-theme="legacy"] fieldset {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact-back) fieldset {
   border-color: var(--legacy-rule);
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is(.reborn-guard, .reborn-guard label, .reborn-compact-health > [data-compact-health]) {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(.reborn-guard, .reborn-guard label, .reborn-compact-health > [data-compact-health]) {
   flex-wrap: wrap;
 }
 
@@ -378,9 +378,7 @@
 }
 
 /* Controls retain native semantics, including readable disabled and keyboard-focus states. */
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) :is(input, select, textarea),
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) button,
-.reborn-card[data-pf1-theme="legacy"] > .reborn-compact-back,
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(button, input, select, textarea),
 .reborn-resolution[data-pf1-theme="legacy"] button {
   box-sizing: border-box;
   min-inline-size: 0;
@@ -392,17 +390,16 @@
   text-shadow: none;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
   border: 1px solid var(--legacy-bronze);
   background: var(--legacy-light);
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) input:is([type="checkbox"], [type="radio"], [type="range"]) {
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) input:is([type="checkbox"], [type="radio"], [type="range"]) {
   accent-color: var(--legacy-red);
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) button,
-.reborn-card[data-pf1-theme="legacy"] > .reborn-compact-back,
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) button,
 .reborn-resolution[data-pf1-theme="legacy"] button {
   block-size: auto;
   min-block-size: 1.8rem;
@@ -414,7 +411,7 @@
   white-space: normal;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) button:where(
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) button:where(
   [data-legacy-tab][aria-selected="true"], [aria-pressed="true"], [type="submit"],
   [data-dashboard-action="attack"], [data-dashboard-action="full-attack"], [data-dashboard-action="cast"],
   [data-dashboard-action="use-feat"], [data-compact-action="attack"], [data-compact-action="technique"]
@@ -427,14 +424,12 @@
   font-weight: 700;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) button:where(:enabled):hover,
-.reborn-card[data-pf1-theme="legacy"] > .reborn-compact-back:where(:enabled):hover,
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) button:where(:enabled):hover,
 .reborn-resolution[data-pf1-theme="legacy"] button:where(:enabled):hover {
   box-shadow: inset 0 0 0 1px currentColor;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) :is(button, input, select, textarea):disabled,
-.reborn-card[data-pf1-theme="legacy"] > .reborn-compact-back:disabled,
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(button, input, select, textarea):disabled,
 .reborn-resolution[data-pf1-theme="legacy"] button:disabled {
   color: var(--legacy-disabled);
   -webkit-text-fill-color: currentColor;
@@ -445,8 +440,7 @@
   cursor: not-allowed;
 }
 
-.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) :is(a, button, input, select, textarea, summary):focus-visible,
-.reborn-card[data-pf1-theme="legacy"] > .reborn-compact-back:focus-visible,
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(a, button, input, select, textarea, summary):focus-visible,
 .reborn-resolution[data-pf1-theme="legacy"] :is(button, summary):focus-visible,
 .reborn-breakdown[data-pf1-theme="legacy"] > summary:focus-visible,
 .pf1-reborn-dock[data-pf1-theme="legacy"] :is(button, select, .pf1-badges span):focus-visible {
@@ -454,7 +448,7 @@
   outline-offset: -2px;
 }
 
-.reborn-card[data-pf1-theme="legacy"] [data-dashboard] details > summary,
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact-back) details > summary,
 .reborn-resolution[data-pf1-theme="legacy"] > details > summary,
 .reborn-breakdown[data-pf1-theme="legacy"] > summary {
   display: list-item;
