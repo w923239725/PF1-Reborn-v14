@@ -2,6 +2,7 @@ import { chargePath, conditions, reactionAllowed } from "../rules/encounter";
 import { after, cycle, dueSwift, interrupt } from "./clock";
 import type { Condition } from "../rules/encounter";
 import { resolveAttack } from "../rules/attack";
+import { missed } from "../chronicle/record";
 import { mapStamp, requireLine, threat } from "./space";
 import { budget, spend } from "../rules/turn";
 import type { Action, Turn } from "../rules/turn";
@@ -244,6 +245,7 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
   event.uses = result.uses;
   event.results = { [target.id]: { hit: result.hit, critical: !!result.confirmation?.hit,
     damage:result.mixed && result.override===null?result.mixed.packets:[{ type: result.damageType ?? "physical", amount: result.loss }] } };
+  if (!result.hit && result.die===1) missed(event.results[target.id]);
   if (result.loss) event.changes.push(change(target, remaining(targetState(target), result.loss)));
   event.summary = `${describe(source)} → ${describe(target)}\n` +
     [...breakdown(result).children].map(el => el.textContent).join("\n");

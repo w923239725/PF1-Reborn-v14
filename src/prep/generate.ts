@@ -1,4 +1,5 @@
 import { assertNative, equal } from "../economy/ledger";
+import { travel } from "../chronicle/record";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { spatialStamp } from "../lab/stamp";
@@ -294,5 +295,6 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
       if (!scene.active) throw new LabError("Uncertain");
     }
   },clearEncounter);
+  travel(game.scenes.get(b.scene));
   ui.notifications.info(say("遭遇已生成。","Encounter generated."));
 }

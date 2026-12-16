@@ -166,7 +166,7 @@ export async function rollSkill(a:Actor,id:string) {
   guard(a,expected);
   if (revision!==providerRevision() || roundKey(a)) throw new LabError("Conflict");
   const content=`${a.name} · ${skillLabels(a)(s)} · ${roll.total} + (${s.total}) + (${modifier}) = ${roll.total+s.total+modifier}`;
-  if (!await foundry.documents.ChatMessage.create({whisper:[game.user.id],flags:{},content:`<p>${esc(content)}</p>`}))
+  if (!await foundry.documents.ChatMessage.create({whisper:[game.user.id],flags:{[scope]:{skillReport:true}},content:`<p>${esc(content)}</p>`}))
     throw new LabError("Uncertain");
 }
 

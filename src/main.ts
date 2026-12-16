@@ -31,6 +31,7 @@ import { initHud, refreshHud } from "./hud/dock";
 import { initGovernance } from "./governance";
 import { initPrep } from "./prep";
 import { initAudit } from "./prereq/panel";
+import { initChronicle } from "./chronicle";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -101,6 +102,7 @@ Hooks.once("init", () => {
   initIntegrations(refreshHud);
   initSbc();
   initEconomy();
+  initChronicle();
   initRegions();
   initCards();
   initActions();

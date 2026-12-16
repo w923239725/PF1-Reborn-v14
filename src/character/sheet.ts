@@ -14,6 +14,7 @@ import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visible
 import { circles } from "./house";
 import { canEquip } from "../content/crb2/gear";
 import { additions, approval, itemRefs } from "../governance/changes";
+import { rested } from "../chronicle/record";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
   button(node,key,action);
@@ -98,6 +99,7 @@ async function rest(a:Actor) {
     guard(a,expected);
     if (Math.floor(game.time.worldTime)!==time) throw new LabError("Conflict");
     if (!await a.update({...restPatch(a,time,reset.hp),...invalidateHealth}) || !restored(a,time,reset.hp)) throw new LabError("Uncertain");
+    rested(a);
   });
 }
 

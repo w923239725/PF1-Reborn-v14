@@ -1,4 +1,5 @@
 import { LabError, plan, remaining, testLoss, undoValue } from "./settlement";
+import { missed, quick } from "../chronicle/record";
 import { checkGM, report, scope, writer } from "./authority";
 import { writeHealth } from "./health-write";
 import type { Receipt, Snapshot } from "./settlement";
@@ -186,6 +187,7 @@ function receiptSignal(token: LabToken, receipt: Receipt) {
           [{ type: receipt.attack?.damageType ?? "untyped", amount: receipt.loss }]) } }],
       visibility: "whisper" as const, recipients: [receipt.gm, receipt.player], blind: message?.blind ?? true
     };
+    quick(token,receipt,source);
     emit(undo ? "actionUndone" : "actionResolved", signal);
     if (receipt.uses?.length) emit("effectChanged", signal);
   }
@@ -249,6 +251,7 @@ async function review(message: LabMessage) {
       e.summary=`${origin.token.name} → ${recipient.token.name} · ${result.loss}`;
       e.results={[recipient.id]:{hit:result.hit,critical:!!result.confirmation?.hit,
         damage:result.mixed && result.override===null?result.mixed.packets:[{type:result.damageType??"physical",amount:result.loss}]}};
+      if (!result.hit && result.die===1) missed(e.results[recipient.id]);
       e.uses=result.uses;
       if (result.loss) e.changes.push(change(recipient,remaining(live.state,result.loss)));
       await finish(turn,before,e,window?costFor(turn,origin,e,"standard"):undefined);

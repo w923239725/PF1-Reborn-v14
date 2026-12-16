@@ -1,6 +1,7 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
 import { restPatch, restored, savedDaily } from "../character/sheet";
+import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
 import { commitInTurn, ensureSettled, equal, interrupted, jobs, ledger } from "../economy/ledger";
 import { progress } from "../economy/crafting";
@@ -172,12 +173,14 @@ export async function advance(p:Plan) {
     try {
       await game.time.advance(p.to-p.from,{rebornClock:true});
       verify();
+      elapsed(p.to-p.from);
       for (const r of p.rests) {
         if (r.tooSoon) continue;
         const a=game.actors.get(r.id);
         if (!a) throw new LabError("Conflict");
         guard(a,r.stamp);
         if (!await a.update({...restPatch(a,p.to,r.hp),...invalidateHealth}) || !restored(a,p.to,r.hp)) throw new LabError("Uncertain");
+        rested(a);
         count++;verify();
       }
       for (const e of p.effects) {await expireEffects([e]);count++;verify();}

@@ -74,6 +74,8 @@
       "str":"Str","dex":"Dex","con":"Con","int":"Int","wis":"Wis","cha":"Cha"
     },
     "Economy": {
+      "chronicle":"Chronicle","chronicleBattle":"Combat results","chronicleTravel":"Scenes and travel","chronicleTime":"Time and rest",
+      "chronicleLoot":"Defeats and loot","chronicleTrade":"Purchases and sales","chronicleCraft":"Crafting","chronicleGM":"Record all GM speech","chronicleIC":"Player IC and emotes",
       "createMarket":"Create Virtual Shop","manageMarket":"Manage Virtual Shops","townMarket":"Town market",
       "restock":"Refresh stock cycle","soldCount":"Special stock sold","reviewMarket":"Review market request",
       "fullValue":"Mark as gem / trade good","normalValue":"Use standard buyback",

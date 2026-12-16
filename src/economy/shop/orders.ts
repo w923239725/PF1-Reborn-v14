@@ -103,7 +103,7 @@ async function checkout(expected:Order,user:LabUser,m?:LabMessage) {
         system:{...template.system,quantity:quote.quantity,equipped:false,carried:true}});
       steps.push(walletStep(buyer,-quote.price),addGoods(buyer,goods(product)));
     } else throw new LabError("Invalid");
-    return {steps,summary:terms(quote,row.name)};
+    return {steps,summary:terms(quote,row.name),deal:{shop:shop.id,buyer:buyer.id,action:quote.action}};
   });
   ui.notifications.info(t("settled"));
 }
@@ -139,7 +139,7 @@ async function probe(expected:Order,user:LabUser,m?:LabMessage) {
     if (store(shop).probeLog[key]!==result) throw new LabError("Uncertain");
     const note=`${shop.name} · ${row.name} · ${allow?say("有货","Available"):say("本周期缺货","Out this cycle")}`;
     if (!await foundry.documents.ChatMessage.create({whisper:[...new Set([user.id,game.user.id])],
-      content:`<p>${esc(note)}</p>`,flags:{},...(roll && {rolls:[roll]})})) throw new LabError("Uncertain");
+      content:`<p>${esc(note)}</p>`,flags:{[scope]:{marketResult:true}},...(roll && {rolls:[roll]})})) throw new LabError("Uncertain");
   });
 }
 

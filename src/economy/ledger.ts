@@ -9,6 +9,7 @@ import type { Actor } from "../character/actor";
 import type { Slot } from "../spells/books";
 import { additions, itemRefs, restricted } from "../governance/changes";
 import { sku } from "./shop/config";
+import { economy, type Deal } from "../chronicle/record";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>};
@@ -30,7 +31,7 @@ export interface Entry {
   version?:1;
   phase:"applying"|"done"|"undoing"|"undone";cursor:number;
 }
-export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request">;
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"> & {deal?:Deal};
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
   getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"):string|null|undefined;
@@ -406,7 +407,7 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     if (interrupted(log)) throw new LabError("Pending");
     if (request && log.some(e=>e.request===request)) throw new LabError("Duplicate");
     checkGM(); assertNative(domain);
-    const draft=build(log);
+    const {deal,...draft}=build(log);
     const e:Entry={...draft,version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
@@ -425,7 +426,7 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     for (const s of e.steps) verify(s,false);
     log.push(e);
     await persist(doc,log);
-    if (!e.steps.length) return;
+    if (!e.steps.length) {economy(e,deal);return;}
     for (const [index] of e.steps.entries()) {
       assertNative(domain);
       await apply(e,index,false);
@@ -435,6 +436,7 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     for (const s of e.steps) verify(s,true);
     e.phase="done";
     await persist(doc,log);
+    economy(e,deal);
 }
 
 export async function undo(id:string) {
@@ -466,5 +468,6 @@ export async function undo(id:string) {
     for (const s of e.steps) verify(s,false);
     e.phase="undone";
     await persist(doc,log);
+    economy(e);
   });
 }

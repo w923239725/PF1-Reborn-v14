@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { apply, collect, decode, diff, encode, rollback, saved } from "../src/presets/settings";
 import { baseline } from "../src/spells/schema";
+import { chronicleSettings } from "../src/preferences";
 
 afterEach(()=>vi.unstubAllGlobals());
 const scope="pf1-reborn";
@@ -36,6 +37,19 @@ function fixture(){
     socket:{connected:true},user:gm,users:new Map([[gm.id,gm]])});
   return {values,gm,settings,store,add};
 }
+it("syncs chronicle switches but never history or private content",async()=>{
+  const {add,values}=fixture();
+  for(const [k,v] of Object.entries(chronicleSettings))add(scope,k,Boolean,v);
+  add(scope,"chronicleV1",String,"PRIVATE");
+  const rows=collect().filter(r=>r.key.startsWith("chronicle"));
+  expect(rows).toHaveLength(9);
+  const raw=encode(rows.map(r=>({...r,value:!r.value})));
+  expect(raw).not.toContain("PRIVATE");
+  await apply(diff(decode(raw).result));
+  expect(values.get(`${scope}.chronicleGM`)).toBe(true);
+  await rollback(saved());
+  expect(values.get(`${scope}.chronicleGM`)).toBe(false);
+});
 it("previews and rolls back portable governance, retains absent book rules and never accepts approval history",async()=>{
   const {add,values}=fixture();
   const original={disabledBooks:[],disabledPacks:[],bans:[]};

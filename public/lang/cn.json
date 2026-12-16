@@ -74,6 +74,8 @@
       "str":"力量","dex":"敏捷","con":"体质","int":"智力","wis":"感知","cha":"魅力"
     },
     "Economy": {
+      "chronicle":"跑团编年史","chronicleBattle":"战斗动作结果","chronicleTravel":"切图与转场","chronicleTime":"时间与休整",
+      "chronicleLoot":"击倒与分赃","chronicleTrade":"商店买卖与回收","chronicleCraft":"制造与升级","chronicleGM":"自动全量录入 GM 发言","chronicleIC":"玩家角色扮演发言",
       "createMarket":"创建城镇商店","manageMarket":"管理城镇商店","townMarket":"城镇商店",
       "restock":"刷新进货周期","soldCount":"特供已售","reviewMarket":"审核商店申请",
       "fullValue":"标为宝石 / 商贸货","normalValue":"改为常规回收",

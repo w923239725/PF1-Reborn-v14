@@ -2,6 +2,8 @@ import { z } from "zod";
 import { designated } from "../character/actor";
 import { spatialStamp } from "./stamp";
 import { passageReceipt } from "../economy/ledger";
+import { travel } from "../chronicle/record";
+import { forget, recording } from "../chronicle/service";
 import { button, confirm, esc, input } from "../spells/display";
 import { checkGM, report, scope } from "./authority";
 import { pending } from "./battle-state";
@@ -13,7 +15,7 @@ const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
 const end=z.strictObject({scene:id,level:id,x:z.int(),y:z.int(),elevation:z.number().finite()});
 const passage=z.strictObject({target:end,auto:z.boolean()});
 type End=z.infer<typeof end>;
-const receipt=z.strictObject({from:end,to:end,token:id,actor:id,before:z.string(),after:z.string(),
+const receipt=z.strictObject({from:end,to:end,token:id,actor:id,before:z.string(),after:z.string(),journey:id.optional(),
   phase:z.enum(["reserved","copied","done","reversing"])});
 type Receipt=z.infer<typeof receipt>;
 const conflict=()=>new LabError("Conflict");
@@ -99,6 +101,7 @@ export async function transferToken(token:LabToken,to:End,expected:string,undo?:
   const image={...portable(token),x,y,level,elevation};
   const after=imageHash(image);
   const row:Receipt=undo?{...undo,phase:"reversing"}:{token:token.id,actor:token.actorId,from,to,before:expected,after,phase:"reserved"};
+  if (!undo && recording()) row.journey=foundry.utils.randomID();
   if (undo && after!==row.before) throw conflict();
   await save(row);
   try {
@@ -129,9 +132,16 @@ export async function transferToken(token:LabToken,to:End,expected:string,undo?:
     await source.deleteEmbeddedDocuments("Token",[token.id]);
     if (source.tokens.get(token.id) || target.tokens.get(token.id)!==next) throw new LabError("Uncertain");
   }
-  if (undo) await passageReceipt(null);
-  else {row.phase="done";await save(row);}
+  if (undo) await returned(row);
+  else {
+    row.phase="done";await save(row);
+    if (row.journey) travel(target,next,`p:${row.journey}`);
+  }
   ui.notifications.info(`${t("arrived")} ${esc(label(to))}`);
+}
+async function returned(row:Receipt) {
+  await passageReceipt(null);
+  if (row.journey) forget(`p:${row.journey}`);
 }
 export async function recoverPassage(closeOnly=false) {
   checkGM();
@@ -151,7 +161,7 @@ export async function recoverPassage(closeOnly=false) {
       return;
     }
     if (original && (!b || a===b) && row.phase!=="done") {
-      await passageReceipt(null);return;
+      await returned(row);return;
     }
     if (!b || !matches(b,row.to) || b.actorId!==row.actor || !movable(b,a!==b) || signature(b)!==row.after) throw conflict();
     if (a && a!==b) {
@@ -160,7 +170,7 @@ export async function recoverPassage(closeOnly=false) {
       checkGM();
       await b.parent.deleteEmbeddedDocuments("Token",[b.id]);
       if (b.parent.tokens.get(b.id) || a.parent.tokens.get(a.id)!==a) throw new LabError("Uncertain");
-      await passageReceipt(null);
+      await returned(row);
     } else await transferToken(b,row.from,row.after,row);
   });
 }

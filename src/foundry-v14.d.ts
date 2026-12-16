@@ -236,6 +236,7 @@ interface LabPack {
   getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
 }
 interface LabUser {
+  role?:number;
   id: string;
   name: string;
   active: boolean;
@@ -243,6 +244,12 @@ interface LabUser {
   targets: Set<{ document: LabToken; isVisible: boolean }>;
 }
 interface LabMessage {
+  content:string;
+  style:number;
+  speaker?:{actor?:string|null;token?:string|null;scene?:string|null;alias?:string|null};
+  flags?:Record<string,unknown>;
+  isRoll?:boolean;
+  timestamp?:number;
   blind: boolean;
   id: string;
   isContentVisible: boolean;
@@ -252,6 +259,7 @@ interface LabMessage {
   getFlag(scope: string, key: string): unknown;
 }
 interface LabScene {
+  navName?:string;
   width:number;height:number;shiftX:number;shiftY:number;padding:number;active:boolean;
   folder?:{id:string}|null;initialLevel:LabLevel;playlist?:{id:string}|null;
   lights:Iterable<{id:string;x:number;y:number}>;
@@ -333,7 +341,8 @@ interface LabToken {
   toObject(): { delta: object | null;flags?:object;_id:string;level:string;x:number;y:number;elevation:number;hidden?:boolean;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
   update(changes: Record<string, unknown>,options?:{animate?:boolean;rebornPassage?:boolean;rebornReason?:string}): Promise<LabToken | undefined>;
 }
-declare const CONST: { USER_ROLES: { GAMEMASTER: number }; GRID_TYPES: { SQUARE: number } };
+declare const CONST: { USER_ROLES: { GAMEMASTER: number }; GRID_TYPES: { SQUARE: number };
+  CHAT_MESSAGE_STYLES:{OTHER:number;OOC:number;IC:number;EMOTE:number} };
 interface LabPlaylist {
   id:string;name:string;mode:number;playing:boolean;
   sounds:Iterable<{id:string;playing:boolean;pausedTime?:number|null}> & {size:number};
@@ -362,6 +371,10 @@ declare const game: {
   i18n: { lang: string; localize(key: string): string; format(key: string, data: Record<string, unknown>): string };
   settings: {
     settings:Map<string,unknown>;
+    get(scope:string,key:keyof typeof import("./preferences").chronicleSettings):boolean;
+    set(scope:string,key:keyof typeof import("./preferences").chronicleSettings,value:boolean):Promise<unknown>;
+    register(scope:string,key:keyof typeof import("./preferences").chronicleSettings,
+      config:{name:string;scope:"world";config:boolean;type:BooleanConstructor;default:boolean;onChange:()=>void}):void;
     get(scope:string,key:"governance"):import("./governance/policy").Policy;
     set(scope:string,key:"governance",value:import("./governance/policy").Policy):Promise<unknown>;
     register(scope:string,key:"governance",config:{name:string;scope:"world";config:false;type:ObjectConstructor;default:object;onChange:()=>void}):void;
@@ -405,6 +418,7 @@ declare const game: {
   };
 };
 declare const ui: {
+  journal?:{render():unknown};
   combat?:{render():unknown};
   chat: { updateMessage(message: LabMessage): Promise<void> };
   notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
@@ -422,7 +436,8 @@ declare const Hooks: {
   on(event:"preUpdateItem",callback:(item:foundry.documents.Item,changes:object,options:{rebornLedger?:boolean})=>boolean|undefined):void;
   on(event:"preCreateItem",callback:(item:foundry.documents.Item,data:object,options:{rebornLedger?:boolean})=>boolean|undefined):void;
   on(event:"preDeleteItem",callback:(item:foundry.documents.Item,options:{rebornLedger?:boolean})=>boolean|undefined):void;
-  on(event: "renderActorDirectory" | "renderItemDirectory" | "renderCompendiumDirectory" | "renderSceneDirectory", callback: (app: unknown, html: HTMLElement) => void): void;
+  on(event: "renderActorDirectory" | "renderItemDirectory" | "renderCompendiumDirectory" | "renderSceneDirectory" | "renderJournalDirectory", callback: (app: unknown, html: HTMLElement) => void): void;
+  on(event:"updateScene",callback:(scene:LabScene,changes:{active?:boolean})=>void):void;
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
     "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;

@@ -5,6 +5,8 @@ import { LabError } from "./settlement";
 import { requireTurn } from "./turn";
 import { writeHealth } from "./health-write";
 import { battleSignal } from "../lifecycle";
+import { battle, conceal } from "../chronicle/record";
+import { forget } from "../chronicle/service";
 import { reservation, updateSlot } from "../spells/resources";
 import { checkUse, debitItem } from "../spells/consumable";
 import { ensureSettled } from "../economy/ledger";
@@ -131,7 +133,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     if (!pair) continue;
     event.freed=[...new Set([...(event.freed??[]),pair.source,...pair.targets])];
     if (!pair.private && !event.releasedHolds?.includes(pair.id)) (event.releasedHolds??=[]).push(pair.id);
-    if (pair.private) event.private=true;
+    if (pair.private) {event.private=true;conceal(event);}
   }
   if (event.source===c.combatant?.id && ["strike","series","rush"].includes(event.kind)) {
     const actor=c.turns.find(t=>t.id===event.source)?.actor;
@@ -141,7 +143,10 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   }
   if ([event.source,...event.targets,...(event.order?.after.list.map(p=>p._id)??[])].some(id=>veil(c,id)) ||
       event.cancel?.some(k=>log.some(row=>row.private && k.startsWith(`${row.id}:`))) ||
-      event.removed?.some(id=>log.some(row=>row.private && row.id===id))) event.private=true;
+      event.removed?.some(id=>log.some(row=>row.private && row.id===id))) {
+    event.private=true;
+    conceal(event);
+  }
   await secure(c,event);
   requireTurn(turn.stamp);
   const phase = event.changes.length || event.magic ? "applying" : "done";
@@ -168,6 +173,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     await store(c, [...log, { ...event, phase: "done" }]);
   }
   battleSignal(c, event, "actionResolved");
+  battle(c,event);
   if (event.effect || event.removed?.length || event.uses?.length || event.magic?.grants.length || event.cancel?.length) {
     battleSignal(c, event, "effectChanged");
   }
@@ -203,6 +209,7 @@ export async function reverse(c: Combat, expectedId: string) {
     key: cost.key, state: { ...cost.before, revision: (live?.revision??cost.revision)+1 }
   },undone);
   battleSignal(c, e, "actionUndone");
+  forget(`b:${e.id}`);
   for (const message of game.messages?.values()??[]) {
     if (message.isContentVisible && (message.getFlag(scope,"attackReport")===e.id ||
         (e.card && e.card.id===message.id))) {

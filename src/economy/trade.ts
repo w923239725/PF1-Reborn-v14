@@ -85,7 +85,7 @@ export function split(from:Actor,players:Actor[]):Draft {
     for (const player of players) steps.push(addGoods(player,{...value,system:{...value.system,quantity:n,carried:true}}));
   }
   if (!steps.length) throw new LabError("Blocked");
-  return {steps,summary:lines.join("\n")};
+  return {steps,summary:lines.join("\n"),deal:"split"};
 }
 
 function authenticated(m:LabMessage) {
@@ -106,7 +106,8 @@ async function checkout(expected:Order,message?:LabMessage) {
   await commit("trade",message?.id,()=>{
     const live=message?authenticated(message):quoteTransfer(values(expected));
     if (message?.author!==author || !equal(expected,live)) throw new LabError("Conflict");
-    return transfer(account(live.shop),account(live.buyer),live.item,live.quantity,live.price);
+    return {...transfer(account(live.shop),account(live.buyer),live.item,live.quantity,live.price),
+      deal:{shop:live.shop,buyer:live.buyer,action:"buy"}};
   });
   ui.notifications.info(t("settled"));
 }

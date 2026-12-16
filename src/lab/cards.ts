@@ -1,4 +1,5 @@
 import { cn, designated } from "../character/actor";
+import { cardMode } from "../chronicle/record";
 import { button, confirm, input } from "../spells/display";
 import { checkGM, report, scope } from "./authority";
 import { finish, signature } from "./battle";
@@ -98,6 +99,7 @@ async function apply(card:Card,count:number) {
   if (!Number.isInteger(count) || count<1 || first+count>plan.size || (!plan.attack && count!==plan.size)) throw new LabError("Invalid");
   const {event,lines}=plan.build(first,count,card.edits);
   if (lines.length!==count || JSON.stringify(lines)!==JSON.stringify(card.lines.slice(first,first+count))) throw new LabError("Conflict");
+  cardMode(event,card.visibility);
   event.private=true;
   event.card={id:message.id,first,count,total:plan.size};
   event.summary=`${plan.title}\n${results(lines)}`;

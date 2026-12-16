@@ -1,4 +1,6 @@
 import { resolveAttack, type AttackFacts } from "../rules/attack";
+import { missed } from "../chronicle/record";
+import { recording } from "../chronicle/service";
 import { loadout, selected, type Scheme } from "../rules/loadout";
 import type { Use } from "../rules/pools";
 import { bonuses } from "../spells/effects";
@@ -109,6 +111,8 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
     hit:group.some(r=>r.hit),critical:group.some(r=>r.confirmation?.hit),
     damage:group.flatMap(r=>r.mixed && r.override===null?r.mixed.packets:[{type:r.damageType??"physical",amount:r.override??r.automatic}])
   }]));
+  if (recording()) for (const [id,group] of hits)
+    if (!results[id].hit && group.some(r=>r.die===1)) missed(results[id]);
   return {uses,changes,results,lines,trips};
 }
 

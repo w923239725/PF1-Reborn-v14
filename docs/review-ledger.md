@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.5** | **P15-Chronicle** | 轻量跑团编年史与创作导出器（默认关闭、跨世界仅同步开关与偏好）：8 类细粒度采集开关（含「自动全量录入 GM 发言」与可选玩家 IC）、四档语义结果零骰值/AC/HP 泄露、独立受限日志合集（128 条/页、异步写入与按关联自动撤销去噪）、章标与便签、游戏/现实时间与章节分段、公开/GM 双视角与逐动作/梗概双详略、MD/TXT/JSON/CSV 四格式安全导出与备份+二次确认分段删除 | 66 文件 / 2,464 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
 | **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 已验收封板 |
 | **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | **需返工** |
 | **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
@@ -58,6 +59,26 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.5 · P15-Chronicle 轻量跑团编年史与创作导出器（含「自动全量录入 GM 发言」开关）
+- **交付版本**：`v1.4.5`（基于 `e1e9ce3`；请用 `git diff e1e9ce3..HEAD` 核验）
+- **本轮开发任务范围（P15-Chronicle）**：
+  1. **官方可关闭域与独立受限存储（`src/chronicle/{model,store,service,index}.ts`、`src/preferences.ts`）**：新增世界级可关闭域 `chronicle`（默认关闭，跨世界预设仅同步开关与 8 类分类偏好、严禁同步团史记录本身）；记录存入仅指定正式 GM 可读写的受限世界日志合集 `world.rebornchronicle`（`PLAYER`/`TRUSTED`/`ASSISTANT` 均为 `NONE`），每页最多 128 条紧凑结构化摘要（21 条实测 2,379 字节，约 113 字节/条），完全异步队列且异常隔离，绝不阻塞战斗/交易/移动/造物结算；
+  2. **8 类细粒度采集、自动撤销去噪与防剧透（`src/chronicle/record.ts`、`src/lab/{battle,battle-ledger,cards,foundry,passage,volley}.ts`、`src/economy/{ledger,trade,shop/orders}.ts`、`src/prep/generate.ts`、`src/time/panel.ts`）**：覆盖战斗动作四档语义（`crit_success`/`success`/`failure`/`crit_failure`，零骰面/AC/HP 余额泄露）、小队切图/Region 转场/随机遭遇、跳时与休息、击倒与宝箱分赃、实体店与 P14 虚拟店买卖/回收、造物完成、**自动全量录入 GM 发言**（HTML 清洗纯文本、自动跳过系统卡/投骰卡/空消息、私聊/暗语/原生秘密块标 `secret: true`）及可选玩家 IC/表情；订阅战斗与经济撤销按关联 ID 自动剔除撤回项（即使停录后仍清理已录入的历史撤销项）；棋子记当时公开显示名 `token.name`，暗骰/隐藏棋子/秘密角色/秘密场景均从严标 `secret: true`；
+  3. **章标/便签、三重分段筛选、双视角/双详略四格式导出与安全删除（`src/chronicle/{export,panel}.ts`、`public/chronicle.css`）**：三主题适配管理面板（仅指定正式 GM 可见），支持插入章标与公开/私密便签；支持游戏内时间、现实时间、章节任意组合筛选；支持公开（无剧透）/GM 完整双视角、逐动作流/精简战斗梗概双详略，导出 `.md`/`.txt`/`.json`/`.csv`（含 CSV 公式注入转义与预览变更防过期下载）；分段删除须二次确认并支持先下载完整备份，公开视角不误删私密记录。
+- **明确非目标（不审作缺漏）**：不回填历史聊天、不追踪聊天后续编辑/删除；不自动识别公开台词里人为写出的剧透；非加密保险箱（完整宿主 GM 为信任边界）；按页删除非跨文档数据库事务；宿主 14.360 受限合集写入时的已知 `#handleUpdateDocuments` `_source` 玩家端控制台异常按既有安全边界未放宽权限或吞错。
+- **关键文件与产出**：`src/chronicle/*`、`public/chronicle.css`、`src/preferences.ts`、`src/main.ts`、`src/lab/{battle,battle-ledger,cards,foundry,passage,volley}.ts`、`src/economy/{ledger,trade,shop/orders}.ts`、`src/prep/generate.ts`、`src/time/panel.ts`、`tests/chronicle.test.mjs`、`tests/chronicle-export.test.mjs`、`docs/p15-chronicle-acceptance.md`、`docs/p15-chronicle-deferred-issues.md`、`docs/USER_GUIDE.md`、`docs/USER_GUIDE.en.md`、`RELEASE_NOTES_v1.4.5.md`。
+- **重点审核焦点**：
+  1. **受限账本权限隔离与防剧透红线**：核查 `world.rebornchronicle` 权限始终收紧为 `NONE`（普通玩家无入口、无 `LIMITED`、收到撤销通知不查私账不弹误警）；暗骰/隐藏棋子/秘密角色/秘密场景/GM 私聊/暗语/原生秘密块全部标 `secret: true` 且在公开导出中零泄露；棋子不泄露后台隐藏原型名；战斗条目零骰面/AC/HP 余额泄露；
+  2. **异步容错、8 类开关与撤销去噪状态机**：核查停录时新事件零写入、记录器抛错绝不阻塞战斗/经济/转场/时间/造物主链路；GM 发言与玩家 IC 过滤跳过系统结算卡/投骰卡/OOC/空消息；战斗（含全力攻击/击倒关联）与经济（含实体店/虚拟店/造物/分赃）撤销精准清理关联记录，且停录后仍不复活旧误操作；
+  3. **导出安全、分段筛选与删除边界**：核查游戏时间/现实时间/章节筛选边界、精简战斗梗概聚合准确性、CSV 公式注入转义（`=`, `+`, `-`, `@`, `\t`, `\r` 及前导空白）、Markdown/面板 DOM 零 XSS 注入、`chronicle.css` 零外链严格作用域隔离、预览后追加记录拒绝过期下载/删除、分段删除二次确认且公开模式不误删私密记录；
+  4. **跨世界预设边界与版本合规**：核查跨世界配置同步仅同步开关与分类偏好、绝不同步团史记录；`1.4.5` 全清单/`RELEASE_NOTES_v1.4.5.md`/`contract.ts` 一致、`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 66 个测试文件、**2,464 项全部通过**（新增 23 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 三主题实测：GM 旁白/私聊/秘密块、玩家 IC/表情、暗骰/未命中撤销→重击击倒、切图/跳时休息、P14 虚拟购买与撤回、造物完成，21 条紧凑数据 2,379 字节，8 份四格式双视角实下载与预览逐字节一致，备份 24 条并公开按章删 2 条后冷重载 GM 22/公开 15，玩家零入口无权限；Gemini 4 Neon 复核提出的 8 项及玩家端撤销误警回归已修复并复核确认。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.4 · P14-VirtualShop 独立审查收口补丁
 - **交付版本**：`v1.4.4`（基于 `390b317`；请用 `git diff 390b317..HEAD` 核验）

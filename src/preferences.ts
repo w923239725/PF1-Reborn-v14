@@ -1,5 +1,9 @@
 export const themes=["fantasy","classic","legacy"] as const;
 export const prereqModes=["soft","strict"] as const;
+export const chronicleSettings={
+  chronicle:false,chronicleBattle:true,chronicleTravel:true,chronicleTime:true,chronicleLoot:true,
+  chronicleTrade:true,chronicleCraft:true,chronicleGM:false,chronicleIC:false
+} as const;
 export const switches=[
   ["gmPrep","world",true],
   ["sbc","world",true],
@@ -11,6 +15,7 @@ export const preferences=Object.freeze([
   Object.freeze({key:"prerequisiteMode",scope:"world",initial:prereqModes[0]}),
   Object.freeze({key:"settlement",scope:"world",initial:"chat"}),
   ...switches.map(([key,scope,initial])=>Object.freeze({key,scope,initial})),
+  ...Object.entries(chronicleSettings).map(([key,initial])=>Object.freeze({key,scope:"world",initial})),
   Object.freeze({key:"lifecycle",scope:"client",initial:true}),
   Object.freeze({key:"theme",scope:"client",initial:themes[0]}),
   Object.freeze({key:"flow",scope:"client",initial:"assisted"})
