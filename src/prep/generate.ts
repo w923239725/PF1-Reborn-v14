@@ -1,10 +1,10 @@
-import { assertNative } from "../economy/ledger";
+import { assertNative, equal } from "../economy/ledger";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { spatialStamp } from "../lab/stamp";
 import { square } from "../lab/space";
 import { commitPrep, guard, requirePrep, say, start, type Batch } from "./store";
-import { removeRegions } from "./pair";
+import { checkRegions, removeRegions, regionStamp } from "./pair";
 import { free, inBattle, place } from "./space";
 import type { Preview } from "./model";
 
@@ -13,6 +13,7 @@ const id=()=>foundry.utils.randomID();
 const keep={keepId:true as const,keepEmbeddedIds:true as const};
 const combatById=(key?:string)=>[...game.combats].find(c=>c.id===key);
 const tag=(b:Batch)=>({[scope]:{prepBatch:b.id}});
+const playing=(p:LabPlaylist)=>[...p.sounds].filter(s=>s.playing).map(s=>s.id).sort();
 function owned(doc:{getFlag:(scope:string,key:string)=>unknown}|undefined,b:Batch) {
   if (doc && doc.getFlag(scope,"prepBatch")!==b.id) throw new LabError("Conflict");
 }
@@ -25,12 +26,13 @@ export function checkClear(b:Batch) {
   guard();
   const scene=game.scenes.get(b.scene),combat=combatById(b.combat);
   owned(combat,b);
+  if (combat?.started) throw new LabError("Pending");
   if (combat && (combat.scene!==scene || [...combat.combatants].some(c=>!b.combatants?.includes(c.id) ||
       !c.tokenId || !b.tokens.includes(c.tokenId)))) throw new LabError("Conflict");
   for (const c of game.combats) if (c!==combat && (b.copy && c.scene?.id===b.scene || [...c.combatants].some(p=>
     p.actorId && b.actors.includes(p.actorId) || (c.scene?.id===b.scene || p.sceneId===b.scene || p.token?.parent.id===b.scene) &&
       b.tokens.includes(p.tokenId??p.token?.id??"")))) throw new LabError("Conflict");
-  for (const ref of b.regions) owned(game.scenes.get(ref.scene)?.regions.get(ref.id),b);
+  checkRegions(b);
   if (scene) {
     for (const key of b.tokens) owned(scene.tokens.get(key),b);
     if (b.copy) {
@@ -46,8 +48,10 @@ export function checkClear(b:Batch) {
     if (actor?.hasPlayerOwner || key===b.chest && actor && [...actor.items].some(i=>!b.chestItems?.includes(i.id)))
       throw new LabError("Conflict");
   }
-  for (const s of game.scenes) for (const t of s.tokens)
-    if (b.actors.includes(t.actorId) && (s!==scene || !b.tokens.includes(t.id))) throw new LabError("Conflict");
+  for (const s of game.scenes) for (const t of s.tokens) {
+    if (s!==scene && b.tokens.includes(t.id)) throw new LabError("Conflict");
+    if (b.actors.includes(t.actorId) && !b.tokens.includes(t.id)) throw new LabError("Conflict");
+  }
 }
 export async function clearEncounter(b:Batch) {
   checkClear(b);
@@ -59,7 +63,7 @@ export async function clearEncounter(b:Batch) {
       if (!prior.active) throw new LabError("Uncertain");
     } else if (b.copy) throw new LabError("Conflict");
   }
-  if (b.restoring?.music && b.music) {
+  if (b.restoring?.music && b.music && musicUnchanged(b.music)) {
     guard();
     const target=game.playlists.get(b.music.start);
     if (target?.playing && (!await target.stopAll() || target.playing)) throw new LabError("Uncertain");
@@ -102,6 +106,12 @@ export async function clearEncounter(b:Batch) {
   }
 }
 
+function musicUnchanged(music:NonNullable<Batch["music"]>) {
+  if (!music.playing) return true; // Failure before playAll finished, or a 1.2.0 receipt.
+  const target=game.playlists.get(music.start);
+  return target?.playing && equal(playing(target),music.playing) &&
+    ![...game.playlists].some(p=>p!==target && p.playing);
+}
 async function play(b:Batch) {
   if (!b.music) return;
   for (const old of b.music.paused) {
@@ -112,6 +122,7 @@ async function play(b:Batch) {
   guard();
   const p=game.playlists.get(b.music.start);
   if (!p || !await p.playAll() || !p.playing) throw new LabError("Uncertain");
+  b.music.playing=playing(p);
 }
 async function tokens(scene:LabScene,b:Batch,actors:Actor[],positions:ReturnType<typeof place>,offset:number,friendly:boolean,verify:()=>void) {
   if (!actors.length) return [];
@@ -120,7 +131,8 @@ async function tokens(scene:LabScene,b:Batch,actors:Actor[],positions:ReturnType
     const original=(await a.getTokenDocument({},{parent:scene})).toObject();
     const chest=a.id===b.chest;
     return {...original,...positions[i],_id:b.tokens[offset+i],actorId:a.id,actorLink:friendly || chest,
-      level:floor.id,elevation:floor.elevation.base,hidden:!friendly && !chest && a.system.secret,
+      level:floor.id,elevation:floor.elevation.base,hidden:!friendly && !chest &&
+        Boolean(a.system.secret || a.prototypeToken?.hidden || original.hidden),
       disposition:friendly?1:chest?0:-1,delta:null,flags:tag(b)};
   }));
   verify();
@@ -131,7 +143,7 @@ async function tokens(scene:LabScene,b:Batch,actors:Actor[],positions:ReturnType
   return data.map(row=>{
     const t=scene.tokens.get(row._id);
     if (!t || t.actorId!==row.actorId || t.actorLink!==row.actorLink || t.x!==row.x || t.y!==row.y ||
-        t.level!==floor.id) throw new LabError("Uncertain");
+        t.level!==floor.id || t.hidden!==row.hidden) throw new LabError("Uncertain");
     owned(t,b);
     return t;
   });
@@ -154,6 +166,7 @@ async function environment(scene:LabScene,b:Batch,p:Preview) {
   }],{keepId:true});
   if (!r || r.id!==b.regions[0].id) throw new LabError("Uncertain");
   owned(r,b);
+  b.regions[0].stamp=regionStamp(r);
 }
 export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>void) {
   guard();
@@ -186,7 +199,7 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
     const list=game.playlists.get(d.playlist);
     if (!list || !list.sounds.size || list.mode<0) throw new LabError("Invalid");
     b.music={start:d.playlist,paused:[...game.playlists].filter(p=>p.playing)
-      .map(p=>({id:p.id,sounds:[...p.sounds].filter(s=>s.playing).map(s=>s.id)}))};
+      .map(p=>({id:p.id,sounds:playing(p)}))};
   }
   if (d.playlist && d.activate && (prior.playlist || !d.clone && base.playlist))
     throw new Error(say("切图会自动更换场景音乐，请先解除场景播放列表绑定或不指定 BGM。",
@@ -235,6 +248,7 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
       await checkpoint();
     }
     await environment(scene,b,p);
+    if (b.regions.length) await checkpoint();
     let combat:foundry.documents.Combat|undefined;
     if (b.combat) {
       const combatants=await Promise.all(placed.slice(0,npcCount).map(async(t,i)=>({
@@ -243,7 +257,12 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
       })));
       verify();
       combat=await CONFIG.Combat.documentClass.create({_id:b.combat,scene:scene.id,active:false,combatants,flags:tag(b)},keep);
-      if (!combat || combat.id!==b.combat || [...combat.combatants].length!==npcCount) throw new LabError("Uncertain");
+      if (!combat || combat.id!==b.combat) throw new LabError("Uncertain");
+      const tracked=new Map([...combat.combatants].map(c=>[c.id,c]));
+      if (tracked.size!==npcCount || combatants.some(row=>{
+        const saved=tracked.get(row._id);
+        return saved?.tokenId!==row.tokenId || saved.hidden!==row.hidden;
+      })) throw new LabError("Uncertain");
       owned(combat,b);
     }
     if (b.music) {
@@ -253,6 +272,7 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
       restoring.music=true;
       await checkpoint();
       await play(b);
+      await checkpoint();
     }
     // 3. Party and activation must be last. Never move the party's original tokens.
     verify();

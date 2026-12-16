@@ -99,6 +99,12 @@ it("filters maps and creatures, replaces the roster and only generates the appro
   f.field("npc-search", "undead fog", "input");
   expect(f.find("candidate", worldNpc)).toBeUndefined();
   expect(f.find("candidate", packNpc)).toBeDefined();
+  for (const value of ["1/5","1/7","1.5"]) {
+    f.field("target",value,"input");
+    expect(f.find("generate").disabled).toBe(true);
+    f.click("random-roster");
+    expect(f.tools.random).not.toHaveBeenCalled();
+  }
   f.field("target", "1/2", "input");
   f.field("filter", "undead", "input");
   f.click("random-roster");

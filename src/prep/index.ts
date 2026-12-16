@@ -1,7 +1,6 @@
 import { esc, confirm, input } from "../spells/display";
 import { LabError } from "../lab/settlement";
 import { report } from "../lab/authority";
-import { square } from "../lab/space";
 import { enabled, guard, readPrep, say, undoPrep, type Batch } from "./store";
 import { encounterPanel } from "./encounter-panel";
 import { menuData, tools } from "./encounter";
@@ -11,7 +10,7 @@ import { pairPanel, removeRegions } from "./pair";
 
 async function gridPicker() {
   guard();
-  const scenes=[...game.scenes].filter(square);
+  const scenes=[...game.scenes].filter(s=>s.grid.type===CONST.GRID_TYPES.SQUARE);
   const data=await input(say("网格标定","Grid calibration"),`<select name="scene">${scenes.map(s=>
     `<option value="${s.id}" ${s.active?"selected":""}>${esc(s.name)}</option>`).join("")}</select>`);
   if (!data) return;
@@ -34,6 +33,10 @@ async function cleanup() {
   guard();
   const b=batches.find(row=>row.id===data.batch);
   if (!b) throw new LabError("Conflict");
+  if (b.combat && [...game.combats].some(c=>c.id===b.combat && c.started)) {
+    ui.notifications.warn(say("本次战斗仍在进行，请先结束战斗再清场。","End this combat before clearing the encounter."));
+    return;
+  }
   const warning=b.kind==="grid"?say("还原标定前的网格和坐标。","Restore original grid and positions."):
     b.kind==="pair"?say("仅清除这对通道，不移动棋子。","Remove this pair only; tokens will not move."):
     say("清场会删除临时战斗、棋子、剩余宝箱及本批克隆地图。已分赃物品不收回；清场后不能再撤销该笔分赃。",
@@ -80,7 +83,7 @@ export function initPrep() {
     (html.querySelector(".directory-header")??html).append(root);
   });
   Hooks.on("renderSceneConfig",({document},html)=>{
-    if (enabled() && document?.id && square(document))
+    if (enabled() && document?.id && document.grid.type===CONST.GRID_TYPES.SQUARE)
       action(html.querySelector("footer")??html,"calibrate",say("网格标定","Align grid"),()=>calibrate(document));
   });
   const invalidate=()=>{

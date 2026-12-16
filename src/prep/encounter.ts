@@ -7,7 +7,7 @@ import { LabError } from "../lab/settlement";
 import { square } from "../lab/space";
 import { spatialStamp } from "../lab/stamp";
 import { config, type Candidate, type Draft, type Menu, type Preview, type Tools } from "./model";
-import { budgetFor, quantity, rate, xpFor } from "./rating";
+import { budgetFor, crStep, quantity, rate, xpFor } from "./rating";
 import { guard, readPrep, requirePrep, savePresets, say } from "./store";
 import { treasure } from "./treasure";
 import { generate } from "./generate";
@@ -24,7 +24,7 @@ function candidate(actor:Actor,check:ReturnType<typeof decision>,pack?:LabPack):
     tags:[tags.creatureType??"",...tags.traits??[],tags.sourceBook?.id??"",pack?.collection??"world"].filter(Boolean)};
 }
 function party() {
-  return [...game.actors].filter(a=>a.type==="character" && !a.system.secret && !a.system.bond && !a.getFlag(scope,"prepBatch"))
+  return [...game.actors].filter(a=>a.type==="character" && !a.system.secret && !a.prototypeToken?.hidden && !a.system.bond && !a.getFlag(scope,"prepBatch"))
     .map(a=>({...choice(a),level:a.system.build?.steps.length??creatureTags(a).level??a.system.battle.level??null}));
 }
 export async function menuData():Promise<Menu> {
@@ -114,7 +114,7 @@ export function tools(menu:Menu):Tools {
       });
       const score=rate(levels,roster.map(r=>({...r,cr:candidates.get(r.uuid)!.cr})));
       const {cr,apl,exact}=score,warnings:string[]=[];
-      const delta=cr===null || apl===null?null:cr-apl;
+      const delta=cr===null || apl===null?null:crStep(cr)-apl;
       const difficulty=delta===null?"—":delta<=-1?say("简单","Easy"):delta<=0?say("标准","Average"):
         delta<=1?say("挑战","Challenging"):delta<=2?say("困难","Hard"):delta<=3?say("史诗","Epic"):say("超出史诗","Beyond epic");
       if (roster.length && cr===null) warnings.push(say("资料不全或超出经验表，不推测 CR。","Unknown CR or outside the XP table."));

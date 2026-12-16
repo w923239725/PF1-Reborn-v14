@@ -31,9 +31,10 @@ const batch=z.strictObject({
   id,kind:z.enum(["encounter","pair","grid"]),title:z.string().max(512),phase:z.enum(["building","done","clearing"]),
   scene:id,copy:z.boolean().optional(),priorScene:id.optional(),combat:id.optional(),combatants:z.array(id).optional(),
   chest:id.optional(),chestItems:z.array(id).optional(),copyStamp:z.string().optional(),
-  actors:z.array(id).max(65),tokens:z.array(id).max(96),regions:z.array(z.strictObject({scene:id,id})).max(2),
+  actors:z.array(id).max(65),tokens:z.array(id).max(96),
+  regions:z.array(z.strictObject({scene:id,id,stamp:z.string().regex(/^[a-f0-9]{64}$/).optional()})).max(2),
   light:z.strictObject({before:z.number(),after:z.number()}).optional(),
-  music:z.strictObject({start:id,paused:z.array(z.strictObject({id,sounds:z.array(id)}))}).optional(),
+  music:z.strictObject({start:id,playing:z.array(id).optional(),paused:z.array(z.strictObject({id,sounds:z.array(id)}))}).optional(),
   restoring:z.strictObject({light:z.boolean(),music:z.boolean(),scene:z.boolean()}).optional(),
   grid:z.strictObject({before:grid,after:grid}).optional()
 });
@@ -42,7 +43,7 @@ const state=z.strictObject({version:z.literal(1),presets,batches:z.array(batch).
 type State=z.infer<typeof state>;
 export function start(kind:Batch["kind"],scene:string,title:string):Batch {
   guard();
-  return {kind,id:foundry.utils.randomID(),scene,title,phase:"building",actors:[],tokens:[],regions:[]};
+  return {kind,id:foundry.utils.randomID(),scene,title:title.slice(0,512),phase:"building",actors:[],tokens:[],regions:[]};
 }
 export async function readPrep():Promise<State> {
   guard();
@@ -83,8 +84,9 @@ export function commitPrep(b:Batch,run:(checkpoint:()=>Promise<void>)=>Promise<v
   return turnWrite(async()=>{
     const data=await settled();
     if (data.batches.some(other=>other.id===b.id)) throw new LabError("Duplicate");
-    if (data.batches.some(other=>other.kind==="encounter" && b.kind==="encounter" &&
-        (other.scene===b.scene || b.music && other.music))) throw new LabError("Conflict");
+    if (data.batches.some(other=>other.kind==="encounter" &&
+        (b.kind==="encounter" && (other.scene===b.scene || b.music && other.music) ||
+         b.kind==="grid" && other.scene===b.scene))) throw new LabError("Conflict");
     data.batches.push(b);
     await persist(data);
     try {
@@ -114,6 +116,8 @@ export function undoPrep(expected:Batch,undo:Undo,preflight?:(b:Batch)=>void) {
     const data=await settled(expected.id);
     const b=data.batches.find(row=>row.id===expected.id);
     if (!b || !equal(b,expected)) throw new LabError("Conflict");
+    if (b.kind==="encounter" && data.batches.slice(data.batches.indexOf(b)+1)
+      .some(row=>row.kind==="grid" && row.scene===b.scene)) throw new LabError("Conflict");
     preflight?.(b);
     if (b.phase==="done") {
       b.phase="clearing";

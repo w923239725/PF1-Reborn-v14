@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { budgetFor, quantity, rate, xpFor } from "../src/prep/rating";
+import { budgetFor, crStep, quantity, rate, xpFor } from "../src/prep/rating";
 import { menuData, randomRoster, tools } from "../src/prep/encounter";
 import { checkClear, clearEncounter } from "../src/prep/generate";
 import { free, place } from "../src/prep/space";
@@ -7,6 +7,9 @@ import { makePair, previewPair, removeRegions } from "../src/prep/pair";
 import { frame, translated, checkGridUndo, restoreGrid } from "../src/prep/grid";
 import { guard, readPrep, savePresets, start, commitPrep, undoPrep } from "../src/prep/store";
 import { mapDocument } from "../src/exchange/mapping";
+import { bindImportGrid } from "../src/prep/import-grid";
+import * as gridView from "../src/prep/grid-panel";
+import { calibrate } from "../src/prep/calibration";
 
 const id=n=>String(n).padStart(16,"0");
 const scope="pf1-reborn";
@@ -55,7 +58,9 @@ function fixture(){
       createEmbeddedDocuments:vi.fn(async(type,rows)=>rows.map(row=>{
         if(type==="Region") {
           order.push("region");
-          return s.regions.add({...tagged(row),levels:new Set(row.levels),behaviors:[],testPoint:()=>false});
+          const region={...tagged(row),levels:new Set(row.levels),behaviors:[],testPoint:()=>false,
+            toObject:()=>structuredClone({...row,shapes:region.shapes,levels:[...region.levels],hidden:region.hidden})};
+          return s.regions.add(region);
         }
         const actor=actors.get(row.actorId);
         order.push(actor.system.venue==="loot"?"chest":actor.type);
@@ -75,9 +80,15 @@ function fixture(){
   vi.stubGlobal("foundry",{utils:{randomID:()=>id(seq++),escapeHTML:x=>x},
     applications:{api:{DialogV2:{confirm:async()=>true}}},documents:{Actor:{create:async data=>makeActor(data._id,data.type,data)}},
     dice:{Roll:class {async evaluate(){return {total:12};}}}});
-  vi.stubGlobal("CONFIG",{Combat:{documentClass:{create:async data=>{
+  vi.stubGlobal("CONFIG",{Scene:{documentClass:{create:async data=>{
+    order.push("clone");
+    const copy=scene(data._id);
+    copy.getFlag=tagged(data).getFlag;
+    copy.delete=async()=>scenes.delete(copy.id);
+    return copy;
+  }}},Combat:{documentClass:{create:async data=>{
     order.push("combat");
-    const c=combats.add({...tagged(data),scene:target,combatants:data.combatants.map(tagged),delete:async()=>combats.delete(data._id),
+    const c=combats.add({...tagged(data),scene:scenes.get(data.scene),combatants:data.combatants.map(tagged),delete:async()=>combats.delete(data._id),
       createEmbeddedDocuments:async(_,rows)=>{order.push("party initiative");c.combatants.push(...rows.map(tagged));return rows;}});
     return c;
   }}}});
@@ -105,6 +116,86 @@ it("bounds dice and fits only matching creature types into a combined XP budget"
   for(const v of ["1d6-1","64d99","0","1e3","2+1"]) expect(()=>quantity(v)).toThrow();
   const rows=[{uuid:"x",name:"Boulder",tags:["stone"],cr:4},{uuid:"y",name:"Sky",tags:[],cr:2}];
   expect(randomRoster(rows,6,"stone")).toEqual([{uuid:"x",count:"2"}]);
+});
+it("uses discrete fractional CR steps for parties at APL zero and one",async()=>{
+  const {draft,npc}=fixture();
+  expect([1,1/2,1/3,1/4,1/6,1/8].map(crStep)).toEqual([1,0,-1,-2,-3,-4]);
+  const party=Array.from({length:4},(_,i)=>id(80+i));
+  for (const cr of [1/8,1/2]) {
+    npc.system.creature.challengeRating=cr;
+    const menu=await menuData();
+    menu.pcs=party.map(id=>({id,level:1}));
+    const api=tools(menu),roster=[{uuid:npc.uuid,count:"1"}];
+    expect(api.preview({...draft,party,roster})).toMatchObject({apl:1,cr,difficulty:"Easy"});
+    expect(api.preview({...draft,party:party.slice(1),roster})).toMatchObject({apl:0,cr,difficulty:cr===.5?"Average":"Easy"});
+  }
+});
+it("does not clear an ongoing encounter even between turns with no pending settlement",async()=>{
+  const {draft,target,doc}=fixture(),api=tools(await menuData());
+  await api.generate(api.preview(draft));
+  const [batch]=(await readPrep()).batches;
+  const combat=game.combats.get(batch.combat);
+  combat.started=true;
+  const writes=doc.update.mock.calls.length;
+  await expect(undoPrep(batch,clearEncounter,checkClear)).rejects.toThrow("Pending");
+  expect(doc.update).toHaveBeenCalledTimes(writes);
+  expect(game.combats.get(combat.id)).toBe(combat);
+  expect(target.tokens.size).toBe(5);
+  expect(game.scenes.active).toBe(target);
+});
+it.each(["secret","prototype","generated"])("keeps %s ambushes hidden in the tracker and on the map",async source=>{
+  const {draft,npc,target,hero}=fixture();
+  hero.prototypeToken.hidden=true;
+  if (source==="secret") npc.system.secret=true;
+  if (source==="prototype") npc.prototypeToken.hidden=true;
+  if (source==="generated") npc.getTokenDocument=async()=>({toObject:()=>({hidden:true})});
+  const menu=await menuData();
+  expect(menu.pcs).toEqual([]);
+  const api=tools(menu);
+  await api.generate(api.preview({...draft,party:[]}));
+  const [b]=(await readPrep()).batches;
+  expect(b.tokens.map(k=>target.tokens.get(k).hidden)).toEqual([true,true,false]);
+  expect(game.combats.get(b.combat).combatants.map(c=>c.hidden)).toEqual([true,true]);
+});
+it("protects the entire batch when the PC token has moved to another scene",async()=>{
+  const {draft,original,target}=fixture(),api=tools(await menuData());
+  await api.generate(api.preview(draft));
+  const [b]=(await readPrep()).batches;
+  const traveler=target.tokens.get(b.tokens.at(-1));
+  target.tokens.delete(traveler.id);
+  original.tokens.add(traveler);
+  await expect(undoPrep(b,clearEncounter,checkClear)).rejects.toThrow("Conflict");
+  expect((await readPrep()).batches[0].phase).toBe("done");
+  expect(target.regions.size).toBe(1);
+  expect(original.tokens.get(traveler.id)).toBe(traveler);
+});
+it("clones, places and clears a private copy without touching original tokens, even when the GM changed tracks",async()=>{
+  const {draft,original,target,old,music,order}=fixture(),api=tools(await menuData());
+  const track=music.sounds.get(id(10));track.playing=true;
+  const oldMusic=game.playlists.add({id:id(91),playing:true,sounds:new Collection([[id(92),{id:id(92),playing:true}]]),
+    stopAll:async()=>{oldMusic.playing=false;return oldMusic;},update:vi.fn()});
+  await api.generate(api.preview({...draft,clone:true}));
+  const [b]=(await readPrep()).batches,copy=game.scenes.get(b.scene);
+  expect(order[0]).toBe("clone");expect(order.at(-1)).toBe("active");
+  expect(copy.tokens.size).toBe(4);expect(copy.active).toBe(true);
+  expect(b.music.playing).toEqual([track.id]);
+  track.playing=false;music.sounds.add({id:id(93),playing:true});
+  await undoPrep(b,clearEncounter,checkClear);
+  expect(music.playing).toBe(true);expect(oldMusic.update).not.toHaveBeenCalled();
+  expect(game.scenes.has(b.scene)).toBe(false);expect(game.scenes.active).toBe(original);
+  expect([...target.tokens]).toEqual([old]);
+  expect(game.actors.size).toBe(2);expect(game.combats.size).toBe(0);
+});
+it("refuses a grid overlay on an outstanding encounter before writing any receipt",async()=>{
+  const {draft,target,doc}=fixture(),api=tools(await menuData());
+  await api.generate(api.preview(draft));
+  const grid=start("grid",target.id,"x".repeat(600)),write=vi.fn(),writes=doc.update.mock.calls.length;
+  expect(grid.title).toHaveLength(512);
+  await expect(commitPrep(grid,write,vi.fn())).rejects.toThrow("Conflict");
+  expect(write).not.toHaveBeenCalled();expect(doc.update).toHaveBeenCalledTimes(writes);
+  const [b]=(await readPrep()).batches;
+  await undoPrep(b,clearEncounter,checkClear);
+  expect((await readPrep()).batches).toEqual([]);
 });
 it("keeps preview in memory, rejects edited or newly forbidden previews, serializes only explicit presets",async()=>{
   const {draft,doc,order,policy}=fixture();
@@ -266,6 +357,46 @@ it("builds reciprocal P6 links with independent safe landings and removes exactl
   }
   await undoPrep(record,removeRegions,checkClear);
   expect(target.regions.size+original.regions.size).toBe(0);
+});
+it.each(["passage","shape","difficult","hidden","level"])("checks both endpoints before deleting either after a %s edit",async edit=>{
+  const {original,target,level}=fixture();
+  const a={scene:original.id,level:level.id,x:150,y:100,width:1,height:1};
+  await makePair(a,{...a,scene:target.id});
+  const [batch]=(await readPrep()).batches;
+  const region=[...target.regions][0];
+  if(edit==="passage") region.flags[scope].passage.target.x+=50;
+  if(edit==="difficult") region.flags[scope].difficult=true;
+  if(edit==="shape") region.shapes[0].width+=50;
+  if(edit==="hidden") region.hidden=true;
+  if(edit==="level") region.levels.clear();
+  await expect(undoPrep(batch,removeRegions,checkClear)).rejects.toThrow("Conflict");
+  await expect(removeRegions(batch)).rejects.toThrow("Conflict");
+  expect((await readPrep()).batches[0].phase).toBe("done");
+  expect([original.regions.size,target.regions.size]).toEqual([1,1]);
+});
+it("retains unrounded calibration and translation on reopening and lets import return to original dimensions",async()=>{
+  fixture();
+  const scene={grid:50,padding:0,width:1000,height:700,lights:[{x:350,y:350}],walls:[[400,400,600,400]]};
+  const row={kind:"Scene",name:"Map",uuid:"Scene.fixture",scene};
+  const button={dataset:{prepImport:"0"}},drafts=new Map();
+  const panel=vi.spyOn(gridView,"gridPanel").mockImplementation(async(input,guard,session)=>{
+    guard();
+    expect(input).toMatchObject({width:1000,height:700,size:50,shiftX:0,shiftY:0});
+    if(panel.mock.calls.length===1) {
+      session.draft={x:14,y:14,size:50.4};session.scaleMap=true;session.translate=true;
+    } else {
+      expect(session).toEqual({draft:{x:14,y:14,size:50.4},scaleMap:true,translate:true});
+      if(panel.mock.calls.length===3)session.scaleMap=false;
+    }
+    return calibrate(input,session.draft,session.scaleMap,session.translate).result;
+  });
+  bindImportGrid({isConnected:true,querySelectorAll:()=>[button]},{manifest:{media:[]}},[row],drafts);
+  const mapped=()=>mapDocument({row,mapping:{grid:drafts.get(row.uuid)},type:"Scene",notes:[]},new Map(),new Map());
+  await button.onclick();const first=mapped();
+  expect(first).toMatchObject({width:992,height:694,shiftX:14,shiftY:14});
+  await button.onclick();expect(mapped()).toEqual(first);
+  await button.onclick();expect(mapped()).toMatchObject({width:1000,height:700,lights:[{x:336,y:336}],walls:[{c:[386,386,586,386]}]});
+  expect(panel).toHaveBeenCalledTimes(3);
 });
 it("translates all supported objects by the actual padded origin and refuses to roll over later changes",async()=>{
   const {target}=fixture();

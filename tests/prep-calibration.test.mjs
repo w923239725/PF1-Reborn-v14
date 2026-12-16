@@ -1,6 +1,24 @@
 import { expect, it, vi } from "vitest";
 import { calibrate, gridKey, initialGrid, mapPoint, measure, measuredGrid, origin } from "../src/prep/calibration";
-import { gridPanel } from "../src/prep/grid-panel";
+import { gridPanel, loadImage } from "../src/prep/grid-panel";
+
+it("rejects scaled maps beyond the maximum dimension on either axis",()=>{
+  const input={width:32768,height:500,padding:0,size:50,shiftX:0,shiftY:0};
+  expect(calibrate(input,{x:0,y:0,size:10},true,false).result.width).toBe(65536);
+  expect(calibrate(input,{x:0,y:0,size:9},true,false)).toBeUndefined();
+  expect(calibrate({...input,width:500,height:32769},{x:0,y:0,size:10},true,false)).toBeUndefined();
+});
+
+it("never requests a foreign or non-image protocol from grid preview",async()=>{
+  const doc={location:{origin:"https://local.test"},baseURI:"https://local.test/game",createElement:vi.fn()};
+  const request=vi.fn();vi.stubGlobal("fetch",request);
+  try {
+    for(const src of ["https://other.test/map.png","blob:https://other.test/id","file:///map.png","data:text/plain,hello"]) {
+      expect(await loadImage(src,doc,new AbortController().signal)).toBeUndefined();
+    }
+    expect(request).not.toHaveBeenCalled();expect(doc.createElement).not.toHaveBeenCalled();
+  } finally {vi.unstubAllGlobals();}
+});
 
 it("preserves Foundry 14.360 reciprocal rounding and the existing origin for an untouched grid", () => {
   const input = { width: 2100, height: 1800, padding: 0.25, size: 75, shiftX: 161, shiftY: -19 };

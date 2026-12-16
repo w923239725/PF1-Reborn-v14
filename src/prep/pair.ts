@@ -4,6 +4,7 @@ import { crossing } from "../rules/geometry";
 import { equal } from "../economy/ledger";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
+import { spatialStamp } from "../lab/stamp";
 import { confirm, esc, input } from "../spells/display";
 import { free } from "./space";
 import { commitPrep, guard, requirePrep, say, start, type Batch } from "./store";
@@ -37,15 +38,36 @@ export function previewPair(a:End,b:End) {
   if (a.scene===b.scene && a.level===b.level) throw new LabError("Terrain");
   return [endpoint(a,b),endpoint(b,a)];
 }
-export async function removeRegions(batch:Batch) {
+export function regionStamp(region:LabRegion) {
+  const raw=region.toObject();
+  // Ignore write metadata and set ordering, not geometry, behaviours, or P6-B flags.
+  return spatialStamp(JSON.stringify(raw,(key,value)=>{
+    if (key==="_stats") return undefined;
+    if (key==="levels" && Array.isArray(value)) return [...value].sort();
+    if (value && typeof value==="object" && !Array.isArray(value))
+      return Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0));
+    return value;
+  }));
+}
+export function checkRegions(batch:Batch) {
   guard();
   for (const ref of batch.regions) {
-    const scene=game.scenes.get(ref.scene),doc=scene?.regions.get(ref.id);
-    if (!scene || !doc) continue;
-    if (doc.getFlag(scope,"prepBatch")!==batch.id) throw new LabError("Conflict");
-    guard();
-    await scene.deleteEmbeddedDocuments("Region",[ref.id]);
-    if (scene.regions.get(ref.id)) throw new LabError("Uncertain");
+    const doc=game.scenes.get(ref.scene)?.regions.get(ref.id);
+    if (!doc) continue;
+    if (doc.getFlag(scope,"prepBatch")!==batch.id || (ref.stamp?regionStamp(doc)!==ref.stamp:
+        batch.kind==="pair" && batch.phase!=="building")) throw new LabError("Conflict");
+  }
+}
+export async function removeRegions(batch:Batch) {
+  checkRegions(batch);
+  for (const sceneId of new Set(batch.regions.map(r=>r.scene))) {
+    const scene=game.scenes.get(sceneId);
+    if (!scene) continue;
+    const ids=batch.regions.filter(r=>r.scene===sceneId && scene.regions.get(r.id)).map(r=>r.id);
+    if (!ids.length) continue;
+    checkRegions(batch);
+    await scene.deleteEmbeddedDocuments("Region",ids);
+    if (ids.some(id=>scene.regions.get(id))) throw new LabError("Uncertain");
   }
 }
 export async function makePair(a:End,b:End) {
@@ -53,9 +75,9 @@ export async function makePair(a:End,b:End) {
   const summary=ends.map(e=>e.label).join("\n");
   if (!await confirm(say("确认双向通道","Confirm paired passage"),`${summary}\n${say("落点在触发区旁，走回区域即可返回。","Land beside each trigger. Step back into it to return.")}`)) return;
   guard();
-  const batch=start("pair",a.scene,summary.slice(0,512));
+  const batch=start("pair",a.scene,summary);
   batch.regions=ends.map(e=>({scene:e.scene.id,id:foundry.utils.randomID()}));
-  await commitPrep(batch,async()=>{
+  await commitPrep(batch,async checkpoint=>{
     for (const [i,e] of ends.entries()) {
       guard();
       const current=endpoint(e.point,ends[1-i].point);
@@ -68,7 +90,10 @@ export async function makePair(a:End,b:End) {
         flags:{[scope]:{prepBatch:batch.id,passage}}}],{keepId:true});
       if (!r || r.id!==id || r.getFlag(scope,"prepBatch")!==batch.id || !equal(r.getFlag(scope,"passage"),passage))
         throw new LabError("Uncertain");
+      batch.regions[i].stamp=regionStamp(r);
+      if (!i) await checkpoint();
     }
+    checkRegions(batch);
   },removeRegions);
 }
 export async function pairPanel() {

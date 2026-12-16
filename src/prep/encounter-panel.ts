@@ -2,6 +2,7 @@ import {
   config, environments, kinds, type Candidate, type Draft, type Menu, type Presets, type Preview, type Tools
 } from "./model";
 import { LabError, type Failure } from "../lab/settlement";
+import { ratings } from "./rating";
 
 type Preset = Presets["rows"][number];
 type Check = { id: string; input: HTMLInputElement };
@@ -420,8 +421,8 @@ function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => bo
       throw new Error(text("请先选定一张地图。", "Select a map first."));
     }
     const targetValue = parseTarget(target.value);
-    if (!(targetValue >= 0.125 && targetValue <= 25)) {
-      throw new Error(text("目标 CR 必须介于 1/8 和 25 之间。", "Target CR must be between 1/8 and 25."));
+    if (!ratings.includes(targetValue)) {
+      throw new Error(text("目标 CR 仅限 1/8、1/6、1/4、1/3、1/2 或整数 1–25。", "Use CR 1/8, 1/6, 1/4, 1/3, 1/2 or an integer from 1 to 25."));
     }
     const budgetValue = budgetMode.value === "auto" ? null : budget.valueAsNumber;
     if (budgetValue !== null && !(budgetValue >= 0 && budgetValue <= 1000000)) {

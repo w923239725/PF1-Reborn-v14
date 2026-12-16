@@ -1,5 +1,10 @@
 // AoN Rules 252, tables 12-1/2, and 254, table 12-5. Values are total XP, not individual awards.
 export const ratings=[1/8,1/6,1/4,1/3,1/2,...Array.from({length:25},(_,i)=>i+1)];
+export function crStep(cr:number) {
+  const index=ratings.indexOf(cr);
+  if (index<0) throw new RangeError("Invalid CR");
+  return index-ratings.indexOf(1)+1;
+}
 const awards=[50,65,100,135,200,400,600,800,1200,1600,2400,3200,4800,6400,9600,12800,19200,
   25600,38400,51200,76800,102400,153600,204800,307200,409600,614400,819200,1228800,1638400];
 const wealth={

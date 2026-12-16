@@ -6,15 +6,16 @@ import type { GridInput, GridResult } from "./model";
 
 type NativeDialog = foundry.applications.api.DialogV2;
 type Text = (en: string, zh: string) => string;
+export type GridSession = {draft:GridDraft;scaleMap:boolean;translate:boolean};
 type Finish = (result?: GridResult) => void;
 
-export async function gridPanel(input: GridInput, guard: () => void): Promise<GridResult | undefined> {
+export async function gridPanel(input: GridInput, guard: () => void, session?:GridSession): Promise<GridResult | undefined> {
   let dialog: NativeDialog | undefined;
   const lifetime = new AbortController();
   try {
     guard();
     input = { ...input };
-    const draft = initialGrid(input);
+    const draft = session ? {...session.draft} : initialGrid(input);
     const zh = /^(cn|zh)([-_]|$)/i.test(game.i18n.lang);
     const text: Text = (en, cn) => zh ? cn : en;
     const native = dialog = new foundry.applications.api.DialogV2({
@@ -50,7 +51,7 @@ export async function gridPanel(input: GridInput, guard: () => void): Promise<Gr
       });
     };
     await native.render({ force: true });
-    if (!closing) mount(native, input, draft, text, guard, finish, lifetime.signal);
+    if (!closing) mount(native, input, draft, text, guard, finish, lifetime.signal,session);
     return await completed;
   } catch (error) {
     console.warn("PF1 Reborn | Grid calibration",error);
@@ -62,7 +63,8 @@ export async function gridPanel(input: GridInput, guard: () => void): Promise<Gr
 }
 
 function mount(
-  native: NativeDialog, input: GridInput, draft: GridDraft, text: Text, guard: () => void, finish: Finish, signal: AbortSignal
+  native: NativeDialog, input: GridInput, draft: GridDraft, text: Text, guard: () => void, finish: Finish, signal: AbortSignal,
+  session?:GridSession
 ) {
   const { element } = native;
   const root = element.querySelector<HTMLElement>("[data-prep-grid]")!;
@@ -119,6 +121,8 @@ function mount(
   const preset = get<HTMLSelectElement>("preset"), custom = get("custom");
   const columns = get<HTMLInputElement>("columns"), rows = get<HTMLInputElement>("rows");
   const scale = get<HTMLInputElement>("scale"), translate = get<HTMLInputElement>("translate");
+  scale.checked=session?.scaleMap??false;
+  translate.checked=session?.translate??false;
   const stage = get("stage"), canvas = get<HTMLCanvasElement>("canvas"), ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
   get("help").id = `${element.id}-grid-help`;
@@ -298,7 +302,10 @@ function mount(
     interact(() => {
       if (!box && validCounts()) {
         const current = calibrate(input, draft, scale.checked, translate.checked);
-        if (current) finish(current.result);
+        if (current) {
+          if (session) Object.assign(session,{draft:{...draft},scaleMap:scale.checked,translate:translate.checked});
+          finish(current.result);
+        }
       }
     })(event);
   }, { signal });
@@ -401,7 +408,7 @@ function paint(
   }
 }
 
-async function loadImage(src: string, doc: Document, signal: AbortSignal): Promise<HTMLImageElement | undefined> {
+export async function loadImage(src: string, doc: Document, signal: AbortSignal): Promise<HTMLImageElement | undefined> {
   let temporary: string | undefined;
   try {
     const url = new URL(src, doc.baseURI);

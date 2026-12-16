@@ -72,7 +72,7 @@ export function calibrate(input: SceneGrid, draft: GridDraft, scaleMap: boolean,
   const scale = scaleMap ? size / draft.size : 1;
   const width = Math.max(1, Math.round(input.width * scale));
   const height = Math.max(1, Math.round(input.height * scale));
-  if (![width, height, size].every(Number.isSafeInteger)) return;
+  if (![width, height, size].every(n=>Number.isSafeInteger(n) && n<=65536)) return;
   const prior = origin(input.width, input.height, input.padding, input.size, input.shiftX, input.shiftY);
   const pad = origin(width, height, input.padding, size, 0, 0);
   const scaleX = width / input.width, scaleY = height / input.height;
