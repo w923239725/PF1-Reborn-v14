@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.12** | **P15.8-TableDepth 复审补丁** | 闭环 `v1.4.11` 复审全部 3 项 Medium `P15.8-R2-M1`（复原弱能术及各类负向等级返还按最终 `drained` 真实新上限封顶）、`P15.8-R2-M2`（`when==="wounded"` 加血房规无伤上限扣除持久与战斗负向等级，同步补齐直接加血与治疗法术封顶）、`P15.8-R2-M3`（战斗弱能术致死写入 `event.freed` 解除擒抱且 `activeHold()` 排除死/昏迷）及 `P15.8-R2-L1`（4 处界面前置禁疗死人）（新增 15 项回归及 14.360 真机复验） | 70 文件 / 2,589 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 待审核 |
+| **v1.4.12** | **P15.8-TableDepth 复审补丁** | 闭环 `v1.4.11` 复审全部 3 项 Medium `P15.8-R2-M1`（复原弱能术及各类负向等级返还按最终 `drained` 真实新上限封顶）、`P15.8-R2-M2`（`when==="wounded"` 加血房规无伤上限扣除持久与战斗负向等级，同步补齐直接加血与治疗法术封顶）、`P15.8-R2-M3`（战斗弱能术致死写入 `event.freed` 解除擒抱且 `activeHold()` 排除死/昏迷）及 `P15.8-R2-L1`（4 处界面前置禁疗死人）（新增 15 项回归及 14.360 真机复验） | 70 文件 / 2,589 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.11** | **P15.8-TableDepth 返工** | 闭环 `v1.4.10` 审查指出的全部 `P15.8-H1`（CON 伤害/吸取按前后 `hp.max` 差额同步增减 `hp.value`）、`P15.8-M1`～`P15.8-M7`（保留吸取前 `baseScore`、时钟归属与 `camp` 战斗期拒撤、死亡禁普通治疗/休息/复原/延迟豁免、六属性归 0 昏迷限动、专注失败编年史标 `failure`、手填圣武士 CHA 与 0 下限、`death-ward` 绑定原事件提前解除同步失效）及 `P15.8-L1`～`L6`（新增 26 项回归及 14.360 真机复验） | 70 文件 / 2,574 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.10** | **P15.8-TableDepth** | 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查 7 合 1：GM 专属全队速查矩阵与公开单卡/本地暗骰点名、濒死/失能/流血/稳定/死亡与 P15 编年史联动、属性伤/吸取/非致命伤与 P13 临时黄项区分、负向等级 24h 强韧/防死/复原、可见威胁防御施法专注、轮/分/日毒病折磨追踪及全队 8 小时扎营长休可撤销结算（不含 SBC/迁移字段） | 70 文件 / 2,548 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.9** | **P15.5-TableQoL 复审补丁** | 闭环 `v1.4.8` 复审唯一余项 `P15.5-R2-M1`（玩家端移动与 GM 确认双有界集合 16 条 / 8 秒按 `move.id` 配对，切图/换回合/删战斗清空缓冲防连续移动交错漏报）与 `P15.5-R2-L1`（早操最终 `phase:"done"` 用独立副本提交不提前改写内存状态）（新增 9 项回归） | 69 文件 / 2,526 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
@@ -67,7 +67,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.12 · P15.8-TableDepth 第二轮复审收口补丁
+### [已审 · 需返工] v1.4.12 · P15.8-TableDepth 第二轮复审收口补丁
 - **交付版本**：`v1.4.12`（基于 `0a6b4f3`；请用 `git diff 0a6b4f3..HEAD` 核验）
 - **本轮补丁范围**：
   - `P15.8-R2-M1`（Medium）：`cast.ts`/`health.ts`/`service.ts` 复原术先汇总取消的战斗负向等级并纳入真实新 `hp.max` 计算，对解除弱能术及一切持久负向等级返还统一钳制 `v.hp <= newMax`（6/5→5/5、11/10→10/10，不重复返还不溢顶）；
@@ -77,7 +77,17 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 70 个测试文件、**2,589 项全部通过**（新增 15 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离真机复验：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离 GM 端实测受伤房规扎营 `24/30→30/30→24/30` 与 4 处死亡界面限制，直接加血/治疗法术/弱能术/擒抱全量自动化验证并经 Gemini 4 Neon 复核闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 0 High / 3 Medium / 0 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `0a6b4f3..2fe185a`（24 文件，+253 / -51 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（70 文件 / 2,589 项，+15 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行验算仲裁。
+  - **已确认彻底闭环（无需再改）**：
+    - `P15.8-R2-M3`（战斗 `enervation` 新增 `negativeLevels` 达 HD 致死写入 `event.freed` 解除擒抱与撤销恢复、`death-ward` 与不死生物无误杀、`activeHold()` 含普通与匿名投影排除 `dead`/`unconscious` 且零剧透）、`P15.8-R2-L1`（4 处死亡界面前置限制且不阻断纠错/查看/撤回/对不死生物施放伤害型治疗法术）、未触碰 `sbc`/迁移映射/`README`/`ROADMAP`、`1.4.12` 全清单一致（保留 `1.4.11` 兼容）与 `resource/` 零跟踪。
+  - **Medium（3 项极小数值边界，阻断封板）**：
+    - **`P15.8-R3-M1`（`src/character/daily.ts:74-75`、`src/character/sheet.ts:96-97`、`src/time/panel.ts:112-113`、`src/depth/health.ts:43,66-72`）**：单卡休息与时间面板休息调用 `dailyReset()` 时，使用的上限 `cap` 来自 `character(a)`（未扣除战斗负向等级 `5 * drainedLevels(a)`），且在角色无 CON 伤变化时 `syncCon()` 早退，导致带战斗负向等级的角色（无论有无 `wounded` 房规）休息后直接突破真实 `hp.max`（例：5 级基血 35、1 级战斗弱能 → 实际 `hp.max = 30`、当前 `28/30`，休息后变成 **`33/30`**；带 `wounded +5` 且 `29/30` 时休息后变成 **`34/30`**）。
+      - **整改要求**：休息自然回血上限统一扣除 `5 * drainedLevels(a)`（与 `healingCap(a)` / 无伤上限对齐），确保单卡休息、时间面板休息与全队扎营在带战斗负向等级时均不超过真实无伤上限，补齐单测。
+    - **`P15.8-R3-M2`（`src/depth/health.ts:32-37,48-51,60-63`、`src/character/daily.ts:74-75`、`src/character/house.ts:34,97-104`）**：合法的负值 `when === "wounded"` 扣血房规（如 `wounded: hp -5`，基础无伤上限 35，受伤上限 30）下存在两处缺陷：① `healingCap()` 与 `dailyReset()` 均以受伤上限 `30` 封顶，导致角色永远无法通过治疗或休息回到无伤阈值 `35` 而永久锁死在 `wounded`；② 当角色满血 35 受伤 1 点至 `34` 且带 1 点 CON 伤（调整值未变，`delta = 0`）时，休息恢复这 1 点 CON 伤会触发 `syncCon()` 用 `Math.min(hero.values.hp, hero.restedMax) = 30` 将当前血量从 **`34` 倒扣至 `30`**。
+      - **整改要求**：无论 `when === "wounded"` 房规为正值还是负值，退出 `wounded` 的无伤满血目标上限统一采用 `Math.max(1, hero.restedMax - 5 * combatDrain)`（而非 `Math.min(hero.values.hp, hero.restedMax)`），同步覆盖 `healingCap()`、`syncCon()`（`capRecovery`）与 `dailyReset()`，确保正值不溢顶、负值不锁死且恢复 CON 伤绝不倒扣血，补齐负值 `wounded` 治疗与恢复单测。
+    - **`P15.8-R3-M3`（`src/depth/health.ts:59-61`）**：`syncCon()` 在计算 CON 变更 `delta` 时沿用解除弱能前的 `drained`，当角色因低基血 + 战斗弱能 + CON 伤触发 `Math.max(1, ...)` 下限压平时，`maximum` 两侧均被钳制为 `1` 导致 `delta = 0`，组合施放 `restoration` 同批清除 CON 伤与弱能术时吞掉 CON 恢复本应返还的生命（例：3 HD / CON 12 / 基血 5 原有 1 点伤 `4/5` → CON 伤 2 变 `1/2` → 弱能 1 级变 `-4/1` → 复原后仅得 **`1/5`** 而非 **`4/5`**；3 HD 基血 10 + CON 伤 2 + 弱能 2 原有 1 点伤 `-4/1` 复原后仅得 **`6/10`** 而非 **`9/10`**）。
+      - **整改要求**：将 `afterDrain = Math.max(0, drained - removedDrain)` 提前，在 `afterDrain` 下计算 CON 变更 `delta = maximum({...after, negativeLevels: before.negativeLevels}, afterDrain) - maximum(before, afterDrain)`（验证满血 `1/1` 仍按 `max` 封顶 `5/5` 不溢顶，带伤 `-4/1` 精准复原 `4/5` 与 `9/10`），补齐组合复原带原有伤势的回归测试。
 
 ---
 
