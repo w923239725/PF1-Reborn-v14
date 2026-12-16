@@ -28,7 +28,7 @@
       <label><input type="checkbox" name="cover" {{checked tactics.cover}}> {{localize "Reborn.Battle.cover"}}</label>
       <label><input type="checkbox" name="totalCover"> {{localize "Reborn.Battle.totalCover"}}</label>
       <label>{{localize "Reborn.Battle.conceal"}}
-        <select name="conceal"><option value="0">0%</option><option value="20">20%</option><option value="50" {{#if tactics.conceal}}selected{{/if}}>50%</option></select>
+        <select name="conceal"><option value="0">0%</option><option value="20" {{#if (eq tactics.conceal 20)}}selected{{/if}}>20%</option><option value="50" {{#if (eq tactics.conceal 50)}}selected{{/if}}>50%</option></select>
       </label>
       <label>d100<input name="percentile" type="number" value="{{tactics.percentile}}" min="1" max="100" required></label>
     </div>

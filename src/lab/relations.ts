@@ -10,6 +10,7 @@ import { inReach, onPlane } from "./space";
 import { LabError } from "./settlement";
 import { stature } from "../character/stature";
 import { healthState } from "../depth/health";
+import { sight } from "../defense/state";
 
 export const activeEvents=(c:Combat)=>openEvents(c).filter(e=>e.phase==="done" && reached(c,e.clock));
 
@@ -63,6 +64,8 @@ export function veil(c:Combat,id:string) {
 }
 export function unseen(c:Combat,subject:string,observer:string) {
   if (subject===observer || !veil(c,subject)) return false;
+  const p=c.turns.find(p=>p.id===observer);
+  if (p?.actor && p.token && sight(c,{...p,id:p.id,actor:p.actor,token:p.token}).seeInvisible) return false;
   const seen=activeEvents(c).filter(e=>e.detect?.subject===subject && e.detect.observer===observer).at(-1);
   return !seen?.detect?.enabled;
 }

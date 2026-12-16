@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 待审核 |
 | **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 已验收封板 |
 | **v1.4.13** | **P15.8-TableDepth 特批定向补丁** | 严格限定闭环 `v1.4.12` 仅余 3 处纯数值封顶边界 `P15.8-R3-M1`（单卡与时间面板 `dailyReset()` 扣除战斗负向等级）、`P15.8-R3-M2`（正负值 `when==="wounded"` 房规统一对齐无伤上限且 CON 恢复绝不倒扣血）与 `P15.8-R3-M3`（`syncCon()` 在解除后 `afterDrain` 与前后较少 `baseLevels` 基准下计算 CON 差值）（新增 13 项回归） | 70 文件 / 2,602 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.12** | **P15.8-TableDepth 复审补丁** | 闭环 `v1.4.11` 复审全部 3 项 Medium `P15.8-R2-M1`（复原弱能术及各类负向等级返还按最终 `drained` 真实新上限封顶）、`P15.8-R2-M2`（`when==="wounded"` 加血房规无伤上限扣除持久与战斗负向等级，同步补齐直接加血与治疗法术封顶）、`P15.8-R2-M3`（战斗弱能术致死写入 `event.freed` 解除擒抱且 `activeHold()` 排除死/昏迷）及 `P15.8-R2-L1`（4 处界面前置禁疗死人）（新增 15 项回归及 14.360 真机复验） | 70 文件 / 2,589 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
@@ -68,6 +69,26 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.15 · P15.9-CombatDefenses 复合防御阵列、SR/失手率/镜影术与目标关联条件加值
+- **交付版本**：`v1.4.15`（基于 `09663cb`；请用 `git diff 09663cb..HEAD` 核验）
+- **本轮开发任务范围（P15.9-CombatDefenses，3 项高内聚战斗结算模块）**：
+  1. **复合防御阵列（`src/defense/{model,guards,guard-panel}.ts`、`src/rules/{mitigation,attack,components}.ts`、`public/guard.css`）**：100% 向后兼容既有单条 `Mitigation`，支持同时挂载多条物理 DR（全/任一材质·阵营·魔法·伤害类型突破条件，多条生效取最高单条，接触攻击与能量伤害不吃物理 DR）与五能量（`acid`/`cold`/`electricity`/`fire`/`sonic`）抗力/免疫/易伤（免疫归 0；易伤先 `Math.floor(amount * 1.5)` 再减抗力）；混合伤害逐段独立结算并输出 GM 完整拆解，玩家侧与共享投影严禁泄露未授权防御真值；
+  2. **法术抗力（SR）、失手率（Concealment）与镜影术（Mirror Image）（`src/defense/{roll,resolution,state,service}.ts`、`src/spells/{cast,engine}.ts`、`src/lab/{attack,battle,battle-state,outcomes,rolls,settlement,volley}.ts`）**：允许 SR 的法术在指定 GM 权威锁内独立掷 `1d20 + CL (+ 法术穿透/高等法术穿透)` vs 目标 SR（零预览反推、拒客户端伪造骰）；20%/50% 隐蔽与移位/隐形触发权威失手率检定（含真知/看破标示与 GM 临时改判隐蔽防泄露）；镜影术支持上限 8 像、常规施法生成与到期、命中按 `1d(1 + 镜像数)` 判定真身或镜像、判中镜像或近失 ≤ 5 碎 1 像，全链路接入战斗撤销恢复镜像数/HP/法术位；
+  3. **目标绑定型动态条件加值（`src/defense/{state,target-panel,resolution}.ts`、`public/targets.css`、`public/templates/attack.hbs`）**：覆盖圣武士制裁邪恶（魅力加命中与对目标偏斜 AC、职业等级加伤、首击对邪恶异界/龙/不死翻倍、穿透目标 DR，含首击翻倍撤回）、游侠宿敌（按目标类型/亚种自动或手动标记加攻伤）、破敌武器（强化 `+2` 与 `+2d6` 绑定至当前攻击方案）及通用研究目标扩展槽；严格按目标隔离、换目标自动退效、零污染角色全局常驻数值，支持战斗撤销与已删非链接棋子自动关窗。
+- **明确非目标（不审作缺漏）**：按防返工切分纪律，本阶段**仍不修改** `sbc` 怪物解析器、`exchange` 迁移字段映射（仅更新 `contract.ts` 版本兼容白名单）、`README` 与 `ROADMAP`（留待 `P16-CoreSeal` 一次性收口）；目标标记每日使用次数由 GM 手记、防御配置随角色文档受 Foundry 文档权限约束；宿主 14.360 受限合集已知 `#handleUpdateDocuments` `_source` 日志按既有安全边界未放宽权限或吞错。
+- **关键文件与产出**：`src/defense/*`、`public/{guard,targets}.css`、`public/templates/attack.hbs`、`src/rules/{attack,components,mitigation,technique}.ts`、`src/lab/{actions,attack,battle,battle-state,foundry,outcomes,relations,rolls,settlement,volley}.ts`、`src/spells/{cast,engine}.ts`、`src/character/actor.ts`、`src/governance/guards.ts`、`src/models.ts`、`src/summaries.ts`、`tests/combat-defenses.test.mjs`、`docs/p15.9-combat-defenses-acceptance.md`、`docs/p15.9-combat-defenses-deferred-issues.md`、`RELEASE_NOTES_v1.4.15.md`。
+- **重点审核焦点**：
+  1. **权威骰防伪造与全链路防剧透红线**：核查 SR 穿透、20%/50% 隐蔽失手率（含 GM 临时改判隐蔽）、镜影分流骰全部在指定 GM 权威锁内独立生成（拒绝客户端自带骰值）；玩家端预览、聊天卡、`summaries.ts` 与共享战斗投影严禁泄露未授权目标 DR 条件、抗性/易伤真值、精确 SR、镜像分流骰或制裁首击私有键；普通玩家无两块 GM 面板入口且拒读私账；
+  2. **复合防御与战斗结算规则准确性**：核查多条物理 DR 穿透与取高、接触/能量不吃 DR、五能量免疫/易伤（先 `Math.floor(amount * 1.5)` 再减抗力）与混合伤害逐段结算、既有单条 `Mitigation` 100% 向后兼容；SR 双穿透加值与不吃 SR 法术；镜影术上限 8、近失 1–5 碎像、范围效果不碎像、重复预览不重复扣像；
+  3. **目标隔离与战斗撤销一致性**：核查制裁邪恶/宿敌/破敌/研究目标仅对匹配/标记目标生效、换目标退效且绝不污染全局常驻数值；撤销攻击精准恢复 HP、镜像数、首击翻倍标记与法术位；非链接棋子删除或同 ID 换实例防错写；
+  4. **防返工边界与合规**：确认未触碰 `sbc`/迁移字段/`README`/`ROADMAP`、`guard.css`/`targets.css` 零外链作用域隔离、零 XSS、`1.4.15` 全清单与 `RELEASE_NOTES_v1.4.15.md` 一致、`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 71 个测试文件、**2,640 项全部通过**（新增 33 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成混合伤害 `200→181→200`、制裁换目标退效与撤回恢复首击、20%/50% 与手裁 20% 隐蔽私密保护、镜像 `8→7→8` 与施法生成 5 像退位、双穿透 `+4` 对 SR 37/10、删非链接棋子自动关窗与玩家拒读私账实测；Gemini 4 Neon 初审 1 Medium + 1 Low 已修复并复核放行。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.14 · P15.8-TableDepth 监督批准最终精确收口补丁
 - **交付版本**：`v1.4.14`（基于 `90d3662`；请用 `git diff 90d3662..HEAD` 核验）

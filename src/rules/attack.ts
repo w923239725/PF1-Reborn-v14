@@ -1,4 +1,5 @@
-import { mitigate } from "./mitigation";
+import { energyAmount, mitigate } from "./mitigation";
+import { rollImage } from "../defense/roll";
 import type { Mitigation } from "./mitigation";
 import { tacticalModifiers, validDie } from "./encounter";
 export { validDie };
@@ -32,6 +33,9 @@ export interface AttackPool {
 }
 
 export interface AttackFacts {
+  mirror?:{key:string;count:number;rolls:Record<number,number>};
+  firstSmite?:{key:string;amount:number};
+  bane?:[number,number];
   heldManeuver?:boolean;
   criticalImmune?:boolean;
   lostDex?:boolean;
@@ -111,6 +115,7 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
       morale < 0 || markedMorale < 0 || (damage !== null && (!Number.isSafeInteger(damage) || damage < 0)) ||
       (ruling.confirmation !== undefined && !validDie(ruling.confirmation))) throw new RangeError("Invalid attack input");
   if (pool) validatePool(pool);
+  if (facts.bane && (facts.bane.length!==2 || facts.bane.some(v=>!inRange(v,1,6)))) throw new RangeError("Invalid bane dice");
 
   const useMark = marked && markedMorale > morale;
   const bonus = useMark ? markedMorale : morale;
@@ -120,7 +125,9 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
   const adjusted = checkedSum(adjustment, mods.attack);
   const primary = check(die, base, bonus, adjusted, effectiveAC);
   const total = primary.total;
-  const hit = primary.hit && !mods.missed;
+  const mirror=facts.mirror;
+  const imageHit=mirror && !mods.missed && rollImage(primary.hit,total-effectiveAC,mirror.count,mirror.rolls[mirror.count])?mirror.key:undefined;
+  const hit = primary.hit && !mods.missed && !imageHit;
   const damagingHit = hit && mode !== "maneuver";
   const confirmationDie = ruling.confirmation ?? pool?.confirmation;
   const confirmation = damagingHit && pool && die >= pool.profile.threshold && confirmationDie !== undefined
@@ -132,7 +139,8 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
   const multiplier = confirmation?.hit && pool ? pool.profile.multiplier : 1;
   // Repeat the base roll and its modifier, not the first roll's result or the extra dice.
   const parts = damagingHit && pool?.profile.count ? {
-    groups: pool.groups.slice(0, multiplier), flat: pool.profile.flat + (tactics?.damagePenalty ?? 0), extra: pool.extra
+    groups: pool.groups.slice(0, multiplier), flat: pool.profile.flat + (tactics?.damagePenalty ?? 0)+(facts.firstSmite?.amount??0),
+    extra:facts.bane?pool.extra.concat(facts.bane):pool.extra
   } : null;
   const raw = parts ? checkedSum(...parts.groups.flat(), parts.flat * multiplier, ...parts.extra) : null;
   const minimum = raw !== null && raw < 1;
@@ -142,10 +150,11 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
   const mixed=raw!==null && facts.components && pool
     ? reduceHit(raw,pool.components??[],{...facts.components,precisionImmune:ruling.precisionImmune??facts.components.precisionImmune},uses,damage!==null,touch) : undefined;
   const beforeMitigation=mixed?mixed.physical+mixed.energy.reduce((n,r)=>n+r.raw,0):minimum?1:raw??0;
-  const exposed = mixed || facts.guard?.immune || damage !== null ? beforeMitigation : consume(uses,facts.barrier,beforeMitigation);
-  const net = mixed?.total??(facts.guard ? mitigate(exposed, facts.guard, touch) : exposed);
+  const adjustedAmount=facts.guard && facts.guard.type!=="physical"?energyAmount(beforeMitigation,facts.guard):beforeMitigation;
+  const exposed = mixed || facts.guard?.immune || damage !== null ? adjustedAmount : consume(uses,facts.barrier,adjustedAmount);
+  const net = mixed?.total??(facts.guard ? mitigate(exposed, {...facts.guard,vulnerable:false}, touch) : exposed);
   const minimumNonlethal = minimum && (mixed?mixed.physical===0 && mixed.total===0 &&
-    (mixed.bypass || facts.components?.dr===0):net>0);
+    (mixed.bypass || facts.components?.dr===0 && !mixed.checks?.some(r=>!r.bypass && r.amount)):net>0);
   const automatic = mixed?net:minimum?0:net;
   const override = damagingHit ? damage : null;
   const loss = afterTemporary(uses,facts.temporary ?? [],facts.sheetTemp ?? 0,override ?? automatic);
@@ -155,6 +164,8 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
   // Keep target AC and HP out of the shared breakdown.
   return {
     rolled, die, base, morale, markedMorale, generalReason, markedReason, bonus,
+    ...(imageHit && {imageHit}),...(damagingHit && facts.firstSmite && {smiteHit:facts.firstSmite.key}),
+    ...(mirror && !mods.missed && primary.hit && {imageRoll:{faces:mirror.count+1,die:mirror.rolls[mirror.count]}}),
     ...(exempt && {grappleCheck:true}),
     adjustment, total, hit, mode, confirmation, parts, minimumNonlethal,
     ...(criticalImmune && confirmation && {criticalImmune:true,confirmed}),

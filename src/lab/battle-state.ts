@@ -20,6 +20,7 @@ import { openEvents } from "./private-events";
 import { activeEvents, grapple, unseen } from "./relations";
 import { healthState } from "../depth/health";
 import type { Vitals } from "../depth/rules";
+import { obscurity } from "../defense/state";
 
 export type Combat = foundry.documents.Combat;
 export type Actor = foundry.documents.Actor;
@@ -39,6 +40,10 @@ export interface Change {
 }
 
 export interface Event {
+  binding?:{slot:import("../defense/model").TargetSlot;owner:string;recipient:string;scheme:string};
+  images?:{count:number;end:Clock;owner:string};
+  imageHits?:string[];
+  smites?:string[];
   limb?:boolean;
   card?:{id:string;first:number;count:number;total:number};
   technique?:import("./capacity").Charge;
@@ -202,7 +207,7 @@ export function tactics(c: Combat, from: Participant, to: Participant, percentil
       opposed(from.token, to.token, p.token, size));
   return {
     flank, charge, ranged: !charge && rangedAttack(from.token,to.token,selected(from.actor)),
-    cover:line==="cover",space:spatialLabel(from.token,to.token),conceal: source.has("blind") || unseen(c,to.id,from.id) ? 50 : 0, percentile, index,
+    cover:line==="cover",space:spatialLabel(from.token,to.token),conceal:obscurity(c,from,to,source.has("blind")).conceal,percentile,index,
     attackPenalty: penalty(source), damagePenalty: source.has("sickened") ? -2 : 0,
     defensePenalty: (target.has("charging") ? -2 : 0) +
       (target.has("stunned") ? -2 : 0) + (target.has("blind") ? -2 : 0),

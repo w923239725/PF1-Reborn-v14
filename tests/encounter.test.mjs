@@ -7,6 +7,7 @@ import { change, closeManually, commit, reverse } from "../src/lab/battle-ledger
 import { activeTurn } from "../src/lab/turn";
 import { remaining } from "../src/lab/settlement";
 import { runCommand, signature } from "../src/lab/battle";
+import * as attackUI from "../src/lab/attack";
 import { stamp } from "../src/character/actor";
 import { writeHealth } from "../src/lab/health-write";
 import { castMenu, checkMenu } from "../src/spells/cast";
@@ -22,6 +23,7 @@ import { useDevice } from "../src/spells/cast";
 import { deviceAction, devices } from "../src/spells/consumable";
 import { basic } from "../src/economy/pricing";
 import { initGuards } from "../src/governance/guards";
+import { images } from "../src/defense/state";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -110,7 +112,7 @@ it("keeps complete v14 source and embedded spell changes in both preview and she
 
 function spellFixture(s) {
   const battle = encounter();
-  if (["invisibility","greater-invisibility"].includes(s.id)) {
+  {
     battle.c.id="privateCombat001";
     foundry.utils.randomID=()=>"privateAction001";
     const vault={};
@@ -144,7 +146,10 @@ function spellFixture(s) {
   });
   foundry.applications = { api:{ DialogV2:{input,confirm:vi.fn(async () => true)} } };
   foundry.utils.escapeHTML = s => s;
-  foundry.dice = { Roll:class {async evaluate(){return {total:10}}} };
+  foundry.dice = { Roll:class {
+    constructor(formula){this.formula=formula}
+    async evaluate(){return {total:this.formula==="1d4"?3:10}}
+  } };
   vi.stubGlobal("ui",{notifications:{info:vi.fn()}});
   return {...battle,source,target,key,data};
 }
@@ -237,6 +242,54 @@ it.each([...spells,...supplements].filter(s => s.tier !== "L1"))("keeps $id unde
   expect(JSON.stringify(turns.map(p => p.actor.system))).toBe(before);
 });
 
+it("keeps a last-minute concealment ruling and its d100 off public combat flags",async()=>{
+  const {c,source,target,storage}=spellFixture(spells.find(s=>s.id==="fireball"));
+  source.actor.system.damage={count:1,faces:6,flat:0,extraD6:0,threshold:20,multiplier:2};
+  Object.assign(target.actor.system,{ac:10,dr:0});
+  vi.stubGlobal("document",{createElement:()=>({children:[],append(n){this.children.push(n)}})});
+  foundry.dice.Roll=class {
+    constructor(formula){this.formula=formula}
+    async evaluate(){
+      const faces=Number(this.formula.slice(2)),total=faces===100?19:Math.min(faces,12);
+      return {formula:this.formula,total,dice:[{faces,values:[total]}]};
+    }
+  };
+  const review=vi.spyOn(attackUI,"adjudicate").mockImplementation(async f=>{
+    expect(f.tactics.conceal).toBe(0);
+    return {die:f.die,adjustment:0,damage:null,tactics:{...f.tactics,conceal:20}};
+  });
+  try {
+    await runCommand(activeTurn(),"strike",source.id,[target.id],"prone",1);
+    expect(events(c)[0].summary).toContain("20% · d100 19");
+    expect(storage.events[0]).toMatchObject({private:true,summary:"GM",targets:[]});
+    expect(JSON.stringify(storage)).not.toContain("d100");
+  } finally {review.mockRestore()}
+});
+
+it("applies the actual GM draw and piercing feats, not a supplied SR edit, then refunds the slot",async()=>{
+  const {c,target,source,key,storage}=spellFixture(spells.find(s=>s.id==="fireball"));
+  target.actor.system.battle.sr=24;
+  source.actor.items=["spellPenetration","greaterSpellPenetration"].map(contentId=>({type:"feat",system:{contentId}}));
+  await castMenu(activeTurn());
+  const [e]=events(c);
+  expect(e.summary).toContain("SR 10 + 9 + 4 / 24");
+  expect(e.results[target.id].resisted).toBe(true);
+  expect(JSON.stringify(storage)).not.toContain("SR 10");
+  expect(target.actor.system.hp.value).toBe(10);
+  await reverse(c,e.id);
+  expect(source.actor.system.spellSlots[key].spent).toEqual([]);
+});
+it("binds mirror image to the caster and restores its slot and count on reversal",async()=>{
+  const {c,source,target,key,storage}=spellFixture(spells.find(s=>s.id==="mirror-image"));
+  await castMenu(activeTurn());
+  const [e]=events(c);
+  expect(images(c,source)).toEqual({key:e.id,count:6});
+  expect(images(c,target)).toBeUndefined();
+  expect(storage.events[0]).not.toHaveProperty("images");
+  await reverse(c,e.id);
+  expect(images(c,source)).toBeUndefined();
+  expect(source.actor.system.spellSlots[key].spent).toEqual([]);
+});
 it("does not change slots, actions or HP when the GM declines a preview", async () => {
   const {c,turns} = spellFixture(spells.find(s => s.id === "fireball"));
   const before = JSON.stringify(turns.map(p => p.actor.system));

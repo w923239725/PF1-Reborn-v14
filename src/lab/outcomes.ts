@@ -10,6 +10,7 @@ import type { ActiveTurn } from "./turn";
 
 export interface TargetRoll {
   p:Participant;detail:string;uses:Use[];
+  imageHit?:string;
 }
 export function verdict(r:Result) {
   return [r.hit===undefined?"":r.hit?say("命中","Hit"):say("未命中","Miss"),
@@ -38,6 +39,10 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
   const status=verdict(result)||say("生效","Resolved");
   const success=result.saved??(result.resisted?false:result.hit);
   if (edit.skip) {
+    if (event.imageHits) {
+      const image=row.imageHit;
+      if (image) event.imageHits=event.imageHits.filter(key=>key!==image);
+    }
     event.changes=event.changes.filter(d=>d.id!==id);
     event.results![id]={};
     return {target:id,label:`${p.token.name} · ${say("改判无效","Ignored")}`,damage:0,detail};

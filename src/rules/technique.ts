@@ -45,6 +45,7 @@ export function branchGrant(key:string,caster:string,subject:string,b:Branch) {
 }
 
 export interface Checks {
+  penetrationBonus?:number;
   caster:string;subject:string;key:string;amounts:number[];
   dc:number;sr:number;penetration:number;save:number|null;saveDie:number;
   attack:number;attackDie:number;ac:number|null;miss:boolean;
@@ -60,7 +61,7 @@ export function resolveTechnique(t:Technique,x:Checks):Outcome {
     if (!out.hit) return out;
   }
   if (t.sr && x.sr>0) {
-    out.resisted=x.penetration+t.cl<x.sr;
+    out.resisted=x.penetration+t.cl+(x.penetrationBonus??0)<x.sr;
     if (out.resisted) return out;
   }
   if (t.save!=="none") {

@@ -7,6 +7,7 @@ import { stacksBySource } from "../providers";
 import type { Assisted, Modifier, Scale, SpellDefinition, Stat } from "./schema";
 
 export interface SpellInput {
+  penetrationBonus?:number;
   cl: number; dc: number; caster: string; subject: string; allied: boolean;
   hp: number; max: number; undead: boolean; sr: number; save: number | null; touch: number | null;
   attack: number; penetration: number; saveDie: number; attackDie: number;
@@ -67,7 +68,7 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
     if (!out.hit) return out;
   }
   if (r.sr || hostileHealing) {
-    out.resisted = t.penetration + t.cl < t.sr;
+    out.resisted = t.penetration + t.cl + (t.penetrationBonus??0) < t.sr;
     if (out.resisted) return out;
   }
   if (r.save && (!r.healing || hostileHealing)) {

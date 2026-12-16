@@ -63,9 +63,13 @@ export function plan(id: string, gm: string, player: string, preview: Snapshot, 
   const shared=attack && {...attack};
   if (shared) {
     delete shared.notes;
+    delete shared.imageHit;
+    delete shared.imageRoll;
+    delete shared.smiteHit;
     delete shared.criticalImmune;
     delete shared.confirmed;
     delete shared.grappleCheck;
+    delete shared.mixed;
   }
   return {
     id, gm, player, target: live.target, inherited: live.inherited, loss,

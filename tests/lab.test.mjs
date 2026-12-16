@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initLab } from "../src/lab/foundry";
 import * as attackUI from "../src/lab/attack";
+import { spatialStamp } from "../src/lab/stamp";
+import { mapStamp } from "../src/lab/space";
+import { emptyDefense } from "../src/defense/model";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -84,6 +87,37 @@ it("records misses without overwriting HP or the last reversible damage", async 
   expect(actor.flags[`labReceipts.${"b".repeat(16)}`]).toMatchObject({
     status: "resolved", loss: 0, attack: { total: 17, hit: false }
   });
+});
+
+it.each([true,false])("uses the GM's hidden roll for a player request, even with a supplied d100: %s",async forged=>{
+  const {actor,source,token,render,error}=setup();
+  const origin=token.parent.tokens[1],scene=token.parent;
+  Object.assign(origin,{disposition:1});token.disposition=-1;
+  source.uuid=`Actor.${source.id}`;source.getFlag=()=>null;
+  source.system={attack:{base:5,morale:0,markedMorale:0},damage:{count:1,faces:6,flat:2,extraD6:0,threshold:20,multiplier:2},
+    hp:{value:20,temp:0},battle:{level:5},magic:{enhancement:0}};
+  Object.assign(actor.system,{ac:12,defenses:{flat:12},battle:{},magic:{},dr:0,defenseArray:{...emptyDefense,conceal:20}});
+  const turns=[origin,token].map((token,i)=>({id:`p${i}`,token,actor:token.actor}));
+  const c=game.combat={id:"test",round:2,turn:0,started:true,active:true,turns,combatant:turns[0],
+    getFlag:(_,k)=>k==="turnTracker"?"enabled":undefined};
+  game.combats=[c];
+  const button=render("z".repeat(16),"attack"),message=[...game.messages.values()][0];
+  const data=message.getFlag();
+  const spatial=JSON.stringify([c.id,c.round,c.turn,...[origin,token].map(t=>[t.id,t.level,t.elevation,t.x,t.y,t.width,t.height]),
+    undefined,undefined,mapStamp(scene)]);
+  message.getFlag=()=>({...data,mode:"normal",damageType:"physical",spatial:spatialStamp(spatial)});
+  message.rolls=[20,20,6,6,...(forged?[100]:[])].map(faces=>{
+    const total=faces===100?100:faces===6?4:14;
+    return {formula:`1d${faces}`,dice:[{faces,values:[total]}],total};
+  });
+  const evaluate=vi.fn(async()=>({total:13}));
+  foundry.dice={Roll:class {constructor(formula){expect(formula).toBe("1d100")} evaluate=evaluate}};
+  const review=vi.spyOn(attackUI,"adjudicate").mockResolvedValue(null);
+  await button.click();
+  expect(error).not.toHaveBeenCalled();
+  expect(evaluate).toHaveBeenCalledWith({allowInteractive:false});
+  expect(review.mock.calls[0][0].tactics).toMatchObject({conceal:20,percentile:13});
+  expect(actor.update).not.toHaveBeenCalled();
 });
 
 it("refuses to apply the preview when AC changes during review", async () => {

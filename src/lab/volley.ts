@@ -12,7 +12,8 @@ import { battleSignal, localDice } from "../lifecycle";
 import { attackFacts, breakdown } from "./attack";
 import { costFor, signature, start } from "./battle";
 import { change } from "./battle-ledger";
-import { disabled, events, statuses, tactics, type Participant } from "./battle-state";
+import { disabled, events, statuses, tactics, type Event, type Participant } from "./battle-state";
+import { attackDefense, trackHit } from "../defense/resolution";
 import { say, submit, type Edit, type Line } from "./cards";
 import { verdict } from "./outcomes";
 import { grapple, veil } from "./relations";
@@ -44,14 +45,22 @@ function available(u:Use|undefined,prior:Use[]) {
 }
 
 // Replay the original dice against a local copy of resource pools, never the documents.
-export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new Set<string>()) {
+export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new Set<string>(),earlier:Event[]=[]) {
   const balances=new Map<string,{p:Participant;value:number;temp:number}>();
   const uses:Use[]=[],lines:Line[]=[];
   const hits=new Map<string,ReturnType<typeof resolveAttack>[]>();
   const trips=new Set<string>();
+  const spentDefense:Pick<Event,"imageHits"|"smites">={};
+  const images=earlier.flatMap(e=>e.imageHits??[]),smites=new Set(earlier.flatMap(e=>e.smites??[]));
   for (const [i,row] of rows.entries()) {
     const {p,scheme,offset}=row;
     const f=structuredClone(row.facts);
+    if (f.mirror) {
+      const key=f.mirror.key;
+      f.mirror.count-=images.filter(k=>k===key).length;
+      if (!f.mirror.count) delete f.mirror;
+    }
+    if (f.firstSmite && smites.has(f.firstSmite.key)) delete f.firstSmite;
     const down=prone.has(p.id) || trips.has(p.id) || f.tactics?.targetProne;
     if (down && f.tactics) f.tactics.targetProne=true;
     const hp=balances.get(p.id)??{p,value:p.actor.system.hp.value,temp:p.actor.system.hp.temp};
@@ -70,6 +79,9 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
     const extra=row.extra?say("（额外一击）"," (extra attack)"):"";
     const label=`${scheme?.name??say("攻击","Attack")}${extra} ${offset>=0?"+":""}${offset} → ${p.token.name} · ${edit.skip?say("无效","Ignored"):verdict({hit:result.hit,critical:result.confirmation?.hit})}`;
     if (!edit.skip) {
+      trackHit(spentDefense,result);
+      if (result.imageHit) images.push(result.imageHit);
+      if (result.smiteHit) smites.add(result.smiteHit);
       uses.push(...result.uses);
       const absorbed=Math.min(hp.temp,result.loss);
       hp.temp-=absorbed;
@@ -113,7 +125,7 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
   }]));
   if (recording()) for (const [id,group] of hits)
     if (!results[id].hit && group.some(r=>r.die===1)) missed(results[id]);
-  return {uses,changes,results,lines,trips};
+  return {uses,changes,results,lines,trips,...spentDefense};
 }
 
 export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean) {
@@ -151,6 +163,7 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
     facts.tactics=tactics(c,from,p,facts.percentile);
     facts.base+=offset;
     applyMagic(c,from,p,facts,!!base.reveal && rolled.length>0);
+    await attackDefense(c,from,p,facts,rolled.filter(row=>row.p.id===p.id).length);
     let trip:AttackFacts|undefined;
     if (scheme?.trip && !facts.tactics.ranged && !facts.tactics.targetProne) {
       const cmb=from.actor.system.attack.cmb,cmd=p.actor.system.defenses.maneuver;
@@ -166,9 +179,10 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
   await submit(turn,expected,{title,cost,attack:true,size:rolled.length,build:(first,count,edits)=>{
     const log=first?events(c):[];
     const ref=log.find(e=>e.id===base.id)?.card?.id;
-    const prior=ref?log.filter(e=>e.card?.id===ref && e.phase==="done").flatMap(e=>e.uses??[]):[];
+    const earlier=ref?log.filter(e=>e.card?.id===ref && e.phase==="done"):[];
+    const prior=earlier.flatMap(e=>e.uses??[]);
     const prone=new Set(first?targets.filter(p=>statuses(c,p.id).has("prone")).map(p=>p.id):[]);
-    const {lines,trips,...details}=volleyRows(rolled.slice(first,first+count),edits.slice(first,first+count),prior,prone);
+    const {lines,trips,...details}=volleyRows(rolled.slice(first,first+count),edits.slice(first,first+count),prior,prone,earlier);
     const event:typeof base={...structuredClone(base),...details,targets:[...new Set(lines.map(r=>r.target))],
       reveal:!first && !!base.reveal,ranged:rolled[first].facts.tactics?.ranged,schemeId:rolled[first].scheme?.id??""};
     if (trips.size) {

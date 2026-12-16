@@ -6,6 +6,7 @@ import { deriveBooks } from "./character/daily";
 import { companionHP, wolf } from "./character/companion";
 import { defaultLoadout, selected } from "./rules/loadout";
 import { derivedPools } from "./content/character";
+import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
 import { manualMax } from "./depth/health";
 
@@ -48,6 +49,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       stature:new ObjectField({required:true,nullable:false,initial:{base:"auto",shape:"tall"}}),
       loadout:new ObjectField({required:true,nullable:false,initial:defaultLoadout}),
       spellFx:new ObjectField({required:true,nullable:false,initial:{}}),
+      defenseArray:new ObjectField({required:true,nullable:false,initial:emptyDefense}),
       timed:new ObjectField({required:true,nullable:false,initial:{entries:[]}}),
       venue:new foundry.data.fields.StringField({required:true,initial:"none"}),
       secret:new BooleanField({initial:false}),

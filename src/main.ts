@@ -38,6 +38,7 @@ import { initPrep } from "./prep";
 import { initAudit } from "./prereq/panel";
 import { initChronicle } from "./chronicle";
 import { initDepth } from "./depth";
+import { initDefense } from "./defense";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -122,6 +123,7 @@ Hooks.once("init", () => {
   initCompact();
   initDashboard();
   initDepth();
+  initDefense();
   initContentPanel();
   initImport();
   initDrops();

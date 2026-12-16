@@ -1,3 +1,7 @@
+import { energyPacket, guards, penetrationBonus } from "../defense/guards";
+import { authorityDie, intercept } from "../defense/resolution";
+import { obscurity, smiteDefense } from "../defense/state";
+import { physicalDR } from "../rules/components";
 import { character, designated, type Actor } from "../character/actor";
 import { mod } from "../character/rules";
 import { penalty, type Condition } from "../rules/encounter";
@@ -172,7 +176,7 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const defense=touch?(flat?stats.defenses.flatTouch:stats.defenses.touch):flat?stats.defenses.flat:stats.ac;
       if (t.attack!=="none" && defense==null) throw new LabError("MissingDefense");
       const ac=defense===null?null:defense+defenseModifier(list,p.actor,touch,flat)+(cover?4:0)+
-        (flat?0:stance(c,p).dodge)+(held?dexLoss(p,flat):0);
+        (flat?0:stance(c,p).dodge)+(held?dexLoss(p,flat):0)+smiteDefense(c,source,p);
       const mod=save===null?null:save+saveBonus(list,t.save)+penalty(conditions)+(t.save==="ref"?2*(Number(cover)-Number(!!held)):0);
       return {p,list,stats,mod,ac,denied};
     });
@@ -188,14 +192,23 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const attack=t.bonus-levelPenalty(actor)+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
         {filters:[t.attack==="rangedTouch"?"ranged":"melee","marked"]})-stacked(offense,"negativeLevels")-
         (grapple(c,source.id)?(t.attack==="rangedTouch"?4:2):0);
-      const miss=t.attack!=="none" && (unseen(c,p.id,source.id) || statuses(c,source.id).has("blind"))?await dice("1d100"):0;
-      const penetration=t.sr && stats.battle.sr?await dice():1;
+      const chance=t.attack!=="none"?obscurity(c,source,p,statuses(c,source.id).has("blind")).conceal:0;
+      const miss=chance?await authorityDie(100):0;
+      const penetration=t.sr && stats.battle.sr?await authorityDie(20):1;
+      const pierce=penetrationBonus(actor);
       const saveDie=t.save==="none"?1:await dice();
-      const out=resolveTechnique({...t,cl},{key,caster:source.id,subject:p.id,amounts,dc,attackDie,attack,ac,miss:miss>0 && miss<=50,
-        sr:stats.battle.sr,penetration,saveDie,save:mod});
+      const concealed=!!miss && miss<=chance;
+      const out=resolveTechnique({...t,cl},{key,caster:source.id,subject:p.id,amounts,dc,attackDie,attack,ac,miss:concealed,
+        sr:stats.battle.sr,penetration,penetrationBonus:pierce,saveDie,save:mod});
       const notes:string[]=[];
-      if (out.hit!==undefined) notes.push(`d20 ${attackDie} + ${attack} / AC ${ac}${miss?` · d100 ${miss} / 50`:""}`);
-      if (out.resisted!==undefined) notes.push(`SR ${penetration} + ${cl} / ${stats.battle.sr}`);
+      const imageHit=out.hit!==undefined && ac!==null?await intercept(c,source,p,out.hit,attackDie+attack-ac,concealed):undefined;
+      if (imageHit) {
+        (e.imageHits??=[]).push(imageHit);
+        out.hit=false;out.damage=[];delete out.grant;delete out.saved;delete out.resisted;
+        notes.push(say("镜像消散 −1","Mirror image destroyed −1"));
+      }
+      if (out.hit!==undefined) notes.push(`d20 ${attackDie} + ${attack} / AC ${ac}${miss?` · d100 ${miss} / ${chance}`:""}`);
+      if (out.resisted!==undefined) notes.push(`SR ${penetration} + ${cl} + ${pierce} / ${stats.battle.sr}`);
       if (out.saved!==undefined) {
         notes.push(`${game.i18n.localize(`Reborn.Battle.${t.save}`)} ${saveDie} + ${mod} / DC ${dc} · ${t.check}`);
         consume(uses,pool(grants,"guidance"),1);
@@ -204,17 +217,17 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       for (const damage of out.damage) {
         const energy=energyTypes.find(v=>v===damage.type),raw=damage.amount;
         if (energy) {
-          const protection=stats.energy[energy];
-          damage.amount=protection.immune?0:Math.max(0,consume(uses,pool(grants,"absorb",energy),raw)-
-            Math.max(protection.resistance,stacked(list,"resist",{energy})));
-        } else if (damage.type==="physical" && !["touch","rangedTouch"].includes(t.attack)) damage.amount=Math.max(0,raw-stats.dr);
+          const reduced=energyPacket(p.actor,energy,raw,stacked(list,"resist",{energy}),uses,pool(grants,"absorb",energy));
+          damage.amount=reduced.net;notes.push(reduced.detail);
+        } else if (damage.type==="physical" && !["touch","rangedTouch"].includes(t.attack))
+          damage.amount=Math.max(0,raw-physicalDR(stats.dr,guards(p.actor).dr).amount);
         notes.push(`${damage.type} ${raw} → ${damage.amount}`);
       }
       const loss=afterTemporary(uses,pools(grants,"temp"),stats.hp.temp,out.damage.reduce((n,d)=>n+d.amount,0));
       if (loss) e.changes.push(change(p,remaining({hp:stats.hp.value,temp:stats.hp.temp,target:p.actor.uuid,
         inherited:false,tempInherited:false,head:null},loss)));
       e.results[p.id]={hit:out.hit,saved:out.saved,resisted:out.resisted,damage:out.damage};
-      rows.push({p,detail:notes.join(" · "),uses});
+      rows.push({p,detail:notes.join(" · "),uses,imageHit});
     }
     battleSignal(c,e,"actionRolled");
     const values=t.parts.map((v,i)=>`${v.type} ${v.count}d${v.faces} ${v.flat>=0?"+":""}${v.flat} = ${amounts[i]}`);

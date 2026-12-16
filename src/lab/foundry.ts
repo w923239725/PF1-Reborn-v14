@@ -15,7 +15,9 @@ import { applyMagic } from "../spells/profile";
 import { mapStamp, rangedAttack, requireLine, spatialLabel } from "./space";
 import { spatialStamp } from "./stamp";
 import { selected } from "../rules/loadout";
-import { activeStances, veil } from "./relations";
+import { veil } from "./relations";
+import { attackDefense, authorityDie, trackHit } from "../defense/resolution";
+import { guards } from "../defense/guards";
 import { activeTurn } from "./turn";
 import { start, finish, signature, costFor } from "./battle";
 import { interrupt } from "./clock";
@@ -105,8 +107,8 @@ function readRequest(message: LabMessage) {
     const attackers = roster.filter(p => p.actor === source);
     const target = roster.find(p => p.token === token);
     if (target && attackers.length === 1) {
-      if (facts.percentile !== undefined) {
-        facts.tactics = tactics(combat, attackers[0], target, facts.percentile);
+      if (mode!=="maneuver") {
+        facts.tactics = tactics(combat, attackers[0], target, 100);
         if (facts.tactics.cover) facts.ac-=4;
       }
       applyMagic(combat, attackers[0], target, facts);
@@ -194,23 +196,37 @@ function receiptSignal(token: LabToken, receipt: Receipt) {
 }
 
 async function review(message: LabMessage) {
+  let approved=false;
+  await run(async()=>{approved=await reviewLocked(message);});
+  return approved;
+}
+
+async function reviewLocked(message: LabMessage) {
   const preview = readRequest(message);
   const id = message.id;
   checkUnused(id);
   const token = preview.token;
   const turn=activeTurn();
   const combat=game.combat;
+  const started=!!combat?.started;
   if (combat && !readyForPrivate(combat)) throw new LabError("Unavailable");
   const roster=combat?.started?participants(combat):[];
   const origin=roster.find(p=>p.actor===preview.source);
   const recipient=roster.find(p=>p.token===token);
   const window=origin && combat && interrupt(combat,origin.id);
-  const privateHit=preview.facts && combat && origin && recipient &&
-    (window || veil(combat,origin.id) || veil(combat,recipient.id) || preview.facts.components || activeStances(combat,origin.id).length);
-  if (preview.facts && combat && (!origin || !recipient) &&
-      (window || (origin && veil(combat,origin.id)) || (recipient && veil(combat,recipient.id)))) throw new LabError("Manual");
+  const privateHit=preview.facts && combat && origin && recipient;
+  if (preview.facts && combat?.started && (!privateHit || !preview.facts.mode || roster.filter(p=>p.actor===preview.source).length!==1))
+    throw new LabError("Manual");
   if (privateHit && (!turn || turn.combat!==combat || origin.defeated)) throw new LabError("Manual");
   const before=privateHit && turn && signature(turn);
+  const original=JSON.stringify(preview.facts);
+  if (privateHit && preview.facts) {
+    if (preview.facts.mode!=="maneuver") {
+      if (!preview.facts.tactics) throw new LabError("Manual");
+      preview.facts.percentile=preview.facts.tactics.percentile=await authorityDie(100);
+    }
+    await attackDefense(combat,origin,recipient,preview.facts);
+  } else if (preview.facts && guards(preview.actor).conceal) throw new LabError("Manual");
   notify(() => declaration(message,preview.source,token,preview.facts?.mode,preview.user.id,game.user.id));
   const ruling = preview.facts && await adjudicate(preview.facts, preview.state, {
     player: preview.user.name, source: preview.source.name, target: token.name, token: token.id
@@ -234,21 +250,23 @@ async function review(message: LabMessage) {
     });
     if (approved !== true) return false;
   }
-  await run(async () => {
+  {
     const live = readRequest(message);
     checkUnused(id);
     if (live.user !== preview.user || live.source !== preview.source || live.token !== token ||
-        live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== JSON.stringify(preview.facts)) {
+        live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== original ||
+        game.combat!==combat || !!combat?.started!==started) {
       throw new LabError("Conflict");
     }
-    const result = live.facts && ruling ? resolveAttack(live.facts, ruling) : undefined;
+    const result = preview.facts && ruling ? resolveAttack(preview.facts, ruling) : undefined;
     if (privateHit && result && before && turn) {
       const e=start(turn,origin,[recipient],"strike");
       e.private=true;
       e.ranged=result.tactics?.ranged??false;
       e.request=id;
       e.reveal=veil(turn.combat,origin.id)==="invisible";
-      e.summary=`${origin.token.name} → ${recipient.token.name} · ${result.loss}`;
+      trackHit(e,result);
+      e.summary=`${origin.token.name} → ${recipient.token.name}\n`+[...breakdown(result).children].map(el=>el.textContent).join("\n");
       e.results={[recipient.id]:{hit:result.hit,critical:!!result.confirmation?.hit,
         damage:result.mixed && result.override===null?result.mixed.packets:[{type:result.damageType??"physical",amount:result.loss}]}};
       if (!result.hit && result.die===1) missed(e.results[recipient.id]);
@@ -256,17 +274,13 @@ async function review(message: LabMessage) {
       if (result.loss) e.changes.push(change(recipient,remaining(live.state,result.loss)));
       await finish(turn,before,e,window?costFor(turn,origin,e,"standard"):undefined);
       await publishAttack(e,origin.token.name,recipient.token.name,result);
-      return;
+      return true;
     }
     const receipt = plan(id, game.user.id, live.user.id, preview.state, live.state, result);
-    if (receipt.attack?.mixed) {
-      const {mixed,...safe}=receipt.attack;
-      if (receipt.attack.override===null) receipt.packets=mixed.packets;
-      receipt.attack=safe;
-    }
+    if (result?.mixed && result.override===null) receipt.packets=result.mixed.packets;
     await write(live.actor, receipt, remaining(live.state, receipt.loss));
     if (result?.mixed) await publishAttack({id},preview.source.name,token.name,result);
-  });
+  }
   return true;
 }
 
@@ -430,10 +444,17 @@ export function initLab() {
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const reportId=message.getFlag(scope,"attackReport");
     if (validId(reportId) && message.isContentVisible && game.user.isGM && message.whisper.includes(game.user.id)) {
-      const combat=[...game.combats].flatMap(c=>{
+      const c=[...game.combats].find(c=>{
         const log=c.getFlag(scope,"events");
-        return Array.isArray(log)?log:[];
-      }).find(e=>e?.id===reportId);
+        return Array.isArray(log) && log.some(e=>e?.id===reportId);
+      });
+      const combat=c && readyForPrivate(c)?events(c).find(e=>e.id===reportId):undefined;
+      if (combat?.private && combat.gm===game.user.id && game.settings.get(scope,"labGM")===game.user.id &&
+          html.querySelector?.(".reborn-private-attack")) {
+        const trace=html.ownerDocument.createElement("pre");
+        trace.textContent=combat.summary;
+        html.append(trace);
+      }
       if ((combat?.phase??tokenReceipt(reportId)?.status)==="undone") html.append(text("Undone"));
     }
     if (!message.isContentVisible || !message.whisper.includes(game.user.id) ||

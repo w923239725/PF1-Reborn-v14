@@ -62,6 +62,7 @@ declare namespace foundry {
         creature?:({challengeRating?:number;creatureType?:string;traits?:string[];level?:number}&import("./governance/sources").Identity)|null;
         loadout:import("./rules/loadout").Loadout;
         spellFx:Record<string,import("./qol/fx").FxPreset>;
+        defenseArray:import("./defense/model").DefenseArray;
         npcScores:Partial<import("./character/rules").Scores>;
         stature:import("./rules/size").Stature;
         timed:{entries:import("./time/effects").Timed[]};

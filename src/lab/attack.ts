@@ -9,18 +9,24 @@ import { profileFor } from "../spells/profile";
 import { cn } from "../character/actor";
 import { selected } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
+import { physicalDR } from "../rules/components";
+import { guards, protection } from "../defense/guards";
 import { scope } from "./authority";
 import type { Event as BattleEvent } from "./battle-state";
 import { sizeExplanation } from "../character/stature";
 
-export async function publishAttack(event:Pick<BattleEvent,"id">,source:string,target:string,result:AttackResult) {
+export async function publishAttack(event:Pick<BattleEvent,"id"|"private">,source:string,target:string,result:AttackResult) {
   if (!result.mixed || !foundry.documents?.ChatMessage) return;
   const esc=foundry.utils.escapeHTML;
   const {kind,title,rest}=headline(result);
   const [, ...detail]=[...breakdown(result).children];
-  const rows=detail.map(n=>`<div>${esc(n.textContent??"")}</div>`).join("");
+  // Foundry may replicate whispered message data. Keep the new defense trace
+  // in the restricted event; only its GM renderer can reattach it.
+  const restricted=event.private || !!(result.mixed.checks || result.mixed.energy.length || result.mixed.dr);
+  const rows=restricted?"":detail.map(n=>`<div>${esc(n.textContent??"")}</div>`).join("");
   try {
-    const card=await foundry.documents.ChatMessage.create({whisper:[game.user.id],content:
+    const card=await foundry.documents.ChatMessage.create({whisper:[game.user.id],content:restricted?
+      `<p class="reborn-private-attack">${esc(title+rest)}</p>`:
       `<details class="reborn-breakdown"><summary class="reborn-result-${kind}">${esc(source)} → ${esc(target)} · `+
       `${esc(result.mixed.name)} · ${esc(title+rest)}</summary>${rows}</details>`,
       flags:{[scope]:{attackReport:event.id}}});
@@ -51,21 +57,22 @@ export function attackFacts(message: Pick<LabMessage, "rolls">, source: foundry.
   };
   if (target.system.loadout?.criticalImmune) facts.criticalImmune=true;
   const scheme=selected(source);
+  const array=guards(target);
   const sizeNote=mode!=="maneuver" && sizeExplanation(source,damage.ranged??!!source.system.magic?.bow,damage.effectiveSteps);
   if (sizeNote) facts.notes=[sizeNote];
   if (scheme && mode!=="maneuver" && facts.pool) {
     if (damageType!=="physical") throw new LabError("Manual");
     facts.components={scheme,bypass:target.system.loadout?.bypass??"none",bypassOr:target.system.loadout?.bypassOr,
       precisionImmune:target.system.loadout?.precisionImmune,enhancement:scheme.enhancement,
-      dr:target.system.dr,energy:structuredClone(Object.fromEntries(energyTypes.map(k=>[k,{
-        resistance:target.system.energy[k].resistance,immune:target.system.energy[k].immune
-      }])) as typeof target.system.energy)};
+      dr:target.system.dr,reductions:array.dr,
+      energy:Object.fromEntries(energyTypes.map(k=>[k,protection(target,k,array)])) as Record<typeof energyTypes[number],ReturnType<typeof protection>>};
   } else if (damageType) {
     if (damageType === "physical") {
-      facts.guard = { type: damageType, amount: target.system.dr, immune: false };
+      const dr=physicalDR(target.system.dr,array.dr,undefined,source.system.magic?.enhancement??0);
+      facts.guard = { type: damageType, amount: dr.amount, immune: false };
     } else {
-      const energy = target.system.energy[damageType];
-      facts.guard = { type: damageType, amount: energy.resistance, immune: energy.immune };
+      const energy=protection(target,damageType,array);
+      facts.guard = { type: damageType, amount: energy.resistance, immune: energy.immune,vulnerable:energy.vulnerable };
     }
   }
   try {
@@ -95,13 +102,17 @@ export function breakdown(result: AttackResult, open = false, showDefense=true) 
   summary.className=`reborn-result-${kind}`;
   summary.textContent=title+rest;
   details.append(summary);
+  if (!showDefense) return details;
   const line = (text: string) => {
     const row = document.createElement("div");
     row.textContent = text;
     details.append(row);
   };
   line(label(`Mode.${result.mode ?? "normal"}`));
-  if (showDefense) for (const note of result.notes??[]) line(note);
+  for (const note of result.notes??[]) line(note);
+  if (result.imageRoll) line(`${cn()?"镜影":"Images"} · 1d${result.imageRoll.faces} → ${result.imageRoll.die}`);
+  if (result.imageHit) line(cn()?"镜像消散 −1":"Mirror image destroyed −1");
+  if (result.smiteHit) line(cn()?"制裁邪恶：首击双倍等级":"Smite evil: double level on first hit");
   if (result.grappleCheck) line(label("GrappleCheck"));
   if (result.rolled !== result.die) line(`${label("Original")}: ${result.rolled} → ${result.die}`);
   const mods = result.mods;
@@ -126,9 +137,9 @@ export function breakdown(result: AttackResult, open = false, showDefense=true) 
   const check = result.confirmation;
   if (check) {
     const original = check.rolled !== check.die ? `${check.rolled} → ` : "";
-    const confirmed=showDefense?(result.confirmed??check.hit):check.hit;
+    const confirmed=result.confirmed??check.hit;
     line(`${label("Confirm")}: ${original}${check.die} ${formula} = ${check.total} · ${label(confirmed ? "Success" : "Failure")}`);
-    if (result.criticalImmune && showDefense) line(cn()?"目标免疫重击，按普通命中结算":"Critical immunity: normal hit");
+    if (result.criticalImmune) line(cn()?"目标免疫重击，按普通命中结算":"Critical immunity: normal hit");
   }
   if (result.parts) {
     const { groups, flat, extra } = result.parts;
@@ -139,13 +150,15 @@ export function breakdown(result: AttackResult, open = false, showDefense=true) 
     const net = result.minimumNonlethal ? 1 : result.automatic;
     if (result.mixed) {
       const m=result.mixed;
-      if (showDefense) {
-        for(const part of m.rows) line(`${part.type} · [${part.dice.join(" + ")}] + ${part.flat}${part.immune?` · ${label("Immune")} → `:" = "}${part.amount} · ${label("ExtraOnce")}`);
-        const alt=m.alternative && m.alternative!=="none"?`${cn()?" 或 ":" or "}${m.alternative}`:"";
-        line(`${m.name} · ${label("Type.physical")} ${m.physical} · DR/${m.required}${alt} ${m.bypass?(cn()?"绕过":"bypassed"):`−${m.dr}`} → ${m.physical-m.dr}`);
-        for (const r of m.energy) line(`${label(`Type.${r.type}`)} ${r.raw} · ${r.immune?label("Immune"):
-          `${label("Resistance")} −${r.resisted} · ${game.i18n.localize("Reborn.Magic.absorb")} −${r.absorbed}`} → ${r.net}`);
+      for(const part of m.rows) line(`${part.type} · [${part.dice.join(" + ")}] + ${part.flat}${part.immune?` · ${label("Immune")} → `:" = "}${part.amount} · ${label("ExtraOnce")}`);
+      const alt=m.alternative && m.alternative!=="none"?`${cn()?" 或 ":" or "}${m.alternative}`:"";
+      if (m.checks) {
+        if (m.baseDR) line(`DR ${m.baseDR}/${m.required}${alt} · ${m.legacy?"✓":"−"}`);
+        for (const row of m.checks) line(`DR ${row.amount}/${row.requires.join(row.match==="all"?" & ":" | ")||"—"} · ${row.bypass?(cn()?"绕过":"bypassed"):(cn()?"适用":"applies")}`);
       }
+      line(`${m.name} · ${label("Type.physical")} ${m.physical} · DR${m.checks?"":`/${m.required}${alt}`} ${m.bypass?(cn()?"绕过":"bypassed"):`−${m.dr}`} → ${m.physical-m.dr}`);
+      for (const r of m.energy) line(`${label(`Type.${r.type}`)} ${r.raw}${!r.immune && r.adjusted!==undefined?` ×1.5 → ${r.adjusted}`:""} · ${r.immune?label("Immune"):
+        `${label("Resistance")} −${r.resisted} · ${game.i18n.localize("Reborn.Magic.absorb")} −${r.absorbed}`} → ${r.net}`);
       line(`${label("Suggested")}: ${net}`);
     } else if (result.damageType) {
       line(`${label(`Type.${result.damageType}`)} · ${label("Raw")}: ${result.beforeMitigation} → ${net}`);

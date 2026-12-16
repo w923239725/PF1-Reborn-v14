@@ -184,4 +184,9 @@ it("keeps a marked attack breakdown private and escapes dynamic text in its save
   expect(receipt.content).toContain('<summary class="reborn-result-critical">&lt;attacker&gt; → &lt;target&gt; · &lt;Claw&gt;');
   expect(receipt.content).toContain("<div>&lt;formula&gt;</div>");
   expect(receipt.content).not.toMatch(/<(attacker|target|Claw|formula)>/);
+  await publishAttack({id:"private",private:true},"<attacker>","<target>",result);
+  const [restricted]=create.mock.calls[1];
+  expect(restricted.whisper).toEqual(["writer"]);
+  expect(restricted.content).not.toMatch(/formula|attacker|target|Claw|DR/);
+  expect(restricted.flags["pf1-reborn"]).toEqual({attackReport:"private"});
 });

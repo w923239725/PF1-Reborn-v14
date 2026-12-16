@@ -1,0 +1,180 @@
+[data-targets-panel] {
+  --targets-bg: #222630;
+  --targets-surface: #303642;
+  --targets-input: #1a1e27;
+  --targets-ink: #f5f2ea;
+  --targets-muted: #c4ccd9;
+  --targets-line: #656f81;
+  --targets-accent: #bbd4ff;
+  --targets-accent-ink: #111a2b;
+  --targets-error: #ffb9b3;
+  --targets-radius: .25rem;
+  color-scheme: dark;
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  max-height: 75dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: .7rem;
+  color: var(--targets-ink);
+  background: var(--targets-bg);
+  border: 1px solid var(--targets-line);
+  border-radius: var(--targets-radius);
+}
+
+[data-targets-panel][data-pf1-theme="fantasy"] {
+  --targets-bg: #192720;
+  --targets-surface: #23382d;
+  --targets-input: #14251e;
+  --targets-ink: #fff3d8;
+  --targets-muted: #d8d8ba;
+  --targets-line: #99865c;
+  --targets-accent: #efcf83;
+  --targets-accent-ink: #261b0c;
+  --targets-error: #ffb4a1;
+  --targets-radius: .6rem;
+}
+
+[data-targets-panel][data-pf1-theme="legacy"] {
+  --targets-bg: #f1e2bb;
+  --targets-surface: #f9edce;
+  --targets-input: #fdf2d5;
+  --targets-ink: #302316;
+  --targets-muted: #59442e;
+  --targets-line: #96764e;
+  --targets-accent: #734422;
+  --targets-accent-ink: #fff5dc;
+  --targets-error: #8a3026;
+  --targets-radius: .2rem;
+  color-scheme: light;
+}
+
+[data-targets-panel] :is([data-targets-editor], [data-targets-group], [data-targets-details]) {
+  display: grid;
+  gap: .45rem;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+[data-targets-panel] [data-targets-editor] {
+  padding: 0;
+  border: 0;
+}
+
+[data-targets-panel] [data-targets-group] {
+  padding: .45rem .6rem .6rem;
+  background: var(--targets-surface);
+  border: 1px solid var(--targets-line);
+  border-radius: var(--targets-radius);
+}
+
+[data-targets-panel] legend {
+  padding-inline: .25rem;
+  color: var(--targets-accent);
+  font-weight: 700;
+}
+
+[data-targets-panel] :is([data-targets-row], [data-targets-tags], [data-targets-check]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+
+[data-targets-panel] [data-targets-row] > p,
+[data-targets-panel] [data-targets-row] > label {
+  flex: 1 1 10rem;
+}
+
+[data-targets-panel] label:not([data-targets-check], [hidden]) {
+  display: grid;
+  gap: .2rem;
+  min-width: 0;
+}
+
+[data-targets-panel] :is(p, ul) {
+  margin: 0;
+}
+
+[data-targets-panel] [data-targets-tags] {
+  padding: 0;
+  list-style: none;
+}
+
+[data-targets-panel] [data-targets-tags] li {
+  padding-inline: .35rem;
+  border: 1px solid var(--targets-line);
+  border-radius: var(--targets-radius);
+}
+
+[data-targets-panel] [data-targets-marks] {
+  padding-inline-start: 1.2rem;
+}
+
+[data-targets-panel] [data-targets-preview] {
+  white-space: pre-wrap;
+}
+
+[data-targets-panel] [data-targets-hint] {
+  color: var(--targets-muted);
+}
+
+[data-targets-panel] :is(button, select, input:not([type="checkbox"])) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.8rem;
+  height: auto;
+  margin: 0;
+  color: var(--targets-ink);
+  background: var(--targets-input);
+  border: 1px solid var(--targets-line);
+  border-radius: var(--targets-radius);
+}
+
+[data-targets-panel] button {
+  justify-self: start;
+  width: auto;
+  padding: .2rem .55rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+[data-targets-panel] input[type="checkbox"] {
+  accent-color: var(--targets-accent);
+}
+
+[data-targets-panel] :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+}
+
+[data-targets-panel] :is(button, input, select):focus-visible {
+  outline: 2px solid var(--targets-accent);
+  outline-offset: 2px;
+}
+
+[data-targets-panel] button:enabled:hover {
+  border-color: var(--targets-accent);
+  box-shadow: none;
+}
+
+[data-targets-panel] :is(button, input, select):disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+[data-targets-panel] [data-targets-action="enable-slot"]:enabled {
+  color: var(--targets-accent-ink);
+  background: var(--targets-accent);
+  border-color: var(--targets-accent);
+}
+
+[data-targets-panel] [data-targets-state="error"] {
+  color: var(--targets-error);
+}
+
+[data-targets-panel][hidden],
+[data-targets-panel] [hidden],
+[data-targets-panel] :is([data-targets-preview], [data-targets-tags], [data-targets-marks]):empty {
+  display: none;
+}

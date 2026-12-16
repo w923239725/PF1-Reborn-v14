@@ -1,4 +1,5 @@
 import { battleSignal, localDice } from "../lifecycle";
+import { cardMode } from "../chronicle/record";
 import { liveInput } from "../flow";
 import { evidence, levelOf, regionContains, requireLine, spatialLabel } from "../lab/space";
 import type { Flow } from "../flow";
@@ -13,6 +14,9 @@ import { abilities } from "../character/keys";
 import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
 import { healingCap, healthState, lifeLabel, syncCon } from "../depth/health";
+import { energyPacket, penetrationBonus } from "../defense/guards";
+import { authorityDie, intercept } from "../defense/resolution";
+import { obscurity, smiteDefense } from "../defense/state";
 import { disabled, effects, flatFooted, participants, pending, statuses } from "../lab/battle-state";
 import type { Event, Participant } from "../lab/battle-state";
 import { LabError, remaining } from "../lab/settlement";
@@ -111,7 +115,7 @@ function targetsForm(turn: ActiveTurn, selection: Selection) {
   const {source,spell,book,level} = selection;
   const r = spell.rule;
   const {cl,dc} = spellStats(selection);
-  const self = selection.device?.use.kind==="potion" || r.kind === "auto" && r.target === "self";
+  const self = ["mirror-image","see-invisibility"].includes(spell.id) || selection.device?.use.kind==="potion" || r.kind === "auto" && r.target === "self";
   const region = !self && (r.kind === "auto" ? r.region : r.kind === "assist" && (r.aid === "region" || r.radius));
   const area = region ? [...source.token.parent.regions].filter(a => !a.hidden).map(a =>
     `<option value="${a.id}">${esc(a.name)} · ${a.tokens.size}</option>`).join("") : "";
@@ -184,14 +188,15 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   if (data.region && (!region || region.hidden)) throw new LabError("Conflict");
   const roster = participants(c);
   const checked = roster.filter(p => data[`t${p.id}`] === true);
-  const targets = device?.use.kind==="potion" || r.kind === "auto" && r.target === "self" ? [source] :
+  const targets = ["mirror-image","see-invisibility"].includes(spell.id) || device?.use.kind==="potion" || r.kind === "auto" && r.target === "self" ? [source] :
     region ? roster.filter(p => regionContains(region,p.token) &&
       ["clear","cover"].includes(evidence(source.token,p.token).kind) &&
       (r.kind === "assist" || !checked.length || checked.includes(p))) : checked;
   if (region && r.kind === "auto" && checked.some(p => !targets.includes(p))) throw new LabError("Manual");
   if (!targets.length && r.kind !== "auto" && !region && !automated) targets.push(source);
   if (!targets.length || new Set(targets.map(p => p.actor.uuid)).size !== targets.length ||
-      (r.kind === "auto" && r.target === "one" && targets.length !== 1)) throw new LabError("Manual");
+      (r.kind === "auto" && r.target === "one" || ["true-seeing","blur","displacement"].includes(spell.id)) && targets.length !== 1)
+    throw new LabError("Manual");
   if (data.recovery && (targets.length!==1 || !checked.length)) throw new LabError("Manual");
   if (targets.some(p=>(data.recovery || r.kind==="auto" && r.healing && !(r.undead && p.actor.system.magic.undead)) &&
       healthState(p.actor)==="dead")) throw new LabError("Blocked");
@@ -234,7 +239,12 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   }
   if (!singleStep) battleSignal(c,e,"actionDeclared");
   const shared = await dice(spell,cl,plan?.meta);
+  if (spell.id==="mirror-image") {
+    if (!duration || !Number.isInteger(shared.amount) || shared.amount<1 || shared.amount>4) throw new LabError("InvalidRoll");
+    e.images={owner:source.actor.uuid,count:Math.min(8,shared.amount+Math.floor(cl/3)),end:after(c,duration)};
+  }
   const checks = r.kind === "auto" || r.kind === "assist" ? r : null;
+  const pierce=penetrationBonus(source.actor);
   const rows = [];
   for (const p of targets) {
     const actor = p.actor.system;
@@ -247,9 +257,10 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     if ((r.kind === "auto" || automated) && save && mod === null) throw new LabError("MissingSave");
     if (attack && actor.defenses.touch === null) throw new LabError("MissingDefense");
     const list = bonuses(c,p);
-    rows.push({ p, save, miss:attack && unseen(c,p.id,source.id)?await roll("1d100"):0,mod: save && mod !== null ? mod + saveBonus(list,save) + penalty(statuses(c,p.id)) +
+    const chance=attack?obscurity(c,source,p,statuses(c,source.id).has("blind")).conceal:0;
+    rows.push({ p, save, chance, miss:chance?await authorityDie(100):0,mod: save && mod !== null ? mod + saveBonus(list,save) + penalty(statuses(c,p.id)) +
       (save==="ref" && covered.has(p.id)?2:0) - (save==="ref" && grapple(c,p.id)?2:0) : null,
-      die:save ? await roll() : 0, sr:sr ? await roll() : 0, attack:attack ? await roll() : 0,
+      die:save ? await roll() : 0, sr:sr ? await authorityDie(20) : 0, attack:attack ? await roll() : 0,
       amount:n ? await roll(`${n}d4`) + n : 0, n });
   }
   if (shared.formula || rows.some(x => x.die || x.sr || x.attack || x.n)) battleSignal(c,e,"actionRolled");
@@ -259,19 +270,19 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     ...Object.fromEntries(rows.flatMap(x=>Object.entries({die:x.die,sr:x.sr,attack:x.attack,miss:x.miss,amount:x.amount})
       .map(([k,v])=>[k+x.p.id,v])))} : review ? await input(title,
     `<p>${esc(text(spell).summary)}</p>` +
-    (shared.formula ? `<label>${shared.formula} = ${shared.amount}${plan?.meta.includes("maximize") && !plan.meta.includes("empower")?
+    (e.images?`<p>${cn()?"镜像":"Images"} · ${e.images.count} / 8</p>`:shared.formula ? `<label>${shared.formula} = ${shared.amount}${plan?.meta.includes("maximize") && !plan.meta.includes("empower")?
       tr("maximize"):field("amount",shared.amount,10000)}</label>` : "") +
     (invisibility?`<p>${tr("veilHint")}</p>`:"")+
     (shared.partial ? `<label>5d6 = ${shared.partial}${field("partial",shared.partial,30)}</label>` : "") +
-    rows.map(({p,die,sr,attack,n,amount,save,mod,miss}) =>
+    rows.map(({p,die,sr,attack,n,amount,save,mod,miss,chance}) =>
       `<strong>${esc(label(p))}</strong>` +
-      (miss?`<label>50% · d100 ${miss}${field(`miss${p.id}`,miss,100,1)}</label>`:"")+
+      (miss?`<p>${chance}% · d100 ${miss}</p>`:"")+
       (invisibility?`<label><input type="checkbox" name="veil${p.id}">${tr("applyVeil")}</label>`:"")+
       (attack ? `<label>${tr("touch")} ${attack}${field(`attack${p.id}`,attack,20,1)}</label>` : "") +
-      (sr ? `<label>SR ${sr} + ${cl} / ${p.actor.system.battle.sr}${field(`sr${p.id}`,sr,20,1)}</label>` : "") +
+      (sr ? `<label>SR ${sr} + ${cl} + ${pierce} / ${p.actor.system.battle.sr}<input name="sr${p.id}" value="${sr}" readonly></label>` : "") +
       (save ? `<label>${battle(save)} ${die} + ${mod ?? "?"} / ${dc}${field(`die${p.id}`,die,20,1)}</label>` : "") +
       (n ? `<label>${n}d4 + ${n} = ${amount}${field(`amount${p.id}`,amount,10000)}</label>` : "") +
-      (r.kind === "assist" ? `<label>${tr("apply")}<select name="condition${p.id}"><option value="">—</option>
+      (r.kind === "assist" && !e.images ? `<label>${tr("apply")}<select name="condition${p.id}"><option value="">—</option>
         ${conditions.map(k => `<option value="${k}">${battle(k)}</option>`).join("")}</select></label>
         <label>${battle("rounds")}${field(`time${p.id}`,duration || 1,999999,1)}</label>` : "")
     ).join("")) : {};
@@ -281,7 +292,8 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   if (device) summary.unshift(`${action==="manual"?tr("manualAction"):turnText(action)} · ${device.name} · ${device.left} → ${device.left-1} · CL ${cl} · DC ${dc}`,
     selection.qualification??"");
   const fixed=plan?.meta.includes("maximize") && !plan.meta.includes("empower");
-  const rolled=shared.formula?(fixed?shared.amount:number(edits.amount,10000)):0;
+  const rolled=shared.formula?(fixed || e.images?shared.amount:number(edits.amount,10000)):0;
+  if (e.images) summary.push(`${cn()?"镜像":"Images"} ${e.images.count} / 8`);
   const amount=plan?variableTotal(rolled,shared.maximum??0,plan.meta):rolled;
   if (plan) summary.push(`${variant(selection)} · DC ${dc} · ${tr("metaApproval")}`);
   if (hidden) summary.push(e.reveal?tr("breakVeil"):tr("safeSpell"));
@@ -303,7 +315,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const stats = p.actor.system;
     const id = p.id;
     const die = row.die ? number(edits[`die${id}`],20,1) : 1;
-    const penetration = row.sr ? number(edits[`sr${id}`],20,1) : 1;
+    const penetration=row.sr||1;
     const attackDie = row.attack ? number(edits[`attack${id}`],20,1) : 1;
     const notes = [label(p)];
     if (source.id!==p.id) notes.push(spatialLabel(source.token,p.token));
@@ -315,40 +327,42 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const energy = r.kind === "auto" && r.chooseEnergy ? energyTypes.find(v => v === data.energy) :
       r.kind === "auto" ? energyTypes.find(v=>v===r.damage)??"fire" : "fire";
     if (!energy) throw new LabError("Invalid");
-    const defense = stats.energy[energy];
     const offense = bonuses(c,source,p);
     const denied=unseen(c,source.id,id);
     const losesDodge=denied || [...statuses(c,id)].some(k=>["stunned","blind","unconscious"].includes(k));
     const willing=r.kind==="auto" && r.body && data.willing===true;
     const max=r.kind==="auto" && r.healing && !(r.undead && stats.magic.undead)?healingCap(p.actor):stats.hp.max;
+    const touch=stats.defenses.touch === null ? null : (denied?stats.defenses.flatTouch??stats.defenses.touch:stats.defenses.touch) +
+        defenseModifier(list,p.actor,true,denied)+(covered.has(id)?4:0)+
+        (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0)+(row.attack?smiteDefense(c,source,p):0);
+    const attack=row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) +
+        penalty(statuses(c,source.id))+(denied?2:0)-(grapple(c,source.id)?(r.kind==="auto" && r.touch?4:2):0) : 0;
     const out = resolveSpell(willing?{...spell,rule:{...r,save:undefined}}:spell,{
       cl,dc,caster:source.id,subject:id,allied:data[`a${id}`] === true,
-      hp:stats.hp.value,max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,
-      touch:stats.defenses.touch === null ? null : (denied?stats.defenses.flatTouch??stats.defenses.touch:stats.defenses.touch) +
-        defenseModifier(list,p.actor,true,denied)+(covered.has(id)?4:0)+
-        (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0),
-      attack:row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) +
-        penalty(statuses(c,source.id))+(denied?2:0)-(grapple(c,source.id)?(r.kind==="auto" && r.touch?4:2):0) : 0,
-      penetration,saveDie:die,attackDie,amount:row.n ? number(edits[`amount${id}`],10000) : amount,
-      partial:shared.partial ? number(edits.partial,30) : 0, energy, resist:0, immune:defense.immune,
+      hp:stats.hp.value,max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,touch,attack,
+      penetration,penetrationBonus:pierce,saveDie:die,attackDie,amount:row.n ? number(edits[`amount${id}`],10000) : amount,
+      partial:shared.partial ? number(edits.partial,30) : 0, energy, resist:0, immune:false,
       missileImmune:!!stacked(list,"missileImmunity"), favored:source.actor.system.magic.favored
     });
-    if (row.miss) {
-      const percent=number(edits[`miss${id}`],100,1);
-      notes.push(`50% · d100 ${percent}`);
-      if (percent<=50) {
+    const concealed=!!row.miss && row.miss<=row.chance;
+    const imageHit=row.attack && touch!==null?await intercept(c,source,p,!!out.hit,attackDie+attack-touch,concealed):undefined;
+    if (row.miss) notes.push(`${row.chance}% · d100 ${row.miss}`);
+    if (imageHit) {
+      (e.imageHits??=[]).push(imageHit);
+      notes.push(cn()?"镜像消散 −1":"Mirror image destroyed −1");
+    }
+    if (concealed || imageHit) {
         out.hit=false;
         out.damage=[];out.healing=0;
         delete out.grant;delete out.counter;delete out.cleanse;delete out.saved;delete out.resisted;
-      }
     }
     if (plan?.meta.includes("extend") && out.grant) out.grant.rounds=duration;
     if (r.kind === "assist") {
-      if (row.sr) out.resisted = penetration + cl < stats.battle.sr;
+      if (row.sr) out.resisted = penetration + cl + pierce < stats.battle.sr;
       if (save && mod !== null && !out.resisted) out.saved = die === 20 || (die !== 1 && die + mod >= dc);
-      if (automated) delete out.grant;
+      if (automated || out.resisted) delete out.grant;
       const condition = automated ? (out.saved===false?r.onFailedSave:undefined) : conditions.find(k => k === edits[`condition${id}`]);
-      if (condition) {
+      if (condition && !out.resisted && !e.images) {
         delete magic.end;
         out.grant = {caster:source.id,subject:id,spell:spell.id,rounds:automated?(condition==="prone"?null:duration):number(edits[`time${id}`],999999,1),bonuses:[],condition};
         notes.push(`${battle(condition)} · ${out.grant.rounds??tr("manualTime")}`);
@@ -372,7 +386,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       consume(uses,pool(liveGrants(c,source.id),"guidance"),1);
     }
     if (willing) notes.push(cn()?"自愿放弃豁免":"Save waived");
-    if (row.sr && out.hit!==false) notes.push(`SR ${penetration} + ${cl} / ${stats.battle.sr}`);
+    if (row.sr && out.hit!==false) notes.push(`SR ${penetration} + ${cl} + ${pierce} / ${stats.battle.sr}`);
     if (!row.sr && automated) delete out.resisted;
     if (out.resisted) notes.push(battle("resisted"));
     if (out.saved !== undefined) {
@@ -395,8 +409,9 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     else if (out.grant) magic.grants.push({...out.grant,recipient:p.actor.uuid});
     for (const packet of out.damage) {
       if (packet.type === energy) {
-        const net = consume(uses,pool(grants,"absorb",energy),packet.amount);
-        packet.amount = Math.max(0,net - Math.max(defense.resistance,stacked(list,"resist",{energy})));
+        const reduced=energyPacket(p.actor,energy,packet.amount,stacked(list,"resist",{energy}),uses,pool(grants,"absorb",energy));
+        packet.amount=reduced.net;
+        notes.push(reduced.detail);
       }
       notes.push(`${packet.type} −${packet.amount}`);
     }
@@ -438,7 +453,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     }
     const {hit,saved,resisted,damage,healing} = out;
     e.results[id] = {hit,saved,resisted,damage,healing};
-    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · ")});
+    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · "),imageHit});
     summary.push(notes.join(" · "));
   }
   for (const use of uses) summary.push(`${tr(use.stat)} −${use.amount}`);
@@ -446,6 +461,13 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   if (automated) {
     if (singleStep) battleSignal(c,e,"actionDeclared");
     return submitEffects(turn,expected,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls,selection.requireApproval);
+  }
+  if (!e.private && (e.images || rows.some(r=>r.sr || r.attack) || r.kind==="auto" && r.damage ||
+      ["blur","displacement","true-seeing","see-invisibility"].includes(spell.id))) {
+    const mode=game.settings.get("core","messageMode");
+    cardMode(e,mode);
+    if (mode==="public" && !e.defensive) e.publicReaction=true;
+    e.private=true;
   }
   if (singleStep) preview.push(`${turnText(action)} · CL ${cl} · DC ${dc}`);
   if (!await confirm(title,[e.summary,...preview,tr(device?"commitDevice":innate?"commitAbility":"commit")].join("\n"))) return;

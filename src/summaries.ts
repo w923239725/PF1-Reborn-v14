@@ -120,9 +120,9 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     ac:{normal:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,flatTouch:s.defenses.flatTouch},
     saves:{fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will},speed:s.speed,initiative:s.initiative,
     attack:s.attack.base,bab:hero?.values.bab??(s.bond?wolf(s.bond.rank,b).values.bab:bag.bab),cmb:s.attack.cmb,cmd:s.defenses.maneuver,
-    dr:s.dr,bypass:bag.bypass,bypassOr:bag.bypassOr??"none",precisionImmune:!!bag.precisionImmune,criticalImmune:!!bag.criticalImmune,
+    ...(game.user.isGM || a.isOwner?{dr:s.dr,bypass:bag.bypass,bypassOr:bag.bypassOr??"none",precisionImmune:!!bag.precisionImmune,criticalImmune:!!bag.criticalImmune,
     sr:s.battle.sr,energy:Object.fromEntries(energyTypes.map(k=>
-      [k,{resistance:s.energy[k].resistance,immune:s.energy[k].immune}])),
+      [k,{resistance:s.energy[k].resistance,immune:s.energy[k].immune}]))}:{}),
     size:{base:b.original.name,actual:b.current.name,space:b.current.space,reach:s.battle.reach,manual:needsRuling(a)},
     skills:hero?Object.fromEntries(hero.ranks.filter(r=>!r.id.includes(":") || branches.some(b=>b.id===r.id))
       .map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null},

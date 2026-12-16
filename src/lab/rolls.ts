@@ -27,7 +27,7 @@ export async function rollAttack(mode: AttackMode, source: foundry.documents.Act
   for (const formula of formulas(mode, profile??profileFor(source, target))) {
     rolls.push(await new foundry.dice.Roll(formula).evaluate({ allowInteractive: rolls.length === 0 }));
   }
-  if (mode !== "maneuver") rolls.push(await new foundry.dice.Roll("1d100").evaluate({ allowInteractive: false }));
+  if (mode !== "maneuver" && game.user.isGM) rolls.push(await new foundry.dice.Roll("1d100").evaluate({ allowInteractive: false }));
   return rolls;
 }
 

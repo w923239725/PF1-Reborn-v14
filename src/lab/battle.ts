@@ -32,6 +32,8 @@ import { volley } from "./volley";
 import { mode as settlement } from "./cards";
 import { selected } from "../rules/loadout";
 import { providerRevision } from "../providers";
+import { attackDefense, trackHit } from "../defense/resolution";
+import { cardMode } from "../chronicle/record";
 
 const tr = (k: string) => game.i18n.localize(`Reborn.Battle.${k}`);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -223,6 +225,7 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
   if (facts.percentile === undefined) throw new LabError("InvalidRoll");
   facts.tactics = tactics(c, source, target, facts.percentile, index, kind === "rush");
   applyMagic(c, source, target, facts);
+  await attackDefense(c,source,target,facts);
   battleSignal(c, event, "actionRolled");
   const t = facts.tactics;
   const compact = mode === "auto" && kind === "strike" && !target.defeated && ordinaryMelee(source, target) &&
@@ -240,8 +243,15 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
     event.reveal=true;
   }
   const result = resolveAttack(facts, ruling);
-  if (facts.components) event.private=true;
+  trackHit(event,result);
   event.ranged=result.tactics?.ranged??false;
+  if (!event.private && (facts.components || facts.mirror || facts.firstSmite || facts.bane || facts.notes?.length ||
+      facts.tactics?.conceal || result.tactics?.conceal || facts.guard?.amount || target.actor.system.defenseArray?.dr.length)) {
+    const mode=game.settings.get("core","messageMode");
+    cardMode(event,mode);
+    if (mode==="public" && event.ranged) event.publicReaction=true;
+    event.private=true;
+  }
   event.uses = result.uses;
   event.results = { [target.id]: { hit: result.hit, critical: !!result.confirmation?.hit,
     damage:result.mixed && result.override===null?result.mixed.packets:[{ type: result.damageType ?? "physical", amount: result.loss }] } };
