@@ -6,7 +6,7 @@
 
 > **Feedback & Feature Requests**: International users are welcome to open **[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues)**; Chinese-speaking users can also submit feedback directly via the **[Tencent Docs Feedback Form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)**.
 
-[Release Notes (`v1.2.4`)](RELEASE_NOTES_v1.2.4.md) · [Roadmap](ROADMAP.md) · [Offline World / Adventure Import Guide](docs/p9-world-import-cli.md) · [Sample Content Pack](integrations/pf1-reborn-sample-pack/README.md) · [License (`GPL-3.0`)](LICENSE) · [OGL v1.0a & Paizo CUP Notice](OGL-1.0a.txt) · [Optional MCP Bridge Adapter](integrations/foundry-mcp-bridge/README.md)
+[**User & GM Guide**](docs/USER_GUIDE.en.md) · [**操作指南（中文）**](docs/USER_GUIDE.md) · [Release Notes (`v1.2.4`)](RELEASE_NOTES_v1.2.4.md) · [Roadmap](ROADMAP.md) · [Offline World / Adventure Import Guide](docs/p9-world-import-cli.md) · [Sample Content Pack](integrations/pf1-reborn-sample-pack/README.md) · [License (`GPL-3.0`)](LICENSE) · [OGL v1.0a & Paizo CUP Notice](OGL-1.0a.txt) · [Optional MCP Bridge Adapter](integrations/foundry-mcp-bridge/README.md)
 
 ---
 

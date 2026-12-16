@@ -6,7 +6,7 @@
 
 > **问题反馈与需求建议（主要中文反馈途径）**：欢迎通过 **[【腾讯文档】PF1 Reborn 反馈收集表单](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)** 提交 Bug 报告、规则问题或体验建议（中文用户可直接使用 QQ 登录填写，无需 GitHub 账号）；也可通过 [GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues) 反馈。
 
-[发布说明（v1.2.4）](RELEASE_NOTES_v1.2.4.md) · [项目计划与路线图](ROADMAP.md) · [离线世界/模组导入指南](docs/p9-world-import-cli.md) · [独立内容包样板](integrations/pf1-reborn-sample-pack/README.md) · [反馈收集表单（腾讯文档）](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h) · [许可协议（GPL-3.0）](LICENSE) · [OGL v1.0a 与 CUP 声明](OGL-1.0a.txt) · [MCP 可选桥接说明](integrations/foundry-mcp-bridge/README.md)
+[**操作指南（中文）**](docs/USER_GUIDE.md) · [**User & GM Guide (EN)**](docs/USER_GUIDE.en.md) · [发布说明（v1.2.4）](RELEASE_NOTES_v1.2.4.md) · [项目计划与路线图](ROADMAP.md) · [离线世界/模组导入指南](docs/p9-world-import-cli.md) · [独立内容包样板](integrations/pf1-reborn-sample-pack/README.md) · [反馈收集表单（腾讯文档）](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h) · [许可协议（GPL-3.0）](LICENSE) · [OGL v1.0a 与 CUP 声明](OGL-1.0a.txt) · [MCP 可选桥接说明](integrations/foundry-mcp-bridge/README.md)
 
 ---
 
