@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 待审核 |
+| **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 已验收封板 |
 | **v1.4.13** | **P15.8-TableDepth 特批定向补丁** | 严格限定闭环 `v1.4.12` 仅余 3 处纯数值封顶边界 `P15.8-R3-M1`（单卡与时间面板 `dailyReset()` 扣除战斗负向等级）、`P15.8-R3-M2`（正负值 `when==="wounded"` 房规统一对齐无伤上限且 CON 恢复绝不倒扣血）与 `P15.8-R3-M3`（`syncCon()` 在解除后 `afterDrain` 与前后较少 `baseLevels` 基准下计算 CON 差值）（新增 13 项回归） | 70 文件 / 2,602 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.12** | **P15.8-TableDepth 复审补丁** | 闭环 `v1.4.11` 复审全部 3 项 Medium `P15.8-R2-M1`（复原弱能术及各类负向等级返还按最终 `drained` 真实新上限封顶）、`P15.8-R2-M2`（`when==="wounded"` 加血房规无伤上限扣除持久与战斗负向等级，同步补齐直接加血与治疗法术封顶）、`P15.8-R2-M3`（战斗弱能术致死写入 `event.freed` 解除擒抱且 `activeHold()` 排除死/昏迷）及 `P15.8-R2-L1`（4 处界面前置禁疗死人）（新增 15 项回归及 14.360 真机复验） | 70 文件 / 2,589 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.11** | **P15.8-TableDepth 返工** | 闭环 `v1.4.10` 审查指出的全部 `P15.8-H1`（CON 伤害/吸取按前后 `hp.max` 差额同步增减 `hp.value`）、`P15.8-M1`～`P15.8-M7`（保留吸取前 `baseScore`、时钟归属与 `camp` 战斗期拒撤、死亡禁普通治疗/休息/复原/延迟豁免、六属性归 0 昏迷限动、专注失败编年史标 `failure`、手填圣武士 CHA 与 0 下限、`death-ward` 绑定原事件提前解除同步失效）及 `P15.8-L1`～`L6`（新增 26 项回归及 14.360 真机复验） | 70 文件 / 2,574 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
@@ -69,7 +69,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.14 · P15.8-TableDepth 监督批准最终精确收口补丁
+### [已验收封板] v1.4.14 · P15.8-TableDepth 监督批准最终精确收口补丁
 - **交付版本**：`v1.4.14`（基于 `90d3662`；请用 `git diff 90d3662..HEAD` 核验）
 - **本轮补丁范围（严格限定 3 个业务源码文件 + 5 项回归）**：
   - `P15.8-R4-L1`（`src/character/daily.ts`）：`recoveryMax(d, combatDrain)` 以 `Math.max(0, combatDrain)` 防御负值参数；
@@ -78,7 +78,14 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 70 个测试文件、**2,607 项全部通过**（新增 5 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 只读复核确认 5 项全部闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（正式验收封板）**（`0 Critical / 0 High / 0 Medium / 0 Low`，满足 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `90d3662..4be96a8`（16 文件，+101 / -30 行，业务源码严格限定 3 个文件）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（70 文件 / 2,607 项，+5 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。
+  - **双盲审一致确认**：`gpt-6.3-astra` 与 `gemini-4-neon`（均 `xhigh` + `long_context`）并行独立复审均给出 **通过（`0 Critical / 0 High / 0 Medium / 0 Low`）**，并经主审最终 diff 核验闭环：
+    - `P15.8-R4-L1`（`src/character/daily.ts:69-71`）：`recoveryMax()` 以 `5 * Math.max(0, combatDrain)` 防御负值参数；
+    - `P15.8-R4-M1`（`src/depth/party.ts:105-109`）：`campPlan()` 传入 `drained = drainedLevels(a)` 与 `cap = recoveryMax(hero, drained)` 并移除 `s.hp.max` 截断，负值 `wounded` 长期照料扎营正确回满且正值不溢顶；
+    - `P15.8-R4-M2`/`M3`/`M4`（`src/depth/health.ts:43-61`）：建卡角色统一 `recoveryMax(hero, combat)`；CON 差值 `delta` 统一在无负向等级基准（`zero`、`combat = 0`）下求取，实现低基血双顺序施加与同批复原严格路径守恒且保留每 HD 1 HP 下限与 GM 覆写；最终封顶公式正确区分扣血、恢复与同批新增负向等级（不抹扣血、不倒扣已有生命、不溢顶）；
+    - 未触碰 `sbc`/迁移映射/`README`/`ROADMAP`，`1.4.14` 全清单与 `RELEASE_NOTES_v1.4.14.md`、`contract.ts`（保留 `1.4.13` 兼容）完全一致。
+  - **阶段签收**：`P15.8-TableDepth` 全部 7 项模块及全部审查项（`v1.4.10`～`v1.4.14`）正式验收封板，无残留问题。
 
 ---
 
