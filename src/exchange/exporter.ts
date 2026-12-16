@@ -89,6 +89,7 @@ function plain(html:unknown,media?:Set<string>,notes:string[]=[]) {
   if (media) for (const node of hidden) node.remove();
   for (const node of content.querySelectorAll("script,style,iframe,object,form,button,input,svg,template,noscript")) node.remove();
   for (const img of content.querySelectorAll("img,video,audio,source")) {
+    if (!img.parentNode || !content.contains(img)) continue;
     const path=media && cleanPath(img.getAttribute("src"),media,notes);
     if (path) img.replaceWith(`\n[media:${path.replaceAll("]","%5D")}]\n`);
   }

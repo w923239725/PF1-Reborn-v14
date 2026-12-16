@@ -1,5 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
-import { offlineMediaIssue, normalizeMedia, type Media } from "../media";
+import { MANUAL_COPY, offlineMediaIssue, normalizeMedia, type Media } from "../media";
 import { sha, validReference } from "../contract";
 import { string } from "./fields";
 
@@ -12,7 +12,7 @@ export function assets(files:Map<string,Uint8Array>,id:string,module:boolean) {
     const normalized=normalizeMedia(input);
     if (!normalized) {notes.push("外部或不安全媒体未引入");return;}
     const clean=decodeURIComponent(normalized);
-    const scoped=/^(?:worlds|modules|systems|icons)\//i.test(clean);
+    const scoped=/^(?:worlds|modules|systems|icons)\//i.test(clean) || !module && /^data\//i.test(clean);
     const relative=clean.startsWith(prefix)?clean.slice(prefix.length):clean;
     const data=!scoped || clean.startsWith(prefix)?files.get(relative):undefined;
     const local=`pf1-offline/${module?"mod":"src"}-${id}/${relative}`;
@@ -28,11 +28,11 @@ export function assets(files:Map<string,Uint8Array>,id:string,module:boolean) {
     for (const [key,bytes] of paths) {
       const entry:Media={path:key,size:bytes?.length??null,sha256:null,included:false,issue:""};
       media.push(entry);
-      if (!bytes) {entry.issue="仅原生引用或包内缺失，需核对";continue;}
+      if (!bytes) {entry.issue=MANUAL_COPY;continue;}
       entry.issue=offlineMediaIssue(key,bytes,total,included);
       if (entry.issue) continue;
       entry.sha256=await sha(bytes);
-      if (!include) {entry.issue="未选择随包媒体，请按清单复制";continue;}
+      if (!include) {entry.issue=MANUAL_COPY;continue;}
       const target=`media/${entry.sha256}`;
       if (!content[target]) total+=bytes.length;
       content[target]=bytes;

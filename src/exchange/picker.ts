@@ -117,7 +117,14 @@ export function initMediaPicker() {
       // Infer Data from "/", but don't prefill Foundry's selected-file input with a directory.
       if (useDefault) picker.request = "";
       setPicker?.(picker);
-      await picker.browse(target, {render: false});
+      try {
+        await picker.browse(target, {render: false});
+      } catch (error) {
+        if (!target) throw error;
+        if (!button.isConnected || button.disabled || !user().can("FILES_BROWSE")) return;
+        picker.request = "";
+        await picker.browse(undefined, {render: false});
+      }
       if (!button.isConnected || button.disabled || !user().can("FILES_BROWSE")) return;
       const window = button.ownerDocument.defaultView as (Window & {id?: string}) | null;
       await picker.render({force: true, window: {windowId: window?.id}});

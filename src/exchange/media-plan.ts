@@ -1,14 +1,8 @@
 import type { Media } from "./media";
-import { normalizeMedia } from "./media";
+import { canDeferMedia, normalizeMedia, REFERENCE_ISSUE } from "./media";
 
 const MiB = 1024n * 1024n;
 const coreRoots = new Set(["icons", "canvas", "cards", "nue", "sounds", "toolclips", "tours", "ui"]);
-const referenceIssue = "内置、软件包或第三方媒体仅保留路径，请自行安装或复制合法副本。";
-const copyIssues = new Set([
-  "", "未确认打包媒体，已保留路径。", "未选择随包媒体，请按清单复制","SVG 仅作图片引用，请单独复制。",
-  "媒体超过 4090 项，请拆分或单独复制。", "媒体合计超过 85 MiB，请单独复制部分文件。",
-  "文件超过 30 MiB，请单独复制。", "无法估算有效文件大小，请单独复制。"
-]);
 
 const statusLabels = {
   bundled: "已随包 / Bundled",
@@ -55,10 +49,8 @@ function inspect(rows: readonly Media[]): Entry[] {
     const location = locate(row.path);
     if (!location) return { status: "unavailable", size: null };
     const size = row.size !== null && Number.isSafeInteger(row.size) && row.size >= 0 ? row.size : null;
-    const copy = copyIssues.has(row.issue) || row.issue.startsWith("无法确认打包：");
-    const reference = location.referenceOnly || row.issue === referenceIssue;
-    const status = reference ? (copy || row.issue === referenceIssue ? "reference" : "unavailable") :
-      row.included ? "bundled" : copy ? "manual" : "unavailable";
+    const reference = location.referenceOnly || row.issue === REFERENCE_ISSUE;
+    const status = row.included ? "bundled" : !canDeferMedia(row) ? "unavailable" : reference ? "reference" : "manual";
     return { status, size, location };
   });
 }

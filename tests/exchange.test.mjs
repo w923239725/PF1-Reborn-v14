@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { parseFragment, defaultTreeAdapter } from "parse5";
 import { makeZip, readZip, digest, validate } from "../src/exchange/contract";
 import { decodeZip, encodeZip } from "../src/exchange/zip";
 import { initial, mapDocument, planRows, richText, spellLink } from "../src/exchange/mapping";
@@ -15,6 +16,29 @@ const chat={uuid:"ChatMessage.1234567890abcdef",name:"Chat",group:"chat",kind:"C
   body:"<button>secret</button> [[1d20]] @Macro[expr]",message:{author:"private alias",private:false,at:100,rolls:["1d6 = 3"]}};
 const privateChat={...chat,message:{...chat.message,private:true}};
 afterEach(()=>vi.unstubAllGlobals());
+
+it("omits detached source nodes when exporting a video that already has its own file",async()=>{
+  vi.stubGlobal("Hooks",{on:vi.fn()});
+  const {snapshot}=await import("../src/exchange/exporter");
+  const html='<video src="art/main.webm"><source src="art/fallback.webm"></video>';
+  vi.stubGlobal("document",{createElement:()=>({
+    set innerHTML(value) {
+      const fragment=this.content=parseFragment(value);
+      const video=fragment.childNodes[0],nodes=[video,...video.childNodes];
+      fragment.querySelectorAll=selector=>selector.includes("video")?nodes:[];
+      fragment.contains=node=>node===fragment || !!node.parentNode && fragment.contains(node.parentNode);
+      for(const node of nodes) {
+        node.getAttribute=key=>node.attrs.find(a=>a.name===key)?.value;
+        node.replaceWith=text=>{defaultTreeAdapter.detachNode(node);fragment.textContent=text;};
+      }
+    }
+  })});
+  const paths=new Set();
+  const [row]=snapshot({uuid:"Item.video",documentName:"Item",name:"Demo",type:"loot",
+    system:{description:{value:html}},toObject:()=>({})},"items",paths);
+  expect(row.body).toBe("[media:art/main.webm]");
+  expect([...paths]).toEqual(["art/main.webm"]);
+});
 
 it("round-trips the v13 assistant's visual fields over HTTP before any files exist",async()=>{
   vi.stubGlobal("Hooks",{on:vi.fn()});
@@ -40,6 +64,12 @@ it("round-trips the v13 assistant's visual fields over HTTP before any files exi
   const transfer=await readZip(await makeZip({...header,exporter:"1.2.2",groups:[...header.groups,"playlists"],
     media:[...paths].map(path=>({path,sha256:null,size:null,included:false,issue:""}))},rows,{}));
   expect([...mediaCategories(transfer.rows).keys()].sort()).toEqual([...paths].sort());
+  const byRow=new Map();
+  const uses=mediaCategories([{kind:"Item",uuid:"Item.a",img:"art/shared.png"},
+    {kind:"Actor",uuid:"Actor.b",img:"art/shared.png",body:"[media:art/bio.png]"}],byRow);
+  expect(uses.get("art/shared.png")).toBe("actors");
+  expect([...byRow.get("Item.a")]).toEqual(["art/shared.png"]);
+  expect([...byRow.get("Actor.b")]).toEqual(["art/shared.png","art/bio.png"]);
   const plans=await planRows(header.world,transfer.rows,new Map());
   const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
   vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:404})));

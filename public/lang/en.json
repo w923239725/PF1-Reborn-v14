@@ -7,6 +7,7 @@
     "Import": {
       "Preparing": "Preparing…",
       "PauseAfterCurrent": "Pause After Current",
+      "VisualVersion": "The package version does not support its artwork or map fields. Export again with the updated assistant or reconvert the original backup with the new CLI.",
       "CopyList": "Data media to copy or check (copy omitted files at their relative paths and refresh)",
       "NoNavigation": "None of the imported scenes are in navigation. Open the Scenes directory and enable navigation in Scene Configuration."
     },

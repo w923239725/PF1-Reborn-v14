@@ -61,9 +61,14 @@ export function rewriteMedia(row:Data,resolve:(src:string,category:MediaCategory
   }
   for (const sound of row.sounds??[]) if (sound.path) sound.path=resolve(sound.path,"audio");
 }
-export function mediaCategories(rows:readonly Data[]) {
+export function mediaCategories(rows:readonly Data[],byRow?:Map<string,Set<string>>) {
   const paths=new Map<string,MediaCategory>();
   for (const row of rows) rewriteMedia(structuredClone(row),(path,category)=>{
+    if (byRow) {
+      const refs=byRow.get(row.uuid)??new Set<string>();
+      refs.add(path);
+      byRow.set(row.uuid,refs);
+    }
     const prior=paths.get(path);
     if (!prior || categories.indexOf(category)<categories.indexOf(prior)) paths.set(path,category);
     return path;

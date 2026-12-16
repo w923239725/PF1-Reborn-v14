@@ -61,7 +61,7 @@ describe("media migration checklist and summary", () => {
     expect(checklist).toContain("Data/纸海 & O'Pine/ink.png");
     expect(checklist).toContain("Data/art/faded.png");
     expect(summary).toContain("100 B；体积未知 / Unknown size: 7");
-    expect(summary).toContain("Invalid or not found: 7");
+    expect(summary).toContain("Invalid or not found: 8");
     for (const output of [summary, checklist]) {
       expect(output).not.toMatch(/FIXTURE_PRIVATE|<img|<script|\/example\/private|ADDRESS|SYNTHETIC_TOKEN/);
     }

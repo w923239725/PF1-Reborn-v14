@@ -4,7 +4,7 @@ import { designated, label } from "../character/actor";
 import { abilities, jobs, races } from "../character/rules";
 import { confirm, esc, input } from "../spells/display";
 import { baseline } from "../spells/schema";
-import { download, type Transfer } from "./contract";
+import { download, VisualVersionError, type Transfer } from "./contract";
 import { readImport } from "./offline/convert";
 import { NeedsCli } from "./offline/source";
 import { buildHealthHint, checkTokenHealth, HealthInputError, initial, manualHealth, primary, type Mapping, type Plan } from "./mapping";
@@ -26,6 +26,7 @@ function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
     b.disabled=true;
     try { checkGM();await run(); }
     catch (error) {
+      if (error instanceof VisualVersionError) return ui.notifications.warn(game.i18n.localize("Reborn.Import.VisualVersion"));
       if (error instanceof NeedsCli || error instanceof HealthInputError) return ui.notifications.warn(error.message);
       console.error("PF1 Reborn | Import",error instanceof Error?error.name:"Unknown");
       ui.notifications.error("操作未完成，请检查指定 GM、ZIP 版本、校验、映射及归档口令。不要重复覆盖目标。");

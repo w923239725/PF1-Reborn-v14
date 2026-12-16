@@ -107,10 +107,13 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
   const pendingMedia=new Set<string>();
   const seenMedia=new Set<string>();
   const manifest=new Map(transfer.manifest.media.map(m=>[m.path,m]));
+  const byRow=new Map<string,Set<string>>();
+  const categories=mediaCategories(transfer.rows,byRow);
   const accepted=new Set(prepared.prior);
   const sources=new Map(plans.map(p=>[p.row.uuid,p]));
   const checked = new Map<string,boolean>();
-  for (const p of plans) {
+  for (const [completed,p] of plans.entries()) {
+    if (!result.paused) options.progress(completed,plans.length);
     const r=p.row;
     const a:Audit={source:r.uuid,kind:r.kind,name:r.message?.private?"私聊（不展示内容）":r.name,status:"skipped",
       sourceHash:r.hash,...(!r.message && {mapping:p.mapping,item:r.item}),
@@ -126,7 +129,6 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       result.paused=true;a.reason="中断待续：重新选择同包";continue;
     }
     checkGM();
-    options.progress(result.entries.length,plans.length);
     if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use") ||
         p.pack && !accepted.has(p.pack)) {
       a.status="review";a.reason="依赖未导入或冲突，未向其他文档写入";continue;
@@ -145,8 +147,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (state.startsWith("冲突")) {a.status="review";a.reason=state;continue;}
       let doc:Native|undefined;
       if (state==="新增") {
-        const categories=mediaCategories([r]);
-        const paths=[...categories.keys()].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
+        const paths=[...byRow.get(r.uuid)??[]].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
         for (const path of paths) {
           if (!path || seenMedia.has(path) || options.stop()) continue;
           const m=manifest.get(path);
@@ -222,5 +223,6 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
     }
   }
   checkGM();
+  if (!result.paused) options.progress(plans.length,plans.length);
   return result;
 }

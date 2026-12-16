@@ -84,6 +84,22 @@ describe("media path policy", () => {
       expect(passiveSVG(new TextEncoder().encode(xml))).toBe(false);
     }
   });
+  it("keeps literal percentages and spaces but rejects nested traversal and control characters",()=>{
+    for(const raw of ["art/100%beige.png","art/100%25beige.png"])
+      expect(normalizeMedia(raw)).toBe("art/100%25beige.png");
+    expect(normalizeMedia("art/100%beige%20%E6%9C%88.png")).toBe("art/100%25beige%20%E6%9C%88.png");
+    for(const raw of ["%252e%252e","a%252fb","a%255cb","a%2500","a%250D","a%25C2%2580","%25252e."])
+      expect(normalizeMedia(`art/${raw}/file.png`)).toBeUndefined();
+  });
+  it("accepts only standalone drawing elements with complete names and quoted passive attributes",()=>{
+    const verify=xml=>passiveSVG(new TextEncoder().encode(xml));
+    expect(verify('<svg xmlns="http://www.w3.org/2000/svg"><!-- layer --><g><path fill="url(#tone)" d="M1 1"/></g></svg>')).toBe(true);
+    for(const node of ["<svg:script/>","<g:script/>","<g:foreignObject/>","<svg:use/>","<path-other/>",
+      '<g xmlns:g="urn:example"/>','<g title="<rect/>"/>',"<!-- <rect/> -->","<g></g:extra>",
+      '<path style=""/>','<path href=""/>','<g title="ok"onfocus=""/>']) {
+      expect(verify(`<svg>${node}</svg>`),node).toBe(false);
+    }
+  });
 });
 
 describe("collectMedia", () => {
@@ -192,6 +208,23 @@ describe("collectMedia", () => {
 });
 
 describe("restoreMedia", () => {
+  it("does not grant the large-file exception to unrelated digest-shaped directories",async()=>{
+    const hash="b".repeat(64),size=31*MiB,path=`elsewhere/${hash}/${hash}.png`;
+    const fetch=mockFetch(new Map([[`/${path}`,{size}]]));
+    const result=await restoreMedia([row(path,size,hash)],{},vi.fn());
+    expect(result.paths.size).toBe(0);
+    expect(result.issues.join()).toContain("30 MiB");
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+  it("retains deferred local references, but never retries failed or unknown source checks",async()=>{
+    const fetch=mockFetch(new Map());
+    const valid=["未选择随包媒体，请按清单复制","媒体合计超过 85 MiB，请单独复制部分文件。","未确认打包媒体，已保留路径。"];
+    const invalid=["文件魔数与媒体格式不符。","无法确认打包：出错","unknown"];
+    const result=await restoreMedia([...valid,...invalid].map((issue,i)=>({...row(`art/${i}.png`),issue})),{},vi.fn());
+    expect([...result.paths.keys()]).toEqual(["art/0.png","art/1.png","art/2.png"]);
+    expect(fetch).toHaveBeenCalledTimes(valid.length);
+    for(const issue of invalid) expect(result.issues.join()).toContain(issue);
+  });
   it("streams a CLI file larger than the ZIP per-file cap and rejects a changed checksum",async()=>{
     const chunk=new Uint8Array(MiB);
     chunk.set(png);

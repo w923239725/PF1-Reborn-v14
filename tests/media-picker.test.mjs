@@ -41,14 +41,14 @@ function field(name, value = "", {type = "imagevideo", noupload = false} = {}) {
   };
 }
 
-function host({gm = true, browse = true, upload = true, lang = "en", dirs = []} = {}) {
+function host({gm = true, browse = true, upload = true, lang = "en", dirs = [], browseTarget} = {}) {
   const directories = new Set(dirs);
   const opened = [];
   const hooks = new Map();
   const user = {isGM: gm, can: vi.fn(permission => permission === "FILES_BROWSE" ? browse : upload)};
   class Picker {
     constructor(options) { this.options = options; this.request = options.current; opened.push(this); }
-    browse = vi.fn(async () => this);
+    browse = vi.fn(browseTarget ?? (async () => this));
     render = vi.fn(async () => this);
     static browse = vi.fn(async (_source, parent) => ({
       dirs: [...directories].filter(path => path.startsWith(parent ? `${parent}/` : "") &&
@@ -236,6 +236,22 @@ it("falls back to known parents when a player, GM without upload, or no-upload f
     expect(Picker.createDirectory).not.toHaveBeenCalled();
     expect(control.value).toBe("");
   }
+});
+
+it.each([false,true])("falls back if a listed directory cannot be opened (fallback fails: %s)",async fails=>{
+  const {core,opened,Picker}=host({gm:false,dirs:[root,`${root}/scenes`],browseTarget:async function(target){
+    if(target) {this.request="stale";throw new Error("folder unavailable");}
+    if(fails) throw new Error("root unavailable");
+  }});
+  const control=field("background.src");
+  core("SceneConfig",[control]);
+  expect(await control.button.click()).toBe(true);
+  expect(opened[0].browse.mock.calls).toEqual([[`${root}/scenes`,{render:false}],[undefined,{render:false}]]);
+  expect(opened[0].request).toBe("");
+  expect(opened[0].render).toHaveBeenCalledTimes(fails?0:1);
+  expect(ui.notifications.warn).toHaveBeenCalledTimes(fails?1:0);
+  expect(Picker.createDirectory).not.toHaveBeenCalled();
+  expect(control.changed).not.toHaveBeenCalled();
 });
 
 it("coalesces concurrent GM creations and rechecks after an external creation race", async () => {

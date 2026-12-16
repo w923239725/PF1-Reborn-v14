@@ -4,7 +4,8 @@ import { link, mkdir, readFile, readdir, rm, symlink, truncate, writeFile } from
 import { dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { zipSync } from "fflate";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { restoreMedia } from "../src/exchange/media";
 import { readZip } from "../src/exchange/contract";
 import { safeSourcePath } from "../src/exchange/zip";
 import { readWorldDatabases, selectCopyWorld } from "../tools/copy-media.mjs";
@@ -38,8 +39,22 @@ async function setup() {
   return {dir,source,data,world,destination,out};
 }
 afterEach(async()=>{
+  vi.unstubAllGlobals();
   for (const dir of fixtures.splice(0)) await rm(dir,{recursive:true,force:true});
 });
+
+async function expectQuarantined(entries) {
+  expect(entries.length).toBeGreaterThan(0);
+  for(const status of [404,200]) {
+    const fetch=vi.fn(async()=>new Response(null,{status}));
+    vi.stubGlobal("fetch",fetch);
+    const restored=await restoreMedia(entries,{},vi.fn());
+    expect(restored.paths.size).toBe(0);
+    expect(restored.issues).toHaveLength(entries.length);
+    for(const entry of entries) expect(restored.issues).toContain(`${JSON.stringify(entry.path)}：${entry.issue}`);
+    expect(fetch).not.toHaveBeenCalled();
+  }
+}
 
 it("reads only supported databases and storage files for declared PF1 packs",async()=>{
   const {world}=await setup();
@@ -131,7 +146,7 @@ it("copies actual references including local core overrides, with cross-category
   const music=Buffer.from("OggS synthetic audio");
   const paths={
     world:"art/古 图 #1.png",module:"modules/example/art/stamp.png",system:"systems/another/data/stamp.png",
-    user:"users/keep name.png",native:"icons/svg/mystery-man.svg",override:"icons/custom/header.jpg"
+    user:"users/100%beige name.png",native:"icons/svg/mystery-man.svg",override:"icons/custom/header.jpg"
   };
   await put(world,paths.world,a);
   await put(data,paths.module,b);
@@ -148,7 +163,7 @@ it("copies actual references including local core overrides, with cross-category
   await put(world,"art/extra.png",e);
   await records(world,"data/actors.db",[
     actor("world","art/古%20图%20%231.png",{prototypeToken:{texture:{src:"Data/worlds/example/art/古%20图%20%231.png"}}}),
-    actor("module",paths.module),actor("system",paths.system),actor("user","/Data/users/keep%20name.png?v=17"),
+    actor("module",paths.module),actor("system",paths.system),actor("user","/Data/users/100%25beige%20name.png?v=17"),
     actor("pack","worlds/example/packs/example/stamp.png"),actor("owner","worlds/example/users/own.png"),
     actor("native",paths.native),actor("override",`Data/${paths.override}`)
   ]);
@@ -157,7 +172,7 @@ it("copies actual references including local core overrides, with cross-category
   await records(world,"data/playlists.db",[{_id:"music",name:"Music",sounds:[{name:"Local",path:"Data/sounds/local.ogg"}]}]);
   const {stdout,stderr}=await run(source,"-o",out,"--copy-media",destination);
   expect(JSON.parse(stdout)).toMatchObject({copied:7,reused:0,builtinMedia:1,manualMedia:0,included:0});
-  expect(stdout+stderr).not.toMatch(/古|keep%20name|transfer\.zip|example\/art/);
+  expect(stdout+stderr).not.toMatch(/古|beige|transfer\.zip|example\/art/);
   const {rows,manifest,files}=await readZip(await readFile(out));
   const index=new Map(rows.map(row=>[row.name,row]));
   expect(index.get("world")).toMatchObject({img:dataPath(a),actor:{offline:{portrait:dataPath(a)}}});
@@ -205,6 +220,7 @@ it("reuses verified targets, never overwrites conflicts, and rejects outputs ins
   expect(JSON.parse(conflict.stdout)).toMatchObject({copied:0,reused:0,manualMedia:1});
   expect(rows[0].img).toBe("art/a.png");
   expect(manifest.media[0]).toMatchObject({path:"art/a.png",issue:expect.stringContaining("回读校验失败"),included:false});
+  await expectQuarantined(manifest.media);
   expect(await readFile(existing)).toEqual(wrong);
 },20000);
 
@@ -236,6 +252,26 @@ it("publishes only one file when concurrent categories share a digest",async()=>
   const [actorZip,journalZip]=await Promise.all([out,second].map(async path=>readZip(await readFile(path))));
   expect(journalZip.manifest.media[0].path).toBe(actorZip.manifest.media[0].path);
   expect(await readdir(join(destination,"pf1-reborn-media"))).toHaveLength(1);
+},15000);
+
+it("quarantines unsupported XML and wrong binary signatures in both offline workflows",async()=>{
+  const {world,dir,destination,out}=await setup();
+  const assets={"art/wrong.png":Buffer.from("plain text")};
+  for(const [i,tag] of ["svg:script","g:script","g:foreignObject","svg:use"].entries())
+    assets[`art/rejected${i}.svg`]=Buffer.from(`<svg><${tag}/></svg>`);
+  const rows=Object.keys(assets).map((img,i)=>actor(`fixture${i}`,img));
+  await records(world,"data/actors.db",rows);
+  for(const [path,bytes] of Object.entries(assets)) await put(world,path,bytes);
+  await run(world,"-o",out,"--copy-media",destination);
+  const zip=join(dir,"embedded.zip");
+  await run(world,"-o",zip,"--media");
+  for (const file of [out,zip]) {
+    const {manifest}=await readZip(await readFile(file));
+    expect(manifest.media).toHaveLength(rows.length);
+    expect(manifest.media.every(m=>!m.included && m.issue)).toBe(true);
+    await expectQuarantined(manifest.media);
+  }
+  expect(await readdir(destination)).toEqual([]);
 },15000);
 
 it("rejects links, unsafe names, non-media and active or oversized SVGs without publishing them",async()=>{

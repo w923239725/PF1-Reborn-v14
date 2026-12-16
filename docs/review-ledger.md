@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
 | **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 已验收封板 |
 | **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | **需返工** |
@@ -46,6 +47,22 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.2.3 · P11.5-RealServerMigration 独立审查收口补丁
+- **交付版本**：`v1.2.3`（基于 `6149f16`；请用 `git diff 6149f16..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P11.5-H1`（High，安全漏洞）：`passiveSVG()` 弃用 `\b`，改为严格无前缀开始/结束标签白名单、禁止 `xmlns:` 与任何带 `:` 标签名、收紧危险属性边界并拒绝注释/属性值内 `<`，补齐命名空间 SVG 攻击负例（`media.test.mjs`、`copy-media.test.mjs`）；
+  - `P11.5-H2`（High）：`restoreMedia()` 增加与 `media-plan.ts` 对齐的可延后 `issue` 白名单，对源端魔数不符/危险 SVG/符号链接/复制冲突等失败条目无论目标 404 还是 200 均严拒写入 `paths` 并保留原失败原因，补真实 CLI/离线→`restoreMedia()` 端到端回归；
+  - `P11.5-M1`（Medium）：`picker.ts` 预设子目录 `browse(target)` 失败时重置 `request` 并自动回退重试默认目录，两次均失败才提示，补回归测试；
+  - `P11.5-M2`（Medium）：`pathParts()` 精准拦截编码/双编码穿越与控制符，放行合法字面 `%` 文件名（如 `100%beige.png` / `100%25beige.png`），补正反回归；
+  - `P11.5-M3`（Medium）：系统、在线助手、离线转换器统一输出 `1.2.3`，`contract.ts` 兼容读取 `1.2.2`/`1.2.3` 与历史旧版，并在 `checkSource()` 严格拒绝旧版（`0.7.0`/`1.0.0` 及 `0.21.0`～`0.21.2`）携带新增视觉字段（加双语重转提示），补版本矩阵单测；
+  - `P11.5-L1`～`P11.5-L4`（Low）与异构复核补强：非模块世界 `data/` 入 `scoped`、超大文件豁免限定 `DESTINATION/` 前缀、导出忽略脱离正文节点（含 Gemini 4 Neon 建议的嵌套备用视频源回归）、导入整包一次算分类、进度按已处理条数更新、文档明确区分模式 A 原路径手工复制与模式 B/CLI 六类归整。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 58 个测试文件、**2,287 项全部通过**（新增 14 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板与三份 ZIP `unzip -tq`）全绿；仅用原创合成夹具，未重新解压正式备份；Gemini 4 Neon 复核确认代码闭环无新回退。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [待审核] v1.2.2 · P11.5-RealServerMigration 正式服真实迁移媒体与视觉修复（含媒体按用途归整与选图器预设目录）
 - **交付版本**：`v1.2.2`（基于 `4da8148`；请用 `git diff 4da8148..HEAD` 核验）

@@ -22,7 +22,17 @@ const DESTINATION = "pf1-reborn-media";
 const ITEM_ISSUE = "媒体超过 4090 项，请拆分或单独复制。";
 const TOTAL_ISSUE = "媒体合计超过 85 MiB，请单独复制部分文件。";
 const FILE_ISSUE = "文件超过 30 MiB，请单独复制。";
-const REFERENCE_ISSUE = "内置、软件包或第三方媒体仅保留路径，请自行安装或复制合法副本。";
+export const REFERENCE_ISSUE = "内置、软件包或第三方媒体仅保留路径，请自行安装或复制合法副本。";
+export const MANUAL_COPY = "未选择随包媒体，请按清单复制";
+const SVG_REFERENCE = "SVG 仅作图片引用，请单独复制。";
+const DECLINED = "未确认打包媒体，已保留路径。";
+const UNKNOWN_SIZE = "无法估算有效文件大小，请单独复制。";
+const deferredIssues=new Set(["",REFERENCE_ISSUE,MANUAL_COPY,SVG_REFERENCE,DECLINED,UNKNOWN_SIZE,ITEM_ISSUE,TOTAL_ISSUE,FILE_ISSUE]);
+export function canDeferMedia(row:Media) {
+  // Older offline packages used a generic placeholder even for built-in icons.
+  return deferredIssues.has(row.issue) || (row.issue==="仅原生引用或包内缺失，需核对" &&
+    bundledRoot.test(row.path.split("/")[0]));
+}
 class MissingMedia extends Error {}
 
 type Format = { extension: string; mime: string; matches: (bytes: Uint8Array) => boolean };
@@ -72,15 +82,29 @@ const mediaTypes = new Set([
 ]);
 const sensitive = /^(?:config(?:uration)?s?|credentials?|access[-_ ]?tokens?|api[-_ ]?keys?|client[-_ ]?secrets?|passwords?|secrets?|sessions?|settings)$|\.(?:db|ldb|sst|json|jsonl|sqlite[23]?|pem|key|env|log|ini|conf|ya?ml|bak)(?:\.|$)/i;
 const bundledRoot = /^(icons|canvas|cards|nue|sounds|toolclips|tours|ui)$/i;
-const forbidden = /[\\/:*?"<>|\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|%[\da-f]{2}/iu;
+const forbidden = /[\\/:*?"<>|\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+
+function decodePart(part:string) {
+  // A bare percent before a word (100%beige) isn't necessarily a UTF-8 escape.
+  return part.replace(/%[0-7][\da-f]|%(?:c[\da-f]|d[\da-f])%[89ab][\da-f]|%e[\da-f](?:%[89ab][\da-f]){2}|%f[0-4](?:%[89ab][\da-f]){3}/gi,
+    value=>decodeURIComponent(value));
+}
+
+function unsafePart(part:string) {
+  // Validate nested escapes too, but keep the first decoding as the actual filename.
+  for (;;) {
+    if (!part || part.trim()!==part || part.startsWith(".") || part.endsWith(".") || forbidden.test(part) ||
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)) return true;
+    const next=decodePart(part);
+    if (next===part) return false;
+    part=next;
+  }
+}
 
 function pathParts(path: string): string[] | undefined {
   try {
-    const parts = path.split("/").map(part => decodeURIComponent(part.replace(/%(?![\da-f]{2})/gi,"%25")));
-    if (parts.some(part => !part || part.trim() !== part || part.startsWith(".") ||
-      part.endsWith(".") || forbidden.test(part) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
-      return undefined;
-    }
+    const parts = path.split("/").map(decodePart);
+    if (parts.some(unsafePart)) return undefined;
     return parts;
   } catch {
     return undefined;
@@ -118,15 +142,49 @@ function classify(path: string): { url: string; referenceOnly: boolean; format?:
 export const normalizeMedia=(raw:string)=>classify(raw)?.url;
 export const mediaURL=normalizeMedia;
 export const mediaFormat=(raw:string)=>classify(raw)?.format;
+const drawingTags=new Set(["svg","g","path","rect","line","polygon","polyline","ellipse","circle","title","desc",
+  "defs","clipPath","mask","linearGradient","radialGradient","stop","text","tspan"]);
+
 export function passiveSVG(bytes:Uint8Array):boolean {
   if (!bytes.length || bytes.length>2*MiB) return false;
   let text:string;
   try {text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
   catch {return false;}
-  // Only standalone drawing primitives, no active content, entities, linked resources or CSS imports.
-  text=text.replace(/^\s*<\?xml\s+[^?]*\?>/i,"").replace(/<!--[\s\S]*?-->/g,"").trim();
-  return /^<svg(?:\s|>|\/>)/i.test(text) && /(?:<\/svg>|\/>)$/i.test(text) &&
-    !/<[!?]|<(?!\/?(?:svg|g|path|rect|line|polygon|polyline|ellipse|circle|title|desc|defs|clipPath|mask|linearGradient|radialGradient|stop|text|tspan)\b)|(?:\s|:)(?:on[\w-]+|href|src|style)\s*=|url\s*\((?!\s*#)|[\\&@]/i.test(text);
+  // Accept a small, balanced XML subset. Never strip markup before validating it.
+  text=text.trim().replace(/^<\?xml\s+version=(?:"1\.0"|'1\.0')(?:\s+encoding=(?:"utf-8"|'utf-8'))?\s*\?>\s*/i,"");
+  if (!/^<svg(?=[\s/>])/.test(text) || /[\\&@\0]|\bxmlns:|url\s*\((?!\s*#)/i.test(text)) return false;
+  const tag=/<([a-zA-Z]+)(?=[\s/>])|<\/([a-zA-Z]+)\s*>|<!--[^<]*?-->/y;
+  const attr=/\s+([a-zA-Z_][\w.-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
+  const end=/\s*(\/?)>/y;
+  const stack:string[]=[];
+  let i=0;
+  while (i<text.length) {
+    tag.lastIndex=text.indexOf("<",i);
+    if (tag.lastIndex<0) return false;
+    const match=tag.exec(text);
+    if (!match) return false;
+    i=tag.lastIndex;
+    if (match[2]) {
+      if (stack.pop()!==match[2]) return false;
+    } else if (match[1]) {
+      if (!drawingTags.has(match[1])) return false;
+      for (;;) {
+        attr.lastIndex=i;
+        const pair=attr.exec(text);
+        if (!pair) break;
+        if (/^(?:on[\w-]+|href|src|style)$/i.test(pair[1]) ||
+            pair[1]==="xmlns" && (pair[2]??pair[3])!=="http://www.w3.org/2000/svg") return false;
+        i=attr.lastIndex;
+      }
+      end.lastIndex=i;
+      const close=end.exec(text);
+      if (!close) return false;
+      if (!close[1]) stack.push(match[1]);
+      i=end.lastIndex;
+    }
+    if (!stack.length) return i===text.length;
+  }
+  return false;
 }
 export function safePath(path: string): boolean {
   return classify(path) !== undefined;
@@ -140,11 +198,13 @@ function binaryFormat(format:Format,bytes:Uint8Array) {
 
 export function offlineMediaIssue(path:string,bytes:Uint8Array,total:number,count:number) {
   const asset=classify(path);
-  if (!asset?.format || asset.referenceOnly) return REFERENCE_ISSUE;
+  if (!asset) return "不允许的媒体路径或格式。";
+  if (!asset.format) return passiveSVG(bytes)?SVG_REFERENCE:"SVG 未通过静态图形校验。";
+  if (asset.referenceOnly) return REFERENCE_ISSUE;
+  if (!binaryFormat(asset.format,bytes)) return "媒体格式与文件扩展名不符。";
   if (count>=ITEM_LIMIT) return ITEM_ISSUE;
   if (bytes.length>FILE_LIMIT) return FILE_ISSUE;
   if (bytes.length+total>TOTAL_LIMIT) return TOTAL_ISSUE;
-  if (!binaryFormat(asset.format,bytes)) return "媒体格式与文件扩展名不符。";
   return "";
 }
 
@@ -238,7 +298,7 @@ export async function collectMedia(
     try {
       row.size = contentLength(await request(asset.url, "HEAD", !asset.format));
       // The caller supplies its own assets; a Data path alone cannot establish authorship or a license.
-      if (!asset.format && !bundledRoot.test(asset.url.split("/")[0])) row.issue="SVG 仅作图片引用，请单独复制。";
+      if (!asset.format && !bundledRoot.test(asset.url.split("/")[0])) row.issue=SVG_REFERENCE;
       else if (asset.referenceOnly) row.issue = REFERENCE_ISSUE;
     } catch (error) {
       row.issue = message(error);
@@ -252,7 +312,7 @@ export async function collectMedia(
     if (row.issue) continue;
     const asset=classify(row.path);
     if (!asset?.format) continue;
-    if (!row.size) row.issue="无法估算有效文件大小，请单独复制。";
+    if (!row.size) row.issue=UNKNOWN_SIZE;
     else if (row.size>FILE_LIMIT) row.issue=FILE_ISSUE;
     else if (pending.length>=ITEM_LIMIT) row.issue=ITEM_ISSUE;
     else if (total+row.size>TOTAL_LIMIT) row.issue=TOTAL_ISSUE;
@@ -264,7 +324,7 @@ export async function collectMedia(
   if (!pending.length) return { media, files };
   let skipped = "";
   try {
-    if (!await confirmSize(total)) skipped = "未确认打包媒体，已保留路径。";
+    if (!await confirmSize(total)) skipped = DECLINED;
   } catch (error) {
     skipped = `无法确认打包：${message(error)}`;
   }
@@ -411,12 +471,14 @@ export async function restoreMedia(
       const asset = classify(row.path);
       if (!asset) throw new Error("不允许的媒体路径或格式。");
       if (!row.included) {
+        if (!canDeferMedia(row)) throw new Error(row.issue || "无法确认来源媒体状态。");
         const size = contentLength(await request(asset.url, "HEAD", !asset.format));
         if (row.size !== null && size !== null && row.size !== size) throw new Error("本地媒体大小与清单不符。");
         if (row.sha256 !== null && (!asset.referenceOnly || asset.url.startsWith(`${DESTINATION}/`))) {
           const expected = row.size ?? size;
           if (expected === null || expected === 0) throw new Error("无法核对文件大小，请单独复制。");
-          if (expected>FILE_LIMIT && !asset.url.endsWith(`/${row.sha256}/${row.sha256}.${asset.format?.extension}`))
+          if (expected>FILE_LIMIT && !(asset.url.startsWith(`${DESTINATION}/`) &&
+              asset.url.endsWith(`/${row.sha256}/${row.sha256}.${asset.format?.extension}`)))
             throw new Error(FILE_ISSUE);
           if (!await verifyDelivered(asset.url,expected,row.sha256,asset.format)) {
             throw new Error("本地媒体格式或 SHA-256 与清单不符。");
