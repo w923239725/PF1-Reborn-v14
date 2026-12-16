@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 待审核 |
+| **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已验收封板 |
 | **v0.20.0** | **P8-UI** | 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD：角色铭牌、几何动作经济指示灯、分页快捷栏与悬停预览、回合控制、双主题切换（`fantasy`/`classic`）、统一角色/极简 NPC/聊天战报卡样式与双端双视口真机实测 | 46 文件 / 2,006 项 | [验收](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已返工至 v0.20.1 |
 | **v0.19.1** | **CRB-3 返工** | 闭环 `v0.19.0` 审查指出的 `C3-H1`、`C3-M1`～`C3-M5`、`C3-L1`/`L3`/`L5`，并附 AoN 原典核实处理 `C3-M6`/`C3-L2`（新增 20 项回归并双端复验） | 46 文件 / 1,980 项 | [验收第 6 节](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) | 已验收封板 |
@@ -57,7 +57,20 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 49 个测试文件、**2,082 项全部通过**（新增 66 项）；
   - 开发侧完整构建与真机验收：`npm run package`（含 `tsc --noEmit`、两套构建、`unzip -tq`）全通过；Foundry 14.360 三组隔离空白世界首次新增 957/891/12（失败 0）、冷重登二次重导新增与冲突均 0、31/31 地图可读、三组切图及战斗应用与撤销通过；演练后原测试服无污染恢复；Gemini 4 Neon 独立复核意见已整改复验。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工（0 Critical / 1 High / 3 Medium / 4 Low，未达 `0 Medium` 封板门槛）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉实证，审阅基线 `e929476..da1cb90`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（49 文件 / 2,082 项，+66 项）全部通过。
+  - **已核验通过的核心防线**：离线 ZIP 防 Zip Slip/符号链接/ZIP64/加密/分卷/流式解压炸弹截断/CRC-32、`convert-world.mjs` `O_NOFOLLOW`+TOCTOU+输出防覆写、`world-level.mjs` WAL/SSTable CRC32C 预检与临时副本只读打开不篡改源库、`parse5` 脱 DOM 清洗防 XSS、二次重导判重/收据失败回滚/非指定 GM 拒写/浏览器 LevelDB 中文 CLI 引导/旧宏与第三方模块隔离、仓库与夹具零社区版权样本泄露，以及 `parse5`/`entities`/`classic-level` 依赖归类与 `dist/pf1-reborn*/THIRD-PARTY.txt` 全部核验通过。
+  - **High（封板前必修复，1 项，双路独立命中）**：
+    - `P9-H1` **非关联离线 Token 在占位 HP=`1` 替换之后才计算 `deltaFields`，导致明确 HP 覆写撞上占位值时丢失或产生非明确覆写**：`src/exchange/mapping.ts:241-255`、`src/exchange/offline/fields.ts:89-95`。`mapping.ts:244` 将经 `actorSystem()` 替换过占位 `1` 的原型与棋子传给 `deltaFields()`：当原型 HP 未知（占位 `1`，后由 GM 核准为 `30/30`）而棋子明确覆写 `hp.value = 1` 时，`deltaFields` 判定 `1 === 1` 静默丢弃棋子覆写；反之原型 `value:0, max:0, offset:-5`（`current=null`）而棋子仅覆写 `max` 时，`fields.ts:91` 会反推出 `current=0` 写入源差异中未明确指定的 `hp.value`。整改：在占位值替换前基于可空原始 `stats` 与源 `change` 明确存在的字段生成 `patch.hp`，GM 核准棋子 HP 单独叠加，补碰撞与单字段覆写回归测试。
+  - **Medium（封板前必修复，3 项）**：
+    - `P9-M1` **v1 严格契约未排除离线新增场景字段，且离线来源未锁 `exporter === "0.21.0"`**：`src/exchange/contract.ts:49-53,73-79,129`。`readZip()` 仅对 v1 来源（`!head.sourceFormat || head.sourceFormat==="v13-exporter"`）拒绝了 `row.actor?.offline`，未拒绝 `row.scene?.wallData` / `row.scene?.lights`；且 `manifest.refine` 允许离线来源使用 `"0.7.0"`/`"1.0.0"`。整改：v1 来源同时拒绝 `wallData`/`lights`，离线来源强制 `exporter === "0.21.0"`，补完整记录负例回归。
+    - `P9-M2` **职业重算模式（`build`）接受修复台手工核准 HP 但实际 `hp.max` 会被重算覆盖**：`src/exchange/panel.ts:132-142`、`src/exchange/mapping.ts:141-157`、`src/models.ts:147-153`。选择 `build` 模式时仍允许提交 `hp`/`max` 并写明“按 GM 确认的生命值导入”，但模型派生会用职业生命骰覆盖 `s.hp.max`。整改：`build` 模式下禁止/忽略手工核准 `max`（在修复台与 `actorSystem` 显式报错或说明由职业重算推导，需保留核准上限则改选手填模式，绝不加隐藏永久补差），补回归测试。
+    - `P9-M3` **手填离线 Actor 的 BAB 已写入 `loadout.bab`，但签收对照 `actual()` 始终返回 `bab: null`**：`src/exchange/mapping.ts:169`、`src/exchange/native.ts:177`。`native.ts:177` 写死 `bab: d?.values.bab ?? null`，未读取手填模式生效的 `s.loadout?.bab`，导致签收差异报告恒将已恢复 BAB 误报为 `null`。整改：手填模式从有效 `s.loadout?.bab` 读回签收值（妥善区分已写值与默认 `0`），补完整手填角色签收对照回归。
+  - **Low（非阻断，可顺手整理，4 项）**：
+    - `P9-L1` `src/exchange/offline/convert.ts:96`：原型缺失且 `change` 非空的独立棋子补充提示“独立差异未恢复，人工关联后需核对”。
+    - `P9-L2` `src/exchange/offline/fields.ts:53-61`：对 `"electricity"` 兼容读取 PF1 原生 `"electric"` 键；`src/exchange/offline/convert.ts:73`：对 v10–v11 `attack` 对象式 `damage.parts` 提取 `{formula}`。
+    - `P9-L3` `src/exchange/offline/source.ts:17-23`：NeDB `parse()` 前置拒绝 `__proto__`/`prototype`/`constructor` 键纵深防御；`tools/convert-world.mjs:29-45` 与 `zip.ts:373-382` 统一 20,000 文件计数口径不把目录算作普通文件。
+    - `P9-L4` `docs/p9-world-import-cli.md` 明确临时目录清理保证范围（正常退出与可捕获异常）；补 `-o` 落入输入目录拒绝、单边 HP 校验及非指定在线 GM 拒绝单测。
 
 ---
 
