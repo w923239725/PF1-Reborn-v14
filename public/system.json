@@ -29,7 +29,7 @@
   "grid": { "distance": 5, "units": "ft" },
   "license": "LICENSE",
   "readme": "README.md",
-  "changelog": "RELEASE_NOTES_v1.0.0.md",
+  "changelog": "RELEASE_NOTES_v1.2.4.md",
   "url": "https://github.com/w923239725/PF1-Reborn-v14",
   "bugs": "https://github.com/w923239725/PF1-Reborn-v14/issues",
   "manifest": "https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json",
