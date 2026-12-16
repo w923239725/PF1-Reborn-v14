@@ -7,7 +7,7 @@ import { baseline } from "../spells/schema";
 import { download, type Transfer } from "./contract";
 import { readImport } from "./offline/convert";
 import { NeedsCli } from "./offline/source";
-import { buildHealthHint, HealthInputError, initial, manualHealth, primary, type Mapping, type Plan } from "./mapping";
+import { buildHealthHint, checkTokenHealth, HealthInputError, initial, manualHealth, primary, type Mapping, type Plan } from "./mapping";
 import { inspectPlan, migrate, prepare, redact, tally, type Result } from "./importer";
 import { destinations, privateArchives, registerLedger } from "./native";
 import { unseal } from "./private";
@@ -79,7 +79,7 @@ function details(p:Plan,i:number,docs:ReturnType<typeof destinations>) {
   if (r.actor?.offline) {
     const o=r.actor.offline;
     form+=`<p>${esc(r.notes.join(" · "))}</p><p>HP 偏移 ${o.offset??"?"}，不可直接当作生命。</p>
-      ${r.kind==="Actor"?`<p>${esc(buildHealthHint)}</p>`:""}
+      <p>${r.kind==="Token"?"独立棋子继承原型的生命推导。":""}${esc(buildHealthHint)}</p>
       <label>确认当前 HP（可留空）<input type="number" step="1" name="hp${i}"></label>
       <label>确认最大 HP（与当前值成对填写）<input type="number" step="1" min="1" name="max${i}"></label>`;
   }
@@ -142,6 +142,7 @@ async function repair(t:Transfer) {
   if (data.private===true && secret.length<12) throw new Error("Password too short");
   const prepared=await prepare(t,choices,repairs);
   const selected=prepared.plans.filter(p=>p.mapping.action!=="skip");
+  for (const plan of selected) checkTokenHealth(plan,prepared.links);
   const limit=Number(data.limit);
   if (!selected.length || !Number.isSafeInteger(limit) || limit<0) return;
   const placeholders=selected.filter(p=>p.type==="Actor" && p.row.actor?.offline && p.mapping.action!=="use" && !p.mapping.health &&

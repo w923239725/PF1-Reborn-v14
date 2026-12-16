@@ -10,7 +10,7 @@ import { training, trainingZip } from "./fixtures/offline-world.mjs";
 import { actorData } from "../src/exchange/offline/fields";
 import { readImport, convertSource } from "../src/exchange/offline/convert";
 import { makeZip, readZip } from "../src/exchange/contract";
-import { differences, manualHealth, mapDocument, planRows } from "../src/exchange/mapping";
+import { buildHealthHint, checkTokenHealth, differences, HealthInputError, manualHealth, mapDocument, planRows } from "../src/exchange/mapping";
 import { actual } from "../src/exchange/native";
 import { decodeZip, encodeZip } from "../src/exchange/zip";
 import { migrate, prepare } from "../src/exchange/importer";
@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("0.21.1");
+  expect(t.manifest.exporter).toBe("0.21.2");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
@@ -82,19 +82,54 @@ it("reads 0.21.0 records without a presence mask, comparing raw values instead o
   const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
   expect(mapDocument(plans.find(p=>p.type==="Token"),links,new Map()).delta.system.hp).toEqual({max:24});
 });
-it.each(["wallData","lights"])("rejects even a correctly hashed %s field in a legacy source",async field=>{
+it("keeps 0.21.1 token field provenance when reading an earlier offline archive",async()=>{
+  const {t}=await tokenPlan({value:1});
+  const data=t.rows.map(({hash,...row})=>row);
+  const prior=await readZip(await makeZip({...t.manifest,exporter:"0.21.1"},data,{}));
+  expect(prior.rows.find(r=>r.kind==="Token").token.hpFields).toEqual(["value"]);
+  await expect(makeZip({...t.manifest,exporter:"0.21.0"},data,{})).rejects.toThrow("provenance");
+});
+it.each(["wallData","lights","actor.offline"])("rejects even a correctly hashed %s field in a legacy source",async field=>{
   const {manifest,rows}=await readImport(trainingZip(9));
-  const {hash,...scene}=rows.find(r=>r.kind==="Scene");
-  delete scene.scene[field==="lights"?"wallData":"lights"];
-  const files=await decodeZip(await makeZip({...manifest,media:[]},[scene],{}));
+  const {hash,...record}=rows.find(r=>r.kind===(field==="actor.offline"?"Actor":"Scene"));
+  if(record.scene)delete record.scene[field==="lights"?"wallData":"lights"];
+  const files=await decodeZip(await makeZip({...manifest,media:[]},[record],{}));
   const head=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   for(const sourceFormat of [undefined,"v13-exporter"]){
     const older={...head,sourceFormat,core:"13.351",systemVersion:"11.11",exporter:"1.0.0"};
-    await expect(makeZip(older,[scene],{})).rejects.toThrow("Offline fields");
+    await expect(makeZip(older,[record],{})).rejects.toThrow("Offline fields");
     await expect(readZip(await encodeZip({...files,"manifest.json":json(older)}))).rejects.toThrow("Offline fields");
   }
   for(const exporter of ["0.7.0","1.0.0"])
     await expect(readZip(await encodeZip({...files,"manifest.json":json({...head,exporter})}))).rejects.toThrow("Invalid source");
+});
+it.each([
+  ["build",null,true],["use","build",true],["use","bond",true],["use",null,false],["fixed",null,false]
+])("checks %s prototype (local derivation: %s) both before approval and when mapping token HP",async(action,derived,blocked)=>{
+  const {t}=await tokenPlan({value:1,temp:4});
+  const actor=t.rows.find(r=>r.kind==="Actor"),token=t.rows.find(r=>r.actor && r.kind==="Token");
+  const local={id:"localActor000001",system:{build:derived==="build"?{version:1}:null,bond:derived==="bond"?{rank:4}:null}};
+  vi.stubGlobal("game",{actors:new Map([[local.id,local]])});
+  const choices=new Map([[actor.uuid,action==="use"?{action,target:`Actor.${local.id}`}:{action}],
+    [token.uuid,{action:"create",health:{value:9,max:16}}]]);
+  const plans=await planRows(t.manifest.world,[...t.rows].reverse(),choices);
+  const plan=plans.find(p=>p.row.uuid===token.uuid),links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
+  const apply=()=>mapDocument(plan,links,new Map());
+  if (blocked) {
+    expect(()=>checkTokenHealth(plan,links)).toThrow(HealthInputError);
+    expect(apply).toThrow(buildHealthHint);
+    expect(plan.notes.join("")).not.toContain("独立棋子按 GM");
+    delete plan.mapping.health;
+    expect(()=>checkTokenHealth(plan,links)).not.toThrow();
+    expect(apply().delta.system.hp).toEqual({value:1,temp:4});
+  } else {
+    expect(()=>checkTokenHealth(plan,links)).not.toThrow();
+    expect(apply().delta.system.hp).toEqual({value:9,max:16,temp:4});
+    if(action==="use") {
+      local.system.build={version:1};
+      expect(apply).toThrow(HealthInputError);
+    }
+  }
 });
 it("rejects partial health and refuses to promise a user-set maximum for build mode",async()=>{
   for (const [value,max] of [["","16"],[5,null],[undefined,12],["0",""],["2",0]])
@@ -314,6 +349,24 @@ it.each([11,12,13])("imports v%i LevelDB Adventure roots and deduplicates matchi
   expect(again.rows.filter(r=>r.kind==="Actor").map(r=>r.name)).toEqual(["Current"]);
   expect(again.rows.find(r=>r.kind==="Token").actor.stats.hp).toBe(19);
 });
+
+it("counts empty directories in the total entry limit, separately from the file budget",async()=>{
+  const root=join(tmpdir(),"virtual-world");
+  let count=65535;
+  vi.doMock("node:fs/promises",async original=>({
+    ...await original(),realpath:async path=>path,
+    opendir:async function* (dir) {
+      if(dir!==root)return;
+      for(let i=0;i<count;i++)yield {name:`folder-${i}`,isDirectory:()=>true,isSymbolicLink:()=>false};
+    }
+  }));
+  try {
+    const {readDirectory}=await import("../tools/convert-world.mjs");
+    expect((await readDirectory(root,()=>true)).size).toBe(0);
+    count++;
+    await expect(readDirectory(root,()=>true)).rejects.toThrow("65535 directory entries");
+  } finally {vi.doUnmock("node:fs/promises");}
+},15000);
 
 it("reads a source directory without creating anything in it, refuses symlinks and does not overwrite",async()=>{
   const dir=await sandbox(),root=join(dir,"input"),out=join(dir,"result.zip");

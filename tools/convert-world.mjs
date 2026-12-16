@@ -26,12 +26,13 @@ async function bytes(path,max) {
   } finally {await file.close();}
 }
 
-async function directory(root,safe) {
+export async function readDirectory(root,safe) {
   const files=new Map(),names=new Set();
   let remaining=512*MiB;
   async function visit(dir,depth) {
     if (depth>32 || await realpath(dir)!==dir) throw new Error("Directory is too deep or contains links");
     for await (const entry of await opendir(dir)) {
+      if (names.size>=65535) throw new Error("Source exceeds 65535 directory entries");
       const path=join(dir,entry.name);
       const key=relative(root,path).split(sep).join("/");
       const canonical=key.normalize("NFC").toLowerCase();
@@ -59,7 +60,7 @@ export async function convertWorld(from,to,include=false) {
     throw new Error("Output must be a separate ZIP outside the source");
   const load=async key=>(await runnerImport(`./src/exchange/${key}.ts`,{configFile:false})).module;
   const {decodeSourceZip,safeSourcePath}=await load("zip");
-  const files=stat.isDirectory()?await directory(input,safeSourcePath):await decodeSourceZip(await bytes(input,512*MiB));
+  const files=stat.isDirectory()?await readDirectory(input,safeSourcePath):await decodeSourceZip(await bytes(input,512*MiB));
   const {convertSource}=await load("offline/convert");
   const archive=await convertSource(files,include,readLevel);
   const {readZip}=await load("contract");

@@ -64,19 +64,21 @@ export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const offlineExporter="0.21.1";
+export const offlineExporter="0.21.2";
+const withHealthFields=["0.21.1",offlineExporter] as const;
+const offlineVersions=["0.21.0",...withHealthFields] as const;
 const manifest = z.strictObject({
   format:z.literal("pf1-reborn"),version:z.literal(1),core:z.string().regex(/^(?:9|1[0-3])(?:\.\d{1,5}){0,2}$/),system:z.literal("pf1"),
   systemVersion:z.string().regex(/^(?:0\.8\d*|(?:9|10|11)\.\d+)(?:\.\d+){0,2}$|^unknown$/),
   sourceFormat:z.enum(["v13-exporter","offline-world","adventure-pack","nedb-world"]).optional(),
-  exporter:z.enum(["0.7.0","1.0.0","0.21.0",offlineExporter]),world:ref,created:str,
+  exporter:z.enum(["0.7.0","1.0.0",...offlineVersions]),world:ref,created:str,
   modules:z.array(z.strictObject({id:str,version:str})),groups:z.array(z.enum(groups)),whispers:z.boolean(),
   count:z.int().nonnegative().max(100000),recordsHash:hash,media:z.array(media).max(50000)
 }).refine(m=>{
   if (!m.sourceFormat || m.sourceFormat==="v13-exporter")
     return m.core==="13.351" && m.systemVersion==="11.11" && (m.exporter==="0.7.0" || m.exporter==="1.0.0");
   const generation=Number(m.core.split(".")[0]);
-  return (m.exporter==="0.21.0" || m.exporter===offlineExporter) && !m.whispers && !m.groups.includes("chat") &&
+  return offlineVersions.some(v=>v===m.exporter) && !m.whispers && !m.groups.includes("chat") &&
     (m.sourceFormat==="nedb-world"?generation<=10:generation>=11);
 },"Invalid source format or version");
 export type Manifest = z.infer<typeof manifest>;
@@ -85,9 +87,10 @@ function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter">,row:Data) {
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
   if (legacy && (row.actor?.offline || row.scene?.wallData || row.scene?.lights || row.token?.hpFields))
     throw new Error("Offline fields are not valid in an exporter record");
-  if (row.token?.hpFields && (head.exporter!==offlineExporter || row.token.linked || !row.actor?.offline))
+  const masked=withHealthFields.some(v=>v===head.exporter);
+  if (row.token?.hpFields && (!masked || row.token.linked || !row.actor?.offline))
     throw new Error("Invalid token health provenance");
-  if (head.exporter===offlineExporter && row.token && row.actor?.offline && !row.token.hpFields)
+  if (masked && row.token && row.actor?.offline && !row.token.hpFields)
     throw new Error("Missing token health provenance");
 }
 const encoder = new TextEncoder();

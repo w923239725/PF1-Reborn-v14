@@ -11,7 +11,7 @@ export type Mapping = {
 };
 export interface Plan {
   row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
-  notes:string[]; parent?:Plan; pack?:Plan; origin?:LegacyActor;
+  notes:string[]; parent?:Plan; pack?:Plan; origin?:LegacyActor; buildOrigin?:string;
 }
 export type Target = Record<string,unknown>;
 export const metrics = ["hp","max","temp","ac","touch","flat","cmd","fort","ref","will","bab","init","speed","wealth","nonlethal"] as const;
@@ -60,7 +60,10 @@ export async function planRows(world:string,rows:Row[],choices:Map<string,Mappin
     const prototype=row.token?.actor && map.get(row.token.actor);
     if (prototype) {
       order(prototype);
-      if (row.actor?.offline) p.origin=prototype.row.actor;
+      if (row.actor?.offline) {
+        p.origin=prototype.row.actor;
+        if (prototype.mapping.action==="build") p.buildOrigin=prototype.dest;
+      }
     }
     if (parent) order(parent);
     if (pack?.type==="Archive") p.type="Archive";
@@ -139,7 +142,17 @@ function mappedBuild(a:LegacyActor,choice:Mapping):Build {
 }
 
 export class HealthInputError extends Error {}
-export const buildHealthHint="职业重算会按职业生命骰推导上限。请清空两项 HP；要保留核准上限，请改选手填模式。";
+export const buildHealthHint="职业重算或动物伙伴联结会自动推导生命上限。请清空两项 HP；要保留核准上限，请改用手填原型。";
+export function checkTokenHealth(p:Plan,links:Map<string,string>) {
+  const token=p.row.token;
+  if (!token?.actor || token.linked || !p.row.actor?.offline || !p.mapping.health || p.mapping.action==="skip") return;
+  const uuid=links.get(token.actor);
+  if (!uuid?.startsWith("Actor.")) return;
+  // An existing actor can change after preview. Recheck the actual destination at mapping time.
+  const system=typeof game!=="undefined"?game.actors?.get(uuid.slice(6))?.system:undefined;
+  if (p.buildOrigin===uuid || system?.build || system?.bond)
+    throw new HealthInputError(buildHealthHint);
+}
 export function manualHealth(action:Mapping["action"],current:unknown,maximum:unknown):Mapping["health"] {
   const empty=(v:unknown)=>v==null || typeof v==="string" && !v.trim();
   if (empty(current) && empty(maximum)) return;
@@ -261,6 +274,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
     }
     case "Token": {
       const token=r.token!;
+      checkTokenHealth(p,links);
       const uuid=token.actor && links.get(token.actor);
       if (!uuid || !/^Actor\.[A-Za-z0-9]{16}$/.test(uuid)) throw new Error("原型未关联，请先修复角色链接");
       Object.assign(data,{actorId:uuid.slice(6),actorLink:token.linked,hidden:token.hidden,
