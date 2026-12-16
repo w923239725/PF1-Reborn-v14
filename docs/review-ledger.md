@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 待审核 |
+| **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 已验收封板 |
 | **v1.4.13** | **P15.8-TableDepth 特批定向补丁** | 严格限定闭环 `v1.4.12` 仅余 3 处纯数值封顶边界 `P15.8-R3-M1`（单卡与时间面板 `dailyReset()` 扣除战斗负向等级）、`P15.8-R3-M2`（正负值 `when==="wounded"` 房规统一对齐无伤上限且 CON 恢复绝不倒扣血）与 `P15.8-R3-M3`（`syncCon()` 在解除后 `afterDrain` 与前后较少 `baseLevels` 基准下计算 CON 差值）（新增 13 项回归） | 70 文件 / 2,602 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.12** | **P15.8-TableDepth 复审补丁** | 闭环 `v1.4.11` 复审全部 3 项 Medium `P15.8-R2-M1`（复原弱能术及各类负向等级返还按最终 `drained` 真实新上限封顶）、`P15.8-R2-M2`（`when==="wounded"` 加血房规无伤上限扣除持久与战斗负向等级，同步补齐直接加血与治疗法术封顶）、`P15.8-R2-M3`（战斗弱能术致死写入 `event.freed` 解除擒抱且 `activeHold()` 排除死/昏迷）及 `P15.8-R2-L1`（4 处界面前置禁疗死人）（新增 15 项回归及 14.360 真机复验） | 70 文件 / 2,589 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
@@ -70,7 +70,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.15 · P15.9-CombatDefenses 复合防御阵列、SR/失手率/镜影术与目标关联条件加值
+### [已审 · 需返工] v1.4.15 · P15.9-CombatDefenses 复合防御阵列、SR/失手率/镜影术与目标关联条件加值
 - **交付版本**：`v1.4.15`（基于 `09663cb`；请用 `git diff 09663cb..HEAD` 核验）
 - **本轮开发任务范围（P15.9-CombatDefenses，3 项高内聚战斗结算模块）**：
   1. **复合防御阵列（`src/defense/{model,guards,guard-panel}.ts`、`src/rules/{mitigation,attack,components}.ts`、`public/guard.css`）**：100% 向后兼容既有单条 `Mitigation`，支持同时挂载多条物理 DR（全/任一材质·阵营·魔法·伤害类型突破条件，多条生效取最高单条，接触攻击与能量伤害不吃物理 DR）与五能量（`acid`/`cold`/`electricity`/`fire`/`sonic`）抗力/免疫/易伤（免疫归 0；易伤先 `Math.floor(amount * 1.5)` 再减抗力）；混合伤害逐段独立结算并输出 GM 完整拆解，玩家侧与共享投影严禁泄露未授权防御真值；
@@ -86,7 +86,37 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 71 个测试文件、**2,640 项全部通过**（新增 33 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机验收：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成混合伤害 `200→181→200`、制裁换目标退效与撤回恢复首击、20%/50% 与手裁 20% 隐蔽私密保护、镜像 `8→7→8` 与施法生成 5 像退位、双穿透 `+4` 对 SR 37/10、删非链接棋子自动关窗与玩家拒读私账实测；Gemini 4 Neon 初审 1 Medium + 1 Low 已修复并复核放行。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 9 Medium / 5 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `09663cb..7242e89`（52 文件，+2,028 / -140 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（71 文件 / 2,640 项，+33 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行核验仲裁。
+  - **已确认通过的核心防线**：主攻击/法术/能力的 GM 权威锁内掷骰与拒收客户端伪造骰值；共享投影 `projected()`、战斗私密事件（含 GM 临时改判隐蔽）、`summaries.ts` 与两块 GM 面板权限入口裁剪；多条物理 DR `all`/`any` 取高、接触/能量不吃 DR、五能量免疫优先与易伤先 `Math.floor(amount * 1.5)` 再吸收/抗力；镜影上限 8 / 重施 / 到期 / 提前解除与连击分击本地扣减；`public/guard.css` 与 `public/targets.css` 零外链作用域隔离、零 XSS；未触碰 `sbc`/迁移映射/`README`/`ROADMAP`，`1.4.15` 全清单与 `RELEASE_NOTES_v1.4.15.md` 一致。
+  - **High（1 项，阻断封板）**：
+    - **`P15.9-H1`（`src/governance/guards.ts:183-214`、`src/character/sheet.ts:259-277`）**：`preUpdateToken` 与 `preUpdateActorDelta` 的 `defenseArray` 守卫存在状态投影失真，非指定 GM 或助理 GM 可直接绕过 `requireDirector()` 清空或回滚非链接棋子的防御阵列：① `token.update({ actorLink: true })` 因 `before` 未含 `actorLink` 且 `sheet.ts` 不拦 `actorLink`，`checkPresentation` 误判“未修改”放行，直接清除该棋子自定义 `defenseArray`；② `token.update({ "delta.system.-=defenseArray": null })`、`"-=delta": null` 或 `token.delta.update({ "system.-=defenseArray": null })` 在 `mergeObject(..., { applyOperators: true })` 消费掉 `-=` 后又叠加到仍含旧值的 `token.actor.toObject()`（或与 `emptyDefense` 兜底误等），误判“未修改”放行，导致实际回退继承 `origin.system.defenseArray`。
+      - **整改要求**：`preUpdateToken` 将 `actorLink` 纳入 `before`，以更新前真实镜像 `(creating ? origin : token.actor)?.toObject() ?? {}` 为 `beforeImage`，更新后若 `next.actorLink` 为真则取 `origin?.toObject() ?? {}`，否则基于 **`origin?.toObject() ?? {}`**（而非 `token.actor.toObject()`）投影完整 `next.delta` 得到 `afterImage` 并调用 `checkPresentation(afterImage, beforeImage, userId)`；`preUpdateActorDelta` 先将 `changes` 以 `applyOperators: true` 合并至 `doc.toObject()` 再叠加到 `doc.parent?.baseActor?.toObject() ?? {}` 计算真实 `afterImage` 并校验；补齐 `actorLink: true`、`-=` 删 `delta` / 删 `defenseArray` 回退继承回归测试。
+  - **Medium（9 项，阻断封板）**：
+    - **`P15.9-M1`（`src/spells/cast.ts:328-358`、`src/lab/actions.ts:190-229`、`src/defense/resolution.ts:23-41`）**：需要攻击骰的法术（接触/远程接触）与原创攻击能力（`t.attack !== "none"`）仅调用防守侧 `smiteDefense()`，遗漏进攻侧 `targetBonuses()`（制裁邪恶命中/等级伤/首击翻倍/穿 DR、宿敌、研究目标自定义槽；破敌不适用于非法术武器方案），且未统一记录与撤销制裁首击消耗。
+      - **整改要求**：抽取按攻击类别过滤的目标进攻加值应用器并接入法术攻击与原创攻击能力（破敌限定绑定武器方案），同步记录与撤销 `e.smites` 首击消耗，补单测。
+    - **`P15.9-M2`（`src/lab/health-write.ts:5-21`、`src/lab/battle-state.ts:96-104`、`src/lab/battle-ledger.ts:64-70,209-213`）**：非链接棋子删除或同 ID 换实例校验仅做在 `defenseView()`/`saveDefense()`，未下沉至通用战斗写链（`writeHealth`、`participants`/`prepare` 与战斗预览提交），旧预览持有的失效棋子引用未校验 `token.parent?.tokens?.get(token.id) === token`。
+      - **整改要求**：在 `writeHealth()` 与战斗参与者/账本提交校验中加入当前场景 `tokens.get(token.id) === token` 实例一致性检查，补齐攻击提交与撤销期间同 ID 换实例拒绝回归测试。
+    - **`P15.9-M3`（`src/rules/attack.ts:126-130`、`src/defense/roll.ts:1-6`、`src/spells/cast.ts:340`、`src/lab/actions.ts:201`）**：自然 1 自动失手时，若 `total - effectiveAC` 落在 `[-5, -1]`，三处攻击入口仍将其送入近失分支错误碎 1 像（导致 `total = AC - 3` 碎像而 `total = AC + 6` 反而不碎）。
+      - **整改要求**：明确区分自然 1 自动失手与普通近失，三个入口（普通攻击、法术攻击、原创能力）对自然 1 均不触发近失碎像，补自然 1 边界（`margin = -1 / -5 / 0 / +5`）回归测试。
+    - **`P15.9-M4`（`src/defense/service.ts:77-86`、`src/defense/state.ts:54-57`）**：无选中攻击方案时启用破敌保存 `scheme: ""`，结算时 `"" === ""` 匹配通过，使无方案手填攻击错误获得破敌 `+2/+2 + 2d6`（且违背“破敌仅对绑定方案生效”契约）。
+      - **整改要求**：`setCombat()` 启用 `bane` 时强制校验 `selected(source.actor)?.id` 非空，`targetBonuses()` 匹配 `bane` 亦拒绝空 `scheme`，同步修正测试并补空方案拒用回归。
+    - **`P15.9-M5`（`src/defense/state.ts:58-60`、`src/defense/resolution.ts:23-26`、`src/spells/automatic.ts:103-105`、`src/spells/profile.ts:121-125`）**：游侠宿敌目标槽与 *Instant Enemy* 法术同属 `favored` 加值类型，当前在 `applyMagic` 后由 `attackDefense` 直接相加，造成 `+6` 与 `+4` 叠成 `+10` 而非同类取高 `+6`。
+      - **整改要求**：将宿敌目标槽纳入 `favored` 同类取高计算（或只补超出已有 `favored` 法术加值的正差额），补宿敌槽 + *Instant Enemy* 同类取高单测。
+    - **`P15.9-M6`（`src/lab/actions.ts:154`、`src/spells/cast.ts:98-102`）**：原创类法术有效 CL 仅减 `levelPenalty(actor)`，漏减战斗中生效的 `drainedLevels(actor)`（且未按 `warded(actor)` 豁免），导致带战斗负向等级的类法术以虚高 CL 穿透 SR。
+      - **整改要求**：与 `spellStats()` 统一减去 `(warded(actor) ? 0 : drainedLevels(actor))`，补战斗负向等级压低类法术 CL 与 SR 检定回归测试。
+    - **`P15.9-M7`（`src/spells/cast.ts:253`、`src/spells/engine.ts:68`、`src/lab/actions.ts:197`）**：有 SR 的施法者施放包含自己的范围/目标法术（如 *Prayer*）时仍对自己掷 SR 检定并可能抵消己方法术，违背 PF1 自身 SR 永不阻挡己方法术/能力的规则。
+      - **整改要求**：`cast.ts`、`engine.ts`、`actions.ts` 统一排除 `caster === subject`（`p.id !== source.id` / `t.caster !== t.subject`），补有 SR 施法者施放 *Prayer* 不被自身 SR 阻挡的单测。
+    - **`P15.9-M8`（`src/lab/attack.ts:71-75`、`src/rules/components.ts:19-35`、`src/spells/profile.ts:130-146`）**：无选中攻击方案路径下，目标旧单条 DR（`target.system.dr` + `loadout.bypass`/`bypassOr`）未与新复合 DR 阵列统一按有效强化等级（含魔武类法术增强）判定突破，导致同为 `+3` 强化时新阵列 DR/银被突破而旧单条 DR/银仍错误减伤。
+      - **整改要求**：将旧单条 DR 条件规范化纳入统一突破判定并计入生效中的魔法武器强化（无法确定的材质/伤害类型维持原有人工裁决边界），补无方案旧 DR + 新阵列一致突破单测。
+    - **`P15.9-M9`（`src/lab/cards.ts:255-264`、`src/lab/volley.ts:169-174`）**：攻击附带免费摔绊的隐蔽 `1d100` 骰直接在结算卡点击回调中掷出，既不在 `turnWrite` 单写锁内，也未调用 `authorityDie(100)`（缺少双 `checkGM()` 与范围校验）。
+      - **整改要求**：将免费摔绊隐蔽掷骰纳入 `turnWrite` 并复用 `authorityDie(100)`，补单测。
+  - **Low（5 项，顺手收口）**：
+    - **`P15.9-L1`（`src/defense/service.ts:75-86`、`src/defense/target-panel.ts:269-284,353-365`，双子代理交叉命中）**：允许 `choice.enabled === false` 按 `slot.kind` 直接清除已有标记，不再强制依赖场上存在其他可见目标。
+    - **`P15.9-L2`（`src/defense/resolution.ts:20`、`src/lab/volley.ts:169-174`）**：制裁邪恶偏斜 AC 加值同步计入对目标的战技防御（CMD，含免费摔绊）。
+    - **`P15.9-L3`（`src/spells/cast.ts:247`）**：魔杖等触发型 `device` 施法不附加法术穿透专长加值（`device ? 0 : penetrationBonus(source.actor)`）。
+    - **`P15.9-L4`（`src/lab/attack.ts:25-32`、`src/lab/foundry.ts:282,446-459`）**：将 `result.mixed.bypass` 纳入 `restricted` 判定，避免非战斗旧单条 DR 突破条件泄露于密语卡片原文，并统一非战斗私密拆解边界。
+    - **`P15.9-L5`（`src/lab/attack.ts:159-161`）**：调整混合伤害能量明细展示顺序，与实际结算顺序（易伤 → 吸收池 → 抗力）一致。
 
 ---
 
