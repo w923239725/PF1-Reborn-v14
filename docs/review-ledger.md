@@ -10,6 +10,11 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
+| **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
+| **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
+| **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
+| **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -48,6 +53,179 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [已验收封板] v1.3.4 · P12.5-LegacyTheme 独立审查收口补丁
+- **交付版本**：`v1.3.4`（基于 `2c45176`；请用 `git diff 2c45176..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P12.5-M1`（Medium）：`dock.ts` `updateTheme()` 对应用/文档/卡片逐层 `try/catch` 隔离（校验 `querySelectorAll` 与 `!closed`，跨域 `SecurityError`/异常 getter 仅告警不阻断其余文档与主文档），`parchment.ts` `mount()` 增加中途抛错自动回滚恢复原节点、监听与页签状态，补全自动化与真机故障中断回归；
+  - `P12.5-M2`（Medium）：`src/content/panel.ts` 为非提交资源消耗量 `<input>` 设置 `form=""` 脱离角色保存 `<form>`，防止隐藏页超限值静默阻断表单提交（资源按钮仍单独校验额度与步长），补 `checkValidity()`/`requestSubmit()` 真机与单测回归；
+  - `P12.5-M3`（Medium）：`parchment.ts` 与 `panel.ts` 按稳定技能/分支 ID 合并真实目录技能控件，统一至单一含 `dirty()` 校验的检定入口，退出 `legacy` 时按原节点、原顺序完整归位；
+  - `P12.5-L1`～`P12.5-L4`（Low）：保持法术按钮原顺序 `[device,search,book]`、页头主题选择器并发防重入与 `isConnected` 回滚保护、隔离 `legacy` 展开记忆、补全 NPC 表单控件亮色配色与 `:has(...)` 作用域、低高度窄窗（280×250）外层滚动与最小可视高度保护；版本统一 `1.3.4`（兼容 `1.3.3` 与历史格式），新增 `RELEASE_NOTES_v1.3.4.md` 与 `tools/legacy-theme-lab.mjs`（仅开发复验脚本，不打入发行包）。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,373 项全部通过**（新增 6 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离空世界完成单卡中断回滚（原输入 18 保留、残余页签 0、另一张卡正常 7 页）、隐藏消耗量超限不阻断保存（HP 21→20、消耗 0）、未保存技能检定拦截与恢复、NPC 亮色表单及 280×250 小窗复验；Gemini 4 Neon 复核确认 `M1`～`M3`/`L1`～`L4` 全闭环。
+- **审核结论**：**通过（P12.5-LegacyTheme 正式验收封板）**（`0 Critical / 0 High / 0 Medium`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `2c45176..1b9df2e`（22 文件，+377 / -83 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（62 文件 / 2,373 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **逐项闭环核验**：
+    - `P12.5-M1`（Medium）：**已闭环**（`src/hud/dock.ts:14-40` 三层 `try/catch` 隔离与 `querySelectorAll`/`!closed` 校验、先 `syncParchment` 再设主题属性；`src/character/parchment.ts:102-155,292-302` 中途失败 LIFO 逆序回滚并恢复 `state.tab`/`state.legacyEdit`/`hero` 延迟状态，`tests/dashboard.test.mjs:350-388` 覆盖全故障向量）。
+    - `P12.5-M2`（Medium）：**已闭环**（`src/content/panel.ts:253-260` `amount.setAttribute("form","")` 解除与角色保存 `<form>` 关联，资源按钮独立读取校验；全量排查无其他隐藏阻断 `<input>`，`tests/dashboard.test.mjs:574-590` 验证通过）。
+    - `P12.5-M3`（Medium）：**已闭环**（`src/content/panel.ts:270-284`、`src/character/parchment.ts:63-88,283-288` 按稳定 `dataset.skillId` 合并目录技能控件并统一单一含 `dirty()` 校验的检定按钮，退出 `legacy` 时 LIFO 原节点原顺序归位；`panel.ts:178` `designated()` 为三主题共用的既有目录权限策略，普通玩家零越权）。
+    - `P12.5-L1`～`P12.5-L4`：**已闭环**（`parchment.ts:133-143` 保留 `[device,search,book]` 原序；`parchment.ts:164-177` 主题选择器防重入与 `isConnected` 回滚；`dashboard.ts:402-406` 与 `parchment.ts:246-252` 隔离 `legacy` 展开记忆；`public/legacy.css:2,28,38-84,294-324,381-457` 补全 NPC `> .reborn-compact-back` 亮色控件、138 条顶层规则 100% 锚定零外链及矮窗外层滚动保护）。
+    - **发行包洁净度与 `1.3.4` 合规**：`tools/legacy-theme-lab.mjs` 仅限开发复验（且锁定 `skin-test` 世界与指定 GM），确认未打入 `dist/pf1-reborn/` 或 `dist/pf1-reborn-export/`；`1.3.4` 全清单、`RELEASE_NOTES_v1.3.4.md`、`contract.ts`（兼容 `1.3.0`–`1.3.4` 与历史包）、`tools/licenses.mjs` 一致且 `git ls-files resource` 为 `0`。
+
+---
+
+### [已审 · 需返工] v1.3.3 · P12.5-LegacyTheme 系统内置「旧版 PF1 熟悉过渡主题（legacy）」
+- **交付版本**：`v1.3.3`（基于 `1f947f4`；请用 `git diff 1f947f4..HEAD` 核验）
+- **本轮开发任务范围（P12.5-LegacyTheme）**：
+  1. **三主题扩展与原创暖羊皮纸样式（`src/preferences.ts`、`public/legacy.css`、`public/system.json`、`public/lang/{cn,en}.json`）**：将客户端 `themes` 扩展为 `["fantasy", "classic", "legacy"]`（默认仍 `fantasy`），完整接入个人设置与跨世界配置同步/回滚白名单枚举；纯原创 CSS 暖羊皮纸配色（六组对比度最低 5.30:1），零外链资源、零第三方商业资产、严格作用域限定在系统根节点下；
+  2. **PC 角色卡七页签熟悉布局（`src/character/parchment.ts`、`dashboard.ts`、`sheet.ts`、`editor.ts`、`drop.ts`）**：仅 `theme === "legacy"` 时启用顶部常驻身份头（含快捷主题切换）+ 七页签（概要、战斗、物品栏、法术书、特性与专长、技能、增益与房规）与键盘导航/页签记忆；采用移动与还原原 DOM 节点策略，**100% 复用原派生引擎、表单保存、自由拖放、权限裁剪与 GM 审批/撤销账本**，换肤与切页保留未保存输入且不写回派生值；同步支持跨同源独立窗口文档换肤；
+  3. **NPC 卡、聊天战报卡与底部 HUD 换装（`src/content/panel.ts`、`src/governance/index.ts`、`src/hud/dock.ts`、`public/legacy.css`）**：极简单页 NPC 卡、聊天战报/审批/公式展开卡与底部战斗 HUD 同步适配 `[data-pf1-theme="legacy"]`，并在说明中告知老玩家可随时关闭 `nativeHUD`。
+- **明确非目标（不审作缺漏）**：不复制第二套计算/审批逻辑；不认证所有第三方弹窗模块；手填卡无建卡记录时不猜六维/负重/技能；宿主 14.360 已知 `#handleUpdateDocuments` `_source` 日志按既有安全边界未放松合集权限或吞错。
+- **关键文件与产出**：`public/legacy.css`、`src/character/parchment.ts`、`src/character/{dashboard,drop,editor,sheet}.ts`、`src/preferences.ts`、`src/hud/dock.ts`、`src/content/panel.ts`、`src/governance/index.ts`、`src/exchange/contract.ts`、`tests/{dashboard,drop,p6-presets,sheets}.test.mjs`、`docs/p12.5-legacy-theme-acceptance.md`、`docs/p12.5-legacy-theme-deferred-issues.md`、`RELEASE_NOTES_v1.3.3.md`。
+- **重点审核焦点**：
+  1. **100% 原创视觉与严格 CSS 作用域隔离**：核查 `public/legacy.css` 零外链/`@import`/`url(`、零复制旧版 `pf1` 资产或第三方素材、全部选择器限定在本系统主题/窗口作用域内绝不污染 Foundry 本体；
+  2. **单一业务逻辑、DOM 还原与表单安全**：核查 `parchment.ts` 仅做展示编排与原节点移动/还原，切页或三主题往返切换不丢失未保存表单输入、不产生重复监听器/DOM 泄漏、保存表单绝不写回派生值，独立窗口文档同步换肤安全健壮；
+  3. **权限裁剪、XSS 防护与跨世界同步**：核查 `legacy` 模式下普通玩家严守零越权/零隐藏秘密字段泄露/零审批撤回按钮、动态文本严格纯文本防 XSS、`themes` 枚举白名单与跨世界预设同步/回滚无回归；
+  4. **版本一致性与合规**：核查 `1.3.3` 全清单/`RELEASE_NOTES_v1.3.3.md`/`contract.ts` 与 `tools/licenses.mjs` 完整一致，`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,367 项全部通过**（新增 7 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 双隔离世界中文 GM + 英文 PC 完成三主题切换、七页与键盘导航、HP 表单保存不写回派生值、原生拖放、攻击/施法及撤回、保密卡与玩家权限裁剪、NPC/聊天/HUD 适配、跨世界同步回滚、同源独立文档四次换肤不丢输入及 20 级满载卡（605 条目/412 已知/50 满准备）切页 P95 23.1 ms 实测；Gemini 4 Neon 首审 1 Medium（独立文档换肤不同步）已修并复核闭环。
+- **审核结论**：**需返工**（`0 Critical / 0 High / 3 Medium / 4 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `1f947f4..360bfa0`（33 文件，+1,286 / -85 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（62 文件 / 2,367 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：`public/legacy.css` 676 行零 `@import`/`@font-face`/`url(`/外链资源，全部规则与 CSS 变量严格限定在系统根节点与 `[data-pf1-theme="legacy"]` 作用域内且全组对比度达 WCAG AA；单一业务逻辑复用（不复制派生/提交/审批）、原 `<form>` 边界与派生只读防写回无破坏、`ownerDocument.createElement` 无跨文档误用；权限裁剪（秘密卡/非 OWNER/隐藏棋子/GM 覆写原因/审批撤回按钮）与全链路纯文本/`esc()` 防 XSS 完整；`themes` 三枚举白名单接入跨世界预设同步/回滚；`1.3.3` 全清单、`RELEASE_NOTES_v1.3.3.md`、`contract.ts` 与中英文语言键（1,008 键）完整一致。
+  - **Medium（3 项，阻断封板）**：
+    - **`P12.5-M1`（`src/hud/dock.ts:14-29`、`src/character/parchment.ts:237-241`）**：跨独立窗口换肤缺少单窗/单卡异常隔离与 `SecurityError`/非标准 `ownerDocument` 防护，且 `mount()` 缺失败回滚（双子代理独立命中）。`updateTheme()` 遍历全局共享 `foundry.applications.instances` 直接读取 `app.element?.ownerDocument`、`doc.defaultView?.closed` 并顺序调用 `skin(doc)`，全程无 `try/catch` 且未校验 `typeof doc.querySelectorAll==="function"`；任一第三方跨域窗口抛 `SecurityError`、异常 `element` getter 或单卡挂载异常会直接中断在主文档换肤之前，导致全客户端换肤失败或 setting 与界面撕裂；`close=mount(...)` 若中途抛错也会残留半挂载节点且无清理句柄。
+      - **整改要求**：在 `updateTheme()` 中逐应用 `try/catch` 收集文档并校验 `typeof doc?.querySelectorAll==="function" && !doc.defaultView?.closed`，逐文档与逐卡 `try/catch` 隔离 `skin()`/`syncParchment()` 异常（仅告警继续处理其余窗口与主文档）；为 `mount()` 增加 `try/catch` 中途失败自动回滚已移动节点与新建包装；补充跨域抛 `SecurityError`、非 Element 实例与单卡异常隔离的回归测试。
+    - **`P12.5-M2`（`src/content/panel.ts:253-258`、`src/character/parchment.ts:223-224`）**：隐藏特性页内的资源池消耗数量 `<input type="number" min max>` 仍归属角色卡原生 `<form>`，输入超限/无效值后切回概要页点击「保存」会触发浏览器约束验证失败（`invalid` 且隐藏控件不可聚焦）静默阻断表单提交，且 `parchment.ts:223` 的 `invalid` 监听仅检查 `editor.contains(target)` 而不会定位到隐藏特性页。
+      - **整改要求**：将非提交的 `amount` 输入通过 `amount.setAttribute("form","")` 与角色保存 `<form>` 解除关联（资源池按钮已直接通过 `amount.valueAsNumber` 读取，不影响原校验与消费逻辑），并补充“隐藏特性页资源数量输入超限时，概要页原生表单 `checkValidity()`/保存不被阻断”的回归测试。
+    - **`P12.5-M3`（`src/character/parchment.ts:63-80,218-220`、`src/content/panel.ts:269-277`）**：技能页重复渲染技能分支行与双「检定」入口，且未保存表单检查不一致。`parchment.ts:218-219` 将 `catalog` 内所有 `[data-content-type=skill]` 行（`content/panel.ts:276` 自带不校验 `dirty()` 的 `rollBranch` 按钮）整体移入 `skills` 页，随后 `skills()` 又遍历 `visibleRanks()` 为全部技能（含该分支）再建一行与另一枚校验 `dirty()` 的 `rollBranch` 按钮，导致带技能分支的角色在同一页看到两行重复技能与两枚行为不一致的检定按钮。
+      - **整改要求**：按稳定技能/分支 ID 统一技能页展示，将原目录行的「调整/新分支」控件合并/复用至单一技能行（或避免重复生成技能分支行并统一由单一含 `dirty()` 校验的处理器处理检定，同时确保退出 `legacy` 时所有原目录子节点完整归位），补充带真实目录技能分支的联合渲染与检定一致性回归测试。
+  - **Low（4 项，非阻塞，建议顺手收口）**：
+    - **`P12.5-L1`（`src/character/parchment.ts:230-231`）**：退出 `legacy` 时 `restore.reverse()` 已将 `device` 归位至原位置（`[device, search, book]`），第 230–231 行无条件 `.append(...)` 会把 `device` 挪到末尾；应改为仅在 `!controls.contains(el)` 时补回。
+    - **`P12.5-L2`（`src/character/parchment.ts:106-112`）**：页头快捷主题切换 `<select data-legacy-theme>` 增加并发 `change` 防重入保护（`if (picker.disabled || choice==="legacy") return;` + `try/finally`）与 `picker.isConnected` 回滚检查。
+    - **`P12.5-L3`（`src/character/dashboard.ts:395-404`、`public/legacy.css:2,28,286-291,311,378-451`）**：完整表单 `editor` 的 `toggle` 展开记忆避免在 `legacy` 下串污染其他主题；同步补全 NPC 切入完整表单（`> .reborn-compact-back`）在浅色羊皮纸底板下的内部表单控件亮色样式（并统一第 286/290/311 行 `:has(...)` 作用域）。
+    - **`P12.5-L4`（`public/legacy.css:39-47,61-84,366-377`）**：窄且低高度窗口下为内容区增加 `min-height` 或低高度外层纵向滚动回退，避免身份头与三列导航挤空内容滚动区。
+
+---
+
+### [已验收封板] v1.3.2 · P9-Matrix FVTT v9–v14 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug
+- **交付版本**：`v1.3.2`（基于 `cf972ec`；请用 `git diff cf972ec..HEAD` 核验）
+- **本轮开发任务范围（P9-Matrix）**：
+  1. **六代 × 多规则系统持续回归矩阵（`tests/fixtures/p9-matrix.mjs`、`tests/p9-matrix.test.mjs`）**：沉淀覆盖 FVTT `v9`、`v10`、`v11`、`v12`、`v13`、`v14` 全部 6 个主版本、每代一套 PF1 同源 + 一套跨系统（5e/3.5e/PF2e）共 12 套原创脱敏合成世界，真实生成 NeDB 与 LevelDB 数据库并在临时目录闭环验证；
+  2. **真实早期脏数据定向 Debug（`src/exchange/offline/{generations,assets,convert,source}.ts`、`src/exchange/{contract,exporter,matching}.ts`）**：
+     - v9 缺 `id` 由 `name` 识别、小数坐标灯光（0→2）与 14 枚棋子按整像素安全归一；
+     - v9 旧日志名称链接重连（0/24→24/24）：按 ID 优先、唯一顶层同类型同名其次，严防误连嵌入物品或跨包同名猜测；
+     - 仅限 v9/v10 本地文档引用兼容旧路径反斜杠分隔符，不放松 ZIP 成员与现代版本路径安全；
+     - 同步闭环 `v1.3.1` 留下的全部 4 项 `Low` 备忘（非规则嵌入子文档 `_stats.coreVersion` 采集、数字型楼层 ID 归一、在线/代际推断显式文本表项、括号内 `/` 分隔符）以及 Gemini 4 Neon 复核指出的多组括号译名与等级描述分离；
+  3. **25 对隔离真机首导/重导验收与诚实边界（`docs/p9-matrix-acceptance.md`、`docs/p9-matrix-deferred-issues.md`、`RELEASE_NOTES_v1.3.2.md`）**：
+     - 12 套原创六代 CLI `--copy-media`（新增 108，122/122 媒体可读、110/110 图像解码、60/60 引用解析）+ 4 组 NeDB 浏览器直导 + 6 组真实离线（v9.269/v10.291 开放许可样本、v11 两份 PF1 包、v13 本机副本、v14 本机副本）+ 2 组真实 NeDB 浏览器直导 + 1 组 v13 在线助手，共 25 对首导/重导零写入失败、零冲突、零重复新增；
+     - 诚实边界：对无明确授权的分享目录保持版权克制换用开放许可样本；真实 v12.331 候选 7 库均缺 `CURRENT` 指向的活动清单按损坏库拒绝并改用两套严格合成 LevelDB 对照，不虚报真实成功；外链/缺失外部依赖与 v13 在线/离线字段差异逐项单列。
+- **明确非目标（不审作缺漏）**：不修补缺活动清单的破损 LevelDB；不伪造未随包外部旧系统/模块图标；不把异系统规则数值硬转为 PF1；v13 在线助手保持既定契约不强加离线专有字段。
+- **关键文件与产出**：`src/exchange/{contract,exporter,matching}.ts`、`src/exchange/offline/{assets,convert,generations,source}.ts`、`tests/fixtures/p9-matrix.mjs`、`tests/p9-matrix.test.mjs`、`tests/{exchange,generations,offline-world,scene-geometry,universal-import}.test.mjs`、`docs/p9-matrix-acceptance.md`、`docs/p9-matrix-deferred-issues.md`、`RELEASE_NOTES_v1.3.2.md`、`docs/p9-world-import-cli.md`、`README.md`、`README.en.md`、`ROADMAP.md`。
+- **重点审核焦点**：
+  1. **定向适配与防污染边界**：v9 小数坐标灯光/棋子整像素归一、v9 旧名称链接（严格 ID 优先、唯一顶层同类型同名其次，不误连嵌入物品/跨类型文档）、v9/v10 旧反斜杠分隔符（绝不放宽 ZIP 成员、防穿越 `..` 或现代版本路径安全）是否严格隔离、无污染其他版本；
+  2. **`v1.3.1` 4 项 Low 收口与多组括号匹配**：核查嵌入式子文档 `_stats.coreVersion` 采集、数字楼层 ID 归一、在线/离线显式文本表项判定、多组括号与 `/` 分隔符拆分译名/等级描述的准确性与边界；
+  3. **版本契约与六代矩阵测试有效性**：核查 `1.3.2` 全清单/`RELEASE_NOTES_v1.3.2.md`/`contract.ts` 版本兼容（兼容 `1.3.0`/`1.3.1`/`1.3.2` 与历史格式且隔离不降级），`tests/p9-matrix.test.mjs` 真实生成并清理临时 NeDB/LevelDB 世界且覆盖全部 6 代 × 双系统；
+  4. **最高版权与隐私红线**：确认全仓、测试夹具、文档与三份构建 ZIP 零任何社区样本文件/媒体/剧情/版权名或正式服私密数据泄露，`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,360 项全部通过**（新增 25 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离实机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离环境 25 对首导/重导全通过（零写入失败/冲突/重复），Gemini 4 Neon 首审 1 Medium（多组括号译名）已修并复核通过；临时服务与 741 MB 演练目录已清理，原实验服无污染。
+- **审核结论**：**通过（P9-Matrix 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 3 非阻塞 Low 记录`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `cf972ec..9ad1bb8`（27 文件，+739 / -53 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（62 文件 / 2,360 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **四大焦点核验通过**：
+    1. **定向适配与安全隔离**：`src/exchange/offline/generations.ts:8-10,252-267`、`assets.ts:7,13` 严格将旧反斜杠兼容限定于 v9/v10 本地文档引用（实测 24 组路径穿越/UNC/盘符/`worlds\w1\data\`/现代版本负例全部拦截，`zip.ts` 成员校验未放宽）；v9 小数坐标灯光/棋子整像素归一仅作用于 v9 且保持输入不可变；`generations.ts:14-35` 旧日志名称链接严守 ID 优先、唯一顶层同类型同名其次，同名重复拒绝、零 ReDoS 与零 XSS（`pack` 成员已排除，Adventure 展平为目标世界顶层文档符合 Foundry `@Actor[...]` 语义）。
+    2. **`v1.3.1` 4 项 Low 收口与多组括号匹配**：`source.ts:110-112` 完成 8 类非规则嵌入子文档 `_stats.coreVersion` 采集；`generations.ts:5,78,245`、`convert.ts:163`、`exporter.ts:6,193-194` 统一 `textResult()` 显式文本表项判定；`matching.ts:21-50,89-95` 改为单趟状态机，分离括号译名与括号外分隔符并保留主名防误匹配约束。
+    3. **版本契约与六代矩阵质量**：`1.3.2` 全清单、`RELEASE_NOTES_v1.3.2.md`（经 `tools/licenses.mjs:7` 打包）、`contract.ts:120-165`（`1.3.0`/`1.3.1`/`1.3.2` 互通且在线/历史格式隔离无降级）完全一致；`tests/fixtures/p9-matrix.mjs` 与 `tests/p9-matrix.test.mjs` 真实构造并 `finally` 完整清理覆盖全部 6 代 × 双系统的 12 套 NeDB/LevelDB 回归矩阵。
+    4. **版权与隐私红线**：全仓 diff、测试夹具与验收/边界文档零任何社区样本版权名/媒体/剧情或正式服私密泄露，`git ls-files resource` 为 `0`；对真实 v12 损坏库拒收并如实单列。
+  - **非阻塞备注（Low × 3，留待后续迭代按需打磨，不阻断封板）**：
+    1. `src/exchange/offline/generations.ts:308-311`：`v14()` 查找 `initialLevel` 建议改用与 `scene.ts:15` 一致的 `levelKey()`（仅接受非空 `string` 与有限 `number`，避免畸形对象型 JSON 触发 `TypeError` 及空串口径差异）。
+    2. `src/exchange/matching.ts:31-33`：多组括号 `groups.find(...)` 可跳过形如 `^cr\d+` 的等级描述，提升 `狼（CR 5）（Wolf）` 前置等级写法时的译名召回率（主名约束已防止误匹配）。
+    3. `src/exchange/offline/generations.ts:29-33` 与 `source.ts:110-112`：统一 `@Actor[ A ]` 首尾空白 ID 查找与输出口径，并可顺手补采场景 `drawings`/`notes`/`templates` 的 `_stats.coreVersion`。
+
+---
+
+### [已验收封板] v1.3.1 · P12-UniversalImport 独立审查收口补丁
+- **交付版本**：`v1.3.1`（基于 `5b88b32`；请用 `git diff 5b88b32..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P12-H1`（High）：`prepare()`/`migrate()` 与 `createNative()` 统一拦截 `parent.getFlag(scope,"matchedTemplate")` 的父卡外来子物品附加，补三阶段模板重导回归（首次复制 → 取消父卡仅选子物品 → 原映射重导，原物品与收据零变更）；
+  - `P12-M1`（Medium）：`source.ts` 校验清单 `info.system` 与 `relationships.systems`/`info.systems` 冲突，并在 `collect()` 递归校验 `Actor.items`、`Scene.tokens[*].delta`/`actorData`/`actorDelta` 及其嵌入式 `items` 的 `_stats.systemId`；
+  - `P12-M2`（Medium）：`contract.ts` `checkSource()` 严格禁止在线导出包携带离线/v14 专有字段（`levels`/`initialLevel`/`regions`/`token.level`/`token.sight`），拆分 `levelTransform` 专供 `level.textures` 持有 `offsetX`/`offsetY`（不放宽旧版及在线普通纹理）；
+  - `P12-M3`（Medium）：收紧 `region.visibility` 为 `0|1|2`、`token.rotation` 为 `0..360` 并于 `mapping.ts` 归一、将 `shape` 改为按 `type` 校验必填尺寸的 discriminated union；
+  - `P12-M4`（Medium）：`generations.ts` 自动识别无 `override` 时先检查文档 `_stats.coreVersion` 是否含 `v15+` 未来版本再返回；
+  - `P12-M5`（Medium）：混合多楼层初始层缺背景/前景/纹理时安全回退继承根级资源（不覆写已有层资源），`levelRefs()` 过滤为空按缺省处理并统一归属 `initialLevel ?? levels[0]._id`；
+  - `P12-M6`（Medium）：`RollTable` 显式文本项强制置 `ref=""`，不再采用残留 `documentUuid`；
+  - `P12-M7`（Medium）：`matching.ts` 无待匹配生物早退，逐合集 `try/catch` 跳过损坏合集并复核 `checkGM()` 不吞权限错误；
+  - `P12-L1`～`P12-L5`（Low）：`prepare`/`migrate` 绑定 `recordsHash`/`importMode` 与 `confirmAdventure===true`、`gridMode` 严格校验与 `copy-media.mjs` 禁危险键/保留 `worldId`、保留显式空网格单位、防通用括号描述词误匹配、同步 `README.en.md`、`RELEASE_NOTES_v1.3.1.md`（随核心 ZIP 打包）与 `public/system.json` changelog。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 61 个测试文件、**2,335 项全部通过**（新增 8 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 复核 `H1`/`M1`～`M7`/`L1`～`L4` 零返工问题。
+- **审核结论**：**通过（P12-UniversalImport 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 4 非阻塞 Low 记录`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `5b88b32..6d91318`（29 文件，+427 / -113 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（61 文件 / 2,335 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行复核裁决。
+  - **逐项闭环核验**：
+    - `P12-H1`（High）：**已闭环**（`src/exchange/importer.ts:40-59,155-163`、`src/exchange/native.ts:79,144-147`、`tests/universal-import.test.mjs:201-226` 三层拦截 `matchedTemplate` 父卡附加外来子物品，且不恢复无用媒体、不破坏签名与三阶段重导）。
+    - `P12-M1`（Medium）：**已闭环**（`src/exchange/offline/source.ts:56-68,91-113` 清单交集校验与嵌入式 `Actor.items`/三类 `Token` 差量及嵌入式 `items` 递归核验 `_stats.systemId`）。
+    - `P12-M2`（Medium）：**已闭环**（`src/exchange/contract.ts:29-34,120-122,151-165` 拆分 `levelTransform`、`platform` 严格拦截 `v13-exporter` 与历史包携带离线/v14 专有字段，同时兼容 `1.3.0`/`1.3.1` 合法包）。
+    - `P12-M3`（Medium）：**已闭环**（`src/exchange/contract.ts:36-51,105`、`scene.ts:107-109,205`、`geometry.ts:35-83,100-104`、`mapping.ts:356` 严格对齐 `visibility` `0|1|2`、`token.rotation` `0..360` 归一与 6 类 `shape` discriminated union）。
+    - `P12-M4`（Medium）：**已闭环**（`src/exchange/offline/generations.ts:67-73` 无 `override` 时优先拦截 `v15+` 未来版本文档）。
+    - `P12-M5`（Medium）：**已闭环**（`generations.ts:264-270`、`scene.ts:53-62,148-151`、`geometry.ts:85-95`、`mapping.ts:324-356` 混合多楼层初始层根级回退不覆盖已有资源、`levelRefs` 全无效回退与统一默认归属）。
+    - `P12-M6`（Medium）：**已闭环**（`src/exchange/offline/convert.ts:162-164`、`generations.ts:216` 离线显式文本表项忽略残留 `documentUuid`）。
+    - `P12-M7`（Medium）：**已闭环**（`src/exchange/matching.ts:63-103` 无待匹配生物早退、逐合集 `try/catch` 容错、复核 `checkGM()` 不吞权限错误及非字符串名称保护）。
+    - `P12-L1`～`P12-L5`：**已闭环**（`importer.ts:85-86,121-125`、`panel.ts:212-216`、`tools/copy-media.mjs:149-155`、`scene.ts:187`、`matching.ts:21-32`、`tools/licenses.mjs:7`、`RELEASE_NOTES_v1.3.1.md`、`README.en.md` 与 `1.3.1` 全清单一致）。
+  - **非阻塞备注（Low × 4，可于 `P9-Matrix` 阶段顺手打磨，不阻断封板）**：
+    1. `src/exchange/offline/source.ts:91-113` 可扩展收集非规则嵌入子文档（`pages`/`walls`/`results`）的 `_stats.coreVersion` 供 `detectCore()` 检查；
+    2. `src/exchange/offline/generations.ts:266` 查找 `initialLevel` 时可用 `String(...)` 与 `scene.ts:17` 统一口径，兼容畸形数字型楼层 `_id`；
+    3. `src/exchange/exporter.ts:191` 在线导出与 `generations.ts:47` 代际特征推断可复用显式文本 `RollTable` 项判定；
+    4. `src/exchange/matching.ts:21-31` 先剥离完整括号区间再按括号外分隔符拆分，避免 `Wolf (Elite/Scout)` 形态把括号内词拆成独立主名。
+
+---
+
+### [已审 · 需返工] v1.3.0 · P12-UniversalImport 通用跨系统团本导入助手 + FVTT v9–v14 主版本分层适配 + 六角格策略
+- **交付版本**：`v1.3.0`（基于 `c053508` / `v1.2.4`；请用 `git diff c053508..HEAD` 核验）
+- **本轮开发任务范围（P12-UniversalImport）**：
+  1. **按 FVTT 主版本分层适配架构（`src/exchange/offline/generations.ts`、`geometry.ts`、`source.ts`、`scene.ts`、`tools/convert-world.mjs`）**：将离线导入管道重构为「统一识别入口 + `v9`/`v10`/`v11`/`v12`/`v13`/`v14` 独立纯函数前置归一化器」，支持按 `coreVersion`/`compatibility`/存储与字段形态自动路由，同时新增 CLI `--core-version <9|10|11|12|13|14>` 手动覆盖；支持上限由 v13 扩至 v14（含 v14 `Scene.levels` 多楼层与 v12+ 原生静态 `Region` 白名单形状，清除 Region 行为/脚本）；
+  2. **通用跨系统团本导入契约与无损通用资产搬运（`src/exchange/contract.ts`、`matching.ts`、`mapping.ts`、`importer.ts`、`panel.ts`、`offline/convert.ts`）**：保持 PF1 在线导出与历史离线迁移包 100% 兼容，新增诚实源系统与模式字段（`sourceSystem`、`importMode: "pf1-native" | "cross-system-adventure"`），导入非 PF1 包前在向导顶部醒目提示并需指定 GM 显式确认；无损搬运场景（底图/偏移/门墙/灯光/图块/导航/静态 Region/v14 楼层）、多页图文日志（安全富文本与内部 UUID 链接重连）、音轨/滚动表/目录与地图 Token 站位/朝向/隐藏/视野，全面复用 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/` 六类归整与安全清洗；
+  3. **跨系统生物智能匹配与诚实占位策略（`src/exchange/matching.ts`、`mapping.ts`、`panel.ts`）**：提取非 PF1 Actor 规范参考摘要（原名、立绘/原型 Token、体型、参考等级/CR、原系统与摘要），支持按名称/中英文登记名在当前世界与已启用可读 PF1 Actor 合集（严格遵守 P10 书目开关与观察权限）中匹配复用，或默认生成干净的极简 PF1 NPC 占位卡（绝不硬算错数、不污染已匹配原型、非关联棋子不写异系统差量）；
+  4. **六角格（Hex）与无格地图显式处理策略（`src/exchange/panel.ts`、`mapping.ts`、`offline/geometry.ts`）**：导入预检自动识别并标注横/纵六角格与无格场景，默认「原样保留」并支持逐图切换为「转换为 5 尺方格」，在签收页/场景条目旁提供一键跳转 P11 交互式地图网格对齐助手（遵循 `gmPrep` 与指定 GM 权限）。
+- **明确非目标（不审作缺漏）**：本轮聚焦分层适配底座与跨系统团本闭环，**不展开六代全矩阵大批量实测**（由下一棒 `P9-Matrix` 专门执行）；不转换异系统数值/规则/脚本/效果/Region 行为；不将方格战斗规则硬套六角格。
+- **关键文件与产出**：`src/exchange/{contract,exporter,importer,mapping,matching,native,panel,visual}.ts`、`src/exchange/offline/{assets,convert,generations,geometry,scene,source}.ts`、`tools/{convert-world,copy-media}.mjs`、`tests/fixtures/universal.mjs`、`tests/{generations,scene-geometry,universal-import,offline-world}.test.mjs`、`docs/p12-universal-import-acceptance.md`、`docs/p12-universal-import-deferred-issues.md`、`docs/p9-world-import-cli.md`。
+- **重点审核焦点**：
+  1. **六代主版本分层适配与 `--core-version` 边界**：核查 `v9`～`v14` 独立纯函数归一化器互不污染、`coreVersion` 自动检测与覆盖校验（不改变 NeDB/LevelDB 数据库类型、正确拒绝 v15+ 或矛盾系统声明）、既有 PF1 v1 与离线格式 100% 向后兼容；
+  2. **跨系统契约隔离、反伪造数值与权限/P10 治理**：核查非 PF1 包强制显式 GM 确认、绝不把异系统数值硬算进 PF1 卡、同名匹配严格过滤 P10 书目开关/Ban List 与观察权限、关联世界 NPC 不改原卡、合集复用不遗留外来物品/头像污染、重导判重零新增与失败补偿回滚；
+  3. **跨系统安全清洗（HTML/SVG/路径/宏/Region 行为）**：核查非 PF1 宏与脚本彻底隔离仅登记不执行、Region 行为清零、v14 多楼层与图块初始楼层归属合法、富文本/日志标签零 XSS 注入、`pf1-reborn-media/` 媒体归整与防穿越红线无回退；
+  4. **六角/无格策略、P11 跳转与合规**：核查横/纵六角与无格逐图策略切换、保留 vs 转 5 尺方格坐标完整性、签收页跳转 P11 标定助手遵循 `gmPrep` 与指定 GM 权限、`1.3.0` 版本清单一致性及 `resource/` 零跟踪与零第三方版权泄露。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 61 个测试文件、**2,327 项全部通过**（新增 37 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成 PF2e v14 世界与 5e v13 Adventure 双样本导入（原型匹配新增 12、占位模式新增 13，失败 0，冷重登重导新增 0）、六类媒体 HTTP 200、3.5e 合集 P10 开关匹配与复制、六角保留/转方格与 P11 跳转、v14 多楼层与图块初始层归属及玩家零入口验证；Gemini 4 Neon 首审 3 High + 6 Medium 已全部修复并复核闭环。
+- **审核结论**：**需返工**（`0 Critical / 1 High / 7 Medium / 5 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `c053508..0083eaf`（31 文件，+1,784 / -171 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（61 文件 / 2,327 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行核验裁决。
+  - **已通过的核心防线**：六代纯函数分层不改入参且强制绑定 NeDB/LevelDB 存储类型；跨系统占位卡反伪造数值与非关联棋子零异系统差量；多页日志 9 标签白名单 + 栈配对 + 全量 `esc()`/`.textContent` 零 XSS 注入；非 PF1 宏/脚本/效果/Region 行为/第三方 `flags` 100% 隔离清零；`matching.ts` 正常路径严格执行 P10 书目开关/Ban List/观察权限与 `checkGM()`；六角/无格显式策略与签收页跳转 P11 网格对齐助手权限边界完整；六类 `pf1-reborn-media/` 归整、SVG 白名单、防穿越红线及零第三方版权/私密泄露无回退。
+  - **High（1 项，阻断封板）**：
+    - **`P12-H1`（`src/exchange/importer.ts:39-48,124,145-147`、`src/exchange/native.ts:81,132,137-139`）**：合集副本重导时取消勾选父 Actor 仍可追加外来子物品导致角色卡污染与后续重导冲突。首次选 PF1 合集原型创建副本时，落库写入 `flags["pf1-reborn"].matchedTemplate` 且跳过外来子物品；二次重导若 GM 取消勾选该 Actor（`action="skip"`，无 `mapping.template`）但保留勾选其内嵌物品，父 Actor 因存在收据进入 `prior`/`accepted`，而 `importer.ts:145` 与 `native.ts:138` 均只检查当次 `mapping.template`/`mapping.action==="use"` 而**未检查父文档持久化标记 `parent.getFlag(scope,"matchedTemplate")`**，放行 `parent.createEmbeddedDocuments("Item", ...)` 将外来物品写入纯净 PF1 副本，并破坏基于 `items` 的 `signature()` 重导判重。
+      - **整改要求**：在 `prepare()` / `migrate()` 识别 `prior` 父文档及 `native.ts:138` `createNative()` 写入嵌入式文档前，统一拦截 `parent.getFlag(scope,"matchedTemplate")` 存在时的任何子物品附加，并补充三阶段重导（首次合集复制 → 二次取消勾选父卡仅勾子物品 → 三次正常重导）回归测试。
+  - **Medium（7 项，阻断封板）**：
+    - **`P12-M1`（`src/exchange/offline/source.ts:47-55,87-95`）**：清单系统声明矛盾与嵌入式规则文档 `_stats.systemId` 未校验。`selectedSystem()` 在 `info.system` 存在时直接返回，未核对非空 `relationships.systems`/`info.systems` 是否与之矛盾；`collect()` 仅检查顶层 `Actor`/`Item`/`Adventure` 的 `_stats.systemId`，遗漏 `Actor.items`、`Scene.tokens[*].delta`（及 `actorData`/`actorDelta`）与其 `items`，使外层声明 PF1 但内嵌异系统规则数据时绕过冲突拒绝。
+      - **整改要求**：当 `info.system` 与非空 `relationships.systems`/`systems` 冲突（后者不含 `info.system`）时抛错；在 `collect()` 递归核验 `Actor.items`、`Scene.tokens[*]` 差量及其 `items` 的 `_stats.systemId`，冲突或多系统混杂即拒绝并补齐单测。
+    - **`P12-M2`（`src/exchange/contract.ts:29-31,149-152`）**：`v13-exporter` 在线导出包未隔离 v14/离线平台新字段，且共享 `transform` 放宽历史包 `offsetX`/`offsetY` 校验。`contract.ts:149` 仅检查 `head.exporter!==offlineExporter` 而漏掉 `legacy ||`，允许 `sourceFormat: "v13-exporter"` + `exporter: "1.3.0"` 携带 `scene.levels`/`initialLevel`/`regions`/`token.level`/`token.sight` 等字段；同时共享 `transform` 新增 `offsetX`/`offsetY` 使 `1.2.2`–`1.2.4` 历史包及在线包非楼层纹理也可携带新字段。
+      - **整改要求**：第 149 行收紧为 `(legacy || head.exporter!==offlineExporter)`；将 `offsetX`/`offsetY` 从共享 `transform` 移出，仅为 `level.textures` 定义专用 `levelTransform`；补齐 `v13-exporter` 与历史包双向负例。
+    - **`P12-M3`（`src/exchange/contract.ts:35-45,96`、`src/exchange/offline/scene.ts:104`、`src/exchange/offline/geometry.ts:84`、`src/exchange/mapping.ts:320`）**：Region `visibility`/形状必填参数与 `token.rotation` 校验不足，可致 Foundry v14 DataModel 写入失败或形状静默丢失。`contract.ts:42` 允许任意整数 `visibility`（`scene.ts:104` 允许 `0..4`，超出 v14 `CONST.REGION_VISIBILITY` `0 | 1 | 2`）；`contract.ts:96` 未限制 `token.rotation` 为 `0..360` 且 `mapping.ts:320` 原样透传；`contract.ts:35-45` 的 `shape` 未按 `type` 强制校验必填尺寸（圆 `radius`、椭圆 `radiusX/Y`、矩形 `width/height`、线 `length/width`、锥 `radius/angle`），畸形形状通过 ZIP 校验后在 `nativeGeometry()` 被静默丢弃。
+      - **整改要求**：收紧 `region.visibility` 为 `z.literal([0,1,2]).optional()`（同步 `scene.ts:104` 为 `0..2`）；收紧 `token.rotation` 为 `0..360` 并在 `mapping.ts:320` 用 `rotation()` 归一；将 `shape` 改为按 `type` 区分的 discriminated union 与 `regionShape()` 对齐（并明确多边形至少 3 个顶点 / 6 个坐标值或给出一致校验策略），补齐契约负例。
+    - **`P12-M4`（`src/exchange/offline/generations.ts:62-84`）**：自动识别时清单低版本声明掩盖文档实际 v15+ 未来版本。`detectCore()` 在未传 `override` 且 `declared` 存在时于第 78 行提前返回，跳过第 82 行对 `versions` 中 `major > 14` 的未来版本拦截。
+      - **整改要求**：自动识别（`override === undefined`）时在提前返回前先检查 `versions` 中是否存在 `major > 14`，有即拒绝；保留显式 `--core-version` 覆盖的明确语义并补齐单测。
+    - **`P12-M5`（`src/exchange/offline/generations.ts:261-269`、`src/exchange/offline/scene.ts:53-60,138-165`、`src/exchange/mapping.ts:320-346`）**：混合格式多楼层场景丢失根级底图，且多楼层对象默认楼层归属不一致。① 若场景同时含根级 `background.src`（已登记媒体）与 `levels` 数组但初始层无 `background`，`mapping.ts:340` 的 `...geometry` 覆盖默认 `levels` 后根级底图彻底丢失；② `levelRefs()` 过滤全无效楼层 ID 后返回 `[]`（truthy），导致 `tile.levels ?? [...]` 不触发回退，且初始层非首层时未指定楼层的棋子/墙/灯未统一归入 `initialLevel`。
+      - **整改要求**：多楼层场景若初始层（或首层）缺背景/前景/纹理时，安全回退继承根级对应资源（不覆盖已有楼层资源）；`levelRefs()` 全无效时记待审并按缺省处理，统一多楼层未指定楼层对象归属 `initialLevel ?? s.levels[0]._id`，补齐混合多楼层与第二层为初始层的回归测试。
+    - **`P12-M6`（`src/exchange/offline/convert.ts:158-177`）**：显式文本 `RollTable` 项（`type==="text"` 或 `0`）若残留 `documentUuid` 仍被转为文档项。第 161 行无条件读取 `result.documentUuid`，导致 `mapping.ts:389-394` 在链接可重连时将其改为 `type:"document"`。
+      - **整改要求**：当 `result.type==="text" || result.type===0` 时强制忽略 `documentUuid` 与旧集合字段（`ref=""`），补齐含非空 `documentUuid` 的显式文本表项单测。
+    - **`P12-M7`（`src/exchange/matching.ts:51-84`）**：单个损坏可读合集阻断整个跨系统导入预检，且无待匹配生物时仍扫描全库。`creatureMatches([])` 未早退，且未对单个合集的 `getIndex()`/`getDocument()` 做异常隔离（或 `row.name` 非字符串保护），任一第三方合集异常将导致纯地图团本预检直接崩溃。
+      - **整改要求**：`!names.length` 直接早退；逐合集加 `try/catch`（捕获后复核 `checkGM()` 不吞权限错误，记录告警继续扫描其余合集）并兜底 `typeof row.name==="string"`，补充损坏合集容错单测。
+  - **Low（5 项，非阻塞，建议顺手收口）**：
+    - **`P12-L1`（`src/exchange/importer.ts:76-78,104-105`）**：`prepare()` 返回中绑定 `recordsHash`/`importMode` 供 `migrate()` 核对一致性，并将跨系统确认收紧为 `options.confirmAdventure!==true`。
+    - **`P12-L2`（`src/exchange/panel.ts:206`、`tools/copy-media.mjs:148-153`）**：`panel.ts` 校验 `gridMode${i}` 仅接受空/`"keep"`/`"square"`；`copy-media.mjs` 清单 `JSON.parse` 补禁用属性 reviver 并拒绝保留字 `worldId`。
+    - **`P12-L3`（`src/exchange/offline/scene.ts:169-181`）**：原样保留场景时区分显式空单位 `""` 与字段缺失，仅缺失或转 5 尺方格时默认 `"ft"`。
+    - **`P12-L4`（`src/exchange/matching.ts:21,61-69`）**：括号/斜杠拆分别名键时避免把通用修饰词（如 `Elite`/`精英`）当作独立名称造成误匹配。
+    - **`P12-L5`（`README.en.md:1,9,45-46,79`、`README.md:9,157`、`public/system.json:31`）**：同步英文 README 至 `v1.3.0`，并在发布说明就绪时对齐 `changelog` 链接。
+
+---
 
 ### [已验收封板] v1.2.4 · P11.5-RealServerMigration 第二轮复审收口补丁
 - **交付版本**：`v1.2.4`（基于 `339ffe0`；请用 `git diff 339ffe0..HEAD` 核验）

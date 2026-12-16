@@ -38,7 +38,7 @@ async function annotate(pack:LabPack,html:HTMLElement) {
 }
 function warnHistory(html:HTMLElement,refs:Identity[]) {
   const card=html.querySelector<HTMLElement>(".reborn-card");
-  if (!card) return;
+  if (!card || card.dataset.rebornRestricted!==undefined) return;
   card.querySelector(".pf1-reborn-history")?.remove();
   const check=decision(),lines=new Set<string>(),zh=game.i18n.lang==="cn";
   for (const ref of refs) {

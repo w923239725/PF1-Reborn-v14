@@ -89,7 +89,7 @@ function fixture(hero=null,spellSlots={}) {
   vi.stubGlobal("ui",{notifications:notices});
   vi.stubGlobal("foundry",{utils:{fromUuid,escapeHTML:s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;")},
     documents:{ChatMessage:{create:whisper}},applications:{api:{DialogV2:{confirm:async()=>true}}}});
-  const card={};
+  const card={dataset:{pf1Theme:"legacy"},hasAttribute:key=>key==="data-reborn-restricted" && card.restricted};
   const html=new EventTarget();
   html.contains=el=>el===card;
   const listen=vi.spyOn(html,"addEventListener");
@@ -100,15 +100,30 @@ function fixture(hero=null,spellSlots={}) {
   const dispatch = (data,onCard=true) => {
     const event=new Event("drop",{bubbles:true,cancelable:true});
     Object.defineProperties(event,{
-      target:{value:{closest:()=>onCard?card:null}},
+      target:{value:{closest:selector=>onCard && selector===".reborn-card"?card:null}},
       dataTransfer:{value:{getData:mime=>mime==="text/plain"?JSON.stringify(data):""}}
     });
     html.dispatchEvent(event);
     return event;
   };
   const drag = item=>dispatch({type:"Item",uuid:item.uuid});
-  return {a,raw,gm,player,other,pack,source,notices,whisper,fromUuid,embedded,dispatch,drag,native,listen,packs};
+  return {a,raw,gm,player,other,pack,source,notices,whisper,fromUuid,embedded,dispatch,drag,native,listen,packs,card};
 }
+
+it("accepts gear and feat drops from a parchment page but never from a restricted sheet",async()=>{
+  const f=fixture();
+  for(const type of ["gear","feat"]) {
+    f.drag(f.source(type,`Sample ${type}`));
+    await flush();
+  }
+  expect([...f.embedded.values()].map(i=>i.type)).toEqual(["gear","feat"]);
+  f.card.restricted=true;
+  f.fromUuid.mockClear();
+  f.drag(f.source("feat","No access"));
+  await flush();
+  expect(f.fromUuid).not.toHaveBeenCalled();
+  expect(f.native).not.toHaveBeenCalled();
+});
 
 it.each(["greatFortitude","craftArms","scribeScroll","brewPotion"])("maps unkeyed Chinese %s when the interface is English",async id=>{
   const f=fixture();

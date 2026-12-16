@@ -169,29 +169,31 @@ export function gearLabel(item:foundry.documents.Item,name=itemView(item).name) 
     (g.product?.recipe.kind==="wand"?` · ${t("charges")} ${g.product.charges}/50`:"");
 }
 
-export function fillHero(a:Actor,root:HTMLElement,withGear=true) {
+export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnType<typeof character>) {
   const s = a.system;
   const build = s.build;
   if (!build) return;
-  const d = character(a);
+  const d = derived??character(a);
   const e = d.enc;
   const header = jobs.filter(k=>d.levels[k]).map(k=>`${t(k)} ${d.levels[k]}`).join(" / ");
   root.innerHTML = `<strong>${t(build.race)} · ${header}</strong>
     <div class="reborn-abilities">${abilities.map(k=>`<span>${t(k)} ${d.score[k]} (${d.mods[k]>=0?"+":""}${d.mods[k]})</span>`).join("")}</div>
     <div class="reborn-abilities">${totals.map(k=>`<span>${t(k)} ${d.values[k]}${s.rulings?.values[k]!=null?" *=":
       s.rulings?.adjustments?.[k]!=null?` *Δ${s.rulings.adjustments[k]}`:""}</span>`).join("")}</div>
-    ${s.rulings?`<small>* GM ${esc(s.rulings.gm)}: ${esc(s.rulings.reason)} · ${Object.entries(s.rulings.slots??{}).map(([k,v])=>
+    ${s.rulings && game.user.isGM?`<small data-hero-ruling>* GM ${esc(s.rulings.gm)}: ${esc(s.rulings.reason)} · ${Object.entries(s.rulings.slots??{}).map(([k,v])=>
       `${esc(k)} ${t(v.mode)} ${v.amount} → ${s.spellSlots[k]?.capacity??"—"}`).join(" · ")}</small>`:""}
-    <small>${visiblePools(a,d).map(([key,p])=>`${esc(key)} ${Math.max(0,p.max-p.spent)}/${p.max}`).join(" · ")}</small>
+    <small data-hero-pools>${visiblePools(a,d).map(([key,p])=>`${esc(key)} ${Math.max(0,p.max-p.spent)}/${p.max}`).join(" · ")}</small>
     <div class="reborn-actions" data-controls></div>
-    <strong>${t(e.category)} · ${e.weight} lb · ${e.limits.join(" / ")}</strong>
-    <small>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · ACP ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>
-    <small>${coins.map(k=>`${s.wallet[k]} ${k}`).join(" · ")} = ${e.money} cp</small>
-    <small>${t("lastRest")} ${s.lastRest??"—"} · ${t("time")} ${Math.floor(game.time.worldTime)} s</small>`;
+    <strong data-hero-load>${t(e.category)} · ${e.weight} lb · ${e.limits.join(" / ")}</strong>
+    <small data-hero-load>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · ACP ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>
+    <small data-hero-wallet>${coins.map(k=>`${s.wallet[k]} ${k}`).join(" · ")} = ${e.money} cp</small>
+    <small data-hero-time>${t("lastRest")} ${s.lastRest??"—"} · ${t("time")} ${Math.floor(game.time.worldTime)} s</small>`;
   const zh = cn();
-  lazyDetails(root,`${zh?"职业特性与专长":"Class features & feats"} (${d.features.length+d.taken.length})`,body=>{
+  const taken=game.user.isGM?d.taken:d.taken.filter(key=>build.steps.some(step=>step.feats.includes(key)) ||
+    [...a.items].some(i=>i.type==="feat" && i.system.contentId===key && readableItem(i)));
+  lazyDetails(root,`${zh?"职业特性与专长":"Class features & feats"} (${d.features.length+taken.length})`,body=>{
     const list = body.ownerDocument.createElement("ul");
-    for (const key of [...d.features,...d.taken]) {
+    for (const key of [...d.features,...taken]) {
       const row = body.ownerDocument.createElement("li");
       row.textContent = growthLabel(key);
       list.append(row);
@@ -201,7 +203,7 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true) {
   lazyDetails(root,`${t("history")} (${build.steps.length})`,body=>{
     body.innerHTML = `<ol>${build.steps.map((step,i)=>{
       const chosen = [...step.variants,...step.feats,step.choice].filter(Boolean).map(k=>esc(growthLabel(k)));
-      const approval = step.exception;
+      const approval = game.user.isGM && step.exception;
       return `<li>${i+1} · ${t(step.job)} · ${step.die} HP · ${chosen.join(" / ")}
         ${approval ? `<br><strong>${t("exception")}</strong> ${esc(approval.gm)} · ${esc(approval.missing.join(", "))} · ${esc(approval.reason)}`:""}</li>`;
     }).join("")}</ol>`;

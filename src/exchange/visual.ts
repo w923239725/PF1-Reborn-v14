@@ -47,8 +47,15 @@ export function rewriteMedia(row:Data,resolve:(src:string,category:MediaCategory
   const rich=(s:string)=>s.replace(/\[media:([^\]\n]+)\]/g,(_,src:string)=>`[media:${resolve(src,"journals").replaceAll("]","%5D")}]`);
   if (row.img) row.img=resolve(row.img,row.kind==="Actor"?"actors":row.kind==="Token"?"tokens":row.kind==="Scene"?"scenes":"items");
   if (row.actor?.prototype?.src) row.actor.prototype.src=resolve(row.actor.prototype.src,"tokens");
+  if (row.foreign?.prototype?.src) row.foreign.prototype.src=resolve(row.foreign.prototype.src,"tokens");
   if (row.actor?.offline?.portrait) row.actor.offline.portrait=resolve(row.actor.offline.portrait,"tokens");
   if (row.scene?.foreground) row.scene.foreground=resolve(row.scene.foreground,"scenes");
+  for (const level of row.scene?.levels??[]) {
+    for (const key of ["background","foreground","fog"] as const) {
+      const src=level[key];
+      if (src) level[key]=resolve(src,"scenes");
+    }
+  }
   for (const tile of row.scene?.tiles??[]) tile.src=resolve(tile.src,"scenes");
   if (row.body) row.body=rich(row.body);
   for (const page of row.pages??[]) {

@@ -1,12 +1,12 @@
-# PF1 Reborn (`v1.2.4`)
+# PF1 Reborn (`v1.3.4`)
 
 **简体中文** | [English](README.en.md)
 
-**PF1 Reborn** 是一款面向 **Foundry VTT v14**（已验证 `14.360`）从零独立重写的 **Pathfinder 1e** 原生规则系统。系统聚焦**减轻 GM 备团负担、加速中高环战斗结算、保证规则可解释与可撤销**，内置完整的《核心规则书（CRB）》结构化合集、暗金奇幻双主题界面与底部快捷战斗 HUD、无损旧世界迁移工具与原生多语言 Babele 整合器，**零强制第三方模块依赖**即可运行完整跑团流程。
+**PF1 Reborn** 是一款面向 **Foundry VTT v14**（已验证 `14.360`）从零独立重写的 **Pathfinder 1e** 原生规则系统。系统聚焦**减轻 GM 备团负担、加速中高环战斗结算、保证规则可解释与可撤销**，内置完整的《核心规则书（CRB）》结构化合集、三套原创主题界面与底部快捷战斗 HUD、无损旧世界迁移工具与原生多语言 Babele 整合器，**零强制第三方模块依赖**即可运行完整跑团流程。
 
 > **问题反馈与需求建议（主要中文反馈途径）**：欢迎通过 **[【腾讯文档】PF1 Reborn 反馈收集表单](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)** 提交 Bug 报告、规则问题或体验建议（中文用户可直接使用 QQ 登录填写，无需 GitHub 账号）；也可通过 [GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues) 反馈。
 
-[**操作指南（中文）**](docs/USER_GUIDE.md) · [**User & GM Guide (EN)**](docs/USER_GUIDE.en.md) · [发布说明（v1.2.4）](RELEASE_NOTES_v1.2.4.md) · [项目计划与路线图](ROADMAP.md) · [离线世界/模组导入指南](docs/p9-world-import-cli.md) · [独立内容包样板](integrations/pf1-reborn-sample-pack/README.md) · [反馈收集表单（腾讯文档）](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h) · [许可协议（GPL-3.0）](LICENSE) · [OGL v1.0a 与 CUP 声明](OGL-1.0a.txt) · [MCP 可选桥接说明](integrations/foundry-mcp-bridge/README.md)
+[**操作指南（中文）**](docs/USER_GUIDE.md) · [**User & GM Guide (EN)**](docs/USER_GUIDE.en.md) · [发布说明（v1.3.4）](RELEASE_NOTES_v1.3.4.md) · [项目计划与路线图](ROADMAP.md) · [离线世界/模组导入指南](docs/p9-world-import-cli.md) · [独立内容包样板](integrations/pf1-reborn-sample-pack/README.md) · [反馈收集表单（腾讯文档）](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h) · [许可协议（GPL-3.0）](LICENSE) · [OGL v1.0a 与 CUP 声明](OGL-1.0a.txt) · [MCP 可选桥接说明](integrations/foundry-mcp-bridge/README.md)
 
 ---
 
@@ -33,8 +33,8 @@
 - **原生 v14 多层空间**：利用 Foundry v14 原生 `Scene Levels` 与 `Region` 支持多层建筑防串层、墙门掩护与效果线提示、困难地形、10 尺触及、`Region` 光环以及楼梯 / 跨场景传送门转场与故障恢复。
 - **多人安全落账与倒序撤销**：客户端仅提交操作意图，由指定在线 GM 串行核验权限并基于 `modifyBatch` 原子提交；受限账本持久记录前后值，支持逐笔撤回、中断恢复与冲突提示，防止重复扣费、错写非关联棋子或向玩家泄露隐藏信息。
 
-### 3. 原创暗金奇幻双主题 UI 与底部快捷战斗 HUD
-- **暗金奇幻 & 经典简约双主题**：客户端个人设置支持在 **暗金奇幻（`fantasy`，默认）** 与 **经典简约（`classic`）** 之间即时切换，样式严格限定于本系统作用域，不污染 Foundry 原生界面，并接入跨世界配置同步。
+### 3. 三套原创主题与底部快捷战斗 HUD
+- **界面主题**：在个人设置选择暗金奇幻（`fantasy`，默认）、经典简约（`classic`）或旧版过渡 · 羊皮纸（`legacy`）。前两套保留紧凑总览；羊皮纸角色卡分七页，顶部可换肤，「概要 → 完整表单」可编辑保存。三套共用角色数据、权限和撤销流程，选择可随客户端配置同步与回滚。
 - **底部停靠式快捷战斗 HUD**：左侧角色铭牌（头像、HP/临时生命条、AC/先攻盾徽与状态/Buff 倒计时徽标）、彩色几何动作经济指示灯（标准/移动/迅捷·直觉/5 尺快步/借机）、四页快捷栏（攻击与全力、按环级法术、消耗品与特技、战术开关与职业资源池）与富悬停预览、右侧回合控制与一键撤销。
 - **完整退路**：支持一键折叠或在客户端关闭底栏；关闭后原生角色卡、极简单页 NPC 卡、战斗追踪器与聊天审批全部照常运行。
 
@@ -53,11 +53,12 @@
 - 系统原生自带中 / 英文界面；无需安装外部汉化插件即可在合集目录点击 **「整合翻译包」** 导入社区 Babele 翻译包（`.json` 或 `.zip`），按语言代码（`cn`、`zh-TW`、`ja` 等）分槽保存原生展示覆盖层。
 - 通过 `contentId` → 旧版 ID → 英文名 → 公开别名及哈希键精准桥接，仅覆盖显示名称与说明，绝不篡改规则数值；支持系统升级保留旧译文与社区译包增量刷新，每台客户端可独立选择「内容语言」而不改变 Foundry 本体界面语言。
 
-### 6. 旧世界迁移、离线跨版本导入与规范化媒体目录（`P9` + `P11.5`）
-- **在线旧世界迁移（Foundry `13.351` / PF1 `11.11` → v14）**：配套独立模块 **`pf1-reborn-export` `v1.2.4`**，支持**模式 A（轻量结构包 + 媒体清单，按原相对路径手工补齐）**与**模式 B（按上限随包打包头像/棋子等媒体）**，保留原型棋子、场景图块、导航栏、日志页与可选加密私聊归档，不修改旧世界文件，也不静默植入隐藏补差。
-- **离线跨版本世界包与冒险模组包导入（Foundry v9–v13，无需运行旧版 Foundry）**：
-  - **FVTT v9–v10 NeDB（`.db` 文本库）**：小型纯文本世界或模块 `.zip` 可直接在 v14「导入 PF1 迁移包」向导中拖放直导；
-  - **FVTT v11–v13 LevelDB 世界包与 `Adventure` 冒险模组包**：通过 `npm run convert:world` 一键转换为标准迁移 `.zip`（大型备份支持 Linux 下 `--copy-media` 按实际引用直拷去重），统一交由 v14 导入向导预检、确认与签收。
+### 6. 旧世界迁移与跨系统团本导入（`P9` + `P11.5` + `P12`）
+- **在线旧世界迁移（Foundry `13.351` / PF1 `11.11` → v14）**：配套独立模块 **`pf1-reborn-export` `v1.3.4`**，支持**模式 A（轻量结构包 + 媒体清单，按原相对路径手工补齐）**与**模式 B（按上限随包打包头像/棋子等媒体）**，保留原型棋子、场景图块、导航栏、日志页与可选加密私聊归档，不修改旧世界文件，也不静默植入隐藏补差。
+- **离线团本（Foundry v9–v14）**：PF1 继续使用原迁移流程。PF2e、5e、3.5e 等其他系统由指定 GM 显式确认后，迁入场景、楼层、静态区域、棋子、日志、滚动表、目录及播放列表。生物可按名关联 PF1 NPC 或新建待补卡，**不转换异系统战斗数值，不运行旧宏及区域行为**。
+  - **v9–v10 NeDB**：小型世界或模块 ZIP 可直接在「角色目录 → 导入 PF1 / 跨系统团本」预检。
+  - **v11–v14 LevelDB**：用 `npm run convert:world` 将世界或 Adventure 包转换为迁移 ZIP。版本信息不全时可用 `--core-version 12` 等选项指定实际主版本；大型备份可在 Linux 使用 `--copy-media`。
+  - 六角或无格地图默认保留原网格。战术图可逐图改成 5 尺方格，导入后从签收页进入网格标定。保留坐标不等于比例自动对齐。
 - **按用途自动归整媒体目录与选图器默认预设**：模式 B 随包文件与 CLI `--copy-media` 文件自动按内容去重并归整至 `Data/pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`；在新建角色、物品、原型棋子或空白场景打开原生选图器时，自动优先定位至对应用途目录（目录不可用时安全回退默认位置）。
 
 ---
@@ -88,7 +89,7 @@
 
 ### 第一步：初始化世界设置
 1. 进入新世界后，在 **系统设置** 中**指定一位负责落账的在线 GM**（同一时间仅需一名 GM 客户端执行自动落账）。
-2. 按桌面习惯在世界设置选择结算方式（默认 **聊天卡点按钮确认**，可随时切换为 **全自动一条龙**）；各玩家与 GM 可在个人设置自由切换 **暗金奇幻 / 经典简约** 主题、是否启用 **底部快捷战斗 HUD** 以及 **内容语言**。
+2. 在世界设置选择结算方式（默认 **聊天卡点按钮确认**，可切换为 **全自动一条龙**）。玩家与 GM 可各自选择主题和内容语言。习惯只用角色卡，可关闭「底部战斗栏」（`nativeHUD`）。
 
 ### 第二步：建卡、备怪与开战
 - **建立与升级角色**：在角色目录点击 **「建立 1 级角色」** 创建正式推导卡，或直接从 `Reborn · Character & Gear / 角色与物品`、`Reborn · Spells`、`Reborn · Size / 体型` 三个合集自由拖放职业、种族、背景特征、技能分支、专长、装备与法术。专长前置冲突允许指定 GM 填理由特批并留痕。
@@ -105,20 +106,20 @@
 - **模式 A（大服推荐）**：保存轻量 ZIP 和随附的媒体清单（浏览器需允许连续下载）。按原相对路径手工复制到新服 `Data/`，不自动分类。先导入也可以，补好文件刷新即可。只复制有权使用且检查通过的文件，不复制整个旧系统、模块、数据库或配置。
 - **模式 B**：确认有权搬迁后优先打包头像和棋子，单件最多 30 MiB、合计 85 MiB。其余按清单补齐。随包文件和离线直拷文件按用途存入 `Data/pf1-reborn-media/`，按内容去重，不覆盖冲突文件。清单、迁移包和完整报告仅供本地 GM 保管。
 - **大量文件**：Linux 上可用 `--copy-media` 按实际引用从解压后的停机备份搬运并重新关联，具体见[离线指南](docs/p9-world-import-cli.md)。普通数据和媒体校验支持局域网 HTTP；私聊归档仍须 HTTPS 或 localhost。
-- **版本提示**：如果用 v1.2.2 离线工具生成的 ZIP 仍标记为 `0.21.2`，且带新版原型或场景字段，请用 v1.2.4 从原备份重新转换。无需手改 ZIP，已有合格的分类媒体可复用。
+- **版本提示**：如果用 v1.2.2 离线工具生成的 ZIP 仍标记为 `0.21.2`，且带新版原型或场景字段，请用最新版本从原备份重新转换。无需手改 ZIP，已有合格的分类媒体可复用。
 
 - **路径 1：正在运行的 Foundry `13.351` + PF1 `11.11` 世界（推荐，可获取实时推导数值）**
-  1. 在旧世界的隔离副本启用 `PF1 Reborn · 只读迁移导出`，在角色目录点击 **「导出 PF1 迁移包」**，选择整世界或分项勾选并保存 `.zip`（默认不含私聊和本地媒体；若勾选私聊需二次确认，**源 ZIP 含明文请勿外传**）。
-  2. 在 v14 空白测试世界指定在线 GM，打开角色目录 **「导入 PF1 迁移包」** 选择 `.zip`，先预检映射与冲突，再分批导入并核对差异报告。私聊归档需在目标端另设至少 12 位解锁口令（口令不保存在系统中）。
-- **路径 2：离线 PF1 世界包 / `Adventure` 冒险模组包（Foundry v9–v13，无需旧服）**
-  1. **FVTT v9–v10 NeDB（纯文本 `.db`）**：可直接把停机备份后的 `.zip` 拖入 v14「角色目录 → 导入 PF1 迁移包」，先选「仅预检」核对缺失项与生命值后再导入。
-  2. **FVTT v11–v13 LevelDB 世界目录或 `Adventure` 模组包**：在本项目根目录运行一次性离线转换命令生成标准迁移 `.zip`（只在拥有合法使用权时加 `--media`）：
+  1. 在旧世界的隔离副本启用 `PF1 Reborn · 只读迁移导出`，在角色目录点击 **「导出 PF1 迁移包 / Export ZIP」**，选择整世界或分项勾选并保存 `.zip`（默认不含私聊和本地媒体；若勾选私聊需二次确认，**源 ZIP 含明文请勿外传**）。
+  2. 在 v14 空白测试世界指定在线 GM，打开角色目录 **「导入 PF1 / 跨系统团本 · Import adventure」** 选择 `.zip`，先预检映射与冲突，再分批导入并核对差异报告。私聊归档需在目标端另设至少 12 位解锁口令（口令不保存在系统中）。
+- **路径 2：离线世界包 / `Adventure` 冒险模组包（Foundry v9–v14，涵盖 PF1 与跨系统团本）**
+  1. **FVTT v9–v10 NeDB（纯文本 `.db`）**：可直接把停机备份后的 `.zip` 拖入 v14「角色目录 → 导入 PF1 / 跨系统团本 · Import adventure」，先选「仅预检」核对缺失项、六角格策略与生命值后再导入。
+  2. **FVTT v11–v14 LevelDB 世界目录或 `Adventure` 模组包**：在本项目根目录运行一次性离线转换命令生成标准迁移 `.zip`（只在拥有合法使用权时加 `--media` 或 `--copy-media`；元数据不全时可加 `--core-version <9–14>`）：
      ```bash
      npm run convert:world -- "/path/to/source.zip" -o "/path/to/transfer.zip" --media
      npm run convert:world -- "/path/to/source-directory" -o "/path/to/no-media.zip"
      npm run convert:world -- "/path/to/backup/Data/worlds/example" -o "/path/to/transfer.zip" --copy-media "/path/to/new/Data"
      ```
-     随后将生成的 `transfer.zip` 拖入 v14「导入 PF1 迁移包」预检并签收。原始数据库缺失的派生生命上限与战斗值会在预检中标为待核对，由 GM 确认后再投入战斗。详见 [`docs/p9-world-import-cli.md`](docs/p9-world-import-cli.md)。
+     随后将生成的 `transfer.zip` 拖入 v14「导入 PF1 / 跨系统团本 · Import adventure」预检并签收。详见 [`docs/p9-world-import-cli.md`](docs/p9-world-import-cli.md) 与 [六代导入验收矩阵（25 对实测）](docs/p9-matrix-acceptance.md)。
 
 ---
 
@@ -140,7 +141,7 @@
 npm ci
 npm run validate:content   # 校验全部 1,304 条结构化内容与合规门禁
 npm test                   # 运行全部自动化回归测试
-npm run convert:world -- "/path/to/source.zip" -o "/path/to/transfer.zip"  # 可选：离线转换 v9–v13 PF1 世界/冒险包
+npm run convert:world -- "/path/to/source.zip" -o "/path/to/transfer.zip"  # 可选：离线转换 v9–v14 世界/冒险包
 npm run package            # 全量校验、TypeScript 类型检查、构建双包、测试并生成 dist/*.zip
 ```
 
@@ -153,7 +154,7 @@ npm run package            # 全量校验、TypeScript 类型检查、构建双�
 - **在线 GM 要求**：多人自动落账、权限校验与玩家申请审批需要一名指定在线 GM；无 GM 在线时仍可在原生权限内手动掷骰与记账。
 - **自动化分级诚实边界**：全 CRB 623 条法术与 176 项专长均已按规则收全，其中主观效果、变形替换、自由塑形与复杂区域裁决标为 L3（记录）或 L4（手裁），由 GM 在桌面把关，不强行伪造自动结算。
 - **外部与平台边界**：HUD 优先适配桌面分辨率（实测覆盖 `1440×900` 与 `1024×768`），暂不承诺手机端与触控完整适配；第三方模块适配均提供“未安装时”的原生退路。
-- 更多细分规则与后续扩展规划请参阅 **[`ROADMAP.md`](ROADMAP.md)** 与 **[`RELEASE_NOTES_v1.2.4.md`](RELEASE_NOTES_v1.2.4.md)**。
+- 更多细分规则与后续扩展规划请参阅 **[`ROADMAP.md`](ROADMAP.md)** 与 **[`RELEASE_NOTES_v1.3.4.md`](RELEASE_NOTES_v1.3.4.md)**。旧版世界的实测范围见[六代导入验收](docs/p9-matrix-acceptance.md)。
 
 ---
 

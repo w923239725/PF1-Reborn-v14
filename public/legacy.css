@@ -1,0 +1,670 @@
+/* Legacy is opt-in on each Reborn surface. The sheet window and dock positioning stay host-owned. */
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back),
+.reborn-resolution[data-pf1-theme="legacy"],
+.reborn-breakdown[data-pf1-theme="legacy"],
+.reborn-owner-result[data-pf1-theme="legacy"],
+.pf1-reborn-dock[data-pf1-theme="legacy"] {
+  --legacy-paper: #faf1df;
+  --legacy-light: #fffaef;
+  --legacy-wash: #f0dfc3;
+  --legacy-ink: #30241b;
+  --legacy-muted: #5e4b39;
+  --legacy-rule: #c9ab82;
+  --legacy-bronze: #805632;
+  --legacy-red: #742d35;
+  --legacy-ring: #235d60;
+  --legacy-on-dark: #ffedc7;
+  --legacy-disabled: #635548;
+  --legacy-disabled-bg: #e7dccb;
+  --legacy-pass: #31523a;
+  --legacy-pass-bg: #e5eddc;
+  --legacy-fail-bg: #f3dfda;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  color: var(--legacy-ink);
+  color-scheme: light;
+  text-shadow: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back),
+.reborn-resolution[data-pf1-theme="legacy"],
+.reborn-breakdown[data-pf1-theme="legacy"],
+.reborn-owner-result[data-pf1-theme="legacy"] {
+  background: var(--legacy-paper);
+  font: var(--font-size-14, 14px)/1.4 var(--font-primary, sans-serif);
+  overflow-wrap: anywhere;
+}
+
+/* Short windows can also scroll the header instead of collapsing the active page. */
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard] > [data-legacy-page], > .reborn-compact) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  block-size: 100%;
+  max-block-size: calc(100vh - 4rem);
+  max-block-size: calc(100dvh - 4rem);
+  overflow: hidden auto;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard]) {
+  container: legacy-sheet / inline-size;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > :is([data-dashboard], .reborn-compact) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  gap: .45rem;
+  padding: .5rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard]:has(> [data-legacy-page]) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > :is(header[data-dashboard-overview], nav[data-legacy-tabs]) {
+  flex: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > [data-legacy-page] {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: .5rem;
+  min-inline-size: 0;
+  min-block-size: 9rem;
+  border: 0;
+  padding: .125rem .25rem .35rem;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] [data-legacy-page][hidden] {
+  display: none !important;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) :is(h2, h3, h4) {
+  border: 0;
+  color: var(--legacy-red);
+  font: 700 var(--font-size-14, 14px)/1.25 var(--font-primary, sans-serif);
+  text-shadow: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard], .reborn-compact) h2 {
+  font-size: 1.3rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > :is(section:not([data-legacy-page]), details),
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] :is([data-dashboard-panel], [data-dashboard-combat], [data-dashboard-edit], [data-catalog-panel], [data-hero-section], .reborn-hero),
+.reborn-card[data-pf1-theme="legacy"] > .reborn-compact > :is(.reborn-compact-toolbar, .reborn-compact-section) {
+  min-inline-size: 0;
+  padding: .45rem .5rem;
+  border: 1px solid var(--legacy-rule);
+  border-radius: .3rem;
+  background: var(--legacy-light);
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-dashboard-combat] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview],
+.reborn-card[data-pf1-theme="legacy"] > .reborn-compact > .reborn-compact-toolbar {
+  padding: .45rem .5rem;
+  border: 1px solid var(--legacy-rule);
+  border-block-start: 3px solid var(--legacy-bronze);
+  border-radius: .3rem;
+  background: linear-gradient(110deg, var(--legacy-light), var(--legacy-wash));
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview] {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .2rem .55rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview] > :not(.reborn-sheet-art, h2, [data-legacy-identity], [data-legacy-theme]) {
+  grid-column: 1 / -1;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview] > .reborn-sheet-art {
+  grid-area: 1 / 1 / span 3;
+  align-self: center;
+  flex-direction: column;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard-overview], .reborn-compact-toolbar) .reborn-sheet-art img {
+  box-sizing: border-box;
+  border: 1px solid var(--legacy-bronze);
+  border-radius: .25rem;
+  background: var(--legacy-wash);
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview] > h2 {
+  grid-area: 1 / 2;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview] > [data-legacy-identity] {
+  grid-area: 2 / 2;
+  color: var(--legacy-muted);
+  font-size: .8125rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > header[data-dashboard-overview] > select[data-legacy-theme] {
+  grid-area: 3 / 2;
+  justify-self: start;
+  inline-size: min(100%, 12rem);
+}
+
+.reborn-card[data-pf1-theme="legacy"] header[data-dashboard-overview] [data-dashboard-stats] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: .25rem;
+  margin-block-start: .2rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] header[data-dashboard-overview] [data-dashboard-stats] :is([data-dashboard-stat="fort"], [data-dashboard-stat="ref"], [data-dashboard-stat="will"]) {
+  display: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"] header[data-dashboard-overview] [data-dashboard-stat],
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-stats] > span,
+.reborn-card[data-pf1-theme="legacy"] .reborn-compact :is(.reborn-compact-stat, [data-compact-health]) {
+  min-inline-size: 0;
+  padding: .24rem .35rem;
+  border: 1px solid var(--legacy-rule);
+  border-radius: .25rem;
+  background: var(--legacy-light);
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard-stat-label], [data-legacy-stats] > span > small) {
+  display: block;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard-stat-label], [data-dashboard-stat-detail], [data-legacy-summary] small, .reborn-compact dt, .reborn-compact-health-label) {
+  color: var(--legacy-muted);
+  font-size: .8rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard-stat-value], [data-legacy-summary] b, .reborn-compact dd, .reborn-compact-health-value, [data-compact-hp]) {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard-stat-value], .reborn-compact-health-value, [data-compact-hp]) {
+  font-size: 1rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > nav[data-legacy-tabs] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem;
+  padding-block-end: .3rem;
+  border-block-end: 1px solid var(--legacy-rule);
+}
+
+.reborn-card[data-pf1-theme="legacy"] nav[data-legacy-tabs] > button[data-legacy-tab] {
+  inline-size: 100%;
+  font-size: .8rem;
+  transition: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-summary] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: .5rem;
+  align-items: start;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-summary] > :is([data-legacy-abilities], [data-legacy-stats]) {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-abilities] > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .35rem;
+  padding: .24rem .35rem;
+  border-block-end: 1px solid var(--legacy-rule);
+  background: var(--legacy-light);
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-abilities] > span > small:first-child {
+  margin-inline-end: auto;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-stats] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.reborn-card[data-pf1-theme="legacy"] progress[data-legacy-load] {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  block-size: .7rem;
+  accent-color: var(--legacy-red);
+}
+
+.reborn-card[data-pf1-theme="legacy"] progress:is([data-legacy-load="light"], [data-legacy-load="medium"]) {
+  accent-color: var(--legacy-bronze);
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-status]:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-status]:empty {
+  display: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-legacy-status] > small, .reborn-compact .reborn-compact-mitigation > span, .reborn-compact .reborn-compact-condition) {
+  padding: .14rem .35rem;
+  border: 1px solid var(--legacy-rule);
+  border-radius: .2rem;
+  background: var(--legacy-wash);
+  color: var(--legacy-muted);
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-legacy-page="skills"], [data-hero-section="skills"]) .reborn-dashboard-row {
+  min-inline-size: 0;
+  justify-content: space-between;
+  padding-block: .25rem;
+  border-block-end: 1px dotted var(--legacy-rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-dashboard] :is(.reborn-dashboard-list > li, .reborn-turn),
+.reborn-card[data-pf1-theme="legacy"] .reborn-compact .reborn-compact-group[data-compact-group] {
+  border-color: var(--legacy-rule);
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(.reborn-health, .reborn-abilities, .reborn-actions) {
+  min-inline-size: 0;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact-back) .reborn-health {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-legacy-page] .reborn-actions:is([data-content-type], [data-pool]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-block: .2rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(label, legend, fieldset, .reborn-dashboard-row > *, .reborn-dashboard-list > li > *, .reborn-abilities > span, .reborn-compact-row > *) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(label, legend) {
+  color: var(--legacy-ink);
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact-back) fieldset {
+  border-color: var(--legacy-rule);
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(.reborn-guard, .reborn-guard label, .reborn-compact-health > [data-compact-health]) {
+  flex-wrap: wrap;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-dashboard-ruling], [data-compact-active]) {
+  color: var(--legacy-red);
+}
+
+.reborn-card[data-pf1-theme="legacy"] > .reborn-compact {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden auto;
+  gap: .3rem;
+  line-height: 1.25;
+}
+
+.reborn-card[data-pf1-theme="legacy"] .reborn-compact :is(dt, dd) {
+  color: var(--legacy-ink);
+  text-shadow: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"] .reborn-compact-toolbar h2 {
+  flex-basis: 5rem;
+}
+
+.reborn-card[data-pf1-theme="legacy"] :is([data-legacy-tabs], .reborn-compact) button:enabled:hover {
+  opacity: 1;
+  filter: none;
+}
+
+.reborn-review[data-pf1-theme="legacy"] {
+  color: #fffaef;
+  background: #742d35;
+  border: 1px solid #805632;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+@container legacy-sheet (min-width: 34rem) {
+  .reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > nav[data-legacy-tabs] {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@container legacy-sheet (max-width: 20rem) {
+  .reborn-card[data-pf1-theme="legacy"] > [data-dashboard] > nav[data-legacy-tabs] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .reborn-card[data-pf1-theme="legacy"] header[data-dashboard-overview] [data-dashboard-stats] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reborn-card[data-pf1-theme="legacy"] [data-legacy-summary] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Controls retain native semantics, including readable disabled and keyboard-focus states. */
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(button, input, select, textarea),
+.reborn-resolution[data-pf1-theme="legacy"] button {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--legacy-ink);
+  border-color: var(--legacy-bronze);
+  border-radius: .25rem;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  border: 1px solid var(--legacy-bronze);
+  background: var(--legacy-light);
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) input:is([type="checkbox"], [type="radio"], [type="range"]) {
+  accent-color: var(--legacy-red);
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) button,
+.reborn-resolution[data-pf1-theme="legacy"] button {
+  block-size: auto;
+  min-block-size: 1.8rem;
+  padding: .24rem .4rem;
+  border: 1px solid var(--legacy-bronze);
+  background: var(--legacy-wash);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) button:where(
+  [data-legacy-tab][aria-selected="true"], [aria-pressed="true"], [type="submit"],
+  [data-dashboard-action="attack"], [data-dashboard-action="full-attack"], [data-dashboard-action="cast"],
+  [data-dashboard-action="use-feat"], [data-compact-action="attack"], [data-compact-action="technique"]
+),
+.reborn-resolution[data-pf1-theme="legacy"] button:where([data-reborn="applyCard"]) {
+  --legacy-ring: var(--legacy-on-dark);
+  border-color: var(--legacy-red);
+  background: var(--legacy-red);
+  color: var(--legacy-light);
+  font-weight: 700;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) button:where(:enabled):hover,
+.reborn-resolution[data-pf1-theme="legacy"] button:where(:enabled):hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(button, input, select, textarea):disabled,
+.reborn-resolution[data-pf1-theme="legacy"] button:disabled {
+  color: var(--legacy-disabled);
+  -webkit-text-fill-color: currentColor;
+  background: var(--legacy-disabled-bg);
+  border-color: var(--legacy-rule);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact, > .reborn-compact-back) :is(a, button, input, select, textarea, summary):focus-visible,
+.reborn-resolution[data-pf1-theme="legacy"] :is(button, summary):focus-visible,
+.reborn-breakdown[data-pf1-theme="legacy"] > summary:focus-visible,
+.pf1-reborn-dock[data-pf1-theme="legacy"] :is(button, select, .pf1-badges span):focus-visible {
+  outline: 2px solid var(--legacy-ring);
+  outline-offset: -2px;
+}
+
+.reborn-card[data-pf1-theme="legacy"]:has(> [data-dashboard], > .reborn-compact-back) details > summary,
+.reborn-resolution[data-pf1-theme="legacy"] > details > summary,
+.reborn-breakdown[data-pf1-theme="legacy"] > summary {
+  display: list-item;
+  padding: .28rem .4rem;
+  color: var(--legacy-red);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reborn-card[data-pf1-theme="legacy"] [data-dashboard] .reborn-disclosure-body {
+  min-inline-size: 0;
+  padding-block-start: .3rem;
+}
+
+/* Keep combat verdicts, numeric formulas and approval controls visually distinct. */
+.reborn-resolution[data-pf1-theme="legacy"],
+.reborn-breakdown[data-pf1-theme="legacy"],
+.reborn-owner-result[data-pf1-theme="legacy"] {
+  padding: .4rem;
+  border: 1px solid var(--legacy-rule);
+  border-block-start: 2px solid var(--legacy-bronze);
+  border-radius: .3rem;
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] {
+  gap: .35rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] > details {
+  min-inline-size: 0;
+  padding: 0;
+  border: 1px solid var(--legacy-rule);
+  border-radius: .25rem;
+  background: var(--legacy-light);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] > details[open] > summary,
+.reborn-breakdown[data-pf1-theme="legacy"][open] > summary {
+  border-block-end: 1px solid var(--legacy-rule);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] > details > :not(summary) {
+  margin: .25rem .4rem;
+  max-inline-size: calc(100% - .8rem);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] .reborn-resolution-formula,
+.reborn-breakdown[data-pf1-theme="legacy"] > div {
+  padding: .2rem .35rem;
+  border-inline-start: 2px solid var(--legacy-rule);
+  background: var(--legacy-light);
+  color: var(--legacy-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] .reborn-resolution-title {
+  color: var(--legacy-red);
+  font: 700 1.1rem/1.3 Georgia, serif;
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] :is(.reborn-resolution-total, .reborn-resolution-damage),
+.reborn-owner-result[data-pf1-theme="legacy"] {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] .reborn-resolution-total {
+  padding: .2rem .4rem;
+  border-block-start: 1px solid var(--legacy-rule);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] [data-reborn-result] {
+  display: inline-block;
+  padding-inline: .25rem;
+  border: 1px solid currentColor;
+  border-radius: .2rem;
+  font-size: .85em;
+  font-weight: 700;
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] :is(summary.passed, [data-reborn-result="hit"], [data-reborn-result="save-passed"], [data-reborn-result="sr-passed"]),
+.reborn-breakdown[data-pf1-theme="legacy"] > summary:is(.reborn-result-hit, .reborn-result-success) {
+  color: var(--legacy-pass);
+  background: var(--legacy-pass-bg);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] :is(summary.failed, [data-reborn-result="miss"], [data-reborn-result="save-failed"], [data-reborn-result="sr-blocked"]),
+.reborn-breakdown[data-pf1-theme="legacy"] > summary:is(.reborn-result-miss, .reborn-result-failure) {
+  color: var(--legacy-red);
+  background: var(--legacy-fail-bg);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] [data-reborn-result="critical"],
+.reborn-breakdown[data-pf1-theme="legacy"] > summary.reborn-result-critical {
+  color: var(--legacy-bronze);
+  background: var(--legacy-wash);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] :is([data-reborn-result="ignored"], details[data-reborn-phase="undone"] > summary),
+.reborn-resolution[data-pf1-theme="legacy"] button:where([data-reborn="undoCard"], [data-reborn="discardCard"]):enabled {
+  border-style: dashed;
+  color: var(--legacy-muted);
+  background: var(--legacy-disabled-bg);
+}
+
+.reborn-resolution[data-pf1-theme="legacy"] details[data-reborn-phase="undone"] > summary {
+  border-inline-start: 2px dashed var(--legacy-bronze);
+}
+
+/* Map the dock's existing controls and container layout to the legacy palette. */
+.pf1-reborn-dock[data-pf1-theme="legacy"] {
+  --gold: var(--legacy-bronze);
+  --rim: var(--legacy-bronze);
+  --ink: var(--legacy-ink);
+  --aqua: var(--legacy-red);
+  --panel: var(--legacy-paper);
+  --tile: var(--legacy-light);
+  --edge: 1px solid var(--legacy-rule);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"]:not([data-folded="true"], [data-idle="true"]) {
+  background: linear-gradient(105deg, var(--legacy-light), var(--legacy-wash));
+  border-color: var(--legacy-bronze);
+  box-shadow: 0 4px 14px #30241b55, inset 0 0 0 2px var(--legacy-paper);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] :is(button, select):where(:not([aria-disabled="true"], :disabled):hover) {
+  color: var(--legacy-red);
+  background: var(--legacy-wash);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] :is(button, select):focus-visible {
+  color: var(--legacy-ink);
+  background: var(--legacy-light);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] button[data-dock="sheet"] {
+  background: var(--legacy-wash);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] button[data-dock="sheet"] img {
+  border-color: var(--legacy-rule);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] :is(.pf1-hp span, .pf1-tabs button, .pf1-bar > small) {
+  color: var(--legacy-muted);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] :is(.pf1-stats b, .pf1-bar b, .pf1-badges span) {
+  color: var(--legacy-red);
+  background: var(--legacy-wash);
+  border-color: var(--legacy-bronze);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-stats b {
+  clip-path: none;
+  border-radius: .2rem;
+  padding: .15rem .25rem;
+  overflow-wrap: anywhere;
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] progress {
+  --fill: var(--legacy-red);
+  background: var(--legacy-wash);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] progress + progress {
+  --fill: var(--legacy-bronze);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] progress::-webkit-progress-bar {
+  background: var(--legacy-wash);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-lights button {
+  color: var(--legacy-muted);
+  background: var(--legacy-light);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-lights button[aria-pressed="true"]:where(:not([aria-disabled="true"], :disabled)) {
+  color: var(--legacy-pass);
+  background: var(--legacy-pass-bg);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] :is(.pf1-tabs, .pf1-bar) button[aria-pressed="true"]:where(:not([aria-disabled="true"], :disabled)),
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-controls button:is([data-dock="end"], [data-dock="resume"]):where(:not([aria-disabled="true"], :disabled)) {
+  --legacy-ring: var(--legacy-on-dark);
+  color: var(--legacy-light);
+  border-color: var(--legacy-red);
+  background: var(--legacy-red);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-controls [data-dock="undo"] {
+  border-style: dashed;
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-bar button[aria-pressed="true"] svg {
+  color: currentColor;
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] button:is([aria-disabled="true"], :disabled),
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-bar button:is([aria-disabled="true"], :disabled) svg {
+  color: var(--legacy-disabled);
+  opacity: 1;
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] button:is([aria-disabled="true"], :disabled) {
+  border-color: var(--legacy-rule);
+  background: var(--legacy-disabled-bg);
+}
+
+.pf1-reborn-dock[data-pf1-theme="legacy"] .pf1-tip:not([hidden]) {
+  color: var(--legacy-ink);
+  background: var(--legacy-light);
+  box-shadow: 0 4px 14px #30241b44;
+}

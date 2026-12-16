@@ -84,6 +84,16 @@ it("reads only supported databases and storage files for declared PF1 packs",asy
   }
 });
 
+it("rejects reserved identifiers and dangerous keys before reading declared packs",async()=>{
+  const {world}=await setup();
+  for(const key of ["__proto__","constructor","prototype"]) {
+    for (const manifest of [{...header,id:key},{...header,packs:[{[key]:"invalid"}]}]) {
+      await put(world,"world.json",JSON.stringify(manifest));
+      await expect(readWorldDatabases(world,safeSourcePath)).rejects.toThrow("Invalid world manifest");
+    }
+  }
+},15000);
+
 it("accepts descriptive pack prefixes but never falls back to a world's data directory for media",async()=>{
   const {world,data,destination,out}=await setup();
   const packs=["session-notes","user_homebrew","key cards"].map((label,i)=>({name:`pack${i}`,type:"Item",path:`packs/${label}.db`}));

@@ -339,7 +339,7 @@ function itemDrag(event:DragEvent):Drag|undefined {
 
 function onCard(html:HTMLElement,event:DragEvent) {
   const card = (event.target as Element|null)?.closest?.(".reborn-card");
-  return !!card && html.contains(card);
+  return !!card && !card.hasAttribute("data-reborn-restricted") && html.contains(card);
 }
 
 export function initDrops() {

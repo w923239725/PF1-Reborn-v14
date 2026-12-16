@@ -2,17 +2,25 @@ import { groups, makeZip, offlineExporter, readZip, validReference, type Data, t
 import { decodeSourceZip, sourceZipKind } from "../zip";
 import { assets, plain } from "./assets";
 import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields, type Raw } from "./fields";
-import { sceneData } from "./scene";
-import { prototypeVisual, sceneVisual, texture } from "../visual";
+import { sceneData, tokenPlacement } from "./scene";
+import { legacyLinks, textResult, type Generation } from "./generations";
+import { prototypeVisual, texture } from "../visual";
 import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
 
 const group:Record<DocumentType,Data["group"]>={
   Actor:"actors",Item:"items",Scene:"scenes",JournalEntry:"journals",RollTable:"tables",
   Playlist:"playlists",Folder:"folders",Macro:"archive",Adventure:"archive"
 };
-export async function convertSource(files:Map<string,Uint8Array>,include=false,readLevel?:LevelReader) {
-  const source=await readSource(files,readLevel);
-  const media=assets(source.files,source.world,source.module);
+function referenceValue(value:unknown):string {
+  const v=dict(value).value??value;
+  return (typeof v==="number"?String(v):string(v)).slice(0,80);
+}
+export async function convertSource(files:Map<string,Uint8Array>,include=false,readLevel?:LevelReader,override?:Generation) {
+  const source=await readSource(files,readLevel,override);
+  const cross=source.sourceSystem!=="pf1";
+  const orphaned=new Set<string>();
+  const media=assets(source.files,source.world,source.module,source.generation);
+  const relink=legacyLinks(source.generation,source.sources);
   const rows:Data[]=[];
   const actors=new Map(source.sources.filter(s=>s.kind==="Actor" && !s.pack).map(s=>[id(s.doc._id),s.doc]));
   const qualified=(kind:string,key:unknown,pack?:string)=>`${pack?pack+".":""}${kind}.${id(key)}`;
@@ -30,19 +38,19 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
   }
   for (const a of source.adventures) inventory(a);
   for (const pack of source.catalog) push({kind:"Pack",group:"packs",uuid:pack.uuid,name:title(pack.name),subtype:pack.type,notes:[],links:[]});
-  function project(kind:Exclude<DocumentType,"Adventure">|"Token",doc:Raw,pack?:string,parent?:Data) {
+  function project(kind:Exclude<DocumentType,"Adventure">|"Token",doc:Raw,pack?:string,parent?:Data,scene?:Raw) {
     const notes:string[]=[],links:string[]=[];
     const uuid=qualified(kind,doc._id,parent?.uuid??pack);
     const mediaPath=(value:unknown)=>media.path(value,notes);
-    const body=(value:unknown)=>{
-      const text=plain(value,media,notes);
+    const body=(value:unknown,formatted=false)=>{
+      const text=relink(plain(value,media,notes,formatted),formatted);
       for (const m of text.matchAll(/@UUID\[([\w.-]+)\]/g)) if (validReference(m[1])) links.push(m[1]);
       return text;
     };
     const row:Data={uuid,kind,name:title(doc.name),subtype:string(doc.type).slice(0,512),links,notes,
       group:parent?.group??(pack?"packs":kind==="Token"?"scenes":group[kind]),pack,
       parent:parent?.uuid??(doc.folder?qualified("Folder",doc.folder,pack):undefined)};
-    if (source.collisions.has(doc)) notes.push("同源 ID 已去重：优先世界原件，其次 PF1 专用合集，未覆盖");
+    if (source.collisions.has(doc)) notes.push("同源 ID 已去重：优先世界原件，其次对应系统专用合集，未覆盖");
     const extra=inventory(doc);
     if (extra.length) notes.push(`已隔离模块设置 ${extra.length} 项`);
     if (list(doc.effects).length) notes.push("旧效果只保留核对提示，不执行");
@@ -55,21 +63,37 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.name="Macro";row.subtype=doc.type==="chat"?"chat":"script";
         notes.push("宏已隔离，不携带命令");break;
       case "Actor": {
-        row.actor=actorData(doc,notes);
         row.img=mediaPath(doc.img);
         const proto=dict(doc.prototypeToken??doc.token);
-        if (doc.prototypeToken || doc.token) {
-          row.actor.prototype=prototypeVisual(proto,mediaPath);
-          row.actor.offline!.portrait=row.actor.prototype.src;
+        const prototype=doc.prototypeToken || doc.token?prototypeVisual(proto,mediaPath):undefined;
+        const details=dict(s.details);
+        if (cross) {
+          row.body=body(string(dict(details.biography).value)||string(details.biography)||string(details.publicNotes)||
+            string(dict(s.description).value)||string(s.description));
+          row.foreign={system:source.sourceSystem,prototype,size:referenceValue(dict(s.traits).size??s.size??dict(s.attributes).size),
+            level:referenceValue(details.level??s.level),cr:referenceValue(details.cr??s.cr??details.challengeRating),
+            summary:(row.body??"").slice(0,1000)};
+          notes.push("异系统生物：仅保留参考资料，不转换战斗数值");
+        } else {
+          row.actor=actorData(doc,notes);
+          if (prototype) {
+            row.actor.prototype=prototype;
+            row.actor.offline!.portrait=prototype.src;
+          }
+          row.body=body(dict(details.biography).value);
         }
-        row.body=body(dict(dict(s.details).biography).value);
         for (const item of list(doc.items)) project("Item",item,pack,row);
         break;
       }
       case "Item": {
         row.img=mediaPath(doc.img);
-        row.item=itemData(doc,notes);
         row.body=body(dict(s.description).value??s.description);
+        if (cross) {
+          row.foreignItem=true;
+          notes.push("异系统物品：仅保留图文，不启用规则");
+          break;
+        }
+        row.item=itemData(doc,notes);
         const ref=dict(doc._stats).compendiumSource??dict(dict(doc.flags).core).sourceId;
         if (validReference(ref)) links.push(ref);
         if (doc.type==="attack") {
@@ -85,9 +109,9 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
       }
       case "Scene":
         row.img=mediaPath(dict(doc.background).src??doc.img);
-        row.scene={...sceneData(doc,notes),...sceneVisual(doc,mediaPath,notes)};
+        row.scene=sceneData(doc,notes,mediaPath);
         for (const key of ["lights","tiles","walls","drawings","notes","regions"]) for (const node of list(doc[key])) inventory(node);
-        for (const token of list(doc.tokens)) project("Token",token,pack,row);
+        for (const token of list(doc.tokens)) project("Token",token,pack,row,doc);
         break;
       case "Token": {
         const key=doc.actorId?id(doc.actorId):null,actor=key?actors.get(key):undefined;
@@ -95,10 +119,22 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.img=mediaPath(dict(doc.texture).src??doc.img);
         const x=number(doc.x),y=number(doc.y);
         if (x===null || y===null) throw new Error("Token position missing");
-        row.token={actor:key?`Actor.${key}`:null,linked,hidden:doc.hidden===true,x,y,
+        row.token={actor:key?`Actor.${key}`:null,linked:!cross && linked,hidden:doc.hidden===true,x,y,
+          ...tokenPlacement(doc,scene??{},notes),
           texture:texture(doc.texture),width:number(doc.width)??1,height:number(doc.height)??1,elevation:number(doc.elevation)??0,
-          disposition:int(doc.disposition,-2,1)??0,changed:Object.keys(system(change)).map(k=>k.slice(0,512))};
+          disposition:int(doc.disposition,-2,1)??0,changed:cross?[]:Object.keys(system(change)).map(k=>k.slice(0,512))};
+        if (cross && !actor) {
+          const missing=row.token.actor??`Actor.orphan.${uuid}`;
+          row.token.actor=missing;
+          if (!orphaned.has(missing)) {
+            orphaned.add(missing);
+            push({uuid:missing,kind:"Actor",group:"actors",name:row.name,img:row.img,links:[],
+              notes:["原型缺失，按场景棋子生成参考卡"],foreign:{system:source.sourceSystem,size:"",level:"",cr:"",
+                summary:"",prototype:prototypeVisual(doc,mediaPath)}});
+          }
+        }
         if (row.token.actor) links.push(row.token.actor);
+        if (cross) break;
         const changed=Object.keys(system(change)).length || list(change.items).length;
         if (!actor) {
           notes.push("原型缺失，需在修复台关联，未猜测角色");
@@ -115,8 +151,8 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         if (!pages.length && (doc.content || doc.img)) pages.push({_id:"LegacyPage000001",name:doc.name,content:doc.content,src:doc.img});
         row.pages=pages.map(p=>{
           inventory(p);
-          return {uuid:qualified("JournalEntryPage",p._id,uuid),name:title(p.name),
-            text:body(dict(p.text).content??p.content),img:mediaPath(p.src||dict(p.image).src||p.img)};
+          return {uuid:qualified("JournalEntryPage",p._id,uuid),name:title(p.name),formatted:true,
+            text:body(dict(p.text).content??p.content,true),img:mediaPath(p.src||dict(p.image).src||p.img)};
         });
         break;
       }
@@ -124,8 +160,9 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.body=string(doc.formula);
         row.results=list(doc.results).map((result,i)=>{
           const col=string(result.documentCollection??result.collection),key=string(result.documentId??result.resultId);
-          let ref=string(result.documentUuid);
-          if (!ref && col && key) {
+          const textOnly=textResult(result.type);
+          let ref=textOnly?"":string(result.documentUuid);
+          if (!textOnly && !Object.hasOwn(result,"documentUuid") && col && key) {
             if (col.includes(".")) {
               const prefix=col.startsWith("Compendium.")?col:`Compendium.${col}`;
               const type=prefix==="Compendium.pf1.spells"?"Item":source.catalog.find(p=>p.uuid===prefix)?.type;
@@ -152,7 +189,8 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
   for (const {kind,doc,pack} of source.sources) if (kind!=="Adventure") project(kind,doc,pack);
   for (const key of modules.keys()) push({kind:"Module",group:"archive",uuid:`Module.${id(key)}`,name:key,links:[],notes:["仅登记依赖，不执行或安装"]});
   const {media:manifestMedia,content}=await media.collect(include);
-  const header:Omit<Manifest,"count"|"recordsHash">={format:"pf1-reborn",version:1,system:"pf1",
+  const header:Omit<Manifest,"count"|"recordsHash">={format:"pf1-reborn",version:1,system:source.sourceSystem,
+    sourceSystem:source.sourceSystem,importMode:cross?"cross-system-adventure":"pf1-native",
     world:source.module?`module.${source.world}`:source.world,sourceFormat:source.sourceFormat,core:source.core,
     systemVersion:source.systemVersion,exporter:offlineExporter,created:new Date().toISOString(),
     groups:groups.filter(g=>rows.some(r=>r.group===g)),modules:[...modules].map(([id,version])=>({id,version})),

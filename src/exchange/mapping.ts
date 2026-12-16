@@ -5,6 +5,8 @@ import { byId } from "../spells/catalog";
 import type { GridResult } from "../prep/model";
 import { origin } from "../prep/calibration";
 import { normalizeMedia } from "./media";
+import { nativeGeometry, rotation } from "./offline/geometry";
+import { referenceSize } from "./matching";
 
 export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playlist"];
 export type Mapping = {
@@ -12,6 +14,8 @@ export type Mapping = {
   target?:string; jobs?:string[]; race?:string; flexible?:Ability; spell?:string;
   health?:{value:number;max:number};
   grid?:GridResult;
+  square?:true;
+  template?:string;
 };
 export interface Plan {
   row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
@@ -39,16 +43,20 @@ export const spellFor = (r:Row) => baseline.find(s=>r.links.some(k=>k===`Compend
   baseline.find(s=>[s.name,s.legacyName].some(n=>n.toLowerCase()===r.name.toLowerCase()));
 
 export function initial(row:Row):Mapping {
+  if (row.foreign || row.foreignItem) return {action:"create"};
   return {action:row.kind==="Actor"?"fixed":"create",
     ...(row.kind==="Item" && row.subtype==="spell" && {spell:spellFor(row)?.id??""})};
 }
 
-export async function planRows(world:string,rows:Row[],choices:Map<string,Mapping>) {
+export async function planRows(world:string,rows:Row[],choices:Map<string,Mapping>,sourceSystem="pf1") {
   const map = new Map<string,Plan>();
   for (const row of rows) {
-    const id=(await digest(["pf1",world,row.uuid])).slice(0,16);
+    const id=(await digest([sourceSystem,world,row.uuid])).slice(0,16);
     const mapping = choices.get(row.uuid)??initial(row);
     const type=kindOf(row);
+    if (mapping.template && (!row.foreign || row.pack || mapping.action!=="create") ||
+        mapping.square && (!row.scene || row.scene.gridType===1 || mapping.grid) ||
+        row.foreign && !["skip","create","use"].includes(mapping.action)) throw new Error("Invalid adventure mapping");
     const dest=type==="Pack"?`world.rb${id}`:`${type}.${id}`;
     map.set(row.uuid,{row,id,dest,type,hash:await digest([row.hash,mapping]),mapping,notes:[...row.notes]});
   }
@@ -115,24 +123,34 @@ function resolved(path:string|undefined,media:Map<string,string>) {
   const target=media.get(path)??media.get(path.replaceAll("%5D","]"));
   return target?normalizeMedia(target):undefined;
 }
-export function richText(s:string,links:Map<string,string>,media:Map<string,string>) {
-  let html="",last=0;
-  for (const m of s.matchAll(/@UUID\[([\w.-]+)\](?:\{([^{}\n]*)\})?|\[media:([^\]\n]+)\]/g)) {
-    html+=literal(s.slice(last,m.index));
+export function richText(s:string,links:Map<string,string>,media:Map<string,string>,formatted=false) {
+  const render=(v:string)=>literal(formatted?v.replaceAll("&lt;","<").replaceAll("&amp;","&"):v);
+  const parts:string[]=[],open:{tag:string;index:number}[]=[];
+  let last=0;
+  for (const m of s.matchAll(/@UUID\[([\w.-]+)\](?:\{([^{}\n]*)\})?|\[media:([^\]\n]+)\]|<(\/?)(strong|b|em|i|u|s|code|sub|sup)>/g)) {
+    parts.push(render(s.slice(last,m.index)));
     const to=links.get(m[1]);
     const src=resolved(m[3],media);
-    if (to) html+=`@UUID[${to}]{${literal(m[2]||"Link")}}`;
+    // Only emit paired inline markup from the offline parser, never from UUID labels.
+    if (formatted && m[5] && !m[4]) {
+      open.push({tag:m[5],index:parts.length});
+      parts.push(render(m[0]));
+    } else if (formatted && m[5] && open.at(-1)?.tag===m[5]) {
+      parts[open.pop()!.index]=`<${m[5]}>`;
+      parts.push(`</${m[5]}>`);
+    } else if (to) parts.push(`@UUID[${to}]{${render(m[2]||"Link")}}`);
     else if (src && /\.(a?png|webp|gif|jpe?g|avif|svg)$/i.test(src)) {
-      html+=`<img src="${literal(src)}">`;
+      parts.push(`<img src="${literal(src)}">`);
     }
     else if (src) {
       const tag=/\.(webm|mp4|m4v|ogv)$/i.test(src)?"video":"audio";
-      html+=`<${tag} controls preload="none" src="${literal(src)}"></${tag}>`;
+      parts.push(`<${tag} controls preload="none" src="${literal(src)}"></${tag}>`);
     }
-    else html+=literal(m[0]);
+    else parts.push(render(m[0]));
     last=(m.index??0)+m[0].length;
   }
-  return `<p>${(html+literal(s.slice(last))).replaceAll("\n","<br>")}</p>`;
+  parts.push(render(s.slice(last)));
+  return `<p>${parts.join("").replaceAll("\n","<br>")}</p>`;
 }
 
 function mappedBuild(a:LegacyActor,choice:Mapping):Build {
@@ -255,11 +273,20 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
   switch (r.kind) {
     case "Folder": data.type=r.subtype;break;
     case "Actor": {
-      data.type=r.subtype==="npc"?"npc":"character";
-      data.system=actorSystem(r.actor!,p.mapping,notes);
-      const proto=r.actor?.prototype;
+      if (r.foreign) {
+        const {prototype,...reference}=r.foreign;
+        data.type="npc";
+        data.system={stature:{base:referenceSize(reference.size),shape:"tall"}};
+        data.flags={"pf1-reborn":{...(r.body && {archiveText:richText(r.body,links,media)}),
+          adventureReference:{...reference,name:r.name}}};
+        notes.push("待 GM 用 SBC 或手填补齐战斗数值，当前仅为占位卡");
+      } else {
+        data.type=r.subtype==="npc"?"npc":"character";
+        data.system=actorSystem(r.actor!,p.mapping,notes);
+      }
+      const proto=r.foreign?.prototype??r.actor?.prototype;
       const src=resolved(proto?.src??r.actor?.offline?.portrait,media);
-      data.prototypeToken={actorLink:proto?.actorLink??data.type==="character",
+      data.prototypeToken={actorLink:r.foreign?false:proto?.actorLink??data.type==="character",
         ...(proto && {width:proto.width,height:proto.height}),...((src||proto) && {texture:{...proto?.texture,...(src && {src})}})};
       if (r.actor?.offline) {
         const unknown=!p.mapping.health && (r.actor.stats.hp===null || r.actor.stats.max===null);
@@ -269,6 +296,11 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       break;
     }
     case "Item": {
+      if (r.foreignItem) {
+        data.type="feat";data.system={contentId:"",enabled:false,summary:r.body??""};
+        if (img) data.img=img;
+        break;
+      }
       const s=r.item!;
       const spell=byId.get(p.mapping.spell??"");
       if (spell) {
@@ -288,28 +320,41 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
     case "Scene": {
       const s=r.scene!,g=p.mapping.grid,{x,y}=mapOffset(p);
       const foreground=resolved(s.foreground,media);
+      const geometry=nativeGeometry(s,path=>resolved(path,media),{x,y},img);
+      const initial=s.initialLevel??s.levels?.[0]._id;
+      const defaultLevels=(refs?:string[])=>initial && !refs?.length?{levels:[initial]}:{};
+      const square=p.mapping.square;
+      if (square) notes.push("已改为 5 尺方格；保留原坐标，请核对网格");
       Object.assign(data,{active:false,navigation:s.navigation??false,ownership:{default:0},
         width:g?.width??s.width,height:g?.height??s.height,padding:s.padding,
+        ...(s.initialLevel && {initialLevel:s.initialLevel}),...(s.tokenVision!==undefined && {tokenVision:s.tokenVision}),
         shiftX:g?.shiftX??s.shiftX??0,shiftY:g?.shiftY??s.shiftY??0,
-        grid:{type:s.gridType,size:g?.size??s.grid,distance:s.distance,units:s.units},
-        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i]})),
-        ...(s.lights && {lights:s.lights.map(l=>({...l,x:l.x+x,y:l.y+y}))}),
+        grid:square?{type:1,size:Math.max(20,s.grid),distance:5,units:"ft"}:
+          {type:s.gridType,size:g?.size??s.grid,distance:s.distance,units:s.units},
+        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i],...defaultLevels(s.wallData?.[i]?.levels)})),
+        ...(s.lights && {lights:s.lights.map(l=>({...l,...defaultLevels(l.levels),x:l.x+x,y:l.y+y}))}),
         ...(s.tiles && {tiles:s.tiles.flatMap(({src,texture,...tile})=>{
           const path=resolved(src,media);
           if (!path) {notes.push("未导入不安全图块");return [];}
-          return [{...tile,x:tile.x+x,y:tile.y+y,levels:["defaultLevel0000"],texture:{...texture,src:path}}];
+          return [{...tile,x:tile.x+x,y:tile.y+y,levels:tile.levels?.length?tile.levels:[initial??"defaultLevel0000"],
+            texture:{...texture,src:path}}];
         })}),
         levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img??null},
-          ...(foreground && {foreground:{src:foreground}}),...(s.textures && {textures:s.textures})}]});
+          ...(foreground && {foreground:{src:foreground}}),...(s.textures && {textures:s.textures})}],...geometry});
       break;
     }
     case "Token": {
       const token=r.token!;
       const offset=mapOffset(p.parent);
+      const scene=p.parent?.row.scene;
+      const level=token.level??scene?.initialLevel??scene?.levels?.[0]._id;
+      if (token.level && !p.parent?.row.scene?.levels?.some(l=>l._id===token.level)) throw new Error("Unknown token level");
       checkTokenHealth(p,links);
       const uuid=token.actor && links.get(token.actor);
       if (!uuid || !/^Actor\.[A-Za-z0-9]{16}$/.test(uuid)) throw new Error("原型未关联，请先修复角色链接");
       Object.assign(data,{actorId:uuid.slice(6),actorLink:token.linked,hidden:token.hidden,
+        ...(level && {level}),...(token.rotation!==undefined && {rotation:rotation(token.rotation)}),
+        ...(token.sight && {sight:token.sight}),
         x:token.x+offset.x,y:token.y+offset.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
       if (img || token.texture) data.texture={...token.texture,...(img && {src:img})};
       if (!token.linked && r.actor) {
@@ -340,7 +385,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         const common={...(valid&&{_id:key}),name:page.name};
         if (src && !page.text.trim() && /\.(a?png|webp|gif|jpe?g|avif|svg)$/i.test(src)) return {...common,type:"image",src};
         return {...common,type:"text",
-          text:{content:richText(`${page.text}${src && page.img?`\n[media:${page.img.replaceAll("]","%5D")}]`:""}`,links,media)}};
+          text:{content:richText(`${page.text}${src && page.img?`\n[media:${page.img.replaceAll("]","%5D")}]`:""}`,links,media,page.formatted)}};
       })??[];
       break;
     case "RollTable":

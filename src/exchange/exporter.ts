@@ -3,6 +3,7 @@ import type { Data, LegacyActor, Snapshot } from "./contract";
 import { collectMedia, normalizeMedia } from "./media";
 import { prototypeVisual, sceneVisual, texture } from "./visual";
 import { mediaPlan, mediaSummary } from "./media-plan";
+import { textResult } from "./offline/generations";
 
 type Group = typeof groups[number];
 type Dict = Record<string,unknown>;
@@ -189,8 +190,8 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
       row.kind=kind;row.body=str(raw.formula);
       row.results=Array.from(doc.results??[],r=>{
         const d=r.toObject(), range=Array.isArray(d.range)?d.range:[1,1];
-        const ref=validReference(d.documentUuid)?d.documentUuid:undefined;
-        if (d.documentUuid && !ref) row.notes.push("表项引用无效");
+        const ref=!textResult(d.type) && validReference(d.documentUuid)?d.documentUuid:undefined;
+        if (!textResult(d.type) && d.documentUuid && !ref) row.notes.push("表项引用无效");
         if (ref) row.links.push(ref);
         const description=plain(d.description??d.text,media,row.notes);
         row.links.push(...refs(description));
@@ -263,7 +264,8 @@ async function exportWorld(selected:Group[],privateOK:boolean,include:boolean) {
     content:mediaSummary(media),rejectClose:false})) return;
   localGM();
   const zip = await makeZip({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
-    exporter:onlineExporter,sourceFormat:"v13-exporter",world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
+    exporter:onlineExporter,sourceFormat:"v13-exporter",sourceSystem:"pf1",importMode:"pf1-native",
+    world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
   localGM();
   const filename=`pf1-${Date.now()}`;
   download(`${filename}.zip`,zip);

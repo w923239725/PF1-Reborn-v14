@@ -5,6 +5,7 @@ import { isBook } from "../spells/schema";
 import { digest, type Snapshot } from "./contract";
 import { validBab, type Plan, type Target } from "./mapping";
 import type { Sealed } from "./private";
+import { matchActor } from "./matching";
 
 export interface NativeDoc {
   id:string; uuid:string; name:string; documentName:string;
@@ -79,7 +80,7 @@ export async function signature(doc:Native) {
   if (!("getFlag" in doc)) return digest([doc.collection,doc.title,doc.documentName]);
   const raw=doc.toObject();
   // Each child has its own source identity and receipt.
-  if (doc.documentName==="Actor") delete raw.items;
+  if (doc.documentName==="Actor" && !doc.getFlag(scope,"matchedTemplate")) delete raw.items;
   if (doc.documentName==="Scene") delete raw.tokens;
   const flags=raw.flags as Record<string,Record<string,unknown>>|undefined;
   if (flags?.[scope]) delete flags[scope].receipt;
@@ -130,10 +131,20 @@ export async function createNative(p:Plan,data:Target):Promise<Native> {
     if (!pack || !packAllowed(pack)) throw new Error("受限合集不可写");
   }
   const options:Options={keepId:true,keepEmbeddedIds:true,...(p.pack && {pack:p.pack.dest})};
+  if (p.mapping.template) {
+    const actor=await matchActor(p.mapping.template);
+    const {system,items}=actor.toObject();
+    data={_id:p.id,name:actor.name,type:"npc",img:actor.img,system,items,folder:data.folder??null,
+      prototypeToken:{actorLink:false,width:actor.prototypeToken.width,height:actor.prototypeToken.height,
+        texture:{src:actor.prototypeToken.texture.src}},ownership:{default:0},
+      flags:{[scope]:{source:p.id,matchedTemplate:actor.uuid}}};
+    checkGM();
+  }
   let saved:NativeDoc|undefined;
   if (p.parent && p.parent.type!=="Folder") {
     const parent=await lookup(p.parent.dest);
-    if (!parent || parent.getFlag(scope,"source")!==p.parent.id || p.parent.mapping.action==="use") throw new Error("父文档非本批来源，拒绝附加");
+    if (!parent || parent.getFlag(scope,"source")!==p.parent.id || p.parent.mapping.action==="use" ||
+        p.parent.mapping.template || parent.getFlag(scope,"matchedTemplate")) throw new Error("父文档非本批可附加来源，拒绝附加");
     checkGM();
     [saved]=await parent.createEmbeddedDocuments(p.type,[data],options);
   } else saved=await CONFIG[p.type].documentClass.create(data,options);
@@ -154,7 +165,7 @@ export async function removeIfUntouched(p:Plan,created:Native,original:string) {
   } else {
     if (!("getFlag" in created) || live.uuid!==created.uuid || live.getFlag(scope,"source")!==p.id) return false;
     const raw=live.toObject();
-    if (live.documentName==="Actor" && Array.isArray(raw.items) && raw.items.length ||
+    if (live.documentName==="Actor" && !p.mapping.template && Array.isArray(raw.items) && raw.items.length ||
         live.documentName==="Scene" && Array.isArray(raw.tokens) && raw.tokens.length) return false;
     await live.delete();
   }

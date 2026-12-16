@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initDashboard, toggleBuff } from "../src/character/dashboard";
 import { initCharacter } from "../src/character/sheet";
-import { initContentPanel } from "../src/content/panel";
+import * as contentPanel from "../src/content/panel";
 import { advance } from "../src/character/rules";
 import { castMenu } from "../src/spells/cast";
 import { useScheme } from "../src/lab/actions";
+import { syncParchment } from "../src/character/parchment";
 
 const runtime = vi.hoisted(()=>({turn:null}));
 vi.mock("../src/lab/actions",()=>({useScheme:vi.fn(),useTechnique:vi.fn(),usesLeft:()=>2}));
@@ -21,6 +22,16 @@ class Element {
   }
   get textContent() {return this.text+this.children.map(n=>n.textContent).join("");}
   get lastElementChild() {return this.children.at(-1);}
+  get parentNode() {return this.parentElement;}
+  get isConnected() {return ["BODY","FORM"].includes(this.tagName) || !!this.parentElement?.isConnected;}
+  get nextSibling() {return this.parentElement?.children[this.parentElement.children.indexOf(this)+1];}
+  after(el) {this.parentElement.insertBefore(el,this.nextSibling);}
+  insertBefore(el,next) {
+    if (!next) return this.append(el);
+    el.remove();
+    el.parentElement=this;
+    this.children.splice(this.children.indexOf(next),0,el);
+  }
   set textContent(value) {this.text=value;this.replaceChildren();}
   get innerHTML() {return this.markup??"";}
   set innerHTML(markup) {
@@ -97,6 +108,7 @@ class Element {
   closest(selector) {return this.matches(selector)?this:this.parentElement?.closest(selector)??null;}
   contains(child) {return child===this || this.children.some(n=>n.contains(child));}
   addEventListener(type,listener) {(this.listeners[type]??=[]).push(listener);}
+  removeEventListener(type,listener) {this.listeners[type]=this.listeners[type].filter(fn=>fn!==listener);}
   async fire(type,data={}) {
     const event={target:this,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...data};
     for (const listener of this.listeners[type]??[]) await listener(event);
@@ -127,6 +139,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
   const build=advance(first,{job:"druid",die:5,choice:"",variants:[],feats:[],ranks:{perception:1}});
   const actor={id:"hero",uuid:"Actor.hero",name:"Rin <demo>",type:"character",isOwner:true,isToken:false,
     system:{hp:{value:-2,max:12,temp:4},ac:20,initiative:2,speed:30,battle:{fort:5,ref:0,will:-1},build:hero?build:null,magic:{},
+      defenses:{touch:12,flat:10,maneuver:15},attack:{cmb:2},energy:{fire:{resistance:5}},dr:1,
       damage:{flat:0},_source:{damage:{flat:0}},
       house:{entries:[]},wallet:{cp:0,sp:0,gp:0,pp:0},extensions:{pools:{}},spellSlots:{},
       rulings:{gm:"gm",reason:"Testing <override>",values:{ac:20},adjustments:{speed:5}}},
@@ -134,9 +147,9 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
   };
   actor.items[Symbol.iterator]=actor.items.values;
   game.actors.set(actor.id,actor);
-  if (hero) initCharacter({deferGrowth:!content});
-  if (content) initContentPanel();
-  else initDashboard();
+  if (hero) initCharacter({deferGrowth:content!==true});
+  if (content!==true) initDashboard();
+  if (content) contentPanel.initContentPanel();
   const add=(parent,tag)=>{const el=doc.createElement(tag);parent.append(el);return el;};
   function item(type,id,data={}) {
     const i={id,name:`${type} ${id}`,type,parent:actor,visible:true,isOwner:true,
@@ -171,6 +184,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
     stance.dataset.stances="";
     const rule=add(card,"button");
     rule.dataset.reborn="itemRules";
+    for (const key of ["device","search"]) add(card,"button").dataset.reborn=key;
     const book=add(card,"button");
     book.dataset.reborn="book";
     for (const hook of calls.get("renderCreatureSheet")) hook(sheet,form);
@@ -189,6 +203,7 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
 
 afterEach(()=>{
   runtime.turn=null;
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -244,7 +259,6 @@ it("coalesces dock updates, displays names as text, preserves the sheet and rele
   expect(dock.querySelector("em,i")).toBeNull();
   expect(dock.querySelector("img").src).toBe("icons/svg/mystery-man.svg");
   const fold=query("[data-dock=fold]");
-  fold.isConnected=true;
   await fold.fire("click",{detail:1});
   frames.shift()();
   expect(dock.querySelectorAll("button")).toHaveLength(1);
@@ -252,6 +266,13 @@ it("coalesces dock updates, displays names as text, preserves the sheet and rele
   settings.theme="classic";skin(doc.body);
   expect(card.dataset.pf1Theme).toBe("classic");
   expect(dock.dataset.pf1Theme).toBe("classic");
+  const surfaces=["reborn-card","reborn-review","reborn-breakdown","reborn-resolution","reborn-owner-result","other"];
+  const roots=surfaces.map(name=>{const el=doc.createElement("section");el.className=name;doc.body.append(el);return el});
+  roots[0].append(Object.assign(doc.createElement("section"),{className:"reborn-compact"}));
+  settings.theme="legacy";skin(doc.body);
+  expect(roots.map(el=>el.dataset.pf1Theme)).toEqual(["legacy","legacy","legacy","legacy","legacy",undefined]);
+  expect(dock.dataset.pf1Theme).toBe("legacy");
+  settings.theme="classic";skin(doc.body);
   vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
   try {
     actor.system.hp.value=11;
@@ -296,6 +317,98 @@ it("coalesces dock updates, displays names as text, preserves the sheet and rele
   expect(query(".pf1-reborn-dock")).toBeNull();
   expect(query(".reborn-card")).toBe(card);
 });
+it("reskins a detached sheet once per document, including changes made from its own picker",async()=>{
+  const {game,render}=setup({hero:true});
+  const v=render(),popup=v.card.ownerDocument;
+  popup.querySelectorAll=vi.fn(selector=>v.form.querySelectorAll(selector));
+  const main={querySelectorAll:vi.fn(()=>[])};
+  vi.stubGlobal("document",main);
+  vi.stubGlobal("window",{addEventListener:vi.fn()});
+  foundry.documents={Combat:class{}};
+  foundry.applications={instances:new Map([["first",{element:v.form}],["second",{element:v.card}],["closed",{element:null}]])};
+  const {initHud}=await import("../src/hud/dock");
+  const get=game.settings.get;
+  let theme="classic";
+  game.settings.get=(k,name)=>name==="theme"?theme:get(k,name);
+  game.settings.register=vi.fn();
+  initHud();
+  const change=game.settings.register.mock.calls.find(([,key])=>key==="theme")[2].onChange;
+  game.settings.set=async(_,key,value)=>{expect(key).toBe("theme");theme=value;change();};
+  v.field.value="6";
+  await game.settings.set("pf1-reborn","theme","legacy");
+  expect(v.card.querySelectorAll("[data-legacy-tab]")).toHaveLength(7);
+  const picker=v.query("[data-legacy-theme]");
+  picker.value="fantasy";
+  await picker.fire("change");
+  expect(v.card.dataset.pf1Theme).toBe("fantasy");
+  expect(v.query("[data-legacy-tabs]")).toBeNull();
+  expect(v.field.value).toBe("6");
+  expect(main.querySelectorAll).toHaveBeenCalledTimes(2);
+  expect(popup.querySelectorAll).toHaveBeenCalledTimes(2);
+});
+
+it("isolates inaccessible windows, invalid documents and a failed card without losing unsaved controls",async()=>{
+  const {game,render}=setup({hero:true});
+  const bad=render(),good=render(),other=render();
+  const order=[...bad.query("[data-dashboard]").children];
+  bad.field.value="6";
+  bad.card.dataset.pf1Theme="classic";
+  const fail=vi.spyOn(bad.card,"addEventListener").mockImplementationOnce(()=>{throw Error("mount failed");});
+  const denied=()=>{throw new DOMException("Not accessible","SecurityError");};
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  vi.stubGlobal("document",{querySelectorAll:()=>[bad.card,good.card]});
+  vi.stubGlobal("window",{addEventListener:vi.fn()});
+  foundry.documents={Combat:class{}};
+  foundry.applications={instances:new Map([
+    ["throw",{get element(){return denied();}}],
+    ["not-element",{element:17}],
+    ["not-document",{element:{ownerDocument:{querySelectorAll:true}}}],
+    ["foreign",{element:{ownerDocument:{querySelectorAll:vi.fn(),get defaultView(){return denied();}}}}],
+    ["unreadable",{element:{ownerDocument:{querySelectorAll:denied}}}],
+    ["accessible",{element:{ownerDocument:{querySelectorAll:()=>[other.card]}}}]
+  ])};
+  const {initHud}=await import("../src/hud/dock");
+  game.settings.register=vi.fn();
+  const get=game.settings.get;
+  game.settings.get=(k,key)=>key==="theme"?"legacy":get(k,key);
+  initHud();
+  const change=game.settings.register.mock.calls.find(([,key])=>key==="theme")[2].onChange;
+  change();
+  expect(fail).toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("window"),expect.objectContaining({name:"SecurityError"}));
+  expect(bad.card.dataset.pf1Theme).toBe("classic");
+  expect(bad.query("[data-legacy-tabs],[data-legacy-identity],[data-legacy-theme],[data-legacy-page]")).toBeNull();
+  expect(bad.query("[data-dashboard]").children).toEqual(order);
+  expect(bad.query("[data-dashboard-edit]").contains(bad.field)).toBe(true);
+  expect(bad.field.value).toBe("6");
+  for (const v of [good,other]) expect(v.card.querySelectorAll("[data-legacy-tab]")).toHaveLength(7);
+  change();
+  expect(bad.card.querySelectorAll("[data-legacy-tab]")).toHaveLength(7);
+  expect(bad.form.contains(bad.save)).toBe(true);
+});
+
+it("serializes theme changes and leaves a detached picker alone on a late failure",async()=>{
+  const {game,render}=setup();
+  const {card,query}=render();
+  syncParchment(card,true,()=>[]);
+  const picker=query("[data-legacy-theme]");
+  const pending=Promise.withResolvers();
+  game.settings.set=vi.fn(()=>pending.promise);
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  await picker.fire("change");
+  expect(game.settings.set).not.toHaveBeenCalled();
+  picker.value="classic";
+  const first=picker.fire("change");
+  expect(picker.disabled).toBe(true);
+  await picker.fire("change");
+  expect(game.settings.set).toHaveBeenCalledOnce();
+  syncParchment(card,false,()=>[]);
+  pending.reject(Error("setting unavailable"));
+  await first;
+  expect(picker.value).toBe("classic");
+  expect(picker.isConnected).toBe(false);
+});
+
 it("rejects whitespace and page-relative portrait placeholders without loading the game document",async()=>{
   vi.stubGlobal("document",{baseURI:"http://localhost/game"});
   vi.stubGlobal("location",new URL(document.baseURI));
@@ -341,7 +454,7 @@ it("separates combat stat labels, signed values, and health details without repl
   expect(v.query("[data-dashboard-edit]").contains(v.field)).toBe(true);
 });
 
-it("does not submit a strength belt's derived damage on a full form save",async()=>{
+it.each(["classic","legacy"])("does not submit a strength belt's derived damage on a %s full form save",async theme=>{
   const {actor,item,render}=setup({hero:true});
   Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
   const {CreatureData}=await import("../src/models");
@@ -354,6 +467,7 @@ it("does not submit a strength belt's derived damage on a full form save",async(
   };
   prepare();
   const view=render();
+  syncParchment(view.card,theme==="legacy",()=>[]);
   expect(view.flat.value).toBe("5");
   expect(view.flat.disabled).toBe(true);
   expect(view.flat.name).toBeFalsy();
@@ -365,6 +479,133 @@ it("does not submit a strength belt's derived damage on a full form save",async(
   const after=render();
   expect(after.flat.name).toBe("system.damage.flat");
   expect(after.flat.value).toBe("3");
+});
+
+it("keeps the original form, listeners, selected tab and unsaved data when changing layout",async()=>{
+  const {actor,render}=setup({hero:true});
+  const sheet={actor};
+  const v=render(sheet),layout=enabled=>syncParchment(v.card,enabled,()=>[]);
+  const original=v.form.querySelectorAll("[name]");
+  const order=[...v.query("[data-dashboard]").children];
+  v.field.value="7";
+  layout(true);layout(true);
+  const tabs=v.card.querySelectorAll("[data-legacy-tab]");
+  expect(tabs.map(b=>b.dataset.legacyTab)).toEqual(["summary","combat","inventory","spellbook","features","skills","buffs"]);
+  for (const b of tabs) {
+    expect(b.type).toBe("button");
+    await b.fire("click");
+    const active=v.card.querySelectorAll("[data-legacy-page]").filter(el=>!el.hidden);
+    expect(active.map(el=>el.dataset.legacyPage)).toEqual([b.dataset.legacyTab]);
+  }
+  expect(v.query("[data-legacy-page=combat]").contains(v.approve)).toBe(true);
+  expect(v.query("[data-legacy-page=inventory]").contains(v.query("[data-reborn=money]"))).toBe(true);
+  expect(v.query("[data-legacy-page=buffs]").contains(v.rule)).toBe(true);
+  expect(v.card.querySelectorAll("[data-legacy-skill]")).toHaveLength(35);
+  expect(v.query("[data-legacy-skill=perception]").textContent).toContain("★");
+  expect(v.form.querySelectorAll("[name]")).toEqual(original);
+  const next=render(sheet);
+  syncParchment(next.card,true,()=>[]);
+  expect(next.query("[data-legacy-page=buffs]").hidden).toBe(false);
+  await v.card.fire("invalid",{target:v.field});
+  expect(v.query("[data-legacy-page=summary]").hidden).toBe(false);
+  expect(v.query("[data-dashboard-edit]").open).toBe(true);
+  layout(false);
+  expect(v.query("[data-dashboard]").children).toEqual(order);
+  expect(v.query("[data-legacy-tabs]")).toBeNull();
+  expect(v.field.value).toBe("7");
+  expect(v.form.querySelectorAll("[name]")).toEqual(original);
+  expect(v.form.contains(v.save)).toBe(true);
+  await v.approve.fire("click");
+  expect(v.hit).toHaveBeenCalledOnce();
+});
+
+it.each([true,false])("restores device order and preserves separate form expansion (initial spell panel open: %s)",async open=>{
+  const {actor,render}=setup();
+  const sheet={actor},v=render(sheet);
+  if (open) await v.toggle("spell");
+  const editor=v.query("[data-dashboard-edit]");
+  syncParchment(v.card,true,()=>[]);
+  await v.query("[data-legacy-tab=spellbook]").fire("click");
+  await v.panel("spell").fire("toggle");
+  editor.open=true;
+  await editor.fire("toggle");
+  expect(v.query("[data-legacy-page=inventory]").querySelector("[data-reborn=device]")).not.toBeNull();
+  syncParchment(v.card,false,()=>[]);
+  expect(editor.open).toBe(false);
+  expect(render(sheet).query("[data-dashboard-edit]").open).toBe(false);
+  expect(v.query("[data-spell-controls]").children.map(el=>el.dataset.reborn)).toEqual(["device","search","book"]);
+});
+
+it("merges catalog branches by rank ID, blocks dirty rolls and restores every catalog control",async()=>{
+  const {actor,item,render,error}=setup({hero:true,content:"both"});
+  const roll=vi.spyOn(contentPanel,"rollSkill").mockResolvedValue(undefined);
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  for (const branch of ["Stage","Stage","Ballad"]) {
+    item("skill",`skill${actor.items.size}`,{contentId:"skill-perform-dance",branch,rank:1}).name="Perform (Dance)";
+  }
+  const v=render(),catalog=v.query("[data-catalog-panel]");
+  const rows=catalog.querySelectorAll("[data-skill-id]");
+  const children=rows.map(r=>[...r.children]);
+  expect(rows).toHaveLength(3);
+  const id=rows[0].dataset.skillId;
+  syncParchment(v.card,true,()=>[]);
+  await v.query("[data-legacy-tab=skills]").fire("click");
+  const page=v.query("[data-legacy-page=skills]");
+  expect(page.querySelectorAll("[data-legacy-skill]")).toHaveLength(37);
+  expect(page.querySelectorAll("[data-content-type=skill]")).toHaveLength(0);
+  const merged=page.querySelectorAll("[data-legacy-skill]").filter(el=>el.dataset.legacySkill===id);
+  expect(merged).toHaveLength(1);
+  expect(merged[0].querySelectorAll("[data-reborn=skillRank]")).toHaveLength(2);
+  expect(merged[0].querySelectorAll("[data-reborn=addBranch]")).toHaveLength(2);
+  const buttons=merged[0].querySelectorAll("[data-reborn=rollBranch]");
+  expect(buttons).toHaveLength(1);
+  v.field.value="6";
+  await buttons[0].fire("click");
+  expect(roll).not.toHaveBeenCalled();
+  expect(error).toHaveBeenCalledWith("Unsaved");
+  v.field.value=v.field.defaultValue;
+  await buttons[0].fire("click");
+  expect(roll).toHaveBeenCalledExactlyOnceWith(actor,id);
+  syncParchment(v.card,false,()=>[]);
+  expect(catalog.querySelectorAll("[data-skill-id]")).toEqual(rows);
+  rows.forEach((row,i)=>expect(row.children).toEqual(children[i]));
+});
+
+it("keeps independent pool amounts outside the actor form while hidden",async()=>{
+  const {actor,item,render}=setup({hero:true,content:"both"});
+  actor.system.build.steps=Array.from({length:8},(_,i)=>({job:"cleric",die:5,choice:"",variants:[],feats:[],ranks:{},
+    ...((i+1)%4===0 && {boost:"wis"})}));
+  item("class","cleric",{contentId:"class-cleric",path:"travel"});
+  actor.getFlag=()=>undefined;
+  actor.system.extensions.pools["crb-hop"]={max:80,spent:0};
+  const v=render();
+  syncParchment(v.card,true,()=>[]);
+  await v.query("[data-legacy-tab=features]").fire("click");
+  const amount=v.query("[data-pool=crb-hop] input");
+  amount.value="85";
+  await v.query("[data-legacy-tab=summary]").fire("click");
+  expect(v.query("[data-legacy-page=features]").hidden).toBe(true);
+  expect(amount.getAttribute("form")).toBe("");
+  expect(v.query("[data-dashboard-edit]").contains(v.save)).toBe(true);
+});
+
+it("does not include private branches, override reasons, hidden sources or GM controls in player tabs",async()=>{
+  const {actor,render,item}=setup({hero:true,gm:false});
+  item("skill","private",{contentId:"skill-perform-dance",branch:"Private Branch",rank:1}).visible=false;
+  item("gear","hidden-stock").testUserPermission=()=>false;
+  item("feat","visible").name="<b>plain</b>";
+  const v=render();
+  syncParchment(v.card,true,()=>[]);
+  await v.query("[data-legacy-tab=skills]").fire("click");
+  await v.toggle("gear");await v.toggle("feat");
+  expect(v.card.textContent).not.toMatch(/Private Branch|hidden-stock|Testing <override>/);
+  expect(v.card.textContent).toContain("<b>plain</b>");
+  expect(v.query("[data-dashboard-item=visible] b")).toBeNull();
+  expect(v.query("[data-reborn=rollBranch],[data-reborn=override],[data-reborn=create]")).toBeNull();
+  actor.system.secret=true;
+  const hidden=render();
+  syncParchment(hidden.card,true,()=>[]);
+  expect(hidden.query("input,button,[data-dashboard]")).toBeNull();
 });
 
 it("omits hidden branch rows and counts, hidden pools and locked ranger allowances from the hero sheet",async()=>{
@@ -456,7 +697,7 @@ it("creates hero detail and high-volume item and spellbook rows only on demand",
   expect((await v.toggle("feat")).querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
 });
 
-it("routes GM combat shortcuts through existing handlers and keeps Buff state explicit",async()=>{
+it.each(["classic","legacy"])("routes %s GM shortcuts through existing handlers and keeps Buff state explicit",async theme=>{
   const {actor,item,render}=setup();
   actor.system.loadout={active:"1234567890123456",bab:1,bypass:"none",profiles:[{
     id:"1234567890123456",name:"Blade",style:"main",ability:"manual",bonus:2,count:1,faces:6,flat:1,
@@ -466,6 +707,8 @@ it("routes GM combat shortcuts through existing handlers and keeps Buff state ex
   const buff=item("buff","bless");
   runtime.turn={actor};
   const v=render();
+  syncParchment(v.card,theme==="legacy",()=>[]);
+  if(theme==="legacy") expect(v.query("[data-legacy-page=spellbook]").contains(v.query("[data-dashboard-action=cast]"))).toBe(true);
   await v.query("[data-dashboard-action=full-attack]").fire("click");
   await v.query("[data-dashboard-action=cast]").fire("click");
   expect(useScheme).toHaveBeenCalledWith(actor,actor.system.loadout.active,true);

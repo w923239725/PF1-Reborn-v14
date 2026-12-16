@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("1.2.4");
+  expect(t.manifest.exporter).toBe("1.3.4");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
@@ -71,6 +71,7 @@ it("reads the explicit HP path even when the prototype uses the other legacy sha
   expect(token.row.actor.stats).toMatchObject({hp:1,temp:0,max:32});
   expect(mapDocument(token,new Map(plans.map(p=>[p.row.uuid,p.dest])),new Map()).delta.system.hp).toEqual({value:1,temp:0});
 });
+function oldHeader({sourceSystem,importMode,...head}) {return head;}
 function preVisualRows(rows) {
   return rows.map(({hash,...row})=>{
     const r=structuredClone(row);
@@ -86,7 +87,7 @@ it("reads 0.21.0 records without a presence mask, comparing raw values instead o
   const token=data.find(r=>r.actor && r.token);
   delete token.token.hpFields;
   token.actor.stats.hp=0;
-  const old=await readZip(await makeZip({...t.manifest,exporter:"0.21.0"},data,{}));
+  const old=await readZip(await makeZip({...oldHeader(t.manifest),exporter:"0.21.0"},data,{}));
   const plans=await planRows(old.manifest.world,old.rows,new Map());
   const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
   expect(mapDocument(plans.find(p=>p.type==="Token"),links,new Map()).delta.system.hp).toEqual({max:24});
@@ -94,9 +95,9 @@ it("reads 0.21.0 records without a presence mask, comparing raw values instead o
 it.each(["0.21.1","0.21.2","1.2.2","1.2.3","1.2.4"])("keeps %s token field provenance when reading an offline archive",async exporter=>{
   const {t}=await tokenPlan({value:1});
   const data=preVisualRows(t.rows);
-  const prior=await readZip(await makeZip({...t.manifest,exporter},data,{}));
+  const prior=await readZip(await makeZip({...oldHeader(t.manifest),exporter},data,{}));
   expect(prior.rows.find(r=>r.kind==="Token").token.hpFields).toEqual(["value"]);
-  await expect(makeZip({...t.manifest,exporter:"0.21.0"},data,{})).rejects.toThrow("provenance");
+  await expect(makeZip({...oldHeader(t.manifest),exporter:"0.21.0"},data,{})).rejects.toThrow("provenance");
 });
 it("gates every new visual field by exporter version on both write and read",async()=>{
   const {manifest,rows}=await readImport(trainingZip(10));
@@ -118,10 +119,10 @@ it("gates every new visual field by exporter version on both write and read",asy
   ]) {
     for(const visual of visuals) {
       for(const exporter of ["1.2.2","1.2.3","1.2.4"]) {
-        const archive=await makeZip({...head,media:[],exporter},[visual],{});
+        const archive=await makeZip({...oldHeader(head),media:[],exporter},[visual],{});
         expect((await readZip(archive)).rows[0]).toMatchObject(visual);
       }
-      const files=await decodeZip(await makeZip({...head,media:[],exporter:"1.2.4"},[visual],{}));
+      const files=await decodeZip(await makeZip({...oldHeader(head),media:[],exporter:"1.2.4"},[visual],{}));
       const header=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
       for(const exporter of old) {
         const older={...header,exporter};
@@ -138,7 +139,7 @@ it.each(["wallData","lights","actor.offline"])("rejects even a correctly hashed 
   const files=await decodeZip(await makeZip({...manifest,media:[]},[record],{}));
   const head=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   for(const sourceFormat of [undefined,"v13-exporter"]){
-    const older={...head,sourceFormat,core:"13.351",systemVersion:"11.11",exporter:"1.0.0"};
+    const older={...oldHeader(head),sourceFormat,core:"13.351",systemVersion:"11.11",exporter:"1.0.0"};
     await expect(makeZip(older,[record],{})).rejects.toThrow("Offline fields");
     await expect(readZip(await encodeZip({...files,"manifest.json":json(older)}))).rejects.toThrow("Offline fields");
   }
@@ -379,7 +380,7 @@ it.each([11,12,13])("imports v%i LevelDB Adventure roots and deduplicates matchi
   expect(t.rows.find(r=>r.kind==="Token").actor.stats.hp).toBe(19);
   expect(t.rows.filter(r=>r.kind==="Folder").map(r=>r.subtype)).toEqual(["Actor"]);
   if (gen===13) {
-    files.set("module.json",json({id:"test",compatibility:{verified:"14.360"},packs}));
+    files.set("module.json",json({id:"test",compatibility:{verified:"15.360"},packs}));
     await expect(convertSource(files,false,async()=>[{collection:"adventures",document:{...content,
       _id:"adv",_stats:{systemId:"pf1",coreVersion:"13.351",systemVersion:"11.11"}}}])).rejects.toThrow();
   }

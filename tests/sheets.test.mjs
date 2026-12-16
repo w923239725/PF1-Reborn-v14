@@ -5,6 +5,24 @@ import { describe, expect, it } from "vitest";
 const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), "utf8");
 const manifest = JSON.parse(read("system.json"));
 
+it("loads only locally scoped parchment styling, including every selector in grouped rules",()=>{
+  expect(manifest.styles).toContain("legacy.css");
+  const css=read("legacy.css").replace(/\/\*[\s\S]*?\*\//g,"");
+  expect(css).not.toMatch(/@import|@font-face|url\s*\(|https?:/i);
+  for(const [,selector] of css.matchAll(/([^{}]+)\{/g)){
+    if(selector.trim().startsWith("@container ")) continue;
+    let depth=0,start=0;
+    for(let i=0;i<=selector.length;i++) {
+      if(selector[i]==="(") depth++;
+      if(selector[i]===")") depth--;
+      if(!depth && (selector[i]==="," || i===selector.length)) {
+        expect(selector.slice(start,i).trim()).toMatch(/^\.(?:reborn-(?:card|resolution|review|breakdown|owner-result)|pf1-reborn-dock)\[data-pf1-theme="legacy"\]/);
+        start=i+1;
+      }
+    }
+  }
+});
+
 for (const { lang, path } of manifest.languages) {
   describe(lang, () => {
     const strings = JSON.parse(read(path));

@@ -3,6 +3,7 @@ import { constants as fs } from "node:fs";
 import { link, lstat, mkdir, open, opendir, realpath, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { runnerImport } from "vite";
 
 const MiB=1024*1024;
 const MAX_ENTRIES=65535;
@@ -107,9 +108,10 @@ async function discover(data) {
 }
 export async function selectCopyWorld(source,explicitData) {
   const selection=await inDirectory(source,async input=>{
-    if (await inspect(input,"world.json")) {
+    const module=await inspect(input,"module.json");
+    if (module || await inspect(input,"world.json")) {
       const parent=dirname(input.path);
-      return {world:input.path,automaticData:basename(parent)==="worlds"?dirname(parent):undefined};
+      return {world:input.path,automaticData:basename(parent)===(module?"modules":"worlds")?dirname(parent):undefined};
     }
     const worlds=await inspect(input,"worlds"),data=await inspect(input,"Data");
     if (worlds && data) fail("Ambiguous Data directory; select an exact world directory");
@@ -141,16 +143,20 @@ export async function readWorldDatabases(world,safe) {
       remaining-=buffer.length;
       files.set(key,buffer);
     }
-    await add(root,"world.json","world.json");
-    let header;
-    try {header=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(files.get("world.json")));}
+    const module=await inspect(root,"module.json"),key=module?"module.json":"world.json";
+    if (module && await inspect(root,"world.json")) fail("Ambiguous source manifest");
+    await add(root,key,key);
+    const {module:{selectedSystem,parseSourceObject,id}}=await runnerImport("./src/exchange/offline/source.ts",{configFile:false});
+    let header,worldId;
+    try {
+      header=parseSourceObject(new TextDecoder("utf-8",{fatal:true}).decode(files.get(key)));
+      worldId=id(header.id??header.name);
+    }
     catch {fail("Invalid world manifest");}
-    if (!header || header.system!=="pf1") fail("Expected a PF1 package");
-    const worldId=header.id??header.name;
-    if (typeof worldId!=="string" || !/^[\w-]{1,128}$/.test(worldId)) fail("Invalid world identifier");
-    const databases=new Set(collections.map(name=>`data/${name}`));
+    const selected=selectedSystem(header);
+    const databases=new Set(module?[]:collections.map(name=>`data/${name}`));
     if (Array.isArray(header.packs)) for (const pack of header.packs) {
-      if (!pack || !packTypes.has(pack.type??pack.entity) || pack.system && pack.system!=="pf1") continue;
+      if (!pack || !packTypes.has(pack.type??pack.entity) || pack.system && pack.system!==selected) continue;
       const path=typeof pack.path==="string"?pack.path.replace(/^\.\//,"").replace(/\/$/,""):"";
       if (!path.startsWith("packs/") || !safe(path) || path.split("/").slice(1).some(part=>
         !noSecrets(part.replace(/\.db$/i,""))))
@@ -292,18 +298,19 @@ async function install(destination,source,size,digest,extension,category,accepts
   },true);
 }
 
-function addresses(address,world,data,worldId) {
+function addresses(address,world,data,worldId,module) {
   const [first,second]=address;
   if (!address.every(part=>!part.startsWith(".") && !storage.test(part))) return [];
   const lower=first.toLowerCase();
-  if (lower==="worlds") {
+  const home=module?"modules":"worlds";
+  if (lower===home) {
     const choices=data?[[data,address]]:[];
-    const selectedId=basename(dirname(world.path))==="worlds"?basename(world.path):worldId;
-    if (address.length>=3 && dirname(world.path)!==join(data?.path??"/","worlds") && second===selectedId)
+    const selectedId=basename(dirname(world.path))===home?basename(world.path):worldId;
+    if (address.length>=3 && dirname(world.path)!==join(data?.path??"/",home) && second===selectedId)
       choices.push([world,address.slice(2)]);
     return choices;
   }
-  if (lower==="data" || lower==="modules" || lower==="systems") return data?[[data,address]]:[];
+  if (lower==="data" || lower==="modules" || lower==="systems" || lower==="worlds") return data?[[data,address]]:[];
   return data?[[data,address],[world,address]]:[[world,address]];
 }
 
@@ -330,7 +337,7 @@ export async function copyReferencedMedia(transfer,{world,data,worldId},destinat
         const svg=/\.svg$/i.test(parts.at(-1)),format=mediaFormat(url);
         let extension=svg?"svg":format?.extension;
         if (extension && /^[a-z0-9]{1,8}$/.test(extension) && parts.length<=33) {
-          const sources=addresses(parts,worldDir,dataDir,worldId);
+          const sources=addresses(parts,worldDir,dataDir,worldId,transfer.manifest.world.startsWith("module."));
           const group=byCategory.get(url),category=categories.has(group)?group:"journals";
           let nativeFallback=sources.length>0 && parts.length>1 && native.test(parts[0]);
           for (const [dir,address] of sources) {

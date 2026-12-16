@@ -1,8 +1,8 @@
-# PF1 Reborn (`v1.2.4`) Step-by-Step User & GM Guide
+# PF1 Reborn (`v1.3.4`) Step-by-Step User & GM Guide
 
 [简体中文](USER_GUIDE.md) | **English**
 
-> This practical handbook is written for **non-programmers, new GMs, and tabletop players**, verified directly against the real **`v1.2.4`** UI. **Zero third-party modules are required** — follow the steps below to run a full Pathfinder 1e campaign on Foundry VTT v14.  
+> This practical handbook is written for **non-programmers, new GMs, and tabletop players**, verified directly against the real **`v1.3.4`** UI. **Zero third-party modules are required** — follow the steps below to run a full Pathfinder 1e campaign on Foundry VTT v14.  
 > Have feedback or a bug report? Open **[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues)** or use the **[Tencent Docs Feedback Form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)**.
 
 ---
@@ -17,7 +17,7 @@
 6. [Magic Crafting, Shops, Loot Splitting & World Time / Rest](#6-magic-crafting-shops-loot-splitting--world-time--rest)
 7. [Sourcebooks & Content Governance (Book Toggles & Ban List)](#7-sourcebooks--content-governance-book-toggles--ban-list)
 8. [Multi-Language Support (No External Babele Mod Needed)](#8-multi-language-support-no-external-babele-mod-needed)
-9. [Migrating Legacy Worlds & Offline World / Adventure Packs](#9-migrating-legacy-worlds--offline-world--adventure-packs)
+9. [Migrating Legacy Worlds & Cross-System Adventure Packs (v9–v14)](#9-migrating-legacy-worlds--cross-system-adventure-packs-v9v14)
 10. [Cross-World Preset Sync & Troubleshooting FAQ](#10-cross-world-preset-sync--troubleshooting-faq)
 11. [Appendix: GM vs. Player Roles & One-Click Undo Cheat Sheet](#11-appendix-gm-vs-player-roles--one-click-undo-cheat-sheet)
 
@@ -45,8 +45,8 @@
   - **“Confirm in chat”** *(default, recommended)*: Rolls create a reviewable chat proposal first so the GM can override individual hits before clicking **Apply damage / effects**.
   - **“Automatic resolution”**: Deterministic actions commit immediately for faster play; you can toggle modes mid-combat and undo in both modes.
 - **Per-Client Preferences (each player & GM sets independently)**:
-  - **“Interface theme”**: **Gilded fantasy** *(default)* or **Classic**.
-  - **“Show native combat bar”** (`nativeHUD`): Toggles the docked bottom **Combat dock** (on by default).
+  - **“Interface theme”**: Switch seamlessly among three original themes — **Gilded fantasy** *(default compact dashboard)*, **Classic** *(minimal compact dashboard)*, and **Classic PF1 Parchment** (`legacy` — warm parchment aesthetic with a 7-tab PC sheet and a quick header theme switcher for veteran PF1 players transitioning from legacy sheets).
+  - **“Show native combat bar”** (`nativeHUD`): Toggles the docked bottom **Combat dock** (on by default; turn it off anytime if you prefer playing exclusively from the character sheet).
   - **“Confirmation workflow”**: **Manual · step by step** / **Assisted · combine inputs, keep review** *(default)* / **Automatic · live preview and explicit commit**.
 
 ---
@@ -61,7 +61,9 @@
 5. Need to roll back a level? Click **“Undo last level”** (also reverts synced animal companions). If HP, spellbooks, rest, or overrides were edited afterward, the system guards against overwriting newer data.
 
 ### 2.2 Sheet Sections & Free Drag-and-Drop
-- **Overview First**: The sheet opens with key combat stats, size, quick attacks, and tactical toggles; **“Buffs”, “Spells”, “Equipment”, and “Feats & abilities”** load lazily (20 rows per page) so Level 20 characters stay fast.
+- **Overview & Three Theme Layouts**:
+  - Under **Gilded fantasy** / **Classic**, the sheet opens with key combat stats, size, quick attacks, and tactical toggles; **“Buffs”, “Spells”, “Equipment”, and “Feats & abilities”** load lazily (20 rows per page) so Level 20 characters stay fast.
+  - Under **Classic PF1 Parchment (`legacy`)**, the PC sheet organizes the same controls into **7 familiar tabs** (**Summary / Combat / Inventory / Spellbook / Features / Skills / Buffs & rules**, with Left/Right/`Home`/`End` keyboard navigation). Edit HP and save under **Summary → Full form**, and switch back to any theme losslessly via the header dropdown without losing unsaved edits.
 - **Race, Pools, Traits & Skills**: Expand **“Race, pools, traits & skills”** near the top to spend or **Undo last** on daily class resource pools (bardic performance, rage, lay on hands, etc.), toggle traits by category, or add Craft / Perform / Profession / Knowledge specialties.
 - **Drag and Drop from Built-in Packs**: Open the **Compendiums** sidebar and drag entries straight onto a character sheet:
   - `Reborn · Character & Gear` (races, classes, traits, skill branches, feats, weapons, armor, supplies, and iconic magic items)
@@ -242,7 +244,7 @@ PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-langua
 
 ---
 
-## 9. Migrating Legacy Worlds & Offline World / Adventure Packs
+## 9. Migrating Legacy Worlds & Cross-System Adventure Packs (v9–v14)
 
 > **Golden Rule**: Always export from an **isolated stopped copy** of the legacy world, always import into a **blank v14 test world**, and back up your target `Data/` folder first.
 
@@ -251,14 +253,14 @@ PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-langua
    ```text
    https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json
    ```
-2. **Export from an Isolated Copy**: Enable **`PF1 Reborn · Migration Export`**, then click **“导出 PF1 迁移包 / Export ZIP”** in the **Actors** sidebar (or Settings sidebar):
+2. **Export from an Isolated Copy**: Enable **`PF1 Reborn · Migration Export`** (`v1.3.4`), then click **“导出 PF1 迁移包 / Export ZIP”** in the **Actors** sidebar (or Settings sidebar):
    - Pick **Entire world** or **Selection**.
    - **Pick Media Mode**:
      - **Mode A (Recommended for large servers)**: Outputs a lightweight structure ZIP + media checklist (`-media.txt`); manually copy authorized files to their original relative paths under target `Data/` *(allow multiple downloads in your browser)*.
      - **Mode B (All-in-one for smaller worlds)**: Bundles avatars, tokens, and media directly in the ZIP (up to 30 MiB per file / 85 MiB total), with any overflow listed in the checklist.
    - Whispers/blind rolls require explicit secondary confirmation (**plaintext source ZIPs must never be shared**).
 3. **Import into a Blank v14 World**:
-   - Designate your approving GM first, then open **Actors sidebar → “导入 PF1 迁移包 / Import PF1 ZIP”** and drop the `.zip`.
+   - Designate your approving GM first, then open **Actors sidebar → “导入 PF1 / 跨系统团本 · Import adventure”** and drop the `.zip`.
    - Start with **Preflight Only** to inspect name conflicts, broken links, and optional **“网格标定 / Grid”** calibration.
    - Run full or batched imports (you can click **“Pause After Current”** and resume later with the same ZIP and mapping — already-imported entries are skipped, never overwritten).
    - Whisper archives require a new 12+ character passphrase at import time (never stored) and are read later via **Actors sidebar → “受限历史 / GM archive”**.
@@ -267,9 +269,11 @@ PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-langua
    - Opening Foundry's native FilePicker on empty/default actor portraits, prototype tokens, items, or scene backgrounds automatically opens the matching category folder (falling back cleanly if unavailable).
    > *Note*: Standard data and media checksums work over LAN HTTP; whisper archive encryption/unlock still requires HTTPS or `localhost`.
 
-### Path B: Offline Cross-Version Worlds & `Adventure` Packs (Foundry v9–v13, No Legacy Server Needed)
-- **FVTT v9–v10 NeDB (`.db` text files)**: Drag and drop a stopped-world `.zip` straight into v14's **Actors sidebar → “导入 PF1 迁移包 / Import PF1 ZIP”** wizard.
-- **FVTT v11–v13 LevelDB Worlds & `Adventure` Module Packs**: With Node.js `>= 22.12`, run `npm ci` once in the repository root, then convert offline:
+### Path B: Offline Cross-Version Worlds & Cross-System `Adventure` Packs (Foundry `v9–v14`: PF1, PF2e, 5e, 3.5e, etc.)
+- **Cross-System Adventure Mode**: When importing a world or `Adventure` pack from **PF2e, D&D 5e, 3.5e**, or another system, check **“Confirm adventure-only import”** in preflight to transfer scenes, levels, walls/doors, lights, tiles, static Regions, tokens, journals, roll tables, playlists, and media losslessly. Foreign creatures can be matched by name to existing PF1 world/compendium NPCs (creating a local copy) or imported as clear placeholder sheets; **foreign combat stats, macros, and Region scripts are never activated**.
+- **Hex & Gridless Map Strategy**: Row/column hex and gridless scenes keep their original grid by default. For tactical PF1 combat, choose **“Convert to 5 ft squares · align after import”** per scene and launch the grid calibrator right from the import audit report.
+- **FVTT v9–v10 NeDB (`.db` text files)**: Drag and drop a stopped-world `.zip` straight into v14's **Actors sidebar → “导入 PF1 / 跨系统团本 · Import adventure”** wizard.
+- **FVTT v11–v14 LevelDB Worlds & `Adventure` Module Packs**: With Node.js `>= 22.12`, run `npm ci` once in the repository root, then convert offline (pass `--core-version <9–14>` if source metadata omits the Foundry version):
   ```bash
   # Structure only (no media bundled)
   npm run convert:world -- "/path/to/source-directory" -o "/path/to/transfer.zip"
@@ -280,8 +284,8 @@ PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-langua
   # Large backups (Linux with /proc): copy & deduplicate only referenced media into target Data/pf1-reborn-media/
   npm run convert:world -- "/backup/Data/worlds/my-world" -o "/transfer/world.zip" --copy-media "/new-v14/Data"
   ```
-  Import the resulting `transfer.zip` via v14's **Import PF1 ZIP** wizard. See [`docs/p9-world-import-cli.md`](p9-world-import-cli.md) for limits and details.
-  > **Offline HP Reminder**: Raw databases do not contain legacy runtime-derived Max HP or combat totals. Missing values appear as `?` in preflight — confirm them before running combat.
+  Import the resulting `transfer.zip` via v14's **Import adventure** wizard. See [`docs/p9-world-import-cli.md`](p9-world-import-cli.md) and [`docs/p9-matrix-acceptance.md`](p9-matrix-acceptance.md) for full details and the 25-pair v9–v14 test matrix.
+  > **Offline HP Reminder**: Raw databases do not contain legacy runtime-derived Max HP or combat totals. Missing values appear as `?` in preflight — confirm them (or use SBC for foreign placeholders) before running combat.
 
 ---
 
@@ -301,7 +305,7 @@ Open **Compendiums sidebar → “World presets”**:
 | **Error: “An incomplete transaction needs recovery” or “Incomplete action” blocks edits/combat.** | Likely a disconnect or reload mid-write. Pause table actions and reload:<br>• **Shop / loot / crafting**: Designated GM opens **Actors sidebar → “Ledger and recovery”** → **“Undo or recover last active entry”**.<br>• **Combat**: Click **“Recover interrupted action”** in the Combat Tracker to reverse or close after manual verification. |
 | **Where did my Bottom Combat Dock (HUD) go?** | Check: (1) it isn't collapsed (**“Expand combat dock”** handle at bottom center); (2) client setting **“Show native combat bar”** is enabled; (3) outside combat, select a token you can observe; (4) in combat, the GM clicked **“Enable encounter actions”** in the Combat Tracker. |
 | **Player clicks Attack, Shop, or drags an item, and nothing changes immediately.** | By design, players only submit intents. Have the **designated online GM** click **“Record action”**, **“Review request”**, or **“Review purchase”** on the private whisper card in chat. |
-| **Imported legacy actors or maps show default/missing artwork.** | (1) Ensure you exported with `pf1-reborn-export` **`v1.2.4`**; (2) for **Mode A**, copy files listed in `-media.txt` to their original relative paths under target `Data/` and reload (`F5`, no re-import needed); (3) check **Failed entries** and **Data media to copy or check** in the import report. |
+| **Imported legacy actors or maps show default/missing artwork.** | (1) Ensure you exported with `pf1-reborn-export` **`v1.3.4`**; (2) for **Mode A**, copy files listed in `-media.txt` to their original relative paths under target `Data/` and reload (`F5`, no re-import needed); (3) check **Failed entries** and **Data media to copy or check** in the import report. |
 | **Imported scenes don't appear in the top navigation bar.** | Check the import notice: if none had navigation enabled, right-click the scene in the **Scenes** sidebar → Configure → enable Navigation. |
 | **“Complete rest” says less than 24 hours have passed.** | Double-rest guard. Use **Actors sidebar → “Advance world time”** (`+1 day`, optionally checking *Confirm rest and recover selected heroes*). |
 
