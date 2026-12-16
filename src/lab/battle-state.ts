@@ -49,6 +49,10 @@ export interface Event {
   freed?:string[];
   delayed?:string;
   ranged?:boolean;
+  schemeId?:string;
+  publicReaction?:boolean;
+  reactionSource?:string;
+  spentReaction?:string;
   veil?:{subjects:string[];kind:"invisible"|"greater"|"visible";end?:Clock};
   detect?:{observer:string;subject:string;enabled:boolean};
   reveal?:boolean;
@@ -153,7 +157,7 @@ export function flatFooted(c: Combat, p: Participant) {
 export function opportunities(c: Combat, p: Participant) {
   const index = c.turns.findIndex(t=>t.id===p.id);
   const start = cycle(c,p.id);
-  return history(c).filter(e => e.source === p.id && e.kind === "aoo" &&
+  return history(c).filter(e => (e.source === p.id && e.kind === "aoo" || e.spentReaction===p.id) &&
     (e.cycle!==undefined?e.cycle===start:e.clock.round > start || (e.clock.round === start && e.clock.turn >= index)));
 }
 

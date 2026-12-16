@@ -19,7 +19,6 @@ export const coins = ["pp","gp","sp","cp"] as const;
 export type Wallet = Record<typeof coins[number],number>;
 export type Gear = {
   identified?:boolean;unidentifiedName?:string;identifyDC?:number|null;seal?:string;
-  identifySkill?:string;
   fxPreset?:import("../qol/fx").FxPreset|null;
   sort?:number;id?:string;
   product?:{recipe:{kind:string;enhancement:number}}|null;

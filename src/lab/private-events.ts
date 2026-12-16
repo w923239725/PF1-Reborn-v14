@@ -8,6 +8,9 @@ import { syncSizes } from "../character/size-panel";
 let cache:Record<string,string>={};
 let loading=false;
 const authorized=()=>typeof game!=="undefined" && game.user?.isGM && game.settings.get(scope,"labGM")===game.user.id;
+export function publicParticipant(p:LabCombatant|undefined|null) {
+  return !!p?.actor && !!p.token && !p.hidden && !p.token.hidden && !p.actor.system.secret && !p.actor.prototypeToken?.hidden;
+}
 export function handledRequest(id:string) {
   return authorized() && Object.values(cache).some(raw=>(JSON.parse(raw) as Event).request===id);
 }
@@ -40,14 +43,17 @@ export function projected(e:Event,c?:Combat):Event {
     return bonuses.length || g.body || g.condition?[{subject:g.subject,rounds:g.rounds,bonuses,
       ...(g.body && {body:g.body}),...(g.condition && {condition:g.condition})}]:[];
   });
-  const owned=(id:string)=>c?.turns.some(p=>p.id===id && p.actor?.hasPlayerOwner && !p.hidden && !p.token?.hidden &&
-    !p.actor.system.secret && !p.actor.prototypeToken.hidden);
+  const owned=(id:string)=>c?.turns.some(p=>p.id===id && p.actor?.hasPlayerOwner && publicParticipant(p));
   const affected=(e.limb?e.targets:[e.source,...e.targets]).filter(owned);
   const cancel=e.cancel?.filter(k=>owned(k.split(":")[1]));
   const area=e.magic?.region && e.magic.plane?{region:e.magic.region,...e.magic.plane}:undefined;
   const window=e.kind==="trigger" && e.order?{id:e.source,prior:e.order.before.current}:undefined;
+  const prompt=e.publicReaction && e.phase==="done" && !e.request && !e.veil && !e.reveal &&
+    [e.source,...e.targets].every(id=>publicParticipant(c?.turns.find(p=>p.id===id)));
   return {id:e.id,private:true,gm:e.gm,source:"",targets:[],clock:{round:e.clock.round,turn:e.clock.turn},
     kind:"ruling",changes:[],summary:"GM",phase:e.phase,
+    ...(prompt && {reactionSource:e.source}),
+    ...(e.kind==="aoo" && owned(e.source) && {spentReaction:e.source,cycle:e.cycle}),
     ...(playerEffects?.length && {playerEffects,clock:e.clock,expiry:e.magic?.end,area}),
     ...(cancel?.length && {cancel}),...(window && {window}),
     ...(e.releasedHolds?.length && {releasedHolds:e.releasedHolds}),

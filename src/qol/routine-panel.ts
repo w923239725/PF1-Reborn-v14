@@ -10,6 +10,7 @@ type Draft = { name: string; entries: Entry[] };
 type Session = { busy: boolean; closed: boolean; focus?: () => void };
 type Prompt = { kind: "switch"; index: number } | { kind: "delete" };
 const maxPresets = 12, maxEntries = 24, maxTargets = 16, maxStorage = 256 * 1024;
+export const fitsStorage = (value: string) => value.length <= maxStorage && new TextEncoder().encode(value).byteLength <= maxStorage;
 const sources = ["slot", "wand", "scroll"] as const;
 const scope = "pf1-reborn";
 const emptyRoster: Roster = { casters: [], targets: [] };
@@ -46,7 +47,7 @@ function readPresets(key: string) {
   catch { warning = say("无法读取本地预设。", "Local presets could not be read."); }
   if (raw != null) {
     try {
-      if (raw.length > maxStorage) throw new Error();
+      if (!fitsStorage(raw)) throw new Error();
       const rows: unknown = JSON.parse(raw);
       if (!Array.isArray(rows) || rows.length > maxPresets) throw new Error();
       for (const row of rows) {
@@ -352,6 +353,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
         return false;
       }
       const value = JSON.stringify(next);
+      if (!fitsStorage(value)) throw new RangeError("Preset storage limit");
       localStorage.setItem(key, value);
       raw = value;
       presets = next;

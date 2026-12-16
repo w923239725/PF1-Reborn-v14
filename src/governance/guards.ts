@@ -23,7 +23,16 @@ function hasReceipts(image:object):boolean {
   const items=Reflect.get(image,"items"),delta=Reflect.get(image,"delta");
   return (Array.isArray(items) && items.some(hasReceipts)) || (!!delta && typeof delta==="object" && hasReceipts(delta));
 }
+function sealed(row:object) {
+  const system=Reflect.get(row,"system");
+  return system?.identified===false || !!system?.seal || Reflect.get(row,"system.identified")===false || !!Reflect.get(row,"system.seal");
+}
 function checkCreation(image:object,data:object,userId:string) {
+  for (const input of [image,data]) {
+    const rows=Reflect.get(input,"items");
+    if (sealed(input) || Array.isArray(rows) && rows.some(sealed))
+      throw Error("Sealed items must be issued by the GM ledger");
+  }
   if (!hasReceipts(image) && !hasReceipts(data)) return;
   checkGM();
   if (game.user.id!==userId) throw Error("Mismatched receipt writer");
@@ -98,6 +107,8 @@ function projectImage(base:Image,changes:object,sparse:boolean,rawDelta?:unknown
     const full=replace || !sparse && (identity==="contentId" || identity==="==contentId");
     if (full && row.system && !operation(record,"enabled") && systemOp!=="==system")
       row.system={...row.system,enabled:true};
+    if ((sealed(row) || prior && sealed(prior)) && (!prior || row.system?.seal!==prior.system?.seal ||
+        row.system?.identified!==prior.system?.identified)) throw Error("Cannot transfer a sealed item");
     rows.push(row);
   }
   if (sparse && !replace) for (const row of base.items??[]) {

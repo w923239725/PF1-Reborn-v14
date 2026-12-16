@@ -248,6 +248,17 @@ function hooks() {
   initGuards();
   return handlers;
 }
+it("rejects sealed copies even for the GM, including whole actors and unverified ledger options",()=>{
+  const {gm}=fixture(),h=hooks();
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  for(const system of [{identified:false},{seal:"copied-seal"}]){
+    const item={type:"gear",system};
+    expect(h.preCreateItem({toObject:()=>item},{},{rebornLedger:true},gm.id)).toBe(false);
+    expect(h.preCreateActor({toObject:()=>({items:[item]})},{},{},gm.id)).toBe(false);
+    expect(h.preCreateActor({toObject:()=>({})},{items:[item]},{},gm.id)).toBe(false);
+    expect(h.preUpdateActor({toObject:()=>({items:[]})},{items:[item]},{},gm.id)).toBe(false);
+  }
+});
 it("rejects injected marks at creation, including unlabelled items, nested actors and alternate GMs",()=>{
   const {player}=fixture(),h=hooks();
   vi.spyOn(console,"warn").mockImplementation(()=>{});

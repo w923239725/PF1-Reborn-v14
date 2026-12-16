@@ -28,9 +28,10 @@ export type Step = {actor:string} & (
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
 );
+export type Identification={request:string;user:string;day:number;die:number;total:number};
 export interface Entry {
   purpose?:"routine"|"identify";
-  mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods};
+  mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
   reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
   version?:1;
@@ -122,15 +123,20 @@ export function account(id:string) {
 export function assertInventory(actor:Actor) {
   if (actor.system.venue==="market") throw new LabError("Blocked");
 }
+function normalized(system:object) {
+  const values:Record<string,unknown>={...system};
+  delete values.identifySkill;
+  return values;
+}
 export function goods(item:foundry.documents.Item):Goods {
   if (item.type!=="gear") throw fail();
-  return {name:item.name,img:item.img,system:{...item.toObject().system}};
+  return {name:item.name,img:item.img,system:normalized(item.toObject().system)};
 }
 // Earlier receipts predate the optional display fields. Never ignore a populated field.
 export function sameGoods(a:Goods|null,b:Goods|null) {
   const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,
-    identified:true,unidentifiedName:"",identifyDC:null,identifySkill:"",seal:"",fxPreset:null,
-    sourceBook:null,sourcePack:"",sourcePage:"",...g.system}};
+    identified:true,unidentifiedName:"",identifyDC:null,seal:"",fxPreset:null,
+    sourceBook:null,sourcePack:"",sourcePage:"",...normalized(g.system)}};
   return equal(image(a),image(b));
 }
 export function walletStep(a:Actor,delta:number):Step {
@@ -233,8 +239,8 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     try {
       if (!value) saved=(await actor.deleteEmbeddedDocuments("Item",[s.id],{rebornLedger:true}))[0];
       else if (!actor.items.get(s.id)) saved=(await actor.createEmbeddedDocuments("Item",
-        [{...value,_id:s.id,type:"gear",flags:{[scope]:{financeStep:proof}}}],{keepId:true,rebornLedger:true}))[0];
-      else saved=await actor.items.get(s.id)!.update({...mark,name:value.name,img:value.img,"==system":value.system},{rebornLedger:true});
+        [{...value,system:normalized(value.system),_id:s.id,type:"gear",flags:{[scope]:{financeStep:proof}}}],{keepId:true,rebornLedger:true}))[0];
+      else saved=await actor.items.get(s.id)!.update({...mark,name:value.name,img:value.img,"==system":normalized(value.system)},{rebornLedger:true});
     } finally { applying=undefined; }
   }
   if (!saved || !landed(e,index,reverse)) throw new LabError("Uncertain");
@@ -415,6 +421,18 @@ function persist(doc:Book,log:Entry[]) {
   return writeBook(doc,{[`flags.${scope}.${key}`]:log},()=>equal(records(doc),log));
 }
 
+// The mask is bound to one actor/item. Keeping attempts on it avoids introducing
+// a new undoable transaction (undoing a reveal must not refund a failed check).
+export async function identifyInTurn(adjudicate:(log:Entry[])=>Promise<void>) {
+  const doc=await restrictedBook(false);
+  if (!doc) throw fail();
+  const log=records(doc);
+  if (interrupted(log)) throw new LabError("Pending");
+  await adjudicate(log);
+  checkGM();
+  await persist(doc,log);
+}
+
 // One designated writer. Reserve before touching inventory; a failed or
 // uncertain write must be reconciled against both images, never replayed.
 export async function commit(domain:Domain,request:string|undefined,build:(log:Entry[])=>Draft) {
@@ -465,8 +483,14 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,log);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (domain==="routine" && e.phase==="applying") {
-        try {await undoInTurn(e.id);}
+      if (domain==="routine") {
+        try {
+          // A rejected final write and a lost acknowledgement have different outcomes.
+          const stored=(await ledger()).find(row=>row.id===e.id);
+          if (stored?.phase==="done" && equal(stored,e)) return;
+          if (stored?.phase!=="applying") throw fail();
+          await undoInTurn(e.id);
+        }
         catch (recovery) {
           console.warn("Reborn | Routine recovery required",recovery);
           throw new LabError("Uncertain");

@@ -170,7 +170,7 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
     const prone=new Set(first?targets.filter(p=>statuses(c,p.id).has("prone")).map(p=>p.id):[]);
     const {lines,trips,...details}=volleyRows(rolled.slice(first,first+count),edits.slice(first,first+count),prior,prone);
     const event:typeof base={...structuredClone(base),...details,targets:[...new Set(lines.map(r=>r.target))],
-      reveal:!first && !!base.reveal,ranged:rolled[first].facts.tactics?.ranged};
+      reveal:!first && !!base.reveal,ranged:rolled[first].facts.tactics?.ranged,schemeId:rolled[first].scheme?.id??""};
     if (trips.size) {
       const grants:Grant[]=Array.from(trips,subject=>({subject,caster:source.id,spell:"combat.trip",condition:"prone",
         recipient:targets.find(p=>p.id===subject)!.actor.uuid,rounds:null,bonuses:[]}));

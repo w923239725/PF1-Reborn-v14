@@ -1,11 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { character } from "../src/character/actor";
 import { defaultLoadout } from "../src/rules/loadout";
-import { appraisal, attempt, maskItem, reveal } from "../src/qol/identify";
+import { adjudicate, appraisal, attempt, initIdentification, maskItem, reveal } from "../src/qol/identify";
 import { planRoutine, settleRoutine, undoRoutine } from "../src/qol/routine";
+import { fitsStorage } from "../src/qol/routine-panel";
 import { fxPreset } from "../src/qol/fx";
 import { eligible, initReactions } from "../src/qol/reactions";
-import { playPreset } from "../src/qol/presentation";
+import { bindingFx, playPreset } from "../src/qol/presentation";
+import { projected } from "../src/lab/private-events";
+import { opportunities } from "../src/lab/battle-state";
 import { device } from "../src/spells/consumable";
 import { skillModifier } from "../src/spells/cast";
 import { ledger, undo } from "../src/economy/ledger";
@@ -86,9 +89,14 @@ function fixture(){
   vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}});
   const state=()=>[caster.system.spellSlots["wizard-1"].spent.length,wand.system.product.charges,
     scroll.system.quantity,...actors.map(a=>a.system.timed.entries.length)];
-  return {caster,ally,gm,pc,Item,wand,scroll,queue,state,values,chat};
+  return {caster,ally,gm,pc,Item,wand,scroll,queue,state,values,chat,doc};
 }
 
+it("counts mixed-language routine storage in UTF-8 bytes rather than JS code units",()=>{
+  const near="早".repeat(87381);
+  expect(fitsStorage(near+"x")).toBe(true);
+  expect(fitsStorage(near+"早")).toBe(false);
+});
 it("preflights all targets, charges each source once per cast, expires by CL and reverses the entire batch",async()=>{
   const {caster,ally,queue,state}=fixture();
   const prior=state(),draft=planRoutine(queue);
@@ -120,6 +128,39 @@ it("compensates all prior debits when one target vetoes the timer write",async()
   vi.spyOn(ally,"update").mockResolvedValueOnce(undefined);
   await expect(settleRoutine(queue,draft.revision)).rejects.toThrow("Uncertain");
   expect(state()).toEqual(before);expect((await ledger())[0].phase).toBe("undone");
+});
+it.each([false,true])("reconciles an uncertain final routine write against storage (landed: %s)",async landed=>{
+  const {queue,state,doc}=fixture(),prior=state(),save=doc.update;
+  let rejected=false;
+  doc.update=async patch=>{
+    if (!rejected && Object.values(patch)[0].at(-1).phase==="done"){
+      rejected=true;
+      if(landed)await save(patch);
+      return undefined;
+    }
+    return save(patch);
+  };
+  const run=settleRoutine(queue,planRoutine(queue).revision);
+  if(landed) await run;
+  else await expect(run).rejects.toThrow("Uncertain");
+  expect(rejected).toBe(true);
+  expect((await ledger())[0].phase).toBe(landed?"done":"undone");
+  expect(state()).toEqual(landed?[2,2,2,2,2]:prior);
+});
+it("includes enabled conditional buffs in overlap previews and rechecks on approval",async()=>{
+  const {caster,ally,queue,Item}=fixture();
+  caster.system.spellSlots["wizard-3"]={capacity:1,known:["heroism"],prepared:["heroism"],spent:[]};
+  queue.entries=[{...queue.entries[0],spell:"heroism",targets:[ally.id]}];
+  ally.system.house={entries:[]};
+  const buff=new Item({type:"buff",name:"Morale",system:{enabled:true,house:{entries:[
+    {kind:"bonus",when:"always",target:"attack",type:"morale",amount:3,ability:"str",reason:"Test"}
+  ]}}});
+  ally.items.push(buff);
+  const draft=planRoutine(queue);
+  expect(draft.summary).toContain("overlaps");
+  buff.system.enabled=false;
+  expect(planRoutine(queue).summary).not.toContain("overlaps");
+  await expect(settleRoutine(queue,draft.revision)).rejects.toThrow("Conflict");
 });
 it("reports non-stacking physical armor and shield without suppressing the rest of the spell",()=>{
   const {caster,ally,queue,Item}=fixture();
@@ -169,6 +210,8 @@ it("keeps the true image and DC in GM storage only, reveals and re-seals by undo
   const item=caster.items.at(-1);
   item._stats.modifiedTime=null;
   game.user=pc;await attempt(item);
+  expect(chat.mock.calls[0][0].rolls).toBeUndefined();
+  expect(item.system).not.toHaveProperty("identifySkill");
   expect(chat.mock.calls[0][0].flags[scope].identify.revision).toBe(0);
   const summary=getActorSummary(caster.id).items.at(-1);
   expect(summary).toEqual({name:"Grey shawl",type:"gear",weight:1,id:item.id,identified:false});
@@ -178,6 +221,85 @@ it("keeps the true image and DC in GM storage only, reveals and re-seals by undo
   game.user=gm;await reveal(item);
   expect(item.name).toBe(original.name);expect(item.system.price).toBe(123456);
   await undo((await ledger()).at(-1).id);expect(item.name).toBe("Grey shawl");expect(item.system.identified).toBe(false);
+});
+async function inspection(dc=99) {
+  const f=fixture(),{caster,pc,gm,Item,values,chat}=f;
+  const original=new Item({name:"True name",system:{price:777,contentId:"magic-cloak-of-resistance-1"}});
+  game.items.push(original);values.settlement="auto";
+  await maskItem(original,caster,"Wrapped",dc);
+  const item=caster.items.at(-1),roll=vi.spyOn(foundry.dice.Roll.prototype,"evaluate");
+  async function send(){
+    game.user=pc;await attempt(item);
+    const m=await chat.mock.results.at(-1).value;
+    Object.assign(m,{author:pc,isContentVisible:true,blind:false,rolls:[],getFlag:(s,k)=>m.flags[s][k]});
+    game.messages.set(m.id,m);game.user=gm;
+    return m;
+  }
+  return {...f,item,roll,send};
+}
+it("rolls only on the designated GM and locks a failed check across messages until the next game day",async()=>{
+  const {send,roll,item,pc,gm}=await inspection();
+  const m=await send();expect(roll).not.toHaveBeenCalled();
+  game.user=pc;await expect(adjudicate(m)).rejects.toThrow("Unavailable");game.user=gm;
+  for(const rolls of [null,{},[{total:20,formula:"1d20"}]]){
+    m.rolls=rolls;await expect(adjudicate(m)).rejects.toThrow("Blocked");
+  }
+  expect(roll).not.toHaveBeenCalled();
+  m.rolls=[];await adjudicate(m);
+  await expect(adjudicate(await send())).rejects.toThrow("Duplicate");
+  expect(roll).toHaveBeenCalledExactlyOnceWith({allowInteractive:false});
+  expect(item.system.identified).toBe(false);
+  game.time.worldTime+=86400;
+  await expect(adjudicate(m)).rejects.toThrow("Conflict");
+  await adjudicate(await send());
+  expect((await ledger())[0].mask.checks.map(c=>c.day)).toEqual([0,1]);
+  expect(roll).toHaveBeenCalledTimes(2);
+});
+it("restores the GM verdict on redraw and does not roll again after a reveal or undo",async()=>{
+  const {send,roll,item}=await inspection(1),m=await send();
+  await adjudicate(m);expect(item.name).toBe("True name");
+  const hooks={},append=vi.fn();
+  vi.stubGlobal("Hooks",{on:(k,fn)=>hooks[k]=fn});
+  initIdentification();
+  hooks.renderChatMessageHTML(m,{querySelector:()=>null,ownerDocument:{createElement:()=>({dataset:{}})},append});
+  await vi.waitFor(()=>expect(append).toHaveBeenCalledOnce());
+  expect(append.mock.calls[0][0].dataset.identification).toBe("passed");
+  expect((await ledger()).at(-1).request).toBe(m.id);
+  await undo((await ledger()).at(-1).id);
+  await expect(adjudicate(await send())).rejects.toThrow("Duplicate");
+  expect(item.system.identified).toBe(false);expect(roll).toHaveBeenCalledOnce();
+});
+it("offers undo only for the latest revealed item, not another item with a finance marker",async()=>{
+  const {send,item,wand,queue}=await inspection(1);
+  await adjudicate(await send());
+  const hooks={};
+  vi.stubGlobal("Hooks",{on:(k,fn)=>hooks[k]=fn});
+  initIdentification();
+  const controls=async item=>{
+    const root={dataset:{},children:[],ownerDocument:{createElement:()=>({dataset:{},addEventListener(){}})},
+      append(b){this.children.push(b);this.lastElementChild=b}};
+    hooks.renderGearSheet({item},{querySelector:()=>root});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    return root.children.map(b=>b.dataset.reborn);
+  };
+  wand.proof="unrelated";
+  expect(await controls(wand)).not.toContain("undoReveal");
+  expect(await controls(item)).toContain("undoReveal");
+  await settleRoutine(queue,planRoutine(queue).revision);
+  expect(await controls(item)).not.toContain("undoReveal");
+});
+it("invalidates worn bonuses and wounded rules on an identification-only change",()=>{
+  const {caster,Item}=fixture();
+  const belt=new Item({name:"Belt",system:{equipped:true,contentId:"magic-belt-of-mighty-constitution-2",identified:false}});
+  caster.items.push(belt);
+  caster.system.hp.value=character(caster).values.hp;
+  caster.system.house={entries:[{kind:"adjust",target:"ac",amount:2,type:"luck",ability:"dex",reason:"Test",when:"wounded"}]};
+  const prior=character(caster);
+  belt.system.identified=true;
+  expect(character(caster).values.hp).toBe(prior.values.hp+5);
+  expect(character(caster).values.ac).toBe(prior.values.ac+2);
+  belt.system.identified=false;
+  expect(character(caster).values).toEqual(prior.values);
 });
 it("never matches a masked item by its old name, price, aliases or registry identity",async()=>{
   const {caster,pc,Item}=fixture();
@@ -189,6 +311,16 @@ it("never matches a masked item by its old name, price, aliases or registry iden
   const info=[itemView(hidden),gearLabel(hidden),await search("Grey shawl"),await searchCatalog("Grey shawl",{source:"world"}),getActorSummary(caster.id)];
   expect(JSON.stringify(info)).not.toMatch(/PrivateOnyx|HiddenLore|123456|magic-cloak/);
   expect(character(caster).worn.save).toBe(0);
+});
+it("uses the executed attack scheme, not the active one, and never falls back for a missing scheme",()=>{
+  const {caster}=fixture();
+  const first={id:id(5),name:"One",style:"main",ability:"str",bonus:0,count:1,faces:6,flat:0,threshold:20,
+    multiplier:2,reach:5,minimum:5,range:0,type:"piercing",enhancement:0,tags:[],parts:[],fxPreset:{style:"thrust",color:"gold"}};
+  const second={...first,id:id(6),fxPreset:{style:"slash",color:"frost"}};
+  caster.system.loadout={...defaultLoadout,active:first.id,profiles:[first,second]};
+  expect(bindingFx(caster,{kind:"series",schemeId:second.id})).toEqual(second.fxPreset);
+  expect(bindingFx(caster,{kind:"strike",schemeId:id(7)})).toBeUndefined();
+  expect(bindingFx(caster,{kind:"strike"})).toEqual(first.fxPreset);
 });
 it("only emits whitelisted presentation metadata for resolved visible actions",()=>{
   const {caster}=fixture();
@@ -277,4 +409,38 @@ it("uses movement endpoints even when the animated document still shows the orig
   hooks.moveToken(source,move,{});
   hooks.deleteCombat();
   expect(mounted).toEqual(["banner","banner"]);
+});
+it("withholds manual reactions without GM visibility confirmation and accounts for private AoO spending",()=>{
+  const {hooks,mounted,turns,values,scene,c}=reactionFixture();
+  vi.stubGlobal("CONST",{GRID_TYPES:{SQUARE:1}});
+  values.reactionAlert="banner";
+  Object.assign(scene,{grid:{type:1,size:100,distance:5},levels:{size:1},walls:{size:0}});
+  const origin={x:900,y:900,level:"ground",elevation:0};
+  turns.forEach(({token},i)=>Object.assign(token,origin,{x:900+i*100,width:1,height:1}));
+  const [source,reactor]=turns;
+  reactor.actor.hasPlayerOwner=true;
+  Object.assign(reactor.actor.system.battle,{threatens:true,opportunities:1});
+  const move={id:id(29),method:"dragging",pending:{waypoints:[]},origin,destination:{...origin,x:800}};
+  const raw={id:id(27),private:true,kind:"ruling",source:source.id,targets:[reactor.id],phase:"done",
+    clock:{round:1,turn:1},veil:{subjects:[source.id],kind:"invisible"}};
+  const flags={turnTracker:true,events:[projected(raw,c)]};
+  c.getFlag=(_,k)=>flags[k];
+  expect(JSON.stringify(flags.events)).not.toContain(source.id);
+  hooks.moveToken(source.token,move,{});
+  expect(mounted).toEqual([]);
+  const spent=projected({...raw,veil:undefined,kind:"aoo",source:reactor.id,targets:[source.id],cycle:1},c);
+  expect(JSON.stringify(spent)).not.toContain(source.id);
+  flags.events.push(spent);
+  expect(opportunities(c,reactor)).toHaveLength(1);
+  flags.visibleMove=move.id;
+  hooks.updateCombat(c,{[`flags.${scope}.visibleMove`]:move.id});
+  expect(mounted).toEqual([]);
+  spent.phase="undone";
+  expect(opportunities(c,reactor)).toHaveLength(0);
+  hooks.moveToken(source.token,{...move,id:id(30)},{});
+  expect(mounted).toEqual([]);
+  flags.visibleMove=id(30);
+  hooks.updateCombat(c,{[`flags.${scope}.visibleMove`]:id(30)});
+  expect(mounted).toEqual(["banner"]);
+  hooks.deleteCombat();
 });

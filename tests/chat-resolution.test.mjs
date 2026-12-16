@@ -4,6 +4,7 @@ import { publishAttack } from "../src/lab/attack";
 import { finish, signature } from "../src/lab/battle";
 import { activeTurn } from "../src/lab/turn";
 import { resolveAttack } from "../src/rules/attack";
+import { projected } from "../src/lab/private-events";
 
 vi.mock("../src/lab/battle",()=>({
   finish:vi.fn(),
@@ -50,6 +51,21 @@ function fixture(policy="chat"){
   const propose=(attack=false,options={})=>submit(turn,signature(turn),{...plan,attack,...options});
   return {actor,controls,create,hooks,settings,propose,render};
 }
+it.each(["chat","auto"])("projects only a public reaction cue for ranged and spell cards in %s mode",async policy=>{
+  const {propose,controls,settings,actor}=fixture(policy);
+  for(const kind of ["strike","cast"])for(const mode of ["public","blind"]){
+    settings.messageMode=mode;
+    await propose(kind==="strike",{build:()=>({event:{id:"action",phase:"done",kind,ranged:kind==="strike",clock:{round:1,turn:0},
+      source:"p",targets:["p"],results:{p:{damage:20}}},lines:[{target:"p",label:"hidden",detail:"1d20 vs AC",damage:20}]})});
+    if(policy==="chat")await controls.applyCard();
+    const event=finish.mock.calls.at(-1)[2],safe=projected(event,game.combat);
+    expect(safe.reactionSource).toBe(mode==="public"?"p":undefined);
+    expect(JSON.stringify(safe)).not.toMatch(/damage|hidden|1d20|AC/);
+    actor.system.secret=true;
+    expect(projected(event,game.combat).reactionSource).toBeUndefined();
+    actor.system.secret=false;
+  }
+});
 it("keeps previews unposted until authorized confirmation and rejects replay from retained controls",async()=>{
   const {propose,controls,create}=fixture();
   await propose();

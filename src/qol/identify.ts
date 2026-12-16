@@ -3,7 +3,8 @@ import { character, cn, designated } from "../character/actor";
 import { catalogById } from "../content/catalog";
 import { extension } from "../governance/registry";
 import { itemRefs, restricted } from "../governance/changes";
-import { addGoods, commit, goods, ledger, sameGoods, undo, type Entry } from "../economy/ledger";
+import { addGoods, commit, commitInTurn, goods, identifyInTurn, ledger, sameGoods, undo, type Entry } from "../economy/ledger";
+import { turnWrite } from "../lab/turn";
 import { t } from "../economy/trade";
 import { checkGM, report, scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
@@ -16,7 +17,8 @@ import { appearance } from "./appearance";
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
 const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
-const check=z.strictObject({actor:id,item:id,seal:id,revision:z.int().nonnegative()});
+const check=z.strictObject({actor:id,item:id,seal:id,revision:z.int().nonnegative(),day:z.int()});
+const today=()=>Math.floor(game.time.worldTime/86400);
 const skill=z.enum(["spellcraft","appraise"]);
 const dc=z.int().min(1).max(999);
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -56,7 +58,7 @@ export async function maskItem(item:Item,target:Actor,alias:string,difficulty:nu
     }
     // The replicated document is an inert shell. All real properties and DC stay in the GM ledger.
     const shell=new foundry.documents.Item({type:"gear",name:label,img:"icons/svg/item-bag.svg",
-      system:{identified:false,unidentifiedName:label,identifySkill:info.skill,seal:key,
+      system:{identified:false,unidentifiedName:label,seal:key,
         quantity:s.quantity,weight:s.weight,carried:s.carried}});
     const after=goods(shell);
     return {steps:[item.parent?{actor:target.id,id:item.id,kind:"item",before:original,after}:addGoods(target,after)],
@@ -71,49 +73,53 @@ function secret(log:Entry[],item:Item) {
       !sameGoods(s.after,goods(item))) throw new LabError("Conflict");
   return entry.mask;
 }
-function bonus(a:Actor,item:Item) {
-  const key=skill.parse(item.system.identifySkill);
+function bonus(a:Actor,key:"spellcraft"|"appraise") {
   if (!a.system.build) throw new LabError("Manual");
   const s=character(a).ranks.find(r=>r.id===key);
   if (!s || s.trained && !s.rank) throw new LabError("Manual");
   return {key,total:s.total+skillModifier(s,passiveBonuses(a),passiveConditions(a))};
 }
-function review(m:LabMessage) {
+function request(m:LabMessage) {
   checkGM();
   const u=m.author;
   if (!u || game.users.get(u.id)!==u || m.blind || !m.isContentVisible || game.messages.get(m.id)!==m ||
-      !m.whisper.includes(u.id) || !m.whisper.includes(game.user.id)) throw blocked();
-  const value=check.parse(m.getFlag(scope,"identify"));
-  const item=game.actors.get(value.actor)?.items.get(value.item);
-  if (!item || (item._stats.modifiedTime??0)!==value.revision || item.system.seal!==value.seal) throw new LabError("Conflict");
-  const a=current(item,u),roll=m.rolls?.[0];
-  if (m.rolls.length!==1 || roll.formula!=="1d20" || !roll.toJSON().evaluated || roll.dice.length!==1 ||
-      roll.dice[0].faces!==20 || roll.dice[0].values.length!==1 || roll.dice[0].values[0]!==roll.total ||
-      !Number.isInteger(roll.total) || roll.total<1 || roll.total>20) throw new LabError("InvalidRoll");
-  return {item,total:roll.total+bonus(a,item).total};
+      !m.whisper.includes(u.id) || !m.whisper.includes(game.user.id) ||
+      m.whisper.some(k=>k!==u.id && k!==game.user.id) ||
+      !Array.isArray(m.rolls) || m.rolls.length || m.isRoll) throw blocked();
+  return {u,value:check.parse(m.getFlag(scope,"identify"))};
 }
-export async function reveal(item:Item,m?:LabMessage,automatic=false) {
+function review(m:LabMessage) {
+  const {u,value}=request(m);
+  const item=game.actors.get(value.actor)?.items.get(value.item);
+  if (!item || value.day!==today() || (item._stats.modifiedTime??0)!==value.revision || item.system.seal!==value.seal)
+    throw new LabError("Conflict");
+  return {item,a:current(item,u),u,value};
+}
+function revealInTurn(item:Item,m?:LabMessage,automatic=false) {
   checkGM();
-  await commit("identify",m?.id,log=>{
+  return commitInTurn("identify",m?.id,log=>{
     const a=current(item,game.user),record=secret(log,item);
     if (m) {
-      const checked=review(m);
-      if (item!==checked.item || automatic && (checked.total<record.dc || game.settings.get(scope,"settlement")!=="auto")) throw blocked();
+      const {item:live,u,value}=review(m);
+      const checked=record.checks?.find(r=>r.request===m.id && r.user===u.id && r.day===value.day);
+      if (item!==live || !checked || automatic && (checked.total<record.dc || game.settings.get(scope,"settlement")!=="auto")) throw blocked();
     } else if (automatic) throw blocked();
     return {steps:[{kind:"item",actor:a.id,id:item.id,before:goods(item),after:record.original}],
       reveal:record.key,summary:`${t("reveal")} · ${appearance(item.system)}`};
   });
 }
+export function reveal(item:Item,m?:LabMessage) {
+  return turnWrite(()=>revealInTurn(item,m));
+}
 export async function attempt(item:Item) {
-  const gm=writer(),user=game.user,a=current(item,user),mod=bonus(a,item);
-  const label=`${appearance(item.system)} · ${mod.key==="spellcraft"?say("法术辨识","Spellcraft"):say("估价","Appraise")}`;
-  const data=check.parse({actor:a.id,item:item.id,revision:item._stats.modifiedTime??0,seal:item.system.seal});
-  if (!await confirm(t("identify"),`${label} · 1d20 ${mod.total>=0?"+":""}${mod.total}`)) return;
-  const roll=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
+  const gm=writer(),user=game.user,a=current(item,user);
+  const label=`${appearance(item.system)} · ${t("identify")}`;
+  const data=check.parse({actor:a.id,item:item.id,revision:item._stats.modifiedTime??0,seal:item.system.seal,day:today()});
+  if (!await confirm(t("identify"),`${label} · ${say("由 GM 掷骰，每件每天一次","GM rolls once per item per game day")}`)) return;
   if (writer()!==gm || current(item,user)!==a || (item._stats.modifiedTime??0)!==data.revision ||
-      bonus(a,item).total!==mod.total) throw new LabError("Conflict");
-  if (!await foundry.documents.ChatMessage.create({rolls:[roll],whisper:[...new Set([gm.id,user.id])],
-    content:`<p>${esc(label)} · ${roll.total+mod.total}</p>`,flags:{[scope]:{identify:data}}}))
+      item.system.seal!==data.seal || today()!==data.day) throw new LabError("Conflict");
+  if (!await foundry.documents.ChatMessage.create({whisper:[...new Set([gm.id,user.id])],
+    content:`<p>${esc(label)}</p>`,flags:{[scope]:{identify:data}}}))
     throw new LabError("Uncertain");
 }
 async function configure(item:Item) {
@@ -129,32 +135,60 @@ async function configure(item:Item) {
   if (!a || !sameGoods(original,goods(item))) throw new LabError("Conflict");
   await maskItem(item,a,String(data.appearance??""),Number(data.dc));
 }
-type Verdict={total:number;dc:number};
-const adjudicating=new WeakMap<LabMessage,Promise<Verdict|undefined>>();
-async function automaticReveal(m:LabMessage):Promise<Verdict> {
-  const log=await ledger();
-  const {item,total}=review(m);
-  const {dc}=secret(log,item);
-  if (total>=dc && game.settings.get(scope,"settlement")==="auto") await reveal(item,m,true);
-  return {total,dc};
+const adjudicating=new WeakMap<LabMessage,Promise<void>>();
+export async function adjudicate(m:LabMessage) {
+  await turnWrite(async()=>{
+    let approved:Item|undefined;
+    await identifyInTurn(async log=>{
+      const {item,a,u,value}=review(m);
+      const record=secret(log,item);
+      if (record.checks?.some(r=>r.day===value.day) ||
+          log.some(e=>e.mask?.checks?.some(r=>r.request===m.id))) throw new LabError("Duplicate");
+      const mod=bonus(a,record.skill);
+      const {total:die}=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:false});
+      if (!Number.isInteger(die) || die<1 || die>20) throw new LabError("InvalidRoll");
+      const latest=review(m);
+      if (latest.item!==item || latest.u!==u || latest.a!==a || latest.value.day!==value.day ||
+          secret(log,item)!==record || bonus(a,record.skill).total!==mod.total) throw new LabError("Conflict");
+      const total=die+mod.total;
+      (record.checks??=[]).push({request:m.id,user:u.id,day:value.day,die,total});
+      if (total>=record.dc && game.settings.get(scope,"settlement")==="auto") approved=item;
+    });
+    if (approved) await revealInTurn(approved,m,true);
+  });
 }
 async function receipt(m:LabMessage,html:HTMLElement) {
-  // Chat can render twice while auto-reveal is writing its receipt. Never race that write.
-  const auto=await adjudicating.get(m);
-  checkGM();
-  if (m.blind || !m.isContentVisible || !m.whisper.includes(game.user.id)) return;
-  const pending=auto && auto.total>=auto.dc?undefined:review(m);
-  const verdict=auto??(pending && {total:pending.total,dc:secret(await ledger(),pending.item).dc});
-  checkGM();
-  if (!verdict || !m.isContentVisible || m.blind || !m.whisper.includes(game.user.id)) return;
-  const passed=verdict.total>=verdict.dc;
+  await adjudicating.get(m);
+  const log=await ledger();
+  const {u,value}=request(m);
+  const entry=log.find(e=>e.mask?.key===value.seal),step=entry?.steps[0];
+  if (!entry?.mask || step?.kind!=="item" || step.actor!==value.actor || step.id!==value.item) return;
+  const record=entry.mask,verdict=record.checks?.find(r=>r.request===m.id && r.user===u.id && r.day===value.day);
   if (html.querySelector("[data-identification]")) return;
+  if (!verdict) {
+    if (record.checks?.some(r=>r.day===value.day)) {
+      const note=html.ownerDocument.createElement("small");
+      note.dataset.identification="duplicate";
+      note.textContent=say("本日已尝试鉴定","Already checked today");html.append(note);
+    }
+    return;
+  }
+  const passed=verdict.total>=record.dc;
   const result=html.ownerDocument.createElement("strong");
   result.className="reborn-identification";
   result.dataset.identification=passed?"passed":"failed";
-  result.textContent=`${verdict.total} / DC ${verdict.dc} · ${passed?say("成功","Success"):say("失败","Failure")}`;
+  const label=record.skill==="spellcraft"?say("法术辨识","Spellcraft"):say("估价","Appraise");
+  result.textContent=`${label} · ${verdict.total} / DC ${record.dc} · ${passed?say("成功","Success"):say("失败","Failure")}`;
   html.append(result);
-  if (pending) add(html,"reveal",()=>reveal(pending.item,m));
+  if (!log.some(e=>e.request===m.id)) {
+    const {item}=review(m);
+    add(html,"reveal",()=>reveal(item,m));
+  }
+}
+function latestReveal(item:Item,log:Entry[]) {
+  const last=log.filter(e=>e.phase!=="undone").at(-1);
+  return last?.phase==="done" && last.reveal && last.steps.some(s=>s.kind==="item" &&
+    s.id===item.id && s.actor===item.parent?.id && sameGoods(s.after,goods(item)))?last:undefined;
 }
 function add(root:HTMLElement,key:string,fn:()=>Promise<unknown>) {
   button(root,key,fn);root.lastElementChild!.textContent=t(key);
@@ -170,25 +204,34 @@ export function initIdentification() {
       if (designated()) add(root,"reveal",()=>reveal(item));
     } else if (item.isOwner && designated()) {
       add(root,item.parent?"mask":"sealCopy",()=>configure(item));
-      if (item.parent && item.getFlag(scope,"financeStep")) add(root,"undoReveal",async()=>{
-        const last=(await ledger()).filter(e=>e.phase!=="undone").at(-1);
-        if (!last?.reveal || !last.steps.some(s=>s.kind==="item" && s.id===item.id && s.actor===item.parent?.id))
-          throw new LabError("Conflict");
-        if (await confirm(t("undoReveal"),last.summary)) await undo(last.id);
-      });
+      if (item.parent && item.getFlag(scope,"financeStep")) void ledger().then(log=>{
+        const last=latestReveal(item,log);
+        if (!last || !designated() || item.parent?.items.get(item.id)!==item) return;
+        add(root,"undoReveal",async()=>{
+          if (latestReveal(item,await ledger())?.id!==last.id) throw new LabError("Conflict");
+          if (await confirm(t("undoReveal"),last.summary)) await undo(last.id);
+        });
+      }).catch(report);
     }
   });
   Hooks.on("renderChatMessageHTML",(m,html)=>{
-    if (!designated() || !m.getFlag(scope,"identify") || !m.isContentVisible || m.blind) return;
+    if (!designated() || !m.isContentVisible || m.blind) return;
+    const flag=m.getFlag(scope,"identify");
+    if (!flag || !check.safeParse(flag).success) return;
     void receipt(m,html).catch(error=>{
       if (error instanceof LabError && ["Blocked","Conflict"].includes(error.code)) return;
       report(error);
     });
   });
   Hooks.on("createChatMessage",m=>{
-    if (!designated() || !m.getFlag(scope,"identify") || game.settings.get(scope,"settlement")!=="auto" || adjudicating.has(m)) return;
-    const write=automaticReveal(m).catch(error=>{report(error);return undefined;});
+    if (!designated() || !m.getFlag(scope,"identify") || adjudicating.has(m)) return;
+    const write=adjudicate(m).catch(error=>{
+      if (!(error instanceof LabError && error.code==="Duplicate")) report(error);
+    });
     adjudicating.set(m,write);
-    void write.finally(()=>adjudicating.delete(m));
+    void write.then(()=>{
+      adjudicating.delete(m);
+      if (designated() && m.isContentVisible) return ui.chat.updateMessage(m);
+    }).catch(report);
   });
 }

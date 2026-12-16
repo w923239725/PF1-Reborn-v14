@@ -105,6 +105,13 @@ it("separates rounds and rejects a stale approval even after GM undo restores th
   expect(() => reviewIntent(msg)).toThrow("StaleTurn");
 });
 
+it.each(["secret","prototype"])("keeps %s opponents out of shared movement flags",async kind=>{
+  const {combat,enemy,actor}=encounter();
+  enemy.actor=combat.turns[1].actor={...actor,system:{...actor.system,secret:kind==="secret"},prototypeToken:{hidden:kind==="prototype"}};
+  await travel(activeTurn(),"walk",{...east,cells:3});
+  expect(activeTurn().state.entries.flatMap(e=>e.seen)).toEqual([]);
+  expect(JSON.stringify(combat.update.mock.calls)).not.toContain(enemy.id);
+});
 it("waits for each arrival but never for a reaction dialog, recording each opponent once", async () => {
   const { token, confirm } = encounter();
   await travel(activeTurn(), "walk", { ...east, cells: 3 });

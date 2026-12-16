@@ -192,7 +192,6 @@ export class GearData extends foundry.abstract.TypeDataModel {
       identified:new foundry.data.fields.BooleanField({initial:true}),
       unidentifiedName:new foundry.data.fields.StringField({required:false,initial:""}),
       identifyDC:optionalScore(),
-      identifySkill:new foundry.data.fields.StringField({required:false,initial:""}),
       seal:new foundry.data.fields.StringField({required:false,initial:""}),
       contentId:new foundry.data.fields.StringField({required:false,initial:""}),
       summary:new foundry.data.fields.StringField({required:false,initial:""}),

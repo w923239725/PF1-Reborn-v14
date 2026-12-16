@@ -10,7 +10,8 @@ import { canSpend, requireTurn, saveTurn, turnText } from "./turn";
 import type { ActiveTurn } from "./turn";
 import { canReact, disabled, participants, statuses } from "./battle-state";
 import { emit } from "../lifecycle";
-import { unseen } from "./relations";
+import { veil } from "./relations";
+import { publicParticipant } from "./private-events";
 
 const directions = [
   [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]
@@ -103,12 +104,13 @@ function checkDestination(token: LabToken, to: Point) {
 
 export function candidates(turn: ActiveTurn, seen: Set<string>) {
   const { token, combat } = turn;
-  if (token.hidden || combat.combatant?.hidden) return [];
+  if (token.hidden || !combat.combatant || combat.combatant.hidden || turn.actor.system.secret ||
+      turn.actor.prototypeToken?.hidden || veil(combat,combat.combatant.id)) return [];
   return participants(combat).flatMap(c => {
     const other = c.token;
-    if (!other || other.parent !== token.parent || other.hidden || c.hidden || c.defeated ||
+    if (!publicParticipant(c) || other.parent !== token.parent || c.defeated || veil(combat,c.id) ||
         other.disposition * token.disposition !== -1 || seen.has(other.id)) return [];
-    return threat(other,token) && !unseen(combat,combat.combatant!.id,c.id) && canReact(combat, c) ? [other] : [];
+    return threat(other,token) && canReact(combat, c) ? [other] : [];
   });
 }
 

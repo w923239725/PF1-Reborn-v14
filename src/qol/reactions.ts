@@ -1,7 +1,8 @@
 import { scope } from "../lab/authority";
 import { canReact, disabled, flatFooted, participants, turnState, type Combat, type Participant } from "../lab/battle-state";
 import { dueSwift, turnKey } from "../lab/clock";
-import { unseen } from "../lab/relations";
+import { unseen, veil } from "../lab/relations";
+import { publicParticipant, readyForPrivate } from "../lab/private-events";
 import { threat } from "../lab/space";
 import { budget, readTurn } from "../rules/turn";
 import { reactionModes } from "../preferences";
@@ -15,8 +16,7 @@ export function eligible(c:Combat,source:Participant,reactor:Participant,opportu
       source.token.disposition*reactor.token.disposition!==-1 ||
       (game.user.isGM?game.settings.get(scope,"labGM")!==game.user.id:!reactor.actor.testUserPermission(game.user,"OWNER"))) return false;
   for (const p of [source,reactor]) {
-    if (p.hidden || p.defeated || p.actor.system.secret || p.actor.prototypeToken?.hidden ||
-        p.token.hidden || p.token.parent!==game.scenes.active || !p.token.object?.isVisible) return false;
+    if (!publicParticipant(p) || p.defeated || p.token.parent!==game.scenes.active || !p.token.object?.isVisible) return false;
   }
   if (unseen(c,source.id,reactor.id)) return false;
   if (opportunity) return canReact(c,reactor) && threat(reactor.token,origin);
@@ -48,15 +48,25 @@ function show(c:Combat,source:Participant,actors:Participant[],aoo:boolean,origi
   }
   clear=close;
   recheck=()=>{
-    if (game.combat!==c || [source,...visible].some(p=>p.hidden || p.token.hidden ||
-        !p.token.object?.isVisible || p.actor.system.secret || p.actor.prototypeToken?.hidden)) close();
+    if (game.combat!==c || [source,...visible].some(p=>!publicParticipant(p) || !p.token.object?.isVisible)) close();
   };
   dismiss.addEventListener("click",close,{once:true});
 }
 const seen=new WeakMap<Combat,Set<string>>();
+// A player cannot reconstruct GM-only invisibility. For manual moves in a
+// private log, match a GM acknowledgement to a locally observed move, never
+// publish the concealed combatant or its effect.
+const manual=new WeakMap<Combat,{id:string;notify:()=>void}>();
+function acknowledge(c:Combat) {
+  const pending=manual.get(c);
+  if (!pending || pending.id!==c.getFlag(scope,"visibleMove")) return;
+  manual.delete(c);
+  pending.notify();
+}
 function changed(c:Combat,data:object) {
   if (!game.ready || game.combat!==c || !c.started || mode()==="off" || !c.combatant) return;
   const flags=Object.keys(foundry.utils.flattenObject(data));
+  if (flags.includes(`flags.${scope}.visibleMove`)) acknowledge(c);
   const key=turnKey(c,c.combatant.id);
   const moved=flags.some(k=>k===`flags.${scope}.${key}.entries`);
   const acted=flags.includes(`flags.${scope}.events`);
@@ -75,12 +85,12 @@ function changed(c:Combat,data:object) {
   if (!acted) return;
   const events=c.getFlag(scope,"events");
   const last=Array.isArray(events) && events.at(-1);
-  if (!last || last.private || last.phase!=="done" || known.has(last.id) ||
-      !["strike","rush","series","cast"].includes(last.kind)) return;
+  if (!last || last.phase!=="done" || known.has(last.id) ||
+      (last.private?!last.reactionSource:!["strike","rush","series","cast"].includes(last.kind))) return;
   known.add(last.id);
-  const source=roster.find(p=>p.id===last.source);
+  const source=roster.find(p=>p.id===(last.private?last.reactionSource:last.source));
   if (!source) return;
-  const provokes=last.kind==="cast" || last.ranged;
+  const provokes=last.private || last.kind==="cast" || last.ranged;
   if (provokes && roster.some(p=>eligible(c,source,p,true))) show(c,source,roster,true);
   else show(c,source,roster.filter(p=>last.targets.includes(p.id)),false);
 }
@@ -92,15 +102,32 @@ export function initReactions() {
   });
   Hooks.on("moveToken",(token,move,options)=>{
     const c=game.combat;
-    if (!c?.started || mode()==="off" || !c.getFlag(scope,"turnTracker") || options.isUndo ||
+    const writer=game.user.isGM && game.settings.get(scope,"labGM")===game.user.id;
+    if (!c?.started || !c.active || !writer && mode()==="off" || !c.getFlag(scope,"turnTracker") || options.isUndo ||
         options.rebornPassage || !["dragging","keyboard"].includes(move.method) ||
         move.pending.waypoints.length || c.combatant?.token!==token || token.hidden || !token.object?.isVisible) return;
     try {
       const roster=participants(c),source=roster.find(p=>p.token===token);
       // During an animated drag the live document can still be at the origin.
       const {x,y,level,elevation}=move.origin,end=move.destination;
-      if (!source || level!==end.level || elevation!==end.elevation || x===end.x && y===end.y) return;
+      if (!source || !publicParticipant(source) || level!==end.level || elevation!==end.elevation || x===end.x && y===end.y) return;
       const start:LabToken=Object.create(token,{x:{value:x},y:{value:y}});
+      const log=c.getFlag(scope,"events");
+      if (Array.isArray(log) && log.some(e=>e.private && e.phase!=="undone")) {
+        if (!move.id) return;
+        if (!writer) {
+          const key=turnKey(c,source.id),time=Date.now();
+          manual.set(c,{id:move.id,notify:()=>{
+            if (Date.now()-time<8000 && c.combatant?.id===source.id && turnKey(c,source.id)===key)
+              show(c,source,roster,true,start);
+          }});
+          acknowledge(c);
+          return;
+        }
+        if (!readyForPrivate(c) || veil(c,source.id)) return;
+        void c.update({[`flags.${scope}.visibleMove`]:move.id})
+          .catch(error=>console.warn("Reborn | Manual reaction notice skipped",error));
+      }
       show(c,source,roster,true,start);
     } catch (error) {console.warn("Reborn | Manual move notice skipped",error);}
   });

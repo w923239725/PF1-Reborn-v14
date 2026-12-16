@@ -1,5 +1,5 @@
 import type { Event } from "../lab/battle-state";
-import { selected } from "../rules/loadout";
+import { loadout, selected } from "../rules/loadout";
 import { fxPreset, type FxPreset } from "./fx";
 
 const colors={gold:0xe8b041,crimson:0xbc3347,azure:0x4186ef,emerald:0x32b87b,violet:0x956be8,frost:0xaeefff,flame:0xe16929};
@@ -11,7 +11,10 @@ export function bindingFx(actor:foundry.documents.Actor,e:Event) {
     if (!item || item.system.identified===false) return;
     return item.system.fxPreset;
   }
-  if (["strike","series","aoo","rush"].includes(e.kind)) return selected(actor)?.fxPreset;
+  if (["strike","series","aoo","rush"].includes(e.kind)) {
+    if (e.schemeId===undefined) return selected(actor)?.fxPreset;
+    return loadout.safeParse(actor.system.loadout).data?.profiles.find(p=>p.id===e.schemeId)?.fxPreset;
+  }
   if (spell && e.kind==="cast") return actor.system.spellFx?.[spell]??
     [...actor.items].find(i=>i.type==="spell" && i.system.contentId===spell && i.system.enabled!==false)?.system.fxPreset;
 }

@@ -1,4 +1,5 @@
-import { character, cn, designated } from "../character/actor";
+import { activeRules, character, cn, designated } from "../character/actor";
+import { ruleBonuses } from "../character/house";
 import { casting } from "../character/daily";
 import { checkGM, scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
@@ -73,12 +74,13 @@ function suppressed(a:Actor,prior:Timed[],next:Timed) {
   const {worn,enc}=character(a);
   const ability=next.key==="bulls-strength"?"str":next.key==="cats-grace"?"dex":undefined;
   if (ability && worn[ability]>=4) return true;
-  const old=prior.flatMap(timerBonuses);
+  const old=prior.flatMap(timerBonuses).concat(ruleBonuses(activeRules(a)));
   return prior.some(t=>t.key===next.key && t.energy===next.energy && t.level>=next.level && t.end>=next.end) ||
     timerBonuses(next).some(b=>{
       const floor=b.type==="resistance" && b.stat==="save"?worn.save:b.type==="armor"?enc.armor:b.type==="shield"?enc.shield:
         b.type==="naturalEnhancement"?worn.naturalEnhancement:b.type==="deflection"?worn.deflection:b.stat==="speed"?worn.speed:0;
-      return floor>=b.value || old.some(o=>o.stat===b.stat && o.type===b.type && o.energy===b.energy && o.value>=b.value);
+      return floor>=b.value || old.some(o=>(o.stat===b.stat || b.stat==="perception" && o.stat==="skill") &&
+        o.type===b.type && o.energy===b.energy && o.value>=b.value && (o.source===b.source || !["dodge","untyped"].includes(b.type)));
     });
 }
 export function planRoutine(input:Routine,user:LabUser=game.user) {

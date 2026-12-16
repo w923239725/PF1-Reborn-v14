@@ -27,8 +27,8 @@ const naked=new WeakMap<Actor,{key:string;max:number}>();
 function baseMax(actor:Actor,extra:string[]) {
   const build=actor.system.build;
   if (!build) return actor.system.hp.max;
-  const gear=orderedGear(actor).filter(g=>g.equipped && g.carried && !g.reserved && g.quantity>0);
-  const key=JSON.stringify([build,extra,gear.map(g=>[g.contentId,g.kind])]);
+  const gear=orderedGear(actor).filter(g=>g.identified!==false && g.equipped && g.carried && !g.reserved && g.quantity>0);
+  const key=JSON.stringify([build,extra,gear.map(g=>[g.contentId,g.kind,g.identified])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
   const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra}).values.hp;
@@ -67,7 +67,7 @@ export function character(actor:Actor,body=stature(actor)) {
   // Only values used by derive belong in the cache. HP-dependent rules have
   // already been selected, so a routine wound need not rebuild every skill.
   const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
-    bag.ruling,bag.rules,bag.body,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
+    bag.ruling,bag.rules,bag.body,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
   const hit=cached.get(actor);
   if (hit?.key===key) return hit.value;

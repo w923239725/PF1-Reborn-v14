@@ -133,7 +133,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     if (!pair) continue;
     event.freed=[...new Set([...(event.freed??[]),pair.source,...pair.targets])];
     if (!pair.private && !event.releasedHolds?.includes(pair.id)) (event.releasedHolds??=[]).push(pair.id);
-    if (pair.private) {event.private=true;conceal(event);}
+    if (pair.private) {event.private=true;delete event.publicReaction;conceal(event);}
   }
   if (event.source===c.combatant?.id && ["strike","series","rush"].includes(event.kind)) {
     const actor=c.turns.find(t=>t.id===event.source)?.actor;
@@ -145,6 +145,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
       event.cancel?.some(k=>log.some(row=>row.private && k.startsWith(`${row.id}:`))) ||
       event.removed?.some(id=>log.some(row=>row.private && row.id===id))) {
     event.private=true;
+    delete event.publicReaction;
     conceal(event);
   }
   await secure(c,event);

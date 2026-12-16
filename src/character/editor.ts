@@ -97,7 +97,7 @@ export function initRules() {
     return !!item.system.reserved;
   }
   const protectedItem=(item:foundry.documents.Item,_data:object,options:{rebornLedger?:boolean})=>{
-    if (item.system.identified===false && !internalItemWrite(item,options)) return false;
+    if ((item.system.identified===false || item.system.seal) && !internalItemWrite(item,options)) return false;
     if (item.parent?.system?.venue==="market" && !internalItemWrite(item,options)) {
       ui.notifications.warn(game.i18n.localize("Reborn.Economy.Blocked"));
       return false;
@@ -119,11 +119,12 @@ export function initRules() {
   Hooks.on("preUpdateItem",(item,data,options)=>{
     if (blocked(item,options)) return false;
     if (item.type==="gear" && !internalItemWrite(item,options) && (item.system.identified===false ||
+        Object.keys(data).some(k=>/^(?:==|-=)system(?:\.|$)/.test(k)) ||
         Object.keys(foundry.utils.flattenObject(data)).some(k=>/^system\.(?:==|-=)?(?:identified|seal|unidentifiedName|identifyDC|identifySkill)$/.test(k)))) return false;
     if (item.type==="gear" && item.parent && !internalItemWrite(item,options)) {
       const fields=foundry.utils.flattenObject(data);
       // Whole replacements and deletion operators cannot be checked as a field patch.
-      if (Object.keys(fields).some(k=>/^(?:==|-=)system(?:\.|$)|^system\.(?:==|-=|reserved(?:\.|$))/.test(k))) return false;
+      if (Object.keys(fields).some(k=>/^system\.(?:==|-=|reserved(?:\.|$))/.test(k))) return false;
       const change=(key:string)=>fields[`system.${key}`];
       const equipped=change("equipped")===undefined?item.system.equipped:Boolean(change("equipped"));
       if (equipped && ["equipped","kind","contentId","quantity","carried"].some(k=>change(k)!==undefined)) {

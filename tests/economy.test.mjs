@@ -299,6 +299,9 @@ it("blocks native edits on affected actors during interruption and allows only a
   initCharacter();
   initRules();
   const existing=new Item({name:"Original"});
+  expect(hooks.preUpdateItem(existing,{"==system":{identified:false}},{})).toBe(false);
+  expect(hooks.preUpdateItem(existing,{"-=system":null},{})).toBe(false);
+  expect(hooks.preUpdateItem(existing,{name:"World item"},{})).toBeUndefined();
   existing.parent=buyer;
   buyer.items.push(existing);
   const check=()=>{
