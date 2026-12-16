@@ -15,9 +15,9 @@ type Image={system?:Actor["system"];items?:Row[]};
 const audit=`flags.${scope}.governanceApproval`;
 function hasReceipts(image:object):boolean {
   const flags=Reflect.get(image,"flags")?.[scope];
-  if (flags && ["prereqApproval","auditMarks","governanceApproval"].some(key=>Object.hasOwn(flags,key))) return true;
+  if (flags && ["prereqApproval","auditMarks","governanceApproval","virtualShop","virtualSold","tradeGood"].some(key=>Object.hasOwn(flags,key))) return true;
   if (Object.keys(foundry.utils.flattenObject(image)).some(key=>
-    /^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval)(?:\.|$)/.test(key.replace(/(^|\.)(?:==|-=)/g,"$1")))) return true;
+    /^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval|virtualShop|virtualSold|tradeGood)(?:\.|$)/.test(key.replace(/(^|\.)(?:==|-=)/g,"$1")))) return true;
   const items=Reflect.get(image,"items"),delta=Reflect.get(image,"delta");
   return (Array.isArray(items) && items.some(hasReceipts)) || (!!delta && typeof delta==="object" && hasReceipts(delta));
 }

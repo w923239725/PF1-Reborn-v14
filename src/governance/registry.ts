@@ -14,9 +14,9 @@ const manifest=z.strictObject({
   entries:z.array(z.strictObject({
     pack:sourceId,type:z.enum(["race","class","skill","trait","feat","gear","spell","npc","character"]),
     contentId:resourceId,docId:z.string().regex(/^[a-zA-Z0-9]{16}$/),sourcePage:plain.optional(),en:label,cn:label,
-    subtype:z.enum(subtypes).optional(),prerequisites:prerequisites.optional(),
+    subtype:z.enum(subtypes).optional(),cl:z.int().min(1).max(20).optional(),prerequisites:prerequisites.optional(),
     bindings:z.array(z.strictObject({book:z.enum(classes),level:z.int().min(0).max(9)})).min(1).max(7).optional()
-  }).refine(e=>e.type==="gear" || e.subtype===undefined)).min(1).max(5000)
+  }).refine(e=>e.type==="gear" || e.subtype===undefined && e.cl===undefined)).min(1).max(5000)
 });
 type Manifest=z.infer<typeof manifest>;
 type Extension=Manifest["entries"][number] & Pick<Manifest,"sourceBook"|"sourcePack">;

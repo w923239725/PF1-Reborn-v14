@@ -74,6 +74,11 @@
       "str":"力量","dex":"敏捷","con":"体质","int":"智力","wis":"感知","cha":"魅力"
     },
     "Economy": {
+      "createMarket":"创建城镇商店","manageMarket":"管理城镇商店","townMarket":"城镇商店",
+      "restock":"刷新进货周期","soldCount":"特供已售","reviewMarket":"审核商店申请",
+      "fullValue":"标为宝石 / 商贸货","normalValue":"改为常规回收",
+      "thorp":"聚居点","hamlet":"小村落","village":"村庄","smallTown":"小镇",
+      "largeTown":"大镇","smallCity":"小城市","largeCity":"大城市","metropolis":"都会",
       "gmPrep":"GM 备团百宝箱",
       "sbc":"启用 GM 数据块导入器（SBC）",
       "cash":"仅转钱（下一步填写金额）","payment":"转出金额","forgeRing":"锻造戒指",

@@ -16,6 +16,8 @@ import type { Draft, Entry, Job } from "./ledger";
 import { approve, buy, decide, pay, quoteTransfer, split, t, terms, tradable, transfer } from "./trade";
 import { flow, liveInput } from "../flow";
 import { itemView } from "../content/view";
+import { editMarket, initMarket, manageMarket, visit } from "./shop/panel";
+import { readOnly } from "./shop/store";
 
 type Form=Record<string,unknown>;
 async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;summary:string}) {
@@ -50,7 +52,7 @@ async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;
 
 function button(node:HTMLElement,key:string,run:()=>Promise<unknown>) {
   const b=node.ownerDocument.createElement("button");
-  b.type="button"; b.dataset.economy=key; b.textContent=t(key);
+  b.type="button"; b.dataset.economy=key; b.textContent=t(key==="market"?"townMarket":key);
   b.onclick=async()=>{
     if (b.disabled) return;
     b.disabled=true;
@@ -276,6 +278,7 @@ function detail(e:Draft) {
     const name=game.actors.get(s.actor)?.name??s.actor;
     if (s.kind==="wallet") return `${name} · ${gold(total(s.before))} → ${gold(total(s.after))}`;
     if (s.kind==="spell") return `${name} · ${s.key} · ${s.before.length} → ${s.after.length}`;
+    if (s.kind==="stock") return `${name} · ${s.key} · ${t("soldCount")} ${s.before} → ${s.after}`;
     return `${name} · ${s.before?.name??s.after?.name} · ${s.before?.system.quantity??0} → ${s.after?.system.quantity??0}`;
   }).join("\n");
 }
@@ -294,9 +297,15 @@ async function history() {
 }
 
 export function initEconomy() {
+  initMarket(button);
   Hooks.on("renderActorDirectory",(_,html)=>{
     if (designated() && !html.querySelector("[data-economy=history]")) {
-      button(html.querySelector(".directory-header")??html,"history",history);
+      const root=html.querySelector<HTMLElement>(".directory-header")??html;
+      button(root,"history",history);
+      if (!readOnly()) {
+        button(root,"createMarket",()=>editMarket());
+        button(root,"manageMarket",manageMarket);
+      }
     }
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
@@ -306,10 +315,11 @@ export function initEconomy() {
     const bar=root.ownerDocument.createElement("div");
     bar.dataset.market="1";bar.className="reborn-actions";
     root.prepend(bar);
+    if (a.type==="character") button(bar,"market",()=>visit(a));
     if (game.settings.get(scope,"economy") && !game.settings.get(scope,"externalTrade")) {
       if (a.type==="character") button(bar,"shop",()=>shopping(a));
       if (designated()) {
-        if (a.type==="npc" && !a.hasPlayerOwner) button(bar,"setup",()=>setup(a));
+        if (a.type==="npc" && !a.hasPlayerOwner && a.system.venue!=="market") button(bar,"setup",()=>setup(a));
         if (a.system.venue==="loot") button(bar,"split",()=>divide(a));
         button(bar,"transfer",()=>deal(a));
       }

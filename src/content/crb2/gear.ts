@@ -13,6 +13,7 @@ const effect=z.discriminatedUnion("target",[
   z.strictObject({target:z.literal("speed"),type:z.literal("enhancement"),value:z.literal(10)})
 ]);
 const magic=z.strictObject({
+  cl:z.int().min(1).max(20),
   slot:z.enum(["shoulders","ring","neck","belt","headband","feet","head","wrists","none","eyes","hands","body","chest"]),
   effects:z.array(effect).max(3)
 }).refine(m=>new Set(m.effects.map(e=>e.target)).size===m.effects.length && m.effects.every(e=>{
@@ -64,6 +65,29 @@ export const equipmentFields={
 const equipment=z.object(equipmentFields);
 export type Equipment=z.infer<typeof equipment>;
 type InventoryStats=Partial<Pick<Equipment,"price"|"weight"|"defense"|"dexCap"|"penalty">>;
+export function gearDescription(e:Equipment,zh:boolean,current:InventoryStats=e) {
+  const {price,weight,defense,dexCap,penalty}=gearFacts(e,current);
+  const lines=[`${price} cp · ${weight} lb${e.bundle?` · ×${e.bundle}`:""}`];
+  if (e.weapon) {
+    const profile=(end:NonNullable<typeof e.weapon.second>)=>[
+      end.count?`${end.count}d${end.faces}`:"—",
+      end.types.join(end.combine==="or"?"/":"+"),
+      end.multiplier?`${end.threshold===20?"20":`${end.threshold}–20`}/×${end.multiplier}`:"—"
+    ].join(" ");
+    lines.push(profile(e.weapon),...(e.weapon.second?[profile(e.weapon.second)]:[]));
+    if (e.weapon.range) lines.push(`${e.weapon.range} ft`);
+    if (e.weapon.maximumRange) lines.push(`≤ ${e.weapon.maximumRange} ft`);
+    lines.push(...e.weapon.tags);
+  }
+  if (e.armor) lines.push(`AC +${defense} · Dex ${dexCap===-1?"—":dexCap} · ACP ${-(penalty??0)} · ASF ${e.armor.failure}%`,
+    `${e.armor.speed30}/${e.armor.speed20} ft`);
+  if (e.magic) {
+    lines.push(e.magic.slot,...e.magic.effects.map(m=>`${m.target} +${m.value} (${m.type})`));
+    if (e.magic.effects.length) lines.push(zh?"穿戴生效，同类取高":"Equipped · highest of each type");
+  }
+  if (e.manual) lines.push(zh?"特殊效果手裁":"GM adjudication");
+  return lines.join(" · ");
+}
 export function gearFacts(e:Equipment,current?:InventoryStats) {
   return {subtype:e.subtype,category:e.category??e.weapon?.category??e.armor?.category??e.magic?.slot,
     price:current?.price??e.price,weight:current?.weight??e.weight,bundle:e.bundle,manual:e.manual,weapon:e.weapon,magic:e.magic,

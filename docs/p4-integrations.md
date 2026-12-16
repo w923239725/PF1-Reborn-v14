@@ -34,6 +34,7 @@ P4 基准为 PF1 Reborn 0.8.0，P5 复核版本为 0.9.0，核心均为 Foundry 
 | `requestAction(tokenId, kind, stamp)` | 异步请求；玩家产生待审卡，GM 也需确认。完成请求不表示已获批。旧版本戳、越权及不可用动作会被拒。 |
 | `queryModifiers(tokenId)` | 当前行动者的战斗修正副本，含 `stat, type, value, filter, energy`，不带秘密来源、目标防御、余额或原始暗骰。 |
 | `quoteTransfer({shop,buyer,item,quantity})` | 只读商店报价，`item` 为店内嵌入物 ID，`price` 为铜币总额；含 `stock, name, revision`。无任意文档写入口。 |
+| `await game.system.api.v1.quoteVirtualShop({shop,buyer,key,action,quantity})` | 虚拟城镇单项只读报价。`shop`、`buyer` 为世界角色 ID；`action` 为 `buy`、`probe` 或 `sell`。购买/询货用目录键（如 `gear-backpack`）、`world:<物品ID>` 特供键或 `种类:职业:法术ID`；出售用背包物品 ID。数量为正整数，询货、魔杖限 1。返回冻结的请求字段及 `name, unit, price, cycle, revision, readOnly`，金额为铜币，询货报价不掷骰、不扣款。操作与现状不符、越权、禁用或超过限额时拒绝；原生经济停用或外部接管仍可只读估价。报价不是授权或预留。 |
 | `portrait(actorId)` | 仅允许读取可见、本人有所有权的角色头像与原型纹理路径。 |
 
 ### 参考桥接

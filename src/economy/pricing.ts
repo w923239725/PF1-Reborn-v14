@@ -59,6 +59,12 @@ export function validCircle(kind:Recipe["kind"],id:string,level:number) {
   return kind==="potion"?level<=3 && potionSpells.has(id):kind!=="wand" || level<=4;
 }
 
+export function minimumCL(book:Recipe["book"],circle:number) {
+  const rank=Array.from({length:20},(_,i)=>i+1).find(n=>baseSlots(book,n)[circle]>=0);
+  if (!rank) throw new RangeError("circle");
+  return Math.max(1,rank-(book==="ranger" || book==="paladin"?3:0));
+}
+
 export function price(input:Recipe) {
   const r=recipe.parse(input);
   const level=r.enhancement+r.equivalent;
@@ -84,9 +90,7 @@ export function price(input:Recipe) {
     if (!spell || !binding) throw new RangeError("spell");
     circle=binding.level;
     if (!validCircle(r.kind,spell.id,circle)) throw new RangeError("circle");
-    const rank=Array.from({length:20},(_,i)=>i+1).find(n=>baseSlots(r.book,n)[circle]>=0);
-    if (!rank) throw new RangeError("circle");
-    minimum=Math.max(1,rank-(["ranger","paladin"].includes(r.book)?3:0));
+    minimum=minimumCL(r.book,circle);
     if (r.cl<minimum) throw new RangeError("minimum");
     charges=r.kind==="wand"?50:1;
     material=r.component*charges;

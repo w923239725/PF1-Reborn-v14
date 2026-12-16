@@ -6,7 +6,7 @@ import { circles, tabs, tiles, type Tab } from "./actions";
 import { glyph } from "./icons";
 import { badges, controls, dispatch, economy, focus, label, recheck, type Focus, type Tile } from "./turn";
 
-const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock";
+const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop";
 function theme() {
   const value=game.settings.get(scope,"theme");
   return themes.find(v=>v===value)??themes[0];

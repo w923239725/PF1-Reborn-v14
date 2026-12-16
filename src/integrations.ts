@@ -11,6 +11,7 @@ import { searchable } from "./library";
 import { stages } from "./lifecycle";
 import type { project } from "./lifecycle";
 import { quoteTransfer, t } from "./economy/trade";
+import { quoteVirtualShop } from "./economy/shop/orders";
 import { designated } from "./character/actor";
 import { registerBonusType, registerRuleProvider } from "./providers";
 import { registerContentPack } from "./governance/registry";
@@ -74,7 +75,7 @@ function hud() {
   if (!game.settings.get(scope,"externalHUD")) throw new LabError("Blocked");
 }
 export const apiV1=Object.freeze({
-  version:1,preferences,subscribe,quoteTransfer,
+  version:1,preferences,subscribe,quoteTransfer,quoteVirtualShop,
   registerBonusType,registerRuleProvider,registerContentPack,getActorSummary,getSpellbookSummary,
   getTokenSummary,searchCatalog,requestItemUse,
   listActions(token:string) {hud();return list(token);},

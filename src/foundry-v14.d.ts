@@ -227,7 +227,7 @@ declare const CONFIG: {
 };
 interface LabSheet { element?:HTMLElement; render(options: {force: true}): Promise<unknown> }
 interface LabPack {
-  index?:{has(id:string):boolean;get(id:string):{system?:import("./governance/sources").Identity & {creature?:import("./governance/sources").Identity}}|undefined};
+  index?:{has(id:string):boolean;get(id:string):{type?:string;system?:import("./governance/sources").Identity & Partial<import("./character/rules").Gear> & {creature?:import("./governance/sources").Identity}}|undefined};
   collection: string;
   visible: boolean;
   documentName: string;
@@ -410,6 +410,7 @@ declare const ui: {
   notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
 };
 declare const Hooks: {
+  on(event:"createChatMessage",callback:(message:LabMessage)=>void):void;
   on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;
   on(event:"setup",callback:()=>void):void;
   on(event:"renderCompendium",callback:(app:{collection:LabPack},html:HTMLElement)=>void):void;
@@ -425,7 +426,7 @@ declare const Hooks: {
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
     "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
-  on(event:"updateSetting",callback:(setting:{key:string})=>void):void;
+  on(event:"createSetting"|"updateSetting"|"deleteSetting",callback:(setting:{key:string})=>void):void;
   on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
   on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|
     "createCombat"|"collapseSidebar"|"renderSidebar"|"renderHotbar"|"updateActorDelta",callback:()=>void):void;

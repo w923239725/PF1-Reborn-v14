@@ -8,6 +8,7 @@ import type { Wallet, Gear } from "../character/rules";
 import type { Actor } from "../character/actor";
 import type { Slot } from "../spells/books";
 import { additions, itemRefs, restricted } from "../governance/changes";
+import { sku } from "./shop/config";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>};
@@ -20,6 +21,7 @@ export interface Job {
 }
 export type Step = {actor:string} & (
   {kind:"wallet";before:Wallet;after:Wallet} |
+  {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
 );
@@ -127,20 +129,25 @@ export function quantityStep(a:Actor,id:string,delta:number,reserve="",release="
 export function addGoods(actor:Actor,product:Goods):Step {
   return {kind:"item",actor:actor.id,id:foundry.utils.randomID(),before:null,after:product};
 }
+export function sold(actor:Actor,key:string) {
+  const value=actor.getFlag(scope,`virtualSold.${sku.parse(key)}`)??0;
+  if (typeof value!=="number" || !Number.isSafeInteger(value) || value<0 || value>1000000) throw fail();
+  return value;
+}
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
   if (s.kind==="item") {
     const item=a.items.get(s.id);
     return sameGoods(item?goods(item):null,after?s.after:s.before);
   }
-  const current=s.kind==="wallet"?{...a.system.wallet}:a.system.spellSlots[s.key]?.spent;
+  const current=s.kind==="stock"?sold(a,s.key):s.kind==="wallet"?{...a.system.wallet}:a.system.spellSlots[s.key]?.spent;
   return equal(current,after?s.after:s.before);
 }
 function verify(s:Step,after:boolean) {
   if (!matches(s,after)) throw fail();
 }
 function stepKey(s:Step) {
-  return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:s.kind==="spell"?s.key:""}`;
+  return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:s.kind==="wallet"?"":s.key}`;
 }
 function safeActors(steps:Step[]) {
   if (new Set(steps.map(stepKey)).size!==steps.length) throw fail();
@@ -148,6 +155,8 @@ function safeActors(steps:Step[]) {
     account(s.actor);
     if ([...game.combats].some(c=>pending(c) && c.turns.some(t=>t.actor?.id===s.actor))) throw new LabError("Pending");
     if (s.kind==="wallet") {total(s.before);total(s.after);}
+    if (s.kind==="stock" && (!sku.safeParse(s.key).success || !Number.isSafeInteger(s.before) ||
+        !Number.isSafeInteger(s.after) || s.before<0 || s.after<=s.before || s.after>1000000)) throw fail();
     if (s.kind==="spell" && !/^(bard|cleric|druid|paladin|ranger|sorcerer|wizard)-[0-9]$/.test(s.key)) throw fail();
     if (s.kind==="item" && !/^[a-zA-Z0-9]{16}$/.test(s.id)) throw fail();
   }
@@ -178,6 +187,7 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     finally { walletWrite=undefined; }
   }
   else if (s.kind==="spell") saved=await actor.update({...mark,[`system.spellSlots.${s.key}.spent`]:reverse?s.before:s.after});
+  else if (s.kind==="stock") saved=await actor.update({...mark,[`flags.${scope}.virtualSold.${s.key}`]:reverse?s.before:s.after});
   else {
     const value=reverse?s.before:s.after;
     applying=s;

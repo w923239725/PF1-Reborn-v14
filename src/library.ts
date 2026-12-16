@@ -2,6 +2,7 @@ import { checkGM, scope } from "./lab/authority";
 import { turnWrite } from "./lab/turn";
 import { chooseLanguage, translate } from "./content/translator";
 import { catalogByDoc, catalogById } from "./content/catalog";
+import { gearDescription } from "./content/crb2/gear";
 import { displayLabel, growthLabel, itemView, matchesName, names as entryNames } from "./content/view";
 import { confirmedHP, fingerprint, inspectSource, mapSource } from "./legacy/import";
 import { byDoc, byId } from "./spells/catalog";
@@ -252,27 +253,7 @@ export function initLibrary() {
       const zh=game.i18n.lang==="cn";
       if (e.type==="gear") {
         const facts=html.ownerDocument.createElement("div");
-        const {price,weight,defense,dexCap,penalty}=item.system;
-        const lines=[`${price} cp · ${weight} lb${e.bundle?` · ×${e.bundle}`:""}`];
-        if (e.weapon) {
-          const profile=(end:NonNullable<typeof e.weapon.second>)=>[
-            end.count?`${end.count}d${end.faces}`:"—",
-            end.types.join(end.combine==="or"?"/":"+"),
-            end.multiplier?`${end.threshold===20?"20":`${end.threshold}–20`}/×${end.multiplier}`:"—"
-          ].join(" ");
-          lines.push(profile(e.weapon),...(e.weapon.second?[profile(e.weapon.second)]:[]));
-          if (e.weapon.range) lines.push(`${e.weapon.range} ft`);
-          if (e.weapon.maximumRange) lines.push(`≤ ${e.weapon.maximumRange} ft`);
-          lines.push(...e.weapon.tags);
-        }
-        if (e.armor) lines.push(`AC +${defense} · Dex ${dexCap===-1?"—":dexCap} · ACP ${-penalty} · ASF ${e.armor.failure}%`,
-          `${e.armor.speed30}/${e.armor.speed20} ft`);
-        if (e.magic) {
-          lines.push(e.magic.slot,...e.magic.effects.map(m=>`${m.target} +${m.value} (${m.type})`));
-          if (e.magic.effects.length) lines.push(zh?"穿戴生效，同类取高":"Equipped · highest of each type");
-        }
-        if (e.manual) lines.push(zh?"特殊效果手裁":"GM adjudication");
-        facts.textContent=lines.join(" · ");
+        facts.textContent=gearDescription(e,zh,item.system);
         panel.prepend(facts);
       }
       if (e.type==="feat") {

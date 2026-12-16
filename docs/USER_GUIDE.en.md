@@ -1,8 +1,8 @@
-# PF1 Reborn (`v1.4.2`) Step-by-Step User & GM Guide
+# PF1 Reborn (`v1.4.3`) Step-by-Step User & GM Guide
 
 [简体中文](USER_GUIDE.md) | **English**
 
-> This handbook is for **non-programmers, new GMs, and tabletop players** using **`v1.4.2`**. **No third-party modules are required.**
+> This handbook is for **non-programmers, new GMs, and tabletop players** using **`v1.4.3`**. **No third-party modules are required.**
 > Have feedback or a bug report? Open **[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues)** or use the **[Tencent Docs Feedback Form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)**.
 
 ---
@@ -205,6 +205,16 @@ During an enabled encounter, the **Combat dock** docks above Foundry's macro hot
    > **Mistake Recovery**: Cancelling after work starts keeps the base but forfeits invested supplies/gold/slots. To undo an accidental click instead, use **Actors sidebar → “Ledger and recovery”**.
 
 ### 6.2 Native Shops & Even Loot Splitting
+
+**Virtual shops — no inventory setup required**
+
+1. The designated GM chooses **Actors → Create Virtual Shop**. Small Town starts with a 1,000 gp base value and a 5,000 gp buyback limit per order. Choose the settlement before editing those two values. Set categories, guaranteed availability, price and caster level caps, and percentages. Add up to 12 special offers by name, total quantity and optional unit price.
+2. Open your PC sheet → **Town market** (Inventory on parchment). Search in English or Chinese, filter by category or price, and click a name for read-only details. Each page has at most 12 listings. Mundane goods are guaranteed by default. Other goods within the base value require an inquiry: a d100 result of 75 or less by default, or a GM decision. The whole party shares the result. **Manage Virtual Shops → Refresh stock cycle** clears inquiries and expires old requests without replenishing limited stock.
+3. Choose **Buy** or **Sell**, enter a quantity and confirm. The designated GM approves the whisper before goods or funds change hands. Default buyback is 50%, or 100% for goods the GM marks as gems or trade goods on the item sheet. Unit prices round up on purchases and down on buybacks to whole copper pieces. Unequip or release reserved goods first. Wands trade individually and pay out by charges left. **Actors → Ledger and recovery** reverses transactions newest first.
+
+Native trade becomes quote-only when the economy is off or external trade takes over. Disabled or banned sources are excluded. Unpriced does not mean free. A town has no finite merchant wallet; use physical shops below to track both sides.
+
+**Physical shops and loot:**
 - **Set Up a Shop or Loot Chest (Designated GM)**: Create an NPC with no player owners, open its sheet → **“Set shop or loot”** → pick **Shop** (set positive copper unit prices and grant customers native Observer permission) or **Loot**, then manage stock via **“Inventory and prices”** and **“Wallet”**.
 - **Player Shopping**: Players open their own sheet → **“Shop”**, pick items, and click **“Confirm purchase”** to send a private request; the designated GM clicks **“Review purchase”** in chat for anti-oversell atomic settlement.
 - **Loot Splitting & Transfers**: On a Loot NPC sheet, click **“Split loot”** and select party members to split unequipped stacks and coins evenly (remainders stay in the chest). Use **“Give or sell”** for individual transfers, gifts, sales, or cash-only payments.
@@ -257,7 +267,7 @@ PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-langua
    ```text
    https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json
    ```
-2. **Export from an Isolated Copy**: Enable **`PF1 Reborn · Migration Export`** (`v1.4.2`), then click **“导出 PF1 迁移包 / Export ZIP”** in the **Actors** sidebar (or Settings sidebar):
+2. **Export from an Isolated Copy**: Enable **`PF1 Reborn · Migration Export`** (`v1.4.3`), then click **“导出 PF1 迁移包 / Export ZIP”** in the **Actors** sidebar (or Settings sidebar):
    - Pick **Entire world** or **Selection**.
    - **Pick Media Mode**:
      - **Mode A (Recommended for large servers)**: Outputs a lightweight structure ZIP + media checklist (`-media.txt`); manually copy authorized files to their original relative paths under target `Data/` *(allow multiple downloads in your browser)*.
@@ -309,7 +319,7 @@ Open **Compendiums sidebar → “World presets”**:
 | **Error: “An incomplete transaction needs recovery” or “Incomplete action” blocks edits/combat.** | Likely a disconnect or reload mid-write. Pause table actions and reload:<br>• **Shop / loot / crafting**: Designated GM opens **Actors sidebar → “Ledger and recovery”** → **“Undo or recover last active entry”**.<br>• **Combat**: Click **“Recover interrupted action”** in the Combat Tracker to reverse or close after manual verification. |
 | **Where did my Bottom Combat Dock (HUD) go?** | Check: (1) it isn't collapsed (**“Expand combat dock”** handle at bottom center); (2) client setting **“Show native combat bar”** is enabled; (3) outside combat, select a token you can observe; (4) in combat, the GM clicked **“Enable encounter actions”** in the Combat Tracker. |
 | **Player clicks Attack, Shop, or drags an item, and nothing changes immediately.** | By design, players only submit intents. Have the **designated online GM** click **“Record action”**, **“Review request”**, or **“Review purchase”** on the private whisper card in chat. |
-| **Imported legacy actors or maps show default/missing artwork.** | (1) Ensure you exported with `pf1-reborn-export` **`v1.4.2`**; (2) for **Mode A**, copy files listed in `-media.txt` to their original relative paths under target `Data/` and reload (`F5`, no re-import needed); (3) check **Failed entries** and **Data media to copy or check** in the import report. |
+| **Imported legacy actors or maps show default/missing artwork.** | (1) Ensure you exported with `pf1-reborn-export` **`v1.4.3`**; (2) for **Mode A**, copy files listed in `-media.txt` to their original relative paths under target `Data/` and reload (`F5`, no re-import needed); (3) check **Failed entries** and **Data media to copy or check** in the import report. |
 | **Imported scenes don't appear in the top navigation bar.** | Check the import notice: if none had navigation enabled, right-click the scene in the **Scenes** sidebar → Configure → enable Navigation. |
 | **“Complete rest” says less than 24 hours have passed.** | Double-rest guard. Use **Actors sidebar → “Advance world time”** (`+1 day`, optionally checking *Confirm rest and recover selected heroes*). |
 

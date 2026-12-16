@@ -74,6 +74,11 @@
       "str":"Str","dex":"Dex","con":"Con","int":"Int","wis":"Wis","cha":"Cha"
     },
     "Economy": {
+      "createMarket":"Create Virtual Shop","manageMarket":"Manage Virtual Shops","townMarket":"Town market",
+      "restock":"Refresh stock cycle","soldCount":"Special stock sold","reviewMarket":"Review market request",
+      "fullValue":"Mark as gem / trade good","normalValue":"Use standard buyback",
+      "thorp":"Thorp","hamlet":"Hamlet","village":"Village","smallTown":"Small town",
+      "largeTown":"Large town","smallCity":"Small city","largeCity":"Large city","metropolis":"Metropolis",
       "gmPrep":"GM preparation toolkit",
       "sbc":"Enable GM statblock importer (SBC)",
       "cash":"Coins only (enter amount next)","payment":"Amount to give","forgeRing":"Forge Ring",

@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 待审核 |
 | **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
@@ -56,6 +57,26 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.3 · P14-VirtualShop 零物品复制的虚拟过滤器式城镇商店
+- **交付版本**：`v1.4.3`（基于 `ac3e545`；请用 `git diff ac3e545..HEAD` 核验）
+- **本轮开发任务范围（P14-VirtualShop）**：
+  1. **零复制虚拟商店配置与 AoN 8 档聚落预设（`src/economy/shop/{config,store,catalog}.ts`、`src/content/crb2/{gear.ts,magic.json}`）**：不在商人 Actor 上复制嵌入物品（商人保持 0 嵌入物品，示例配置 415 字节）；内置 AoN 聚落表 7-36（`ID=844`，Thorp 50/500 gp 至 Metropolis 16,000/100,000 gp）与可微调类别、常驻规则、最大限价、最大 CL（补齐 93 件魔法装备 CL 核对）、售卖倍率、回收开关/折价/宝石商贸全价/单笔限额及少量限量特供 `specialStock`；动态索引现有 320 件 CRB 装备 + P10 动态扩展包装备 + 法术消耗品（魔药/卷轴/魔杖）；
+  2. **询货防刷状态机、并发防超卖与 P4 可撤销账本（`src/economy/shop/orders.ts`、`src/economy/ledger.ts`、`pricing.ts`、`src/governance/guards.ts`）**：支持 `roll`（d100 默认 75%，掷骰前先写入待定、同进货周期锁定防刷、GM 刷新进货周期）与 `gm` 人工裁决模式；限量特供双端并发抢购串行化防超卖；所有买卖/回收以整数 `cp` 核算、仅指定在线 GM 落账并写入 P4 受限经济账本，支持未结账本保护（`ensureSettled`）与一键倒序撤销恢复钱款、背包物品与特供销量；严格服从 `economy`/`externalTrade` 只读报价边界及 P10 书目开关/Ban List（含先申请后禁用的审批拦截与 `createSetting`/`updateSetting`/`deleteSetting` 实时下架）；
+  3. **三主题检索分页界面与只读报价 API（`src/economy/shop/{browser,panel}.ts`、`public/shop.css`、`src/integrations.ts`）**：顶部中英文毫秒级检索 + 类别/价格筛选 + 每页 12 行分页 + 零实例化只读物品详情弹窗 + 背包可售回收页签（排除预留/锁定品）；暴露异步只读 `api.v1.quoteVirtualShop`（遵守权限与 P10），完整保留既有 P4 实体商店与宝箱分赃零破坏。
+- **明确非目标（不审作缺漏）**：不模拟有限商人钱包（双向记账沿用既有 P4 实体商店）；不自动随时间刷新进货周期；特供模板不移植脚本/任意标记；宿主 14.360 受限合集写入时的已知 `#handleUpdateDocuments` `_source` 玩家端控制台异常按既有安全边界未放宽权限或吞错。
+- **关键文件与产出**：`src/economy/shop/*`、`public/shop.css`、`src/economy/{ledger,panel,pricing}.ts`、`src/content/crb2/{gear.ts,magic.json}`、`src/governance/{guards,registry}.ts`、`src/integrations.ts`、`tests/virtual-shop.test.mjs`、`docs/p14-virtual-shop-acceptance.md`、`docs/p14-virtual-shop-deferred-issues.md`、`docs/p4-integrations.md`、`docs/p7a-content-contract.md`、`RELEASE_NOTES_v1.4.3.md`。
+- **重点审核焦点**：
+  1. **零复制架构与 P4/P10 双重红线**：核查虚拟商店严格零嵌入物品复制、不破坏既有 P4 实体商店/宝箱分赃；`economy=false` 或 `externalTrade=true` 时只读报价、旧申请零落账；P10 书目开关与 Ban List 在列表、只读 API 与 GM 审批执行时三重硬拦截（含先申请后禁用、扩展包动态变更）；
+  2. **询货防刷状态机、整数 `cp` 精度与并发防超卖**：核查 d100 询货先写待定防中断重刷与同周期锁定、高倍率防整数越界、常规/贸易品回收折价与单笔上限拦截、限量特供双端并发抢购仅成交 1 笔、以及已记销量扣款失败/已交付丢回执等故障注入下的 P4 一键倒序撤销一致性；
+  3. **权限隔离、CSS 作用域与 XSS 防护**：核查普通玩家无法越权修改商店配置/刷周期/直接写账/窥探无观察权扩展条目；`public/shop.css` 零外链且作用域隔离；界面与只读详情零 XSS/原始 HTML 注入；
+  4. **版本一致性与合规**：核查 8 档 AoN 聚落表数值（`ID=844`）与 93 件魔法装备 CL 准确性、`1.4.3` 全清单/`RELEASE_NOTES_v1.4.3.md`/`contract.ts` 一致、零 PI 专名泄露及 `git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 64 个测试文件、**2,433 项全部通过**（新增 19 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文玩家（抢购加第二名玩家）三主题实测：商人 0 物品、配置 415 字节、775 项检索中位 0.8 ms/P95 1.6 ms、常驻买卖/回收与撤回、d100 询货防刷与手裁、限量并发抢购仅成交 1 笔（755 cp）并倒序撤回、扩展包装备与卷轴、P10 先申请后禁用及只读退路全通过；Gemini 4 Neon 复核指出的 3 项（动态法术/缓存权限、高倍率越界、非标准模板）已修复并复核闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.2 · P13-PrereqAudit 第二轮复审收口补丁
 - **交付版本**：`v1.4.2`（基于 `fb8b541`；请用 `git diff fb8b541..HEAD` 核验）
