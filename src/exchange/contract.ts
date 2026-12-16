@@ -21,9 +21,28 @@ const metrics = z.strictObject({
   slots:z.array(z.strictObject({book:str,job:str,level:integer,min:score,max:score,cl:score})).max(200)
 });
 const image = z.string().max(2048);
+const systemId=z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+const levelId=z.string().regex(/^[a-zA-Z0-9]{16}$/);
+const levelRefs=z.array(levelId).max(256).optional();
+const elevation=z.strictObject({bottom:z.number().nullable(),top:z.number().nullable()})
+  .refine(e=>(e.bottom??-Infinity)<=(e.top??Infinity));
 const transform=z.strictObject({scaleX:z.number(),scaleY:z.number(),rotation:z.number().optional(),
+  offsetX:integer.optional(),offsetY:integer.optional(),
   anchorX:z.number().optional(),anchorY:z.number().optional(),fit:z.enum(["fill","contain","cover","width","height"]).optional()});
+const level=z.strictObject({_id:levelId,name:title,elevation,background:image.optional(),foreground:image.optional(),
+  fog:image.optional(),textures:transform.optional(),visibleLevels:levelRefs,sort:integer.optional()});
+const dimension=z.number().nonnegative().optional();
+const shape=z.strictObject({type:z.enum(["rectangle","ellipse","circle","polygon","cone","line"]),hole:z.boolean().optional(),
+  x:z.number().optional(),y:z.number().optional(),rotation:z.number().optional(),width:dimension,height:dimension,
+  radiusX:dimension,radiusY:dimension,radius:dimension,length:dimension,angle:z.number().optional(),
+  anchorX:z.number().optional(),anchorY:z.number().optional(),origin:z.strictObject({x:z.number(),y:z.number()}).nullable().optional(),
+  curvature:z.enum(["flat","semicircle","round"]).optional(),gridBased:z.boolean().optional(),
+  points:z.array(z.number()).min(4).max(100000).optional()})
+  .refine(s=>s.type==="polygon"?!!s.points && s.points.length%2===0:s.x!==undefined && s.y!==undefined);
+const region=z.strictObject({name:title,color:z.string().regex(/^#[a-f\d]{6}$/i).optional(),visibility:z.int().optional(),
+  hidden:z.boolean().optional(),levels:levelRefs,elevation:elevation.optional(),shapes:z.array(shape).max(10000)});
 const tile=z.strictObject({src:image,x:integer,y:integer,width:z.int().nonnegative(),height:z.int().nonnegative(),
+  levels:levelRefs,
   elevation:z.number(),sort:integer,rotation:z.number(),alpha:z.number().min(0).max(1),hidden:z.boolean(),locked:z.boolean(),
   texture:transform});
 const attributes = z.strictObject({str:score,dex:score,con:score,int:score,wis:score,cha:score});
@@ -36,36 +55,50 @@ const combat = z.strictObject({
     z.strictObject({resistance:z.int().min(0).max(10000).optional(),immune:z.boolean().optional()})),
   portrait:image.optional()
 });
+const prototype=z.strictObject({src:image.optional(),width:amount,height:amount,texture:transform,actorLink:z.boolean().optional()}).optional();
+const foreign=z.strictObject({system:systemId,prototype,size:str,level:str,cr:str,summary:z.string().max(1000)});
 const actor = z.strictObject({
-  prototype:z.strictObject({src:image.optional(),width:amount,height:amount,texture:transform,actorLink:z.boolean().optional()}).optional(),
+  prototype,
   stats:metrics,attributes,wallet,race:str,
   classes:z.array(z.strictObject({name:str,level:score,hp:score})).max(100),
   offline:combat.optional()
 });
+const sense=z.literal([0,10,20,30,40]).optional();
+const threshold=z.number().positive().nullable().optional();
 const wall=z.strictObject({
-  move:z.literal([0,10,20]).optional(),sight:z.literal([0,10,20]).optional(),
-  sound:z.literal([0,10,20]).optional(),light:z.literal([0,10,20]).optional(),
+  move:z.literal([0,10,20]).optional(),sight:sense,sound:sense,light:sense,levels:levelRefs,
+  threshold:z.strictObject({light:threshold,sight:threshold,sound:threshold,attenuation:z.boolean().optional()}).optional(),
   dir:z.literal([0,1,2]).optional(),door:z.literal([0,1,2]).optional(),ds:z.literal([0,1,2]).optional()
 });
 const light=z.strictObject({x:integer,y:integer,hidden:z.boolean(),rotation:z.number().min(0).max(360),
+  levels:levelRefs,elevation:z.number().optional(),
   config:z.strictObject({dim:z.number().min(-100000).max(100000),bright:z.number().min(-100000).max(100000),
     angle:z.number().min(0).max(360),color:z.string().regex(/^#[\da-f]{6}$/i).optional(),alpha:z.number().min(0).max(1).optional()})});
 const datum = z.strictObject({
   uuid:ref,kind:z.enum(kinds),group:z.enum(groups),name:title,parent:ref.optional(),pack:ref.optional(),
   subtype:str.optional(),img:image.optional(),body:text.optional(),links:z.array(ref),notes:z.array(str),
-  actor:actor.optional(),
+  actor:actor.optional(),foreign:foreign.optional(),foreignItem:z.literal(true).optional(),
   item:z.strictObject({count:score,weight:amount.nullable(),equipped:z.boolean(),book:str,level:score,prepared:score,remaining:score}).optional(),
   scene:z.strictObject({width:integer,height:integer,padding:z.number().min(0).max(.5),grid:integer,distance:amount,units:str,
     navigation:z.boolean().optional(),shiftX:integer.optional(),shiftY:integer.optional(),textures:transform.optional(),
     foreground:image.optional(),tiles:z.array(tile).max(10000).optional(),
+    levels:z.array(level).min(1).max(256).optional(),regions:z.array(region).max(10000).optional(),
+    initialLevel:levelId.optional(),tokenVision:z.boolean().optional(),
     gridType:integer,walls:z.array(z.tuple([integer,integer,integer,integer])),
     wallData:z.array(wall).optional(),lights:z.array(light).optional()
-  }).refine(s=>!s.wallData || s.wallData.length===s.walls.length).optional(),
+  }).refine(s=>!s.wallData || s.wallData.length===s.walls.length).refine(s=>{
+    const ids=new Set(s.levels?.map(l=>l._id)??["defaultLevel0000"]);
+    return (!s.initialLevel || ids.has(s.initialLevel)) && ids.size===(s.levels?.length??1) &&
+      s.levels?.every(l=>l.visibleLevels?.every(k=>ids.has(k))!==false)!==false &&
+      [s.wallData,s.lights,s.tiles,s.regions].every(rows=>!rows || rows.every(r=>!r.levels || r.levels.every(k=>ids.has(k))));
+  }).optional(),
   token:z.strictObject({actor:ref.nullable(),linked:z.boolean(),hidden:z.boolean(),x:z.number(),y:z.number(),
+    level:levelId.optional(),rotation:z.number().optional(),
+    sight:z.strictObject({enabled:z.boolean(),range:amount.nullable().optional(),angle:z.number().min(0).max(360).optional()}).optional(),
     texture:transform.optional(),
     width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str),
     hpFields:z.array(z.enum(["value","max","temp"])).max(3).optional()}).optional(),
-  pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional()})).optional(),
+  pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional(),formatted:z.literal(true).optional()})).optional(),
   results:z.array(z.strictObject({name:text,description:text.optional(),low:integer,high:integer,weight:amount,ref:ref.optional()})).optional(),
   sounds:z.array(z.strictObject({name:title,path:image,volume:z.number().min(0).max(1),repeat:z.boolean()})).optional(),
   message:z.strictObject({private:z.boolean(),author:str,at:z.int().nonnegative().max(8640000000000000),rolls:z.array(str)}).optional()
@@ -75,21 +108,27 @@ export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const onlineExporter="1.2.4";
+export const onlineExporter="1.3.0";
 export const offlineExporter=onlineExporter;
-const visualVersions=["1.2.2","1.2.3",onlineExporter] as const;
+const visualVersions=["1.2.2","1.2.3","1.2.4",onlineExporter] as const;
 const withHealthFields=["0.21.1","0.21.2",...visualVersions] as const;
 const offlineVersions=["0.21.0",...withHealthFields] as const;
 const manifest = z.strictObject({
-  format:z.literal("pf1-reborn"),version:z.literal(1),core:z.string().regex(/^(?:9|1[0-3])(?:\.\d{1,5}){0,2}$/),system:z.literal("pf1"),
-  systemVersion:z.string().regex(/^(?:0\.8\d*|(?:9|10|11)\.\d+)(?:\.\d+){0,2}$|^unknown$/),
+  format:z.literal("pf1-reborn"),version:z.literal(1),core:z.string().regex(/^(?:9|1[0-4])(?:\.\d{1,5}){0,2}$/),system:systemId,
+  sourceSystem:systemId.optional(),importMode:z.enum(["pf1-native","cross-system-adventure"]).optional(),
+  systemVersion:z.string().regex(/^[a-zA-Z0-9_.+-]{1,64}$/),
   sourceFormat:z.enum(["v13-exporter","offline-world","adventure-pack","nedb-world"]).optional(),
   exporter:z.enum(["0.7.0","1.0.0",...offlineVersions]),world:ref,created:str,
   modules:z.array(z.strictObject({id:str,version:str})),groups:z.array(z.enum(groups)),whispers:z.boolean(),
   count:z.int().nonnegative().max(100000),recordsHash:hash,media:z.array(media).max(50000)
 }).refine(m=>{
+  const universal=m.exporter===offlineExporter;
+  if (universal) {
+    if (m.sourceSystem!==m.system || m.importMode!==(m.system==="pf1"?"pf1-native":"cross-system-adventure")) return false;
+  } else if (m.system!=="pf1" || m.sourceSystem || m.importMode || m.core.startsWith("14") ||
+    !/^(?:0\.8\d*|(?:9|10|11)\.\d+)(?:\.\d+){0,2}$|^unknown$/.test(m.systemVersion)) return false;
   if (!m.sourceFormat || m.sourceFormat==="v13-exporter")
-    return m.core==="13.351" && m.systemVersion==="11.11" &&
+    return m.system==="pf1" && m.core==="13.351" && m.systemVersion==="11.11" &&
       (m.exporter==="0.7.0" || m.exporter==="1.0.0" || visualVersions.some(v=>v===m.exporter));
   const generation=Number(m.core.split(".")[0]);
   return offlineVersions.some(v=>v===m.exporter) && !m.whispers && !m.groups.includes("chat") &&
@@ -98,11 +137,21 @@ const manifest = z.strictObject({
 export type Manifest = z.infer<typeof manifest>;
 export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>};
 export class VisualVersionError extends Error {}
-function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter">,row:Data) {
+function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"sourceSystem">,row:Data) {
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
+  if ((legacy || head.exporter!==offlineExporter) && row.pages?.some(page=>page.formatted))
+    throw new Error("Unsupported journal format");
+  if (head.importMode==="cross-system-adventure") {
+    if (row.actor || row.item || row.message || row.token?.linked || row.foreign && row.foreign.system!==head.sourceSystem ||
+        row.kind==="Actor" && !row.foreign || row.kind==="Item" && !row.foreignItem) throw new Error("Foreign rule payload");
+  } else if (row.foreign || row.foreignItem) throw new Error("Foreign reference in PF1 package");
   if (legacy && (row.actor?.offline || row.scene?.wallData || row.scene?.lights || row.token?.hpFields))
     throw new Error("Offline fields are not valid in an exporter record");
   const scene=row.scene;
+  if (head.exporter!==offlineExporter && (scene?.levels || scene?.initialLevel || scene?.tokenVision!==undefined || scene?.regions || row.token?.level ||
+      row.token?.rotation!==undefined || row.token?.sight || scene?.tiles?.some(t=>t.levels) ||
+      scene?.wallData?.some(w=>w.levels || w.threshold || [w.light,w.sound,w.sight].some(v=>(v??0)>20)) ||
+      scene?.lights?.some(l=>l.levels || l.elevation!==undefined))) throw new Error("Unsupported platform fields");
   if (!visualVersions.some(v=>v===head.exporter) && (row.actor?.prototype || row.token?.texture ||
       scene && [scene.navigation,scene.shiftX,scene.shiftY,scene.textures,scene.foreground,scene.tiles].some(v=>v!==undefined)))
     throw new VisualVersionError("Visual fields require a 1.2.2 or later exporter");
@@ -125,8 +174,9 @@ export function validate(data:unknown) {
         row.token || row.scene || row.results || row.sounds)) throw new Error("Archive metadata only");
   if (row.kind==="ChatMessage" && (row.notes.length || row.actor || row.item || row.scene || row.token ||
       row.pages || row.results || row.sounds || !/^ChatMessage\.[A-Za-z0-9]{16}$/.test(row.uuid))) throw new Error("Invalid history");
-  if (row.kind==="Actor" && !row.actor || row.kind==="Scene" && !row.scene ||
-      row.kind==="Token" && (!row.token || !row.parent) || row.kind==="Item" && !row.item ||
+  if (row.foreign && row.kind!=="Actor" || row.foreignItem && row.kind!=="Item" ||
+      row.kind==="Actor" && !row.actor && !row.foreign || row.kind==="Scene" && !row.scene ||
+      row.kind==="Token" && (!row.token || !row.parent) || row.kind==="Item" && !row.item && !row.foreignItem ||
       row.kind==="ChatMessage" && (!row.message || row.group!=="chat" || row.pack || row.parent || row.img || row.links.length) ||
       row.kind!=="ChatMessage" && row.message) throw new Error("Invalid document payload");
   return row;

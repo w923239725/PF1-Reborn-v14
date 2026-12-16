@@ -46,14 +46,18 @@ export function assets(files:Map<string,Uint8Array>,id:string,module:boolean) {
 export type Assets=ReturnType<typeof assets>;
 
 // A detached parser works identically in Node and the browser. Never hydrate legacy HTML.
-export function plain(value:unknown,assets:Assets,notes:string[]) {
+export function plain(value:unknown,assets:Assets,notes:string[],formatted=false) {
   const html=string(value);
   if (!html) return "";
   if (html.length>2_000_000) throw new Error("Document text exceeds limit");
   const parts:string[]=[];
   const walk=(n:DefaultTreeAdapterTypes.Node,depth:number)=>{
     if (depth>128) throw new Error("Document nesting exceeds limit");
-    if (n.nodeName==="#text" && "value" in n) {parts.push(n.value);return;}
+    if (n.nodeName==="#text" && "value" in n) {
+      parts.push(formatted?n.value.replaceAll("&","&amp;").replaceAll("<","&lt;"):n.value);
+      return;
+    }
+    let tag="";
     if ("tagName" in n) {
       if (/^(script|style|button|input|form|iframe|object|svg|template|noscript|embed|math)$/.test(n.tagName)) return;
       const attr=(key:string)=>n.attrs.find(a=>a.name===key)?.value??"";
@@ -69,8 +73,13 @@ export function plain(value:unknown,assets:Assets,notes:string[]) {
       }
       const uuid=attr("data-uuid");
       if (validReference(uuid)) parts.push(`@UUID[${uuid}] `);
+      if (formatted && /^(strong|b|em|i|u|s|code|sub|sup)$/.test(n.tagName)) {
+        tag=n.tagName;
+        parts.push(`<${tag}>`);
+      }
     }
     if ("childNodes" in n) for (const child of n.childNodes) walk(child,depth+1);
+    if (tag) parts.push(`</${tag}>`);
     if (/^(p|br|div|li|h[1-6]|tr)$/.test(n.nodeName)) parts.push("\n");
   };
   walk(parseFragment(html),0);

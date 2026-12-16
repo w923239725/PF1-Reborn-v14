@@ -263,7 +263,8 @@ async function exportWorld(selected:Group[],privateOK:boolean,include:boolean) {
     content:mediaSummary(media),rejectClose:false})) return;
   localGM();
   const zip = await makeZip({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
-    exporter:onlineExporter,sourceFormat:"v13-exporter",world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
+    exporter:onlineExporter,sourceFormat:"v13-exporter",sourceSystem:"pf1",importMode:"pf1-native",
+    world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
   localGM();
   const filename=`pf1-${Date.now()}`;
   download(`${filename}.zip`,zip);

@@ -1,5 +1,6 @@
 import { dict, list, object, string, type Raw } from "./fields";
 import { safeSourcePath } from "../zip";
+import { adaptDocument, detectCore, type Generation } from "./generations";
 
 const types={
   actors:"Actor",items:"Item",scenes:"Scene",journal:"JournalEntry",tables:"RollTable",
@@ -52,7 +53,16 @@ function kind(value:unknown) {
 function version(value:unknown) {
   return typeof value==="number" && Number.isInteger(value)?String(value):string(value);
 }
-export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelReader) {
+export function selectedSystem(info:Raw) {
+  if (info.system) return id(info.system);
+  const systems=Array.isArray(info.systems)?info.systems.map(v=>object(v)?v.id:v):[];
+  const declared=new Set([...list(dict(info.relationships).systems).map(v=>v.id),...systems,
+    ...list(info.packs).map(p=>p.system)].filter(Boolean).map(id));
+  if (declared.has("pf1")) return "pf1";
+  if (declared.size>1) throw new Error("Ambiguous source systems");
+  return declared.values().next().value;
+}
+export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelReader,override?:Generation) {
   const headers=[...input.keys()].filter(k=>/(?:^|\/)(?:world|module)\.json$/i.test(k));
   if (headers.length!==1) throw new Error("Expected a single world.json or module.json");
   const header=headers[0],root=header.slice(0,header.lastIndexOf("/")+1);
@@ -64,7 +74,7 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
   const info=parse(decoder.decode(input.get(header)!));
   const module=header.toLowerCase().endsWith("module.json"),world=id(info.id??info.name);
   const packs=list(info.packs);
-  if (!module && info.system!=="pf1" || module && info.system && info.system!=="pf1") throw new Error("Expected a PF1 package");
+  const selected=selectedSystem(info);
   const modules=new Map<string,string>();
   const dependencies=[...list(info.dependencies),...list(dict(info.relationships).requires)];
   for (const dep of dependencies) {
@@ -72,15 +82,14 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
     if (/^[\w-]{1,128}$/.test(key) && key!=="pf1") modules.set(key,version(dep.version??dict(dep.compatibility).minimum).slice(0,64));
   }
   const sources:Source[]=[],adventures:Raw[]=[],catalog:{uuid:string;type:DocumentType;name:string}[]=[];
-  const versions=new Set<string>(),cores=new Set<string>(),systems=new Set<string>();
+  const versions=new Set<string>(),systems=new Set<string>();
   let modern=false,legacy=false;
   function collect(doc:Raw,kind:DocumentType,pack?:string) {
     const stats=dict(doc._stats);
-    if (stats.systemId==="pf1") {
-      if (version(stats.systemVersion)) versions.add(version(stats.systemVersion));
-      if (version(stats.coreVersion)) cores.add(version(stats.coreVersion));
-    }
-    if (stats.systemId) systems.add(string(stats.systemId));
+    if (stats.systemId) systems.add(id(stats.systemId));
+    if ((!selected || stats.systemId===selected) && version(stats.systemVersion)) versions.add(version(stats.systemVersion));
+    if ((kind==="Actor" || kind==="Item" || kind==="Adventure") && selected && stats.systemId && stats.systemId!==selected)
+      throw new Error("Mixed adventure or rule systems");
     if (kind==="Adventure") adventures.push(doc);
     else sources.push({kind,doc,pack});
   }
@@ -107,9 +116,9 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
     return true;
   }
   if (!module) for (const [key,type] of Object.entries(types)) await read(`data/${key}`,type);
-  for (const p of packs.sort((a,b)=>Number(b.system==="pf1")-Number(a.system==="pf1"))) {
+  for (const p of packs.sort((a,b)=>Number(b.system===selected)-Number(a.system===selected))) {
     const type=kind(p.type??p.entity),path=string(p.path).replace(/^\.\//,"").replace(/\/$/,"");
-    if (!type || p.system && p.system!=="pf1") continue;
+    if (!type || p.system && p.system!==selected) continue;
     if (!path.startsWith("packs/")) throw new Error("Invalid pack path");
     const name=id(p.name??path.split("/").at(-1)?.replace(/\.db$/i,""));
     const uuid=`Compendium.${module?world:"world"}.${name}`;
@@ -134,19 +143,18 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
     }
   }
   if (!modern && !legacy || !sources.length && !catalog.length) throw new Error("No supported databases found");
-  const pf1=info.system==="pf1" || packs.some(p=>p.system==="pf1") || systems.has("pf1") ||
-    Array.isArray(info.systems) && info.systems.includes("pf1") ||
-    list(dict(info.relationships).systems).some(s=>s.id==="pf1");
-  if (!pf1) throw new Error("No PF1 system declaration");
-  const compatibility=dict(info.compatibility);
+  if (modern && legacy) throw new Error("Mixed database formats");
+  if (!selected && systems.size>1) throw new Error("Ambiguous source systems");
+  const sourceSystem=selected??[...systems][0]??"unknown";
+  const {core,generation}=detectCore(info,[...adventures,...sources.map(s=>s.doc)],modern?"leveldb":"nedb",override);
+  for (const s of sources) {
+    const raw=s.doc;
+    s.doc=adaptDocument(generation,s.kind,raw);
+    if (collisions.has(raw)) collisions.add(s.doc);
+  }
   const latest=(values:Set<string>)=>[...values].sort((a,b)=>b.localeCompare(a,"en",{numeric:true}))[0];
-  const declared=version(info.coreVersion)||version(compatibility.verified??info.compatibleCoreVersion??compatibility.minimum??info.minimumCoreVersion);
-  const generation=declared.split(".")[0];
-  const compatible=[...cores].filter(v=>(!generation || v.split(".")[0]===generation) &&
-    (modern?/^1[1-3](\.|$)/.test(v):/^(9|10)(\.|$)/.test(v)));
-  // Only refine a major-only declaration; an old document cannot downgrade a newer package.
-  const core=declared.includes(".")?declared:latest(new Set(compatible))||declared;
-  const systemVersion=version(info.systemVersion)||latest(versions)||"unknown";
+  const rawVersion=version(info.systemVersion)||latest(versions)||"unknown";
+  const systemVersion=/^[\w.+-]{1,64}$/.test(rawVersion)?rawVersion:"unknown";
   const sourceFormat=modern?(module?"adventure-pack":"offline-world"):"nedb-world";
-  return {world,module,files,modules,catalog,sources,collisions,adventures,core,systemVersion,sourceFormat} as const;
+  return {world,module,files,modules,catalog,sources,collisions,adventures,core,sourceSystem,systemVersion,sourceFormat} as const;
 }

@@ -6,6 +6,7 @@ import { restoreMedia } from "./media";
 import { seal } from "./private";
 import { guard as guardPrep } from "../prep/store";
 import { mediaCategories } from "./visual";
+import { matchActor } from "./matching";
 
 type Status = "automatic"|"review"|"skipped"|"failed";
 type Audit = {
@@ -32,12 +33,18 @@ export function redact(result:Result) {
 
 export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repairs:Map<string,string>) {
   checkGM();
-  const plans=await planRows(transfer.manifest.world,transfer.rows,choices);
+  const cross=transfer.manifest.importMode==="cross-system-adventure";
+  const plans=await planRows(transfer.manifest.world,transfer.rows,choices,transfer.manifest.system);
   const links=new Map<string,string>();
   const prior=new Set<Plan>();
   for (const p of plans) {
     if (p.type==="Archive" || p.row.message?.private ||
-        (p.parent && p.parent.type!=="Folder" && p.parent.mapping.action==="use")) continue;
+        (p.parent && p.parent.type!=="Folder" && (p.parent.mapping.action==="use" || p.parent.mapping.template))) continue;
+    if (p.mapping.template) {
+      if (!p.mapping.template.startsWith("Compendium.")) throw new Error("Invalid creature pack");
+      await matchActor(p.mapping.template);
+    }
+    if (p.row.foreign && p.mapping.action==="use") await matchActor(p.dest);
     if (p.mapping.action==="skip") {
       const doc=await find(p);
       if (!doc || !recordOf(doc) || ("getFlag" in doc ? doc.getFlag(scope,"source")!==p.id : !packAllowed(doc))) continue;
@@ -54,6 +61,8 @@ export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repa
     }
   }
   for (const [from,to] of repairs) {
+    if (cross && (plans.some(p=>p.row.token?.actor===from) || links.has(from))) throw new Error("Protected adventure reference");
+    if (cross && to.startsWith("Actor.")) await matchActor(to);
     if (!/^(Actor|Item|JournalEntry|RollTable|Playlist|Scene)\.[A-Za-z0-9]{16}$/.test(to) || !await lookup(to)) {
       throw new Error("修复目标无效");
     }
@@ -61,7 +70,7 @@ export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repa
   }
   for (const p of plans) {
     for (const ref of p.row.links) {
-      const paired=spellLink(ref);
+      const paired=!cross && spellLink(ref);
       if (paired && !links.has(ref)) links.set(ref,paired);
     }
     p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null),
@@ -98,9 +107,12 @@ async function writeOne(p:Plan,data:Target) {
 }
 
 export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<typeof prepare>>,options:{
+  confirmAdventure?:boolean;
   secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number,failed:number)=>void; media:boolean
 }) {
   checkGM();
+  const cross=transfer.manifest.importMode==="cross-system-adventure";
+  if (cross && !options.confirmAdventure) throw new Error("Confirm cross-system adventure import");
   const {plans,links}=prepared;
   const result:Result={world:transfer.manifest.world,created:0,paused:false,entries:[],media:[]};
   const assets=new Map<string,string>();
@@ -130,15 +142,20 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       result.paused=true;a.reason="中断待续：重新选择同包";continue;
     }
     checkGM();
-    if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use") ||
+    if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use" || p.parent.mapping.template) ||
         p.pack && !accepted.has(p.pack)) {
       a.status="review";a.reason="依赖未导入或冲突，未向其他文档写入";continue;
     }
     try {
+      if (r.foreign && p.mapping.action==="use") await matchActor(p.dest);
+      if (p.mapping.template) await matchActor(p.mapping.template);
       if (r.token) {
         const key=r.token.actor;
         const dest=key && links.get(key);
         const source=key && sources.get(key);
+        if (cross && (!source || !source.row.foreign || dest && source.dest!==dest)) throw new Error("Invalid adventure prototype");
+        if (cross && source && source.mapping.action==="use") await matchActor(source.dest);
+        if (source && source.mapping.template) await matchActor(source.mapping.template);
         if (!dest || !/^Actor\.[a-zA-Z0-9]{16}$/.test(dest) || (source && source.dest===dest && !accepted.has(source)) ||
             !await lookup(dest)) {
           a.status="review";a.reason="未找到已确认的原型，未写入棋子";continue;
@@ -148,7 +165,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (state.startsWith("冲突")) {a.status="review";a.reason=state;continue;}
       let doc:Native|undefined;
       if (state==="新增") {
-        const paths=[...byRow.get(r.uuid)??[]].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
+        const paths=p.mapping.template?[]:[...(byRow.get(r.uuid)??[])].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
         for (const path of paths) {
           if (!path || seenMedia.has(path) || options.stop()) continue;
           const m=manifest.get(path);
@@ -170,7 +187,10 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
         if (options.stop()) {result.paused=true;a.reason="中断待续：重新选择同包";continue;}
         if (paths.some(path=>pendingMedia.has(path))) p.notes.push("媒体待核对：缺失文件按清单补齐后刷新；校验失败的文件未关联");
         let data:Target;
-        if (r.message?.private) {
+        if (p.mapping.template) {
+          data=p.parent?.type==="Folder" && accepted.has(p.parent)?{folder:p.parent.id}:{};
+          p.notes.push("已选择 PF1 合集原型，复制其数值与图像，不使用外来角色资料");
+        } else if (r.message?.private) {
           if (!options.secret) {a.reason="未授权私聊";continue;}
           const sealed=await seal(r,options.secret,p.id);
           data={_id:p.id,name:`[PF1] 受限归档 ${p.id.slice(-5)}`,ownership:{default:0},

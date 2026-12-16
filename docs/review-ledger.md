@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -48,6 +49,27 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.3.0 · P12-UniversalImport 通用跨系统团本导入助手 + FVTT v9–v14 主版本分层适配 + 六角格策略
+- **交付版本**：`v1.3.0`（基于 `c053508` / `v1.2.4`；请用 `git diff c053508..HEAD` 核验）
+- **本轮开发任务范围（P12-UniversalImport）**：
+  1. **按 FVTT 主版本分层适配架构（`src/exchange/offline/generations.ts`、`geometry.ts`、`source.ts`、`scene.ts`、`tools/convert-world.mjs`）**：将离线导入管道重构为「统一识别入口 + `v9`/`v10`/`v11`/`v12`/`v13`/`v14` 独立纯函数前置归一化器」，支持按 `coreVersion`/`compatibility`/存储与字段形态自动路由，同时新增 CLI `--core-version <9|10|11|12|13|14>` 手动覆盖；支持上限由 v13 扩至 v14（含 v14 `Scene.levels` 多楼层与 v12+ 原生静态 `Region` 白名单形状，清除 Region 行为/脚本）；
+  2. **通用跨系统团本导入契约与无损通用资产搬运（`src/exchange/contract.ts`、`matching.ts`、`mapping.ts`、`importer.ts`、`panel.ts`、`offline/convert.ts`）**：保持 PF1 在线导出与历史离线迁移包 100% 兼容，新增诚实源系统与模式字段（`sourceSystem`、`importMode: "pf1-native" | "cross-system-adventure"`），导入非 PF1 包前在向导顶部醒目提示并需指定 GM 显式确认；无损搬运场景（底图/偏移/门墙/灯光/图块/导航/静态 Region/v14 楼层）、多页图文日志（安全富文本与内部 UUID 链接重连）、音轨/滚动表/目录与地图 Token 站位/朝向/隐藏/视野，全面复用 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/` 六类归整与安全清洗；
+  3. **跨系统生物智能匹配与诚实占位策略（`src/exchange/matching.ts`、`mapping.ts`、`panel.ts`）**：提取非 PF1 Actor 规范参考摘要（原名、立绘/原型 Token、体型、参考等级/CR、原系统与摘要），支持按名称/中英文登记名在当前世界与已启用可读 PF1 Actor 合集（严格遵守 P10 书目开关与观察权限）中匹配复用，或默认生成干净的极简 PF1 NPC 占位卡（绝不硬算错数、不污染已匹配原型、非关联棋子不写异系统差量）；
+  4. **六角格（Hex）与无格地图显式处理策略（`src/exchange/panel.ts`、`mapping.ts`、`offline/geometry.ts`）**：导入预检自动识别并标注横/纵六角格与无格场景，默认「原样保留」并支持逐图切换为「转换为 5 尺方格」，在签收页/场景条目旁提供一键跳转 P11 交互式地图网格对齐助手（遵循 `gmPrep` 与指定 GM 权限）。
+- **明确非目标（不审作缺漏）**：本轮聚焦分层适配底座与跨系统团本闭环，**不展开六代全矩阵大批量实测**（由下一棒 `P9-Matrix` 专门执行）；不转换异系统数值/规则/脚本/效果/Region 行为；不将方格战斗规则硬套六角格。
+- **关键文件与产出**：`src/exchange/{contract,exporter,importer,mapping,matching,native,panel,visual}.ts`、`src/exchange/offline/{assets,convert,generations,geometry,scene,source}.ts`、`tools/{convert-world,copy-media}.mjs`、`tests/fixtures/universal.mjs`、`tests/{generations,scene-geometry,universal-import,offline-world}.test.mjs`、`docs/p12-universal-import-acceptance.md`、`docs/p12-universal-import-deferred-issues.md`、`docs/p9-world-import-cli.md`。
+- **重点审核焦点**：
+  1. **六代主版本分层适配与 `--core-version` 边界**：核查 `v9`～`v14` 独立纯函数归一化器互不污染、`coreVersion` 自动检测与覆盖校验（不改变 NeDB/LevelDB 数据库类型、正确拒绝 v15+ 或矛盾系统声明）、既有 PF1 v1 与离线格式 100% 向后兼容；
+  2. **跨系统契约隔离、反伪造数值与权限/P10 治理**：核查非 PF1 包强制显式 GM 确认、绝不把异系统数值硬算进 PF1 卡、同名匹配严格过滤 P10 书目开关/Ban List 与观察权限、关联世界 NPC 不改原卡、合集复用不遗留外来物品/头像污染、重导判重零新增与失败补偿回滚；
+  3. **跨系统安全清洗（HTML/SVG/路径/宏/Region 行为）**：核查非 PF1 宏与脚本彻底隔离仅登记不执行、Region 行为清零、v14 多楼层与图块初始楼层归属合法、富文本/日志标签零 XSS 注入、`pf1-reborn-media/` 媒体归整与防穿越红线无回退；
+  4. **六角/无格策略、P11 跳转与合规**：核查横/纵六角与无格逐图策略切换、保留 vs 转 5 尺方格坐标完整性、签收页跳转 P11 标定助手遵循 `gmPrep` 与指定 GM 权限、`1.3.0` 版本清单一致性及 `resource/` 零跟踪与零第三方版权泄露。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 61 个测试文件、**2,327 项全部通过**（新增 37 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成 PF2e v14 世界与 5e v13 Adventure 双样本导入（原型匹配新增 12、占位模式新增 13，失败 0，冷重登重导新增 0）、六类媒体 HTTP 200、3.5e 合集 P10 开关匹配与复制、六角保留/转方格与 P11 跳转、v14 多楼层与图块初始层归属及玩家零入口验证；Gemini 4 Neon 首审 3 High + 6 Medium 已全部修复并复核闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.2.4 · P11.5-RealServerMigration 第二轮复审收口补丁
 - **交付版本**：`v1.2.4`（基于 `339ffe0`；请用 `git diff 339ffe0..HEAD` 核验）

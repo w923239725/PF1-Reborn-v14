@@ -11,12 +11,14 @@ import { buildHealthHint, checkTokenHealth, HealthInputError, initial, manualHea
 import { inspectPlan, migrate, prepare, redact, tally, type Result } from "./importer";
 import { destinations, privateArchives, registerLedger } from "./native";
 import { unseal } from "./private";
-import { enabled as prepEnabled, guard as guardPrep } from "../prep/store";
+import { enabled as prepEnabled, guard as guardPrep, say } from "../prep/store";
 import { bindImportGrid } from "../prep/import-grid";
+import { calibrate } from "../prep/grid";
+import { creatureMatches, type Match } from "./matching";
 import type { GridResult } from "../prep/model";
 import { liveInput } from "../flow";
 
-const title="导入 PF1 迁移包 / Import PF1 ZIP";
+const title="导入 PF1 / 跨系统团本 · Import adventure";
 const api = () => foundry.applications.api.DialogV2;
 function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
   const b=root.ownerDocument.createElement("button");
@@ -39,7 +41,9 @@ async function choose() {
   let selected:File|undefined;
   const ok=await api().confirm({window:{title},rejectClose:false,
     content:`<section class="reborn-battle"><p>仅在备份后的独立世界试导。请勿分享带私聊的原包。单包 ≤128 MiB。</p>
-      <p>选择迁移包或 v9–10 NeDB 原包。v11–13 原包先运行：<code>npm run convert:world -- "输入.zip" -o "迁移.zip" --media</code></p>
+      <p>${say("选择迁移包或 v9–10 NeDB 原包。支持 PF1、PF2e、5e、3.5e 等。v11–14 原包先运行：",
+        "Select a transfer ZIP or a v9–10 NeDB package. For v11–14 worlds and adventures run:")}</p>
+      <code>npm run convert:world -- "input.zip" -o "transfer.zip" --media</code>
       <label data-drop style="border:1px dashed;padding:1em">选择或拖放一个 .zip / Drop ZIP
       <input type="file" name="archive" accept=".zip,application/zip"></label><small data-picked></small></section>`,
     render:(_,dialog)=>{
@@ -65,8 +69,27 @@ function option(id:string,name:string,selected=false) {
 }
 const options=(keys:readonly string[],selected?:string)=>keys.map(k=>option(k,label(k),k===selected)).join("");
 
-function details(p:Plan,i:number,docs:ReturnType<typeof destinations>) {
+function gridChoice(p:Plan,i:number) {
+  const type=p.row.scene?.gridType;
+  if (type===undefined || type===1) return "";
+  const name=type===0?say("无格","Gridless"):type<4?say("横向排列六角格（尖顶）","Row hexes (pointy)"):say("纵向排列六角格（平顶）","Column hexes (flat)");
+  return `<label><strong>⚠ ${name}</strong><select name="gridMode${i}" data-grid-choice="${type}">
+    ${option("keep",say("原样保留 · 探索或手裁（推荐）","Keep original · exploration (recommended)"))}
+    ${option("square",say("改为 5 尺方格 · 战斗用，导入后可标定","Convert to 5 ft squares · align after import"))}</select></label>`;
+}
+
+function details(p:Plan,i:number,docs:ReturnType<typeof destinations>,matches:Match[]) {
   const r=p.row;
+  if (r.foreign) {
+    const f=r.foreign;
+    const info=[f.system,f.size,f.level && `Level ${f.level}`,f.cr && `CR ${f.cr}`,f.summary.slice(0,250)].filter(Boolean);
+    return `<p>${esc(info.join(" · "))}</p>${r.pack?"":`<label>${say("匹配 PF1 生物","Match PF1 creature")}
+      <select name="match${i}" data-creature-match="${i}">${option("",say("新建 NPC 占位卡（默认）","Create NPC placeholder (default)"))}
+      ${matches.map(c=>option(c.uuid,`${c.name} · ${c.pack??"World"} · ${c.uuid.slice(-6)}`)).join("")}</select></label>
+      ${matches.length===1?`<button type="button" data-use-match="${i}">${say("关联唯一同名生物","Use unique name match")}</button>`:""}
+      <button type="button" data-find-match="${i}">${say("另按名称查找","Find another by name")}</button>`}`;
+  }
+  if (r.foreignItem) return `<small>${say("仅图文参考","Reference only")}</small>`;
   const actors=r.actor?.classes??[];
   const duplicates=docs.filter(d=>d.uuid.startsWith(`${p.type}.`) && d.name===r.name);
   const choices=duplicates.map(d=>option(d.uuid,`${d.name} · ${d.uuid}`)).join("");
@@ -74,6 +97,7 @@ function details(p:Plan,i:number,docs:ReturnType<typeof destinations>) {
   if (choices && primary.includes(p.type) && !p.parent?.row.actor && !r.pack && !r.message) {
     form+=`<label>同名：<select name="existing${i}">${option("","另建，不覆盖")}${choices}</select></label>`;
   }
+
   if (r.kind==="Actor") {
     form+=`<p>HP ${r.actor?.stats.hp??"?"}/${r.actor?.stats.max??"?"} · AC ${r.actor?.stats.ac??"?"} · ${esc(r.actor?.race??"")}</p>
       <select name="mode${i}">${option("fixed","手填卡：确认旧版实时值，不加永久修正")}${option("build","按下列映射重算：核对种族前属性 / 生命骰合计")}</select>
@@ -96,6 +120,8 @@ function details(p:Plan,i:number,docs:ReturnType<typeof destinations>) {
 
 async function repair(t:Transfer) {
   const initialPlan=await prepare(t,new Map(),new Map());
+  const m=t.manifest,cross=m.importMode==="cross-system-adventure";
+  const matches=cross?await creatureMatches(t.rows.filter(r=>r.foreign && !r.pack).map(r=>r.name)):new Map<string,Match[]>();
   const docs=destinations();
   const rows:string[]=[];
   const grids=new Map<string,GridResult>();
@@ -107,14 +133,18 @@ async function repair(t:Transfer) {
     for (const ref of r.links) if (!initialPlan.links.has(ref)) missing.add(ref);
     rows.push(`<div><label><input type="checkbox" name="pick${i}" data-kind="${r.kind}" checked>
       ${r.kind} · ${esc(r.message?.private?"私聊":r.name)} · ${state}</label>
-      <small>${esc(r.uuid)} ${r.notes.length?" · 待核对":""}</small>${details(p,i,docs)}
+      <small>${esc(r.uuid)} ${r.notes.length?" · 待核对":""}</small>${gridChoice(p,i)}${details(p,i,docs,matches.get(r.name)??[])}
       ${r.scene?.gridType===1 && r.scene.grid>=20 && prepEnabled()?`<button type="button" data-prep-import="${i}">网格标定 / Grid</button>`:""}</div>`);
   }
   const refs=[...missing];
-  const m=t.manifest;
-  const offline=m.sourceFormat && m.sourceFormat!=="v13-exporter";
+  const offline=!cross && m.sourceFormat && m.sourceFormat!=="v13-exporter";
   const incomplete=t.rows.filter(r=>r.kind==="Actor" && r.actor?.offline && (r.actor.stats.hp===null || r.actor.stats.max===null)).length;
-  const data=await liveInput("预检与映射修复台 / Review",`<p>${esc(m.world)} · ${m.sourceFormat??"v13-exporter"} · ${m.core} / PF1 ${m.systemVersion} · v${m.version}
+  const data=await liveInput("预检与映射修复台 / Review",`${cross?`<fieldset data-adventure-warning>
+    <legend><strong>⚠ ${say("跨系统团本模式","Cross-system adventure")}</strong></legend>
+    <p>${say("搬运地图、日志与媒体。生物可关联已有 PF1 原型或生成占位卡。物品仅作参考；不转换原系统战斗数值。合集匹配会复制为世界 NPC。",
+      "Imports maps, journals and media. Match PF1 creatures or create placeholders. Items are references only. No combat stats are converted. Pack matches create a world NPC.")}</p>
+    <label><input type="checkbox" name="confirmAdventure">${say("我确认按跨系统模式导入","Confirm adventure-only import")}</label></fieldset>`:""}
+    <p>${esc(m.world)} · ${m.sourceFormat??"v13-exporter"} · ${m.core} / ${esc(m.system)} ${esc(m.systemVersion)} · v${m.version}
     ${m.count} 条 · ${m.media.length} 路径 / ${m.media.filter(x=>x.included).length} 文件 · 受限聊天 ${privateRows}</p>
     ${offline?`<p>离线原包没有旧系统实时推导。生命不完整 ${incomplete} 项；请展开映射核准。留空时仅建待审卡：未知当前生命暂用 1，未知上限暂用当前生命（最低 1）；缺失防御、攻击等沿用新卡初值，不代表原值。宏和模块只进隔离报告。</p>`:""}
     <select name="selection">${option("picked","按下方勾选（默认全选）")}${option("all","整包全选")}${option("none","仅预检，不写入")}</select>
@@ -125,21 +155,61 @@ async function repair(t:Transfer) {
     <details ${refs.length?"open":""}><summary>断开的引用 ${refs.length}</summary>
       ${refs.map((ref,i)=>`<label>${esc(ref)}<select name="ref${i}">${option("","不猜测，列入待核对")}${docs.map(d=>option(d.uuid,`${d.name} · ${d.uuid}`)).join("")}</select></label>`).join("")}</details>
     <p>已存在的目标不覆盖；重新选择同包和相同映射即可续传。仅在明确关联时使用同名文档。</p>${rows.join("")}`,"核对选择",
-    root=>{if (prepEnabled()) bindImportGrid(root,t,initialPlan.plans.map(p=>p.row),grids);});
+    root=>{
+      if (prepEnabled()) bindImportGrid(root,t,initialPlan.plans.map(p=>p.row),grids);
+      for (const b of root.querySelectorAll<HTMLButtonElement>("[data-use-match]")) b.onclick=()=>{
+        const select=root.querySelector<HTMLSelectElement>(`[data-creature-match="${b.dataset.useMatch}"]`);
+        if (select) select.selectedIndex=1;
+      };
+      for (const b of root.querySelectorAll<HTMLButtonElement>("[data-find-match]")) b.onclick=async()=>{
+        const i=Number(b.dataset.findMatch);
+        const select=root.querySelector<HTMLSelectElement>(`[data-creature-match="${i}"]`);
+        if (!select) return;
+        try {
+          checkGM();
+          const form=await input(say("输入 PF1 生物名称","Enter a PF1 creature name"),'<input name="name" required maxlength="256">');
+          const name=String(form?.name??"").trim();
+          if (!name) return;
+          const found=(await creatureMatches([name])).get(name)??[];
+          if (!found.length) return ui.notifications.warn(say("没有可用的同名生物。","No available creature matched."));
+          const choices=matches.get(initialPlan.plans[i].row.name)!;
+          for (const match of found) {
+            if (!choices.some(c=>c.uuid===match.uuid)) choices.push(match);
+            if (![...select.options].some(o=>o.value===match.uuid))
+              select.add(new Option(`${match.name} · ${match.pack??"World"} · ${match.uuid.slice(-6)}`,match.uuid));
+          }
+          select.value=found.length===1?found[0].uuid:"";
+          if (found.length>1) ui.notifications.info(say("有多项匹配，请从列表选择。","Multiple matches. Select one from the list."));
+        } catch {ui.notifications.warn(say("请核对权限与合集。","Check access to creature packs."));}
+      };
+    });
   if (!data || data.selection==="none") return;
   checkGM();
+  if (cross && data.confirmAdventure!==true) {
+    ui.notifications.warn(say("请先确认跨系统团本模式。","Confirm cross-system adventure mode first."));
+    return;
+  }
   const choices=new Map<string,Mapping>(),repairs=new Map<string,string>();
   refs.forEach((ref,i)=>{if(data[`ref${i}`]) repairs.set(ref,String(data[`ref${i}`]));});
   for (const [i,p] of initialPlan.plans.entries()) {
     const r=p.row;
     const choice=initial(r);
     if ((data.selection!=="all" && data[`pick${i}`]!==true) || (r.message?.private && data.private!==true)) choice.action="skip";
-    else if (data[`existing${i}`]) {
+    else if (r.foreign) {
+      const value=data[`match${i}`];
+      if (value) {
+        const pick=matches.get(r.name)?.find(c=>c.uuid===value);
+        if (!pick || r.pack) throw new Error("Unknown creature selection");
+        if (pick.pack) choice.template=pick.uuid;
+        else {choice.action="use";choice.target=pick.uuid;}
+      }
+    } else if (data[`existing${i}`]) {
       choice.action="use";choice.target=String(data[`existing${i}`]);
     } else if (r.kind==="Actor" && data[`mode${i}`]==="build") {
       choice.action="build";choice.race=String(data[`race${i}`]);choice.flexible=abilities.find(k=>k===data[`ability${i}`]);
       choice.jobs=r.actor?.classes.map((_,n)=>String(data[`job${i}_${n}`]));
-    } else if (r.kind==="Item" && r.subtype==="spell") choice.spell=String(data[`spell${i}`]??"");
+    } else if (!r.foreignItem && r.kind==="Item" && r.subtype==="spell") choice.spell=String(data[`spell${i}`]??"");
+    if (choice.action==="create" && r.scene && r.scene.gridType!==1 && data[`gridMode${i}`]==="square") choice.square=true;
     if (r.actor?.offline && (choice.action==="fixed" || choice.action==="build" || r.kind==="Token" && choice.action==="create")) {
       const health=manualHealth(choice.action,data[`hp${i}`],data[`max${i}`]);
       if (health) choice.health=health;
@@ -178,7 +248,7 @@ ${placeholders?`其中 ${placeholders} 张卡缺少实时生命，确认仅建�
   try {
     let outcome:Result|undefined;
     await turnWrite(async()=>{
-      outcome=await migrate(t,prepared,{secret,limit:limit||Infinity,media:data.media===true,stop:()=>stop,
+      outcome=await migrate(t,prepared,{secret,limit:limit||Infinity,media:data.media===true,confirmAdventure:data.confirmAdventure===true,stop:()=>stop,
         progress:(n,total,failed)=>{
           status.textContent=`${Math.floor(n*100/Math.max(1,total))}% · ${n} / ${total}`+
             (failed?` · ${game.i18n.localize("Reborn.Import.Failed")}: ${failed}`:"");
@@ -197,7 +267,9 @@ async function report(result:Result) {
   const view=Object.entries(counts).map(([kind,v])=>`${kind} ${v.input} = ${v.automatic} / ${v.review} / ${v.skipped} / ${v.failed}`);
   const scenes=result.entries.filter(e=>e.kind==="Scene" && e.target);
   const navHint=scenes.length && scenes.every(e=>![...game.scenes].some(s=>`Scene.${s.id}`===e.target && s.navigation));
-  const data=await input("迁移签收 / Audit",`<strong>${esc(state)} · ${esc(game.i18n.localize("Reborn.Import.Failed"))}: ${failed} · 新增 ${result.created} · 核账 ${result.entries.length}</strong>
+  const alignable=scenes.filter(e=>e.mapping?.square && e.target?.startsWith("Scene."));
+  const data=await liveInput("迁移签收 / Audit",`<strong>${esc(state)} · ${esc(game.i18n.localize("Reborn.Import.Failed"))}: ${failed} · 新增 ${result.created} · 核账 ${result.entries.length}</strong>
+    ${prepEnabled()?alignable.map((e,i)=>`<button type="button" data-align-import="${i}">${esc(e.name)} · ${say("标定 5 尺方格","Align 5 ft grid")}</button>`).join(""):""}
     <p>输入 = 自动 / 待审 / 跳过 / 失败\n${esc(view.join("\n"))}</p>
     ${navHint?`<p>${esc(game.i18n.localize("Reborn.Import.NoNavigation"))}</p>`:""}
     <details><summary>${esc(game.i18n.localize("Reborn.Import.CopyList"))} (${result.media.length})</summary>
@@ -206,7 +278,18 @@ async function report(result:Result) {
     <label><input type="checkbox" name="redacted">下载脱敏统计</label>
     <label><input type="checkbox" name="sign">已核对，签收无待续、无失败批次</label>`+
     result.entries.map(e=>`<details><summary>${esc(e.name)} · ${esc(e.reason)}</summary>
-      <pre style="white-space:pre-wrap">${esc(JSON.stringify(e,null,2))}</pre></details>`).join(""),"完成");
+      <pre style="white-space:pre-wrap">${esc(JSON.stringify(e,null,2))}</pre></details>`).join(""),"完成",root=>{
+        for (const b of root.querySelectorAll<HTMLButtonElement>("[data-align-import]")) b.onclick=async()=>{
+          b.disabled=true;
+          try {
+            guardPrep();
+            const scene=game.scenes.get(alignable[Number(b.dataset.alignImport)].target!.slice(6));
+            if (!scene || scene.getFlag(scope,"source")!==scene.id) throw new Error("Scene changed");
+            await calibrate(scene);
+          } catch {ui.notifications.warn(say("无法标定，请核对场景和权限。","Check the scene and GM permissions."));}
+          finally {b.disabled=false;}
+        };
+      });
   if (!data) return;
   checkGM();
   const signed=!!data.sign && !result.paused && !failed;
@@ -231,8 +314,17 @@ export function initImport() {
   registerLedger();
   Hooks.on("renderCreatureSheet",({actor},html)=>{
     if (!game.user.isGM) return;
+    const reference=actor.getFlag(scope,"adventureReference");
     const state=actor.getFlag(scope,"offlineReview");
     const header=html.querySelector("[data-dashboard-overview],.reborn-compact-toolbar,.reborn-hero");
+    if (header && reference && !header.querySelector("[data-adventure-reference]")) {
+      const warning=html.ownerDocument.createElement("strong");
+      warning.dataset.adventureReference="";
+      warning.textContent=say("跨系统占位卡：待 GM 用 SBC 或手填补齐战斗数值。","Placeholder: GM must supply PF1 stats via SBC or by hand.");
+      const info=html.ownerDocument.createElement("small");
+      info.textContent=Object.entries(reference).map(([k,v])=>`${k}: ${v}`).join(" · ");
+      warning.append(info);header.append(warning);
+    }
     if (!header || !state || header.querySelector("[data-import-review]")) return;
     const warning=html.ownerDocument.createElement("small");
     warning.dataset.importReview="";
