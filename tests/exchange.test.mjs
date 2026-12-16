@@ -121,3 +121,11 @@ it("keeps private history outside public text, restricts decryption, and produce
   expect(tally(result).Actor).toEqual({input:4,automatic:1,review:1,skipped:1,failed:1});
   expect(JSON.stringify(redact(result))).not.toMatch(/hidden|secret|private alias|unknown/);
 });
+
+it("accepts both 1.0.0 and legacy 0.7.0 exporter manifests and rejects unknown exporter versions",async()=>{
+  const v1 = await readZip(await makeZip({...header,exporter:"1.0.0"},[chat],{}));
+  expect(v1.manifest.exporter).toBe("1.0.0");
+  const legacy = await readZip(await makeZip({...header,exporter:"0.7.0"},[chat],{}));
+  expect(legacy.manifest.exporter).toBe("0.7.0");
+  await expect(makeZip({...header,exporter:"0.9.9"},[chat],{})).rejects.toThrow();
+});

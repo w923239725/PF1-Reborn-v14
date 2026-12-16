@@ -239,7 +239,7 @@ async function exportWorld(selected:Group[],privateOK:boolean,include:boolean) {
     !!await confirm(`确认媒体均为自建或已授权，打包 ${size} 字节（约 ${(size/1048576).toFixed(2)} MiB）？超大资源请单独复制媒体目录。`));
   localGM();
   const zip = await makeZip({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
-    exporter:"0.7.0",world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
+    exporter:"1.0.0",world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
   localGM();
   download(`pf1-${game.world.id}-${Date.now()}.zip`,zip);
   ui.notifications.info(`ZIP · ${rows.length} 条 / ${media.filter(m=>m.included).length} 媒体 / ${media.filter(m=>m.issue).length} 待核对`);
