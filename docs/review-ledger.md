@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.10** | **P15.8-TableDepth** | 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查 7 合 1：GM 专属全队速查矩阵与公开单卡/本地暗骰点名、濒死/失能/流血/稳定/死亡与 P15 编年史联动、属性伤/吸取/非致命伤与 P13 临时黄项区分、负向等级 24h 强韧/防死/复原、可见威胁防御施法专注、轮/分/日毒病折磨追踪及全队 8 小时扎营长休可撤销结算（不含 SBC/迁移字段） | 70 文件 / 2,548 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 待审核 |
+| **v1.4.10** | **P15.8-TableDepth** | 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查 7 合 1：GM 专属全队速查矩阵与公开单卡/本地暗骰点名、濒死/失能/流血/稳定/死亡与 P15 编年史联动、属性伤/吸取/非致命伤与 P13 临时黄项区分、负向等级 24h 强韧/防死/复原、可见威胁防御施法专注、轮/分/日毒病折磨追踪及全队 8 小时扎营长休可撤销结算（不含 SBC/迁移字段） | 70 文件 / 2,548 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
 | **v1.4.9** | **P15.5-TableQoL 复审补丁** | 闭环 `v1.4.8` 复审唯一余项 `P15.5-R2-M1`（玩家端移动与 GM 确认双有界集合 16 条 / 8 秒按 `move.id` 配对，切图/换回合/删战斗清空缓冲防连续移动交错漏报）与 `P15.5-R2-L1`（早操最终 `phase:"done"` 用独立副本提交不提前改写内存状态）（新增 9 项回归） | 69 文件 / 2,526 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
 | **v1.4.8** | **P15.5-TableQoL 返工** | 闭环 `v1.4.7` 审查指出的全部 `P15.5-H1`（无骰申请 + 指定 GM 锁内独立掷骰 + 按 `(seal, actorId, day)` 持久化同日锁）、`P15.5-H2`（引导移动 `entry.seen` 排除秘密/隐藏/隐形威胁者）、`P15.5-M1`～`P15.5-M6`（公开远程/施法双模式脱敏提醒与私有借机/隐形裁剪、派生缓存纳入 `identified`、早操最终写入失败重读账本补偿、规则型 Buff 压制、密封副本与世界装备顶层操作符拦截、实际方案特效绑定）及 `P15.5-L1`～`L3`（新增 15 项回归及 14.360 双端真机复验） | 69 文件 / 2,517 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
@@ -65,7 +65,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.10 · P15.8-TableDepth 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查
+### [已审 · 需返工] v1.4.10 · P15.8-TableDepth 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查
 - **交付版本**：`v1.4.10`（基于 `d7e59c1`；请用 `git diff d7e59c1..HEAD` 核验）
 - **本轮开发任务范围（P15.8-TableDepth，7 项高内聚模块）**：
   1. **GM 一键全队点名检定（公开单卡 / 本机暗骰）+ 全队速查矩阵（`src/depth/{party,party-panel}.ts`、`public/party.css`）**：严格仅指定在线正式 GM 可见可操作；提供全队只读速查矩阵（HP/AC/三豁免/察觉/察言观色/先攻/负重/语言感官）；支持选技能/豁免与可选 DC，公开投发单张全队汇总卡（拒绝非公开角色），暗骰仅在 GM 面板本地汇总零聊天泄露；
@@ -85,7 +85,34 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 70 个测试文件、**2,548 项全部通过**（新增 22 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成全部 7 项实测（公开/暗骰点名与无越权、力量伤 2 与 P13 黄项、吸取与非致命伤、负向等级 `9/35→4/30` 与 24h 强韧撤回、隐形/秘密零专注威胁、DC99 失败扣位撤回、濒死/稳定/流血/死亡写入编年史及撤回、轮毒与日病、全队扎营 `+28,800s` 与 `4→14/9→19 HP`/资源归零及完整撤回）；Gemini 4 Neon 初审 8 项已逐项整改并复核确认。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 7 Medium / 6 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `d7e59c1..e97cbde`（54 文件，+2,712 / -82 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（70 文件 / 2,548 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：`requireDirector()` + `protectedPath`（含 5 个伤情新字段）+ `ASSISTANT:"NONE"` 受限账本权限隔离；暗骰点名纯本地零聊天零旗标、公开点名拒非公开角色；防御施法专注严格视野裁剪不暴露秘密/隐藏/隐形威胁者；P15 编年史可见性裁剪与战斗共享摘要零泄露 `survival` 明细；未触碰 `sbc`/迁移映射/`README`/`ROADMAP`；`public/depth.css`/`public/party.css` 零外链严格作用域隔离、全链路零 XSS；`1.4.10` 全清单与 `RELEASE_NOTES_v1.4.10.md` 一致。
+  - **High（1 项，阻断封板）**：
+    - **`P15.8-H1`（`src/depth/rules.ts:82-85,91-99,129-131,163-165`、`src/character/rules.ts:167-168,198`、`src/models.ts:137`、`src/character/companion.ts:20-27`）**：体质（CON）属性伤害与属性吸取仅扣减 `hp.max` 而未按 PF1 规则同步扣减/恢复当前生命 `hp.value`（双子代理共同实锤）。例如 5 HD、CON 12、35/35 HP 角色承受 4 点 CON 伤害后出现 `35/25 HP`（当前血量悬空高于上限）；10/35 HP 承受 6 点 CON 伤害本应降至 `-5/20 HP` 进入濒死，却停在 `10/20` 误判 `well`；后续经复原/休息恢复 CON 伤时亦未同步回补对应的当前 HP。
+      - **整改要求**：在直接调整、折磨发作、复原与休息变更 `abilityDamage.con` / `abilityDrain.con` 时，按前后实际最大 HP 变化量（尊重每 HD 至少 1 HP 与 `hp.max >= 1` 下限）同步增减 `v.hp`（下降清除 `stable`，回升至 `>= 0` 清除 `stable` 且回补不超过新 `hp.max`），覆盖建卡角色、手填卡与动物伙伴并补齐单测。
+  - **Medium（7 项，阻断封板）**：
+    - **`P15.8-M1`（`src/depth/health.ts:8-15`、`src/character/rules.ts:166-168`）**：`profile()` 通过已被 `Math.max(0, ...)` 截断的 `hero.score.con + s.abilityDrain.con` 反推吸取前基准 CON。当 CON 吸取超过基准体质（如 CON 12 吸取 16 → `score.con = 0`）后，减少吸取至 12（真实 CON 仍为 0 应死）或清除吸取但 `hp = -13 <= -12` 时，`base` 被错误反推为 16 导致生死状态与编年史死亡高光严重误判。
+      - **整改要求**：在 `derive()` 中保留吸取前基础属性（如 `baseScore`），`health.ts:9` 直接读取吸取前 CON，不再通过截断后的 `hero.score.con` 反推，补齐超限吸取/减吸取/编年史回归测试。
+    - **`P15.8-M2`（`src/economy/ledger.ts:206-213,535-556`、`src/depth/party.ts:93-97,133-138`）**：扎营事务两处缺口——① `landed()` 对 `s.kind === "clock"` 只要 `worldTime === s.after` 即无条件返回 `true`（缺少写入归属证明），若外部推进时间恰好命中 `s.after`，补偿会误把外部推进的世界时间倒退；② `undoInTurn()` 撤销 `camp` 时未重新校验 `[...game.combats].some(c => c.started)`，开战后仍能撤营倒退时钟。
+      - **整改要求**：为时钟步骤建立写入归属标记（如专用受限时钟修订/标记，无法证明归属时不自动倒退时钟而入待核对）；`undoInTurn()` 对 `camp` 重新校验无进行中战斗，补齐外部同值推进与战斗中拒撤回归测试。
+    - **`P15.8-M3`（`src/depth/rules.ts:62-80,112-115`、`src/spells/cast.ts:397-423`）**：普通治疗（生存面板 `+HP` 与法术治疗）可直接将 `status === "dead"` 的已死亡角色（如 `CON 12, HP -12` 治疗 +3 变 `-9`）拉活回 `stable`/`dying`。
+      - **整改要求**：普通治疗与自然休息禁止对已死亡角色生效（拒绝或明确要求走独立 GM 纠错/复活操作），补齐死亡目标拒普通治疗单测。
+    - **`P15.8-M4`（`src/depth/health.ts:17-22`、`src/depth/rules.ts:62-66`、`src/lab/turn.ts:56-69`）**：非 CON 属性（STR/DEX/INT/WIS/CHA）伤害达到当前属性值或吸取至 0 时，`healthState()` 与 `state()` 仅查了 `con`，仍返回 `well` 允许正常行动（违背 PF1 昏迷/无助规则）。
+      - **整改要求**：对已知六项属性统一判断非 CON 属性损伤达阈值或吸取归 0 进入无助/昏迷并限制行动（未知属性手填卡保持手裁），补齐回归测试。
+    - **`P15.8-M5`（`src/spells/cast.ts:220-224`、`src/chronicle/record.ts:142-143`）**：专注失败流失法术将 `e.targets = []` 且无 `e.results`，导致 `chronicle/record.ts:142` 的兜底分支误将失败施法记为 `outcome: "success"`。
+      - **整改要求**：为专注失败设置结构化标记/结果，使编年史按 `outcome: "failure"` 记录并保留原 `b:${e.id}` 撤销去噪，补单测。
+    - **`P15.8-M6`（`src/depth/concentration.ts:33-37`、`src/lab/actions.ts:116`）**：手填 NPC 圣武士专注检定错用 `WIS` 代替 `CHA`（与 `daily.ts:13` 冲突），且 `concentration.ts:37` 与 `actions.ts:116` 的 `score - abilityDrain` 缺少 `Math.max(0, ...)` 下限截断。
+      - **整改要求**：复用统一职业施法属性映射（`paladin -> cha`）并对两处吸取计算补齐 `Math.max(0, ...)`，补单测。
+    - **`P15.8-M7`（`src/spells/cast.ts:405-406,552-570`、`src/depth/rules.ts:54-57`）**：战斗中施放的 `death-ward` 被效果管理（`cancel`）提前解除后，`warded()` 仍按独立的 `survival.ward` 继续压制负向等级。
+      - **整改要求**：将战斗 `survival.ward` 绑定原始法术事件/授予键，提前解除时同步失效、撤销解除时恢复，补单测。
+  - **Low（6 项，非阻塞，建议顺手收口）**：
+    - **`P15.8-L1`（`src/character/rules.ts:183`）**：高敏穿甲时将敏捷伤罚值应用在护甲最大敏捷上限之后（`Math.min(enc.cap, mod(score.dex)) - damagePenalty(bag, "dex")`），避免 DEX 伤被护甲上限吃掉。
+    - **`P15.8-L2`（`src/models.ts:137`、`src/spells/cast.ts:414`、`src/depth/index.ts:61-70`、`src/character/sheet.ts:90-104`）**：`models.ts:137` 优先取 `base.creature?.level ?? base.battle?.level ?? 1`；`cast.ts:414` `restoration` 消 `enervation` 回升 `hp >= 0` 时清 `stable = false`；`depth/index.ts` 刷新 `death-ward` 补充当前场景非链接棋子；单卡 `rest()` 对齐 `requireDirector()` 并拒绝死亡角色。
+    - **`P15.8-L3`（`src/depth/service.ts:41-43,93-104`）**：流血中角色在回合初持续伤害后的自动稳定失败 -1 HP 规则细化。
+    - **`P15.8-L4`（`src/depth/party.ts:104-107`、`src/depth/rules.ts:82-85`）**：长期照料同步翻倍 8 小时属性伤恢复（`-2`）与非致命伤按小时恢复精度打磨。
+    - **`P15.8-L5`（`src/lab/battle-ledger.ts:156-166`）**：非致命伤昏迷与非 HP 死亡同步解除擒抱关系。
+    - **`P15.8-L6`（`src/depth/panel.ts:347-360`、`src/depth/health.ts:12-14`）**：编辑语言/感官时分离手动 `diehard` 标记与专长派生值，避免固化专长派生的 `diehard: true`。
 
 ---
 
