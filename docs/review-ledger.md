@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
+| **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 已验收封板 |
 | **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | **需返工** |
@@ -48,7 +48,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.2.3 · P11.5-RealServerMigration 独立审查收口补丁
+### [已复审 · 需返工] v1.2.3 · P11.5-RealServerMigration 独立审查收口补丁
 - **交付版本**：`v1.2.3`（基于 `6149f16`；请用 `git diff 6149f16..HEAD` 核验）
 - **本轮补丁范围**：
   - `P11.5-H1`（High，安全漏洞）：`passiveSVG()` 弃用 `\b`，改为严格无前缀开始/结束标签白名单、禁止 `xmlns:` 与任何带 `:` 标签名、收紧危险属性边界并拒绝注释/属性值内 `<`，补齐命名空间 SVG 攻击负例（`media.test.mjs`、`copy-media.test.mjs`）；
@@ -60,7 +60,22 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 58 个测试文件、**2,287 项全部通过**（新增 14 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板与三份 ZIP `unzip -tq`）全绿；仅用原创合成夹具，未重新解压正式备份；Gemini 4 Neon 复核确认代码闭环无新回退。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 0 High / 1 Medium / 3 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `6149f16..6032458`（27 文件，+364 / -77 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（58 文件 / 2,287 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行只读盲审并经主审源码逐行裁决。
+  - **历史问题核验**：
+    - `P11.5-H1`（High）：**已闭环**（`src/exchange/media.ts:145-188` 无前缀白名单标签 + 配对栈 + 严格引号属性状态机，彻底阻断 XML 命名空间前缀、`xmlns:`、非 SVG 默认 `xmlns`、事件/链接/样式属性与注释/属性内 `<`，实测 60+ 组攻防向量无同源 Stored XSS 绕过）。
+    - `P11.5-H2`（High）：**已闭环**（`src/exchange/media.ts:30-35,202-204,473-488`、`src/exchange/media-plan.ts:53` 共用 `canDeferMedia()`，非可延后失败条目在 `HEAD` 前即拒写并保留原失败原因，格式/SVG 校验提前至超限判定之前）。
+    - `P11.5-M1`（Medium）：**已闭环**（`src/exchange/picker.ts:120-127` 预设目录抛错/reject 时复检控件与权限、清空 `request` 并单次回退默认目录）。
+    - `P11.5-M2`（Medium）：**部分闭环**（`media.ts:85-109` 本身已正确放行 `100%beige.png` 并拦截多层编码穿越/控制符，但暴露了 `offline/assets.ts:18-19` 对已解码文件名的二次解码缺陷，见下 `P11.5-R2-M1`）。
+    - `P11.5-M3`（Medium）：**已闭环**（`src/exchange/contract.ts:78-113`、`panel.ts:29`、`public/lang/{cn,en}.json:10` 与三份清单统一 `1.2.3`，双向拦截旧版携带全部 8 项新增视觉字段并附双语重转提示）。
+    - `P11.5-L1`～`P11.5-L4`：**已闭环**（`offline/assets.ts:15`、`media.ts:480-482`、`exporter.ts:92`、`importer.ts:110-116,150,226`、`visual.ts:64-76` 及 `README.md`/`docs/` 均已落地）。
+  - **Medium（1 项，阻断封板）**：
+    - **`P11.5-R2-M1`（`src/exchange/offline/assets.ts:14-21`）**：离线媒体路径二次解码导致含字面 `%<hex><hex>` 文件名改名或转换中止（关联 `P11.5-M2` 回归，两位独立盲审专家同时捕捉）。`assets.path()` 在第 14–17 行将 `normalized` 经 `decodeURIComponent` 得到磁盘文件系统名 `relative` 并命中 `files.get(relative)` 后，第 18–19 行直接将**未重新编码**的 `relative` 拼入 `local` 再调用 `normalizeMedia(local)`，触发 `decodePart()` 对字面 `%20`/`%50` 执行二次解码（例如磁盘实际文件 `art/100%20beige.png` 经输入 `art/100%2520beige.png` 会被错误归一为 `pf1-offline/src-<id>/art/100%20beige.png` 即空格文件名，与 `media.ts:94` “keep the first decoding as the actual filename” 不变量冲突）。若同目录同时存在 `art/100%20beige.png` 与 `art/100 beige.png`（不同内容），第 21 行将抛出 `Ambiguous offline media path` 直接中止整个离线世界转换；无冲突时也会生成与实际磁盘文件不符的清单路径。
+      - **整改要求**：在 `src/exchange/offline/assets.ts:18` 构造 `local` 时对 `relative` 按 `/` 分段重新编码（`relative.split("/").map(encodeURIComponent).join("/")`），并补充同目录共存 `100%20beige.png` 与 `100 beige.png`（内容不同）的离线转换端到端回归测试。
+  - **Low（3 项，非阻塞，建议顺手收口）**：
+    - **`P11.5-R2-L1`（`src/exchange/media.ts:154-155,175-176`）**：SVG 静态校验纵深加固——补充拦截 `image-set\s*\(` / `cross-fade\s*\(`（防同源直开 `.svg` 时经 `mask` 属性发起被动外链图片请求，非 XSS），并将属性名检查收紧为 `/^(?:on[\w.-]+|href|src|style)$/i` 与 `pair[1].toLowerCase()==="xmlns"`。
+    - **`P11.5-R2-L2`（`src/exchange/importer.ts:205-209,225-226`、`src/exchange/panel.ts:181-194`）**：单笔写入异常设 `a.status = "failed"` 时不会置 `result.paused`，循环结束仍调用满额进度回调；建议在面板状态/进度文案上区分“全部成功”与“处理结束（存在失败项）”。
+    - **`P11.5-R2-L3`（`ROADMAP.md:79-80`）**：顺手在 `ROADMAP.md` 同步一句“模式 A 按原路径手工复制、模式 B/CLI 按六类归整”的边界说明，与 `README.md` 和验收文档保持一致。
 
 ---
 
