@@ -10,6 +10,10 @@ const spell = Object.freeze({ id: 'embedded', name: 'Grease', type: 'spell', con
   aliases: Object.freeze(['油腻术']), description: '<p>Slippery terrain</p>', level: 1 });
 const gem = Object.freeze({ id: 'gem', name: 'Obsidian', type: 'gear', contentId: '', aliases: [],
   description: '', quantity: 0, equipped: false });
+const apgSource = Object.freeze({
+  sourceBook: Object.freeze({ id: 'apg', en: 'Advanced Player’s Guide', cn: '进阶玩家指南' }),
+  sourcePack: 'pf1-reborn-core', sourcePage: '123',
+});
 const summary = Object.freeze({
   id: actorId, type: 'character', name: 'Ada', level: 0,
   hp: Object.freeze({ value: 0, max: 12, temp: 3 }), ac: Object.freeze({ normal: 16, touch: 14, flat: 12 }),
@@ -88,6 +92,39 @@ describe('bridge payloads for character tools', () => {
     expect(api.getSpellbookSummary).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves actor, token and embedded-item governance in the read-only character payloads', async () => {
+    const { api, route } = fixture();
+    const actorSource = { ...apgSource, contentId: 'adept', availability: 'allowed', reason: '' };
+    const tokenSource = { availability: 'book_disabled', reason: 'Source disabled', missingSource: true };
+    const itemSource = { ...apgSource, contentId: spell.contentId, availability: 'banned', reason: 'World ban' };
+    const items = [{ ...spell, ...itemSource }, gem];
+    api.getActorSummary.mockReturnValue({ ...summary, ...actorSource, items });
+    const tokenSummary = api.getTokenSummary.getMockImplementation();
+    api.getTokenSummary.mockImplementation((...args) => ({ ...tokenSummary(...args), ...tokenSource, items }));
+
+    const character = await route('getCharacterInfo', { characterId: actorId });
+    expect(character).toMatchObject({ ...actorSource, items: [{ ...itemSource, system: itemSource }, { id: gem.id }] });
+    expect(character.items[1]).not.toHaveProperty('availability');
+    const characterIdentifier = tokenUuid('caster');
+    const token = await route('getCharacterInfo', { characterId: characterIdentifier });
+    expect(token).toMatchObject({ ...tokenSource, items: [itemSource, { id: gem.id }] });
+    expect(token).not.toHaveProperty('sourceBook');
+    expect(api.getActorSummary).toHaveBeenCalledExactlyOnceWith(actorId);
+    expect(api.getTokenSummary).toHaveBeenCalledExactlyOnceWith(sceneId, 'caster');
+
+    const detail = entityIdentifier => route('getCharacterEntity', { characterIdentifier, entityIdentifier });
+    const entity = await detail(spell.id);
+    expect(entity.entity).toMatchObject({ ...itemSource, system: itemSource });
+    const virtual = await detail('pf1-reborn:summary');
+    expect(virtual.entity.system.pf1Reborn).toMatchObject({ ...tokenSource, items: [itemSource, gem] });
+    const search = await route('searchCharacterItems', { characterIdentifier, type: 'spell' });
+    expect(search.matches).toMatchObject([itemSource]);
+    for (const value of [character, character.items[0], character.items[0].sourceBook, token,
+      entity.entity.system.sourceBook, virtual.entity.system.pf1Reborn.items[0], search.matches[0]]) {
+      expect(Object.isFrozen(value)).toBe(true);
+    }
+  });
+
   it('matches exact identities only and fails closed on ambiguous or missing public methods', async () => {
     const { game, api, route } = fixture();
     game.actors.contents.push({ id: 'other', name: 'ADA',visible:true,testUserPermission:()=>true });
@@ -159,24 +196,65 @@ describe('bridge catalog tools', () => {
     expect(api.searchCatalog).toHaveBeenCalledTimes(2);
   });
 
+  it('passes normalized source-only criteria in one catalog call and preserves governance on hits', async () => {
+    const { route, api } = fixture();
+    const filters = { sourceBook: 'apg', sourcePack: 'pf1-reborn-core' };
+    const hit = { id: 'shield', uuid: 'Compendium.reborn.gear.Item.shield', pack: 'reborn.gear',
+      name: 'Shield', type: 'gear', source: 'pack', ...apgSource, contentId: 'shield',
+      availability: 'book_disabled', reason: 'Source disabled', missingSource: false };
+    api.searchCatalog.mockResolvedValue([hit]);
+    const entries = await route('searchCompendium', { query: 'sourceBook:APG sourcePack:PF1-Reborn-Core', packType: 'Item' });
+    expect(api.searchCatalog).toHaveBeenCalledExactlyOnceWith('', { ...filters, source: 'pack', packType: 'Item', limit: 50 });
+    expect(entries).toMatchObject([hit]);
+    expect(entries[0].system.description.value).toContain('[availability=book_disabled; reason=Source disabled]');
+    expect(Object.isFrozen(entries[0].sourceBook)).toBe(true);
+
+    await route('searchCompendium', { filters: { sourceBook: ' APG ', sourcePack: 'PF1-Reborn-Core', limit: 3 } });
+    expect(api.searchCatalog).toHaveBeenLastCalledWith('', { ...filters, source: 'pack', limit: 3 });
+    expect(api.searchCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps source filters independent of spellbooks and rejects malformed or conflicting filters', async () => {
+    const { route, api } = fixture();
+    const search = (query, filters) => route('searchCompendium', { query, filters });
+    await search('book:Wizard sourceBook:APG level:0 light sourcePack:pf1-reborn-core', { sourceBook: 'apg' });
+    expect(api.searchCatalog).toHaveBeenCalledExactlyOnceWith('light', {
+      sourceBook: 'apg', sourcePack: 'pf1-reborn-core', book: 'wizard', level: 0, type: 'spell', source: 'pack', limit: 50,
+    });
+    await expect(search('sourceBook:')).rejects.toThrow('invalid sourceBook');
+    await expect(search('sourcePack:pf1/reborn')).rejects.toThrow('invalid sourcePack');
+    await expect(search('sourceBook:123')).rejects.toThrow('invalid sourceBook');
+    await expect(search('shield', { sourceBook: 10 })).rejects.toThrow('invalid sourceBook');
+    await expect(search('sourceBook:apg sourceBook:crb')).rejects.toThrow('conflicting sourceBook');
+    await expect(search('sourcePack:pf1-reborn-core', { sourcePack: 'another-pack' })).rejects.toThrow('conflicting sourcePack');
+    await expect(search('')).rejects.toThrow('invalid query');
+    expect(api.searchCatalog).toHaveBeenCalledTimes(1);
+  });
+
   it('queries world, token and pack NPCs, preserves criteria and suppresses non-visible token hits', async () => {
     const { route, api } = fixture();
     const hit = (source, id, uuid) => Object.freeze({
       id, source, type: 'npc', name: id, uuid, size: 'small', creatureType: 'humanoid', challengeRating: 0.5,
       hasSpells: false, traits: ['goblinoid'], ...(source === 'pack' ? { pack: 'reborn.npcs' } : {}),
+      ...apgSource, availability: 'allowed', reason: '',
     });
     api.searchCatalog.mockImplementation(async (_query, { source }) => Object.freeze(
       source === 'token' ? ['goblin', 'secret', 'occluded', 'missing'].map(id => hit(source, id, tokenUuid(id))) :
         [hit(source, source, source === 'world' ? 'Actor.world' : 'Compendium.reborn.npcs.Actor.pack')],
     ));
-    const filters = { challengeRating: { min: 0, max: 1 }, hasSpells: false, traits: ['Goblinoid'], size: 'small' };
+    const filters = { sourceBook: 'APG', sourcePack: 'pf1-reborn-core',
+      challengeRating: { min: 0, max: 1 }, hasSpells: false, traits: ['Goblinoid'], size: 'small' };
     const result = await route('listCreaturesByCriteria', filters);
     for (const source of ['world', 'token', 'pack']) {
-      expect(api.searchCatalog).toHaveBeenCalledWith('', { ...filters, traits: ['goblinoid'], type: 'npc', source, limit: 100 });
+      expect(api.searchCatalog).toHaveBeenCalledWith('', {
+        ...filters, sourceBook: 'apg', traits: ['goblinoid'], type: 'npc', source, limit: 100,
+      });
     }
+    expect(api.searchCatalog).toHaveBeenCalledTimes(3);
     expect(result.creatures.map(({ id }) => id)).toEqual([tokenUuid('goblin'), 'pack', 'world']);
     expect(result.searchSummary).toMatchObject({ packsSearched: 1, totalCreaturesFound: 3,
-      pf1Reborn: [{ id: tokenUuid('goblin'), challengeRating: 0.5, hasSpells: false }, {}, {}] });
+      pf1Reborn: [{ id: tokenUuid('goblin'), challengeRating: 0.5, hasSpells: false,
+        ...apgSource, availability: 'allowed', reason: '' }, {}, {}] });
     await expect(route('listCreaturesByCriteria', { challengeRating: { min: 2, max: 1 } })).rejects.toThrow('invalid challenge');
     api.searchCatalog.mockRejectedValue(new Error('catalog unavailable'));
     await expect(route('listCreaturesByCriteria', { source: 'token' })).rejects.toThrow('catalog unavailable');
@@ -224,6 +302,19 @@ describe('item use queues only a GM request', () => {
       'failure', expect.any(String));
     delete api.requestItemUse;
     await expect(route('useItem', request)).rejects.toThrow('requestItemUse is unavailable');
+  });
+
+  it('propagates governance rejection from the existing system request guard', async () => {
+    const { api, access, route } = fixture();
+    const tokenSummary = api.getTokenSummary.getMockImplementation();
+    api.getTokenSummary.mockImplementation((...args) => ({
+      ...tokenSummary(...args), items: [{ ...spell, availability: 'banned', reason: 'World ban' }],
+    }));
+    api.requestItemUse.mockRejectedValue(new Error('World ban'));
+    await expect(route('useItem', request)).rejects.toThrow('World ban');
+    expect(api.requestItemUse).toHaveBeenCalledExactlyOnceWith(tokenUuid('caster'), spell.id, ['caster', 'goblin']);
+    expect(access.auditLog).toHaveBeenLastCalledWith('useItem', expect.objectContaining({ itemId: spell.id }),
+      'failure', 'World ban');
   });
 });
 

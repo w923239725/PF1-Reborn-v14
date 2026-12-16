@@ -1,0 +1,99 @@
+{
+  "id": "pf1-reborn-sample-pack",
+  "title": "PF1 Reborn · Field Notes / 野外笔记",
+  "description": "An original bilingual, data-only content pack for PF1 Reborn.",
+  "version": "1.0.0",
+  "compatibility": { "minimum": "14", "verified": "14.360", "maximum": "14" },
+  "relationships": {
+    "systems": [{ "id": "pf1-reborn", "type": "system" }]
+  },
+  "packs": [
+    { "name": "items", "label": "Field Notes · Items / 物品", "path": "packs/items", "type": "Item", "system": "pf1-reborn", "ownership": { "PLAYER": "OBSERVER" } },
+    { "name": "actors", "label": "Field Notes · Actors / 生物", "path": "packs/actors", "type": "Actor", "system": "pf1-reborn", "ownership": { "PLAYER": "OBSERVER" } }
+  ],
+  "flags": {
+    "pf1-reborn": {
+      "contentPack": {
+        "version": 1,
+        "sourcePack": "pf1-reborn-sample-pack",
+        "sourceBook": { "id": "sample", "en": "Field Notes", "cn": "野外笔记" },
+        "entries": [
+          {
+            "pack": "items",
+            "type": "gear",
+            "subtype": "gear",
+            "docId": "FieldSatchel0001",
+            "contentId": "pf1-reborn-sample-pack--satchel",
+            "sourcePage": "p. 1",
+            "en": { "name": "Cloudstitch Satchel", "description": "A soft waxed bag with separate pockets for damp sketches and dry chalk." },
+            "cn": { "name": "云缝挎包", "description": "柔软的油布挎包，潮湿的草图和干粉笔各有一个夹袋。" }
+          },
+          {
+            "pack": "items",
+            "type": "feat",
+            "docId": "FieldStride00002",
+            "contentId": "pf1-reborn-sample-pack--stride",
+            "sourcePage": "p. 1",
+            "en": { "name": "Chalkpause Stride", "description": "At each fork, you plant both feet and mark the direction you came from before moving on." },
+            "cn": { "name": "驻足留痕", "description": "每到岔路，你都会站稳，用粉笔标记来路，然后继续前行。" }
+          },
+          {
+            "pack": "items",
+            "type": "race",
+            "docId": "FieldKindred0003",
+            "contentId": "pf1-reborn-sample-pack--driftweft",
+            "sourcePage": "p. 1",
+            "en": { "name": "Driftweft Kin", "description": "These valley folk weave bright strips into their sleeves so companions can spot them in morning fog." },
+            "cn": { "name": "雾纬族", "description": "这群谷地居民把亮色布条织进袖口，好让同伴在晨雾中认出自己。" }
+          },
+          {
+            "pack": "items",
+            "type": "class",
+            "docId": "FieldFinder00004",
+            "contentId": "pf1-reborn-sample-pack--weatherthread",
+            "sourcePage": "p. 1",
+            "en": { "name": "Weatherthread Keeper", "description": "A walking archivist who ties a colored knot for every change in the weather and records where it happened." },
+            "cn": { "name": "候线守记人", "description": "这种徒步档案员每遇到一次天气变化，就打一个彩结，并在册中记下地点。" }
+          },
+          {
+            "pack": "items",
+            "type": "skill",
+            "docId": "FieldReading0005",
+            "contentId": "pf1-reborn-sample-pack--pebbleline",
+            "sourcePage": "p. 1",
+            "en": { "name": "Pebbleline Reading", "description": "You compare the wet and dry sides of stones in a creek bed to sketch the last line of high water." },
+            "cn": { "name": "读砾识潮", "description": "你对照溪床石子的干湿两面，勾出溪水上一次涨到的位置。" }
+          },
+          {
+            "pack": "items",
+            "type": "trait",
+            "docId": "FieldListener006",
+            "contentId": "pf1-reborn-sample-pack--quietreed",
+            "sourcePage": "p. 1",
+            "en": { "name": "Quiet-Reed Ear", "description": "You grew up beside a reed bank and still pause to listen when the rustling changes." },
+            "cn": { "name": "苇声留心", "description": "你在芦苇岸边长大，沙沙声一变，你至今仍会停下来听。" }
+          },
+          {
+            "pack": "items",
+            "type": "spell",
+            "docId": "FieldMotes000007",
+            "contentId": "pf1-reborn-sample-pack--motes",
+            "sourcePage": "p. 1",
+            "en": { "name": "Margin Motes", "description": "Three pale specks trace the edge of an open notebook, then fade. Adjudicate any practical use at the table." },
+            "cn": { "name": "页边微芒", "description": "三点淡光划过摊开的笔记本边缘，随后熄灭。实际用途由桌面裁定。" },
+            "bindings": [{ "book": "wizard", "level": 1 }]
+          },
+          {
+            "pack": "actors",
+            "type": "npc",
+            "docId": "FieldWisp0000008",
+            "contentId": "pf1-reborn-sample-pack--wisp",
+            "sourcePage": "p. 1",
+            "en": { "name": "Foldglow Wisp", "description": "A floating paper fold with a chalky glow. In practice drills it drifts from one trail marker to the next without attacking." },
+            "cn": { "name": "折纸微灵", "description": "一片散发粉白微光的浮空折纸。训练时，它只在路标之间缓缓飘动，不会攻击。" }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,3 +1,8 @@
+import { sha as sha256 } from "./contract";
+import { categories, type MediaCategory } from "./visual";
+import { sha256 as streamHash } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+
 export type Media = { path: string; size: number | null; sha256: string | null; included: boolean; issue: string };
 
 type FilePicker = {
@@ -17,7 +22,18 @@ const DESTINATION = "pf1-reborn-media";
 const ITEM_ISSUE = "媒体超过 4090 项，请拆分或单独复制。";
 const TOTAL_ISSUE = "媒体合计超过 85 MiB，请单独复制部分文件。";
 const FILE_ISSUE = "文件超过 30 MiB，请单独复制。";
-const REFERENCE_ISSUE = "内置、软件包或第三方媒体仅保留路径，请自行安装或复制合法副本。";
+export const REFERENCE_ISSUE = "内置、软件包或第三方媒体仅保留路径，请自行安装或复制合法副本。";
+export const MANUAL_COPY = "未选择随包媒体，请按清单复制";
+const SVG_REFERENCE = "SVG 仅作图片引用，请单独复制。";
+const DECLINED = "未确认打包媒体，已保留路径。";
+const UNKNOWN_SIZE = "无法估算有效文件大小，请单独复制。";
+const deferredIssues=new Set(["",REFERENCE_ISSUE,MANUAL_COPY,SVG_REFERENCE,DECLINED,UNKNOWN_SIZE,ITEM_ISSUE,TOTAL_ISSUE,FILE_ISSUE]);
+export function canDeferMedia(row:Media) {
+  // Older offline packages used a generic placeholder even for built-in icons.
+  return deferredIssues.has(row.issue) || (row.issue==="仅原生引用或包内缺失，需核对" &&
+    bundledRoot.test(row.path.split("/")[0]));
+}
+class MissingMedia extends Error {}
 
 type Format = { extension: string; mime: string; matches: (bytes: Uint8Array) => boolean };
 
@@ -64,18 +80,31 @@ const mediaTypes = new Set([
   "application/octet-stream", "application/ogg", "image/apng", "image/x-png",
   "audio/webm", "audio/opus", "audio/wave", "audio/x-wav", "audio/x-flac", "audio/x-m4a", "audio/x-mpeg"
 ]);
-const sensitive = /^(worlds?|packs?|compendiums?|databases?|config(?:uration)?s?|secrets?|credentials?|backups?|logs?|users?|settings|sessions?)(?:[.-]|$)/i;
-const reference = /^(premium|marketplace|paid|licensed|third[-_ ]party)(?:[-_. ]|$)/i;
-const bundledRoot = /^(icons|systems|modules|canvas|cards|nue|sounds|toolclips|tours|ui)$/i;
-const forbidden = /[\\/:*?"<>|#%\p{Cc}\p{Cf}\p{Cs}]/u;
+const sensitive = /^(?:config(?:uration)?s?|credentials?|access[-_ ]?tokens?|api[-_ ]?keys?|client[-_ ]?secrets?|passwords?|secrets?|sessions?|settings)$|\.(?:db|ldb|sst|json|jsonl|sqlite[23]?|pem|key|env|log|ini|conf|ya?ml|bak)(?:\.|$)/i;
+const bundledRoot = /^(icons|canvas|cards|nue|sounds|toolclips|tours|ui)$/i;
+const forbidden = /[\\/:*?"<>|\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+
+function decodePart(part:string) {
+  // A bare percent before a word (100%beige) isn't necessarily a UTF-8 escape.
+  return part.replace(/%[0-7][\da-f]|%(?:c[\da-f]|d[\da-f])%[89ab][\da-f]|%e[\da-f](?:%[89ab][\da-f]){2}|%f[0-4](?:%[89ab][\da-f]){3}/gi,
+    value=>decodeURIComponent(value));
+}
+
+function unsafePart(part:string) {
+  // Validate nested escapes too, but keep the first decoding as the actual filename.
+  for (;;) {
+    if (!part || part.trim()!==part || part.startsWith(".") || part.endsWith(".") || forbidden.test(part) ||
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)) return true;
+    const next=decodePart(part);
+    if (next===part) return false;
+    part=next;
+  }
+}
 
 function pathParts(path: string): string[] | undefined {
   try {
-    const parts = path.split("/").map(part => decodeURIComponent(part));
-    if (parts.some(part => !part || part.trim() !== part || part.startsWith(".") ||
-      part.endsWith(".") || forbidden.test(part) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
-      return undefined;
-    }
+    const parts = path.split("/").map(decodePart);
+    if (parts.some(unsafePart)) return undefined;
     return parts;
   } catch {
     return undefined;
@@ -83,29 +112,99 @@ function pathParts(path: string): string[] | undefined {
 }
 
 function classify(path: string): { url: string; referenceOnly: boolean; format?: Format } | undefined {
+  if (typeof path!=="string" || !path || path.length>2048 || path.startsWith("//")) return;
+  // Tokenizer appends a numeric cache revision. It is not part of the filename.
+  path=path.replace(/\?(?:v=)?\d{1,24}$/i,"");
+  if (path.startsWith("/")) {
+    path=path.slice(1);
+    const prefix=typeof ROUTE_PREFIX==="string"?ROUTE_PREFIX.replace(/^\/+|\/+$/g,""):"";
+    if (prefix && path.startsWith(prefix+"/")) path=path.slice(prefix.length+1);
+  } else if (path.startsWith("./")) path=path.slice(2);
   const parts = pathParts(path);
   if (!parts || parts.some(part => sensitive.test(part))) return undefined;
+  if (parts[0]==="Data") {
+    parts.shift();
+    if (parts[0]==="Data") return;
+  }
+  if (!parts.length || /^worlds$/i.test(parts[0]) && /^data$/i.test(parts[2])) return;
   const leaf = parts[parts.length - 1];
   const dot = leaf.lastIndexOf(".");
   const extension = dot > 0 ? leaf.slice(dot + 1).toLowerCase() : "";
   const format = formats.get(extension);
-  const referenceOnly = parts.length > 1 &&
-    (bundledRoot.test(parts[0]) || parts.slice(0, -1).some(part => reference.test(part)));
-  if (!format && !(referenceOnly && extension === "svg")) return undefined;
-  return { url: parts.map(encodeURIComponent).join("/"), referenceOnly, format };
+  const referenceOnly = parts.length > 1 && bundledRoot.test(parts[0]);
+  if (!format && extension!=="svg") return;
+  const url=parts.map(encodeURIComponent).join("/");
+  if (url.length>2048) return;
+  // SVG is image-only by reference. Never upload untrusted XML through FilePicker.
+  return { url, referenceOnly:referenceOnly || !format, format };
 }
 
+export const normalizeMedia=(raw:string)=>classify(raw)?.url;
+export const mediaURL=normalizeMedia;
+export const mediaFormat=(raw:string)=>classify(raw)?.format;
+const drawingTags=new Set(["svg","g","path","rect","line","polygon","polyline","ellipse","circle","title","desc",
+  "defs","clipPath","mask","linearGradient","radialGradient","stop","text","tspan"]);
+
+export function passiveSVG(bytes:Uint8Array):boolean {
+  if (!bytes.length || bytes.length>2*MiB) return false;
+  let text:string;
+  try {text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+  catch {return false;}
+  // Accept a small, balanced XML subset. Never strip markup before validating it.
+  text=text.trim().replace(/^<\?xml\s+version=(?:"1\.0"|'1\.0')(?:\s+encoding=(?:"utf-8"|'utf-8'))?\s*\?>\s*/i,"");
+  if (!/^<svg(?=[\s/>])/.test(text) || /[\\&@\0]|\bxmlns:|(?:image-set|cross-fade)\s*\(|url\s*\((?!\s*#)/i.test(text)) return false;
+  const tag=/<([a-zA-Z]+)(?=[\s/>])|<\/([a-zA-Z]+)\s*>|<!--[^<]*?-->/y;
+  const attr=/\s+([a-zA-Z_][\w.-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
+  const end=/\s*(\/?)>/y;
+  const stack:string[]=[];
+  let i=0;
+  while (i<text.length) {
+    tag.lastIndex=text.indexOf("<",i);
+    if (tag.lastIndex<0) return false;
+    const match=tag.exec(text);
+    if (!match) return false;
+    i=tag.lastIndex;
+    if (match[2]) {
+      if (stack.pop()!==match[2]) return false;
+    } else if (match[1]) {
+      if (!drawingTags.has(match[1])) return false;
+      for (;;) {
+        attr.lastIndex=i;
+        const pair=attr.exec(text);
+        if (!pair) break;
+        if (/^(?:on[\w.-]+|href|src|style)$/i.test(pair[1]) ||
+            pair[1].toLowerCase()==="xmlns" && (pair[2]??pair[3])!=="http://www.w3.org/2000/svg") return false;
+        i=attr.lastIndex;
+      }
+      end.lastIndex=i;
+      const close=end.exec(text);
+      if (!close) return false;
+      if (!close[1]) stack.push(match[1]);
+      i=end.lastIndex;
+    }
+    if (!stack.length) return i===text.length;
+  }
+  return false;
+}
 export function safePath(path: string): boolean {
   return classify(path) !== undefined;
+}
+function binaryFormat(format:Format,bytes:Uint8Array) {
+  if (format.matches(bytes)) return format;
+  // Legacy PF1 has PNG icons with a JPEG suffix. Preserve bytes, correct only the target suffix.
+  const png=formats.get("png");
+  if (format.extension==="jpg" && png?.matches(bytes)) return png;
 }
 
 export function offlineMediaIssue(path:string,bytes:Uint8Array,total:number,count:number) {
   const asset=classify(path);
-  if (!asset?.format || asset.referenceOnly) return REFERENCE_ISSUE;
+  if (!asset) return "不允许的媒体路径或格式。";
+  if (!asset.format) return passiveSVG(bytes)?SVG_REFERENCE:"SVG 未通过静态图形校验。";
+  if (asset.referenceOnly) return REFERENCE_ISSUE;
+  if (!binaryFormat(asset.format,bytes)) return "媒体格式与文件扩展名不符。";
   if (count>=ITEM_LIMIT) return ITEM_ISSUE;
   if (bytes.length>FILE_LIMIT) return FILE_ISSUE;
   if (bytes.length+total>TOTAL_LIMIT) return TOTAL_ISSUE;
-  if (!asset.format.matches(bytes)) return "媒体格式与文件扩展名不符。";
   return "";
 }
 
@@ -128,14 +227,15 @@ async function request(path: string, method: "HEAD" | "GET", svg = false): Promi
   const response = await fetch(url, { method, mode: "same-origin", redirect: "error", cache: "no-store" });
   const mime = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (response.status === 200 && !response.redirected &&
-    (!mime || mediaTypes.has(mime) || (svg && method === "HEAD" && mime === "image/svg+xml"))) return response;
+    (!mime || mediaTypes.has(mime) || (svg && mime === "image/svg+xml"))) return response;
   await response.body?.cancel().catch(() => undefined);
+  if (response.status===404) throw new MissingMedia("资源不可用（HTTP 404）。");
   if (response.status !== 200) throw new Error(`资源不可用（HTTP ${response.status}）。`);
   throw new Error("响应不是允许的媒体，或发生了重定向。");
 }
 
-async function readBytes(path: string, expected: number): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await request(path, "GET");
+async function readMedia(path:string,expected:number,consume:(chunk:Uint8Array,offset:number)=>void,svg=false) {
+  const response = await request(path, "GET",svg);
   const length = contentLength(response);
   if (length !== null && length !== expected) {
     await response.body?.cancel().catch(() => undefined);
@@ -143,28 +243,41 @@ async function readBytes(path: string, expected: number): Promise<Uint8Array<Arr
   }
   const reader = response.body?.getReader();
   if (!reader) throw new Error("无法读取媒体。");
-  const bytes = new Uint8Array(expected);
   let offset = 0;
   try {
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) break;
       if (chunk.value.length > expected - offset) throw new Error("文件超过预估大小，请单独复制。");
-      bytes.set(chunk.value, offset);
+      consume(chunk.value,offset);
       offset += chunk.value.length;
     }
     if (offset !== expected) throw new Error("文件大小不符，请重新检查或单独复制。");
-    return bytes;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
 
-async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  if (!globalThis.crypto?.subtle) throw new Error("SHA-256 校验需要通过 HTTPS 或 localhost 打开 Foundry。");
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+async function readBytes(path: string, expected: number,svg=false): Promise<Uint8Array<ArrayBuffer>> {
+  const bytes=new Uint8Array(expected);
+  await readMedia(path,expected,(chunk,offset)=>bytes.set(chunk,offset),svg);
+  return bytes;
+}
+
+// CLI deliveries can be larger than a browser ZIP. Hash the stream without retaining the file.
+async function verifyDelivered(path:string,expected:number,digest:string,format:Format|undefined) {
+  if (!format) {
+    if (expected>2*MiB) return false;
+    const svg=await readBytes(path,expected,true);
+    return passiveSVG(svg) && await sha256(svg)===digest;
+  }
+  const hash=streamHash.create(),prefix=new Uint8Array(Math.min(expected,4096));
+  await readMedia(path,expected,(chunk,offset)=>{
+    hash.update(chunk);
+    if (offset<prefix.length) prefix.set(chunk.subarray(0,prefix.length-offset),offset);
+  });
+  return !!binaryFormat(format,prefix) && bytesToHex(hash.digest())===digest;
 }
 
 export async function collectMedia(
@@ -172,44 +285,48 @@ export async function collectMedia(
 ): Promise<{ media: Media[]; files: Record<string, Uint8Array> }> {
   const media = [...new Set(paths)].map((path): Media => ({ path, size: null, sha256: null, included: false, issue: "" }));
   const files: Record<string, Uint8Array> = Object.create(null);
-  if (media.length > ITEM_LIMIT) {
-    for (const row of media) row.issue = ITEM_ISSUE;
-    return { media, files };
-  }
-
+  if (media.length>50000) throw new Error("媒体清单超过 50,000 项，请按类别分批导出。");
   const pending: { row: Media; url: string; size: number; format: Format }[] = [];
   let total = 0;
-  for (const row of media) {
+  let index=0;
+  async function inspect(row:Media) {
     const asset = classify(row.path);
     if (!asset) {
       row.issue = "不允许的媒体路径或格式。";
-      continue;
+      return;
     }
     try {
       row.size = contentLength(await request(asset.url, "HEAD", !asset.format));
       // The caller supplies its own assets; a Data path alone cannot establish authorship or a license.
-      if (asset.referenceOnly || !asset.format) row.issue = REFERENCE_ISSUE;
-      else if (include) {
-        if (row.size === null || row.size === 0) row.issue = "无法估算有效文件大小，请单独复制。";
-        else if (row.size > FILE_LIMIT) row.issue = FILE_ISSUE;
-        else {
-          pending.push({ row, url: asset.url, size: row.size, format: asset.format });
-          total += row.size;
-        }
-      }
+      if (!asset.format && !bundledRoot.test(asset.url.split("/")[0])) row.issue=SVG_REFERENCE;
+      else if (asset.referenceOnly) row.issue = REFERENCE_ISSUE;
     } catch (error) {
       row.issue = message(error);
     }
   }
+  await Promise.all(Array.from({length:Math.min(6,media.length)},async()=>{
+    while (index<media.length) await inspect(media[index++]);
+  }));
+  // Network completion order must not displace the caller's portrait/token priority.
+  if (include) for (const row of media) {
+    if (row.issue) continue;
+    const asset=classify(row.path);
+    if (!asset?.format) continue;
+    if (!row.size) row.issue=UNKNOWN_SIZE;
+    else if (row.size>FILE_LIMIT) row.issue=FILE_ISSUE;
+    else if (pending.length>=ITEM_LIMIT) row.issue=ITEM_ISSUE;
+    else if (total+row.size>TOTAL_LIMIT) row.issue=TOTAL_ISSUE;
+    else {
+      pending.push({row,url:asset.url,size:row.size,format:asset.format});
+      total+=row.size;
+    }
+  }
   if (!pending.length) return { media, files };
   let skipped = "";
-  if (total > TOTAL_LIMIT) skipped = TOTAL_ISSUE;
-  else {
-    try {
-      if (!await confirmSize(total)) skipped = "未确认打包媒体，已保留路径。";
-    } catch (error) {
-      skipped = `无法确认打包：${message(error)}`;
-    }
+  try {
+    if (!await confirmSize(total)) skipped = DECLINED;
+  } catch (error) {
+    skipped = `无法确认打包：${message(error)}`;
   }
   for (const { row, url, size, format } of pending) {
     if (skipped) {
@@ -218,7 +335,7 @@ export async function collectMedia(
     }
     try {
       const bytes = await readBytes(url, size);
-      if (!format.matches(bytes)) throw new Error("文件魔数与媒体格式不符。");
+      if (!binaryFormat(format,bytes)) throw new Error("文件魔数与媒体格式不符。");
       row.sha256 = await sha256(bytes);
       files[`media/${row.sha256}`] ??= bytes;
       row.included = true;
@@ -270,14 +387,16 @@ async function verify(path: string, size: number, digest: string): Promise<void>
 }
 
 async function installMedia(
-  picker: FilePicker, digest: string, bytes: Uint8Array<ArrayBuffer>, format: Format, checkGM: () => void
+  picker: FilePicker, digest: string, bytes: Uint8Array<ArrayBuffer>, format: Format, checkGM: () => void,
+  category: MediaCategory
 ): Promise<string> {
-  const dir = `${DESTINATION}/${digest}`;
+  const folder=`${DESTINATION}/${category}`;
+  const dir = `${folder}/${digest}`;
   const filename = `${digest}.${format.extension}`;
   const path = `${dir}/${filename}`;
-  const reuse = async (files: unknown[]): Promise<string> => {
+  const reuse = async (files: unknown[],existingDir=dir): Promise<string> => {
     const candidates = files.filter((file): file is string => typeof file === "string" &&
-      file.startsWith(`${dir}/${digest}.`) && formats.has(file.slice(`${dir}/${digest}.`.length)));
+      file.startsWith(`${existingDir}/${digest}.`) && formats.has(file.slice(`${existingDir}/${digest}.`.length)));
     if (candidates.length !== 1) throw new Error("散列目录已存在，但没有唯一的可复用文件；未覆盖。");
     try {
       await verify(candidates[0], bytes.length, digest);
@@ -287,15 +406,19 @@ async function installMedia(
     return candidates[0];
   };
 
-  const existing = await browse(picker, dir).catch(() => null);
-  if (existing) return reuse(existing);
+  for (const parent of [folder,DESTINATION,...categories.filter(k=>k!==category).map(k=>`${DESTINATION}/${k}`)]) {
+    const existingDir=`${parent}/${digest}`;
+    const existing=await browse(picker,existingDir).catch(()=>null);
+    if (existing) return reuse(existing,existingDir);
+  }
 
-  if (!await browse(picker, DESTINATION).then(() => true, () => false)) {
+  for (const parent of [DESTINATION,folder]) {
+    if (await browse(picker,parent).then(()=>true,()=>false)) continue;
     checkGM();
     try {
-      await picker.createDirectory("data", DESTINATION);
+      await picker.createDirectory("data", parent);
     } catch (error) {
-      if (!await browse(picker, DESTINATION).then(() => true, () => false)) throw error;
+      if (!await browse(picker, parent).then(() => true, () => false)) throw error;
     }
   }
   // Foundry can overwrite media on upload. Only upload into an exclusively created hash directory.
@@ -317,11 +440,12 @@ async function installMedia(
 }
 
 export async function restoreMedia(
-  media: Media[], files: Record<string, Uint8Array>, checkGM: () => void
+  media: Media[], files: Record<string, Uint8Array>, checkGM: () => void,
+  uses:ReadonlyMap<string,MediaCategory>=new Map()
 ): Promise<{ paths: Map<string, string>; issues: string[] }> {
   const paths = new Map<string, string>();
   const issues: string[] = [];
-  if (media.length > ITEM_LIMIT) return { paths, issues: [ITEM_ISSUE] };
+  if (media.length > 50000 || media.filter(m=>m.included).length>ITEM_LIMIT) return { paths, issues: [ITEM_ISSUE] };
 
   let entries: Map<string, Uint8Array> | undefined;
   try {
@@ -338,7 +462,6 @@ export async function restoreMedia(
   }
   const installed = new Map<string, { path: string } | { issue: string }>();
   const referenced = new Set<string>();
-  let checkedBytes = 0;
   for (const row of media) {
     try {
       if (typeof row?.path !== "string" || typeof row.included !== "boolean" ||
@@ -348,20 +471,20 @@ export async function restoreMedia(
       const asset = classify(row.path);
       if (!asset) throw new Error("不允许的媒体路径或格式。");
       if (!row.included) {
+        if (!canDeferMedia(row)) throw new Error(row.issue || "无法确认来源媒体状态。");
         const size = contentLength(await request(asset.url, "HEAD", !asset.format));
         if (row.size !== null && size !== null && row.size !== size) throw new Error("本地媒体大小与清单不符。");
-        if (row.sha256 !== null && asset.format && !asset.referenceOnly) {
+        if (row.sha256 !== null && (!asset.referenceOnly || asset.url.startsWith(`${DESTINATION}/`))) {
           const expected = row.size ?? size;
           if (expected === null || expected === 0) throw new Error("无法核对文件大小，请单独复制。");
-          if (expected > FILE_LIMIT) throw new Error(FILE_ISSUE);
-          if (checkedBytes + expected > TOTAL_LIMIT) throw new Error(TOTAL_ISSUE);
-          checkedBytes += expected;
-          const bytes = await readBytes(asset.url, expected);
-          if (!asset.format.matches(bytes) || await sha256(bytes) !== row.sha256) {
+          if (expected>FILE_LIMIT && !(asset.url.startsWith(`${DESTINATION}/`) &&
+              asset.url.endsWith(`/${row.sha256}/${row.sha256}.${asset.format?.extension}`)))
+            throw new Error(FILE_ISSUE);
+          if (!await verifyDelivered(asset.url,expected,row.sha256,asset.format)) {
             throw new Error("本地媒体格式或 SHA-256 与清单不符。");
           }
         }
-        paths.set(row.path, row.path);
+        paths.set(row.path, asset.url);
         continue;
       }
       if (asset.referenceOnly || !asset.format) throw new Error(REFERENCE_ISSUE);
@@ -369,7 +492,8 @@ export async function restoreMedia(
       referenced.add(row.sha256);
       const source = entries?.get(row.sha256);
       if (!source) throw new Error("ZIP 中缺少可用媒体文件。");
-      if (source.length !== row.size || !asset.format.matches(source)) throw new Error("打包媒体大小或魔数不符。");
+      const format=binaryFormat(asset.format,source);
+      if (source.length !== row.size || !format) throw new Error("打包媒体大小或魔数不符。");
       let result = installed.get(row.sha256);
       if (!result) {
         try {
@@ -377,7 +501,9 @@ export async function restoreMedia(
           if (await sha256(bytes) !== row.sha256) throw new Error("打包媒体 SHA-256 不符。");
           const picker = typeof CONFIG === "undefined" ? undefined : CONFIG?.ux?.FilePicker;
           if (!picker) throw new Error("Foundry FilePicker 不可用。");
-          result = { path: await installMedia(picker, row.sha256, bytes, asset.format, checkGM) };
+          const use=uses.get(row.path)??"journals";
+          if (!categories.includes(use)) throw new Error("无效媒体分类");
+          result = { path: await installMedia(picker, row.sha256, bytes, format, checkGM,use) };
         } catch (error) {
           result = { issue: message(error) };
         }
@@ -386,6 +512,10 @@ export async function restoreMedia(
       if ("issue" in result) throw new Error(result.issue);
       paths.set(row.path, result.path);
     } catch (error) {
+      if (error instanceof MissingMedia && !row.included) {
+        const original=normalizeMedia(row.path);
+        if (original) paths.set(row.path,original);
+      }
       issues.push(`${JSON.stringify(row?.path) ?? "媒体条目"}：${message(error)}`);
     }
   }

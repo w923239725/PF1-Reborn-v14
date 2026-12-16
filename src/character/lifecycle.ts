@@ -7,6 +7,7 @@ import { character, designated, guard, invalidateHealth, label as t, stamp } fro
 import type { Actor } from "./actor";
 import { companionHP, wolf } from "./companion";
 import { aligned, canCross, mapStamp } from "../lab/space";
+import { approval } from "../governance/changes";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -65,6 +66,8 @@ export async function summon(master:Actor) {
   const duration = Number(data.duration);
   const template = actors.find(a=>a.id===data.template);
   if (!Number.isInteger(duration) || duration<1 || duration>864000 || !template) throw new LabError("Invalid");
+  const options=await approval([{...template.system.creature,use:"creature"}]);
+  if (!options) return;
   await turnWrite(async()=>{
     const verify = () => {
       guard(master,expected);
@@ -92,7 +95,7 @@ export async function summon(master:Actor) {
     const doc = await template.getTokenDocument({...cell,level:origin.level,elevation:origin.elevation,actorLink:false,hidden:false,width:1,height:1,
       name:`${t("summon")} · ${template.name}`,disposition:origin.disposition,flags:{[scope]:{summon:key}}});
     verify();
-    const [token] = await scene.createEmbeddedDocuments("Token",[doc.toObject()]);
+    const [token] = await scene.createEmbeddedDocuments("Token",[doc.toObject()],options);
     if (!token || token.actorLink || token.getFlag(scope,"summon")!==key) throw new LabError("Uncertain");
     const entry:Summon = {key,scene:scene.id,token:token.id,template:template.id,owner:master.id,expiry};
     try {

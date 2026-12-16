@@ -3,6 +3,7 @@ import { decodeSourceZip, sourceZipKind } from "../zip";
 import { assets, plain } from "./assets";
 import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields, type Raw } from "./fields";
 import { sceneData } from "./scene";
+import { prototypeVisual, sceneVisual, texture } from "../visual";
 import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
 
 const group:Record<DocumentType,Data["group"]>={
@@ -57,7 +58,10 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.actor=actorData(doc,notes);
         row.img=mediaPath(doc.img);
         const proto=dict(doc.prototypeToken??doc.token);
-        row.actor.offline!.portrait=mediaPath(dict(proto.texture).src??proto.img);
+        if (doc.prototypeToken || doc.token) {
+          row.actor.prototype=prototypeVisual(proto,mediaPath);
+          row.actor.offline!.portrait=row.actor.prototype.src;
+        }
         row.body=body(dict(dict(s.details).biography).value);
         for (const item of list(doc.items)) project("Item",item,pack,row);
         break;
@@ -81,7 +85,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
       }
       case "Scene":
         row.img=mediaPath(dict(doc.background).src??doc.img);
-        row.scene=sceneData(doc,notes);
+        row.scene={...sceneData(doc,notes),...sceneVisual(doc,mediaPath,notes)};
         for (const key of ["lights","tiles","walls","drawings","notes","regions"]) for (const node of list(doc[key])) inventory(node);
         for (const token of list(doc.tokens)) project("Token",token,pack,row);
         break;
@@ -92,7 +96,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         const x=number(doc.x),y=number(doc.y);
         if (x===null || y===null) throw new Error("Token position missing");
         row.token={actor:key?`Actor.${key}`:null,linked,hidden:doc.hidden===true,x,y,
-          width:number(doc.width)??1,height:number(doc.height)??1,elevation:number(doc.elevation)??0,
+          texture:texture(doc.texture),width:number(doc.width)??1,height:number(doc.height)??1,elevation:number(doc.elevation)??0,
           disposition:int(doc.disposition,-2,1)??0,changed:Object.keys(system(change)).map(k=>k.slice(0,512))};
         if (row.token.actor) links.push(row.token.actor);
         const changed=Object.keys(system(change)).length || list(change.items).length;
@@ -112,7 +116,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.pages=pages.map(p=>{
           inventory(p);
           return {uuid:qualified("JournalEntryPage",p._id,uuid),name:title(p.name),
-            text:body(dict(p.text).content??p.content),img:mediaPath(p.src??p.img)};
+            text:body(dict(p.text).content??p.content),img:mediaPath(p.src||dict(p.image).src||p.img)};
         });
         break;
       }

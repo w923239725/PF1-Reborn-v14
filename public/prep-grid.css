@@ -1,0 +1,118 @@
+.pf1-reborn-grid-window {
+  min-width: min(23rem, 94vw);
+  max-width: 94vw;
+  max-height: 94vh;
+}
+
+.pf1-reborn-grid-window .pf1-reborn-grid-content {
+  overflow: auto;
+}
+
+.pf1-reborn-grid {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  padding: .65rem;
+  border: 1px solid #435969;
+  border-radius: .35rem;
+  background: #111d27;
+  color: #eef6fa;
+  color-scheme: dark;
+}
+
+.pf1-reborn-grid p {
+  margin: 0;
+}
+
+.pf1-reborn-grid-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.pf1-reborn-grid-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .75rem;
+  align-items: center;
+}
+
+.pf1-reborn-grid-controls[hidden] {
+  display: none;
+}
+
+.pf1-reborn-grid-controls label {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.pf1-reborn-grid-controls select,
+.pf1-reborn-grid-controls input {
+  background: #233444;
+  color: #f8fcff;
+  border-color: #8aa4b4;
+}
+
+.pf1-reborn-grid-controls input {
+  width: 5.5rem;
+}
+
+.pf1-reborn-grid-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(9rem, 36vh, 29rem);
+  min-width: 0;
+  background: #0a1119;
+}
+
+.pf1-reborn-grid-canvas {
+  flex: none;
+  display: block;
+  background: repeating-conic-gradient(#263644 0% 25%, #314555 0% 50%) 0 0 / 1.75rem 1.75rem;
+  outline: 1px solid #607688;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.pf1-reborn-grid :focus-visible {
+  outline: 2px solid #ffdd76;
+  outline-offset: 1px;
+}
+
+.pf1-reborn-grid-hint,
+.pf1-reborn-grid-check small {
+  color: #c4d8e4;
+}
+
+.pf1-reborn-grid-metrics {
+  background: #0b151f;
+  border-inline-start: .2rem solid #79f2ff;
+  padding: .4rem .55rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pf1-reborn-grid-status {
+  color: #ffdd76;
+}
+
+.pf1-reborn-grid-status:empty {
+  display: none;
+}
+
+.pf1-reborn-grid-check {
+  display: flex;
+  gap: .5rem;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.pf1-reborn-grid-check input {
+  flex: none;
+  accent-color: #79f2ff;
+}
+
+.pf1-reborn-grid-check small {
+  display: block;
+}

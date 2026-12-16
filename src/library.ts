@@ -10,9 +10,20 @@ import { classes, isBook } from "./spells/schema";
 import { configure } from "./spells/configure";
 import { featLevel } from "./character/craft-feats";
 import { label } from "./character/actor";
+import { decision, type Status } from "./governance/policy";
+import { hint } from "./governance/changes";
+import { extension, listed, managedPack, packEntry } from "./governance/registry";
+import { language } from "./content/locale";
 
 const selectBook = () => classes.map(k => `<option value="${k}">${tr(k)}</option>`).join("");
 const readable = (p?: LabPack) => p?.visible && p.testUserPermission(game.user, "OBSERVER");
+
+// 14.360 omits "hidden" from PrototypeToken. Missing index data alone is not permission.
+export function publicTemplate(a:foundry.documents.Actor) {
+  const proto=a.prototypeToken;
+  return a.system.secret===false && !a.system.bond && (proto?.hidden===false ||
+    proto?.hidden===undefined && proto?.schema?.has("hidden")===false) && searchable(a);
+}
 
 export function searchable(actor:foundry.documents.Actor,seen=new Set<string>()):boolean {
   if (!actor.visible || !actor.testUserPermission(game.user,"OBSERVER")) return false;
@@ -51,15 +62,18 @@ export async function search(query: string, book?: string, level?:number, ranked
     if ([item.name,view.name,...view.aliases].some(matches)) return view;
   }
   const spellsOnly=!!book || level!==undefined || ranked;
-  const rows: { name: string; open: () => Promise<unknown>; rank?: number }[] = [];
+  const check=decision();
+  const rows: (Status & { name: string; open: () => Promise<unknown>; rank?: number })[] = [];
   for (const pack of game.packs) {
     if (!readable(pack) || !["Actor", "Item"].includes(pack.documentName)) continue;
     const core = pack.collection === `${scope}.spells` || pack.collection===`${scope}.sizes`;
-    if (spellsOnly && !core) continue;
+    const managed=managedPack(pack.collection);
+    if (spellsOnly && !core && !managed) continue;
     // v14 Document.getUserLevel delegates compendium ownership to the pack.
     let index;
     try { index = await pack.getIndex(pack.documentName==="Actor" ?
-      {fields:["system.secret","prototypeToken.hidden","system.bond.master"]} : undefined); }
+      {fields:["system.secret","prototypeToken.hidden","system.bond.master","system.creature"]} :
+      core || pack.collection===`${scope}.content`?undefined:{fields:["system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
     catch (error) {
       console.warn("PF1 Reborn | Unavailable index",pack.collection,error);
       ui.notifications.warn(tr("indexError"));
@@ -67,24 +81,35 @@ export async function search(query: string, book?: string, level?:number, ranked
     }
     if (!readable(pack)) continue;
     for (const item of index) {
-      if (pack.documentName==="Actor" && !game.user.isGM &&
-          (item.system?.secret!==false || item.prototypeToken?.hidden!==false || item.system.bond?.master)) continue;
-      const s = core ? byDoc.get(item._id) : undefined;
+      const external=packEntry(pack.collection,item._id);
+      let identity=pack.documentName==="Actor"?item.system?.creature:item.system;
+      if (managed && !external) continue;
+      const s = core || external?.type==="spell" ? byDoc.get(item._id) : undefined;
       const binding = spellsOnly?s?.bindings.find(b=>(!book || b.book===book) &&
         (level===undefined || b.level===level) && (!ranked || b.rank)):undefined;
       if (spellsOnly && !binding) continue;
       const rank=book?binding?.rank:undefined;
       const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
-      if (entry?!matchesEntry(entry):!matches(item.name)) continue;
-      const title=entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):item.name;
+      if (entry?!matchesEntry(entry):external?![external.en.name,external.cn.name,external.contentId].some(matches):!matches(item.name)) continue;
+      if (pack.documentName==="Actor" && (!game.user.isGM || !identity)) {
+        if (!game.user.isGM && (item.system?.secret || item.prototypeToken?.hidden || item.system?.bond?.master) || !readable(pack)) continue;
+        const document=await pack.getDocument(item._id);
+        if (!document || !("prototypeToken" in document) || !readable(pack) ||
+            !(game.user.isGM?searchable(document):publicTemplate(document))) continue;
+        identity=document.system.creature??undefined;
+      }
+      if (!listed(pack.collection,item._id,identity)) continue;
+      const title=entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):
+        external?(language()==="cn"?`${external.cn.name} / ${external.en.name}`:`${external.en.name} / ${external.cn.name}`):item.name;
       const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${text(s).bindings}` :
         `${pack.collection} · ${entry?.type==="feat"?entry.tier+" · ":""}${title}`;
-      rows.push({ name, rank, open: async () => {
+      rows.push({ name, rank,...check(entry??external??identity??{}),open: async () => {
+        if (external && packEntry(pack.collection,item._id)!==external) throw new Error("Content removed");
         if (!readable(pack)) throw new Error("Permission changed");
         const doc = await pack.getDocument(item._id);
         if (!doc?.visible || !readable(pack) || !doc.testUserPermission(game.user,"OBSERVER") ||
             (!game.user.isGM && pack.documentName==="Actor" && (!("prototypeToken" in doc) ||
-              doc.system.secret!==false || doc.prototypeToken?.hidden!==false || doc.system.bond))) throw new Error("Unavailable");
+              !publicTemplate(doc)))) throw new Error("Unavailable");
         await doc.sheet.render({force:true});
       } });
     }
@@ -96,27 +121,27 @@ export async function search(query: string, book?: string, level?:number, ranked
       if (game.actors.get(actor.id)!==actor || !searchable(actor)) throw new Error("Permission changed");
       await actor.sheet.render({force:true});
     };
-    if (matches(actor.name)) rows.push({name:`${tr("world")} · ${actor.name}`,open});
+    if (matches(actor.name)) rows.push({name:`${tr("world")} · ${actor.name}`,...check(actor.system?.creature??{}),open});
     if (!actor.isOwner) continue;
     for (const step of actor.system.build?.steps ?? []) for (const feat of step.feats) {
       const alias=Object.hasOwn(featLevel,feat) ? label(`craftAlias.${feat}`) : label(`alias.${feat}`);
       const e=catalogById.get(feat);
       const names=e?.type==="feat"?entryNames(e):[feat];
       if ([...names,label(feat),alias,feat.replace(/[A-Z]/g,ch=>" "+ch)].some(matches)) {
-        rows.push({name:`${actor.name} · ${growthLabel(feat)}`,open});
+        rows.push({name:`${actor.name} · ${growthLabel(feat)}`,...check({contentId:feat}),open});
       }
     }
     for (const item of actor.items) {
       if (!item.visible || !item.testUserPermission(game.user,"OBSERVER")) continue;
       const view=itemMatch(item);
-      if (view) rows.push({name:`${actor.name} · ${view.name}`,open});
+      if (view) rows.push({name:`${actor.name} · ${view.name}`,...check(item.system??{}),open});
     }
   }
   for (const doc of game.items) {
     if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) continue;
     const view=itemMatch(doc);
     if (!view) continue;
-    rows.push({ name: `${tr("world")} · ${view.name}`, open: async () => {
+    rows.push({ name: `${tr("world")} · ${view.name}`,...check(doc.system??{}), open: async () => {
       if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) throw new Error("Permission changed");
       await doc.sheet.render({ force:true });
     } });
@@ -134,7 +159,7 @@ async function library() {
     filter.level==="" || filter.level==null?undefined:Number(filter.level),filter.ranked===true);
   if (!rows.length) return ui.notifications.info(tr("none"));
   const result = await input(`${tr("search")} · ${rows.length}`, `<select name="index" size="10" required>
-    ${rows.map((row,i) => `<option value="${i}">${esc(row.name)}</option>`).join("")}</select>`);
+    ${rows.map((row,i) => `<option value="${i}" ${hint(row)}>${esc(row.name)}${row.reason?` · ${esc(row.reason)}`:""}</option>`).join("")}</select>`);
   if (result) await rows[Number(result.index)].open();
 }
 
@@ -206,13 +231,18 @@ export function initLibrary() {
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
     if (item.type!=="spell") {
       const e=catalogById.get(item.system.contentId??"");
+      const external=extension(item.system.contentId??"");
       // V14 emits both the concrete sheet hook and the inherited GearSheet hook.
-      if (e?.type!==item.type || !item.visible || !item.testUserPermission(game.user,"OBSERVER") ||
+      if ((e??external)?.type!==item.type || !item.visible || !item.testUserPermission(game.user,"OBSERVER") ||
           html.querySelector("[data-translated]")) return;
       const view=itemView(item);
       const panel=html.ownerDocument.createElement("div");
-      panel.dataset.translated=e.contentId;
+      panel.dataset.translated=item.system.contentId;
       panel.textContent=`${view.name} · ${view.description}`;
+      if (!e) {
+        html.querySelector(".reborn-card")?.prepend(panel);
+        return;
+      }
       const zh=game.i18n.lang==="cn";
       if (e.type==="gear") {
         const facts=html.ownerDocument.createElement("div");

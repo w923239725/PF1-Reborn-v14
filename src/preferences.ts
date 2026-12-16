@@ -1,5 +1,6 @@
 export const themes=["fantasy","classic"] as const;
 export const switches=[
+  ["gmPrep","world",true],
   ["sbc","world",true],
   ["crafting","world",true],["economy","world",true],["externalTrade","world",false],
   ["fx","client",true],["camera","client",false],["nativeHUD","client",true],

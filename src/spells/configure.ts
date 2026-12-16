@@ -4,7 +4,10 @@ import { writeHealth } from "../lab/health-write";
 import { turnWrite } from "../lab/turn";
 import { slot, slotKey, spontaneous } from "./books";
 import type { Slot } from "./books";
-import { allSpells as spells } from "./catalog";
+import { allSpells as spells, byId } from "./catalog";
+import { additions, approval, hint, spellHistory, spellRefs } from "../governance/changes";
+import { decision } from "../governance/policy";
+import { extensionId } from "../governance/sources";
 import { confirm, esc, input, text, tr } from "./display";
 import type { Meta, Preparation } from "./meta-contract";
 import { metaPlans, sameMeta } from "./metamagic";
@@ -39,12 +42,21 @@ function variants(actor: foundry.documents.Actor, row: Slot, book: Book, level: 
 
 function variantFields(entries: Variant[], capacity: number) {
   if (!entries.length) return "";
+  const attrs=fieldAttributes();
   return `<details${entries.some(e => e.count) ? " open" : ""}><summary>${cn() ? "超魔预备" : "Metamagic preparation"}</summary>
     <p>${cn() ? "与普通法术共用本环通用位；不能使用专用位。" : "Shares this level’s ordinary capacity; restricted slots cannot be used."}</p>` +
-    entries.map(({name,count,allowed},i) => `<label>${esc(name)}
+    entries.map(({name,count,allowed,prep},i) => `<label ${attrs(prep.spell)}>${esc(name)}
       ${allowed ? "" : `<small>${cn() ? "已不在法术书中，请清除此预备。" : "No longer in the spellbook; remove this preparation."}</small>`}
-      <input type="number" name="meta${i}" value="${count}" min="0" max="${allowed ? capacity : 0}" required></label>`).join("") +
+      <input type="number" name="meta${i}" ${attrs(prep.spell,true)} value="${count}" min="0" max="${allowed ? capacity : 0}" required></label>`).join("") +
     "</details>";
+}
+
+function fieldAttributes() {
+  const check=decision();
+  return (id:string,control=false)=>{
+    const status=check({contentId:id});
+    return hint(status)+(control && status.reason && !game.user.isGM?" disabled":"");
+  };
 }
 
 function preparations(form: Record<string,unknown>, entries: Variant[], capacity: number, row: Slot) {
@@ -69,6 +81,10 @@ export async function configure(actor: foundry.documents.Actor) {
   const key = slotKey(book,level);
   const before = JSON.stringify(actor.system.spellSlots[key]);
   const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);
+  if (spellHistory({[key]:row}).some(r=>r.contentId && extensionId(r.contentId) && !byId.has(r.contentId)))
+    return ui.notifications.warn(cn()?"来源模块未安装，本环仅保留原记录。":"Source module not installed; this level is read-only.");
+  const attrs=fieldAttributes();
+  const authorize=(next:Slot)=>approval(additions(spellRefs({[key]:row}),spellRefs({[key]:next})));
   const free = spontaneous(book);
   const entries = variants(actor,row,book,level);
   if (actor.system.build) {
@@ -82,11 +98,11 @@ export async function configure(actor: foundry.documents.Actor) {
        · ${tr("spent")} ${level ? row.spent.length : 0}</strong>
        <p>${free ? `${label("known")} ≤ ${rule.limit}` : label("prepare")}</p>`+
       (rule.restricted ? `<label>${label("restricted")}<select name="special"><option value="">—</option>`+
-        list.map(s=>`<option value="${s.id}" ${s.id===row.special?"selected":""}>${esc(text(s).name)}</option>`).join("")+
+        list.map(s=>`<option value="${s.id}" ${attrs(s.id,true)} ${s.id===row.special?"selected":""}>${esc(text(s).name)}</option>`).join("")+
         `</select></label>` : "")+
-      list.map(s=>`<label>${esc(text(s).name)}
-        ${learns ? `<input type="checkbox" name="learn${s.docId}" ${known.includes(s.id)?"checked":""}>${label("known")}` : ""}
-        ${free ? "" : `<input type="number" name="n${s.docId}" value="${row.prepared.filter(id=>id===s.id).length}" min="0" max="${rule.capacity}" required>`}
+      list.map(s=>`<label ${attrs(s.id)}>${esc(text(s).name)}
+        ${learns ? `<input ${attrs(s.id,true)} type="checkbox" name="learn${s.docId}" ${known.includes(s.id)?"checked":""}>${label("known")}` : ""}
+        ${free ? "" : `<input ${attrs(s.id,true)} type="number" name="n${s.docId}" value="${row.prepared.filter(id=>id===s.id).length}" min="0" max="${rule.capacity}" required>`}
         </label>`).join("")+variantFields(entries,rule.capacity),game.user.isGM ? tr("save") : tr("close"));
     if (!form || !game.user.isGM) return;
     if (level && row.spent.length) return ui.notifications.warn(label("restFirst"));
@@ -99,8 +115,8 @@ export async function configure(actor: foundry.documents.Actor) {
     const special = rule.restricted && form.special ? String(form.special) : "";
     let metamagic: Preparation[] | undefined;
     try {
-      validateList(book,level,rule.capacity,rule.limit,learned,prepared);
-      if (special) validateList(book,level,1,rule.limit,learned,[special]);
+      validateList(book,level,rule.capacity,rule.limit,learned,prepared,"review");
+      if (special) validateList(book,level,1,rule.limit,learned,[special],"review");
       ({metamagic} = slot(rule.capacity,prepared,book,level,preparations(form,entries,rule.capacity,row)));
     }
     catch (error) {
@@ -108,8 +124,10 @@ export async function configure(actor: foundry.documents.Actor) {
       return ui.notifications.warn(label("spellList"));
     }
     const next = storedSlot({...row,known:learned,prepared,metamagic,preparedAt:rule.capacity,...(rule.restricted && {special})});
+    const options=await authorize({...row,...next});
+    if (!options) return;
     await write(actor,expected,{[`system.spellSlots.${key}`]:next},()=>
-      JSON.stringify(storedSlot(actor.system.spellSlots[key]))===JSON.stringify(next));
+      JSON.stringify(storedSlot(actor.system.spellSlots[key]))===JSON.stringify(next),options);
     return ui.notifications.info(`${tr(book)} ${level} · ${rule.capacity}`);
   }
   const data = await input(`${tr(book)} · ${level}`,
@@ -120,9 +138,9 @@ export async function configure(actor: foundry.documents.Actor) {
     list.map(s => {
       const n = row.prepared.filter(id => id === s.id).length;
       const used = row.spent.filter(x => x.spell === s.id && x.meta === undefined).length;
-      return `<label>${esc(text(s).name)} · ${tr("spent")} ${level ? used : 0}
-        ${free ? `<input type="checkbox" name="learn${s.docId}" ${row.known?.includes(s.id) ? "checked" : ""}>${label("known")}` :
-          `<input type="number" name="${s.id}" value="${n}" min="0" max="99" required>`}</label>`;
+      return `<label ${attrs(s.id)}>${esc(text(s).name)} · ${tr("spent")} ${level ? used : 0}
+        ${free ? `<input ${attrs(s.id,true)} type="checkbox" name="learn${s.docId}" ${row.known?.includes(s.id) ? "checked" : ""}>${label("known")}` :
+          `<input ${attrs(s.id,true)} type="number" name="${s.id}" value="${n}" min="0" max="99" required>`}</label>`;
     }).join("") + variantFields(entries,99) +
     (level && row.spent.length ? `<label><input type="checkbox" name="reset">${tr("reset")}</label>` : ""),
     game.user.isGM ? tr("save") : tr("close"));
@@ -146,12 +164,14 @@ export async function configure(actor: foundry.documents.Actor) {
   }
   // Cantrip receipts protect retries and undo, but never lock preparation.
   if (!level) next.spent = row.spent;
+  const options=await authorize(next);
+  if (!options) return;
   await turnWrite(async () => {
     checkGM();
     if ([...game.combats].some(c => pending(c) && c.turns.some(p => p.actor?.uuid === actor.uuid)) ||
         before !== JSON.stringify(actor.system.spellSlots[key])) throw new Error("Conflict");
     const patch = { [`system.spellSlots.${key}`]: next };
-    const saved = actor.token ? await writeHealth(actor.token,actor,patch) : await actor.update(patch);
+    const saved = actor.token ? await writeHealth(actor.token,actor,patch,options) : await actor.update(patch,options);
     const live = actor.token?.actor ?? game.actors.get(actor.id);
     if (!saved || JSON.stringify(live?.system.spellSlots[key]) !== JSON.stringify(next)) throw new Error("Slot write mismatch");
     ui.notifications.info(`${tr(book)} ${level} · ${next.capacity}`);

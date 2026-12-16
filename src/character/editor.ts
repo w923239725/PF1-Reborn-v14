@@ -13,6 +13,7 @@ import { control } from "./sheet";
 import { numeric } from "./wizard";
 import { canEquip } from "../content/crb2/gear";
 import { ensureSettled, internalItemWrite, inventoryBlocked } from "../economy/ledger";
+import { approval, itemRefs } from "../governance/changes";
 
 type Owner = foundry.documents.Actor | foundry.documents.Item;
 function description(r:Rule|Source) {
@@ -168,12 +169,16 @@ export function initRules() {
       if (item?.type==="gear") await ensureSettled();
       if (!item || !await confirm(t("attach"),item.name)) return;
       const expected = stamp(actor);
+      const image=JSON.stringify(item.toObject().system);
+      const options=await approval(itemRefs(item.system));
+      if (!options) return;
       await turnWrite(async()=>{
         if (item.type==="gear") await ensureSettled();
         guard(actor,expected);
         const system=item.toObject().system;
+        if (![...game.items].includes(item) || image!==JSON.stringify(system)) throw new LabError("Conflict");
         if (item.type==="gear") Object.assign(system,{equipped:false});
-        const [added] = await actor.createEmbeddedDocuments("Item",[{name:item.name,type:item.type,system}]);
+        const [added] = await actor.createEmbeddedDocuments("Item",[{name:item.name,type:item.type,system}],options);
         if (!added) throw new LabError("Uncertain");
       });
     });

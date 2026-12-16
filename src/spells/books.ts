@@ -1,4 +1,5 @@
 import { byId } from "./catalog";
+import { extensionId } from "../governance/sources";
 import { metaAvailable, planSpell, restrictedUsed, sameMeta } from "./metamagic";
 import type { Meta, Preparation } from "./meta-contract";
 import { binding, isBook } from "./schema";
@@ -18,12 +19,13 @@ export type Debit = { id: string; book: Book; spell: string; level: number; meta
 export const spontaneous = (book: Book) => book === "bard" || book === "sorcerer";
 export const slotKey = (book: Book, level: number) => `${book}-${level}`;
 
-export function slot(capacity: number, prepared: string[], book: Book, level: number, metamagic?: Preparation[]): Slot {
+export function slot(capacity: number, prepared: string[], book: Book, level: number, metamagic?: Preparation[],historical=false): Slot {
   const variants = metamagic === undefined ? [] : metamagic;
   if (!isBook(book) || !Number.isInteger(level) || level < 0 || level > 9 ||
       !Number.isInteger(capacity) || capacity < 0 || capacity > 99 || !Array.isArray(prepared) || !Array.isArray(variants) ||
       prepared.length + variants.length > capacity || (spontaneous(book) && (prepared.length || variants.length)) ||
-      prepared.some(id => !byId.get(id)?.bindings.some(b => b.book === book && b.level === level))) {
+      prepared.some(id => !(byId.get(id)?.bindings.some(b => b.book === book && b.level === level) ??
+        (historical && !!extensionId(id))))) {
     throw new RangeError("Invalid preparation");
   }
   const normalized = variants.map(p => {
@@ -37,10 +39,11 @@ export function slot(capacity: number, prepared: string[], book: Book, level: nu
 }
 
 function checkedRow(row: Slot, book: Book, level: number) {
-  slot(row.capacity,row.prepared,book,level,row.metamagic);
+  slot(row.capacity,row.prepared,book,level,row.metamagic,true);
   if (!Array.isArray(row.spent) || new Set(row.spent.map(s => s.id)).size !== row.spent.length ||
       row.spent.some(s => {
         const spell = byId.get(s.spell);
+        if (!spell && s.id && !s.meta && extensionId(s.spell)) return false;
         return !s.id || !spell || (s.meta === undefined ?
           !spell.bindings.some(b => b.book === book && b.level === level) :
           planSpell(spell,book,1,s.meta).level !== level);

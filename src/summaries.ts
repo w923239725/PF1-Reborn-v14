@@ -19,6 +19,7 @@ import { itemView } from "./content/view";
 import { gearFacts } from "./content/crb2/gear";
 import { publicLocaleText } from "./content/locale";
 import { abilities, jobs, mod } from "./character/rules";
+import { decision } from "./governance/policy";
 
 function observe(id:string) {
   const a=typeof id==="string" && game.actors.get(id);
@@ -76,12 +77,13 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
   const readable=[...(a.items??[])].filter(i=>i.visible && i.testUserPermission(game.user,"OBSERVER"));
   const visible=new Set(readable.map(i=>i.id));
   const classes=hero?jobs.flatMap(key=>hero.levels[key]?[{key,level:hero.levels[key]}]:[]):[];
+  const status=decision();
   const items=readable.map(i=>{
     const view=itemView(i),e=definition(i);
     const bindings=e?.type==="spell"?e.bindings.map(({book,level})=>({book,level})):undefined;
     const levels=new Set(bindings?.filter(b=>!hero || hero.levels[b.book]).map(b=>b.level));
     return {id:i.id,type:i.type,name:view.name,contentId:i.system.contentId??"",aliases:view.aliases,
-      description:publicLocaleText(view.description,"description")??"",enabled:i.system.enabled!==false,
+      ...status(i.system),description:publicLocaleText(view.description,"description")??"",enabled:i.system.enabled!==false,
       ...(e?.type==="gear" && gearFacts(e)),
       ...(e?.type==="feat" && {tier:e.tier,category:e.category}),
       ...(e?.type==="class" && {features:e.features.filter(f=>hero && e.key!=="magus" && f.level<=hero.levels[e.key])}),
@@ -102,6 +104,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
   });
   const meta=creatureTags(a);
   const result={version:1,id:a.id,type:a.type,name:token?.name??a.name,level:hero?.level??meta.level??null,
+    ...status(meta),
     ...(token && {sceneId:token.parent.id,tokenId:token.id,actorLink:token.actorLink,uuid:`Scene.${token.parent.id}.Token.${token.id}`}),
     race:s.build?.race??null,classes,resources:pools,items,branches,
     ...(a.type==="npc" && {challengeRating:meta.challengeRating,creatureType:meta.creatureType,creatureTraits:meta.traits??[]}),

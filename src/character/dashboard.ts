@@ -257,10 +257,12 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   const original = [...card.children] as HTMLElement[];
   const hero = card.querySelector<HTMLElement>(".reborn-hero");
   const stature = card.querySelector<HTMLElement>("[data-stature]");
+  const portrait = card.querySelector<HTMLElement>('[data-reborn-media="actors"]');
   const dashboard = node(card,"section");
   dashboard.dataset.dashboard = "";
   const header = node(dashboard,"header");
   header.dataset.dashboardOverview = "";
+  if (portrait) header.append(portrait);
   node(header,"h2",actor.name);
   const {hp,ac,speed,initiative,battle,rulings} = actor.system;
   const stats = node(header,"div");
@@ -325,7 +327,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   }
   const spells:HTMLElement[] = [], buffs:HTMLElement[] = [], tools:HTMLElement[] = [], form:HTMLElement[] = [];
   for (const el of original) {
-    if (el===stature || el===hero) continue;
+    if (el===stature || el===hero || el===portrait) continue;
     if (el.matches("[data-stances],[data-reborn-loadouts],[data-action-list],.reborn-lab") ||
         el.querySelector(".reborn-mode")) combat.append(el);
     else if (el.matches("[data-reborn=search],[data-reborn=book],[data-reborn=device]")) {

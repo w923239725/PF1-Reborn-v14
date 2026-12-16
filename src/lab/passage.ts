@@ -39,7 +39,7 @@ function movable(token:LabToken,cross:boolean) {
     ![...game.combats].some(c=>[...(c.combatants??c.turns)].some(p=>p.token===token && (cross || p.hidden || pending(c))));
 }
 const competing=(r:LabRegion)=>[...r.behaviors].some(b=>!b.disabled && b.type!=="modifyMovementCost");
-function landing(source:LabScene,p:End,reverse=false) {
+export function landing(source:LabScene,p:End,reverse=false) {
   const scene=game.scenes.get(p.scene),level=scene?.levels.get(p.level);
   if (!scene || !level || !square(scene) || (scene!==source && (!visible(scene) || !visible(source))) ||
       p.elevation<(level.elevation.bottom??-Infinity) || p.elevation>=(level.elevation.top??Infinity)) throw conflict();
@@ -83,6 +83,12 @@ function signature(token:LabToken) {
   return imageHash(portable(token));
 }
 
+let copying:{target:LabScene;row:Receipt;after:string}|undefined;
+export function internalPassage(token:LabToken,userId:string) {
+  return !!copying && designated() && userId===game.user.id && token.parent===copying.target &&
+    token.actorLink && token.id===copying.row.token && token.actorId===copying.row.actor && signature(token)===copying.after;
+}
+
 // Never delete the source until the new, linked token has been read back.
 export async function transferToken(token:LabToken,to:End,expected:string,undo?:Receipt) {
   checkGM();
@@ -107,7 +113,9 @@ export async function transferToken(token:LabToken,to:End,expected:string,undo?:
   if (target===source) {
     next=await token.update({x,y,level,elevation},{animate:false,rebornPassage:true});
   } else {
-    [next]=await target.createEmbeddedDocuments("Token",[image],{keepId:true});
+    copying={target,row,after};
+    try {[next]=await target.createEmbeddedDocuments("Token",[image],{keepId:true});}
+    finally {copying=undefined;}
   }
   checkGM();
   if (!next || next.id!==row.token || next.actorId!==row.actor || !next.actorLink || next.hidden ||

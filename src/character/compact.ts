@@ -21,6 +21,7 @@ interface View {
   full: boolean;
   card: HTMLElement;
   original: DocumentFragment;
+  portrait?: HTMLElement;
   panel?: HTMLElement;
   back?: HTMLButtonElement;
 }
@@ -298,6 +299,14 @@ export function initCompact() {
   const views = new Map<Sheet, View>();
   const forms = new WeakSet<HTMLFormElement>();
 
+  function showPortrait(view: View, parent: HTMLElement) {
+    if (!view.portrait) return;
+    const img = view.portrait.querySelector("img");
+    if (view.actor.img && img?.getAttribute("src") !== view.actor.img) img?.setAttribute("src", view.actor.img);
+    if (!view.actor.img) img?.removeAttribute("src");
+    parent.prepend(view.portrait);
+  }
+
   function show(view: View) {
     const { actor, card } = view;
     if (view.back?.parentNode === card) view.back.remove();
@@ -311,6 +320,7 @@ export function initCompact() {
         syncHealth(view);
         card.prepend(view.original);
       }
+      showPortrait(view, card);
       const back = button(card, "show-compact", text("紧凑战斗", "Compact combat"), () => {
         view.full = false;
         show(view);
@@ -336,6 +346,7 @@ export function initCompact() {
       node(panel, "p", "", text("无权查看战斗数据。", "Combat details are not available."));
       return;
     }
+    showPortrait(view, toolbar);
     const run: Run = async (el, action) => {
       if (el.disabled || !panel.contains(el) || panel.parentNode !== card || busy.has(actor)) return;
       if (!canWrite(view) || view.sheet.actor !== actor) return refresh(v => v === view);
@@ -379,7 +390,8 @@ export function initCompact() {
     const previous = views.get(sheet);
     const view = previous?.card === card && previous.actor === actor &&
       (previous.panel?.parentNode === card || previous.back?.parentNode === card) ? previous :
-      { sheet, actor, card, full: previous?.actor === actor && previous.full, original: card.ownerDocument.createDocumentFragment() };
+      { sheet, actor, card, full: previous?.actor === actor && previous.full, original: card.ownerDocument.createDocumentFragment(),
+        portrait: card.querySelector<HTMLElement>('[data-reborn-media="actors"]') ?? undefined };
     views.set(sheet, view);
     const form = card.closest("form");
     if (form && !forms.has(form)) {

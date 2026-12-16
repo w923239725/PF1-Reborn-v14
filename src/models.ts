@@ -37,6 +37,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const optional = () => new ObjectField({required:true,nullable:true,initial:null});
     return {
       build:optional(), bond:optional(), rulings:optional(), creature:optional(), house:house(),
+      summary:new foundry.data.fields.StringField({required:false,initial:""}),
       npcScores:new ObjectField({required:true,nullable:false,initial:{}}),
       stature:new ObjectField({required:true,nullable:false,initial:{base:"auto",shape:"tall"}}),
       loadout:new ObjectField({required:true,nullable:false,initial:defaultLoadout}),
@@ -175,9 +176,17 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
   }
 }
 
+function provenance() {
+  return {
+    sourceBook:new foundry.data.fields.ObjectField({required:false,nullable:true,initial:null}),
+    sourcePack:new foundry.data.fields.StringField({required:false,initial:""}),
+    sourcePage:new foundry.data.fields.StringField({required:false,initial:""})
+  };
+}
 export class GearData extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     return {
+      ...provenance(),
       contentId:new foundry.data.fields.StringField({required:false,initial:""}),
       summary:new foundry.data.fields.StringField({required:false,initial:""}),
       quantity: bounded(1,0,1000000),house:house(),
@@ -201,6 +210,7 @@ export class SpellData extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     const { StringField } = foundry.data.fields;
     return {
+      ...provenance(),
       contentId: new StringField({ required: true, initial: "" }),house:house(),
       enabled:new foundry.data.fields.BooleanField({initial:true}),
       sizeChange:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),

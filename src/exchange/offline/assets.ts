@@ -1,5 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
-import { offlineMediaIssue, safePath, type Media } from "../media";
+import { MANUAL_COPY, offlineMediaIssue, normalizeMedia, type Media } from "../media";
 import { sha, validReference } from "../contract";
 import { string } from "./fields";
 
@@ -9,35 +9,35 @@ export function assets(files:Map<string,Uint8Array>,id:string,module:boolean) {
   function path(value:unknown,notes:string[]) {
     const input=string(value);
     if (!input) return;
-    let decoded:string;
-    try {decoded=decodeURIComponent(input);}
-    catch {notes.push("媒体地址编码无效");return;}
-    const clean=decoded.replace(/^\.\//,"");
-    const scoped=/^(?:worlds|modules|systems|icons)\//i.test(clean);
+    const normalized=normalizeMedia(input);
+    if (!normalized) {notes.push("外部或不安全媒体未引入");return;}
+    const clean=decodeURIComponent(normalized);
+    const scoped=/^(?:worlds|modules|systems|icons)\//i.test(clean) || !module && /^data\//i.test(clean);
     const relative=clean.startsWith(prefix)?clean.slice(prefix.length):clean;
     const data=!scoped || clean.startsWith(prefix)?files.get(relative):undefined;
-    const local=`pf1-offline/${module?"mod":"src"}-${id}/${relative}`;
-    const key=data?local:decoded;
-    if (key.length>2048 || !safePath(key)) {notes.push("外部、缺失或不安全媒体未引入");return;}
+    const local=`pf1-offline/${module?"mod":"src"}-${id}/${relative.split("/").map(encodeURIComponent).join("/")}`;
+    const key=data?normalizeMedia(local):normalized;
+    if (!key) {notes.push("不安全媒体未引入");return;}
     if (paths.has(key) && paths.get(key)!==data) throw new Error("Ambiguous offline media path");
     paths.set(key,data);
     return key;
   }
   async function collect(include:boolean) {
     const media:Media[]=[],content:Record<string,Uint8Array>=Object.create(null);
-    let total=0;
+    let total=0,included=0;
     for (const [key,bytes] of paths) {
       const entry:Media={path:key,size:bytes?.length??null,sha256:null,included:false,issue:""};
       media.push(entry);
-      if (!bytes) {entry.issue="仅原生引用或包内缺失，需核对";continue;}
-      entry.issue=offlineMediaIssue(key,bytes,total,media.length-1);
+      if (!bytes) {entry.issue=MANUAL_COPY;continue;}
+      entry.issue=offlineMediaIssue(key,bytes,total,included);
       if (entry.issue) continue;
       entry.sha256=await sha(bytes);
-      if (!include) {entry.issue="未选择随包媒体，请按清单复制";continue;}
+      if (!include) {entry.issue=MANUAL_COPY;continue;}
       const target=`media/${entry.sha256}`;
       if (!content[target]) total+=bytes.length;
       content[target]=bytes;
       entry.included=true;
+      included++;
     }
     return {media,content};
   }
@@ -62,10 +62,10 @@ export function plain(value:unknown,assets:Assets,notes:string[]) {
         if (!notes.includes("已隔离受限内容")) notes.push("已隔离受限内容");
         return;
       }
-      if (/^(img|video|audio)$/.test(n.tagName)) {
+      if (/^(img|video|audio|source)$/.test(n.tagName)) {
         const src=assets.path(attr("src"),notes);
         if (src) parts.push(`\n[media:${src.replaceAll("]","%5D")}]\n`);
-        return;
+        if (src || n.tagName==="img" || n.tagName==="source") return;
       }
       const uuid=attr("data-uuid");
       if (validReference(uuid)) parts.push(`@UUID[${uuid}] `);

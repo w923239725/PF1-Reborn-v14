@@ -13,6 +13,7 @@ import type { project } from "./lifecycle";
 import { quoteTransfer, t } from "./economy/trade";
 import { designated } from "./character/actor";
 import { registerBonusType, registerRuleProvider } from "./providers";
+import { registerContentPack } from "./governance/registry";
 import { getActorSummary, getSpellbookSummary, getTokenSummary } from "./summaries";
 import { searchCatalog } from "./content/search";
 import { requestItemUse } from "./content/requests";
@@ -74,7 +75,7 @@ function hud() {
 }
 export const apiV1=Object.freeze({
   version:1,preferences,subscribe,quoteTransfer,
-  registerBonusType,registerRuleProvider,getActorSummary,getSpellbookSummary,
+  registerBonusType,registerRuleProvider,registerContentPack,getActorSummary,getSpellbookSummary,
   getTokenSummary,searchCatalog,requestItemUse,
   listActions(token:string) {hud();return list(token);},
   previewAction(token:string,kind:string) {
@@ -100,7 +101,7 @@ export const apiV1=Object.freeze({
 export function initIntegrations(onHudChange?:()=>void) {
   for (const [key,area,initial] of switches) game.settings.register(scope,key,{
     scope:area,config:true,name:key==="nativeHUD"?"Reborn.Dock.name":`Reborn.Economy.${key}`,default:initial,type:Boolean,
-    requiresReload:["externalTrade","crafting","economy","sbc"].includes(key),
+    requiresReload:["externalTrade","crafting","economy","sbc","gmPrep"].includes(key),
     ...(key==="nativeHUD" && {onChange:onHudChange})
   });
   game.system.api=Object.freeze({v1:apiV1});

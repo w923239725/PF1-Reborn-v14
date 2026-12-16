@@ -9,6 +9,7 @@ export { allSpells as spellDefinitions } from "../spells/catalog";
 import frozen from "../spells/frozen.json";
 import { contentSource } from "./source";
 import { equipmentFields, validEquipment } from "./crb2/gear";
+import { coreSource, type Source } from "../governance/sources";
 
 export const safeContentText=(s:string)=>!/<[!/?a-z]|\[\[|@[\w-]+\[|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\p{Bidi_Control}]/iu.test(s);
 const text=z.string().max(8000).refine(safeContentText).trim().min(1);
@@ -53,7 +54,8 @@ const entry=z.discriminatedUnion("type",[
   z.strictObject({...fields,type:z.literal("gear"),...equipmentFields}),
   z.strictObject({...fields,type:z.literal("spell"),tier,bindings:z.array(binding).min(1)})
 ]).transform(r=>({...r,original:r.original??r.en.name}));
-export type Entry=z.infer<typeof entry>;
+type ParsedEntry=z.infer<typeof entry>;
+export type Entry=ParsedEntry & Source;
 export type ClassEntry=Extract<Entry,{type:"class"}>;
 export type Pool=z.infer<typeof pool>;
 export const normalize=(value:string)=>value.normalize("NFKC").replace(/[‘’]/g,"'").trim().replace(/\s+/g," ").toLowerCase();
@@ -69,11 +71,11 @@ export function family(key:string) {
 }
 const legacySkills=new Map(Object.entries({acrobatics:"杂技",craft:"手艺（制陶）",disableDevice:"拆解机关",
   escapeArtist:"脱逃",handleAnimal:"驯兽",perform:"表演（歌唱）",useMagicDevice:"操控魔法物品"}));
-export function oldSkillName(e:Entry) {
+export function oldSkillName(e:ParsedEntry) {
   if (e.type!=="skill") return;
   return e.branch?(e.key==="craft"?e.cn.name.replace(/^工艺/,"手艺"):undefined):legacySkills.get(e.key);
 }
-function branchIndex(rows:readonly Entry[]) {
+function branchIndex(rows:readonly ParsedEntry[]) {
   const index=new Map<string,string>();
   const register=(group:string,id:string,aliases:string[])=>{
     for(const value of aliases) {
@@ -184,7 +186,7 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
   for (const r of rows) for (const ref of r.refs) if (!ids.has(ref) || ref===r.contentId)
     throw Error(`Broken reference: ${r.contentId} → ${ref}`);
   if (new Set(rows.map(r=>r.type)).size!==7) throw Error("Missing content type");
-  return rows;
+  return rows.map(row=>({...row,...coreSource(row.contentId,row.type)}));
 }
 export const catalog:readonly Entry[]=validateContent(contentSource);
 const branches=branchIndex(catalog);
@@ -197,7 +199,8 @@ export function publicName(value:string) {
 export const catalogById=new Map(catalog.map(e=>[e.contentId,e]));
 export const catalogByDoc=new Map(catalog.map(e=>[e.docId,e]));
 export function packItem(e:Entry) {
-  const system={contentId:e.contentId,summary:e.en.description,...(e.type==="gear" && {
+  const system={contentId:e.contentId,summary:e.en.description,sourceBook:e.sourceBook,sourcePack:e.sourcePack,
+    ...(e.sourcePage && {sourcePage:e.sourcePage}),...(e.type==="gear" && {
     kind:e.subtype==="armor" || e.subtype==="shield"?e.subtype:"gear",quantity:1,price:e.price,weight:e.weight,
     carried:true,equipped:false,defense:e.defense??0,dexCap:e.dexCap??-1,penalty:e.penalty??0,
     restrictive:e.armor?.category==="medium" || e.armor?.category==="heavy",heavy:e.armor?.category==="heavy"

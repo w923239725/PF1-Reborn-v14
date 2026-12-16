@@ -7,6 +7,7 @@ import type { Recipe, Quote } from "./pricing";
 import type { Wallet, Gear } from "../character/rules";
 import type { Actor } from "../character/actor";
 import type { Slot } from "../spells/books";
+import { additions, itemRefs, restricted } from "../governance/changes";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>};
@@ -30,7 +31,7 @@ export interface Entry {
 export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request">;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
-  getFlag(scope:string,key:"passageV1"):string|null|undefined;
+  getFlag(scope:string,key:"passageV1"|"prepV1"):string|null|undefined;
   getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined;
   update(data:Record<string,unknown>):Promise<unknown>;
 }
@@ -107,7 +108,8 @@ export function goods(item:foundry.documents.Item):Goods {
 }
 // Earlier receipts predate the optional display fields. Never ignore a populated field.
 export function sameGoods(a:Goods|null,b:Goods|null) {
-  const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,...g.system}};
+  const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,
+    sourceBook:null,sourcePack:"",sourcePage:"",...g.system}};
   return equal(image(a),image(b));
 }
 export function walletStep(a:Actor,delta:number):Step {
@@ -288,12 +290,18 @@ export async function ledger() {
   return doc?records(doc):[];
 }
 export async function passageReceipt(value?:string|null) {
+  return privateRecord("passageV1",value);
+}
+export async function prepRecord(value?:string) {
+  return privateRecord("prepV1",value);
+}
+async function privateRecord(field:"passageV1"|"prepV1",value?:string|null) {
   const doc=await book(value!==undefined);
   checkGM();
-  const current=doc?.getFlag(scope,"passageV1")??null;
+  const current=doc?.getFlag(scope,field)??null;
   if (value===undefined || value===current) return current;
   if (!doc) throw new LabError("Uncertain");
-  await writeBook(doc,{[`flags.${scope}.passageV1`]:value},()=>(doc.getFlag(scope,"passageV1")??null)===value);
+  await writeBook(doc,{[`flags.${scope}.${field}`]:value},()=>(doc.getFlag(scope,field)??null)===value);
   return value;
 }
 export async function combatPrivate(id?:string,value?:string) {
@@ -365,6 +373,17 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     const e:Entry={...draft,version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
+    for (const s of e.steps) if (s.kind==="item" && s.after) {
+      const j=e.job;
+      if (domain==="craft" && j?.state==="cancelled" && !j.hours && j.actor===s.actor &&
+          j.material?.id===s.id && s.before?.system.reserved===j.id && j.materialImage &&
+          sameGoods(s.after,j.materialImage)) continue;
+      // A reserved base is stored at quantity zero. Releasing it restores existing ownership.
+      const prior=domain==="craft" && j?.actor===s.actor && j.original?.id===s.id &&
+        s.before?.system.reserved===j.id && !s.after.system.reserved ? j.original.goods : s.before;
+      if (restricted(additions(prior?itemRefs(prior.system):[],itemRefs(s.after.system))).length)
+        throw new LabError("Blocked");
+    }
     for (const s of e.steps) verify(s,false);
     log.push(e);
     await persist(doc,log);

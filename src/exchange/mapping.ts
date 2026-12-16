@@ -2,12 +2,16 @@ import { digest, type Row, type LegacyActor, type Snapshot } from "./contract";
 import { abilities, derive, dice, jobs, races, type Ability, type Build, type Scores } from "../character/rules";
 import { baseline } from "../spells/schema";
 import { byId } from "../spells/catalog";
+import type { GridResult } from "../prep/model";
+import { origin } from "../prep/calibration";
+import { normalizeMedia } from "./media";
 
 export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playlist"];
 export type Mapping = {
   action:"create"|"skip"|"fixed"|"build"|"use";
   target?:string; jobs?:string[]; race?:string; flexible?:Ability; spell?:string;
   health?:{value:number;max:number};
+  grid?:GridResult;
 };
 export interface Plan {
   row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
@@ -106,15 +110,24 @@ export function spellLink(ref:string) {
 export const literal = (s:string)=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
   .replaceAll('"',"&quot;").replaceAll("'","&#39;").replaceAll("@","＠").replaceAll("[","［").replaceAll("]","］");
 
+function resolved(path:string|undefined,media:Map<string,string>) {
+  if (!path) return;
+  const target=media.get(path)??media.get(path.replaceAll("%5D","]"));
+  return target?normalizeMedia(target):undefined;
+}
 export function richText(s:string,links:Map<string,string>,media:Map<string,string>) {
   let html="",last=0;
   for (const m of s.matchAll(/@UUID\[([\w.-]+)\](?:\{([^{}\n]*)\})?|\[media:([^\]\n]+)\]/g)) {
     html+=literal(s.slice(last,m.index));
     const to=links.get(m[1]);
-    const src=media.get(m[3])??media.get(m[3]?.replaceAll("%5D","]"));
+    const src=resolved(m[3],media);
     if (to) html+=`@UUID[${to}]{${literal(m[2]||"Link")}}`;
-    else if (src && /\.(png|webp|gif|jpe?g|avif)$/i.test(src)) {
-      html+=`<img src="${src.split("/").map(k=>encodeURIComponent(decodeURIComponent(k))).join("/")}">`;
+    else if (src && /\.(a?png|webp|gif|jpe?g|avif|svg)$/i.test(src)) {
+      html+=`<img src="${literal(src)}">`;
+    }
+    else if (src) {
+      const tag=/\.(webm|mp4|m4v|ogv)$/i.test(src)?"video":"audio";
+      html+=`<${tag} controls preload="none" src="${literal(src)}"></${tag}>`;
     }
     else html+=literal(m[0]);
     last=(m.index??0)+m[0].length;
@@ -224,22 +237,30 @@ function tokenHealth(row:Row,origin:LegacyActor,review:Mapping["health"]) {
     ...review
   };
 }
+function mapOffset(p?:Plan) {
+  const s=p?.row.scene,g=p?.mapping.grid;
+  if (!s || !g?.translate) return {x:0,y:0};
+  const a=origin(s.width,s.height,s.padding,s.grid,s.shiftX??0,s.shiftY??0);
+  const b=origin(g.width,g.height,s.padding,g.size,g.shiftX,g.shiftY);
+  return {x:b.x-a.x,y:b.y-a.y};
+}
 export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
   const {row:r,id,notes}=p;
   const data:Target={_id:id,name:r.name};
   if (p.parent?.type==="Folder" && links.has(p.parent.row.uuid)) data.folder=p.parent.id;
   if (primary.includes(p.type) && p.type!=="Scene") data.ownership={default:0};
-  const img = r.img && media.get(r.img);
-  if (r.img && !img) notes.push("资源缺失或未授权，保留清单路径");
+  const img=resolved(r.img,media);
+  if (r.img && !img) notes.push("媒体路径无效，已隔离");
   if (r.body && ["Actor","Item"].includes(p.type)) data.flags={"pf1-reborn":{archiveText:richText(r.body,links,media)}};
   switch (r.kind) {
     case "Folder": data.type=r.subtype;break;
     case "Actor": {
       data.type=r.subtype==="npc"?"npc":"character";
       data.system=actorSystem(r.actor!,p.mapping,notes);
-      const portrait=r.actor?.offline?.portrait;
-      const src=portrait && media.get(portrait);
-      data.prototypeToken={actorLink:data.type==="character",...(src && {texture:{src}})};
+      const proto=r.actor?.prototype;
+      const src=resolved(proto?.src??r.actor?.offline?.portrait,media);
+      data.prototypeToken={actorLink:proto?.actorLink??data.type==="character",
+        ...(proto && {width:proto.width,height:proto.height}),...((src||proto) && {texture:{...proto?.texture,...(src && {src})}})};
       if (r.actor?.offline) {
         const unknown=!p.mapping.health && (r.actor.stats.hp===null || r.actor.stats.max===null);
         data.flags={"pf1-reborn":{...(r.body && {archiveText:richText(r.body,links,media)}),offlineReview:unknown?"hp":"stats"}};
@@ -265,21 +286,32 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       break;
     }
     case "Scene": {
-      const s=r.scene!;
-      Object.assign(data,{active:false,navigation:false,width:s.width,height:s.height,padding:s.padding,
-        grid:{type:s.gridType,size:s.grid,distance:s.distance,units:s.units},walls:s.walls.map((c,i)=>({c,...s.wallData?.[i]})),
-        ...(s.lights && {lights:s.lights}),
-        levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img||null}}]});
+      const s=r.scene!,g=p.mapping.grid,{x,y}=mapOffset(p);
+      const foreground=resolved(s.foreground,media);
+      Object.assign(data,{active:false,navigation:s.navigation??false,ownership:{default:0},
+        width:g?.width??s.width,height:g?.height??s.height,padding:s.padding,
+        shiftX:g?.shiftX??s.shiftX??0,shiftY:g?.shiftY??s.shiftY??0,
+        grid:{type:s.gridType,size:g?.size??s.grid,distance:s.distance,units:s.units},
+        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i]})),
+        ...(s.lights && {lights:s.lights.map(l=>({...l,x:l.x+x,y:l.y+y}))}),
+        ...(s.tiles && {tiles:s.tiles.flatMap(({src,texture,...tile})=>{
+          const path=resolved(src,media);
+          if (!path) {notes.push("未导入不安全图块");return [];}
+          return [{...tile,x:tile.x+x,y:tile.y+y,levels:["defaultLevel0000"],texture:{...texture,src:path}}];
+        })}),
+        levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img??null},
+          ...(foreground && {foreground:{src:foreground}}),...(s.textures && {textures:s.textures})}]});
       break;
     }
     case "Token": {
       const token=r.token!;
+      const offset=mapOffset(p.parent);
       checkTokenHealth(p,links);
       const uuid=token.actor && links.get(token.actor);
       if (!uuid || !/^Actor\.[A-Za-z0-9]{16}$/.test(uuid)) throw new Error("原型未关联，请先修复角色链接");
       Object.assign(data,{actorId:uuid.slice(6),actorLink:token.linked,hidden:token.hidden,
-        x:token.x,y:token.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
-      if (img) data.texture={src:img};
+        x:token.x+offset.x,y:token.y+offset.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
+      if (img || token.texture) data.texture={...token.texture,...(img && {src:img})};
       if (!token.linked && r.actor) {
         if (r.actor.offline) {
           if (!p.origin?.offline) throw new Error("独立棋子缺少同源快照，需核对");
@@ -304,8 +336,11 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         const key=page.uuid.split(".").at(-1);
         const valid=key && /^[a-zA-Z0-9]{16}$/.test(key);
         if (!valid) notes.push("旧页 ID 不规范，已交由新系统生成");
-        return {...(valid&&{_id:key}),name:page.name,type:"text",
-          text:{content:richText(`${page.text}${page.img?`\n[media:${page.img}]`:""}`,links,media)}};
+        const src=resolved(page.img,media);
+        const common={...(valid&&{_id:key}),name:page.name};
+        if (src && !page.text.trim() && /\.(a?png|webp|gif|jpe?g|avif|svg)$/i.test(src)) return {...common,type:"image",src};
+        return {...common,type:"text",
+          text:{content:richText(`${page.text}${src && page.img?`\n[media:${page.img.replaceAll("]","%5D")}]`:""}`,links,media)}};
       })??[];
       break;
     case "RollTable":
@@ -320,7 +355,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       break;
     case "Playlist":
       data.sounds=r.sounds?.flatMap(s=>{
-        const path=media.get(s.path);
+        const path=resolved(s.path,media);
         if (!path) { notes.push(`未找到音源：${s.name}`);return []; }
         return [{...s,path,playing:false}];
       })??[];

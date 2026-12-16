@@ -32,17 +32,19 @@ declare namespace foundry {
   }
   namespace documents {
     class Actor {
+      delete():Promise<unknown>;
       clone(patch:Record<string,unknown>,options:{keepId:boolean}):Actor;
       reset():void;
       render(force:boolean):void;
-      static create(data: Record<string, unknown>, options?: {keepId:true}): Promise<Actor | undefined>;
+      static create(data: Record<string, unknown>, options?: {keepId?:true;rebornReason?:string}): Promise<Actor | undefined>;
+      updateSource(changes:object):unknown;
       items: Iterable<Item> & {get(id:string):Item|undefined};
       img:string;
-      prototypeToken: {hidden:boolean;texture:{src:string}};
-      getTokenDocument(data:Record<string,unknown>):Promise<LabToken>;
-      createEmbeddedDocuments(type:"Item",data:Record<string,unknown>[],options?:{keepId:boolean;rebornLedger?:boolean}):Promise<Item[]>;
+      prototypeToken: {width:number;height:number;hidden?:boolean;schema?:{has(key:string):boolean};texture:{src:string}};
+      getTokenDocument(data:Record<string,unknown>,options?:{parent:LabScene}):Promise<LabToken>;
+      createEmbeddedDocuments(type:"Item",data:Record<string,unknown>[],options?:{keepId?:boolean;rebornLedger?:boolean;rebornReason?:string}):Promise<Item[]>;
       deleteEmbeddedDocuments(type:"Item",ids:string[],options?:{rebornLedger?:boolean}):Promise<Item[]>;
-      toObject(): {system:Record<string,unknown>};
+      toObject(): {system:Record<string,unknown> & Actor["system"];items?:{_id:string;system:Item["system"]}[]};
       sheet: LabSheet;
       visible: boolean;
       id: string;
@@ -56,7 +58,7 @@ declare namespace foundry {
       system: {
         readonly _source:{damage:{flat:number}};
         venue:string;
-        creature?:{challengeRating?:number;creatureType?:string;traits?:string[];level?:number}|null;
+        creature?:({challengeRating?:number;creatureType?:string;traits?:string[];level?:number}&import("./governance/sources").Identity)|null;
         loadout:import("./rules/loadout").Loadout;
         npcScores:Partial<import("./character/rules").Scores>;
         stature:import("./rules/size").Stature;
@@ -89,10 +91,11 @@ declare namespace foundry {
       };
       getFlag(scope: string, key: string): unknown;
       setFlag(scope: string, key: string, value: string | null): Promise<Actor | undefined>;
-      update(changes: Record<string, unknown>): Promise<Actor | undefined>;
+      update(changes: Record<string, unknown>,options?:{rebornReason?:string}): Promise<Actor | undefined>;
       testUserPermission(user: LabUser, permission: "OWNER" | "OBSERVER"): boolean;
     }
     class Item {
+      updateSource(changes:object):unknown;
       uuid:string;
       sort:number;
       getFlag(scope:string,key:string):unknown;
@@ -103,12 +106,12 @@ declare namespace foundry {
       isOwner:boolean;
       toObject():{system:object};
       id:string;
-      update(data:Record<string,unknown>,options?:{rebornLedger:boolean}):Promise<Item|undefined>;
+      update(data:Record<string,unknown>,options?:{rebornLedger?:boolean;rebornReason?:string;rebornRefund?:string}):Promise<Item|undefined>;
       name: string;
       type: string;
       visible: boolean;
       system: {readonly _source?:Readonly<Record<string,unknown>>;branch?:string;rank?:number;path?:string;secondPath?:string;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
-        product:import("./economy/ledger").Product|null} & import("./character/rules").Gear;
+        product:import("./economy/ledger").Product|null} & import("./character/rules").Gear & import("./governance/sources").Identity;
       sheet: LabSheet;
       testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
     }
@@ -119,6 +122,9 @@ declare namespace foundry {
       }): Promise<JournalEntry | undefined>;
     }
     class Combat {
+      static create(data:object,options:{keepId:true;keepEmbeddedIds:true}):Promise<Combat|undefined>;
+      delete():Promise<unknown>;
+      createEmbeddedDocuments(type:"Combatant",data:object[],options:{keepId:true}):Promise<LabCombatant[]>;
       id: string;
       active: boolean;
       started: boolean;
@@ -155,10 +161,13 @@ declare namespace foundry {
   namespace utils {
     function escapeHTML(value: string): string;
     function flattenObject(data: object): Record<string, unknown>;
+    function expandObject(data:object):Record<string,unknown>;
+    function mergeObject<T extends object>(a:T,b:object,options:{inplace:false;applyOperators:true}):T;
     function setProperty(data: object, path: string, value: unknown): boolean;
     function randomID(): string;
   }
   namespace applications {
+    const instances:Map<string,{collection?:unknown;render(options:{force:true}):Promise<unknown>}>;
     namespace handlebars {
       function renderTemplate(path: string, context: Record<string, unknown>): Promise<string>;
     }
@@ -167,7 +176,14 @@ declare namespace foundry {
       class ItemSheetV2 { item: documents.Item }
     }
     namespace api {
-      class DialogV2 {
+      class DialogV2 extends EventTarget {
+        constructor(options:{classes?:string[];window:{title:string;resizable:boolean;contentClasses?:string[]};
+          position:{width:number};content:string;modal:boolean;
+          buttons:{action:string;label:string;type:"button";disabled?:boolean}[]});
+        element:HTMLElement;
+        render(options:{force:true}):Promise<unknown>;
+        close(options:{animate:false}):Promise<unknown>;
+        setPosition(position:{left?:null;top?:null}):void;
         static input(options: {
           window: { title: string }; content: string; rejectClose: false;
           render?: (event:Event,dialog:{element:HTMLElement})=>void;
@@ -204,18 +220,19 @@ declare namespace foundry {
 }
 
 declare const CONFIG: {
+  Scene:{documentClass:{create(data:object,options:{keepId:true;keepEmbeddedIds:true}):Promise<LabScene|undefined>}};
   Combat: { documentClass: typeof foundry.documents.Combat; initiative: { formula: string } };
   Actor: { dataModels: Record<"character" | "npc", typeof foundry.abstract.TypeDataModel> };
   Item: { dataModels: Record<"gear" | "spell" | "feat" | "buff" | "race" | "class" | "trait" | "skill", typeof foundry.abstract.TypeDataModel> };
 };
 interface LabSheet { render(options: {force: true}): Promise<unknown> }
 interface LabPack {
-  index?:{has(id:string):boolean};
+  index?:{has(id:string):boolean;get(id:string):{system?:import("./governance/sources").Identity & {creature?:import("./governance/sources").Identity}}|undefined};
   collection: string;
   visible: boolean;
   documentName: string;
   testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
-  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:{contentId?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
+  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
   getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
 }
 interface LabUser {
@@ -235,21 +252,33 @@ interface LabMessage {
   getFlag(scope: string, key: string): unknown;
 }
 interface LabScene {
+  width:number;height:number;shiftX:number;shiftY:number;padding:number;active:boolean;
+  folder?:{id:string}|null;initialLevel:LabLevel;playlist?:{id:string}|null;
+  lights:Iterable<{id:string;x:number;y:number}>;
+  environment:{darknessLevel:number;darknessLock:boolean};
+  getFlag(scope:string,key:string):unknown;
+  update(data:object,options?:{autoReposition?:boolean;animate?:boolean}):Promise<LabScene|undefined>;
+  toObject():Record<string,unknown>;
+  delete():Promise<unknown>;
+  activate():Promise<LabScene>;
+  createEmbeddedDocuments(type:"Region",data:object[],options:{keepId:true}):Promise<LabRegion[]>;
+  deleteEmbeddedDocuments(type:"Region",ids:string[]):Promise<LabRegion[]>;
   id: string;
   name:string;
   navigation:boolean;
   ownership:{default?:number};
   testUserPermission(user:LabUser,permission:"OBSERVER"):boolean;
-  createEmbeddedDocuments(type:"Token",data:object[],options?:{keepId:boolean}):Promise<LabToken[]>;
+  createEmbeddedDocuments(type:"Token",data:object[],options?:{keepId?:boolean;rebornReason?:string}):Promise<LabToken[]>;
   deleteEmbeddedDocuments(type:"Token",ids:string[]):Promise<LabToken[]>;
   regions: Iterable<LabRegion> & { size: number; get(id: string): LabRegion | undefined };
   grid: { type: number; distance: number; units: string; size: number };
   levels: Iterable<LabLevel> & { size: number;get(id:string):LabLevel|undefined };
   walls: Iterable<LabWall> & { size: number };
-  dimensions: { sceneRect: { contains(x: number, y: number): boolean } };
+  dimensions: {sceneX:number;sceneY:number; sceneRect: { contains(x: number, y: number): boolean } };
   tokens: Iterable<LabToken> & { get(id: string): LabToken | undefined };
 }
 interface LabLevel {
+  background?:{src?:string|null};
   id:string;name:string;elevation:{bottom:number|null;top:number|null;base:number};
 }
 interface LabWall {
@@ -269,6 +298,8 @@ interface LabRegion {
   tokens: Set<LabToken>;
 }
 interface LabCombatant {
+  sceneId?:string;
+  tokenId?:string;
   actorId?:string;
   id: string;
   initiative: number | null;
@@ -278,6 +309,7 @@ interface LabCombatant {
   token: LabToken | null;
 }
 interface LabToken {
+  updateSource(changes:object):unknown;
   getFlag(scope:string,key:string):unknown;
   level:string;
   x: number;
@@ -298,11 +330,18 @@ interface LabToken {
   actor: foundry.documents.Actor | null;
   baseActor: foundry.documents.Actor | null;
   delta: { toObject(): { system?: { hp?: { value?: number; temp?: number } } } };
-  toObject(): { delta: object | null;_id:string;level:string;x:number;y:number;elevation:number;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
-  update(changes: Record<string, unknown>,options?:{animate:boolean;rebornPassage?:boolean}): Promise<LabToken | undefined>;
+  toObject(): { delta: object | null;_id:string;level:string;x:number;y:number;elevation:number;hidden?:boolean;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
+  update(changes: Record<string, unknown>,options?:{animate?:boolean;rebornPassage?:boolean;rebornReason?:string}): Promise<LabToken | undefined>;
 }
 declare const CONST: { USER_ROLES: { GAMEMASTER: number }; GRID_TYPES: { SQUARE: number } };
+interface LabPlaylist {
+  id:string;name:string;mode:number;playing:boolean;
+  sounds:Iterable<{id:string;playing:boolean;pausedTime?:number|null}> & {size:number};
+  playAll():Promise<unknown>;stopAll():Promise<unknown>;update(data:object):Promise<unknown>;
+}
 declare const game: {
+  playlists:Iterable<LabPlaylist> & {get(id:string):LabPlaylist|undefined};
+  folders:Iterable<{id:string;name:string;type:string}>;
   time:{worldTime:number;advance(delta:number,options?:{rebornClock:boolean}):Promise<unknown>};
   ready: boolean;
   combat: foundry.documents.Combat | null;
@@ -316,12 +355,16 @@ declare const game: {
   actors: Iterable<foundry.documents.Actor> & { get(id: string): foundry.documents.Actor | undefined };
   items: Iterable<foundry.documents.Item>;
   packs: Iterable<LabPack> & { get(id:"world.rebornledger"):import("./economy/ledger").Register|undefined; get(id: string): LabPack | undefined };
-  modules:{get(id:string):{active:boolean;version:string}|undefined};
+  modules:Map<string,{id:string;active:boolean;version:string;flags?:Record<string,Record<string,unknown>>}>;
   system:{api?:unknown};
   dice3d?:{showForRoll(roll:foundry.dice.Roll,user:LabUser,synchronize:false,whisper:string[],blind:false):Promise<unknown>};
   socket: { connected: boolean };
   i18n: { lang: string; localize(key: string): string; format(key: string, data: Record<string, unknown>): string };
   settings: {
+    settings:Map<string,unknown>;
+    get(scope:string,key:"governance"):import("./governance/policy").Policy;
+    set(scope:string,key:"governance",value:import("./governance/policy").Policy):Promise<unknown>;
+    register(scope:string,key:"governance",config:{name:string;scope:"world";config:false;type:ObjectConstructor;default:object;onChange:()=>void}):void;
     get(scope:string,key:"locales"):import("./content/locale").Locales;
     set(scope:string,key:"locales",value:object):Promise<unknown>;
     register(scope:string,key:"locales",config:{name:string;scope:"world";config:false;type:ObjectConstructor;default:object;onChange:()=>void}):void;
@@ -338,8 +381,8 @@ declare const game: {
     register(scope:string,key:"theme",config:{name:string;scope:"client";config:true;type:StringConstructor;default:string;
       choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
-    get(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD"):boolean;
-    register(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD",
+    get(scope:string,key:typeof import("./preferences").switches[number][0]):boolean;
+    register(scope:string,key:typeof import("./preferences").switches[number][0],
       config:{name:string;scope:"world"|"client";type:BooleanConstructor;default:boolean;config:true;requiresReload?:boolean;onChange?:()=>void}):void;
     get(scope:string,key:"house"):import("./character/house").Rules;
     set(scope:string,key:"house",data:import("./character/house").Rules):Promise<unknown>;
@@ -365,6 +408,12 @@ declare const ui: {
   notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
 };
 declare const Hooks: {
+  on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;
+  on(event:"setup",callback:()=>void):void;
+  on(event:"renderCompendium",callback:(app:{collection:LabPack},html:HTMLElement)=>void):void;
+  on(event:"preCreateActor"|"preUpdateActor",callback:(a:foundry.documents.Actor,data:object,options:{rebornReason?:string},userId:string)=>false|void):void;
+  on(event:"preCreateItem"|"preUpdateItem",callback:(i:foundry.documents.Item,data:object,options:{rebornReason?:string;rebornLedger?:boolean;rebornRefund?:string},userId:string)=>false|void):void;
+  on(event:"preCreateToken"|"preUpdateToken",callback:(t:LabToken,data:object,options:{rebornReason?:string},userId:string)=>false|void):void;
   on(event:`pf1-reborn.${string}`,callback:(data:NonNullable<ReturnType<typeof import("./lifecycle").project>>)=>void):void;
   on(event:"renderGearSheet"|"renderSpellSheet",callback:(sheet:foundry.applications.sheets.ItemSheetV2,html:HTMLElement)=>void):void;
   on(event:"preUpdateItem",callback:(item:foundry.documents.Item,changes:object,options:{rebornLedger?:boolean})=>boolean|undefined):void;
@@ -380,7 +429,7 @@ declare const Hooks: {
     "createCombat"|"collapseSidebar"|"renderSidebar"|"renderHotbar"|"updateActorDelta",callback:()=>void):void;
   on(event:"updateJournalEntry",callback:(doc:{id:string;pack?:string;getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined})=>void):void;
   on(event:"updateWorldTime",callback:(time:number,delta:number,options?:{rebornClock?:boolean})=>void):void;
-  on(event:"preUpdateActorDelta",callback:(doc:object,changes:object)=>boolean|undefined):void;
+  on(event:"preUpdateActorDelta",callback:(doc:{syntheticActor?:foundry.documents.Actor},changes:object,options:{rebornReason?:string},userId:string)=>boolean|void):void;
   events: Record<string, {id: number; once: boolean; fn: (data: unknown) => unknown}[]>;
   off(key: string, id: number): void;
   on(event: "combatTurnChange", callback: (c: foundry.documents.Combat, previous: {round: number; turn: number}, current: {round: number; turn: number}) => void): void;

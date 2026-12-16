@@ -13,6 +13,8 @@ import { stature } from "../character/stature";
 import { applySpecialties, bondSource, branchId, classPools, definition, family, pathsFor, sharedDomain, specialties, traits } from "./character";
 import { itemView, readableItem, skillLabels } from "./view";
 import { publicName, type ClassEntry, type Pool } from "./catalog";
+import { additions, approval, itemRefs } from "../governance/changes";
+import { sourceOf } from "../governance/registry";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
 export const poolUnit=(unit:Pool["unit"])=>say({round:"轮",use:"次",point:"点",foot:"尺",minute:"分钟"}[unit],unit);
@@ -124,6 +126,9 @@ export async function configureBranch(a:Actor,item:foundry.documents.Item,copy:b
   if (!Number.isInteger(rank) || rank<0 || rank>20 || branch.length>48 || /[<>[\]@\p{C}]/u.test(branch) ||
       ((copy || entry.type==="skill" && entry.branch) && !branch) ||
       (entry.type==="skill" && a.system.build && rank>a.system.build.steps.length)) throw new LabError("Invalid");
+  const system={...sourceOf(entry),rank,branch,summary:entry.en.description};
+  const options=await approval(additions(copy?[]:itemRefs(item.system),itemRefs(copy?system:{...item.system,branch})));
+  if (!options) return;
   await turnWrite(async()=>{
     guard(a,expected);
     if (a.items.get(item.id)!==item || (copy && !expandable)) throw new LabError("Conflict");
@@ -138,10 +143,9 @@ export async function configureBranch(a:Actor,item:foundry.documents.Item,copy:b
       }
     }
     if (copy) {
-      const [saved]=await a.createEmbeddedDocuments("Item",[{type:"skill",name:entry.en.name,
-        system:{contentId:entry.contentId,rank,branch,summary:entry.en.description}}]);
+      const [saved]=await a.createEmbeddedDocuments("Item",[{type:"skill",name:entry.en.name,system}],options);
       if (!saved || saved.system.branch!==branch || saved.system.rank!==rank) throw new LabError("Uncertain");
-    } else if (!await item.update({"system.rank":rank,"system.branch":branch}) || item.system.rank!==rank ||
+    } else if (!await item.update({"system.rank":rank,"system.branch":branch},options) || item.system.rank!==rank ||
         item.system.branch!==branch) throw new LabError("Uncertain");
   });
 }

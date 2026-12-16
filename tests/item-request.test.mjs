@@ -278,6 +278,29 @@ it.each([false,true])("requires final device confirmation in an auto world (appl
   else expectNoProposal(f);
 });
 
+it.each(["book_disabled","banned","missingSource"])("blocks an owned %s resource before the real MCP request queue",async state=>{
+  const f=fixture(),key=`${scope}.governance`;
+  game.settings.settings=new Map([[key,{}]]);
+  f.item.system.contentId=state==="missingSource"?"absent--stride":"leadership";
+  f.settings[key]={disabledBooks:state==="book_disabled"?["crb"]:[],disabledPacks:[],
+    bans:state==="banned"?[{kind:"content",id:"leadership",reason:"Not at this table"}]:[]};
+  await expect(f.request()).rejects.toMatchObject({code:"Blocked"});
+  expect(f.dialogs).toEqual([]);
+  expect(f.source.actor.items.get(f.item.id)).toBe(f.item);
+  expectNoProposal(f);
+});
+it("rechecks governance after the GM prompt, before rolling or consuming the already owned item",async()=>{
+  const f=fixture(),key=`${scope}.governance`;
+  game.settings.settings=new Map([[key,{}]]);
+  f.settings[key]={disabledBooks:[],disabledPacks:[],bans:[]};
+  f.item.system.contentId="leadership";
+  await expect(f.request()).resolves.toMatchObject({status:"pending"});
+  f.settings[key].disabledBooks.push("crb");
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await f.answer(true);} finally {log.mockRestore();}
+  expect(f.errors).toEqual(["Reborn.Lab.Blocked"]);
+  expectNoProposal(f);
+});
 it("only allows one outstanding MCP request per combat and releases the gate after cancellation", async () => {
   const f = fixture();
   const [first, second] = [f.request(), f.request()];

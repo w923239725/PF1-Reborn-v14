@@ -489,6 +489,19 @@ async function readDocuments(db) {
   }
 
   const result = roots.map(([collection, id]) => ({ collection, document: dereference(collection, id) }));
+  // v13 can leave detached measured templates after removal. Never resurrect them or
+  // relax the integrity check for a missing scene, referenced child, or any other collection.
+  const scenes = new Map(result.filter(r => r.collection === "scenes").map(r => [r.document._id, r.document]));
+  let detached = 0;
+  for (const key of rows.keys()) {
+    const match = /^!scenes\.templates!([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/u.exec(key);
+    if (!match) continue;
+    const parent = scenes.get(match[1]);
+    if (!Array.isArray(parent?.templates) || parent.templates.some(t => t._id === match[2])) continue;
+    rows.delete(key);
+    detached++;
+  }
+  if (detached) console.warn("PF1 Reborn | Ignored detached measured templates:", detached);
   documents(rows.size === 0);
   return result;
 }

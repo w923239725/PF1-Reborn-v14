@@ -14,6 +14,7 @@ const PREVIOUS_ADAPTERS = [
   '7b34a5f3c5590b69853517d48904325796c5950c933c23800d045516d04e08ac',
   '9f7b4adafe234243fc7bdbbcd5ec033e6d723bbb34be3d42d155524405bd89fa',
   'ac04189ee5834fddb253b91435f5bef7a4b1a8474bce808f6a4e3852b02a2750',
+  'f239e5808028df8ad1ef44a22adb4735bb01219699fa2a6bc581aa0b2739d637',
 ];
 const LOCK = '.pf1-reborn-install.lock';
 export const RELEASE = Object.freeze({

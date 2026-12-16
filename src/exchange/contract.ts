@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { decodeZip, encodeZip } from "./zip";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 export const groups = ["folders","actors","items","scenes","journals","tables","playlists","packs","chat","archive"] as const;
 export const kinds = ["Folder","Actor","Item","Scene","Token","JournalEntry","RollTable","Playlist","Pack","ChatMessage","Macro","Module","Unsupported"] as const;
@@ -19,6 +21,11 @@ const metrics = z.strictObject({
   slots:z.array(z.strictObject({book:str,job:str,level:integer,min:score,max:score,cl:score})).max(200)
 });
 const image = z.string().max(2048);
+const transform=z.strictObject({scaleX:z.number(),scaleY:z.number(),rotation:z.number().optional(),
+  anchorX:z.number().optional(),anchorY:z.number().optional(),fit:z.enum(["fill","contain","cover","width","height"]).optional()});
+const tile=z.strictObject({src:image,x:integer,y:integer,width:z.int().nonnegative(),height:z.int().nonnegative(),
+  elevation:z.number(),sort:integer,rotation:z.number(),alpha:z.number().min(0).max(1),hidden:z.boolean(),locked:z.boolean(),
+  texture:transform});
 const attributes = z.strictObject({str:score,dex:score,con:score,int:score,wis:score,cha:score});
 const wallet = z.strictObject({pp:score,gp:score,sp:score,cp:score});
 const combat = z.strictObject({
@@ -30,6 +37,7 @@ const combat = z.strictObject({
   portrait:image.optional()
 });
 const actor = z.strictObject({
+  prototype:z.strictObject({src:image.optional(),width:amount,height:amount,texture:transform,actorLink:z.boolean().optional()}).optional(),
   stats:metrics,attributes,wallet,race:str,
   classes:z.array(z.strictObject({name:str,level:score,hp:score})).max(100),
   offline:combat.optional()
@@ -48,10 +56,13 @@ const datum = z.strictObject({
   actor:actor.optional(),
   item:z.strictObject({count:score,weight:amount.nullable(),equipped:z.boolean(),book:str,level:score,prepared:score,remaining:score}).optional(),
   scene:z.strictObject({width:integer,height:integer,padding:z.number().min(0).max(.5),grid:integer,distance:amount,units:str,
+    navigation:z.boolean().optional(),shiftX:integer.optional(),shiftY:integer.optional(),textures:transform.optional(),
+    foreground:image.optional(),tiles:z.array(tile).max(10000).optional(),
     gridType:integer,walls:z.array(z.tuple([integer,integer,integer,integer])),
     wallData:z.array(wall).optional(),lights:z.array(light).optional()
   }).refine(s=>!s.wallData || s.wallData.length===s.walls.length).optional(),
   token:z.strictObject({actor:ref.nullable(),linked:z.boolean(),hidden:z.boolean(),x:z.number(),y:z.number(),
+    texture:transform.optional(),
     width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str),
     hpFields:z.array(z.enum(["value","max","temp"])).max(3).optional()}).optional(),
   pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional()})).optional(),
@@ -64,8 +75,10 @@ export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const offlineExporter="0.21.2";
-const withHealthFields=["0.21.1",offlineExporter] as const;
+export const onlineExporter="1.2.4";
+export const offlineExporter=onlineExporter;
+const visualVersions=["1.2.2","1.2.3",onlineExporter] as const;
+const withHealthFields=["0.21.1","0.21.2",...visualVersions] as const;
 const offlineVersions=["0.21.0",...withHealthFields] as const;
 const manifest = z.strictObject({
   format:z.literal("pf1-reborn"),version:z.literal(1),core:z.string().regex(/^(?:9|1[0-3])(?:\.\d{1,5}){0,2}$/),system:z.literal("pf1"),
@@ -76,18 +89,24 @@ const manifest = z.strictObject({
   count:z.int().nonnegative().max(100000),recordsHash:hash,media:z.array(media).max(50000)
 }).refine(m=>{
   if (!m.sourceFormat || m.sourceFormat==="v13-exporter")
-    return m.core==="13.351" && m.systemVersion==="11.11" && (m.exporter==="0.7.0" || m.exporter==="1.0.0");
+    return m.core==="13.351" && m.systemVersion==="11.11" &&
+      (m.exporter==="0.7.0" || m.exporter==="1.0.0" || visualVersions.some(v=>v===m.exporter));
   const generation=Number(m.core.split(".")[0]);
   return offlineVersions.some(v=>v===m.exporter) && !m.whispers && !m.groups.includes("chat") &&
     (m.sourceFormat==="nedb-world"?generation<=10:generation>=11);
 },"Invalid source format or version");
 export type Manifest = z.infer<typeof manifest>;
 export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>};
+export class VisualVersionError extends Error {}
 function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter">,row:Data) {
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
   if (legacy && (row.actor?.offline || row.scene?.wallData || row.scene?.lights || row.token?.hpFields))
     throw new Error("Offline fields are not valid in an exporter record");
-  const masked=withHealthFields.some(v=>v===head.exporter);
+  const scene=row.scene;
+  if (!visualVersions.some(v=>v===head.exporter) && (row.actor?.prototype || row.token?.texture ||
+      scene && [scene.navigation,scene.shiftX,scene.shiftY,scene.textures,scene.foreground,scene.tiles].some(v=>v!==undefined)))
+    throw new VisualVersionError("Visual fields require a 1.2.2 or later exporter");
+  const masked=!legacy && withHealthFields.some(v=>v===head.exporter);
   if (row.token?.hpFields && (!masked || row.token.linked || !row.actor?.offline))
     throw new Error("Invalid token health provenance");
   if (masked && row.token && row.actor?.offline && !row.token.hpFields)
@@ -96,8 +115,7 @@ function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter">,row:Data) {
 const encoder = new TextEncoder();
 const bytes = (obj:unknown)=>encoder.encode(JSON.stringify(obj));
 export async function sha(data:Uint8Array) {
-  const digest = await crypto.subtle.digest("SHA-256",new Uint8Array(data));
-  return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
+  return bytesToHex(sha256(data));
 }
 export const digest = (obj:unknown)=>sha(bytes(obj));
 export function validate(data:unknown) {
@@ -162,7 +180,8 @@ export async function readZip(raw:Uint8Array):Promise<Transfer> {
 }
 
 export function download(name:string,data:Uint8Array|string) {
-  const file = new Blob([typeof data==="string"?data:new Uint8Array(data)],{type:typeof data==="string"?"application/json":"application/zip"});
+  const file = new Blob([typeof data==="string"?data:new Uint8Array(data)],{type:typeof data==="string"?
+    name.endsWith(".txt")?"text/plain;charset=utf-8":"application/json":"application/zip"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
   a.download = name;

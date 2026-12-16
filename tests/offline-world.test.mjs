@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("0.21.2");
+  expect(t.manifest.exporter).toBe("1.2.4");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
@@ -71,9 +71,18 @@ it("reads the explicit HP path even when the prototype uses the other legacy sha
   expect(token.row.actor.stats).toMatchObject({hp:1,temp:0,max:32});
   expect(mapDocument(token,new Map(plans.map(p=>[p.row.uuid,p.dest])),new Map()).delta.system.hp).toEqual({value:1,temp:0});
 });
+function preVisualRows(rows) {
+  return rows.map(({hash,...row})=>{
+    const r=structuredClone(row);
+    if(r.actor) delete r.actor.prototype;
+    if(r.token) delete r.token.texture;
+    if(r.scene) for(const key of ["navigation","shiftX","shiftY","textures","foreground","tiles"]) delete r.scene[key];
+    return r;
+  });
+}
 it("reads 0.21.0 records without a presence mask, comparing raw values instead of synthetic defaults",async()=>{
   const {t}=await tokenPlan({max:24});
-  const data=t.rows.map(({hash,...r})=>r);
+  const data=preVisualRows(t.rows);
   const token=data.find(r=>r.actor && r.token);
   delete token.token.hpFields;
   token.actor.stats.hp=0;
@@ -82,12 +91,45 @@ it("reads 0.21.0 records without a presence mask, comparing raw values instead o
   const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
   expect(mapDocument(plans.find(p=>p.type==="Token"),links,new Map()).delta.system.hp).toEqual({max:24});
 });
-it("keeps 0.21.1 token field provenance when reading an earlier offline archive",async()=>{
+it.each(["0.21.1","0.21.2","1.2.2","1.2.3","1.2.4"])("keeps %s token field provenance when reading an offline archive",async exporter=>{
   const {t}=await tokenPlan({value:1});
-  const data=t.rows.map(({hash,...row})=>row);
-  const prior=await readZip(await makeZip({...t.manifest,exporter:"0.21.1"},data,{}));
+  const data=preVisualRows(t.rows);
+  const prior=await readZip(await makeZip({...t.manifest,exporter},data,{}));
   expect(prior.rows.find(r=>r.kind==="Token").token.hpFields).toEqual(["value"]);
   await expect(makeZip({...t.manifest,exporter:"0.21.0"},data,{})).rejects.toThrow("provenance");
+});
+it("gates every new visual field by exporter version on both write and read",async()=>{
+  const {manifest,rows}=await readImport(trainingZip(10));
+  const legacy=preVisualRows(rows);
+  const actor=legacy.find(r=>r.kind==="Actor"),scene=legacy.find(r=>r.kind==="Scene"),token=legacy.find(r=>r.kind==="Token");
+  delete actor.actor.offline;
+  delete scene.scene.wallData;
+  delete scene.scene.lights;
+  delete token.actor;
+  delete token.token.hpFields;
+  const transform={scaleX:1,scaleY:1};
+  const visuals=[{...actor,actor:{...actor.actor,prototype:{width:1,height:1,texture:transform}}},
+    {...token,token:{...token.token,texture:transform}},
+    ...Object.entries({navigation:false,shiftX:0,shiftY:0,textures:transform,foreground:"",tiles:[]})
+      .map(([key,value])=>({...scene,scene:{...scene.scene,[key]:value}}))];
+  for(const [head,old] of [
+    [{...manifest,sourceFormat:"v13-exporter",core:"13.351",systemVersion:"11.11"},["0.7.0","1.0.0"]],
+    [manifest,["0.21.0","0.21.1","0.21.2"]]
+  ]) {
+    for(const visual of visuals) {
+      for(const exporter of ["1.2.2","1.2.3","1.2.4"]) {
+        const archive=await makeZip({...head,media:[],exporter},[visual],{});
+        expect((await readZip(archive)).rows[0]).toMatchObject(visual);
+      }
+      const files=await decodeZip(await makeZip({...head,media:[],exporter:"1.2.4"},[visual],{}));
+      const header=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
+      for(const exporter of old) {
+        const older={...header,exporter};
+        await expect(makeZip(older,[visual],{})).rejects.toThrow("Visual fields");
+        await expect(readZip(await encodeZip({...files,"manifest.json":json(older)}))).rejects.toThrow("Visual fields");
+      }
+    }
+  }
 });
 it.each(["wallData","lights","actor.offline"])("rejects even a correctly hashed %s field in a legacy source",async field=>{
   const {manifest,rows}=await readImport(trainingZip(9));
@@ -386,7 +428,7 @@ it("reads a source directory without creating anything in it, refuses symlinks a
   expect(await readdir(dir)).toHaveLength(2);
 },20000);
 
-async function migrationFixture() {
+async function migrationFixture(omitMedia=false) {
   const gm={id:"gm",active:true,isGM:true};
   const user=gm;
   const docs=new Map();
@@ -402,11 +444,58 @@ async function migrationFixture() {
   });
   vi.stubGlobal("CONFIG",{Item:{documentClass:{create}}});
   const {header,items}=training(10);
-  const data=await readImport(zipSync({"world.json":json(header),"data/items.db":json(items[0])}));
+  if (omitMedia) {
+    items[0].img="art/unlisted.png";
+    items[0].system.description={value:'<img src="art/unlisted.png">'};
+    items.push({...items[0],_id:"SecondItem000001"});
+  }
+  const data=await readImport(zipSync({"world.json":json(header),"data/items.db":strToU8(items.map(item=>JSON.stringify(item)).join("\n"))}));
+  if (omitMedia) data.manifest.media=[];
   const plan=()=>prepare(data,new Map(),new Map());
-  const run=async()=>migrate(data,await plan(),{limit:100,secret:"",stop:()=>false,progress:()=>{},media:false});
+  const run=async(options={})=>migrate(data,await plan(),{limit:100,secret:"",stop:()=>false,progress:()=>{},media:false,...options});
   return {docs,create,run};
 }
+it("counts a document only after its receipt, and never announces completion for a paused import",async()=>{
+  const {docs,run}=await migrationFixture(true);
+  const events=[];
+  const progress=(n,total)=>events.push([n,total,[...docs.values()].filter(d=>d.getFlag("pf1-reborn","receipt")).length]);
+  expect((await run({limit:1,progress})).paused).toBe(true);
+  expect(events).toEqual([[0,2,0],[1,2,1]]);
+  events.length=0;
+  expect((await run({progress})).created).toBe(1);
+  expect(events).toEqual([[0,2,1],[1,2,1],[2,2,2]]);
+});
+it("keeps failed writes visible when a later document succeeds and progress reaches 100%",async()=>{
+  const {create,run}=await migrationFixture(true);
+  create.mockRejectedValueOnce(new Error("Unable to write first item"));
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  const progress=vi.fn();
+  const result=await run({progress});
+  expect(result.created).toBe(1);
+  expect(result.entries.map(entry=>entry.status)).toEqual(["failed","review"]);
+  expect(progress.mock.calls).toEqual([[0,2,0],[1,2,1],[2,2,1]]);
+});
+it("does not consume a world database directory as a relative media folder",async()=>{
+  const {header,items}=training(10);
+  items[0].img="data/art.png";
+  const {manifest,rows}=await readImport(zipSync({"world.json":json(header),"data/items.db":json(items[0]),
+    "data/art.png":Uint8Array.of(137,80,78,71,13,10,26,10,1)}));
+  expect(rows[0].img).toBe("data/art.png");
+  expect(manifest.media[0]).toMatchObject({path:"data/art.png",included:false,size:null});
+});
+it("does not relink undeclared images in documents, rich text or later repeated references",async()=>{
+  const fetch=vi.fn();
+  vi.stubGlobal("fetch",fetch);
+  const {docs,run}=await migrationFixture(true);
+  const result=await run();
+  expect(result.created).toBe(2);
+  expect(result.media).toEqual([expect.stringContaining("清单没有此媒体")]);
+  expect(fetch).not.toHaveBeenCalled();
+  for (const {raw} of docs.values()) {
+    expect(raw.img).toBeUndefined();
+    expect(raw.flags["pf1-reborn"].archiveText).not.toContain("<img");
+  }
+});
 it("reuses a verified receipt, never rewrites a local edit, and rejects a non-writer",async()=>{
   const {docs,create,run}=await migrationFixture();
   expect((await run()).created).toBe(1);

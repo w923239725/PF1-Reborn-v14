@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { imageHash, recoverPassage, transferToken } from "../src/lab/passage";
+import { imageHash, internalPassage, recoverPassage, transferToken } from "../src/lab/passage";
 
 afterEach(()=>vi.unstubAllGlobals());
 function fixture(){
@@ -41,6 +41,26 @@ function fixture(){
   return {source,target,to,token,gm,store,run:()=>transferToken(token,to,imageHash(data))};
 }
 
+it("recognizes only the exact linked copy in flight for passage and recovery, never an unrelated creation",async()=>{
+  const {run,source,target,token,gm}=fixture();
+  token.actor.system.creature={contentId:"absent--wisp",sourcePack:"absent"};
+  const seen=[];
+  for (const scene of [source,target]) {
+    const create=scene.createEmbeddedDocuments.getMockImplementation();
+    scene.createEmbeddedDocuments.mockImplementation(async(k,rows)=>{
+      const [next]=await create(k,rows);
+      seen.push(internalPassage(next,gm.id));
+      expect(internalPassage(next,"PC")).toBe(false);
+      expect(internalPassage({...next,toObject:()=>({...rows[0],x:999})},gm.id)).toBe(false);
+      return [next];
+    });
+  }
+  await run();
+  expect(internalPassage(target.tokens[0],gm.id)).toBe(false);
+  await recoverPassage();
+  expect(seen).toEqual([true,true]);
+  expect(internalPassage(source.tokens[0],gm.id)).toBe(false);
+});
 it("moves the linked token only after the destination image has been verified",async()=>{
   vi.stubGlobal("crypto",undefined);
   const {run,source,target,store,token}=fixture();

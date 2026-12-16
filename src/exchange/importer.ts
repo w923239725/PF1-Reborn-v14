@@ -4,6 +4,8 @@ import { differences, mapDocument, planRows, spellLink, type Mapping, type Plan,
 import { actual, createNative, find, lookup, packAllowed, receipt, recordOf, removeIfUntouched, saveReceipt, signature, type Native } from "./native";
 import { restoreMedia } from "./media";
 import { seal } from "./private";
+import { guard as guardPrep } from "../prep/store";
+import { mediaCategories } from "./visual";
 
 type Status = "automatic"|"review"|"skipped"|"failed";
 type Audit = {
@@ -62,7 +64,8 @@ export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repa
       const paired=spellLink(ref);
       if (paired && !links.has(ref)) links.set(ref,paired);
     }
-    p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null)]);
+    p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null),
+      ...(p.parent?.mapping.grid?[p.parent.mapping.grid]:[])]);
   }
   return {plans,links,prior};
 }
@@ -95,18 +98,23 @@ async function writeOne(p:Plan,data:Target) {
 }
 
 export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<typeof prepare>>,options:{
-  secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number)=>void; media:boolean
+  secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number,failed:number)=>void; media:boolean
 }) {
   checkGM();
   const {plans,links}=prepared;
   const result:Result={world:transfer.manifest.world,created:0,paused:false,entries:[],media:[]};
   const assets=new Map<string,string>();
+  const pendingMedia=new Set<string>();
   const seenMedia=new Set<string>();
   const manifest=new Map(transfer.manifest.media.map(m=>[m.path,m]));
+  const byRow=new Map<string,Set<string>>();
+  const categories=mediaCategories(transfer.rows,byRow);
   const accepted=new Set(prepared.prior);
   const sources=new Map(plans.map(p=>[p.row.uuid,p]));
   const checked = new Map<string,boolean>();
-  for (const p of plans) {
+  let failed=0;
+  for (const [completed,p] of plans.entries()) {
+    if (!result.paused) options.progress(completed,plans.length,failed);
     const r=p.row;
     const a:Audit={source:r.uuid,kind:r.kind,name:r.message?.private?"私聊（不展示内容）":r.name,status:"skipped",
       sourceHash:r.hash,...(!r.message && {mapping:p.mapping,item:r.item}),
@@ -122,7 +130,6 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       result.paused=true;a.reason="中断待续：重新选择同包";continue;
     }
     checkGM();
-    options.progress(result.entries.length,plans.length);
     if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use") ||
         p.pack && !accepted.has(p.pack)) {
       a.status="review";a.reason="依赖未导入或冲突，未向其他文档写入";continue;
@@ -141,25 +148,27 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (state.startsWith("冲突")) {a.status="review";a.reason=state;continue;}
       let doc:Native|undefined;
       if (state==="新增") {
-        const paths=[r.img,r.actor?.offline?.portrait,...(r.sounds??[]).map(s=>s.path),...(r.pages??[]).map(s=>s.img)];
-        if (!r.message) for (const text of [r.body,...(r.pages??[]).map(s=>s.text),...(r.results??[]).map(s=>s.description)]) {
-          for (const match of text?.matchAll(/\[media:([^\]\n]+)\]/g)??[]) {
-            paths.push(manifest.has(match[1])?match[1]:match[1].replaceAll("%5D","]"));
-          }
-        }
+        const paths=[...byRow.get(r.uuid)??[]].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
         for (const path of paths) {
           if (!path || seenMedia.has(path) || options.stop()) continue;
           const m=manifest.get(path);
           seenMedia.add(path);
-          if (!m) { result.media.push(`清单没有此媒体：${path}`); continue; }
+          if (!m) {
+            result.media.push(`清单没有此媒体：${path}`);
+            pendingMedia.add(path);
+            assets.set(path,"");
+            continue;
+          }
           const key=`media/${m.sha256}`;
           const resolved=await restoreMedia([options.media?m:{...m,included:false}],
-            options.media && m.included?{[key]:transfer.files[key]}:{},checkGM);
+            options.media && m.included?{[key]:transfer.files[key]}:{},checkGM,categories);
           result.media.push(...resolved.issues);
-          for (const [from,to] of resolved.paths) assets.set(from,to);
+          if (resolved.issues.length) pendingMedia.add(path);
+          // Only a missing local reference may be deferred. Do not relink corrupt bytes.
+          assets.set(path,resolved.paths.get(path)??"");
         }
         if (options.stop()) {result.paused=true;a.reason="中断待续：重新选择同包";continue;}
-        if (paths.some(path=>path && !assets.has(path))) p.notes.push("部分媒体未能重连");
+        if (paths.some(path=>pendingMedia.has(path))) p.notes.push("媒体待核对：缺失文件按清单补齐后刷新；校验失败的文件未关联");
         let data:Target;
         if (r.message?.private) {
           if (!options.secret) {a.reason="未授权私聊";continue;}
@@ -173,6 +182,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
         if (p.parent?.type==="Folder" && !accepted.has(p.parent)) {
           delete data.folder;p.notes.push("目录缺失，暂放根目录");
         }
+        if (p.mapping.grid || p.parent?.mapping.grid) guardPrep();
         doc=await writeOne(p,data);
         result.created++;
         a.notes=r.message?.private?[]:[...p.notes];
@@ -195,6 +205,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       }
     } catch (error) {
       a.status="failed";
+      failed++;
       a.reason=r.message?.private?"受限归档失败，核对权限与口令":error instanceof Error?error.message:"写入失败";
       console.error("PF1 Reborn | Migration",p.id,r.message?.private?"Private archive failed":error);
     }
@@ -214,5 +225,6 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
     }
   }
   checkGM();
+  if (!result.paused) options.progress(plans.length,plans.length,failed);
   return result;
 }

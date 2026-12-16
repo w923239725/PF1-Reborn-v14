@@ -15,10 +15,19 @@ import { sourceRules } from "./house";
 import { emptyBag } from "./rules";
 import { classes } from "../spells/schema";
 import { tr } from "../spells/display";
+import { approval, buildRefs, hint } from "../governance/changes";
+import { decision } from "../governance/policy";
+import { catalog } from "../content/catalog";
 
 export function select(name:string,values:readonly string[],optional=false) {
+  const check=decision();
+  const kind=name==="race"?"race":name==="job"?"class":/^(feat\d+|bonusFeat)$/.test(name)?"feat":undefined;
   return `<label>${t(name)}<select name="${name}">${optional ? '<option value="">—</option>' : ""}
-    ${values.map(v=>`<option value="${v}">${t(v)}</option>`).join("")}</select></label>`;
+    ${values.map(v=>{
+      const e=kind && catalog.find(r=>r.type===kind && r.key===v);
+      const status=e && check(e);
+      return `<option value="${v}"${status?.reason?` ${hint(status)} ${game.user.isGM?"":"disabled"}`:""}>${t(v)}</option>`;
+    }).join("")}</select></label>`;
 }
 
 export function numeric(name:string,value:number|string,min=0,max=1000000,required=true) {
@@ -118,13 +127,15 @@ export async function wizard(actor?:Actor) {
     next = advance(build,step,{gm:game.user.id,reason:exception.reason});
   }
   const worldRules=JSON.stringify(startingBag().rules);
+  const options=await approval(buildRefs({...next,steps:[step]}).filter(r=>!prior || r.use!=="race"));
+  if (!options) return;
   if (!await confirm(title,`${name}\n${summary(next,actor)}`)) return;
   if (!actor || !before) {
     await turnWrite(async()=>{
       checkGM();
       if (worldRules!==JSON.stringify(startingBag().rules)) throw new LabError("Conflict");
       const created = await foundry.documents.Actor.create({name,type:"character",ownership:{default:0},
-        prototypeToken:{actorLink:true},system:{build:next,hp:{value:derive(next,startingBag()).values.hp}}});
+        prototypeToken:{actorLink:true},system:{build:next,hp:{value:derive(next,startingBag()).values.hp}}},options);
       if (!created || created.system.build?.steps.length!==1 || created.system.hp.max!==created.system.hp.value) {
         throw new LabError("Uncertain");
       }
@@ -136,7 +147,7 @@ export async function wizard(actor?:Actor) {
   const after = hp+derive(next,inventory(actor),actor.system.rulings?.values).values.hp-actor.system.hp.max;
   next.steps.at(-1)!.undo = {hp,after,daily:dailyState(actor)};
   await write(actor,before,{"system.build.steps":next.steps,"system.hp.value":after},
-    ()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps));
+    ()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps),options);
 }
 
 export async function revert(actor:Actor) {

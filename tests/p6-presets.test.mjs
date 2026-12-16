@@ -36,6 +36,26 @@ function fixture(){
     socket:{connected:true},user:gm,users:new Map([[gm.id,gm]])});
   return {values,gm,settings,store,add};
 }
+it("previews and rolls back portable governance, retains absent book rules and never accepts approval history",async()=>{
+  const {add,values}=fixture();
+  const original={disabledBooks:[],disabledPacks:[],bans:[]};
+  const old=encode(collect());
+  add(scope,"governance",Object,original);
+  const value={disabledBooks:["apg"],disabledPacks:["missing-book"],bans:[{kind:"content",id:"leadership",reason:"Table vote"}]};
+  const row=collect().find(r=>r.key==="governance");
+  const raw=encode([{...row,value}]);
+  expect(decode(old).blocked).toBe(0);
+  const preview=diff(decode(raw).result);
+  expect(preview).toMatchObject([{before:{value:original},after:{value}}]);
+  for (const bad of [{...value,governanceApproval:[]},{...value,bans:[...value.bans,...value.bans]},
+    {...value,disabledBooks:["constructor"]},{...value,bans:[{...value.bans[0],reason:"User.0123456789ABCDEF"}]}]) {
+    expect(decode(JSON.stringify({...JSON.parse(raw),entries:[{...row,value:bad}]}))).toMatchObject({blocked:1,result:[]});
+  }
+  await apply(preview);
+  expect(values.get(`${scope}.governance`)).toEqual(value);
+  await rollback(saved());
+  expect(values.get(`${scope}.governance`)).toEqual(original);
+});
 it("exports only portable settings and current house entries, then skips absent modules",()=>{
   fixture();
   const raw=encode(collect());
@@ -45,6 +65,18 @@ it("exports only portable settings and current house entries, then skips absent 
   game.modules.clear();
   expect(decode(raw).missing).toEqual(["demo"]);
   expect(decode(raw).result).toHaveLength(4);
+});
+it("syncs and rolls back only the GM toolbox switch, not local rosters, maps or receipts",async()=>{
+  const {add,values}=fixture();
+  add(scope,"gmPrep",Boolean,true);
+  add(scope,"prepV1",Object,{scene:"private"});
+  const rows=collect().filter(r=>["gmPrep","prepV1"].includes(r.key));
+  expect(rows).toMatchObject([{key:"gmPrep",scope:"world",value:true}]);
+  expect(()=>encode([{...rows[0],value:{batches:[]}}])).toThrow("Invalid");
+  await apply(diff([{...rows[0],value:false}]));
+  expect(values.get(`${scope}.gmPrep`)).toBe(false);
+  await rollback(saved());
+  expect(values.get(`${scope}.gmPrep`)).toBe(true);
 });
 it("transfers only client theme choices and leaves snapshots without theme alone",async()=>{
   const {add,values}=fixture();

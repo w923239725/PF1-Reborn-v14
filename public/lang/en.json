@@ -4,6 +4,18 @@
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {
+    "Import": {
+      "Preparing": "Preparing…",
+      "PauseAfterCurrent": "Pause After Current",
+      "Paused": "Paused",
+      "Finished": "Finished without write failures",
+      "FinishedWithFailures": "Finished with write failures. Review the report.",
+      "Failed": "Failed entries",
+      "VisualVersion": "The package version does not support its artwork or map fields. Export again with the updated assistant or reconvert the original backup with the new CLI.",
+      "CopyList": "Data media to copy or check (copy omitted files at their relative paths and refresh)",
+      "NoNavigation": "None of the imported scenes are in navigation. Open the Scenes directory and enable navigation in Scene Configuration."
+    },
+    "Governance": "Content governance",
     "Dock": {
       "oneRound":"round",
       "noMeta":"No metamagic variant is available. Check preparation, remaining slots and actions.",
@@ -48,6 +60,7 @@
       "str":"Str","dex":"Dex","con":"Con","int":"Int","wis":"Wis","cha":"Cha"
     },
     "Economy": {
+      "gmPrep":"GM preparation toolkit",
       "sbc":"Enable GM statblock importer (SBC)",
       "cash":"Coins only (enter amount next)","payment":"Amount to give","forgeRing":"Forge Ring",
       "blank":"Masterwork base","defense":"Base defense before magic","dexCap":"Maximum Dex (-1 unlimited)","penalty":"Check penalty (positive)","restrictive":"Medium armor","heavy":"Heavy armor","weight":"Finished weight (lb)","fraction":"Fractional copper: GM must set a price with whole copper costs.","startedCancel":"Work started: keep the base, lose invested materials, payment, slots and labor. Use ledger undo to correct mistakes.","refund":"Not started: full refund of payment and materials.",

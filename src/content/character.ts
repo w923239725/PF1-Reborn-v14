@@ -4,17 +4,19 @@ import { mod, rankBudget } from "../character/rules";
 import { ruleValue, type Source } from "../character/house";
 import { byOrder } from "./order";
 import { branchId, catalogByBranch, catalogById, family, type ClassEntry, type Pool } from "./catalog";
+import { sourceFields } from "../governance/sources";
 export {branchId,family} from "./catalog";
 
 type Actor=foundry.documents.Actor;
 type Item=foundry.documents.Item;
-const creature=z.strictObject({
+export const creatureSchema=z.strictObject({
+  ...sourceFields,
   level:z.int().min(0).max(30).optional(),challengeRating:z.number().min(0).max(100).optional(),
   creatureType:z.string().regex(/^[a-z][a-z -]{0,59}$/i).optional(),
   traits:z.array(z.string().regex(/^[\p{L}\p{N} _-]{1,60}$/u)).max(40).optional()
 });
 export function creatureTags(a:Actor) {
-  const parsed=creature.safeParse(a.system.creature??{});
+  const parsed=creatureSchema.safeParse(a.system.creature??{});
   if (!parsed.success) {
     console.warn("PF1 Reborn | Invalid creature tags",a.uuid);
     return {};

@@ -9,6 +9,7 @@ import { equal } from "../economy/ledger";
 import { preferences, themes } from "../preferences";
 import { validLocales, canonicalLanguage, type Locales } from "../content/locale";
 import { catalogById, publicName } from "../content/catalog";
+import { policySchema } from "../governance/policy";
 
 export const limit=1024*1024;
 const identifier=z.string().regex(/^[A-Za-z][\w-]{0,79}$/).refine(k=>!(k in Object.prototype));
@@ -36,6 +37,7 @@ const translations=z.record(z.string().refine(id=>ids.has(id)),z.strictObject({
 const system=new Map<string,string>(preferences.map(p=>[p.key,p.scope]));
 const privateText=/(?:\b(?=[A-Za-z0-9]{16}\b)(?=\w*\d)(?=\w*[a-z])[a-z0-9]{16}\b|(?:Actor|Item|Scene|Token|User|JournalEntry|Compendium)\.[a-z0-9_-]+|https?:\/\/|(?:token|api.?key|password|secret)\s*[:=])/i;
 system.set("house","world");
+system.set("governance","world");
 system.set("translations","world");
 system.set("locales","world");
 system.set("contentLanguage","client");
@@ -59,6 +61,7 @@ function allowed(r:Setting,local=false) {
   if (!s) return false;
   const v=r.value;
   if (r.module===scope) {
+    if (r.key==="governance") return policySchema.safeParse(v).success;
     if (r.key==="theme") return themes.some(theme=>theme===v);
     if (r.key==="contentLanguage") return v==="" || (typeof v==="string" && canonicalLanguage(v)===v);
     if (r.key==="locales") {
