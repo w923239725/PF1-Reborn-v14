@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 待审核 |
+| **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
 | **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已验收封板 |
@@ -42,7 +42,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v0.21.2 · P9-WorldImport 第二轮复审收口补丁
+### [已封板] v0.21.2 · P9-WorldImport 第二轮复审收口补丁
 - **交付版本**：`v0.21.2`（基于 `e761cbf`；请用 `git diff e761cbf..HEAD` 核验）
 - **本轮补丁范围**：
   - `P9-R1`（Medium）：独立棋子的原型若由本批职业重算（`action === "build"`）、关联到本地已有职业构筑（`system.build`），或本地动物伙伴联结自动推导生命上限（Gemini 4 Neon 复核同步补齐），在向导确认前与 `mapDocument()` 映射时双重检查并拒绝棋子手工 HP（防预览后原型变化），手填原型正常放行，不解除职业构筑、不加隐藏永久补差；
@@ -51,7 +51,10 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 49 个测试文件、**2,114 项全部通过**（新增 8 项）；
   - 开发侧完整构建：`npm run package`（`tsc --noEmit`、两套构建、`unzip -tq`）全绿，仅用原创合成夹具，未改原服，Gemini 4 Neon 独立复核意见已修复复验。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P9-WorldImport 正式验收封板）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审一致通过，审阅基线 `e761cbf..fc5a77b`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（49 文件 / 2,114 项，+8 项）全部通过。
+  - **逐项闭环确认**：`P9-R1`（`src/exchange/mapping.ts:14,60-67,144-155,275-289` 与 `src/exchange/panel.ts:82,143-145` 在向导确认前与 `mapDocument()` 映射时双重识别同批 `action==="build"`、本地 `system.build` 与本地动物伙伴 `system.bond` 自动推导上限并抛出 `HealthInputError`，防预览后原型变化，手填原型及跳过/无手工 HP 棋子正常放行、不解除构筑且零隐藏补差）、`P9-R-L1`（`tests/offline-world.test.mjs:91-104` 合法散列混入 `actor.offline` 双向负例）、`P9-R-L2`（`tools/convert-world.mjs:29-50` 65,535/65,536 总条目硬上限 + 20,000 普通文件限额与 CLI 文档一致）、离线版本白名单 `0.21.0`/`0.21.1`/`0.21.2` 及全清单版本号统一为 `0.21.2` 均核验通过。
+  - **残留问题**：`Critical: 0` / `High: 0` / `Medium: 0`（满足封板门槛）。仅附 1 项非阻断 `Low` 测试补充备忘（`P9-R2-L1`：`tests/offline-world.test.mjs:353-369` 后续可顺手补普通文件 20,000/20,001 虚拟目录单测，实现本身已核实无误）。
 
 ---
 
