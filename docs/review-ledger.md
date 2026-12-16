@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.6** | **P15-Chronicle 返工** | 闭环 `v1.4.5` 审查指出的全部 `P15-H1`（`data-visibility`/受限类名/私密内联骰/大小写系统卡防剧透 + 旧 1.4.5 自动记录保守归 GM-only）、`P15-M1`（公开场景与离场角色 `ownership.default>=2` 及全员可观察校验）、`P15-M2`（预览绑定全账摘要/选中行/渲染签名与删除入队复验）、`P15-M3`（实际状态施加/移除语义投影与自动撤销）及 `P15-L1`～`L4`，并完成 14.360 真机复验（新增 10 项回归） | 66 文件 / 2,474 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
+| **v1.4.6** | **P15-Chronicle 返工** | 闭环 `v1.4.5` 审查指出的全部 `P15-H1`（`data-visibility`/受限类名/私密内联骰/大小写系统卡防剧透 + 旧 1.4.5 自动记录保守归 GM-only）、`P15-M1`（公开场景与离场角色 `ownership.default>=2` 及全员可观察校验）、`P15-M2`（预览绑定全账摘要/选中行/渲染签名与删除入队复验）、`P15-M3`（实际状态施加/移除语义投影与自动撤销）及 `P15-L1`～`L4`，并完成 14.360 真机复验（新增 10 项回归） | 66 文件 / 2,474 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
 | **v1.4.5** | **P15-Chronicle** | 轻量跑团编年史与创作导出器（默认关闭、跨世界仅同步开关与偏好）：8 类细粒度采集开关（含「自动全量录入 GM 发言」与可选玩家 IC）、四档语义结果零骰值/AC/HP 泄露、独立受限日志合集（128 条/页、异步写入与按关联自动撤销去噪）、章标与便签、游戏/现实时间与章节分段、公开/GM 双视角与逐动作/梗概双详略、MD/TXT/JSON/CSV 四格式安全导出与备份+二次确认分段删除 | 66 文件 / 2,464 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 已验收封板 |
 | **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | **需返工** |
@@ -61,7 +61,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.6 · P15-Chronicle 独立审查收口补丁
+### [已验收封板] v1.4.6 · P15-Chronicle 独立审查收口补丁
 - **交付版本**：`v1.4.6`（基于 `44d0c07`；请用 `git diff 44d0c07..HEAD` 核验）
 - **本轮补丁范围**：
   - `P15-H1`（High，防剧透加固）：`record.ts` `speech()` 扩展大小写无关系统卡类名识别、`data-visibility`（非 `"all"` 均标私密）、`secret`/`gm-only`/`gm-sensitive-data` 类名及未富化私密内联骰（`[[/gmr]]`/`[[/br]]`/`[[/sr]]`）防护，并对 1.4.5 旧自动记录按 GM-only 保守保留（原章标与手动便签不变）；
@@ -72,7 +72,14 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 66 个测试文件、**2,474 项全部通过**（新增 10 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 完成 7 类受限标记与 3 条未富化钩子私密排除、四格式双视角 8 份实下载逐字节一致、范围外变更拒绝旧下载/删除、状态施加/移除/撤销 `16→18→17`、备份清空索引归零后冷重载及旧 1.4.5 记录保守隔离实测；Gemini 4 Neon 复核与复查全通过。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P15-Chronicle 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 0 Low`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `44d0c07..a7cb7de`（29 文件，+367 / -109 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（66 文件 / 2,474 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审，一致零问题建议通过。
+  - **逐项闭环核验**：
+    - `P15-H1`（High）：**已闭环**（`src/chronicle/record.ts:31-54` 全面覆盖大小写无关系统卡类名、`data-visibility` 非 `"all"` 均标私密、三类受限类名及全部 Foundry 未富化私密内联骰；`src/chronicle/store.ts:83-107,118-166` 以 13 元组版本位区分新旧记录，将 1.4.5 旧自动记录保守归 GM-only 且保持原章标与便签可见性，追加/备份/删除新旧共存无降密）。
+    - `P15-M1`（Medium）：**已闭环**（`src/chronicle/record.ts:14-29` `publicDocument()` 强制 `ownership.default >= 2` 与全部非 GM `OBSERVER`，缺权限表且无非 GM 玩家时 fail-closed 标私密，覆盖场景与离场角色）。
+    - `P15-M2`（Medium）：**已闭环**（`src/chronicle/export.ts:179-184`、`panel.ts:284-299,505-547`、`service.ts:39-50`、`store.ts:145-164` 预览快照同时绑定全账 `revision = digest(rows)` 与 `signature = digest([selected, file])`，下载与删除入串行写队列后均重验全账摘要与内容）。
+    - `P15-M3`（Medium）：**已闭环**（`src/chronicle/record.ts:94-124` 为实际生效的 `status`/`clear` 补齐语义投影，空清除不记、仅显示棋子名、隐藏目标标私密并按 `b:${e.id}` 自动撤销）。
+    - `P15-L1`～`P15-L4`、联动改动与 `1.4.6` 合规：**已闭环**（CSV 多行统一 LF 并逐行保护公式前缀、TXT 保留 `&`；`fullGM()` 覆盖助理 GM 与新建失败安全回收空包、整页删空自动回收；失权移除按钮并关闭窗口；按世界 `WeakMap` 隔离的失败待删 `ref` 重试补偿；`src/lab/stamp.ts` 与 `src/prereq/records.ts` 复用 `digest` 无回归；`1.4.6` 全清单、`RELEASE_NOTES_v1.4.6.md`（含 1.4.5 升级警示）、`contract.ts` 与 `git ls-files resource` 为 `0` 全部一致）。
 
 ---
 
