@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 待审核 |
+| **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | **需返工** |
 | **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
@@ -62,7 +62,23 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 55 个测试文件、**2,216 项全部通过**（新增 48 项）；
   - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/独立样板三构建、三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成零投放预览、P10 排除、克隆与复用严格延迟提交、P4 60 gp 平分与清场复原、故意拒建战斗自动补偿、双层与跨图往返实走及撤销、`5×5` 网格反算/平移/撤销、离线导入预检标定及关闭 `gmPrep` 验证；原服无污染恢复；Gemini 4 Neon 复核指出的 5 项边界（暗度保护、原图删除清理、已删音轨保护、贴墙落点、全局战斗冲突）已修复并复看闭合。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工（0 Critical / 2 High / 5 Medium / 4 Low，未达 `0 Medium` 封板门槛）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉实证，审阅基线 `5e8a59b..191c314`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（55 文件 / 2,216 项，+48 项）全通过；`dist/pf1-reborn/` 含 `LICENSE`、`OGL-1.0a.txt`、`THIRD-PARTY.txt`，宽口径 PI 专名扫描 15 文件零命中。
+  - **已核验通过的核心防线**：指定在线 GM 隔离与 `gmPrep` 关闭零入口、跨世界配置仅同步布尔 `gmPrep` 零私密泄露、浏览零建账本、配置/抽怪/保存预设零遭遇写入、延迟提交顺序（PC 入场与激活场景最后执行、拒复用活动图、不代 PC 掷先攻）、AoN 表 12-2/12-5 数值（60 档财富与 30 档 XP 全准）、P10 书目/Ban List 遵守与 P4 宝箱平分、网格标定数学与 `grid-panel.ts` 零 XSS/同源图片校验、两份 CSS 严格作用域隔离及 `1.2.0` 合规元信息均核验通过。
+  - **High（封板前必修复，2 项）**：
+    - `P11-H1` **清场可直接删除已经开始的本批次战斗及参战棋子**：`src/prep/generate.ts:24-32,74-78`。`checkClear()` 漏检本批次 `combat.started`，且其他战斗冲突循环排除了 `c === combat`（`pending(c)` 仅检查未结结算），导致 GM 正式开战推进回合后误点清场会直接删除进行中战斗与棋子。整改：在 `checkClear()` 增加 `if (combat?.started) throw new LabError("Pending");`（要求先结束战斗再清场），补已开始且无 `pending` 结算时的拒绝清场回归。
+    - `P11-H2` **仅通过 `prototypeToken.hidden` 标记的隐藏 NPC 在生成遭遇时被强制显形并暴露至先攻栏**：`src/prep/generate.ts:120-124,240-243`、`src/prep/encounter.ts:27`。`generate.ts:123` 写死 `hidden: !friendly && !chest && a.system.secret`，覆盖了 `getTokenDocument()` 从 `a.prototypeToken.hidden` 继承的 `true`，导致仅勾选原生“原型隐藏”的埋伏 NPC 投放后棋子与先攻条全部 `hidden: false`、切图瞬间向玩家曝光；`encounter.ts:27` `party()` 亦漏判 `!a.prototypeToken?.hidden`。整改：`generate.ts:123` 改为 `hidden: !friendly && !chest && Boolean(a.system.secret || a.prototypeToken?.hidden || original.hidden)`，`encounter.ts:27` 补 `&& !a.prototypeToken?.hidden`，补回归测试。
+  - **Medium（封板前必修复，5 项）**：
+    - `P11-M1` **分数 CR（1/8～1/2）难度档位误用实数差 `cr - apl`，导致 1 级小队难度系统性偏高 1～2 档**：`src/prep/encounter.ts:117-119`、`src/prep/rating.ts:2`。按 AoN 表 12-1 分数 CR 为离散阶梯（`1/2→0, 1/3→-1, 1/4→-2, 1/6→-3, 1/8→-4`），现行 `cr - apl` 使 4 人 1 级队（APL 1）打 CR 1/2 或 1/8 均误判“标准”、3 人 1 级队（APL 0）打 CR 1/8 误判“挑战”（应为“简单”）。整改：在 `rating.ts` 导出 `crStep(cr)`，`encounter.ts:117` 改为 `crStep(cr) - apl`，补 `APL = 0 / 1` 分数 CR 五档难度回归。
+    - `P11-M2` **双向通道 Region 撤销仅核对 `prepBatch` 旗标，未核对内容快照且无两阶段预检**：`src/prep/pair.ts:40-49,55-70`、`src/prep/store.ts:30-39`。GM 用既有 P6-B 工具重配通道目标/困难地形/形状后 `prepBatch` 仍在，撤销会误删被重配的 Region，且逐端校验可能造成半撤销。整改：批次保存每个 Region 的规范化内容快照（`shapes`/`levels`/`hidden`/`passage`/`difficult` 等），`removeRegions()` 先全量预检两端均匹配再删除，补回归测试。
+    - `P11-M3` **跨图移动后的本批次 PC 棋子在清场时残留且批次被移除**：`src/prep/generate.ts:33-50,79-85`。P6-B 跨图迁移保留棋子 ID 于目标场景，但 `checkClear()` 只查原场景 `scene.tokens` 与 `b.actors`（不含 PC），导致 PC 跨图离开后清场会在目标图遗留孤儿棋子并删掉批次。整改：`checkClear()` 跨全部 `game.scenes` 检查是否存在 `s !== scene && b.tokens.includes(t.id)` 的迁移棋子，命中抛 `Conflict` 阻止清场，补回归测试。
+    - `P11-M4` **迁移预检重复打开同一地图标定时覆盖原始画幅并静默重置 `translate` 开关**：`src/prep/import-grid.ts:23-24`、`src/prep/grid-panel.ts:107-121`。`...drafts.get(row.uuid)` 覆写原始 `width/height/size/shift`，且 `gridPanel` 未恢复 `translate.checked`，二次打开确认会静默丢弃同步平移且无法取消画幅缩放。整改：`gridPanel` 保持原始 `scene` 几何作为 `input`，通过独立初始草案恢复 `size`/`shiftX`/`shiftY`/`scaleMap`/`translate`，补二次打开应用与导入回归。
+    - `P11-M5` **遭遇与网格同场景批次缺少依赖保护，清场后致网格快照永久无法撤销**：`src/prep/store.ts:84-86`、`src/prep/grid.ts:41-52`。在未清场遭遇图上做网格标定会将遭遇棋子录进网格快照，先清场遭遇即令网格撤销永久 `Conflict`。整改：对同场景未清场遭遇禁止叠加网格标定（或在遭遇清场前禁止存在后续同场景网格批次），补回归测试。
+  - **Low（非阻断，可顺手带入，4 项）**：
+    - `P11-L1` `src/prep/generate.ts:62-72,185-190`：音乐撤销记录生成后播放曲目快照，若 GM 后续人工切曲则比照暗度跳过停止/切回。
+    - `P11-L2` `src/prep/calibration.ts:71-75`：画幅等比缩放增加合理最大像素上限（如 `<= 65536`）；`src/prep/store.ts:41` `start()` 统一 `title.slice(0, 512)` 截断。
+    - `P11-L3` `src/prep/encounter-panel.ts:31-35`：目标 CR 输入仅接受 `ratings` 支持的离散档位；`src/prep/index.ts:12-15,82-84` 网格助手入口放宽至任意正方格（与核心 `grid.ts:29` 对齐）。
+    - `P11-L4` 补充克隆场景完整端到端单测与 `grid-panel.ts` `loadImage()` 跨域/非图协议拦截单测。
 
 ---
 
