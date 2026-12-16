@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
+| **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 已验收封板 |
 | **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | **需返工** |
 | **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
@@ -65,7 +65,21 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 58 个测试文件、**2,273 项全部通过**（新增 41 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双链路真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板与三份 ZIP `unzip -tq`）全绿；隔离 Foundry 13.351/11.11 → 14.360 在线与离线双链路各新建 1,758 文档（失败 0、重导新增 0）、1,774/1,774 路径与 HTTP 200、1,773/1,773 图像解码、15/15 导航、6/6 日志页、316 文件与源 SHA-256 一致、90 MiB 合成音频直拷通过、5 处原生选图器正确；Gemini 4 Neon 首审 2 High + 2 Medium 已修复并复核闭环；临时服务与解压副本已全部清理。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工（0 Critical / 2 High / 3 Medium / 4 Low，未达 `0 Medium` 封板门槛）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉实证，审阅基线 `4da8148..e788d2f`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（58 文件 / 2,273 项，+41 项）全通过；`.gitignore` 含 `/resource/` 且 `git ls-files resource` 为 0；主系统与导出助手两份 `THIRD-PARTY.txt` 与实际打包依赖完全一致，未检出正式服私密信息或 Paizo PI 专名泄露。
+  - **已核验通过的核心能力**：`tools/copy-media.mjs` 基于 Linux `/proc/self/fd` + `O_NOFOLLOW` + `nlink===1n` 的防符号链接/硬链接/TOCTOU 与按摘要锁原子发布、任意自定义目录与数字缓存后缀/错后缀 PNG 识别、`pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/` 六类归整与旧散列目录 `pf1-reborn-media/<hash>/<hash>.<ext>` 复用、选图器权限与保留自定义路径、视觉字段（`prototypeToken`/`tiles`/`navigation`/`background`/日志页补回）、纯 JS `@noble/hashes/sha2` 兼容非 HTTPS 且私聊加密仍守安全上下文、弹窗双语 i18n 零 XSS。
+  - **High（封板前必修复，2 项）**：
+    - `P11.5-H1` **`passiveSVG()` 使用 `\b` 词边界校验白名单标签，可被合法 XML 命名空间前缀绕过（同源 Stored XSS）**：`src/exchange/media.ts:127-130`（调用方 `tools/copy-media.mjs:348`、`media.ts:213`）。因 `:` 为非词字符，`<svg:script>alert(1)</svg:script>`、`<g:script xmlns:g="http://www.w3.org/1999/xhtml">`、`<g:foreignObject>`、`<svg:use>` 均实测通过 `passiveSVG()` 并落盘至目标同源 Data。整改：弃用 `\b`，改用严格开始/结束标签白名单 `<(?:tag)(?=[\s/>])` 与 `<\/(?:tag)\s*>`，明确禁止 `\bxmlns:` 及任何带 `:` 的标签名；危险属性边界收紧为 `(?:^|[\s"'/:])(?:on[\w-]+|href|src|style)\s*=` 并拒绝注释/属性值内 `<`；补上述 SVG 攻击回归测试。
+    - `P11.5-H2`（双路共识）**`restoreMedia()` 未校验 `row.issue`，导致源端判定魔数不符、危险 SVG、符号链接或复制回读冲突的失败条目在导入时仍被延后写入目标文档（200 时甚至零告警放行）**：`src/exchange/media.ts:413-427,452-458`、`tools/copy-media.mjs:365,377`、`src/exchange/offline/assets.ts:32`。整改：在 `media.ts` 维护明确的可延后 `issue` 白名单（与 `media-plan.ts:6-11` 对齐），`restoreMedia()` 在 `!row.included` 入口若 `row.issue` 不在白名单内即抛普通 `Error`（非 `MissingMedia`），确保 404/200 均严格拒写 `paths` 并保留原失败原因进入 `issues`；补 CLI 冲突/危险 SVG/魔数不符走真实 `restoreMedia()` 的端到端回归。
+  - **Medium（封板前必修复，3 项）**：
+    - `P11.5-M1` **选图器最终 `picker.browse(target)` 失败时未回退至默认目录**：`src/exchange/picker.ts:112-125`。`bindCore` 已拦截原生按钮点击，若 `picker.browse(target, {render: false})` 异常则直接弹告警退出，用户无法继续选图。整改：当 `target` 非空且 `picker.browse(target, ...)` 失败时，重置 `picker.request = ""` 并回退调用 `await picker.browse(undefined, {render: false})`，仍失败再提示；补回归测试。
+    - `P11.5-M2` **合法字面百分号文件名（如 `100%beige.png` / `100%25beige.png`）被 `forbidden` 误拒**：`src/exchange/media.ts:75-87`。`pathParts()` 解码后再用 `%[\da-f]{2}` 拦截，误杀所有字面 `%` 后恰跟两位十六进制字母的合法路径。整改：改为精准拦截编码/双编码路径穿越（如 `%2e`/`%2f`/`%5c`/`%25` 复原后含危险段或控制符）而非一刀切禁止字面 `%[0-9a-f]{2}`，补合法 `%beige` 与双编码穿越正反回归测试。
+    - `P11.5-M3` **离线导出版本未升级至 `1.2.2`，且新增视觉字段未按来源版本隔离**：`src/exchange/contract.ts:78-105`、`src/exchange/offline/convert.ts:155-160`。整改：将 `offlineExporter` 升为 `"1.2.2"`（保留 `0.21.0`/`0.21.1`/`0.21.2` 兼容），在 `checkSource()` 中对旧版 `0.7.0`/`1.0.0` 与 `0.21.0`～`0.21.2` 拒绝 `1.2.2` 新增视觉字段，补版本矩阵单测。
+  - **Low（非阻断，可顺手整理，4 项）**：
+    - `P11.5-L1` `src/exchange/offline/assets.ts:15` 非模块世界将 `data/` 纳入 `scoped` 对齐 `copy-media.mjs:306`；`src/exchange/media.ts:419` 超 30 MiB 流式校验豁免补 `asset.url.startsWith(`${DESTINATION}/`)`。
+    - `P11.5-L2` `src/exchange/exporter.ts:92` 补 `if (!img.parentNode) continue;` 防 `<video src><source src>` 多余清单项；`src/exchange/importer.ts:148` 可在循环前统一算全局 `mediaCategories`。
+    - `P11.5-L3` 文档明确区分模式 A 为原路径手工复制、模式 B 与 CLI `--copy-media` 执行六类归整。
+    - `P11.5-L4` `src/exchange/importer.ts:113-129` 进度回调调整为当前文档处理完成后更新计数，避免写入前即显示 100%。
 
 ---
 
