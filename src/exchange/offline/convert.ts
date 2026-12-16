@@ -1,7 +1,7 @@
-import { groups, makeZip, readZip, validReference, type Data, type Manifest } from "../contract";
+import { groups, makeZip, offlineExporter, readZip, validReference, type Data, type Manifest } from "../contract";
 import { decodeSourceZip, sourceZipKind } from "../zip";
 import { assets, plain } from "./assets";
-import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, type Raw } from "./fields";
+import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields, type Raw } from "./fields";
 import { sceneData } from "./scene";
 import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
 
@@ -71,7 +71,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         if (doc.type==="attack") {
           for (const a of [s,...list(s.actions)].slice(0,20)) {
             const parts=dict(a.damage).parts;
-            const dice=Array.isArray(parts)?parts.flatMap(p=>Array.isArray(p)?[p[0]]:[]).filter(x=>
+            const dice=Array.isArray(parts)?parts.map(p=>Array.isArray(p)?p[0]:dict(p).formula).filter(x=>
               typeof x==="string" && /^[\d dD+*/().@a-z_-]{1,128}$/i.test(x)):[];
             const bonus=string(a.attackBonus);
             if (dice.length || int(a.attackBonus)!==null) notes.push(`攻击项加值 ${int(bonus||a.attackBonus)??"?"}，伤害 ${dice.join(", ")||"?"}（非总值，手裁）`.slice(0,500));
@@ -95,9 +95,14 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
           width:number(doc.width)??1,height:number(doc.height)??1,elevation:number(doc.elevation)??0,
           disposition:int(doc.disposition,-2,1)??0,changed:Object.keys(system(change)).map(k=>k.slice(0,512))};
         if (row.token.actor) links.push(row.token.actor);
-        if (!actor) notes.push("原型缺失，需在修复台关联，未猜测角色");
-        else if (!linked && (Object.keys(system(change)).length || list(change.items).length))
-          row.actor=actorData(tokenActor(actor,change,notes),notes);
+        const changed=Object.keys(system(change)).length || list(change.items).length;
+        if (!actor) {
+          notes.push("原型缺失，需在修复台关联，未猜测角色");
+          if (!linked && (changed || list(change.effects).length)) notes.push("独立差异未恢复，人工关联后需核对");
+        } else if (!linked && changed) {
+          row.token.hpFields=tokenHealthFields(change);
+          row.actor=actorData(tokenActor(actor,change,notes),notes,{base:actor,change});
+        }
         else if (!linked && list(change.effects).length) notes.push("独立效果需手工核对");
         break;
       }
@@ -145,7 +150,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
   const {media:manifestMedia,content}=await media.collect(include);
   const header:Omit<Manifest,"count"|"recordsHash">={format:"pf1-reborn",version:1,system:"pf1",
     world:source.module?`module.${source.world}`:source.world,sourceFormat:source.sourceFormat,core:source.core,
-    systemVersion:source.systemVersion,exporter:"0.21.0",created:new Date().toISOString(),
+    systemVersion:source.systemVersion,exporter:offlineExporter,created:new Date().toISOString(),
     groups:groups.filter(g=>rows.some(r=>r.group===g)),modules:[...modules].map(([id,version])=>({id,version})),
     media:manifestMedia,whispers:false};
   return makeZip(header,rows,content);

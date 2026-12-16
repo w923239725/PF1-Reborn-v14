@@ -7,7 +7,7 @@ import { baseline } from "../spells/schema";
 import { download, type Transfer } from "./contract";
 import { readImport } from "./offline/convert";
 import { NeedsCli } from "./offline/source";
-import { initial, primary, type Mapping, type Plan } from "./mapping";
+import { buildHealthHint, HealthInputError, initial, manualHealth, primary, type Mapping, type Plan } from "./mapping";
 import { inspectPlan, migrate, prepare, redact, tally, type Result } from "./importer";
 import { destinations, privateArchives, registerLedger } from "./native";
 import { unseal } from "./private";
@@ -22,7 +22,7 @@ function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
     b.disabled=true;
     try { checkGM();await run(); }
     catch (error) {
-      if (error instanceof NeedsCli) return ui.notifications.warn(error.message);
+      if (error instanceof NeedsCli || error instanceof HealthInputError) return ui.notifications.warn(error.message);
       console.error("PF1 Reborn | Import",error instanceof Error?error.name:"Unknown");
       ui.notifications.error("操作未完成，请检查指定 GM、ZIP 版本、校验、映射及归档口令。不要重复覆盖目标。");
     } finally { b.disabled=false; }
@@ -79,6 +79,7 @@ function details(p:Plan,i:number,docs:ReturnType<typeof destinations>) {
   if (r.actor?.offline) {
     const o=r.actor.offline;
     form+=`<p>${esc(r.notes.join(" · "))}</p><p>HP 偏移 ${o.offset??"?"}，不可直接当作生命。</p>
+      ${r.kind==="Actor"?`<p>${esc(buildHealthHint)}</p>`:""}
       <label>确认当前 HP（可留空）<input type="number" step="1" name="hp${i}"></label>
       <label>确认最大 HP（与当前值成对填写）<input type="number" step="1" min="1" name="max${i}"></label>`;
   }
@@ -132,13 +133,8 @@ async function repair(t:Transfer) {
       choice.jobs=r.actor?.classes.map((_,n)=>String(data[`job${i}_${n}`]));
     } else if (r.kind==="Item" && r.subtype==="spell") choice.spell=String(data[`spell${i}`]??"");
     if (r.actor?.offline && (choice.action==="fixed" || choice.action==="build" || r.kind==="Token" && choice.action==="create")) {
-      const hp=data[`hp${i}`],max=data[`max${i}`];
-      const filled=(v:unknown)=>v!=null && v!=="";
-      if (filled(hp) || filled(max)) {
-        if (!filled(hp) || !filled(max) || !Number.isSafeInteger(Number(hp)) || !Number.isSafeInteger(Number(max)) || Number(max)<1)
-          throw new Error("Invalid HP correction");
-        choice.health={value:Number(hp),max:Number(max)};
-      }
+      const health=manualHealth(choice.action,data[`hp${i}`],data[`max${i}`]);
+      if (health) choice.health=health;
     }
     choices.set(r.uuid,choice);
   }

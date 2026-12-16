@@ -35,10 +35,11 @@ async function directory(root,safe) {
       const path=join(dir,entry.name);
       const key=relative(root,path).split(sep).join("/");
       const canonical=key.normalize("NFC").toLowerCase();
-      if (!safe(key) || names.has(canonical) || names.size>=20000 || entry.isSymbolicLink()) throw new Error("Invalid directory entry or input limit");
+      if (!safe(key) || names.has(canonical) || entry.isSymbolicLink()) throw new Error("Invalid directory entry or input limit");
       names.add(canonical);
       if (entry.isDirectory()) await visit(path,depth+1);
       else if (entry.isFile()) {
+        if (files.size>=20000) throw new Error("Source exceeds 20000 files");
         const buffer=await bytes(path,Math.min(remaining,128*MiB));
         remaining-=buffer.length;
         files.set(key,buffer);

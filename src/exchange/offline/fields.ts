@@ -55,8 +55,9 @@ function defenses(s:Raw,att:Raw,notes:string[]) {
   const immunity=dict(traits.di).value;
   const energy:NonNullable<LegacyActor["offline"]>["energy"]={};
   for (const k of energyTypes) {
-    const data=values[k],n=bounded(dict(data).resistance??data);
-    const immune=dict(data).immune===true || Array.isArray(immunity) && immunity.includes(k);
+    const data=values[k]??(k==="electricity"?values.electric:undefined),n=bounded(dict(data).resistance??data);
+    const immune=dict(data).immune===true || Array.isArray(immunity) &&
+      (immunity.includes(k) || k==="electricity" && immunity.includes("electric"));
     if (n!==null || immune) energy[k]={...(n!==null && {resistance:n}),...(immune && {immune})};
   }
   const resistance=att.sr??s.sr,formula=string(dict(resistance).formula);
@@ -66,8 +67,20 @@ function defenses(s:Raw,att:Raw,notes:string[]) {
     notes.push("DR / SR / 能量防护不全；条件减免、绕过方式、表达式与缺值需核对");
   return {dr,sr,energy};
 }
-export function actorData(doc:Raw,notes:string[]):LegacyActor {
-  const s=system(doc),att=dict(s.attributes),hp=dict(att.hp??s.hp),ac=dict(att.ac??s.ac);
+const health=(s:Raw)=>dict(dict(s.attributes).hp??s.hp);
+function currentHP(hp:Raw) {
+  const value=int(hp.value);
+  return value===0 && !int(hp.max,1) && int(hp.offset)!==null?null:value;
+}
+export function tokenHealthFields(change:Raw) {
+  const hp=health(system(change));
+  return (["value","max","temp"] as const).filter(k=>Object.hasOwn(hp,k));
+}
+export function actorData(doc:Raw,notes:string[],delta?:{base:Raw;change:Raw}):LegacyActor {
+  const s=system(doc),att=dict(s.attributes),ac=dict(att.ac??s.ac);
+  const inherited=health(delta?system(delta.base):s);
+  const override=delta?health(system(delta.change)):{};
+  const hp=delta?{...inherited,...override}:inherited;
   const saves=dict(att.savingThrows??att.saves??s.saves),ab=dict(s.abilities),money=dict(s.currency??s.wallet);
   const ability=(key:string)=>int(dict(ab[key]).value??ab[key]);
   const attributes={str:ability("str"),dex:ability("dex"),con:ability("con"),int:ability("int"),wis:ability("wis"),cha:ability("cha")};
@@ -87,8 +100,8 @@ export function actorData(doc:Raw,notes:string[]):LegacyActor {
     }
   }
   const value=int(hp.value),max=int(hp.max),offset=int(hp.offset),base=int(hp.base);
-  // On disk a zero maximum often means a computed field was never persisted.
-  const current=value===0 && !(max && max>0) && offset!==null?null:value;
+  // A token's new maximum says nothing about the prototype's stored zero.
+  const current=Object.hasOwn(override,"value")?currentHP({...override,max:hp.max}):currentHP(inherited);
   const speed=dict(att.speed).land??att.speed??s.speed;
   const stats:Snapshot={
     hp:current,max:max!==null && max>0?max:null,temp:int(hp.temp,0),nonlethal:int(hp.nonlethal,0),

@@ -16,7 +16,12 @@ export class NeedsCli extends Error {
 const decoder=new TextDecoder("utf-8",{fatal:true});
 function parse(raw:string) {
   let value:unknown;
-  try {value=JSON.parse(raw);}
+  try {
+    value=JSON.parse(raw,(key,v)=>{
+      if (key==="__proto__" || key==="prototype" || key==="constructor") throw new Error("Forbidden property");
+      return v;
+    });
+  }
   catch {throw new Error("Invalid JSON in source package");}
   if (!object(value)) throw new Error("Invalid source document");
   return value;

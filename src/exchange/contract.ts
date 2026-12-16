@@ -52,7 +52,8 @@ const datum = z.strictObject({
     wallData:z.array(wall).optional(),lights:z.array(light).optional()
   }).refine(s=>!s.wallData || s.wallData.length===s.walls.length).optional(),
   token:z.strictObject({actor:ref.nullable(),linked:z.boolean(),hidden:z.boolean(),x:z.number(),y:z.number(),
-    width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str)}).optional(),
+    width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str),
+    hpFields:z.array(z.enum(["value","max","temp"])).max(3).optional()}).optional(),
   pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional()})).optional(),
   results:z.array(z.strictObject({name:text,description:text.optional(),low:integer,high:integer,weight:amount,ref:ref.optional()})).optional(),
   sounds:z.array(z.strictObject({name:title,path:image,volume:z.number().min(0).max(1),repeat:z.boolean()})).optional(),
@@ -63,22 +64,32 @@ export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
+export const offlineExporter="0.21.1";
 const manifest = z.strictObject({
   format:z.literal("pf1-reborn"),version:z.literal(1),core:z.string().regex(/^(?:9|1[0-3])(?:\.\d{1,5}){0,2}$/),system:z.literal("pf1"),
   systemVersion:z.string().regex(/^(?:0\.8\d*|(?:9|10|11)\.\d+)(?:\.\d+){0,2}$|^unknown$/),
   sourceFormat:z.enum(["v13-exporter","offline-world","adventure-pack","nedb-world"]).optional(),
-  exporter:z.enum(["0.7.0","1.0.0","0.21.0"]),world:ref,created:str,
+  exporter:z.enum(["0.7.0","1.0.0","0.21.0",offlineExporter]),world:ref,created:str,
   modules:z.array(z.strictObject({id:str,version:str})),groups:z.array(z.enum(groups)),whispers:z.boolean(),
   count:z.int().nonnegative().max(100000),recordsHash:hash,media:z.array(media).max(50000)
 }).refine(m=>{
   if (!m.sourceFormat || m.sourceFormat==="v13-exporter")
-    return m.core==="13.351" && m.systemVersion==="11.11" && m.exporter!=="0.21.0";
+    return m.core==="13.351" && m.systemVersion==="11.11" && (m.exporter==="0.7.0" || m.exporter==="1.0.0");
   const generation=Number(m.core.split(".")[0]);
-  return !m.whispers && !m.groups.includes("chat") &&
+  return (m.exporter==="0.21.0" || m.exporter===offlineExporter) && !m.whispers && !m.groups.includes("chat") &&
     (m.sourceFormat==="nedb-world"?generation<=10:generation>=11);
 },"Invalid source format or version");
 export type Manifest = z.infer<typeof manifest>;
 export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>};
+function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter">,row:Data) {
+  const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
+  if (legacy && (row.actor?.offline || row.scene?.wallData || row.scene?.lights || row.token?.hpFields))
+    throw new Error("Offline fields are not valid in an exporter record");
+  if (row.token?.hpFields && (head.exporter!==offlineExporter || row.token.linked || !row.actor?.offline))
+    throw new Error("Invalid token health provenance");
+  if (head.exporter===offlineExporter && row.token && row.actor?.offline && !row.token.hpFields)
+    throw new Error("Missing token health provenance");
+}
 const encoder = new TextEncoder();
 const bytes = (obj:unknown)=>encoder.encode(JSON.stringify(obj));
 export async function sha(data:Uint8Array) {
@@ -105,6 +116,7 @@ export async function makeZip(input:Omit<Manifest,"count"|"recordsHash">,data:Da
   const seen = new Set<string>();
   for (const value of data) {
     const record = validate(JSON.parse(JSON.stringify(value)));
+    checkSource(input,record);
     if (seen.has(record.uuid) || (record.message?.private && !input.whispers)) throw new Error("Duplicate or private record");
     seen.add(record.uuid);
     rows.push({...record,hash:await digest(record)});
@@ -126,7 +138,7 @@ export async function readZip(raw:Uint8Array):Promise<Transfer> {
   for (const raw of records) {
     const {hash,...data} = raw;
     const row = validate(data);
-    if (row.actor?.offline && (!head.sourceFormat || head.sourceFormat==="v13-exporter")) throw new Error("Invalid offline actor");
+    checkSource(head,row);
     if (ids.has(row.uuid) || !head.groups.includes(row.group) || (row.message?.private && !head.whispers) ||
         await digest(row)!==hash) throw new Error("Record identity or checksum mismatch");
     ids.add(row.uuid);

@@ -138,8 +138,23 @@ function mappedBuild(a:LegacyActor,choice:Mapping):Build {
   return build;
 }
 
+export class HealthInputError extends Error {}
+export const buildHealthHint="职业重算会按职业生命骰推导上限。请清空两项 HP；要保留核准上限，请改选手填模式。";
+export function manualHealth(action:Mapping["action"],current:unknown,maximum:unknown):Mapping["health"] {
+  const empty=(v:unknown)=>v==null || typeof v==="string" && !v.trim();
+  if (empty(current) && empty(maximum)) return;
+  if (action==="build") throw new HealthInputError(buildHealthHint);
+  const integer=(v:unknown)=>typeof v==="number" || typeof v==="string" && /^-?\d+$/.test(v.trim())?Number(v):NaN;
+  const value=integer(current),max=integer(maximum);
+  if (!Number.isSafeInteger(value) || !Number.isSafeInteger(max) || max<1)
+    throw new HealthInputError("请成对填写当前 HP 和最大 HP，或同时留空。上限须为正整数。");
+  return {value,max};
+}
+export const validBab=(value:unknown):value is number=>typeof value==="number" && Number.isSafeInteger(value) && value>=0 && value<=50;
+
 function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[]) {
   const x=a.stats,o=a.offline,review=o && mapping.health;
+  if (mapping.action==="build" && mapping.health) throw new HealthInputError(buildHealthHint);
   if (!o && (x.hp===null || x.max===null)) throw new Error("缺少旧系统实时 HP，暂不创建角色");
   if (review && (!Number.isSafeInteger(review.value) || !Number.isSafeInteger(review.max) || review.max<1))
     throw new Error("手工生命值无效");
@@ -165,7 +180,7 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[]) {
       npcScores:Object.fromEntries(Object.entries(a.attributes).filter(([,v])=>v!==null)),
       attack:{...(o.attack!==null && {base:o.attack}),cmb:o.cmb},
       ...(o.damage && {damage:o.damage}),...(o.dr!==null && {dr:o.dr}),energy:o.energy,
-      ...(x.bab!==null && x.bab>=0 && x.bab<=50 && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})
+      ...(validBab(x.bab) && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})
     })};
 }
 
@@ -180,6 +195,21 @@ function deltaFields(base:Target,updated:Target):Target {
     } else out[key]=value;
   }
   return out;
+}
+
+function tokenHealth(row:Row,origin:LegacyActor,review:Mapping["health"]) {
+  const {stats,offline}=row.actor!;
+  const fields=row.token!.hpFields;
+  // 0.21.0 carried merged values but not field presence. Only a changed raw value proves an override.
+  const value=fields?fields.includes("value"):offline!.value!==origin.offline!.value;
+  const max=fields?fields.includes("max"):offline!.max!==origin.offline!.max;
+  const temp=fields?fields.includes("temp"):stats.temp!==origin.stats.temp;
+  return {
+    ...(value && stats.hp!==null && {value:stats.hp}),
+    ...(max && stats.max!==null && stats.max>0 && {max:stats.max}),
+    ...(temp && stats.temp!==null && stats.temp>=0 && {temp:stats.temp}),
+    ...review
+  };
 }
 export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
   const {row:r,id,notes}=p;
@@ -237,23 +267,18 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         x:token.x,y:token.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
       if (img) data.texture={src:img};
       if (!token.linked && r.actor) {
-        const tokenNotes:string[]=[];
-        const system=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},tokenNotes);
         if (r.actor.offline) {
           if (!p.origin?.offline) throw new Error("独立棋子缺少同源快照，需核对");
-          const patch=deltaFields(actorSystem(p.origin,{action:"fixed"},[]),system);
-          const hp=patch.hp as Target|undefined;
-          if (p.mapping.health) patch.hp={...hp,...p.mapping.health};
-          else if (hp) {
-            if (r.actor.stats.max===null) delete hp.max;
-            if (r.actor.stats.hp===null) delete hp.value;
-            if (!Object.keys(hp).length) delete patch.hp;
-          }
+          const hp=tokenHealth(r,p.origin,p.mapping.health);
+          const {hp:baseHP,...base}=actorSystem(p.origin,{action:"fixed"},[]);
+          const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[]);
+          const patch=deltaFields(base,system);
+          if (Object.keys(hp).length) patch.hp=hp;
           if (Object.keys(patch).length) data.delta={_id:id,system:patch};
           if (p.mapping.health) notes.push("独立棋子按 GM 确认的生命值导入");
           else notes.push("只覆盖已知差异；未核定的生命字段继承原型");
         } else {
-          notes.push(...tokenNotes);
+          const system=actorSystem(r.actor,{action:"fixed"},notes);
           data.delta={_id:id,system:{...system,build:null,bond:null,rulings:null},items:[],effects:[]};
         }
         notes.push(`独立棋子核对：${token.changed.join(", ")||"继承"}`);

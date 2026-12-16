@@ -186,7 +186,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       }
       accepted.add(p);a.target=p.dest;
       if (r.actor) {
-        const values=actual(doc);
+        const values=actual(doc,p);
         if (values) {
           a.comparison=differences(r.actor.stats,values,p.mapping.action);
           if (a.comparison.values.some(v=>v.source!==v.target) ||

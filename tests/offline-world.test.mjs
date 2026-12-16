@@ -10,7 +10,9 @@ import { training, trainingZip } from "./fixtures/offline-world.mjs";
 import { actorData } from "../src/exchange/offline/fields";
 import { readImport, convertSource } from "../src/exchange/offline/convert";
 import { makeZip, readZip } from "../src/exchange/contract";
-import { mapDocument, planRows } from "../src/exchange/mapping";
+import { differences, manualHealth, mapDocument, planRows } from "../src/exchange/mapping";
+import { actual } from "../src/exchange/native";
+import { decodeZip, encodeZip } from "../src/exchange/zip";
 import { migrate, prepare } from "../src/exchange/importer";
 import { readLevel } from "../tools/world-level.mjs";
 
@@ -27,6 +29,128 @@ afterEach(async()=>{
 const json=data=>strToU8(JSON.stringify(data));
 const run=(...args)=>promisify(execFile)(process.execPath,["tools/convert-world.mjs",...args]);
 
+async function tokenPlan(delta,gen=10,review) {
+  const {header,actors,scenes}=training(gen),key=gen===9?"data":"system";
+  actors[0][key].attributes.hp={value:0,max:0,offset:-5};
+  const token=scenes[0].tokens[0];
+  token[gen===9?"actorData":"delta"]={[key]:{attributes:{hp:delta}}};
+  const t=await readImport(zipSync({"world.json":json(header),"data/actors.db":json(actors[0]),"data/scenes.db":json(scenes[0])}));
+  const choices=new Map([[`Actor.${actors[0]._id}`,{action:"fixed",health:{value:30,max:30}}]]);
+  if (review) choices.set(t.rows.find(r=>r.kind==="Token").uuid,{action:"create",health:review});
+  const plans=await planRows(t.manifest.world,t.rows,choices);
+  const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
+  const plan=plans.find(p=>p.type==="Token");
+  return {plan,links,t,actor:mapDocument(plans.find(p=>p.type==="Actor"),links,new Map())};
+}
+it.each([
+  [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
+])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
+  const {plan,links,t,actor}=await tokenPlan(delta,gen);
+  expect(t.manifest.exporter).toBe("0.21.1");
+  expect(actor.system.hp).toMatchObject({value:30,max:30});
+  expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
+  if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
+});
+it("applies a GM-approved token pair last while keeping explicit temporary HP",async()=>{
+  const {plan,links}=await tokenPlan({value:1,temp:4},10,{value:8,max:16});
+  expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual({value:8,max:16,temp:4});
+});
+it("does not turn a complete unprepared HP block into a zero override",async()=>{
+  const {plan,links}=await tokenPlan({value:0,max:0,offset:-5});
+  expect(plan.row.actor.stats.hp).toBeNull();
+  expect(mapDocument(plan,links,new Map()).delta).toBeUndefined();
+  const known=await tokenPlan({value:0,max:25,offset:-5});
+  expect(mapDocument(known.plan,known.links,new Map()).delta.system.hp).toEqual({value:0,max:25});
+});
+it("reads the explicit HP path even when the prototype uses the other legacy shape",async()=>{
+  const {header,actors,scenes}=training(10);
+  scenes[0].tokens[0].delta={system:{hp:{value:1,temp:0}}};
+  const t=await readImport(zipSync({"world.json":json(header),"data/actors.db":json(actors[0]),"data/scenes.db":json(scenes[0])}));
+  const plans=await planRows(t.manifest.world,t.rows,new Map());
+  const token=plans.find(p=>p.type==="Token");
+  expect(token.row.actor.stats).toMatchObject({hp:1,temp:0,max:32});
+  expect(mapDocument(token,new Map(plans.map(p=>[p.row.uuid,p.dest])),new Map()).delta.system.hp).toEqual({value:1,temp:0});
+});
+it("reads 0.21.0 records without a presence mask, comparing raw values instead of synthetic defaults",async()=>{
+  const {t}=await tokenPlan({max:24});
+  const data=t.rows.map(({hash,...r})=>r);
+  const token=data.find(r=>r.actor && r.token);
+  delete token.token.hpFields;
+  token.actor.stats.hp=0;
+  const old=await readZip(await makeZip({...t.manifest,exporter:"0.21.0"},data,{}));
+  const plans=await planRows(old.manifest.world,old.rows,new Map());
+  const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
+  expect(mapDocument(plans.find(p=>p.type==="Token"),links,new Map()).delta.system.hp).toEqual({max:24});
+});
+it.each(["wallData","lights"])("rejects even a correctly hashed %s field in a legacy source",async field=>{
+  const {manifest,rows}=await readImport(trainingZip(9));
+  const {hash,...scene}=rows.find(r=>r.kind==="Scene");
+  delete scene.scene[field==="lights"?"wallData":"lights"];
+  const files=await decodeZip(await makeZip({...manifest,media:[]},[scene],{}));
+  const head=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
+  for(const sourceFormat of [undefined,"v13-exporter"]){
+    const older={...head,sourceFormat,core:"13.351",systemVersion:"11.11",exporter:"1.0.0"};
+    await expect(makeZip(older,[scene],{})).rejects.toThrow("Offline fields");
+    await expect(readZip(await encodeZip({...files,"manifest.json":json(older)}))).rejects.toThrow("Offline fields");
+  }
+  for(const exporter of ["0.7.0","1.0.0"])
+    await expect(readZip(await encodeZip({...files,"manifest.json":json({...head,exporter})}))).rejects.toThrow("Invalid source");
+});
+it("rejects partial health and refuses to promise a user-set maximum for build mode",async()=>{
+  for (const [value,max] of [["","16"],[5,null],[undefined,12],["0",""],["2",0]])
+    expect(()=>manualHealth("fixed",value,max)).toThrow("成对");
+  expect(manualHealth("fixed","0","12")).toEqual({value:0,max:12});
+  expect(manualHealth("build","","")).toBeUndefined();
+  expect(()=>manualHealth("build",5,12)).toThrow("职业重算");
+  const {plan}=await tokenPlan({value:1});
+  const p={row:{kind:"Actor",actor:plan.origin},mapping:{action:"build",health:{value:5,max:12}},notes:[]};
+  expect(()=>mapDocument(p,new Map(),new Map())).toThrow("职业重算");
+  expect(p.notes.join("")).not.toContain("按 GM");
+});
+it.each([[0,0],[3,3],[null,null],[51,null]])("checks the fixed actor's actual BAB with source %s",async(bab,expected)=>{
+  const {header,actors}=training(10);
+  actors[0].system.attributes.bab={total:bab};
+  const t=await readImport(zipSync({"world.json":json(header),"data/actors.db":json(actors[0])}));
+  const plans=await planRows(t.manifest.world,t.rows,new Map()),plan=plans.find(p=>p.type==="Actor");
+  const data=mapDocument(plan,new Map(),new Map());
+  const doc={documentName:"Actor",id:data._id,uuid:plan.dest,getFlag:()=>null,
+    system:{spellSlots:{},loadout:{bab:0},...data.system}};
+  vi.stubGlobal("game",{actors:new Map([[doc.id,doc]])});
+  const result=actual(doc,plan);
+  expect(result.bab).toBe(expected);
+  expect(differences(plan.row.actor.stats,result,"fixed").values.find(v=>v.field==="bab").target).toBe(expected);
+  if (expected!==null) {
+    doc.system.loadout.bab=7;
+    expect(actual(doc,plan).bab).toBe(7);
+  }
+});
+it.each([undefined,0,6])("checks independent token BAB after inheritance or an override of %s",async override=>{
+  const {header,actors,scenes}=training(10);
+  if(override!==undefined)scenes[0].tokens[0].delta.system.attributes.bab={total:override};
+  const t=await readImport(zipSync({"world.json":json(header),"data/actors.db":json(actors[0]),"data/scenes.db":json(scenes[0])}));
+  const plans=await planRows(t.manifest.world,t.rows,new Map()),links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
+  const actor=mapDocument(plans.find(p=>p.type==="Actor"),links,new Map());
+  const plan=plans.find(p=>p.type==="Token"),token=mapDocument(plan,links,new Map());
+  const system={...actor.system,spellSlots:{},loadout:{...actor.system.loadout,...token.delta.system.loadout}};
+  const target=actual({documentName:"Token",getFlag:()=>null,actor:{system}},plan);
+  expect(target.bab).toBe(override??3);
+  expect(differences(plan.row.actor.stats,target,"create").values.find(v=>v.field==="bab").reason).toBe("一致");
+});
+it("warns on lost token overrides and reads legacy electric immunity, resistance and object dice",async()=>{
+  const {header,actors,scenes}=training(10);
+  scenes[0].tokens[0].actorId="missing";
+  actors[0].system.traits={eres:{value:{electric:10}},di:{value:["electric"]}};
+  actors[0].items.push({_id:"hit",type:"attack",system:{actions:[{damage:{parts:[{formula:"2d6+3"},["1d4","fire"]]}}]}});
+  const {rows}=await readImport(zipSync({"world.json":json(header),"data/actors.db":json(actors[0]),"data/scenes.db":json(scenes[0])}));
+  expect(rows.find(r=>r.kind==="Token").notes.join("")).toContain("独立差异未恢复");
+  expect(rows.find(r=>r.kind==="Actor").actor.offline.energy.electricity).toEqual({resistance:10,immune:true});
+  expect(rows.find(r=>r.subtype==="attack").notes.join("")).toContain("2d6+3, 1d4");
+});
+it.each(["__proto__","prototype","constructor"])("rejects disallowed nested NeDB key %s",async key=>{
+  const {header}=training(9);
+  const data={_id:"A",data:{items:[{[key]:{field:1}}]}};
+  await expect(readImport(zipSync({"world.json":json(header),"data/actors.db":json(data)}))).rejects.toThrow("Invalid JSON");
+});
 it.each(["0.7.0","1.0.0"])("keeps legacy v1 exporter %s strict and readable",async exporter=>{
   const header={format:"pf1-reborn",world:"old",core:"13.351",version:1,system:"pf1",systemVersion:"11.11",
     groups:[],whispers:false,modules:[],media:[],created:"now",exporter};
@@ -197,6 +321,8 @@ it("reads a source directory without creating anything in it, refuses symlinks a
   const v=training(10);
   await writeFile(join(root,"world.json"),json(v.header));
   await writeFile(join(root,"data/actors.db"),json(v.actors[0]));
+  await expect(run(root,"-o",join(root,"data","out.zip"))).rejects.toThrow("outside the source");
+  expect(await readdir(join(root,"data"))).toEqual(["actors.db"]);
   await run(root,"-o",out);
   const raw=await readFile(out);
   expect((await readZip(raw)).rows.filter(r=>r.kind==="Actor")).toHaveLength(1);
@@ -236,6 +362,9 @@ it("reuses a verified receipt, never rewrites a local edit, and rejects a non-wr
   doc.raw.name="Local correction";
   expect((await run()).entries[0].reason).toContain("冲突");
   expect(doc.raw.name).toBe("Local correction");
+  game.user={id:"other",isGM:true,active:true};
+  game.users.set(game.user.id,game.user);
+  await expect(run()).rejects.toThrow("Unavailable");
   game.user={id:"player",isGM:false};
   await expect(run()).rejects.toThrow("Unavailable");
   expect(create).toHaveBeenCalledOnce();

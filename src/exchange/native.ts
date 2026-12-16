@@ -3,7 +3,7 @@ import { character } from "../character/actor";
 import { casting } from "../character/daily";
 import { isBook } from "../spells/schema";
 import { digest, type Snapshot } from "./contract";
-import type { Plan, Target } from "./mapping";
+import { validBab, type Plan, type Target } from "./mapping";
 import type { Sealed } from "./private";
 
 export interface NativeDoc {
@@ -160,12 +160,16 @@ export async function removeIfUntouched(p:Plan,created:Native,original:string) {
   }
   return !await find(p);
 }
-export function actual(doc:Native):Snapshot|null {
+export function actual(doc:Native,plan:Plan):Snapshot|null {
   if (!("getFlag" in doc)) return null;
   const actor=doc.documentName==="Actor" ? game.actors.get(doc.id) : doc.actor;
   if (!actor || (doc.documentName==="Actor" && actor.uuid!==doc.uuid)) return null;
   const s=actor.system;
   const d=s.build && character(actor);
+  const source=plan.row.actor;
+  const fixed=plan.mapping.action==="fixed" ||
+    (plan.mapping.action==="create" && plan.row.kind==="Token" && plan.row.token?.linked===false);
+  const restored=fixed && source?.offline && validBab(source.stats.bab) && validBab(s.loadout?.bab);
   const {pp,gp,sp,cp}=s.wallet;
   const slots:Snapshot["slots"]=[];
   for (const [key,row] of Object.entries(s.spellSlots)) {
@@ -175,6 +179,6 @@ export function actual(doc:Native):Snapshot|null {
       cl:d?casting(d,job,level).cl:s.battle.level});
   }
   return {hp:s.hp.value,max:s.hp.max,temp:s.hp.temp,nonlethal:null,ac:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,
-    cmd:s.defenses.maneuver,fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will,bab:d?.values.bab??null,
+    cmd:s.defenses.maneuver,fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will,bab:d?.values.bab??(restored?s.loadout.bab:null),
     init:s.initiative,speed:s.speed,wealth:pp*1000+gp*100+sp*10+cp,slots};
 }
