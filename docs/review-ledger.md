@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 待审核 |
+| **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
 | **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -53,7 +53,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.3.3 · P12.5-LegacyTheme 系统内置「旧版 PF1 熟悉过渡主题（legacy）」
+### [已审 · 需返工] v1.3.3 · P12.5-LegacyTheme 系统内置「旧版 PF1 熟悉过渡主题（legacy）」
 - **交付版本**：`v1.3.3`（基于 `1f947f4`；请用 `git diff 1f947f4..HEAD` 核验）
 - **本轮开发任务范围（P12.5-LegacyTheme）**：
   1. **三主题扩展与原创暖羊皮纸样式（`src/preferences.ts`、`public/legacy.css`、`public/system.json`、`public/lang/{cn,en}.json`）**：将客户端 `themes` 扩展为 `["fantasy", "classic", "legacy"]`（默认仍 `fantasy`），完整接入个人设置与跨世界配置同步/回滚白名单枚举；纯原创 CSS 暖羊皮纸配色（六组对比度最低 5.30:1），零外链资源、零第三方商业资产、严格作用域限定在系统根节点下；
@@ -69,7 +69,21 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,367 项全部通过**（新增 7 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 双隔离世界中文 GM + 英文 PC 完成三主题切换、七页与键盘导航、HP 表单保存不写回派生值、原生拖放、攻击/施法及撤回、保密卡与玩家权限裁剪、NPC/聊天/HUD 适配、跨世界同步回滚、同源独立文档四次换肤不丢输入及 20 级满载卡（605 条目/412 已知/50 满准备）切页 P95 23.1 ms 实测；Gemini 4 Neon 首审 1 Medium（独立文档换肤不同步）已修并复核闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 0 High / 3 Medium / 4 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `1f947f4..360bfa0`（33 文件，+1,286 / -85 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（62 文件 / 2,367 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：`public/legacy.css` 676 行零 `@import`/`@font-face`/`url(`/外链资源，全部规则与 CSS 变量严格限定在系统根节点与 `[data-pf1-theme="legacy"]` 作用域内且全组对比度达 WCAG AA；单一业务逻辑复用（不复制派生/提交/审批）、原 `<form>` 边界与派生只读防写回无破坏、`ownerDocument.createElement` 无跨文档误用；权限裁剪（秘密卡/非 OWNER/隐藏棋子/GM 覆写原因/审批撤回按钮）与全链路纯文本/`esc()` 防 XSS 完整；`themes` 三枚举白名单接入跨世界预设同步/回滚；`1.3.3` 全清单、`RELEASE_NOTES_v1.3.3.md`、`contract.ts` 与中英文语言键（1,008 键）完整一致。
+  - **Medium（3 项，阻断封板）**：
+    - **`P12.5-M1`（`src/hud/dock.ts:14-29`、`src/character/parchment.ts:237-241`）**：跨独立窗口换肤缺少单窗/单卡异常隔离与 `SecurityError`/非标准 `ownerDocument` 防护，且 `mount()` 缺失败回滚（双子代理独立命中）。`updateTheme()` 遍历全局共享 `foundry.applications.instances` 直接读取 `app.element?.ownerDocument`、`doc.defaultView?.closed` 并顺序调用 `skin(doc)`，全程无 `try/catch` 且未校验 `typeof doc.querySelectorAll==="function"`；任一第三方跨域窗口抛 `SecurityError`、异常 `element` getter 或单卡挂载异常会直接中断在主文档换肤之前，导致全客户端换肤失败或 setting 与界面撕裂；`close=mount(...)` 若中途抛错也会残留半挂载节点且无清理句柄。
+      - **整改要求**：在 `updateTheme()` 中逐应用 `try/catch` 收集文档并校验 `typeof doc?.querySelectorAll==="function" && !doc.defaultView?.closed`，逐文档与逐卡 `try/catch` 隔离 `skin()`/`syncParchment()` 异常（仅告警继续处理其余窗口与主文档）；为 `mount()` 增加 `try/catch` 中途失败自动回滚已移动节点与新建包装；补充跨域抛 `SecurityError`、非 Element 实例与单卡异常隔离的回归测试。
+    - **`P12.5-M2`（`src/content/panel.ts:253-258`、`src/character/parchment.ts:223-224`）**：隐藏特性页内的资源池消耗数量 `<input type="number" min max>` 仍归属角色卡原生 `<form>`，输入超限/无效值后切回概要页点击「保存」会触发浏览器约束验证失败（`invalid` 且隐藏控件不可聚焦）静默阻断表单提交，且 `parchment.ts:223` 的 `invalid` 监听仅检查 `editor.contains(target)` 而不会定位到隐藏特性页。
+      - **整改要求**：将非提交的 `amount` 输入通过 `amount.setAttribute("form","")` 与角色保存 `<form>` 解除关联（资源池按钮已直接通过 `amount.valueAsNumber` 读取，不影响原校验与消费逻辑），并补充“隐藏特性页资源数量输入超限时，概要页原生表单 `checkValidity()`/保存不被阻断”的回归测试。
+    - **`P12.5-M3`（`src/character/parchment.ts:63-80,218-220`、`src/content/panel.ts:269-277`）**：技能页重复渲染技能分支行与双「检定」入口，且未保存表单检查不一致。`parchment.ts:218-219` 将 `catalog` 内所有 `[data-content-type=skill]` 行（`content/panel.ts:276` 自带不校验 `dirty()` 的 `rollBranch` 按钮）整体移入 `skills` 页，随后 `skills()` 又遍历 `visibleRanks()` 为全部技能（含该分支）再建一行与另一枚校验 `dirty()` 的 `rollBranch` 按钮，导致带技能分支的角色在同一页看到两行重复技能与两枚行为不一致的检定按钮。
+      - **整改要求**：按稳定技能/分支 ID 统一技能页展示，将原目录行的「调整/新分支」控件合并/复用至单一技能行（或避免重复生成技能分支行并统一由单一含 `dirty()` 校验的处理器处理检定，同时确保退出 `legacy` 时所有原目录子节点完整归位），补充带真实目录技能分支的联合渲染与检定一致性回归测试。
+  - **Low（4 项，非阻塞，建议顺手收口）**：
+    - **`P12.5-L1`（`src/character/parchment.ts:230-231`）**：退出 `legacy` 时 `restore.reverse()` 已将 `device` 归位至原位置（`[device, search, book]`），第 230–231 行无条件 `.append(...)` 会把 `device` 挪到末尾；应改为仅在 `!controls.contains(el)` 时补回。
+    - **`P12.5-L2`（`src/character/parchment.ts:106-112`）**：页头快捷主题切换 `<select data-legacy-theme>` 增加并发 `change` 防重入保护（`if (picker.disabled || choice==="legacy") return;` + `try/finally`）与 `picker.isConnected` 回滚检查。
+    - **`P12.5-L3`（`src/character/dashboard.ts:395-404`、`public/legacy.css:2,28,286-291,311,378-451`）**：完整表单 `editor` 的 `toggle` 展开记忆避免在 `legacy` 下串污染其他主题；同步补全 NPC 切入完整表单（`> .reborn-compact-back`）在浅色羊皮纸底板下的内部表单控件亮色样式（并统一第 286/290/311 行 `:has(...)` 作用域）。
+    - **`P12.5-L4`（`public/legacy.css:39-47,61-84,366-377`）**：窄且低高度窗口下为内容区增加 `min-height` 或低高度外层纵向滚动回退，避免身份头与三列导航挤空内容滚动区。
 
 ---
 
