@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 待审核 |
+| **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | **需返工** |
 | **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
@@ -58,7 +58,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.3 · P14-VirtualShop 零物品复制的虚拟过滤器式城镇商店
+### [已审 · 需返工] v1.4.3 · P14-VirtualShop 零物品复制的虚拟过滤器式城镇商店
 - **交付版本**：`v1.4.3`（基于 `ac3e545`；请用 `git diff ac3e545..HEAD` 核验）
 - **本轮开发任务范围（P14-VirtualShop）**：
   1. **零复制虚拟商店配置与 AoN 8 档聚落预设（`src/economy/shop/{config,store,catalog}.ts`、`src/content/crb2/{gear.ts,magic.json}`）**：不在商人 Actor 上复制嵌入物品（商人保持 0 嵌入物品，示例配置 415 字节）；内置 AoN 聚落表 7-36（`ID=844`，Thorp 50/500 gp 至 Metropolis 16,000/100,000 gp）与可微调类别、常驻规则、最大限价、最大 CL（补齐 93 件魔法装备 CL 核对）、售卖倍率、回收开关/折价/宝石商贸全价/单笔限额及少量限量特供 `specialStock`；动态索引现有 320 件 CRB 装备 + P10 动态扩展包装备 + 法术消耗品（魔药/卷轴/魔杖）；
@@ -74,7 +74,25 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 64 个测试文件、**2,433 项全部通过**（新增 19 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文玩家（抢购加第二名玩家）三主题实测：商人 0 物品、配置 415 字节、775 项检索中位 0.8 ms/P95 1.6 ms、常驻买卖/回收与撤回、d100 询货防刷与手裁、限量并发抢购仅成交 1 笔（755 cp）并倒序撤回、扩展包装备与卷轴、P10 先申请后禁用及只读退路全通过；Gemini 4 Neon 复核指出的 3 项（动态法术/缓存权限、高倍率越界、非标准模板）已修复并复核闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 0 High / 4 Medium / 6 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `ac3e545..98fa787`（42 文件，+1,992 / -170 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（64 文件 / 2,433 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：新建虚拟商店零嵌入物品、配置紧凑；`economy=false`/`externalTrade=true` 只读报价与写入口 `assertNative("trade")` 硬拦截；d100 先写 `"pending"` 防中断重刷状态机与同周期锁定；整数 `cp` 精度、高倍率防溢出、限量特供 `turnWrite` + `recheck` 并发防超卖与 P4 倒序撤销校验；`protectedPath`/`hasReceipts` 权限隔离与无权探测拦截；`public/shop.css` 零外链严格作用域、全链路零 XSS；AoN 聚落表 7-36（`ID=844`）8 档与 93 件魔法装备 CL 实核准确、`1.4.3` 全清单一致且零 PI 泄露。
+  - **Medium（4 项，阻断封板）**：
+    - **`P14-M1`（`src/economy/shop/catalog.ts:28-48,103-111`、`src/economy/shop/orders.ts:46-59`）**：法术消耗品（魔药/卷轴/魔杖）未校验所选职业绑定 `class-${book}` 的 P10 治理。`devicesFor()` 仅按最低成本选出职业 `book` 并缓存，`offer()` 仅检查法术本体可用性；若某职业（如 `class-wizard`）被单条禁用或所属书目关闭，而法术本身仍允许时，列表、公开报价与 GM 审批仍会出售该被禁职业的配方。
+      - **整改要求**：`devicesFor()` 缓存全部候选职业配方（不缓存治理结果），在列出与 `offer()` 报价/审批时按当前 `check` 实时过滤仅保留 `class-${book}` 为 `"allowed"` 的绑定并取其中最低成本配方；补充禁用 `class-wizard` 时的列表/报价/审批三重拦截回归测试。
+    - **`P14-M2`（`src/economy/panel.ts:119-134`、`src/economy/trade.ts:49-58`）**：原 P4 通用转交与实体交易流程未排除虚拟商人（`venue === "market"`）。`deal()` 的接收方候选 `actors(a => a !== from && !a.system.bond)` 仍包含虚拟商人，且 `transfer()`/`pay()` 未拦截 `venue === "market"`，GM 误选即可向虚拟商人写入实体物品或钱款，破坏“虚拟商人零嵌入物品”不变量。
+      - **整改要求**：在 `src/economy/panel.ts:121` 过滤 `a.system.venue !== "market"`，并在 `src/economy/trade.ts` 的 `transfer()`/`pay()` 与库存管理写入层明确拒绝 `venue === "market"`，补齐回归测试。
+    - **`P14-M3`（`src/governance/registry.ts:110-136`、`src/economy/shop/browser.ts:398-415`）**：动态注册或注销 P10 扩展包时，已打开的城镇商店窗口不会主动刷新。`browser.ts` 监听了文档与设置钩子，但未订阅 `registry.ts` 的注册表变更回调，导致动态装卸扩展包后已开货架仍停留在旧商品列表。
+      - **整改要求**：在 `registry.ts` 提供轻量变更订阅/通知机制，`browser.ts` 挂载时订阅并随 `signal.abort` 退订触发 `refresh()`，补齐动态注册/注销扩展包自动刷新货架的回归测试。
+    - **`P14-M4`（`src/economy/shop/config.ts`、`src/economy/shop/store.ts:42-55`、`src/economy/shop/orders.ts:56-59`）**：询货模式往返切换（`roll → gm → roll`）后，历史未成交申请可因摘要相同重新生效。`configure()` 保留 `cycle` 且 `revision` 仅为配置内容纯哈希，恢复原配置参数后旧私聊申请与新 `revision` 重新匹配。
+      - **整改要求**：在 `shopSchema` 增加单调递增整数字段 `version`（默认 `0`），每次 `configure()` 写入时递增 `version` 并纳入 `revision` 摘要计算（保持原 `cycle` 与 `probeLog` 不重置防重掷），补齐 `roll → gm → roll` 后旧申请永久失效的回归测试。
+  - **Low（6 项，非阻塞，建议顺手收口）**：
+    - **`P14-L1`（`src/economy/shop/catalog.ts:51-59`）**：`loadGearIndexes()` 先跳过未激活或 P10 非 `"allowed"` 的扩展包，全量加载（`!key`）逐包 `try/catch` 隔离损坏索引，防止单个坏扩展包拖垮整店（指定 `key` 保持 fail-closed）。
+    - **`P14-L2`（`src/character/sheet.ts:248-256`、`src/economy/ledger.ts:68-74,165`）**：挂起锁 `inventoryBlocked` 对称覆盖 `flags.pf1-reborn.virtualSold` 并补内部写证明校验。
+    - **`P14-L3`（`src/economy/shop/panel.ts:65-66,137-148`）**：`renderGearSheet` 贸易品按钮加幂等去重检查；`lotEditor` 的 `name="count:${esc(key)}"`/`cost:${esc(key)}` 统一转义。
+    - **`P14-L4`（`src/economy/shop/catalog.ts:94,154`、`src/economy/shop/store.ts:40-43`）**：`item.system.house?.entries?.length` 可选链防御；`configure()` 同步校验新增特供的 `sold`；回收详情 `cl` 回退读取内置/扩展魔法装备 CL。
+    - **`P14-L5`（`src/economy/shop/catalog.ts:144`）**：回收校验与出售同口径核验外部 `sourcePack` 模块 `active` 状态。
+    - **`P14-L6`（`src/economy/shop/config.ts:21`、`src/economy/shop/panel.ts:98`）**：确认询货概率是否需开放 `0`/`100` 边界（或在文档明确说明 `1–99` 范围）。
 
 ---
 
