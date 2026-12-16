@@ -24,7 +24,7 @@ export interface Job {
 }
 export type Step = {actor:string} & (
   {kind:"care";before:Care;after:Care} |
-  {kind:"clock";before:number;after:number} |
+  {kind:"clock";before:number;after:number;proof?:{marker:string;revision:string}} |
   {kind:"wallet";before:Wallet;after:Wallet} |
   {kind:"timed";before:[];after:Timed[]} |
   {kind:"stock";key:string;before:number;after:number} |
@@ -107,6 +107,7 @@ export function inventoryBlocked(actor:Actor) {
 }
 const fail=()=>new LabError("Conflict");
 export function assertNative(domain:Domain) {
+  if (domain==="camp" && [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
   if (domain==="camp" || domain==="depth") return requireDirector();
   if (domain!=="trade" && domain!=="craft") {checkGM();return;}
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
@@ -163,9 +164,17 @@ export function sold(actor:Actor,key:string) {
   if (typeof value!=="number" || !Number.isSafeInteger(value) || value<0 || value>1000000) throw fail();
   return value;
 }
+function clockRevision() {
+  const setting=game.settings.storage.get("world")?.getSetting("core.time");
+  if (!setting?.id || setting._stats.modifiedTime==null) throw new LabError("Uncertain");
+  return `${setting.id}:${setting._stats.modifiedTime}`;
+}
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
-  if (s.kind==="clock") return game.time.worldTime===(after?s.after:s.before);
+  if (s.kind==="clock") {
+    if (game.time.worldTime!==(after?s.after:s.before)) return false;
+    return s.proof?s.proof.revision===clockRevision():!after;
+  }
   if (s.kind==="care") return equal(image(a,!!s.before.daily),after?s.after:s.before);
   if (s.kind==="timed") {
     const current=timers(a);
@@ -207,7 +216,8 @@ function landed(e:Entry,index:number,reverse:boolean) {
   const s=e.steps[index];
   const value=reverse?s.before:s.after;
   if (!matches(s,!reverse)) return false;
-  if (value===null || s.kind==="clock") return true;
+  if (s.kind==="clock") return s.proof?.marker===marker(e,index,reverse);
+  if (value===null) return true;
   const a=account(s.actor);
   const owner=s.kind==="item"?a.items.get(s.id):a;
   return owner?.getFlag(scope,"financeStep")===marker(e,index,reverse);
@@ -221,9 +231,20 @@ async function apply(e:Entry,index:number,reverse:boolean) {
   const mark={[`flags.${scope}.financeStep`]:proof};
   let saved;
   if (s.kind==="clock") {
-    await game.time.advance((reverse?-1:1)*(s.after-s.before),{rebornClock:true});
-    checkGM();
-    verify(s,!reverse);
+    if (reverse && s.proof?.marker!==marker(e,index,false)) throw fail();
+    const delta=(reverse?-1:1)*(s.after-s.before),target=reverse?s.before:s.after;
+    const nonce=foundry.utils.randomID();
+    let revision:string|undefined;
+    // Matching seconds alone do not prove the camp owns this clock change.
+    const hook=Hooks.on("updateWorldTime",(time:number,amount:number,options:{campMarker?:string},user:string)=>{
+      if (user===game.user.id && time===target && amount===delta && options?.campMarker===nonce)
+        revision=clockRevision();
+    });
+    try {await game.time.advance(delta,{rebornClock:true,campMarker:nonce});}
+    finally {Hooks.off("updateWorldTime",hook);}
+    assertNative("camp");
+    if (!revision || revision!==clockRevision() || game.time.worldTime!==target) throw new LabError("Uncertain");
+    s.proof={marker:proof,revision};
     return;
   }
   if (s.kind==="care") {

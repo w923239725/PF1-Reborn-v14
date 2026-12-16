@@ -140,7 +140,9 @@ export function battle(c:Combat,e:Event) {
         text:say("豁免","Save"),outcome:result(r.saved)});
     }
     if (kind==="battle" && !rows.length && !e.results && (e.kind==="cast" || e.kind==="heal" || e.technique))
-      rows.push({kind,ref,fight,place,secret,text:label,who:from.who,outcome:"success"});
+      rows.push({kind,ref,fight,place,secret,who:from.who,
+        text:e.concentrationLost?say("专注失败 · 法术流失","Concentration failed · spell lost"):label,
+        outcome:e.concentrationLost?"failure":"success"});
     return rows;
   });
 }

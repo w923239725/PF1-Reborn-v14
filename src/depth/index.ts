@@ -58,15 +58,24 @@ export function initDepth() {
       }
     } catch(error) {report(error);}
   });
+  const worldAndTokens=()=>{
+    const actors=new Set(game.actors);
+    for (const token of game.scenes.active?.tokens??[]) if (!token.actorLink && token.actor) actors.add(token.actor);
+    return actors;
+  };
   const refreshWards=()=>{
     if (!game.ready) return;
-    for (const a of game.actors) if (a.system.survival?.ward) {a.reset();a.render(false);}
+    for (const a of worldAndTokens()) if (a.system.survival?.ward) {a.reset();a.render(false);}
   };
   Hooks.on("deleteCombat",refreshWards);
-  Hooks.on("updateCombat",(_,changes)=>{if ("active" in changes || "started" in changes) refreshWards();});
+  Hooks.on("updateCombat",(c,changes)=>{
+    if ("active" in changes || "started" in changes) refreshWards();
+    else if (c===game.combat && ("flags" in changes || "flags.pf1-reborn.events" in changes))
+      for (const {actor} of c.turns) if (actor?.system.survival?.ward) {actor.reset();actor.render(false);}
+  });
   Hooks.on("updateWorldTime",(_,delta)=>{
     if (!game.ready) return;
-    for (const a of game.actors) {
+    for (const a of worldAndTokens()) {
       const s=a.system.survival;
       if (!s) continue;
       try {

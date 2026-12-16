@@ -11,6 +11,7 @@ import { reservation, updateSlot } from "../spells/resources";
 import { checkUse, debitItem } from "../spells/consumable";
 import { ensureSettled, equal } from "../economy/ledger";
 import { changeHP, snapshot, vitalPatch, type Vitals } from "../depth/rules";
+import { profile } from "../depth/health";
 import { orderPatch, sequence } from "./sequence";
 import { projected, readyForPrivate, secure } from "./private-events";
 import { activeStances, recordedHold, veil } from "./relations";
@@ -155,7 +156,11 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const log = events(c);
   const incapacitated=[event.effect,...(event.magic?.grants??[])]
     .flatMap(g=>g && ["prone","stunned","unconscious"].includes(("kind" in g?g.kind:g.condition)??"")?[g.subject]:[]);
-  for (const [i,d] of event.changes.entries()) if (before[i].value+d.hp<0) incapacitated.push(d.id);
+  for (const [i,d] of event.changes.entries()) {
+    const actor=member(c,d.id).actor,value=before[i].value+d.hp;
+    if (value<0 || (d.care?.after.nonlethal??actor.system.nonlethal)>value ||
+        d.care && ["unconscious","dead"].includes(profile(actor,d.care.after).status)) incapacitated.push(d.id);
+  }
   if (event.kind==="release") incapacitated.push(event.source);
   for (const id of incapacitated) {
     const pair=recordedHold(c,id);

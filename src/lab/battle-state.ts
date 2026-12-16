@@ -55,6 +55,7 @@ export interface Event {
   schemeId?:string;
   publicReaction?:boolean;
   defensive?:boolean;
+  concentrationLost?:boolean;
   reactionSource?:string;
   spentReaction?:string;
   veil?:{subjects:string[];kind:"invisible"|"greater"|"visible";end?:Clock};

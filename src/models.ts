@@ -6,7 +6,8 @@ import { deriveBooks } from "./character/daily";
 import { companionHP, wolf } from "./character/companion";
 import { defaultLoadout, selected } from "./rules/loadout";
 import { derivedPools } from "./content/character";
-import { damagePenalty, initialSurvival, levelCount, levelPenalty, zeros } from "./depth/rules";
+import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
+import { manualMax } from "./depth/health";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
@@ -134,7 +135,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     if (!s.build && !s.bond) {
       const base=raw??s;
       const neg=levelPenalty(actor);
-      if (base.hp) s.hp.max=Math.max(1,base.hp.max-drain-5*levelCount(s)-loss("con")*(base.battle?.level??1));
+      if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor));
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
       const beforeStr=oldStr==null?0:mod(oldStr);

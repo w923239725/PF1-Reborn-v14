@@ -20,7 +20,7 @@ const survival=z.strictObject({
   stable:z.boolean(),bleed:small,diehard:z.boolean(),lastCheck:z.string(),lastBleed:z.string(),
   saves:z.array(z.strictObject({at:z.int(),dc})).max(999),restored:z.int().nullable(),
   afflictions:z.array(afflictionRow).max(32),languages:safeText(120),senses:safeText(120),
-  ward:z.strictObject({end:z.int(),combat:z.string(),round:z.int()}).nullable()
+  ward:z.strictObject({end:z.int(),combat:z.string(),round:z.int(),event:z.string().optional()}).nullable()
 });
 export const initialSurvival:z.infer<typeof survival>={stable:false,bleed:0,diehard:false,lastCheck:"",lastBleed:"",
   saves:[],restored:null,afflictions:[],languages:"",senses:"",ward:null};
@@ -53,15 +53,22 @@ export function vitalPatch(v:Vitals):Record<string,unknown> {
 }
 export function warded(a:Actor) {
   const s=a.system,w=s.survival?.ward,now=typeof game==="undefined"?0:game.time?.worldTime??0;
-  return !!s.timed?.entries?.some(t=>t.kind==="spell" && t.key==="death-ward" && t.end>now) ||
-    !!w && w.end>now && !!game.combat?.active && game.combat.started && game.combat.id===w.combat && game.combat.round<w.round;
+  if (s.timed?.entries?.some(t=>t.kind==="spell" && t.key==="death-ward" && t.end>now)) return true;
+  if (!w || w.end<=now || !game.combat?.active || !game.combat.started || game.combat.id!==w.combat || game.combat.round>=w.round) return false;
+  if (!w.event) return true; // Legacy wards predate the event link.
+  const c=game.combat,log=c.getFlag("pf1-reborn","events");
+  const target=c.turns.find(p=>p.actor===a);
+  if (!target || !Array.isArray(log) || !log.some(e=>e.id===w.event && e.phase==="done")) return false;
+  return !log.some(e=>e.phase==="done" && e.cancel?.includes(`${w.event}:${target.id}`));
 }
 export const levelCount=(s:Partial<Injuries>)=>(s.negativeLevels?.temp??0)+(s.negativeLevels?.permanent??0);
 export const levelPenalty=(a:Actor)=>levelCount(a.system) && !warded(a)?levelCount(a.system):0;
 export const damagePenalty=(s:Partial<Injuries>,k:Ability)=>Math.floor((s.abilityDamage?.[k]??0)/2);
-export function state(v:Vitals,con:number|null,hd:number,diehard:boolean) {
+export function state(v:Vitals,con:number|null,hd:number,diehard:boolean,base:Partial<Scores>={}) {
   if (con!==null && (con<=v.abilityDamage.con || v.hp<=-con) || hd>0 && levelCount(v)>=hd) return "dead";
-  if (v.hp<0) return diehard?"diehard":v.survival.stable?"stable":"dying";
+  const helpless=abilities.some(k=>k!=="con" && base[k]!=null && v.abilityDamage[k]+v.abilityDrain[k]>=base[k]);
+  if (v.hp<0) return diehard && !helpless?"diehard":v.survival.stable?"stable":"dying";
+  if (helpless) return "unconscious";
   if (v.nonlethal>v.hp) return "unconscious";
   return v.hp===0 || v.nonlethal===v.hp?"disabled":"well";
 }
@@ -79,10 +86,11 @@ export function applyHealing(v:Vitals,amount:number,max:number) {
   changeHP(v,amount);
   v.hp=Math.max(before,Math.min(max,v.hp));
 }
-export function recover(v:Vitals,hp:number) {
+export function recover(v:Vitals,hp:number,hd:number,care=false) {
+  const nonlethal=v.nonlethal;
   if (hp>v.hp) changeHP(v,hp-v.hp);
-  for (const key of abilities) v.abilityDamage[key]=Math.max(0,v.abilityDamage[key]-1);
-  v.nonlethal=0;
+  for (const key of abilities) v.abilityDamage[key]=Math.max(0,v.abilityDamage[key]-(care?2:1));
+  v.nonlethal=Math.max(0,nonlethal-8*hd);
 }
 export function due(row:Affliction,t:Clock) {
   return row.unit==="round"?!!t.combat && t.combat===row.combat && t.round>=row.next:t.now>=row.next;
@@ -100,11 +108,17 @@ export function restore(v:Vitals,kind:"restore"|"restorePermanent"|"lesser",abil
   }
   if (v.hp>=0) s.stable=false;
 }
+export function requiresLife(action:Treatment) {
+  return action.kind==="adjust"?action.target==="hp" && action.amount>0:
+    action.kind!=="profile" && action.kind!=="remove";
+}
 export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
-  max:number;ward:boolean;canBleed:boolean;canStabilize:boolean;passed?:boolean;amount?:number
+  max:number;ward:boolean;canBleed:boolean;canStabilize:boolean;passed?:boolean;amount?:number;
+  con?:number|null;diehard?:boolean;dead?:boolean
 }) {
   const action=treatment.parse(input),v=structuredClone(before),s=v.survival,n=v.negativeLevels;
   const reject=()=>new LabError("Blocked");
+  if (options.dead && requiresLife(action)) throw reject();
   switch(action.kind) {
     case "profile": Object.assign(s,{languages:action.languages,senses:action.senses,diehard:action.diehard});break;
     case "adjust": {
@@ -133,7 +147,12 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
     }
     case "bleed":
       if (!options.canBleed || !t.turn || !s.bleed || s.lastBleed===t.turn) throw reject();
-      s.lastBleed=t.turn;changeHP(v,-s.bleed);break;
+      s.lastBleed=t.turn;changeHP(v,-s.bleed);
+      if (v.hp<0 && options.con!=null && v.hp> -options.con && !options.diehard && s.lastCheck!==t.turn) {
+        s.lastCheck=t.turn;
+        changeHP(v,-1);
+      }
+      break;
     case "stabilize":
       if (!options.canStabilize || !t.turn || s.lastCheck===t.turn || options.passed===undefined) throw reject();
       s.lastCheck=t.turn;

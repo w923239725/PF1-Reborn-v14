@@ -9,15 +9,15 @@ import type { Books, Slot } from "../spells/books";
 import type { Ability, Derived, Extensions } from "./rules";
 import { ruleValue } from "./house";
 
-const ability:Record<Book,Ability> = {
+export const castingAbility:Record<Book,Ability> = {
   bard:"cha",cleric:"wis",druid:"wis",paladin:"cha",ranger:"wis",sorcerer:"cha",wizard:"int"
 };
 
 export function casting(d:Derived,book:Book,level:number) {
   const rank = d.levels[book];
   const cl = rank - (book==="paladin" || book==="ranger" ? 3 : 0);
-  const score = d.score[ability[book]];
-  const modifier = d.mods[ability[book]];
+  const score = d.score[castingAbility[book]];
+  const modifier = d.mods[castingAbility[book]];
   const base = baseSlots(book,rank)[level];
   const slotsMod=Math.floor((score-10)/2);
   const extra = level>0 && slotsMod>=level ? 1+Math.floor((slotsMod-level)/4) : 0;
@@ -26,7 +26,7 @@ export function casting(d:Derived,book:Book,level:number) {
   const restricted = unlocked && capacity>0 && level>0 && (book==="cleric" ||
     (book==="druid" && d.features.includes("domain")) || (book==="wizard" && d.features.includes("specialist")));
   return {cl:cl-(d.negativePenalty??0),dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
-    limit:knownLimit(book,rank)[level],ability:ability[book]};
+    limit:knownLimit(book,rank)[level],ability:castingAbility[book]};
 }
 
 export function validateList(book:Book,level:number,capacity:number,limit:number,known:string[],prepared:string[],

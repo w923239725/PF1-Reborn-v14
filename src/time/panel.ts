@@ -1,5 +1,6 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
+import { restVitals } from "../depth/health";
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
@@ -108,8 +109,9 @@ export async function plan(from:number,to:number,selection:Selection) {
     if (!a || a.isToken || !a.system.build || a.type!=="character") throw new LabError("Invalid");
     const s=a.system;
     const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
-    const hp=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions).hp;
-    return {id,name:a.name,tooSoon,hp,before:s.hp.value,stamp:stamp(a),
+    const natural=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions).hp;
+    const hp=tooSoon || !s.survival?natural:restVitals(a,natural).hp;
+    return {id,name:a.name,tooSoon,natural,hp,before:s.hp.value,stamp:stamp(a),
       spent:Object.values(savedDaily(a).slots).reduce((sum,r)=>sum+(r.spent?.length??0),0)};
   });
   if (selection.craft && !game.settings.get(scope,"crafting")) throw new LabError("Blocked");
@@ -183,7 +185,7 @@ export async function advance(p:Plan) {
         const a=game.actors.get(r.id);
         if (!a) throw new LabError("Conflict");
         guard(a,r.stamp);
-        if (!await a.update({...restPatch(a,p.to,r.hp),...invalidateHealth}) || !restored(a,p.to,r.hp)) throw new LabError("Uncertain");
+        if (!await a.update({...restPatch(a,p.to,r.natural),...invalidateHealth}) || !restored(a,p.to,r.hp)) throw new LabError("Uncertain");
         rested(a);
         count++;verify();
       }

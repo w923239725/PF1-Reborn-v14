@@ -1,5 +1,5 @@
 import { character, cn } from "../character/actor";
-import { casting } from "../character/daily";
+import { castingAbility } from "../character/daily";
 import { mod } from "../character/rules";
 import { canReact, participants, type Combat, type Participant } from "../lab/battle-state";
 import { publicParticipant, readyForPrivate } from "../lab/private-events";
@@ -32,9 +32,9 @@ export function concentration(c:Combat,source:Participant,level:number) {
 }
 export function focusForm(c:Combat,p:Participant,book:Book,level:number) {
   const v=concentration(c,p,level),a=p.actor,d=a.system.build && character(a);
-  const key=d?casting(d,book,level).ability:book==="wizard"?"int":book==="bard" || book==="sorcerer"?"cha":"wis";
+  const key=castingAbility[book];
   const score=a.system.npcScores?.[key];
-  const modifier=d?d.mods[key]:score==null?"":mod(score-(a.system.abilityDrain?.[key]??0))-damagePenalty(a.system,key);
+  const modifier=d?d.mods[key]:score==null?"":mod(Math.max(0,score-(a.system.abilityDrain?.[key]??0)))-damagePenalty(a.system,key);
   const initial=v.held?"grapple":v.threatened?"defensive":v.damage?"continuous":"manual";
   const choice=(value:string,text:string)=>`<option value="${value}" ${value===initial?"selected":""}>${text}</option>`;
   return `<fieldset data-concentration><legend>${say("专注检定","Concentration")}</legend>

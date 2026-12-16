@@ -18,8 +18,8 @@ export type Treatment=
   | {kind:"lesser"|"restore";ability:Ability}
   | {kind:"profile";languages:string;senses:string;diehard:boolean};
 export interface DepthView {
-  actor:Actor;revision:string;state:string;con:number|null;hd:number;
-  damage:Scores;drain:Scores;nonlethal:number;bleed:number;diehard:boolean;
+  actor:Actor;revision:string;state:string;dead:boolean;con:number|null;hd:number;
+  damage:Scores;drain:Scores;nonlethal:number;bleed:number;diehard:boolean;manualDiehard:boolean;
   temp:number;permanent:number;negativeDue:number|null;dc:number;ward:boolean;
   afflictions:(Affliction & {due:boolean})[];languages:string;senses:string;
   canStabilize:boolean;canBleed:boolean;

@@ -1,9 +1,10 @@
-import { checkGM, report, scope } from "../lab/authority";
+import { checkGM, report, requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
 import { character, cn, designated, guard, invalidateHealth, label as t, protectedPath, stamp, write } from "./actor";
-import { recover, snapshot, vitalPatch } from "../depth/rules";
+import { vitalPatch } from "../depth/rules";
+import { healthState, restVitals } from "../depth/health";
 import type { Actor } from "./actor";
 import { dailyReset } from "./daily";
 import { abilities, coins, jobs, totals } from "./rules";
@@ -88,18 +89,21 @@ export async function wallet(a:Actor) {
 }
 
 async function rest(a:Actor) {
-  checkGM();
+  requireDirector();
+  if (healthState(a)==="dead") throw new LabError("Blocked");
   const expected = stamp(a);
   const s = a.system;
   const time = Math.floor(game.time.worldTime);
   if (s.lastRest!==null && time-s.lastRest<86400) return ui.notifications.warn(t("tooSoon"));
   const reset = dailyReset(time,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions);
-  if (!await confirm(t("rest"),`${t("restHint")}\nHP ${s.hp.value} → ${reset.hp}`)) return;
+  const hp=restVitals(a,reset.hp).hp;
+  if (!await confirm(t("rest"),`${t("restHint")}\nHP ${s.hp.value} → ${hp}`)) return;
   await turnWrite(async()=>{
     await ensureSettled();
+    requireDirector();
     guard(a,expected);
     if (Math.floor(game.time.worldTime)!==time) throw new LabError("Conflict");
-    if (!await a.update({...restPatch(a,time,reset.hp),...invalidateHealth}) || !restored(a,time,reset.hp)) throw new LabError("Uncertain");
+    if (!await a.update({...restPatch(a,time,reset.hp),...invalidateHealth}) || !restored(a,time,hp)) throw new LabError("Uncertain");
     rested(a);
   });
 }
@@ -111,11 +115,7 @@ export function savedDaily(a:Actor) {
 }
 export function restPatch(a:Actor,time:number,hp:number) {
   const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp,[`flags.${scope}.-=classUsage`]:null};
-  if (a.system.survival) {
-    const v=snapshot(a);
-    recover(v,hp);
-    Object.assign(patch,vitalPatch(v));
-  }
+  if (a.system.survival) Object.assign(patch,vitalPatch(restVitals(a,hp)));
   const {extensions,slots}=savedDaily(a);
   for (const [key,pool] of Object.entries(extensions.pools)) {
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(key) || key in Object.prototype) throw new LabError("Invalid");

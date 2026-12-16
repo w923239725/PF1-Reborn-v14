@@ -13,8 +13,8 @@ import { confirm } from "../spells/display";
 import { bonuses, passiveBonuses, passiveConditions, saveBonus } from "../spells/effects";
 import { stacked } from "../spells/engine";
 import type { DepthView, Save, Treatment } from "./contract";
-import { lifeLabel, profile } from "./health";
-import { applyTreatment, due, levelPenalty, snapshot, treatment, warded, type Clock } from "./rules";
+import { lifeLabel, profile, syncCon } from "./health";
+import { applyTreatment, due, levelPenalty, requiresLife, snapshot, treatment, warded, type Clock } from "./rules";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
 export function fight(a:Actor) {
@@ -36,12 +36,13 @@ export function view(actor:Actor):DepthView {
       (actor.isToken?actor.hasPlayerOwner || !fight(actor):game.actors.get(actor.id)!==actor)) throw new LabError("Blocked");
   const v=snapshot(actor),s=v.survival,t=clock(actor);
   const {con,hd,status,diehard}=profile(actor,v);
-  return {actor,con,hd,diehard,state:lifeLabel(status),damage:v.abilityDamage,drain:v.abilityDrain,
+  const dead=status==="dead";
+  return {actor,con,hd,diehard,manualDiehard:s.diehard,state:lifeLabel(status),dead,damage:v.abilityDamage,drain:v.abilityDrain,
     nonlethal:v.nonlethal,bleed:s.bleed,languages:s.languages,senses:s.senses,...v.negativeLevels,
-    dc:s.saves[0]?.dc??15,negativeDue:s.saves[0]?.at??null,ward:warded(actor),
+    dc:s.saves[0]?.dc??15,negativeDue:dead?null:s.saves[0]?.at??null,ward:warded(actor),
     canStabilize:!!t.turn && status==="dying" && con!==null && t.turn!==s.lastCheck && !s.bleed,
     canBleed:!!t.turn && !!s.bleed && status!=="dead" && t.turn!==s.lastBleed,
-    afflictions:s.afflictions.map(row=>({...row,due:due(row,t)})),
+    afflictions:s.afflictions.map(row=>({...row,due:!dead && due(row,t)})),
     revision:digest([actor.uuid,stamp(actor),t,game.combat?.turn])};
 }
 export function modifiers(a:Actor) {
@@ -65,6 +66,7 @@ export function savingThrow(roll:number,modifier:number,dc:number) {
   return roll===20 || roll!==1 && roll+modifier>=dc;
 }
 export function dueLabels(v:DepthView,now=game.time.worldTime) {
+  if (v.dead) return [];
   const labels=v.afflictions.filter(a=>a.due || a.unit!=="round" && a.next<=now).map(a=>a.name);
   if (v.negativeDue!==null && v.negativeDue<=now) labels.push(say("负向等级 · 强韧","Negative level · Fortitude"));
   if (v.canBleed) labels.push(say("流血","Bleed"));
@@ -79,13 +81,15 @@ export async function treat(v:DepthView,input:Treatment) {
   const action=treatment.parse(input),a=v.actor;
   verify(v);
   const title=say("伤情与恢复","Injuries and recovery");
-  const note=action.kind==="restorePermanent"?say("核实 1,000 gp 材料及每周限制","Verify 1,000 gp components and the weekly limit"):
+  const note=action.kind==="bleed"?say("流血后仍濒死且本轮尚未稳定检定时，自动失败并额外损失 1 点生命。","If still dying after bleeding, an outstanding stabilization check fails automatically for 1 more HP."):
+    action.kind==="restorePermanent"?say("核实 1,000 gp 材料及每周限制","Verify 1,000 gp components and the weekly limit"):
     action.kind==="restore" || action.kind==="lesser"?say("仅结算恢复；请先核对施法、法术位与材料。","Recovery only; verify casting, slots and components first."):
     say("按面板选择结算，可从最近一笔撤销。","Apply selected change. Undo is available for the latest entry.");
   if (!await confirm(title,`${a.name} · ${v.state}\n${note}`)) return;
   await turnWrite(async()=>{
     await ensureSettled();verify(v);
     const before=snapshot(a),t=clock(a),stats=profile(a,before),live=view(a);
+    if (live.dead && requiresLife(action)) throw new LabError("Blocked");
     const current=fight(a),turn=current && activeTurn();
     if (current && !turn || !current && [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===a))) throw new LabError("Manual");
     const expected=turn && signature(turn);
@@ -107,6 +111,7 @@ export async function treat(v:DepthView,input:Treatment) {
     }
     verify(v);
     const after=applyTreatment(before,action,t,{...live,max:a.system.hp.max,passed,amount});
+    syncCon(a,before,after);
     if (equal(before,after)) throw new LabError("Blocked");
     const summary=`${a.name} · ${title} · ${detail} · HP ${before.hp} → ${after.hp} · ${lifeLabel(profile(a,after).status)}`;
     if (current && turn && expected) {

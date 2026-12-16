@@ -1,4 +1,5 @@
 import { character, designated, type Actor } from "../character/actor";
+import { mod } from "../character/rules";
 import { penalty, type Condition } from "../rules/encounter";
 import { selected } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
@@ -113,7 +114,7 @@ export function difficulty(actor:Actor,t:Technique) {
   if (t.save==="none" && !t.spell) return 1;
   const score=t.ability && actor.system.npcScores?.[t.ability];
   const modifier=!t.ability?0:actor.system.build?character(actor).mods[t.ability]:
-    typeof score==="number"?Math.floor((score-10-(actor.system.abilityDrain?.[t.ability]??0))/2)-damagePenalty(actor.system,t.ability):NaN;
+    typeof score==="number"?mod(Math.max(0,score-(actor.system.abilityDrain?.[t.ability]??0)))-damagePenalty(actor.system,t.ability):NaN;
   const dc=t.dc+modifier;
   if (!Number.isSafeInteger(dc) || dc<1 || dc>100) throw new LabError("Manual");
   return dc;

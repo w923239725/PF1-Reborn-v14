@@ -67,6 +67,12 @@ it("highlights dying, stable and dead without leaking hidden participants; undo 
   expect(brief(false)).not.toContain("Dead");
   forget("b:stabilize");expect((await load()).some(r=>r.text==="Stable")).toBe(false);
 });
+it("records a lost concentration spell as failure without targets and forgets it on undo",async()=>{
+  const {enable,combat}=fixture();await enable("battle");
+  battle(combat,{id:"lost",source:"p0",kind:"cast",concentrationLost:true,private:true,targets:[],changes:[]});
+  expect(await load()).toMatchObject([{ref:"b:lost",secret:true,outcome:"failure"}]);
+  forget("b:lost");expect(await load()).toEqual([]);
+});
 it("keeps recording off by default, and each channel independently controls its own writes",async()=>{
   const {enable,create}=fixture();
   expect(options()).toMatchObject({chronicle:false,gm:false,ic:false});

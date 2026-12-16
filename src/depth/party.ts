@@ -104,9 +104,9 @@ export function campPlan(choice:CampChoice) {
     const before=image(a,true),hero=character(a);
     const reset=dailyReset(to,s.lastRest,s.hp.value,hero,s.spellSlots,s.extensions);
     const hp=Math.max(reset.hp,Math.min(hero.restedMax,s.hp.max,s.hp.value+hero.level*(choice.care?2:1)));
-    const after=restedImage(before,Math.floor(to),hp);
+    const after=restedImage(a,before,Math.floor(to),hp,choice.care);
     const due=dueLabels(view(a),to);
-    lines.push(`${row.name} · HP ${s.hp.value} → ${hp}${due.length?` · ${say("待豁免","Saves due")}: ${due.join(", ")}`:""}`);
+    lines.push(`${row.name} · HP ${s.hp.value} → ${after.vitals.hp}${due.length?` · ${say("待豁免","Saves due")}: ${due.join(", ")}`:""}`);
     facts.push(stamp(a));
     steps.push({kind:"care",actor:a.id,before,after});
   }
@@ -132,6 +132,7 @@ export async function camp(choice:CampChoice) {
 }
 export async function undoCamp() {
   checkGM();
+  if ([...game.combats].some(c=>c.started)) throw new LabError("Blocked");
   const entry=(await ledger()).filter(e=>e.phase!=="undone").at(-1);
   if (entry?.purpose!=="camp") throw new LabError("Conflict");
   if (await confirm(say("撤回扎营","Undo camp"),entry.summary)) await undo(entry.id);

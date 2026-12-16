@@ -12,6 +12,7 @@ import { careChange, change } from "../lab/battle-ledger";
 import { abilities } from "../character/keys";
 import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
+import { healthState, syncCon } from "../depth/health";
 import { disabled, effects, flatFooted, participants, pending, statuses } from "../lab/battle-state";
 import type { Event, Participant } from "../lab/battle-state";
 import { LabError, remaining } from "../lab/settlement";
@@ -188,6 +189,8 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   if (!targets.length || new Set(targets.map(p => p.actor.uuid)).size !== targets.length ||
       (r.kind === "auto" && r.target === "one" && targets.length !== 1)) throw new LabError("Manual");
   if (data.recovery && (targets.length!==1 || !checked.length)) throw new LabError("Manual");
+  if (targets.some(p=>(data.recovery || r.kind==="auto" && r.healing && !(r.undead && p.actor.system.magic.undead)) &&
+      healthState(p.actor)==="dead")) throw new LabError("Blocked");
   const covered=new Set(targets.filter(p=>requireLine(source.token,p.token)==="cover").map(p=>p.id));
   const missiles = r.kind === "auto" && r.missiles && r.dice ? scale(r.dice.count,cl) : 0;
   if (missiles && targets.reduce((sum,p) => sum + number(data[`m${p.id}`],5,1),0) !== missiles) throw new LabError("Manual");
@@ -218,7 +221,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const focus=await resolveFocus(c,source,level,cl,data);
     if (focus==="cancel") return;
     if (focus==="lost") {
-      e.private=true;e.targets=[];e.summary=cn()?"专注失败 · 法术流失":"Failed concentration · spell lost";
+      e.private=true;e.concentrationLost=true;e.targets=[];e.summary=cn()?"专注失败 · 法术流失":"Failed concentration · spell lost";
       delete e.reveal;
       await finish(turn,expected,e,cost);
       return;
@@ -403,15 +406,18 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       const v=snapshot(p.actor),now=Math.floor(game.time.worldTime);
       const ability=abilities.find(k=>k===data.recovery);
       if (spell.id==="death-ward" && data.recovery==="ward") {
-        v.survival.ward={end:now+cl*60,round:c.round+cl*10,combat:c.id};
+        v.survival.ward={end:now+cl*60,round:c.round+cl*10,combat:c.id,event:e.id};
       } else if (spell.id==="lesser-restoration" && ability && amount>=1 && amount<=4) {
         restore(v,"lesser",ability,amount,now);
+        syncCon(p.actor,snapshot(p.actor),v);
       } else if (spell.id==="restoration" && (ability || data.recovery==="permanent")) {
         restore(v,ability?"restore":"restorePermanent",ability??"con",0,now);
+        syncCon(p.actor,snapshot(p.actor),v);
         if (ability) for (const grant of grants) {
           const levels=stacked(grant.bonuses,"negativeLevels");
           if (levels) {e.cancel.push(grant.key);v.hp+=5*levels;}
         }
+        if (v.hp>=0) v.survival.stable=false;
       } else throw new LabError("Invalid");
       e.changes.push(careChange(p,v));
       notes.push(`${data.recovery} · HP ${hp.value} → ${v.hp}`);
@@ -555,7 +561,7 @@ export async function manageEffects(turn: ActiveTurn) {
   const rows = participants(turn.combat).flatMap(p => liveGrants(turn.combat,p.id).map(g => {
     const s = byId.get(g.spell);
     const mods = g.bonuses.map(b => `${b.stat} ${b.value}`).join(", ");
-    return { p, key:g.key, name:`${label(p)} · ${s ? text(s).name : g.spell} · ${g.rounds ?? tr("manualTime")} · ${mods} · ${g.key.slice(0,5)}` };
+    return { p, key:g.key, spell:g.spell, name:`${label(p)} · ${s ? text(s).name : g.spell} · ${g.rounds ?? tr("manualTime")} · ${mods} · ${g.key.slice(0,5)}` };
   }));
   if (!rows.length) return ui.notifications.info(tr("none"));
   const choice = await input(tr("effects"),`<select name="which">${rows.map((r,i) =>
@@ -566,6 +572,12 @@ export async function manageEffects(turn: ActiveTurn) {
   await turnWrite(async () => {
     const e: Event = start(turn,row.p,[row.p],"clear");
     e.cancel = [row.key];
+    const ward=row.p.actor.system.survival?.ward;
+    if (ward?.combat===turn.combat.id && row.spell==="death-ward" && (!ward.event || row.key===`${ward.event}:${row.p.id}`)) {
+      const after=snapshot(row.p.actor);
+      after.survival.ward=null;
+      e.changes.push(careChange(row.p,after));
+    }
     e.summary = row.name;
     await finish(turn,expected,e);
   });

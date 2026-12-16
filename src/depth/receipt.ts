@@ -2,7 +2,8 @@ import type { Actor } from "../character/actor";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { timers } from "../time/effects";
-import { recover, snapshot, vitalPatch, type Vitals } from "./rules";
+import { snapshot, vitalPatch, type Vitals } from "./rules";
+import { restVitals } from "./health";
 
 function daily(a:Actor) {
   const raw=a.toObject().system;
@@ -13,10 +14,10 @@ export type Care={vitals:Vitals;daily?:ReturnType<typeof daily>};
 export function image(a:Actor,rest:boolean):Care {
   return {vitals:snapshot(a),...(rest && {daily:daily(a)})};
 }
-export function restedImage(before:Care,end:number,hp:number) {
+export function restedImage(a:Actor,before:Care,end:number,hp:number,care:boolean) {
   const copy=structuredClone(before),resources=copy.daily;
   if (!resources) throw new LabError("Invalid");
-  recover(copy.vitals,hp);
+  copy.vitals=restVitals(a,hp,care);
   resources.last=end;
   resources.usage=null;
   resources.timed=resources.timed.filter(t=>t.end>end);

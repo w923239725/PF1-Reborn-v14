@@ -349,9 +349,9 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       const languages = text("languages", 120, shown.languages);
       const senses = text("senses", 120, shown.senses);
       const diehard = input("diehard", "checkbox", "on");
-      diehard.checked = shown.diehard;
+      diehard.checked = shown.manualDiehard;
       fields.append(field(say("语言", "Languages"), languages), field(say("感官", "Senses"), senses),
-        field(say("启用顽强特例", "Enable Diehard exception"), diehard));
+        field(say("手动启用顽强特例（专长另计）", "Manual Diehard exception (separate from feat)"), diehard));
       read = () => {
         const words = languages.value.trim(), perception = senses.value.trim();
         if (languages.value.length > 120 || senses.value.length > 120 || unsafeText.test(words) || unsafeText.test(perception)) {
@@ -405,7 +405,8 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
     const doAction = (action: Action, text: string, disabled?: boolean) =>
       button(action.kind, text, () => void run(shown, action), disabled);
     const edit = (mode: Editor, text: string) => {
-      const trigger: HTMLButtonElement = button(mode, text, () => openEditor(mode, shown, trigger));
+      const trigger: HTMLButtonElement = button(mode, text, () => openEditor(mode, shown, trigger),
+        shown.dead && (mode === "lesser" || mode === "restore"));
       return trigger;
     };
     const stats = (...pairs: [string, string | number][]) => {
@@ -439,7 +440,7 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       part("actions", doAction({ kind: "negativeSave" }, say("进行 24 小时豁免", "Roll 24-hour save"), !negativeReady),
         edit("lesser", say("次等复原术", "Lesser Restoration")),
         edit("restore", say("复原术（含清除临时负向等级）", "Restoration (includes removing temporary levels)")),
-        doAction({ kind: "restorePermanent" }, say("复原术：移除一级永久负向等级", "Restoration: remove one permanent level"), !shown.permanent)));
+        doAction({ kind: "restorePermanent" }, say("复原术：移除一级永久负向等级", "Restoration: remove one permanent level"), shown.dead || !shown.permanent)));
     const profile = group(say("语言、感官与顽强", "Languages, senses and Diehard"),
       stats([say("语言", "Languages"), shown.languages || "—"], [say("感官", "Senses"), shown.senses || "—"],
         [say("顽强特例", "Diehard exception"), shown.diehard ? say("启用", "Enabled") : say("停用", "Disabled")]),

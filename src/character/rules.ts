@@ -156,6 +156,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const changes = raceMods[race] ?? {[flexible]:2};
   const worn=wornBonuses(bag.gear);
   const score = {...scores};
+  const baseScore = {...scores};
   const mods = {...scores};
   let originalStrength=0;
   for (const k of abilities) {
@@ -164,7 +165,8 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     if (k==="str") originalStrength=mod(score[k]);
     score[k]+=Math.max(worn[k],k==="str" || k==="dex"?bag.boosts?.[k]??0:0);
     if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
-    score[k]=Math.max(0,score[k]-(bag.abilityDrain?.[k]??0));
+    baseScore[k]=score[k];
+    score[k]=Math.max(0,baseScore[k]-(bag.abilityDrain?.[k]??0));
     mods[k] = mod(score[k])-damagePenalty(bag,k);
   }
   const levels = Object.fromEntries(jobs.map(k=>[k,steps.filter(s=>s.job===k).length])) as Record<Job,number>;
@@ -183,7 +185,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const size=actual.attack;
   const enc = load(score.str,actual,bag);
   enc.armor=Math.max(enc.armor,worn.armor);
-  const dex = Math.min(enc.cap,mods.dex);
+  const dex = Math.min(enc.cap,mod(score.dex))-damagePenalty(bag,"dex");
   const monk = levels.monk && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
   const dodge = Number(taken.includes("dodge"));
   const flat = 10+size+Math.min(0,dex)+monk+worn.deflection;
@@ -229,7 +231,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
-  return {score,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+  return {score,baseScore,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};
 }
 

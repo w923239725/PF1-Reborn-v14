@@ -3,13 +3,17 @@ import { character, protectedPath } from "../src/character/actor";
 import { casting } from "../src/character/daily";
 import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, state, zeros } from "../src/depth/rules";
 import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
-import { treat, undoDepth, view } from "../src/depth/service";
-import { concentration, resolveFocus } from "../src/depth/concentration";
+import { dueLabels, treat, undoDepth, view } from "../src/depth/service";
+import { concentration, focusForm, resolveFocus } from "../src/depth/concentration";
+import { healthState, highlight, profile, restVitals } from "../src/depth/health";
+import { restPatch } from "../src/character/sheet";
+import { difficulty } from "../src/lab/actions";
+import { recordedHold } from "../src/lab/relations";
 import { ledger, undo } from "../src/economy/ledger";
 import { canSpend, activeTurn } from "../src/lab/turn";
 import { events, statuses } from "../src/lab/battle-state";
 import { reverse } from "../src/lab/battle-ledger";
-import { castMenu, spellStats } from "../src/spells/cast";
+import { castMenu, manageEffects, spellStats } from "../src/spells/cast";
 import { byId } from "../src/spells/catalog";
 import { energyTypes } from "../src/rules/mitigation";
 import { bonuses } from "../src/spells/effects";
@@ -62,10 +66,18 @@ function fixture() {
   });
   const c={...doc(),id:id(9),round:2,turn:0,turns,combatant:turns[0],started:true,active:true,scene};
   c.flags[scope].turnTracker="running";
+  const callbacks=new Map(),timeSetting={id:id(21),_stats:{modifiedTime:10}};
+  vi.stubGlobal("Hooks",{on:(name,cb)=>{callbacks.set(name,cb);return 1},off:name=>callbacks.delete(name)});
+  const advance=vi.fn(async(delta,options)=>{
+    game.time.worldTime+=delta;
+    timeSetting._stats.modifiedTime++;
+    callbacks.get("updateWorldTime")?.(game.time.worldTime,delta,options,game.user.id);
+    return game.time.worldTime;
+  });
   vi.stubGlobal("game",{ready:true,user:gm,users:new Map([[pc.id,pc],[gm.id,gm]]),actors,combats:[],scenes:{active:scene},
     socket:{connected:true},messages:new Map(),packs:new Map([["world.rebornledger",pack]]),modules:new Map(),
-    settings:{settings:new Map(),get:(_,k)=>settings[k]},i18n:{lang:"en",localize:k=>k},
-    time:{worldTime:100,advance:vi.fn(async delta=>game.time.worldTime+=delta)}});
+    settings:{storage:new Map([["world",{getSetting:()=>timeSetting}]]),settings:new Map(),get:(_,k)=>settings[k]},i18n:{lang:"en",localize:k=>k},
+    time:{worldTime:100,advance}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4},GRID_TYPES:{SQUARE:1}});
   vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}});
   vi.stubGlobal("foundry",{utils:{randomID:()=>id(serial++),escapeHTML:v=>v},documents:{ChatMessage:{create}},
@@ -165,7 +177,7 @@ it("handles zero, dying, Diehard, stable, death and nonlethal thresholds without
   expect(state(v,12,5,true)).toBe("diehard");v.survival.stable=true;expect(life()).toBe("stable");
   v.hp=-12;expect(life()).toBe("dead");v.hp=6;v.nonlethal=6;expect(life()).toBe("disabled");
   v.nonlethal++;expect(life()).toBe("unconscious");v.negativeLevels.temp=5;expect(life()).toBe("dead");
-  v.abilityDamage.str=3;v.abilityDrain.str=2;recover(v,7);
+  v.abilityDamage.str=3;v.abilityDrain.str=2;recover(v,7,5);
   expect([v.abilityDamage.str,v.abilityDrain.str,v.nonlethal]).toEqual([2,2,0]);
 });
 it("commits bleed, healing and stabilization as private reversible combat changes",async()=>{
@@ -173,7 +185,8 @@ it("commits bleed, healing and stabilization as private reversible combat change
   a.system.hp.value=-2;a.system.survival.bleed=2;a.system.nonlethal=6;
   expect(statuses(c,turns[0].id).has("unconscious")).toBe(true);
   expect(canSpend(activeTurn(),"standard")).toBe(false);
-  await treat(view(a),{kind:"bleed"});expect(a.system.hp.value).toBe(-4);
+  await treat(view(a),{kind:"bleed"});expect(a.system.hp.value).toBe(-5);
+  expect(a.system.survival.lastCheck).toBe(a.system.survival.lastBleed);
   expect(JSON.stringify(c.getFlag(scope,"events"))).not.toMatch(/bleed|survival|nonlethal|HP/);
   await expect(treat(view(a),{kind:"bleed"})).rejects.toThrow("Blocked");
   await undoDepth(a);expect(a.system.hp.value).toBe(-2);
@@ -237,7 +250,7 @@ it("loses just the cast on failed concentration, with ordinary combat reversal f
   rolls.push(1);
   await castMenu(activeTurn());
   const [event]=events(c);
-  expect(event.private).toBe(true);expect(event.magic.grants).toEqual([]);
+  expect(event.private).toBe(true);expect(event.concentrationLost).toBe(true);expect(event.magic.grants).toEqual([]);
   expect(spent()).toBe(1);expect(activeTurn().state.entries.length).toBe(1);
   await reverse(c,event.id);
   expect(spent()).toBe(0);expect(activeTurn().state.entries).toEqual([]);
@@ -266,7 +279,7 @@ it("camps for eight hours, expires timers, refreshes daily resources and restore
   const before=copy([a.system,b.system]);
   await camp(choice);
   expect(game.time.worldTime).toBe(28900);
-  expect(a.system).toMatchObject({hp:{value:19},nonlethal:0,abilityDamage:{dex:1},timed:{entries:[]},
+  expect(a.system).toMatchObject({hp:{value:19},nonlethal:0,abilityDamage:{dex:0},timed:{entries:[]},
     extensions:{pools:{daily:{spent:0},other:{spent:1}}},spellSlots:{"wizard-1":{spent:[]}}});
   expect(a.getFlag(scope,"classUsage")).toBeUndefined();expect(()=>campPlan(choice)).toThrow("Blocked");
   await undoCamp();expect(game.time.worldTime).toBe(100);expect([a.system,b.system]).toEqual(before);
@@ -297,4 +310,186 @@ it("rechecks full GM and the restricted pack for history and generic undo, not j
   pack.configure=vi.fn(async data=>Object.assign(pack,data));
   await undo(entry.id);expect(pack.ownership.ASSISTANT).toBe("NONE");
   expect(game.time.worldTime).toBe(100);
+});
+
+it("keeps a built hero's wounds when CON changes through damage, restoration and the per-die floor",async()=>{
+  const {a}=fixture();
+  a.system.hp.value=35;
+  await treat(view(a),adjust("con",4));
+  expect([a.system.hp.value,character(a).values.hp]).toEqual([25,25]);
+  await treat(view(a),{kind:"restore",ability:"con"});
+  expect(a.system.hp.value).toBe(35);
+  a.system.hp.value=10;
+  await treat(view(a),adjust("con",6));
+  expect([a.system.hp.value,character(a).values.hp,healthState(a)]).toEqual([-5,20,"dying"]);
+  await undoDepth(a);expect(a.system.hp.value).toBe(10);
+  a.system.build.steps.forEach(s=>s.die=1);
+  await treat(view(a),adjust("con",6,true));
+  expect([a.system.hp.value,character(a).values.hp]).toEqual([5,5]);
+  await treat(view(a),adjust("con",-6,true));
+  expect(a.system.hp.value).toBe(10);
+});
+it("uses creature HD for manual CON loss, including the minimum HP and the animal companion's dice",async()=>{
+  const {a,b}=fixture();
+  a.system.build=null;a.system.npcScores={con:12};a.system.creature={level:3};a.system.hp={value:5,max:5,temp:0};
+  await treat(view(a),adjust("con",2));
+  expect(a.system.hp.value).toBe(2);
+  await treat(view(a),adjust("con",2,true));expect(a.system.hp.value).toBe(1);
+  await treat(view(a),{kind:"restore",ability:"con"});expect(a.system.hp.value).toBe(5);
+  b.system.build=null;b.system.bond={rank:5};
+  const pet=wolf(5);b.system.hp.value=b.system.hp.max=pet.values.hp;
+  await treat(view(b),adjust("con",2,true));
+  expect(b.system.hp.value).toBe(pet.values.hp-pet.hd);
+  await treat(view(b),adjust("con",-2,true));expect(b.system.hp.value).toBe(pet.values.hp);
+});
+it("tracks CON on an affliction save, normal rest, long-term care, hourly nonlethal recovery and undo",async()=>{
+  const {a,choice}=fixture(),poison=affliction("minute");
+  Object.assign(poison.entry,{target:"con",onset:0});
+  await treat(view(a),poison);
+  await treat(view(a),{kind:"save",id:a.system.survival.afflictions[0].id});
+  expect(a.system.hp.value).toBe(4);
+  a.system.nonlethal=70;
+  expect(restPatch(a,day,9)).toMatchObject({"system.hp.value":14,"system.nonlethal":30,"system.abilityDamage":{con:1}});
+  await camp(choice);
+  expect([a.system.hp.value,a.system.nonlethal,a.system.abilityDamage.con]).toEqual([19,30,0]);
+  await undoCamp();
+  expect([a.system.hp.value,a.system.nonlethal,a.system.abilityDamage.con]).toEqual([4,70,2]);
+});
+it("does not reconstruct a fictitious base CON from excessive drain or lose the death highlight",()=>{
+  const {a}=fixture();
+  a.system.abilityDrain.con=16;
+  const dead=snapshot(a),partial=copy(dead),cured=copy(dead);
+  partial.abilityDrain.con=12;cured.abilityDrain.con=0;
+  expect(character(a).baseScore.con).toBe(12);
+  expect(profile(a,partial)).toMatchObject({con:0,status:"dead"});
+  expect(highlight(a,cured,partial)).toBe("Dead");
+  cured.hp=-13;expect(profile(a,cured).status).toBe("dead");
+});
+it.each(["str","dex","int","wis","cha"])("prevents actions if %s is exhausted by damage or drain",key=>{
+  const {a,start}=fixture();start();
+  const base=character(a).baseScore[key];
+  for(const field of ["abilityDamage","abilityDrain"]){
+    a.system[field][key]=base;
+    expect(healthState(a)).toBe("unconscious");
+    expect(canSpend(activeTurn(),"standard")).toBe(false);
+    a.system[field][key]=0;
+  }
+  a.system.build=null;a.system.npcScores={};a.system.abilityDamage[key]=99;
+  expect(healthState(a)).toBe("well");
+});
+it("does not revive dead recipients through healing, a cure spell, a time-panel rest or camp",async()=>{
+  const {b,choice,spent}=spellFixture("cure-light-wounds",{},{amount:3});
+  b.system.hp.value=-12;
+  await expect(treat(view(b),adjust("hp",3))).rejects.toThrow("Blocked");
+  await expect(castMenu(activeTurn())).rejects.toThrow("Blocked");
+  expect(spent()).toBe(0);
+  game.combat=null;game.combats=[];
+  expect(()=>restVitals(b,1)).toThrow("Blocked");
+  expect(()=>restPatch(b,day,3)).toThrow("Blocked");
+  expect(()=>campPlan(choice)).toThrow("Blocked");expect(b.system.hp.value).toBe(-12);
+});
+it.each(["hp","con","levels"])("prevents recovery or delayed saves from reviving a character killed by %s",async cause=>{
+  const {a,rolls}=fixture();
+  a.system.hp.value=cause==="hp"?-12:5;
+  a.system.abilityDamage.con=cause==="con"?12:2;
+  a.system.negativeLevels={temp:1,permanent:cause==="levels"?4:1};
+  a.system.survival.saves=[{at:50,dc:10}];
+  rolls.push(20);
+  const before=snapshot(a),shown=view(a);
+  expect(shown.dead).toBe(true);expect(dueLabels(shown)).toEqual([]);
+  for(const kind of ["negativeSave","restorePermanent","lesser","restore"]){
+    const action=kind==="lesser" || kind==="restore"?{kind,ability:"con"}:{kind};
+    await expect(treat(shown,action)).rejects.toThrow("Blocked");
+    expect(()=>applyTreatment(before,action,clock,{...opts,dead:true,passed:true,amount:4})).toThrow("Blocked");
+  }
+  expect(rolls).toEqual([20]);expect(snapshot(a)).toEqual(before);expect(await ledger()).toEqual([]);
+});
+it.each(["lesser-restoration","restoration"])("returns actual CON HP via %s and preserves stability on reversal",async key=>{
+  const {b,c,turns}=spellFixture(key,{recovery:"con"},{amount:2,[`die${id(11)}`]:1});
+  b.system.hp.value=-3;b.system.abilityDamage.con=2;b.system.survival.stable=true;
+  await castMenu(activeTurn());
+  expect([b.system.hp.value,b.system.survival.stable]).toEqual([2,false]);
+  await reverse(c,events(c)[0].id);
+  expect([turns[1].actor.system.hp.value,b.system.survival.stable]).toEqual([-3,true]);
+});
+it("clears the linked death ward when its grant ends and restores the ward on reversal",async()=>{
+  const {b,c}=spellFixture("death-ward",{recovery:"ward"});
+  b.system.negativeLevels.temp=1;
+  await castMenu(activeTurn());
+  expect(b.system.survival.ward.event).toBe(events(c)[0].id);
+  expect(character(b).negativePenalty).toBe(0);
+  foundry.applications.api.DialogV2.input=async()=>({which:0});
+  await manageEffects(activeTurn());
+  expect(view(b).ward).toBe(false);expect(character(b).negativePenalty).toBe(1);
+  await reverse(c,events(c).at(-1).id);
+  expect(view(b).ward).toBe(true);expect(character(b).negativePenalty).toBe(0);
+});
+it("clears stability when restoration refunds an active energy drain and restores both on undo",async()=>{
+  const {b,c,turns}=spellFixture("restoration",{recovery:"str"});
+  b.system.hp.value=-2;b.system.survival.stable=true;
+  const grant={subject:turns[1].id,spell:"enervation",rounds:null,bonuses:[
+    {stat:"negativeLevels",source:"enervation",type:"drain",value:1}
+  ]};
+  c.flags[scope].events=[{id:id(88),phase:"done",kind:"cast",clock:{round:1,turn:0},magic:{grants:[grant]}}];
+  await castMenu(activeTurn());
+  expect([b.system.hp.value,b.system.survival.stable]).toEqual([3,false]);
+  await reverse(c,events(c).at(-1).id);
+  expect([b.system.hp.value,b.system.survival.stable]).toEqual([-2,true]);
+});
+it("does not charge a second stability failure after death, Diehard or an earlier check in the turn",()=>{
+  const {a}=fixture(),v=snapshot(a);
+  v.hp=-10;v.survival.bleed=2;
+  const bleed=(diehard=false)=>applyTreatment(v,{kind:"bleed"},clock,{...opts,diehard,con:12});
+  expect(bleed().hp).toBe(-12);
+  v.hp=-3;expect(bleed(true).hp).toBe(-5);
+  v.survival.lastCheck=clock.turn;
+  expect(bleed().hp).toBe(-5);
+});
+it("uses CHA for a manual paladin and clamps drained ability scores at zero in both DC helpers",()=>{
+  const {a,start,c,turns}=fixture();start();
+  a.system.build=null;a.system.npcScores={cha:16,wis:10};
+  const form=()=>focusForm(c,turns[0],"paladin",1);
+  expect(form()).toContain('CHA modifier<input type="number" name="focusMod" value="3"');
+  a.system.abilityDrain.cha=40;
+  expect(form()).toContain('name="focusMod" value="-5"');
+  expect(difficulty(a,{save:"will",ability:"cha",dc:17})).toBe(12);
+});
+it("applies DEX damage after the armor cap and keeps derived Diehard out of profile edits",async()=>{
+  const {a}=fixture();
+  a.system.build.scores.dex=20;
+  a.items.push({id:id(77),type:"gear",system:{kind:"armor",defense:4,dexCap:1,penalty:0,quantity:1,weight:1,carried:true,equipped:true}});
+  const ac=character(a).values.ac;a.system.abilityDamage.dex=2;expect(character(a).values.ac).toBe(ac-1);
+  a.items.push({id:id(79),type:"feat",system:{contentId:"diehard",enabled:true}});
+  const shown=view(a);expect(shown.diehard).toBe(true);expect(shown.manualDiehard).toBe(false);
+  await treat(shown,{kind:"profile",diehard:shown.manualDiehard,languages:"Common",senses:""});
+  a.items.pop();expect(view(a).diehard).toBe(false);
+});
+it.each(["nonlethal","temp","dex"])("releases a hold on incapacitation from %s and restores it on undo",async target=>{
+  const {c,a,turns,start}=fixture();start();
+  c.flags[scope].events=[{id:id(80),kind:"grapple",phase:"done",source:turns[1].id,targets:[turns[0].id],clock:{round:1,turn:0}}];
+  const hold=()=>recordedHold(c,turns[0].id);
+  expect(hold()).toBeTruthy();
+  a.system.hp.value=35;
+  await treat(view(a),adjust(target,target==="temp"?5:36));
+  expect(hold()).toBeUndefined();
+  await undoDepth(a);expect(hold()).toBeTruthy();
+});
+it("does not reverse an external same-value jump when the camp clock step was never acknowledged",async()=>{
+  const {choice}=fixture();
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  game.time.advance.mockImplementationOnce(async n=>{game.time.worldTime+=n;throw Error("external change")});
+  await expect(camp(choice)).rejects.toThrow("Uncertain");
+  expect(warn).toHaveBeenCalled();expect(game.time.advance).toHaveBeenCalledOnce();
+  expect(game.time.worldTime).toBe(28900);expect((await ledger()).at(-1).phase).toBe("applying");
+});
+it("checks combat and the original clock revision even through generic history undo",async()=>{
+  const {choice,start}=fixture();
+  await camp(choice);const entry=(await ledger()).at(-1);
+  start();
+  await expect(undoCamp()).rejects.toThrow("Blocked");
+  await expect(undo(entry.id)).rejects.toThrow("Blocked");
+  game.combats=[];game.combat=null;
+  await game.time.advance(5);await game.time.advance(-5);
+  await expect(undo(entry.id)).rejects.toThrow("Conflict");
+  expect(game.time.worldTime).toBe(28900);expect((await ledger()).at(-1).phase).toBe("done");
 });
