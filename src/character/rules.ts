@@ -215,9 +215,10 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   }
   const negativePenalty=bag.penalty??levelCount(bag);
   for (const key of ["attack","cmb","cmd","fort","ref","will","initiative"] as const) values[key]-=negativePenalty;
-  values.hp = Math.max(1,values.hp-5*levelCount(bag));
+  const levelLoss=5*levelCount(bag);
+  values.hp = Math.max(1,values.hp-levelLoss);
   const restedMax=rules.some(r=>r.when==="wounded" && r.target==="hp") ?
-    Math.max(1,overrides.hp??ruleValue(hp,"hp",rules.filter(r=>r.when!=="wounded"),bag.ruling)):values.hp;
+    Math.max(1,(overrides.hp??ruleValue(hp,"hp",rules.filter(r=>r.when!=="wounded"),bag.ruling))-levelLoss):values.hp;
   values.speed = Math.max(0,values.speed);
   const ranks = skills.map(skill=>{
     const rank = steps.reduce((sum,s)=>sum+(s.ranks[skill.id] ?? 0),0);

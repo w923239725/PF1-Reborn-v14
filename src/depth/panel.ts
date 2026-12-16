@@ -316,6 +316,7 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       title = say("调整伤情", "Adjust injuries");
       const target = select("adjust-target", targets);
       const amount = number("adjust-amount", -999, 999, 1);
+      if (shown.dead) amount.value = "";
       const damage = select("adjust-type", [["damage", say("属性损伤", "Ability damage")], ["drain", say("属性吸取", "Ability drain")]]);
       const dc = number("adjust-dc", 1, 99, shown.dc >= 1 && shown.dc <= 99 ? shown.dc : 10);
       const damageField = field(say("属性影响", "Ability effect"), damage.node);
@@ -326,7 +327,10 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
         const key = target.value();
         damageField.hidden = !abilityChoices.some(([ability]) => ability === key);
         dcField.hidden = key !== "temp" && key !== "permanent";
-        hint.textContent = key === "hp" ? say("正值增加生命，负值扣除生命。", "Positive restores HP; negative reduces HP.")
+        const deadHP = shown.dead && key === "hp";
+        amount.max = deadHP ? "-1" : "999";
+        hint.textContent = deadHP ? say("角色已死亡，普通治疗无效。请撤回误操作或由 GM 裁决复活。", "Dead: ordinary healing is unavailable. Undo an error or ask the GM about revival.")
+          : key === "hp" ? say("正值增加生命，负值扣除生命。", "Positive restores HP; negative reduces HP.")
           : say("正值增加影响，负值减少影响。", "Positive adds to the effect; negative reduces it.");
       };
       target.node.addEventListener("change", sync);

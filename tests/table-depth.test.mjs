@@ -8,11 +8,11 @@ import { concentration, focusForm, resolveFocus } from "../src/depth/concentrati
 import { healthState, highlight, profile, restVitals } from "../src/depth/health";
 import { restPatch } from "../src/character/sheet";
 import { difficulty } from "../src/lab/actions";
-import { recordedHold } from "../src/lab/relations";
+import { activeHold, recordedHold } from "../src/lab/relations";
 import { ledger, undo } from "../src/economy/ledger";
 import { canSpend, activeTurn } from "../src/lab/turn";
 import { events, statuses } from "../src/lab/battle-state";
-import { reverse } from "../src/lab/battle-ledger";
+import { change, commit, reverse } from "../src/lab/battle-ledger";
 import { castMenu, manageEffects, spellStats } from "../src/spells/cast";
 import { byId } from "../src/spells/catalog";
 import { energyTypes } from "../src/rules/mitigation";
@@ -435,6 +435,120 @@ it("clears stability when restoration refunds an active energy drain and restore
   expect([b.system.hp.value,b.system.survival.stable]).toEqual([3,false]);
   await reverse(c,events(c).at(-1).id);
   expect([b.system.hp.value,b.system.survival.stable]).toEqual([-2,true]);
+});
+it.each([[5,2,1],[10,0,2]])("caps restoration at the post-cancellation maximum of %i HP",async(max,con,levels)=>{
+  const {b,c,turns}=spellFixture("restoration",{recovery:"con"});
+  const target=turns[1];
+  Object.assign(b.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:1,max:1,temp:0}});
+  b.system.abilityDamage.con=con;
+  b.toObject=()=>({system:{...copy(b.system),hp:{...b.system.hp,max}}});
+  replaceCombatSizes(new Map(),new Map([[b.uuid,levels]]));
+  const grant={subject:target.id,spell:"enervation",rounds:null,
+    bonuses:[{stat:"negativeLevels",source:"enervation",type:"drain",value:levels}]};
+  c.flags[scope].events=[{id:id(88),phase:"done",kind:"cast",clock:{round:1,turn:0},magic:{grants:[grant]}}];
+  await castMenu(activeTurn());
+  const cast=events(c).at(-1);
+  expect(cast.cancel).toContain(`${id(88)}:${target.id}`);
+  expect([b.system.hp.value,b.system.abilityDamage.con]).toEqual([max,0]);
+  await reverse(c,cast.id);
+  expect([b.system.hp.value,b.system.abilityDamage.con]).toEqual([1,con]);
+});
+it.each(["restore","restorePermanent","negativeSave","adjust"])("caps HP at the real maximum on %s without a CON change",async kind=>{
+  const {a,rolls}=fixture();
+  Object.assign(a.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:1,max:5,temp:0}});
+  if(kind==="restorePermanent")a.system.negativeLevels.permanent=1;
+  else {a.system.negativeLevels.temp=1;a.system.survival.saves=[{at:50,dc:10}];}
+  rolls.push(20);
+  await treat(view(a),kind==="adjust"?adjust("temp",-1):kind==="restore"?{kind,ability:"dex"}:{kind});
+  expect(a.system.hp.value).toBe(5);
+  await undoDepth(a);expect(a.system.hp.value).toBe(1);
+});
+function woundedBonus(actor) {
+  actor.system.house.entries=[{kind:"adjust",target:"hp",amount:5,when:"wounded",ability:"con",type:"luck",reason:"Test"}];
+  actor.system.hp.value=24;
+  actor.system.hp.max=character(actor).values.hp;
+}
+it.each([0,1])("caps direct healing at the unwounded maximum with %i persistent levels and restores the wound on undo",async levels=>{
+  const {a}=fixture();
+  a.system.negativeLevels.temp=levels;
+  woundedBonus(a);
+  expect(a.system.hp.max).toBe(40-5*levels);
+  await treat(view(a),adjust("hp",15-5*levels));
+  expect(a.system.hp.value).toBe(35-5*levels);
+  expect(character(a).values.hp).toBe(a.system.hp.value);
+  await undoDepth(a);expect(a.system.hp.value).toBe(24);
+  expect(character(a).values.hp).toBe(40-5*levels);
+});
+it.each([0,15])("uses the same unwounded cap for the spell preview and HP write with %i nonlethal damage",async nonlethal=>{
+  const {b,c,confirm,turns}=spellFixture("cure-light-wounds",{},{amount:10});
+  replaceCombatSizes(new Map(),new Map([[b.uuid,1]]));
+  woundedBonus(b);b.system.hp.max-=5;b.system.nonlethal=nonlethal;
+  expect(b.system.hp.max).toBe(35);
+  await castMenu(activeTurn());
+  const [e]=events(c);
+  expect(confirm.mock.calls.at(-1)[0].content).toContain("HP 24 → 30");
+  expect(e.results[turns[1].id].healing).toBe(6);
+  expect([b.system.hp.value,b.system.nonlethal]).toEqual([30,Math.max(0,nonlethal-10)]);
+  expect(character(b).values.hp-5).toBe(30);
+  await reverse(c,e.id);
+  expect([b.system.hp.value,b.system.nonlethal]).toEqual([24,nonlethal]);
+});
+it("removes wounded-only HP when a CON recovery reaches the uninjured threshold with negative levels",async()=>{
+  const {a,choice}=fixture();
+  a.system.abilityDamage.con=2;
+  a.system.negativeLevels.temp=1;a.system.survival.saves=[{at:day,dc:10}];
+  woundedBonus(a);
+  expect(character(a).values.hp).toBe(30);
+  expect(restVitals(a,29).hp).toBe(30);
+  expect(character(a).restedMax).toBe(25);
+  await camp({...choice,care:false});
+  expect([a.system.hp.value,character(a).values.hp]).toEqual([30,30]);
+  await undoCamp();expect(a.system.hp.value).toBe(24);
+});
+it("does not refund twice when restoration removes CON damage, persistent drain and a combat grant",async()=>{
+  const {b,c,turns}=spellFixture("restoration",{recovery:"con"});
+  b.system.hp.value=9;b.system.abilityDamage.con=2;b.system.negativeLevels.temp=1;
+  replaceCombatSizes(new Map(),new Map([[b.uuid,1]]));
+  const grant={subject:turns[1].id,spell:"enervation",rounds:null,bonuses:[
+    {stat:"negativeLevels",source:"enervation",type:"drain",value:1}
+  ]};
+  c.flags[scope].events=[{id:id(88),phase:"done",kind:"cast",clock:{round:1,turn:0},magic:{grants:[grant]}}];
+  await castMenu(activeTurn());
+  expect(b.system.hp.value).toBe(24);
+  await reverse(c,events(c).at(-1).id);expect(b.system.hp.value).toBe(9);
+});
+it("releases both sides of a grapple when a new combat grant reaches HD before the derived cache refreshes",async()=>{
+  const {a,b,c,turns,start}=fixture();start();
+  const [caster,target]=turns;
+  b.system.build.steps.length=3;b.system.hp.value=20;b.system.negativeLevels.temp=1;
+  replaceCombatSizes(new Map(),new Map([[b.uuid,1]]));
+  a.system.spellSlots["wizard-4"]={capacity:1,known:["enervation"],prepared:["enervation"],spent:[]};
+  const hold={id:id(80),kind:"grapple",phase:"done",source:target.id,targets:[caster.id],clock:{round:1,turn:0}};
+  c.flags[scope].events=[hold];
+  expect(activeHold(c,caster.id)?.id).toBe(hold.id);
+  const grant={subject:target.id,caster:caster.id,spell:"enervation",rounds:10,bonuses:[
+    {stat:"negativeLevels",source:"enervation",type:"drain",value:1}
+  ]};
+  const event={id:id(82),gm:game.user.id,kind:"cast",phase:"done",source:caster.id,targets:[target.id],clock:{round:2,turn:0},
+    changes:[change(target,{value:15,temp:0})],magic:{spell:"enervation",owner:a.uuid,grants:[grant],
+      debit:{id:id(82),book:"wizard",level:4,spell:"enervation"}}};
+  await commit(activeTurn(),event);
+  expect(b.system.hp.value).toBe(15);
+  expect(events(c).at(-1).freed).toEqual([target.id,caster.id]);
+  expect(recordedHold(c,caster.id)).toBeUndefined();
+  await reverse(c,event.id);
+  expect(activeHold(c,caster.id)?.id).toBe(hold.id);
+});
+it.each([false,true])("rejects a stale grapple on death or nonlethal unconsciousness (projected: %s)",projected=>{
+  const {b,c,turns,start}=fixture();start();
+  const [other,p]=turns;
+  const hold={id:id(80),phase:"done",clock:{round:1,turn:0},
+    ...projected?{kind:"ruling",held:[p.id]}:{kind:"grapple",source:p.id,targets:[other.id]}};
+  c.flags[scope].events=[hold];
+  expect(activeHold(c,p.id)?.id).toBe(hold.id);
+  b.system.nonlethal=10;expect(activeHold(c,p.id)).toBeUndefined();
+  b.system.nonlethal=0;replaceCombatSizes(new Map(),new Map([[b.uuid,5]]));
+  expect(activeHold(c,p.id)).toBeUndefined();
 });
 it("does not charge a second stability failure after death, Diehard or an earlier check in the turn",()=>{
   const {a}=fixture(),v=snapshot(a);

@@ -3,6 +3,8 @@ import { classes } from "../spells/schema";
 import type { Bonus } from "../spells/engine";
 import type { Ability, Overrides, Scores } from "./rules";
 import { magicSlot, orderedGear, wornGear } from "../content/crb2/gear";
+import { drainedLevels } from "./stature";
+import { levelCount } from "../depth/rules";
 
 export const stats = ["hp","ac","touch","flat","flatTouch","bab","cmb","cmd","fort","ref","will",
   "initiative","attack","speed"] as const;
@@ -95,7 +97,8 @@ export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number)
   if (all.some(r=>r.when==="wounded")) {
     const initial=all.filter(r=>r.when!=="wounded");
     const base=typeof baseMax==="function"?baseMax():baseMax;
-    const max=a.system.build?Math.max(1,ruleValue(base,"hp",initial,a.system.rulings??undefined)):base;
+    const max=a.system.build?Math.max(1,ruleValue(base,"hp",initial,a.system.rulings??undefined)-
+      5*(levelCount(a.system)+drainedLevels(a))):base;
     if (a.system.hp.value>=max) active=initial;
   }
   return a.system.build ? active : active.filter(r=>["bonus","grant","suppress"].includes(r.kind));

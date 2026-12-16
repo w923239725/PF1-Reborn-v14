@@ -16,6 +16,7 @@ import { orderPatch, sequence } from "./sequence";
 import { projected, readyForPrivate, secure } from "./private-events";
 import { activeStances, recordedHold, veil } from "./relations";
 import { playerUses } from "../spells/effects";
+import { stacked } from "../spells/engine";
 import { chargeState, writeCharge } from "./capacity";
 import type { ActiveTurn } from "./turn";
 import type { Turn } from "../rules/turn";
@@ -156,6 +157,17 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const log = events(c);
   const incapacitated=[event.effect,...(event.magic?.grants??[])]
     .flatMap(g=>g && ["prone","stunned","unconscious"].includes(("kind" in g?g.kind:g.condition)??"")?[g.subject]:[]);
+  // The derived combat cache still describes the state before this event.
+  const incoming=new Map<string,number>();
+  for (const grant of event.magic?.grants??[]) {
+    const levels=stacked(grant.bonuses,"negativeLevels");
+    if (levels>0) incoming.set(grant.subject,(incoming.get(grant.subject)??0)+levels);
+  }
+  for (const [id,levels] of incoming) {
+    const actor=member(c,id).actor;
+    const after=event.changes.find(d=>d.id===id)?.care?.after??snapshot(actor);
+    if (profile(actor,after,levels).status==="dead") incapacitated.push(id);
+  }
   for (const [i,d] of event.changes.entries()) {
     const actor=member(c,d.id).actor,value=before[i].value+d.hp;
     if (value<0 || (d.care?.after.nonlethal??actor.system.nonlethal)>value ||

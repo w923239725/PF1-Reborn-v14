@@ -4,7 +4,7 @@ import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
 import { character, cn, designated, guard, invalidateHealth, label as t, protectedPath, stamp, write } from "./actor";
 import { vitalPatch } from "../depth/rules";
-import { healthState, restVitals } from "../depth/health";
+import { healthState, lifeLabel, restVitals } from "../depth/health";
 import type { Actor } from "./actor";
 import { dailyReset } from "./daily";
 import { abilities, coins, jobs, totals } from "./rules";
@@ -235,6 +235,11 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
     control(controls,"inventory",()=>gear(a));
     control(controls,"money",()=>wallet(a));
     control(controls,"rest",()=>rest(a));
+    if (healthState(a)==="dead") {
+      const restButton=controls.lastElementChild!;
+      restButton.setAttribute("disabled","");
+      restButton.textContent=`${t("rest")} · ${lifeLabel("dead")}`;
+    }
     if (d.companion) control(controls,"companion",()=>bind(a));
     control(controls,"summon",()=>summon(a));
     privacy(controls,a);

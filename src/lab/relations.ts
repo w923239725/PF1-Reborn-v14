@@ -9,6 +9,7 @@ import { wolf } from "../character/companion";
 import { inReach, onPlane } from "./space";
 import { LabError } from "./settlement";
 import { stature } from "../character/stature";
+import { healthState } from "../depth/health";
 
 export const activeEvents=(c:Combat)=>openEvents(c).filter(e=>e.phase==="done" && reached(c,e.clock));
 
@@ -28,12 +29,13 @@ export function recordedHold(c:Combat,id:string) {
 export function activeHold(c:Combat,id:string) {
   const pair=recordedHold(c,id);
   if (!pair) return;
+  const able=(a:foundry.documents.Actor)=>a.system.hp.value>=0 && !["dead","unconscious"].includes(healthState(a));
   if (pair.held) {
     const p=c.turns.find(v=>v.id===id);
-    return p?.actor && !p.defeated && p.actor.system.hp.value>=0 && !p.hidden && !p.token?.hidden?pair:undefined;
+    return p?.actor && !p.defeated && !p.hidden && !p.token?.hidden && able(p.actor)?pair:undefined;
   }
   const participants=[pair.source,pair.targets[0]].map(k=>c.turns.find(p=>p.id===k));
-  if (participants.some(p=>!p?.token || !p.actor || p.defeated || p.hidden || p.token.hidden || p.actor.system.hp.value<0 ||
+  if (participants.some(p=>!p?.token || !p.actor || p.defeated || p.hidden || p.token.hidden || !able(p.actor) ||
       p.actor.system.timed?.entries.some(v=>v.kind==="condition" && ["prone","unconscious","stunned"].includes(v.key)))) return;
   const [a,b]=participants.map(p=>p?.token);
   if (!a || !b || !onPlane(a,b) || !inReach(a,b)) return;

@@ -12,7 +12,7 @@ import { careChange, change } from "../lab/battle-ledger";
 import { abilities } from "../character/keys";
 import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
-import { healthState, syncCon } from "../depth/health";
+import { healingCap, healthState, lifeLabel, syncCon } from "../depth/health";
 import { disabled, effects, flatFooted, participants, pending, statuses } from "../lab/battle-state";
 import type { Event, Participant } from "../lab/battle-state";
 import { LabError, remaining } from "../lab/settlement";
@@ -115,7 +115,11 @@ function targetsForm(turn: ActiveTurn, selection: Selection) {
   const region = !self && (r.kind === "auto" ? r.region : r.kind === "assist" && (r.aid === "region" || r.radius));
   const area = region ? [...source.token.parent.regions].filter(a => !a.hidden).map(a =>
     `<option value="${a.id}">${esc(a.name)} · ${a.tokens.size}</option>`).join("") : "";
+  const recovery=["lesser-restoration","restoration","death-ward"].includes(spell.id);
   const targets = participants(turn.combat).map(p => {
+    const blocked=(recovery || r.kind==="auto" && r.healing && !(r.undead && p.actor.system.magic.undead)) &&
+      healthState(p.actor)==="dead";
+    if (blocked) return `<label><input type="checkbox" name="t${p.id}" disabled>${esc(label(p))} · ${lifeLabel("dead")}</label>`;
     const checked = [...game.user.targets].some(t => t.document === p.token);
     const friendly = p.id === source.id || source.token.disposition * p.token.disposition === 1;
     return `<label><input type="checkbox" name="t${p.id}" ${checked ? "checked" : ""}>${esc(label(p))}
@@ -132,7 +136,7 @@ function targetsForm(turn: ActiveTurn, selection: Selection) {
     `<label>CL ${field("cl",cl,20,1)} DC ${field("dc",dc,100,1)}</label>`}
     ${esc(variant(selection))}
     ${selection.device?"":focusForm(turn.combat,source,book,level)}
-    ${["lesser-restoration","restoration","death-ward"].includes(spell.id)?`<label>${cn()?"GM 核实目标、施法时间与材料后应用":"GM verified target, casting time and components"}
+    ${recovery?`<label>${cn()?"GM 核实目标、施法时间与材料后应用":"GM verified target, casting time and components"}
       <select name="recovery"><option value="">${cn()?"仅记录":"Record only"}</option>
       ${spell.id==="death-ward"?`<option value="ward">${cn()?"防死结界":"Death ward"}</option>`:
         abilities.map(k=>`<option value="${k}">${k.toUpperCase()}</option>`).join("")}
@@ -316,9 +320,10 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const denied=unseen(c,source.id,id);
     const losesDodge=denied || [...statuses(c,id)].some(k=>["stunned","blind","unconscious"].includes(k));
     const willing=r.kind==="auto" && r.body && data.willing===true;
+    const max=r.kind==="auto" && r.healing && !(r.undead && stats.magic.undead)?healingCap(p.actor):stats.hp.max;
     const out = resolveSpell(willing?{...spell,rule:{...r,save:undefined}}:spell,{
       cl,dc,caster:source.id,subject:id,allied:data[`a${id}`] === true,
-      hp:stats.hp.value,max:stats.hp.max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,
+      hp:stats.hp.value,max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,
       touch:stats.defenses.touch === null ? null : (denied?stats.defenses.flatTouch??stats.defenses.touch:stats.defenses.touch) +
         defenseModifier(list,p.actor,true,denied)+(covered.has(id)?4:0)+
         (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0),
@@ -403,28 +408,27 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     after.value += out.healing - drain;
     if (out.healing) notes.push(`+${out.healing}`);
     if (data.recovery && !out.resisted) {
-      const v=snapshot(p.actor),now=Math.floor(game.time.worldTime);
+      const before=snapshot(p.actor),v=structuredClone(before),now=Math.floor(game.time.worldTime);
+      let removedDrain=0;
       const ability=abilities.find(k=>k===data.recovery);
       if (spell.id==="death-ward" && data.recovery==="ward") {
         v.survival.ward={end:now+cl*60,round:c.round+cl*10,combat:c.id,event:e.id};
       } else if (spell.id==="lesser-restoration" && ability && amount>=1 && amount<=4) {
         restore(v,"lesser",ability,amount,now);
-        syncCon(p.actor,snapshot(p.actor),v);
       } else if (spell.id==="restoration" && (ability || data.recovery==="permanent")) {
         restore(v,ability?"restore":"restorePermanent",ability??"con",0,now);
-        syncCon(p.actor,snapshot(p.actor),v);
         if (ability) for (const grant of grants) {
           const levels=stacked(grant.bonuses,"negativeLevels");
-          if (levels) {e.cancel.push(grant.key);v.hp+=5*levels;}
+          if (levels) {e.cancel.push(grant.key);removedDrain+=levels;}
         }
-        if (v.hp>=0) v.survival.stable=false;
       } else throw new LabError("Invalid");
+      syncCon(p.actor,before,v,removedDrain);
       e.changes.push(careChange(p,v));
       notes.push(`${data.recovery} · HP ${hp.value} → ${v.hp}`);
     } else if (r.kind==="auto" && r.healing && !out.resisted && out.hit!==false &&
         !(r.undead && stats.magic.undead) && stats.survival && (stats.nonlethal || stats.survival.bleed)) {
       const v=snapshot(p.actor);
-      applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),stats.hp.max);
+      applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),max);
       e.changes.push(careChange(p,v));
     } else if (after.value !== hp.value || after.temp !== hp.temp) e.changes.push(change(p,after));
     if (r.kind === "auto") {

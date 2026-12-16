@@ -1,6 +1,6 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
-import { restVitals } from "../depth/health";
+import { healthState, lifeLabel, restVitals } from "../depth/health";
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
@@ -21,7 +21,7 @@ const actors=()=>[...game.actors].filter(a=>!a.isToken);
 const title=(r:Timed)=>r.kind==="spell"?text(timedSpells.find(s=>s.id===r.key)!).name+
   (r.energy?` · ${game.i18n.localize(`Reborn.Attack.Type.${r.energy}`)}`:""):
   game.i18n.localize(`Reborn.Battle.${r.key}`);
-const check=(name:string,label:string)=>`<label><input type="checkbox" name="${name}">${esc(label)}</label>`;
+const check=(name:string,label:string,disabled=false)=>`<label><input type="checkbox" name="${name}"${disabled?" disabled":""}>${esc(label)}</label>`;
 const option=(key:string,label:string)=>`<option value="${esc(key)}">${esc(label)}</option>`;
 const auditKey=()=>`${scope}.clock:${game.world.id}:${game.user.id}`;
 function history():string[] {
@@ -255,7 +255,10 @@ async function panel() {
      <label>${t("absolute")}<input name="absolute" type="number" min="0" step="1"></label>
      <p>${t("independent")}</p>${check("effects",t("effects"))}${check("summons",t("summons"))}
      ${check("craft",t("craft"))}${check("rest",t("rest"))}
-     <details><summary>${t("party")}</summary>${targets.map(a=>check(`a${a.id}`,a.name)).join("")}</details>
+     <details><summary>${t("party")}</summary>${targets.map(a=>{
+       const dead=healthState(a)==="dead";
+       return check(`a${a.id}`,dead?`${a.name} · ${lifeLabel("dead")}`:a.name,dead);
+     }).join("")}</details>
      <details><summary>${t("audit")}</summary>${history().reverse().map(v=>`<p>${esc(v)}</p>`).join("")}</details>`,t("preview"));
   if (!data) return;
   const delta=jumps.find(n=>String(n)===data.jump);

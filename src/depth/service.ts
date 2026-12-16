@@ -13,7 +13,7 @@ import { confirm } from "../spells/display";
 import { bonuses, passiveBonuses, passiveConditions, saveBonus } from "../spells/effects";
 import { stacked } from "../spells/engine";
 import type { DepthView, Save, Treatment } from "./contract";
-import { lifeLabel, profile, syncCon } from "./health";
+import { healingCap, lifeLabel, profile, syncCon } from "./health";
 import { applyTreatment, due, levelPenalty, requiresLife, snapshot, treatment, warded, type Clock } from "./rules";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
@@ -110,7 +110,8 @@ export async function treat(v:DepthView,input:Treatment) {
       amount=await die(4);detail=`1d4: ${amount}`;
     }
     verify(v);
-    const after=applyTreatment(before,action,t,{...live,max:a.system.hp.max,passed,amount});
+    const max=action.kind==="adjust" && action.target==="hp" && action.amount>0?healingCap(a):a.system.hp.max;
+    const after=applyTreatment(before,action,t,{...live,max,passed,amount});
     syncCon(a,before,after);
     if (equal(before,after)) throw new LabError("Blocked");
     const summary=`${a.name} · ${title} · ${detail} · HP ${before.hp} → ${after.hp} · ${lifeLabel(profile(a,after).status)}`;

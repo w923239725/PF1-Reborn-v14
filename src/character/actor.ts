@@ -29,11 +29,11 @@ function baseMax(actor:Actor,extra:string[]) {
   const build=actor.system.build;
   if (!build) return actor.system.hp.max;
   const gear=orderedGear(actor).filter(g=>g.identified!==false && g.equipped && g.carried && !g.reserved && g.quantity>0);
-  const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
-  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,negativeLevels,gear.map(g=>[g.contentId,g.kind,g.identified])]);
+  const {abilityDamage,abilityDrain}=actor.system;
+  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,gear.map(g=>[g.contentId,g.kind,g.identified])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
-  const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain,negativeLevels}).values.hp;
+  const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain}).values.hp;
   naked.set(actor,{key,max});
   return max;
 }
