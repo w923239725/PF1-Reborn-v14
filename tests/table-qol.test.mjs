@@ -1,0 +1,280 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { character } from "../src/character/actor";
+import { defaultLoadout } from "../src/rules/loadout";
+import { appraisal, attempt, maskItem, reveal } from "../src/qol/identify";
+import { planRoutine, settleRoutine, undoRoutine } from "../src/qol/routine";
+import { fxPreset } from "../src/qol/fx";
+import { eligible, initReactions } from "../src/qol/reactions";
+import { playPreset } from "../src/qol/presentation";
+import { device } from "../src/spells/consumable";
+import { skillModifier } from "../src/spells/cast";
+import { ledger, undo } from "../src/economy/ledger";
+import { basic } from "../src/economy/pricing";
+import { getActorSummary } from "../src/summaries";
+import { searchCatalog } from "../src/content/search";
+import { search } from "../src/library";
+import { gearLabel } from "../src/character/sheet";
+import { itemView } from "../src/content/view";
+import { project } from "../src/lifecycle";
+import { timedBonuses, timedSpells } from "../src/time/effects";
+import { plan, advance } from "../src/time/panel";
+import { energyTypes } from "../src/rules/mitigation";
+import { tradable } from "../src/economy/trade";
+import { emptyPolicy } from "../src/governance/policy";
+
+const id=n=>String(n).padStart(16,"0"),copy=structuredClone,scope="pf1-reborn";
+const collection=values=>Object.assign(values,{get:id=>values.find(v=>v.id===id)});
+afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks()});
+function fixture(){
+  let seq=100,log=[];
+  const randomID=()=>id(seq++);
+  const gm={id:id(1),isGM:true,role:4,active:true},pc={id:id(2),isGM:false,active:true};
+  const values={labGM:gm.id,governance:emptyPolicy(),house:{entries:[]},settlement:"chat",economy:true};
+  const doc={getFlag:(_,key)=>key==="economyV1"?copy(log):undefined,
+    update:async data=>{log=copy(Object.values(data)[0]);return doc}};
+  const pack={locked:false,documentName:"JournalEntry",metadata:{packageType:"world"},ownership:{PLAYER:"NONE",TRUSTED:"NONE",ASSISTANT:"NONE"},
+    testUserPermission:u=>u.isGM,getDocument:async()=>doc,getDocuments:async()=>[doc],set(){}};
+  const packs=collection([]);packs.get=key=>key==="world.rebornledger"?pack:undefined;
+  const common={
+    visible:true,isOwner:true,prototypeToken:{hidden:false},testUserPermission:()=>true,
+    getFlag(_,key){return key==="financeStep"?this.proof:undefined},
+    toObject(){return {system:copy(this.system)}},
+    async update(data){
+      this.proof=data[`flags.${scope}.financeStep`];
+      if(data["==system"])Object.assign(this,{name:data.name,img:data.img,system:copy(data["==system"])});
+      if(data["system.timed.entries"])this.system.timed.entries=copy(data["system.timed.entries"]);
+      for(const k of Object.keys(data))if(k.startsWith("system.spellSlots."))this.system.spellSlots[k.split(".")[2]].spent=copy(data[k]);
+      return this;
+    }
+  };
+  class Item {
+    constructor({name,type="gear",img="item.svg",_id=randomID(),system,flags}){
+      Object.assign(this,common,{name,type,id:_id,img,proof:flags?.[scope]?.financeStep,_stats:{modifiedTime:123},
+        system:{kind:"gear",equipped:false,carried:true,reserved:"",weight:1,price:0,quantity:1,identified:true,...system}});
+    }
+  }
+  const actor=n=>{
+    const a={...common,id:id(n),name:`Hero ${n}`,uuid:`Actor.${id(n)}`,type:"character",items:collection([]),
+      system:{build:{version:1,race:"human",flexible:"int",scores:{str:12,dex:14,con:12,int:18,wis:12,cha:16},
+        steps:Array.from({length:5},()=>({job:"wizard",die:6,ranks:{spellcraft:1},feats:[],choice:"",variants:[]}))},
+        hp:{value:5,max:10,temp:0},wallet:{gp:1,pp:0,sp:0,cp:0},defenses:{},attack:{base:1},magic:{},damage:{count:1,faces:6,flat:0},
+        extensions:{pools:{},tracks:{}},timed:{entries:[]},battle:{level:5},loadout:copy(defaultLoadout),
+        energy:Object.fromEntries(energyTypes.map(k=>[k,{resistance:0,immune:false}])),
+        spellSlots:{"wizard-1":{capacity:2,known:["mage-armor","shield"],prepared:["mage-armor","mage-armor"],spent:[]}}},
+      async createEmbeddedDocuments(_,rows){return rows.map(data=>{const i=new Item(data);i.parent=a;a.items.push(i);return i})},
+      async deleteEmbeddedDocuments(_,ids){return a.items.splice(a.items.findIndex(i=>i.id===ids[0]),1)}};
+    return a;
+  };
+  const caster=actor(3),ally=actor(4),actors=collection([caster,ally]);
+  const deviceItem=(kind,spell)=>{
+    const item=new Item({name:kind,system:{quantity:kind==="wand"?1:3,
+      product:{recipe:{...basic,slot:"none",enhancement:0,kind,spell,book:"wizard",cl:3},charges:kind==="wand"?3:1,dc:12}}});
+    item.parent=caster;caster.items.push(item);return item;
+  };
+  const wand=deviceItem("wand","cats-grace"),scroll=deviceItem("scroll","bulls-strength");
+  const queue={name:"Dawn",entries:[{caster:caster.id,book:"wizard",spell:"mage-armor",source:"slot",targets:[caster.id,ally.id]},
+    {caster:caster.id,book:"wizard",spell:"cats-grace",source:"wand",item:wand.id,targets:[caster.id]},
+    {caster:caster.id,book:"wizard",spell:"bulls-strength",source:"scroll",item:scroll.id,targets:[ally.id]}]};
+  vi.stubGlobal("game",{user:gm,users:new Map([[pc.id,pc],[gm.id,gm]]),world:{id:"qa"},ready:true,socket:{connected:true},actors,packs,items:collection([]),
+    combats:[],scenes:[],messages:new Map(),modules:new Map(),time:{worldTime:100,advance:async n=>game.time.worldTime+=n},
+    settings:{settings:new Map([[`${scope}.governance`,{}]]),get:(_,k)=>values[k]},i18n:{lang:"en",localize:k=>k}});
+  const chat=vi.fn(async data=>({id:randomID(),...data}));
+  vi.stubGlobal("foundry",{documents:{Item,ChatMessage:{create:chat}},utils:{randomID,escapeHTML:s=>s},
+    applications:{api:{DialogV2:{confirm:async()=>true}}},
+    dice:{Roll:class {async evaluate(){return {total:10}}}}});
+  vi.stubGlobal("localStorage",{getItem:()=>null,setItem(){}});
+  vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}});
+  const state=()=>[caster.system.spellSlots["wizard-1"].spent.length,wand.system.product.charges,
+    scroll.system.quantity,...actors.map(a=>a.system.timed.entries.length)];
+  return {caster,ally,gm,pc,Item,wand,scroll,queue,state,values,chat};
+}
+
+it("preflights all targets, charges each source once per cast, expires by CL and reverses the entire batch",async()=>{
+  const {caster,ally,queue,state}=fixture();
+  const prior=state(),draft=planRoutine(queue);
+  expect(state()).toEqual(prior);await settleRoutine(queue,draft.revision);
+  expect(state()).toEqual([2,2,2,2,2]);expect(await ledger()).toHaveLength(1);
+  expect(character(caster).score.dex).toBe(18);expect(character(ally).score.str).toBe(16);
+  expect(caster.system.timed.entries.map(r=>r.end)).toEqual([18100,280]);
+  await advance(await plan(100,300,{rest:[],effects:true,summons:false,craft:false}));
+  expect(state()).toEqual([2,2,2,1,1]);expect(character(ally).score.str).toBe(12);
+  await undoRoutine();expect(state()).toEqual(prior);
+});
+it("does not double count queued resources, tolerate hidden targets, or apply a stale preview",async()=>{
+  const {caster,ally,queue,state,pc,values}=fixture();
+  const draft=planRoutine(queue,pc),initial=state();
+  for(const cast of queue.entries){
+    expect(()=>planRoutine({...queue,entries:Array(4).fill(cast)})).toThrow("Blocked");
+  }
+  ally.system.secret=true;expect(()=>planRoutine(queue,pc)).toThrow("Blocked");
+  ally.system.secret=false;caster.testUserPermission=()=>false;
+  expect(()=>planRoutine(queue,pc)).toThrow("Blocked");caster.testUserPermission=()=>true;
+  values.governance.disabledBooks=["crb"];expect(()=>planRoutine(queue)).toThrow("Blocked");
+  values.governance=emptyPolicy();game.time.worldTime++;
+  await expect(settleRoutine(queue,draft.revision)).rejects.toThrow("Conflict");
+  expect(state()).toEqual(initial);expect(await ledger()).toHaveLength(0);
+});
+it("compensates all prior debits when one target vetoes the timer write",async()=>{
+  const {ally,queue,state}=fixture();
+  const before=state(),draft=planRoutine(queue);
+  vi.spyOn(ally,"update").mockResolvedValueOnce(undefined);
+  await expect(settleRoutine(queue,draft.revision)).rejects.toThrow("Uncertain");
+  expect(state()).toEqual(before);expect((await ledger())[0].phase).toBe("undone");
+});
+it("reports non-stacking physical armor and shield without suppressing the rest of the spell",()=>{
+  const {caster,ally,queue,Item}=fixture();
+  const cast=queue.entries[0];
+  queue.entries=[cast];
+  ally.items.push(new Item({name:"Suit",system:{equipped:true,defense:5,kind:"armor",penalty:0,dexCap:-1}}));
+  expect(planRoutine(queue).summary).toContain("overlaps");
+  caster.items.push(new Item({name:"Guard",system:{equipped:true,defense:4,kind:"shield",penalty:0,dexCap:-1}}));
+  caster.system.spellSlots["wizard-1"].prepared=["shield"];
+  cast.spell="shield";cast.targets=[caster.id];
+  expect(planRoutine(queue).summary).toContain("overlaps");
+});
+it("honors spontaneous counts, personal targeting, stronger bonuses and keyed energy resistance",async()=>{
+  const {caster,ally,queue}=fixture();
+  const raw=queue.entries[0];
+  caster.system.build.steps.forEach(s=>s.job="sorcerer");
+  caster.system.spellSlots["sorcerer-1"]={capacity:1,prepared:[],known:["mage-armor","shield"],spent:[]};
+  raw.book="sorcerer";queue.entries=[raw];
+  expect(()=>planRoutine(queue)).toThrow("Blocked");
+  raw.targets=[ally.id];raw.spell="shield";expect(()=>planRoutine(queue)).toThrow("Blocked");
+  raw.spell="mage-armor";
+  ally.system.timed.entries=[{kind:"spell",key:"mage-armor",id:id(9),end:100000,level:10}];
+  expect(planRoutine(queue).summary).toContain("overlaps");
+  ally.system.timed.entries=[{kind:"spell",key:"resist-energy",id:id(9),energy:"fire",end:10000,level:7}];
+  expect(timedBonuses(ally)).toMatchObject([{stat:"resist",energy:"fire",value:20}]);
+  for(const id of ["freedom-of-movement","death-ward","see-invisibility","heightened-awareness","resistance"])
+    expect(timedSpells.some(s=>s.id===id)).toBe(true);
+});
+it("limits Heightened Awareness to Perception and trained Knowledge without stacking competence",()=>{
+  const {caster}=fixture();
+  caster.system.timed.entries=[{kind:"spell",key:"heightened-awareness",id:id(9),end:200,level:5}];
+  const list=timedBonuses(caster);
+  const check=(id,rank)=>skillModifier({id,rank,ability:id==="perception"?"wis":"int"},list,new Set());
+  expect(check("knowledgeArcana",1)).toBe(2);
+  expect(check("knowledgeArcana",0)).toBe(0);
+  expect(check("spellcraft",1)).toBe(0);
+  expect(check("perception",0)).toBe(2);
+  list.push({source:"other",stat:"skill",type:"competence",value:3});
+  expect(check("knowledgeArcana",1)).toBe(3);
+});
+it("keeps the true image and DC in GM storage only, reveals and re-seals by undo",async()=>{
+  const {caster,gm,pc,Item,chat}=fixture();
+  const original=new Item({name:"PrivateOnyx",system:{price:123456,contentId:"magic-cloak-of-resistance-1",summary:"HiddenLore"}});
+  game.items.push(original);original.testUserPermission=u=>u.isGM;
+  expect(appraisal(original)).toEqual({dc:20,skill:"spellcraft"});
+  await maskItem(original,caster,"Grey shawl",39);
+  const item=caster.items.at(-1);
+  item._stats.modifiedTime=null;
+  game.user=pc;await attempt(item);
+  expect(chat.mock.calls[0][0].flags[scope].identify.revision).toBe(0);
+  const summary=getActorSummary(caster.id).items.at(-1);
+  expect(summary).toEqual({name:"Grey shawl",type:"gear",weight:1,id:item.id,identified:false});
+  expect(item.system.identifyDC).toBeFalsy();expect(device(item)).toBeUndefined();expect(tradable(item)).toBe(false);
+  expect(JSON.stringify([item.system,item.name,summary,chat.mock.calls])).not.toMatch(/PrivateOnyx|HiddenLore|123456|magic-cloak|identifyDC.:39/);
+  await expect(reveal(item)).rejects.toThrow("Unavailable");
+  game.user=gm;await reveal(item);
+  expect(item.name).toBe(original.name);expect(item.system.price).toBe(123456);
+  await undo((await ledger()).at(-1).id);expect(item.name).toBe("Grey shawl");expect(item.system.identified).toBe(false);
+});
+it("never matches a masked item by its old name, price, aliases or registry identity",async()=>{
+  const {caster,pc,Item}=fixture();
+  const hidden=new Item({name:"PrivateOnyx",system:{identified:false,price:123456,contentId:"magic-cloak-of-resistance-1",
+    unidentifiedName:"Grey shawl",summary:"HiddenLore",equipped:true}});
+  game.items.push(hidden);caster.items.push(hidden);game.user=pc;
+  expect((await search("PrivateOnyx"))).toHaveLength(0);
+  expect((await searchCatalog("PrivateOnyx",{source:"world"}))).toHaveLength(0);
+  const info=[itemView(hidden),gearLabel(hidden),await search("Grey shawl"),await searchCatalog("Grey shawl",{source:"world"}),getActorSummary(caster.id)];
+  expect(JSON.stringify(info)).not.toMatch(/PrivateOnyx|HiddenLore|123456|magic-cloak/);
+  expect(character(caster).worn.save).toBe(0);
+});
+it("only emits whitelisted presentation metadata for resolved visible actions",()=>{
+  const {caster}=fixture();
+  const scene=game.scenes.active={};
+  const source={actor:caster,parent:scene,object:{isVisible:true},id:"s"};
+  const fx={style:"beam",color:"gold",asset:"jb2a.sample.01"};
+  const signal={actionId:"action",contentId:"cast",source,visibility:"public",fxPreset:fx};
+  const payload=project("actionResolved",signal);
+  expect(payload.fxPreset).toEqual(fx);expect(Object.isFrozen(payload.fxPreset)).toBe(true);
+  expect(project("actionRolled",signal).fxPreset).toBeUndefined();
+  expect(project("actionResolved",{...signal,blind:true}).fxPreset).toBeUndefined();
+  for(const asset of ["https://example.test/x","../a","jb2a.__proto__","jb2a.fx<script>"])
+    expect(fxPreset.safeParse({...fx,asset}).success).toBe(false);
+  source.hidden=true;expect(project("actionResolved",signal)).toBeNull();
+});
+it("requires both visible opponents and an authorized eligible client for a reaction",()=>{
+  const {caster,ally,pc}=fixture();game.user=pc;
+  const scene=game.scenes.active={tokens:[]};
+  const turns=[caster,ally].map((actor,i)=>({actor,id:id(10+i),token:{actor,parent:scene,id:id(20+i),object:{isVisible:true},disposition:i?1:-1}}));
+  const c=game.combat={active:true,started:true,round:2,turn:0,turns,getFlag:()=>undefined};
+  expect(eligible(c,...turns,false)).toBe(true);
+  turns[0].token.hidden=true;expect(eligible(c,...turns,false)).toBe(false);
+  turns[0].token.hidden=false;caster.system.secret=true;expect(eligible(c,...turns,false)).toBe(false);
+  caster.system.secret=false;ally.testUserPermission=()=>false;expect(eligible(c,...turns,false)).toBe(false);
+});
+
+it("keeps optional Sequencer playback local, with no work for missing providers or hidden targets",async()=>{
+  const {caster}=fixture();
+  const source={id:"src",actor:caster,object:{isVisible:true}},target={id:"to",actor:caster,object:{isVisible:true}};
+  game.scenes.active={tokens:collection([source,target])};
+  const play=vi.fn(),effect=vi.fn(()=>({file(){return this},tint(){return this},atLocation(){return this},stretchTo(){return this}}));
+  vi.stubGlobal("Sequence",class {effect=effect;play=play});
+  const fx={style:"arrow",color:"gold",asset:"jb2a.test"};
+  await playPreset("src",["to"],fx);expect(effect).not.toHaveBeenCalled();
+  game.modules.set("sequencer",{active:true});target.hidden=true;
+  await playPreset("src",["to"],fx);expect(effect).not.toHaveBeenCalled();
+  target.hidden=false;await playPreset("src",["to"],fx);
+  expect(play).toHaveBeenCalledExactlyOnceWith({local:true});
+});
+
+function reactionFixture(){
+  const {caster,ally,pc,values,chat}=fixture();
+  const hooks={},mounted=[];
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
+  game.settings.register=vi.fn();game.user=pc;
+  foundry.utils.flattenObject=x=>x;
+  const parent={append:node=>mounted.push(node.dataset.reaction)};
+  vi.stubGlobal("document",{body:parent,querySelector:()=>null,createElement:()=>({dataset:{},append(){},setAttribute(){},addEventListener(){},remove(){}})});
+  const scene=game.scenes.active={tokens:[]};
+  const turns=[caster,ally].map((actor,i)=>({actor,id:id(10+i),token:{actor,parent:scene,id:id(20+i),object:{isVisible:true},disposition:i?1:-1}}));
+  const event={id:"first",kind:"strike",phase:"done",source:turns[0].id,targets:[turns[1].id],clock:{round:1,turn:0}};
+  const c=game.combat={active:true,started:true,round:2,turn:0,turns,combatant:turns[0],getFlag:(_,key)=>key==="events"?[event]:key==="turnTracker"?true:undefined};
+  initReactions();
+  return {hooks,mounted,turns,event,c,values,chat,scene};
+}
+it("dispatches reaction modes locally without writing a chat message or waiting for a modal",()=>{
+  const {hooks,mounted,turns,event,c,values,chat}=reactionFixture();
+  for(const mode of ["off","banner","highlight"]){
+    values.reactionAlert=event.id=mode;
+    hooks.updateCombat(c,{[`flags.${scope}.events`]:[event]});
+  }
+  event.id="hidden";turns[0].token.hidden=true;
+  hooks.updateCombat(c,{[`flags.${scope}.events`]:[event]});
+  hooks.deleteCombat();
+  expect(mounted).toEqual(["banner","highlight"]);expect(chat).not.toHaveBeenCalled();
+});
+it("uses movement endpoints even when the animated document still shows the origin",()=>{
+  const {hooks,mounted,turns,values,scene}=reactionFixture();
+  vi.stubGlobal("CONST",{GRID_TYPES:{SQUARE:1}});
+  values.reactionAlert="banner";
+  Object.assign(scene,{grid:{type:1,size:100,distance:5},levels:{size:1},walls:{size:0}});
+  const origin={x:900,y:900,level:"ground",elevation:0};
+  const destination={...origin,x:800};
+  turns.forEach(({token},i)=>Object.assign(token,origin,{x:900+i*100,width:1,height:1}));
+  Object.assign(turns[1].actor.system.battle,{threatens:true,opportunities:1});
+  const source=turns[0].token;
+  const move={method:"dragging",pending:{waypoints:[]},origin,destination};
+  hooks.moveToken(source,move,{});
+  expect(mounted).toEqual(["banner"]);
+  source.x=800;
+  hooks.moveToken(source,{...move,method:"keyboard"},{});
+  hooks.moveToken(source,{...move,destination:origin},{});
+  hooks.moveToken(source,{...move,destination:{...destination,level:"upper"}},{});
+  hooks.moveToken(source,move,{isUndo:true});
+  source.hidden=true;
+  hooks.moveToken(source,move,{});
+  hooks.deleteCombat();
+  expect(mounted).toEqual(["banner","banner"]);
+});

@@ -243,6 +243,16 @@
   font-size: 11px;
 }
 .pf1-reborn-dock .pf1-bar .pf1-page { flex: 0 0 24px; padding: 0; gap: 0; }
+.pf1-reborn-dock .pf1-tabs [data-dock=reset-order] { flex: 0 1 auto; color: var(--aqua); }
+.pf1-reborn-dock .pf1-tabs [data-dock=reset-order][aria-disabled=true] { opacity: .6; }
+.pf1-reborn-dock .pf1-bar [hidden] { display: none; }
+.pf1-reborn-dock .pf1-bar [data-pf1-sort-key] { user-select: none; }
+.pf1-reborn-dock .pf1-bar [data-pf1-dragging] { opacity: .65; }
+.pf1-reborn-dock .pf1-bar [data-pf1-drag-carried] { position: absolute; opacity: 0; pointer-events: none; }
+.pf1-reborn-dock .pf1-bar [data-pf1-drop=before] { box-shadow: inset 3px 0 var(--aqua); }
+.pf1-reborn-dock .pf1-bar [data-pf1-drop=after] { box-shadow: inset -3px 0 var(--aqua); }
+.pf1-reborn-dock .pf1-bar [data-pf1-drop=page] { outline: 2px solid var(--aqua); }
+.pf1-reborn-dock .pf1-range-hint { color: var(--aqua); }
 .pf1-reborn-dock .pf1-bar > small { margin: auto; color: #b3c4ca; }
 .pf1-reborn-dock .pf1-controls {
   flex: 0 0 126px;

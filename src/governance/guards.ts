@@ -6,6 +6,8 @@ import { actorRefs, additions, itemRefs, restricted } from "./changes";
 import { plain } from "./sources";
 import { guardAddition, type Approval } from "../prereq/admission";
 import { projectedEnabled } from "../prereq/context";
+import { fxPreset, spellFx } from "../qol/fx";
+import { loadout } from "../rules/loadout";
 
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
@@ -103,6 +105,13 @@ function projectImage(base:Image,changes:object,sparse:boolean,rawDelta?:unknown
   }
   return {...after,items:rows};
 }
+function checkPresentation(image:Image) {
+  if (image.system?.spellFx!==undefined) spellFx.parse(image.system.spellFx);
+  if (image.system?.loadout?.profiles?.some(p=>p.fxPreset!==undefined)) loadout.parse(image.system.loadout);
+  for (const i of image.items??[]) {
+    if (i.system?.fxPreset!=null) fxPreset.parse(i.system.fxPreset);
+  }
+}
 function safeguard(run:()=>false|void) {
   try {return run();}
   catch (error) {
@@ -127,7 +136,7 @@ function authorize(doc:Actor|Item|LabToken,data:object,creating:boolean,options:
   else foundry.utils.setProperty(data,audit,records);
 }
 const relevant=(data:object)=>Object.keys(foundry.utils.flattenObject(data))
-  .some(k=>/^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
+  .some(k=>/^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature|loadout|spellFx)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
 export function initGuards() {
   for (const creating of [true,false]) {
     Hooks.on(creating?"preCreateItem":"preUpdateItem",(item,data,options,userId)=>safeguard(()=>{
@@ -135,6 +144,8 @@ export function initGuards() {
       const current=item.toObject();
       if (creating) checkCreation(current,data,userId);
       const next=creating?current:project(current,data);
+      const preset=Reflect.get(next.system,"fxPreset");
+      if (preset!=null) fxPreset.parse(preset);
       const changes=additions(creating?[]:itemRefs(current.system),itemRefs(next.system));
       if (authorize(item,data,creating,options,userId,changes)===false) return false;
       const enabled=!creating && enabledId(current.system,next.system);
@@ -146,6 +157,7 @@ export function initGuards() {
       const current:Image=actor.toObject();
       if (creating) checkCreation(current,data,userId);
       const next=creating?current:projectImage(current,data,false);
+      checkPresentation(next);
       const changes=additions(creating?[]:refs(current),refs(next));
       if (authorize(actor,data,creating,options,userId,changes)===false) return false;
       return incoming(actor,actor,data,creating,options,userId,creating?{}:current,next,changes);
@@ -167,6 +179,7 @@ export function initGuards() {
       const image=actor?.toObject()??{};
       const delta=next.delta??{};
       const merged=projectImage(image,delta,true,deltaKey && patch[deltaKey]);
+      checkPresentation(merged);
       const changes=additions(refs(image),refs(merged));
       if (authorize(token,data,creating,options,userId,[...extra,...changes])===false) return false;
       if (actor) return incoming(actor,null,data,creating,options,userId,image,merged,changes);
@@ -178,6 +191,7 @@ export function initGuards() {
     if (!actor) return false;
     const image=actor.toObject();
     const next=projectImage(image,changes,true);
+    checkPresentation(next);
     const added=additions(refs(image),refs(next));
     if (authorize(actor,changes,false,options,userId,added)===false) return false;
     return incoming(actor,null,changes,false,options,userId,image,next,added);

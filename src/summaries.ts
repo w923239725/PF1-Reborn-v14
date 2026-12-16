@@ -79,6 +79,8 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
   const classes=hero?jobs.flatMap(key=>hero.levels[key]?[{key,level:hero.levels[key]}]:[]):[];
   const status=decision();
   const items=readable.map(i=>{
+    if (i.type==="gear" && i.system.identified===false)
+      return {id:i.id,type:i.type,identified:false,name:itemView(i).name,weight:i.system.weight};
     const view=itemView(i),e=definition(i);
     const bindings=e?.type==="spell"?e.bindings.map(({book,level})=>({book,level})):undefined;
     const levels=new Set(bindings?.filter(b=>!hero || hero.levels[b.book]).map(b=>b.level));

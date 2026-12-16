@@ -208,7 +208,7 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
     const before = signature(turn);
     if (!await confirm("rush", `${describe(source)} → ${describe(target)} · ${tr("rushHint")}`)) return;
     verify(turn, before);
-    if (!await travel(turn, "charge", route, movingReaction)) return;
+    if (!await travel(turn, "charge", route)) return;
     const live = activeTurn();
     if (!live || live.identity !== turn.identity || live.state.entries.at(-1)?.kind !== "charge" ||
         !threat(source.token,target.token)) throw new LabError("StaleTurn");
@@ -251,18 +251,6 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
     [...breakdown(result).children].map(el => el.textContent).join("\n");
   await finish(turn, expected, event, cost);
   await publishAttack(event,source.token.name,target.token.name,result);
-}
-
-export async function movingReaction(enemy: LabToken, turn: ActiveTurn) {
-  const c = turn.combat;
-  const reactor = participants(c).find(p => p.token === enemy);
-  const mover = participants(c).find(p => p.id === c.combatant?.id);
-  if (!mover) throw new LabError("StaleTurn");
-  const key = `move:${mover.id}`;
-  if (!reactor || !canReact(c, reactor) || opportunities(c, reactor).some(e => e.opportunity === key)) return;
-  if (!await confirm("aoo", `${describe(reactor)} → ${describe(mover)} · ${tr("reactHint")}`)) return;
-  requireTurn(turn.stamp);
-  await strike(turn, reactor, mover, "aoo", key);
 }
 
 export async function recover(c: ActiveTurn["combat"]) {

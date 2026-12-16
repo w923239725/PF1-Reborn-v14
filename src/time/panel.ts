@@ -11,13 +11,14 @@ import { turnWrite } from "../lab/turn";
 import { conditions } from "../rules/encounter";
 import { button, confirm, esc, input, text, tr } from "../spells/display";
 import { available, slotKey, spendSlot } from "../spells/books";
-import { rounds } from "../spells/schema";
-import { timers, timedSpells, visibleTimers, type Timed } from "./effects";
+import { energyTypes } from "../rules/mitigation";
+import { durationSeconds, timers, timedSpells, visibleTimers, type Timed } from "./effects";
 import { jumps, workPlan } from "./plan";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.Time.${k}`);
 const actors=()=>[...game.actors].filter(a=>!a.isToken);
-const title=(r:Timed)=>r.kind==="spell"?text(timedSpells.find(s=>s.id===r.key)!).name:
+const title=(r:Timed)=>r.kind==="spell"?text(timedSpells.find(s=>s.id===r.key)!).name+
+  (r.energy?` · ${game.i18n.localize(`Reborn.Attack.Type.${r.energy}`)}`:""):
   game.i18n.localize(`Reborn.Battle.${r.key}`);
 const check=(name:string,label:string)=>`<label><input type="checkbox" name="${name}">${esc(label)}</label>`;
 const option=(key:string,label:string)=>`<option value="${esc(key)}">${esc(label)}</option>`;
@@ -51,6 +52,7 @@ async function timerMenu(a:Actor) {
     ${timedSpells.map(s=>option(s.id,`${t("received")} · ${text(s).name}`)).join("")}
     ${conditions.map(k=>option(k,game.i18n.localize(`Reborn.Battle.${k}`))).join("")}
     ${current.map(r=>option(r.id,`${t("remove")} · ${title(r)} · ${r.end}s`)).join("")}</select>
+    <label>${game.i18n.lang==="cn"?"抵抗能量类型":"Resistance energy"}<select name="energy">${energyTypes.map(k=>option(k,game.i18n.localize(`Reborn.Attack.Type.${k}`))).join("")}</select></label>
     <label>CL<input type="number" name="level" min="1" max="20" value="1" required></label>
     <label>${t("seconds")}<input type="number" min="1" max="31536000" name="duration"></label>`);
   if (!data) return;
@@ -59,11 +61,13 @@ async function timerMenu(a:Actor) {
   const spell=cast?.spell??timedSpells.find(s=>s.id===data.choice);
   const condition=conditions.find(k=>k===data.choice);
   const level=cast?.cl??Number(data.level);
-  const seconds=data.duration==null || data.duration==="" ? (spell?6*(rounds(spell.rule.duration,level)??0):0) : Number(data.duration);
+  const seconds=data.duration==null || data.duration==="" ? (spell?durationSeconds(spell,level):0) : Number(data.duration);
+  const energy=energyTypes.find(k=>k===data.energy);
+  if (spell?.id==="resist-energy" && !energy) throw new LabError("Invalid");
   if (!removed && ((!spell && !condition) || !Number.isSafeInteger(level) || level<1 || level>20 ||
       !Number.isSafeInteger(seconds) || seconds<=0 || seconds>31536000 || current.length>=100)) throw new LabError("InvalidNumber");
   const row:Timed=removed??{id:foundry.utils.randomID(),end:Math.floor(now)+seconds,kind:spell?"spell":"condition",
-    key:spell?.id??condition!,level};
+    key:spell?.id??condition!,level,...(spell?.id==="resist-energy" && {energy})};
   const entries=removed?current.filter(v=>v.id!==removed.id):[...current,row];
   const action=removed?t("remove"):cast?`${t("cast")} ${tr(cast.book)} ${cast.level}`:t("received");
   if (!await confirm(t("timer"),`${a.name} · ${action} · ${title(row)} · CL ${row.level} → ${row.end}s`)) return;

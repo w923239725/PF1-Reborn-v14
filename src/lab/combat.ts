@@ -7,7 +7,7 @@ import {
   activeTurn, readIntent, record, requestAction, requireTurn, reviewIntent, turnText, turnWrite
 } from "./turn";
 import type { ActiveTurn, Intent } from "./turn";
-import { archive, battleMenu, movingReaction, quickStrike, recover } from "./battle";
+import { archive, battleMenu, quickStrike, recover } from "./battle";
 import { disabled, participants, pending, statuses, undoCandidate } from "./battle-state";
 import { castMenu, checkMenu, manageEffects } from "../spells/cast";
 import { canSpend } from "./turn";
@@ -88,7 +88,7 @@ async function perform(intent: Intent, message?: LabMessage, external=false) {
     const live = requireTurn(stamp);
     if (kind === "walk" || kind === "step") {
       if (!route) throw new LabError("InvalidTurn");
-      await travel(live, kind, route, movingReaction);
+      await travel(live, kind, route);
     } else await record(live, kind);
   });
 }

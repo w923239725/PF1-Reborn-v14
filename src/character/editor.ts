@@ -97,6 +97,7 @@ export function initRules() {
     return !!item.system.reserved;
   }
   const protectedItem=(item:foundry.documents.Item,_data:object,options:{rebornLedger?:boolean})=>{
+    if (item.system.identified===false && !internalItemWrite(item,options)) return false;
     if (item.parent?.system?.venue==="market" && !internalItemWrite(item,options)) {
       ui.notifications.warn(game.i18n.localize("Reborn.Economy.Blocked"));
       return false;
@@ -117,6 +118,8 @@ export function initRules() {
   });
   Hooks.on("preUpdateItem",(item,data,options)=>{
     if (blocked(item,options)) return false;
+    if (item.type==="gear" && !internalItemWrite(item,options) && (item.system.identified===false ||
+        Object.keys(foundry.utils.flattenObject(data)).some(k=>/^system\.(?:==|-=)?(?:identified|seal|unidentifiedName|identifyDC|identifySkill)$/.test(k)))) return false;
     if (item.type==="gear" && item.parent && !internalItemWrite(item,options)) {
       const fields=foundry.utils.flattenObject(data);
       // Whole replacements and deletion operators cannot be checked as a field patch.
@@ -140,7 +143,7 @@ export function initRules() {
   });
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
     const root = html.querySelector<HTMLElement>(".reborn-card");
-    if (root && !root.querySelector("[data-reborn=rules]") && ["feat","buff","gear"].includes(item.type) &&
+    if (root && item.system?.identified!==false && !root.querySelector("[data-reborn=rules]") && ["feat","buff","gear"].includes(item.type) &&
         designated() && item.isOwner) control(root,"rules",()=>edit(item));
   });
   Hooks.on("renderCreatureSheet",({actor},html)=>{

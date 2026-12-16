@@ -105,32 +105,35 @@ it("separates rounds and rejects a stale approval even after GM undo restores th
   expect(() => reviewIntent(msg)).toThrow("StaleTurn");
 });
 
-it("waits for each arrival and prompts before leaving, only once per opponent", async () => {
+it("waits for each arrival but never for a reaction dialog, recording each opponent once", async () => {
   const { token, confirm } = encounter();
-  const stops = [];
-  confirm.mockImplementation(async () => { stops.push(token.x); return true; });
   await travel(activeTurn(), "walk", { ...east, cells: 3 });
   await travel(activeTurn(), "walk", { ...east, x: 300 });
-  expect(stops).toEqual([100]);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(activeTurn().state.entries.flatMap(e=>e.seen)).toEqual(["enemy"]);
   expect(token.x).toBe(400);
   expect(activeTurn().state.entries).toHaveLength(2);
 });
 
-it("does not charge if stopped before the first cell, and a step does not prompt", async () => {
+it("charges a walk even when leaving a threat on the first cell and does not alert on a step", async () => {
   const { token, enemy, confirm } = encounter();
   enemy.x = 100;
-  confirm.mockResolvedValueOnce(false);
   await travel(activeTurn(), "walk", east);
-  expect(activeTurn().state.entries).toEqual([]);
-  expect(token.x).toBe(0);
-  await travel(activeTurn(), "step", east);
+  expect(activeTurn().state.entries[0].seen).toEqual(["enemy"]);
   expect(token.x).toBe(100);
-  expect(confirm).toHaveBeenCalledTimes(1);
+  const fresh=encounter();
+  fresh.enemy.x=100;
+  await travel(activeTurn(), "step", east);
+  expect(activeTurn().state.entries[0].seen).toEqual([]);
+  expect(fresh.token.x).toBe(100);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(fresh.confirm).not.toHaveBeenCalled();
 });
 
-it("never moves after the round changes while the GM considers an opportunity", async () => {
-  const { token, combat, confirm } = encounter();
-  confirm.mockImplementationOnce(async () => { combat.round++; return true; });
+it("never moves another cell after the round changes during arrival", async () => {
+  const { token, combat } = encounter();
+  const move=token.move.getMockImplementation();
+  token.move.mockImplementationOnce(async point=>{await move(point);combat.round++;return true;});
   await expect(travel(activeTurn(), "walk", { ...east, cells: 3 })).rejects.toThrow("StaleTurn");
   expect(token.x).toBe(100);
   expect(activeTurn().state.entries).toEqual([]);

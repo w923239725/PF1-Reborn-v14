@@ -74,6 +74,8 @@
       "str":"Str","dex":"Dex","con":"Con","int":"Int","wis":"Wis","cha":"Cha"
     },
     "Economy": {
+      "unidentified":"Unidentified Item","identify":"Attempt identification","reveal":"Reveal item","mask":"Conceal identity","undoReveal":"Undo identification","sealCopy":"Issue unidentified copy","reviewIdentify":"Review identification","routines":"Daily buffs","routineApprove":"Review buffs",
+      "hudRangeRing":"Preview ranges on HUD hover","fantasyCursor":"Fantasy cursor","reactionAlert":"Reaction alerts","off":"Off","highlight":"Highlight and local chat reminder","banner":"Banner",
       "chronicle":"Chronicle","chronicleBattle":"Combat results","chronicleTravel":"Scenes and travel","chronicleTime":"Time and rest",
       "chronicleLoot":"Defeats and loot","chronicleTrade":"Purchases and sales","chronicleCraft":"Crafting","chronicleGM":"Record all GM speech","chronicleIC":"Player IC and emotes",
       "createMarket":"Create Virtual Shop","manageMarket":"Manage Virtual Shops","townMarket":"Town market",

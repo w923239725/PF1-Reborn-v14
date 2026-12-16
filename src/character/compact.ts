@@ -223,7 +223,7 @@ function abilities(panel: HTMLElement, actor: Actor, run?: Run) {
   const block = section(panel, "techniques", text("物品与特殊能力", "Items & abilities"));
   let shown = 0;
   for (const item of actor.items) {
-    if (!canReadItem(item)) continue;
+    if (!canReadItem(item) || item.system.identified===false) continue;
     const parsed = technique.safeParse(item.system.technique);
     if (!parsed.success) continue;
     const { template, manual } = parsed.data;

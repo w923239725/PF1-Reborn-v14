@@ -17,7 +17,7 @@ function flag(item:foundry.documents.Item,key:string) {
 }
 export function device(item:foundry.documents.Item) {
   const s=item.system;
-  if (item.type!=="gear" || !s.product || !s.carried || s.reserved || s.equipped) return;
+  if (item.type!=="gear" || s.identified===false || !s.product || !s.carried || s.reserved || s.equipped) return;
   if (!["wand","potion","scroll"].includes(s.product.recipe.kind)) return;
   const r=recipe.parse(s.product.recipe);
   if (r.kind!=="wand" && r.kind!=="potion" && r.kind!=="scroll") return;

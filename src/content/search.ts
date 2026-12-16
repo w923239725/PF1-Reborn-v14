@@ -32,7 +32,7 @@ type Hit=Partial<Status> & Partial<Omit<ReturnType<typeof gearFacts>,"category">
   creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[]};
 function monster(a:foundry.documents.Actor) {
   const s=a.system,meta=creatureTags(a);
-  const items=[...a.items].filter(i=>i.visible && i.testUserPermission(game.user,"OBSERVER"));
+  const items=[...a.items].filter(i=>i.system.identified!==false && i.visible && i.testUserPermission(game.user,"OBSERVER"));
   return {...sourceOf(meta),size:stature(a).current.name,level:s.build?.steps.length??meta.level,
     hasSpells:items.some(i=>i.type==="spell" || !!i.system.technique?.spell) || Object.keys(s.spellSlots??{}).length>0,
     challengeRating:meta.challengeRating,creatureType:meta.creatureType,traits:meta.traits??[]};
@@ -112,7 +112,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     if ((creature || f.type==="npc" || f.type==="character") && pack.documentName!=="Actor") continue;
     const index=await pack.getIndex(pack.documentName==="Actor"?
       {fields:["type","system.secret","system.bond.master","prototypeToken.hidden"]}:
-      officialPacks.has(pack.collection)?undefined:{fields:["type","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]});
+      officialPacks.has(pack.collection)?undefined:{fields:["type","system.identified","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]});
     const docs=[];
     if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
       if (row.type!=="character" && row.type!=="npc") continue;
@@ -136,6 +136,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     for(const a of docs) if (pack.index?.has(a.id)!==false && (user.isGM?searchable(a):publicTemplate(a)))
       add({id:a.id,uuid:a.uuid,pack:pack.collection,name:a.name,type:a.type,source:"pack",...monster(a)});
     if (pack.documentName==="Item") for (const row of index) {
+      if (row.system?.identified===false) continue;
       if (hits.length>=f.limit) break;
       if (pack.index?.has(row._id)===false) continue;
       const official=officialPacks.has(pack.collection);
@@ -154,6 +155,10 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     }
     for (const i of game.items) if (i.visible && i.testUserPermission(user,"OBSERVER")) {
       const view=itemView(i);
+      if (i.system.identified===false) {
+        add({id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world",description:view.description,weight:i.system.weight});
+        continue;
+      }
       add({id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world",description:publicLocaleText(view.description,"description")},
         catalogById.get(i.system.contentId??""),false,i.system);
     }

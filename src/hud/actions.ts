@@ -1,22 +1,24 @@
 import { character, cn, stamp } from "../character/actor";
 import { nameOf, switchLoadout } from "../character/loadout";
+import { linkedReach, stature } from "../character/stature";
 import { classPools } from "../content/character";
 import { poolControls, poolUnit, spendResource } from "../content/panel";
-import { itemView, readableItem } from "../content/view";
+import { itemView } from "../content/view";
 import { flow } from "../flow";
 import { difficulty, displayUsesLeft, useScheme, useTechnique } from "../lab/actions";
 import { battleMenu, quickStrike } from "../lab/battle";
-import { disabled, member } from "../lab/battle-state";
+import { disabled } from "../lab/battle-state";
 import { request } from "../lab/foundry";
 import { toggle } from "../lab/options";
 import { activeStances, committedStances, stance } from "../lab/relations";
+import { LabError } from "../lab/settlement";
 import { canSpend, turnText, type ActiveTurn } from "../lab/turn";
 import { selected, switches, type Scheme } from "../rules/loadout";
 import { technique } from "../rules/technique";
 import { available, spontaneous } from "../spells/books";
 import { castMenu, checkMenu, spellStats } from "../spells/cast";
 import { allSpells, byId } from "../spells/catalog";
-import { deviceAction, devices } from "../spells/consumable";
+import { device, deviceAction } from "../spells/consumable";
 import { deviceMenu } from "../spells/device-panel";
 import { text, tr } from "../spells/display";
 import { bonuses } from "../spells/effects";
@@ -25,48 +27,88 @@ import { metaAvailable, metaChoices, planSpell, restrictedUsed } from "../spells
 import type { Meta } from "../spells/meta-contract";
 import { damageProfile } from "../spells/profile";
 import { binding, isBook, supportsInnate } from "../spells/schema";
-import { battle, label, type Focus, type Tile } from "./turn";
+import { spellRange, weaponRange } from "./gestures";
+import { battle, hudItem, label, undisclosedGear, type Focus, type Tile } from "./turn";
 
 export const tabs=["attacks","spells","items","powers"] as const;
 export type Tab=typeof tabs[number];
 const signed=(n:number)=>n>=0?`+${n}`:String(n);
-const current=(turn:ActiveTurn)=>member(turn.combat,turn.combat.combatant!.id);
+function current(turn:ActiveTurn) {
+  const p=turn.combat.combatant;
+  if (!p || p.hidden || turn.token.hidden || p.actor!==turn.actor || p.token!==turn.token) throw new LabError("StaleTurn");
+  return {...p,id:p.id,defeated:p.defeated,actor:turn.actor,token:turn.token};
+}
 const cost=(action:string)=>action==="manual"?tr("manualAction"):turnText(action);
+
+function previewActor(actor:Focus["actor"]) {
+  const all=[...actor.items],items=all.filter(item=>!undisclosedGear(item));
+  if (items.length===all.length) return actor;
+  const visible=new Map(items.map(item=>[item.id,item]));
+  const collection=Object.assign(items,{get:(id:string)=>visible.get(id)});
+  // Foundry seals the real EmbeddedCollection; only shadow it on the local preview.
+  return new Proxy<Focus["actor"]>(Object.create(actor),{get(_,key) {
+    if (key==="items") return collection;
+    const value=Reflect.get(actor,key,actor);
+    return typeof value==="function"?value.bind(actor):value;
+  }});
+}
+
+function attackRange(actor:Focus["actor"],scheme?:Scheme) {
+  if (scheme?.style==="bow" || !scheme && actor.system.magic.bow) return weaponRange(0,0,scheme?.range);
+  if (!scheme) return weaponRange(actor.system.battle.reach??5,actor.system.battle.minimum??5);
+  const body=stature(actor);
+  if (body.conflict) return weaponRange(0,0,scheme.range);
+  const reach=linkedReach(actor,scheme.reach,body);
+  const minimum=body.delta && scheme.minimum>body.original.reach?body.current.reach+5:scheme.minimum;
+  return weaponRange(reach,minimum,scheme.range);
+}
 
 function attackTip(turn:ActiveTurn,scheme:Scheme|undefined,full:boolean) {
   const {actor,combat}=turn;
+  const timing=`${label("cost")} · ${cost(full?"full":"standard")}`;
+  if ([...actor.items].some(undisclosedGear)) return [timing,label("pointer")].join("\n");
   const source=scheme && scheme.id!==actor.system.loadout.active?
     actor.clone({"system.loadout.active":scheme.id},{keepId:true}):actor;
   const p=current(turn);
   const from={...p,id:p.id,actor:source,token:p.token};
+  // Keep the initiative indices without giving the tooltip rules private token/actor documents.
+  const visible=combat.turns.map(row=>{
+    if (row.id===p.id || !row.hidden && row.token && !row.token.hidden && row.token.object?.isVisible) return row;
+    return {id:row.id,hidden:true,actor:null,token:null,defeated:false,initiative:null};
+  });
+  const preview=new Proxy<typeof combat>(Object.create(combat),{get(_,key) {
+    if (key==="turns") return visible;
+    const value=Reflect.get(combat,key,combat);
+    return typeof value==="function"?value.bind(combat):value;
+  }});
   const ranged=scheme?.style==="bow" || source.system.magic.bow;
-  const profile=damageProfile(source,bonuses(combat,from),ranged);
-  const active=stance(combat,from,false,ranged);
+  const profile=damageProfile(source,bonuses(preview,from),ranged);
+  const active=stance(preview,from,false,ranged);
   const parts=profile.parts?.map(part=>`${part.count}d${part.faces}${signed(part.flat)} ${nameOf(part.type)}`)??[];
   if (profile.extraD6) parts.push(`${profile.extraD6}d6`);
   const type=scheme?nameOf(scheme.type)+(scheme.also?`/${nameOf(scheme.also)}`:""):nameOf("physical");
   const base=`${profile.count}d${profile.faces}${signed(profile.flat+active.damage)} ${type}`;
   return [`${label("base")} ${signed(source.system.attack.base+active.attack)}`,
     `${label("damage")} ${[base,...parts].join(" + ")}`,`${label("critical")} ${profile.threshold}–20 ×${profile.multiplier}`,
-    `${label("cost")} · ${cost(full?"full":"standard")}`,label("pointer")].join("\n");
+    timing,label("pointer")].join("\n");
 }
 function attacks({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
   const weapon=selected(actor),id=weapon?.id??"";
   const strike=gm?()=>quickStrike(turn,flow()):turn.token.actorLink && !actor.isToken &&
     actor.type==="character" && game.actors.get(actor.id)===actor?()=>request(actor,"normal","physical"):undefined;
   const rows:Tile[]=[{key:"strike",name:`${gm?"":label("request")+" · "}${label("attack")}`,icon:"strike",
-    reference:id,hint:()=>attackTip(turn,weapon,false),run:canSpend(turn,"standard")?strike:undefined},
+    reference:id,hint:()=>attackTip(turn,weapon,false),range:()=>attackRange(actor,weapon),run:canSpend(turn,"standard")?strike:undefined},
     {key:"full",name:label("full"),icon:"full",reference:id,hint:()=>attackTip(turn,weapon,true),
-      run:gm && canSpend(turn,"full")?()=>useScheme(actor,id,true):undefined}];
+      range:()=>attackRange(actor,weapon),run:gm && canSpend(turn,"full")?()=>useScheme(actor,id,true):undefined}];
   for (const s of actor.system.loadout.profiles) {
-    const active=s.id===id;
+    const active=s.id===id,range=()=>attackRange(actor,s);
     rows.push({key:`scheme:${s.id}`,name:s.name,icon:s.style==="bow"?"ranged":"scheme",pressed:active,
-      hint:()=>`${turnText("Scheme")}\n${attackTip(turn,s,false)}`,
+      hint:()=>`${turnText("Scheme")}\n${attackTip(turn,s,false)}`,range,
       run:gm && turn.token.actorLink && !active?()=>switchLoadout(actor,s.id):undefined});
     if (gm && !turn.token.actorLink && !active) {
-      rows.push({key:`single:${s.id}`,name:`${s.name} · ${label("attack")}`,icon:"strike",hint:()=>attackTip(turn,s,false),
+      rows.push({key:`single:${s.id}`,name:`${s.name} · ${label("attack")}`,icon:"strike",hint:()=>attackTip(turn,s,false),range,
         run:canSpend(turn,"standard")?()=>useScheme(actor,s.id,false):undefined},
-      {key:`series:${s.id}`,name:`${s.name} · ${label("full")}`,icon:"full",hint:()=>attackTip(turn,s,true),
+      {key:`series:${s.id}`,name:`${s.name} · ${label("full")}`,icon:"full",hint:()=>attackTip(turn,s,true),range,
         run:canSpend(turn,"full")?()=>useScheme(actor,s.id,true):undefined});
     }
   }
@@ -102,9 +144,11 @@ function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string):Tile[] {
     const action=meta?planSpell(s,book,1,meta).action:r.action??"standard";
     const allowed=left>0 && (action==="manual" || canSpend(turn,action));
     const suffix=meta?` · ${meta.map(tr).join(" + ")}`:"";
+    const stats=()=>spellStats({source:{...current(turn),actor:previewActor(actor)},book,level:base});
     rows.push({key,name:text(s).name+suffix,icon:"spells",count:left===Infinity?"∞":String(left),
+      range:()=>spellRange(id,r.en,stats().cl),
       hint:()=>{
-        const {cl,dc}=spellStats({source:current(turn),book,level:base});
+        const {cl,dc}=stats();
         const lines=[`${s.tier} · CL ${cl} · ${tr(book)} ${level} · ${cost(action)}`];
         if (r.kind==="auto" || r.kind==="assist") {
           if (r.save) lines.push(`${battle(r.save)} · DC ${dc}`);
@@ -126,16 +170,19 @@ function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string):Tile[] {
 }
 function items({actor,gm}:Focus,turn:ActiveTurn) {
   const rows:Tile[]=[];
-  if (turn.token.actorLink) for (const d of devices(actor)) {
-    const item=actor.items.get(d.use.id);
-    if (!item || !readableItem(item)) continue;
-    const action=deviceAction(d);
+  const visible=[...actor.items].filter(hudItem);
+  if (turn.token.actorLink) for (const item of visible) {
+    let d:ReturnType<typeof device>;
+    try {d=device(item);}
+    catch (error) {console.warn("Reborn | Invalid consumable",item.id,error);continue;}
+    if (!d || d.left<=0 || d.use.charges<=0) continue;
+    const action=deviceAction({...d,name:item.name});
     rows.push({key:`device:${d.use.id}`,name:itemView(item).name,icon:"items",count:String(d.left),reference:String(d.use.revision),
       hint:`${gm?"":turnText("Ask")+" · "}${text(d.spell).name}\nCL ${d.use.cl} · DC ${d.use.dc} · ${cost(action)}\n${label("left")} ${d.left}`,
       run:canSpend(turn,action==="full"?"full":"standard")?()=>deviceMenu(turn,d.use.id):undefined});
   }
-  for (const item of actor.items) {
-    if (!readableItem(item) || !item.system.technique) continue;
+  for (const item of visible) {
+    if (!item.system.technique) continue;
     const parsed=technique.safeParse(item.system.technique);
     if (!parsed.success) continue;
     const t=parsed.data,spell=t.spell?byId.get(t.spell):undefined;
@@ -147,7 +194,7 @@ function items({actor,gm}:Focus,turn:ActiveTurn) {
     const supported=!t.spell || spell && supportsInnate(spell.rule);
     rows.push({key:`ability:${item.id}`,name:itemView(item).name,icon:"ability",count:left===Infinity?"∞":String(left),reference:String(item._stats.modifiedTime),
       hint:()=>[cost(t.action),t.attack!=="none"?`${label("base")} ${signed(t.bonus)}`:"",
-        t.save!=="none" || spell?`${t.save!=="none"?battle(t.save):""} DC ${difficulty(actor,t)}`:"",
+        t.save!=="none" || spell?`${t.save!=="none"?battle(t.save):""} DC ${difficulty(previewActor(actor),t)}`:"",
         ...t.parts.map(p=>`${p.count}d${p.faces}${signed(p.flat)} ${p.type}`),t.manual || !supported?label("manual"):""].filter(Boolean).join("\n"),
       run:gm && left && supported && canSpend(turn,t.action)?()=>useTechnique(actor,item.id):undefined});
   }
@@ -179,10 +226,10 @@ function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
       hint:available?["extend","empower","maximize","quicken"].map(tr).join(" · "):label("noMeta"),
       run:available?()=>castMenu(turn,flow(),undefined,false,{metaOnly:true}):undefined});
   }
-  const d=actor.system.build?character(actor):undefined;
-  for (const p of classPools(actor,d)) {
+  const preview=previewActor(actor),d=actor.system.build?character(preview):undefined;
+  for (const p of classPools(preview,d)) {
     const item=actor.items.get(p.itemId),v=actor.system.extensions.pools[p.key];
-    if (!item || !readableItem(item) || !p.available || !v && !p.atWill) continue;
+    if (!item || !hudItem(item) || !p.available || !v && !p.atWill) continue;
     const name=cn()?p.cn:p.en;
     const controls=gm && !actor.isToken && !p.atWill?poolControls(actor,p):undefined;
     if (controls===null) {

@@ -53,7 +53,7 @@ function selectedDevice(e:Spell,category:string,check:Check) {
   return devicesFor(e).find(d=>d.category===category && check({contentId:`class-${d.book}`}).availability==="allowed");
 }
 
-const indexFields=["contentId","sourceBook","sourcePack","price","weight","kind","defense","dexCap","penalty","restrictive","heavy","reserved","product"].map(k=>`system.${k}`);
+const indexFields=["identified","contentId","sourceBook","sourcePack","price","weight","kind","defense","dexCap","penalty","restrictive","heavy","reserved","product"].map(k=>`system.${k}`);
 export async function loadGearIndexes(user:LabUser,key?:string) {
   const packs=new Set<string>(),loaded=new Set<string>(),check=decision();
   for (const e of key?[extension(key)]:resources()) if (e?.type==="gear" && "pack" in e &&
@@ -87,7 +87,7 @@ function gear(key:string,user:LabUser,check:Check):Offer|undefined {
     const pack=game.packs.get(`${e.sourcePack}.${e.pack}`);
     if (!game.modules.get(e.sourcePack)?.active || !readable(pack,user)) return;
     const row=pack?.index?.get(e.docId),s=row?.system;
-    if (row?.type!=="gear" || !s || s.contentId!==key || s.sourcePack!==e.sourcePack ||
+    if (row?.type!=="gear" || !s || s.identified===false || s.contentId!==key || s.sourcePack!==e.sourcePack ||
         s.sourceBook?.id!==e.sourceBook.id || s.reserved || s.product || category==="magic" && !e.cl) return;
     const fields=baseFields.safeParse(s);
     if (!fields.success) return;
@@ -104,7 +104,7 @@ function gear(key:string,user:LabUser,check:Check):Offer|undefined {
 function world(key:string,user:LabUser,check:Check):Offer|undefined {
   const item=[...game.items].find(i=>`world:${i.id}`===key);
   if (!item || item.parent || item.type!=="gear" || !item.visible || !item.testUserPermission(user,"OBSERVER") ||
-      item.system.contentId || item.system.product || item.system.reserved || item.system.equipped ||
+      item.system.identified===false || item.system.contentId || item.system.product || item.system.reserved || item.system.equipped ||
       item.system.technique || item.system.house?.entries?.length || check(item.system).availability!=="allowed") return;
   const fields=baseFields.safeParse(item.system);
   if (!fields.success) return;

@@ -20,6 +20,7 @@ import { searchCatalog } from "./content/search";
 import { requestItemUse } from "./content/requests";
 
 import { preferences, switches } from "./preferences";
+import { playPreset } from "./qol/presentation";
 export { preferences };
 type Payload=NonNullable<ReturnType<typeof project>>;
 type Listener=(payload:Payload)=>unknown;
@@ -34,6 +35,8 @@ function deliver(p:Payload) {
   if (p.version!==1 || p.blind || !Object.isFrozen(p)) return;
   for (const channel of ["fx","camera"] as const) {
     if (!game.settings.get(scope,channel)) continue;
+    if (channel==="fx" && p.stage==="actionResolved" && p.fxPreset)
+      void playPreset(p.source,p.targets.map(t=>t.token),p.fxPreset).catch(e=>console.warn("Reborn | Presentation",e));
     for (const fn of sinks[channel]) {
       // The lifecycle dispatcher already defers and reprojects before delivery.
       // Do not put a second permission-sensitive event in a later tick.
@@ -99,11 +102,12 @@ export const apiV1=Object.freeze({
   }
 });
 
-export function initIntegrations(onHudChange?:()=>void) {
+export function initIntegrations(onHudChange?:()=>void,onGestures?:()=>void) {
   for (const [key,area,initial] of switches) game.settings.register(scope,key,{
     scope:area,config:true,name:key==="nativeHUD"?"Reborn.Dock.name":`Reborn.Economy.${key}`,default:initial,type:Boolean,
     requiresReload:["externalTrade","crafting","economy","sbc","gmPrep"].includes(key),
-    ...(key==="nativeHUD" && {onChange:onHudChange})
+    ...(key==="nativeHUD" && {onChange:onHudChange}),
+    ...((key==="hudRangeRing" || key==="fantasyCursor") && {onChange:onGestures})
   });
   game.system.api=Object.freeze({v1:apiV1});
   for (const stage of stages) Hooks.on(`pf1-reborn.${stage}`,deliver);

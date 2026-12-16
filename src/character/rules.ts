@@ -18,6 +18,9 @@ type Race = typeof races[number];
 export const coins = ["pp","gp","sp","cp"] as const;
 export type Wallet = Record<typeof coins[number],number>;
 export type Gear = {
+  identified?:boolean;unidentifiedName?:string;identifyDC?:number|null;seal?:string;
+  identifySkill?:string;
+  fxPreset?:import("../qol/fx").FxPreset|null;
   sort?:number;id?:string;
   product?:{recipe:{kind:string;enhancement:number}}|null;
   contentId?:string; reserved?:string;
@@ -50,7 +53,7 @@ export interface Extensions {
   pools:Record<string,{max:number;spent:number;refresh:"rest"|"manual"}>;
 }
 export interface Bond { master:string; rank:number; suspended?:boolean }
-export type Inventory = {wallet:Wallet; gear:Gear[]; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
+export type Inventory = {wallet:Wallet; gear:Gear[]; boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
 export const emptyBag = ():Inventory => ({wallet:{pp:0,gp:0,sp:0,cp:0},gear:[]});
 export const mod = (score:number) => Math.floor((score-10)/2);
 export const dice:Record<Job,number> = {
@@ -159,7 +162,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     score[k] += (changes[k] ?? 0) + steps.filter(s=>s.boost===k).length;
     if (score[k]<1) throw new RangeError("scores");
     if (k==="str") originalStrength=mod(score[k]);
-    score[k]+=worn[k];
+    score[k]+=Math.max(worn[k],k==="str" || k==="dex"?bag.boosts?.[k]??0:0);
     if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
     mods[k] = mod(score[k]);
   }

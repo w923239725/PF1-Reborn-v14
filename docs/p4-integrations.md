@@ -37,6 +37,12 @@ P4 基准为 PF1 Reborn 0.8.0，P5 复核版本为 0.9.0，核心均为 Foundry 
 | `await game.system.api.v1.quoteVirtualShop({shop,buyer,key,action,quantity})` | 虚拟城镇单项只读报价。`shop`、`buyer` 为世界角色 ID；`action` 为 `buy`、`probe` 或 `sell`。购买/询货用目录键（如 `gear-backpack`）、`world:<物品ID>` 特供键或 `种类:职业:法术ID`；出售用背包物品 ID。数量为正整数，询货、魔杖限 1。返回冻结的请求字段及 `name, unit, price, cycle, revision, readOnly`，金额为铜币，询货报价不掷骰、不扣款。操作与现状不符、越权、禁用或超过限额时拒绝；原生经济停用或外部接管仍可只读估价。报价不是授权或预留。 |
 | `portrait(actorId)` | 仅允许读取可见、本人有所有权的角色头像与原型纹理路径。 |
 
+### P15.5 展现与隐私
+
+`actionResolved` 可带冻结的 `fxPreset`：`style` 取 `slash/thrust/arrow/beam/burst/aura`，`none` 不发送；`color` 取 `gold/crimson/azure/emerald/violet/frost/flame`，可选 `asset` 只接受 `jb2a.` 开头的点分段键（字母、数字、下划线、连字符），不接收路径、URL 或代码。已启用 Sequencer 且存在键时尝试本地播放；不下载素材，不用特效消息广播私密战果。`movementPaused` 为保留兼容的威胁通知名，不再意味着有人等待弹窗。
+
+`getActorSummary` / `getTokenSummary` 的未鉴定装备条目只含 `id/type/identified:false/name/weight`，其中 `name` 是外观名。插件不得用物品 ID 反查 GM 账本。`hudRangeRing` 默认开、`fantasyCursor` 默认关、`reactionAlert` 为 `off/highlight/banner`，默认 `highlight`。三项可跨世界同步；预设队列和排序包含世界内 ID，不同步。
+
 ### 参考桥接
 
 ```js

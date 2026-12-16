@@ -1,5 +1,6 @@
 import { useScheme, useTechnique, usesLeft } from "../lab/actions";
 import { report } from "../lab/authority";
+import { attempt } from "../qol/identify";
 import { LabError } from "../lab/settlement";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { selected } from "../rules/loadout";
@@ -122,7 +123,7 @@ function dirty(card:HTMLElement) {
 }
 
 function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTMLElement) {
-  paged(panel,rows,i=>[i.name,...itemView(i).aliases].join(" "),(list,item)=>{
+  paged(panel,rows,i=>i.system.identified===false?itemView(i).name:[i.name,...itemView(i).aliases].join(" "),(list,item)=>{
     const row = node(list,"li");
     row.dataset.dashboardItem = item.id;
     const s = item.system;
@@ -138,6 +139,10 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
       if (actor.items.get(item.id)!==item || !itemReadable(actor,item)) throw new LabError("Conflict");
       return item.sheet.render({force:true});
     });
+    if (item.type==="gear" && s.identified===false) {
+      if (actor.isOwner && !actor.isToken) button(actions,"identify",text("尝试鉴定","Identify"),()=>attempt(item));
+      return;
+    }
     if (item.type==="gear" && !s.reserved && canManage(sheet,actor)) {
       const slot=magicSlot(s.contentId);
       if (s.kind==="armor" || s.kind==="shield" || (slot && slot!=="none")) {

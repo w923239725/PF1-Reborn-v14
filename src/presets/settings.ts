@@ -6,7 +6,7 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { pending } from "../lab/battle-state";
 import { equal } from "../economy/ledger";
-import { preferences, prereqModes, themes } from "../preferences";
+import { preferences, prereqModes, reactionModes, themes } from "../preferences";
 import { validLocales, canonicalLanguage, type Locales } from "../content/locale";
 import { catalogById, publicName } from "../content/catalog";
 import { policySchema } from "../governance/policy";
@@ -64,6 +64,7 @@ function allowed(r:Setting,local=false) {
     if (r.key==="governance") return policySchema.safeParse(v).success;
     if (r.key==="theme") return themes.some(theme=>theme===v);
     if (r.key==="prerequisiteMode") return prereqModes.some(mode=>mode===v);
+    if (r.key==="reactionAlert") return reactionModes.some(mode=>mode===v);
     if (r.key==="contentLanguage") return v==="" || (typeof v==="string" && canonicalLanguage(v)===v);
     if (r.key==="locales") {
       if (!validLocales(v)) return false;

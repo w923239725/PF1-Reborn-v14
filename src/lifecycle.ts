@@ -1,4 +1,6 @@
 import type { Combat, Event as BattleEvent } from "./lab/battle-state";
+import { fxPreset, type FxPreset } from "./qol/fx";
+import { bindingFx } from "./qol/presentation";
 
 export const stages = ["actionDeclared", "actionRolled", "actionResolved", "actionUndone",
   "effectChanged", "turnChanged", "movementPaused"] as const;
@@ -12,6 +14,7 @@ export interface Result {
   damage?: { type: string; amount: number }[];
 }
 export interface Signal {
+  fxPreset?:FxPreset|null;
   actionId: string;
   contentId: string;
   source?: LabToken | null;
@@ -55,7 +58,11 @@ export function project(stage: Stage, input: Signal) {
     })
   }));
   if (input.targets?.length && !targets.length) return null;
+  const preset=stage==="actionResolved" && !input.blind && input.fxPreset && input.source &&
+    !input.source.actor?.system?.secret && targets.length===(input.targets?.length??0) &&
+    !input.targets?.some(t=>t.token.actor?.system?.secret) && fxPreset.safeParse(input.fxPreset);
   return frozen({
+    ...(preset && preset.success && preset.data.style!=="none" && {fxPreset:preset.data}),
     version: 1, stage, actionId: input.actionId, contentId: input.contentId,
     scene: game.scenes.active?.id, source: input.source?.id, targets,
     visibility: input.visibility, blind: Boolean(input.blind), change: input.change
@@ -127,7 +134,11 @@ export function battleSignal(c: Combat, e: BattleEvent, stage: Stage) {
     if ((!origin || e.targets.length) && !targets.length) return;
     emit(stage, {
       actionId: e.id, contentId: e.magic?.spell ?? `combat.${e.kind}`,
-      source: origin, targets, visibility: "gm"
+      source: origin, targets, visibility: "gm",
+      ...(stage==="actionResolved" && game.settings.get("pf1-reborn","fx")===true && origin?.actor &&
+        game.settings.get("core","messageMode")==="public" && !e.request &&
+        targets.length===e.targets.length && !targets.some(t=>t.token.actor?.system.secret) &&
+        {fxPreset:bindingFx(origin.actor,e)})
     });
   } catch (error) { failed(error); }
 }

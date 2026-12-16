@@ -1,11 +1,15 @@
 import { liveInput } from "../flow";
+import { ensureSettled } from "../economy/ledger";
+import { checkGM } from "../lab/authority";
 import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { fxFields, parseFxFields } from "../qol/fx-panel";
 import { attackScheme, attributes, bypasses, defaultLoadout, loadout, materials, physicalTypes, styles } from "../rules/loadout";
 import type { Loadout, Scheme } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
 import { labels, sizes } from "../rules/size";
 import { button, confirm, esc, input } from "../spells/display";
-import { cn, designated, guard, stamp, write } from "./actor";
+import { cn, designated, guard, stamp } from "./actor";
 import type { Actor } from "./actor";
 import { integer, numeric } from "./wizard";
 import { canReadLoadout } from "./stature";
@@ -46,11 +50,12 @@ function read(a:Actor) {
 }
 
 function editableActor(a:Actor) {
-  return !a.isToken && (!a.token || a.token.actorLink) && game.actors.get(a.id)===a;
+  return a.isOwner && a.visible!==false && !a.isToken && (!a.token || a.token.actorLink) && game.actors.get(a.id)===a;
 }
 
 function begin(a:Actor) {
   if (!editableActor(a)) throw new LabError("Conflict");
+  checkGM();
   const expected = stamp(a);
   guard(a,expected);
   const parsed = read(a);
@@ -59,14 +64,27 @@ function begin(a:Actor) {
 }
 
 async function save(a:Actor,expected:string,draft:unknown) {
-  if (!editableActor(a)) throw new LabError("Conflict");
   const parsed = loadout.safeParse(draft);
   if (!parsed.success) throw new LabError("Invalid");
   const next = parsed.data;
   const expectedLoadout = JSON.stringify(next);
-  await write(a,expected,{"system.loadout":next},()=>{
+  await turnWrite(async()=>{
+    const verify=()=>{
+      if (!editableActor(a)) throw new LabError("Conflict");
+      guard(a,expected);
+    };
+    verify();
+    const current=read(a);
+    if (!current.success) throw new LabError("Invalid");
+    const bindings=(bag:Loadout)=>JSON.stringify(bag.profiles.flatMap(p=>p.fxPreset?[[p.id,p.fxPreset]]:[]));
+    if (bindings(current.data)!==bindings(next)) {
+      await ensureSettled();
+      verify();
+    }
+    if (!await a.update({"system.loadout":next}) || !editableActor(a)) throw new LabError("Uncertain");
+    checkGM();
     const live = loadout.safeParse(a.system.loadout);
-    return live.success && JSON.stringify(live.data)===expectedLoadout;
+    if (!live.success || JSON.stringify(live.data)!==expectedLoadout) throw new LabError("Uncertain");
   });
 }
 
@@ -162,11 +180,15 @@ async function editScheme(old?:Scheme) {
     ${numberField("range",text("远程射程（尺；0 表示无；弓必须大于 0）","Ranged distance (ft.; 0 means none; bows require a positive value)"),p.range,0,10000)}
     ${field(text("额外伤害组数（0–6）","Extra damage groups (0–6)"),select("partsCount",
       Array.from({length:7},(_,i)=>option(String(i),String(i),String(p.parts.length))).join("")))}
-    ${partFields(p.parts)}`,saveLabel(),liveFields);
+    ${partFields(p.parts)}
+    ${fxFields(p.fxPreset)}`,saveLabel(),liveFields);
   if (!data) return;
+  const binding=Object.keys(data).some(key=>key==="fxStyle" || key==="fxColor" || key==="fxAsset")?
+    parseFxFields(data):p.fxPreset;
   const parsed = attackScheme.safeParse({
     id:old?.id ?? foundry.utils.randomID(),name:data.name,style:data.style,ability:data.ability,
     ...(old?.routine && {routine:old.routine}),...(old?.group && {group:old.group}),
+    ...(binding && {fxPreset:binding}),
     bonus:integer(data.bonus,-999,999),type:data.type,enhancement:integer(data.enhancement,0,5),
     ...(!!data.weaponSize && {weaponSize:data.weaponSize}),...(!!data.also && {also:data.also}),...(data.trip===true && {trip:true}),
     tags:materials.filter(tag=>data[`tag_${tag}`]===true),
@@ -195,6 +217,8 @@ async function manage(a:Actor) {
       select("profile",profiles(prior,prior.active || prior.profiles[0].id))):""),
     text("继续","Continue"));
   if (!choice) return;
+  if (!editableActor(a)) throw new LabError("Conflict");
+  guard(a,expected);
   if (choice.action==="settings") {
     const data = await input(text("手填 BAB 与 DR 绕过","Manual BAB and DR bypass"),
       numberField("bab",text("手填角色的 BAB（正式角色使用职业 BAB）","Manual actor BAB (built characters use class BAB)"),prior.bab,0,50)+

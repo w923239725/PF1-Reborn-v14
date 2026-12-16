@@ -529,8 +529,12 @@ const checks: Record<string,Stat[]> = {
   strength:["strength"], strengthSkill:["strength","skill","guidance"], fear:["save","fearSave","guidance"]
 };
 const skillKind=(s:{id:string;ability:string})=>s.id==="perception"?"perception":s.ability==="str"?"strengthSkill":"skill";
-export function skillModifier(skill:{id:string;ability:string},list:Bonus[],conditions:Set<string>) {
-  return stacked(list,checks[skillKind(skill)],{filters:["marked"]})-stacked(list,"negativeLevels")+penalty(conditions);
+export function skillModifier(skill:{id:string;ability:string;rank?:number},list:Bonus[],conditions:Set<string>) {
+  const stats=checks[skillKind(skill)];
+  if (skill.id.startsWith("knowledge") && skill.rank && list.some(b=>b.source==="heightened-awareness")) {
+    list=list.map(b=>b.source==="heightened-awareness" && b.stat==="perception"?{...b,stat:"skill"}:b);
+  }
+  return stacked(list,stats,{filters:["marked"]})-stacked(list,"negativeLevels")+penalty(conditions);
 }
 
 export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.documents.Actor;id:string}) {

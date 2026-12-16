@@ -18,7 +18,7 @@ function counter(actor:Actor,id:string):Counter {
 }
 function usable(actor:Actor,item:foundry.documents.Item) {
   const s=technique.safeParse(item.system.technique);
-  if (item.parent!==actor || !s.success || !compatible(item,s.data.template) ||
+  if (item.system.identified===false || item.parent!==actor || !s.success || !compatible(item,s.data.template) ||
       (item.type==="gear" && (!item.system.carried || !(item.system.quantity>0) || item.system.reserved || deviceOnly(item)))) return;
   return s.data;
 }

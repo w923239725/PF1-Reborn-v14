@@ -10,6 +10,7 @@ import type { Slot } from "../spells/books";
 import { additions, itemRefs, restricted } from "../governance/changes";
 import { sku } from "./shop/config";
 import { economy, type Deal } from "../chronicle/record";
+import { timers, type Timed } from "../time/effects";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>};
@@ -22,16 +23,21 @@ export interface Job {
 }
 export type Step = {actor:string} & (
   {kind:"wallet";before:Wallet;after:Wallet} |
+  {kind:"timed";before:[];after:Timed[]} |
   {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
 );
 export interface Entry {
+  purpose?:"routine"|"identify";
+  mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods};
+  reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
   version?:1;
   phase:"applying"|"done"|"undoing"|"undone";cursor:number;
 }
-export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"> & {deal?:Deal};
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"> & {deal?:Deal};
+type Domain="craft"|"trade"|"routine"|"identify";
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
   getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"):string|null|undefined;
@@ -96,7 +102,8 @@ export function inventoryBlocked(actor:Actor) {
     e.steps.some(s=>s.actor===actor.id));
 }
 const fail=()=>new LabError("Conflict");
-export function assertNative(domain:"craft"|"trade") {
+export function assertNative(domain:Domain) {
+  if (domain==="routine" || domain==="identify") {checkGM();return;}
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
     !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) throw new LabError("Blocked");
 }
@@ -122,6 +129,7 @@ export function goods(item:foundry.documents.Item):Goods {
 // Earlier receipts predate the optional display fields. Never ignore a populated field.
 export function sameGoods(a:Goods|null,b:Goods|null) {
   const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,
+    identified:true,unidentifiedName:"",identifyDC:null,identifySkill:"",seal:"",fxPreset:null,
     sourceBook:null,sourcePack:"",sourcePage:"",...g.system}};
   return equal(image(a),image(b));
 }
@@ -131,7 +139,7 @@ export function walletStep(a:Actor,delta:number):Step {
 }
 export function quantityStep(a:Actor,id:string,delta:number,reserve="",release=""):Extract<Step,{kind:"item"}> {
   const item=a.items.get(id);
-  if (!item || item.system.equipped || (item.system.reserved??"")!==release) throw fail();
+  if (!item || item.system.identified===false || item.system.equipped || (item.system.reserved??"")!==release) throw fail();
   const quantity=item.system.quantity+delta;
   if (!Number.isSafeInteger(quantity) || quantity<0 || quantity>1_000_000) throw fail();
   const before=goods(item);
@@ -147,6 +155,13 @@ export function sold(actor:Actor,key:string) {
 }
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
+  if (s.kind==="timed") {
+    const current=timers(a);
+    return s.after.every(t=>{
+      const actual=current.find(v=>v.id===t.id);
+      return after?(actual?equal(actual,t):t.end<=game.time.worldTime):!actual;
+    });
+  }
   if (s.kind==="item") {
     const item=a.items.get(s.id);
     return sameGoods(item?goods(item):null,after?s.after:s.before);
@@ -158,7 +173,7 @@ function verify(s:Step,after:boolean) {
   if (!matches(s,after)) throw fail();
 }
 function stepKey(s:Step) {
-  return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:s.kind==="wallet"?"":s.key}`;
+  return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:"key" in s?s.key:""}`;
 }
 function safeActors(steps:Step[]) {
   if (new Set(steps.map(stepKey)).size!==steps.length) throw fail();
@@ -166,6 +181,7 @@ function safeActors(steps:Step[]) {
     account(s.actor);
     if ([...game.combats].some(c=>pending(c) && c.turns.some(t=>t.actor?.id===s.actor))) throw new LabError("Pending");
     if (s.kind==="wallet") {total(s.before);total(s.after);}
+    if (s.kind==="timed" && (!s.after.length || new Set(s.after.map(t=>t.id)).size!==s.after.length)) throw fail();
     if (s.kind==="stock" && (!sku.safeParse(s.key).success || !Number.isSafeInteger(s.before) ||
         !Number.isSafeInteger(s.after) || s.before<0 || s.after<=s.before || s.after>1000000)) throw fail();
     if (s.kind==="spell" && !/^(bard|cleric|druid|paladin|ranger|sorcerer|wizard)-[0-9]$/.test(s.key)) throw fail();
@@ -198,6 +214,13 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     finally { walletWrite=undefined; }
   }
   else if (s.kind==="spell") saved=await actor.update({...mark,[`system.spellSlots.${s.key}.spent`]:reverse?s.before:s.after});
+  else if (s.kind==="timed") {
+    const current=timers(actor);
+    const ids=new Set(s.after.map(t=>t.id));
+    const entries=reverse?current.filter(t=>!ids.has(t.id)):current.concat(s.after);
+    if (entries.length>100) throw fail();
+    saved=await actor.update({...mark,"system.timed.entries":entries});
+  }
   else if (s.kind==="stock") {
     const path=`flags.${scope}.virtualSold.${s.key}`,value=reverse?s.before:s.after;
     stockWrite={actor,proof,path,value};
@@ -394,23 +417,26 @@ function persist(doc:Book,log:Entry[]) {
 
 // One designated writer. Reserve before touching inventory; a failed or
 // uncertain write must be reconciled against both images, never replayed.
-export async function commit(domain:"craft"|"trade",request:string|undefined,build:(log:Entry[])=>Draft) {
+export async function commit(domain:Domain,request:string|undefined,build:(log:Entry[])=>Draft) {
   await turnWrite(()=>commitInTurn(domain,request,build));
 }
 
 // The world clock already holds the same single-writer lock across all domains.
-export async function commitInTurn(domain:"craft"|"trade",request:string|undefined,build:(log:Entry[])=>Draft) {
+export async function commitInTurn(domain:Domain,request:string|undefined,build:(log:Entry[])=>Draft) {
     checkGM(); assertNative(domain);
-    const doc=await book(true);
+    const extra=domain==="routine" || domain==="identify";
+    const doc=await (extra?restrictedBook(true):book(true));
     if (!doc) throw fail();
     const log=records(doc);
     if (interrupted(log)) throw new LabError("Pending");
     if (request && log.some(e=>e.request===request)) throw new LabError("Duplicate");
     checkGM(); assertNative(domain);
     const {deal,...draft}=build(log);
-    const e:Entry={...draft,version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
+    const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
+    if (e.steps.some(s=>s.kind==="timed" && domain!=="routine") ||
+        (e.mask || e.reveal) && domain!=="identify") throw fail();
     for (const s of e.steps) if (s.kind!=="stock") assertInventory(account(s.actor));
     for (const s of e.steps) if (s.kind==="item" && s.after) {
       const j=e.job;
@@ -427,26 +453,40 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     log.push(e);
     await persist(doc,log);
     if (!e.steps.length) {economy(e,deal);return;}
-    for (const [index] of e.steps.entries()) {
-      assertNative(domain);
-      await apply(e,index,false);
-      e.cursor++;
+    try {
+      for (const [index] of e.steps.entries()) {
+        assertNative(domain);
+        await apply(e,index,false);
+        e.cursor++;
+        await persist(doc,log);
+      }
+      for (const s of e.steps) verify(s,true);
+      e.phase="done";
       await persist(doc,log);
+    } catch (error) {
+      // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
+      if (domain==="routine" && e.phase==="applying") {
+        try {await undoInTurn(e.id);}
+        catch (recovery) {
+          console.warn("Reborn | Routine recovery required",recovery);
+          throw new LabError("Uncertain");
+        }
+      }
+      throw error;
     }
-    for (const s of e.steps) verify(s,true);
-    e.phase="done";
-    await persist(doc,log);
     economy(e,deal);
 }
 
 export async function undo(id:string) {
-  await turnWrite(async()=>{
+  await turnWrite(()=>undoInTurn(id));
+}
+async function undoInTurn(id:string) {
     const doc=await book(false);
     if (!doc) throw fail();
     const log=records(doc);
     const e=log.filter(r=>r.phase!=="undone").at(-1);
     if (!e || e.id!==id) throw fail();
-    const domain=e.job?"craft":"trade";
+    const domain=e.purpose??(e.job?"craft":"trade");
     assertNative(domain);
     safeActors(e.steps);
     // At most the operation immediately after the last confirmed cursor
@@ -469,5 +509,4 @@ export async function undo(id:string) {
     e.phase="undone";
     await persist(doc,log);
     economy(e);
-  });
 }

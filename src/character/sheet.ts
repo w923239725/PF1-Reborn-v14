@@ -27,7 +27,7 @@ export async function gear(a:Actor,id?:string) {
   const expected = stamp(a);
   const item = id && a.items.get(id);
   const row = item ? item.system : null;
-  if (row?.reserved) throw new LabError("Blocked");
+  if (row?.reserved || row?.identified===false) throw new LabError("Blocked");
   const types = ["gear","armor","shield"];
   const data = await input(t("inventory"),`<label>${t("name")}<input name="name" required maxlength="100" value="${item?esc(item.name):""}"></label>
     ${select("kind",types.sort((x,y)=>Number(y===row?.kind)-Number(x===row?.kind)))}
@@ -169,6 +169,7 @@ export function lazyDetails(parent:HTMLElement,label:string,fill:(body:HTMLEleme
 
 export function gearLabel(item:foundry.documents.Item,name=itemView(item).name) {
   const g = item.system;
+  if (g.identified===false) return `${itemView(item).name} · ${g.weight} lb · ${cn()?"未鉴定":"Unidentified"}`;
   return `${g.equipped?"✓ ":!g.carried?"○ ":""}${name} ×${g.quantity} · ${g.weight} lb`+
     (g.product?.recipe.kind==="wand"?` · ${t("charges")} ${g.product.charges}/50`:"");
 }

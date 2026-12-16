@@ -132,7 +132,7 @@ function template(item:Item,p:Source):Template {
   const type = types.find(t=>t===item.type);
   const s = record(item.system);
   if (!type || !s) throw invalid();
-  if (s.secret || s.private || s.locked || s.reserved || s.product ||
+  if (s.identified===false || s.secret || s.private || s.locked || s.reserved || s.product ||
       item.getFlag(scope,"financeStep") || item.getFlag(scope,"itemUse")) throw blocked();
   const name = plain(item.name,256);
   if (!name || /[\r\n\t]/.test(name)) throw invalid();

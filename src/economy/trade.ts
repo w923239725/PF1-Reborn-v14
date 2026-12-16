@@ -16,6 +16,7 @@ export type Order=z.infer<typeof order>;
 export const t=(k:string)=>game.i18n.localize(`Reborn.Economy.${k}`);
 export function tradable(item:foundry.documents.Item) {
   const s=item.system;
+  if (s.identified===false) return false;
   return s.product?.recipe.kind!=="wand" || (s.quantity===1 && Number.isInteger(s.product.charges) &&
     s.product.charges>0 && s.product.charges<=50);
 }

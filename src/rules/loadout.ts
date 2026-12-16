@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fxPreset } from "../qol/fx";
 import { energyTypes } from "./mitigation";
 import { sizes } from "./size";
 
@@ -13,6 +14,7 @@ export type Bypass=typeof bypasses[number];
 const part=z.strictObject({type:z.enum(["physical","precision",...energyTypes]),count:z.int().min(1).max(10),
   faces:z.int().min(2).max(100),flat:z.int().min(0).max(999)});
 export const attackScheme=z.strictObject({
+  fxPreset:fxPreset.optional(),
   id:z.string().regex(/^[a-zA-Z0-9]{16}$/),name:z.string().trim().min(1).max(60),
   style:z.enum(styles),ability:z.enum(attributes),bonus:z.int().min(-999).max(999),
   count:z.int().min(1).max(10),faces:z.int().min(2).max(100),flat:z.int().min(-999).max(999),

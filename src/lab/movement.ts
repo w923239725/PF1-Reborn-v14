@@ -114,8 +114,7 @@ export function candidates(turn: ActiveTurn, seen: Set<string>) {
 
 // The move action is declared before moving. Token position and the action ledger
 // live on different documents; never silently refund or replay an interrupted move.
-export async function travel(turn: ActiveTurn, kind: Travel, route: Route,
-                             react?: (enemy: LabToken, turn: ActiveTurn) => Promise<void>) {
+export async function travel(turn: ActiveTurn, kind: Travel, route: Route) {
   checkGM();
   validateTravel(turn, kind, route);
   const { token } = turn;
@@ -146,29 +145,6 @@ export async function travel(turn: ActiveTurn, kind: Travel, route: Route,
       if (threats.length) {
         emit("movementPaused", { actionId: turn.stamp, contentId: `movement.${kind}`, source: token,
           targets: threats.map(token => ({ token })), visibility: "gm" });
-        if (!committed && react) {
-          await saveTurn(turn, state);
-          committed = true;
-          turn = requireTurn(`${turn.identity}:${state.revision}`);
-          verify();
-          checkCell(token, from, to);
-        }
-        for (const enemy of threats) {
-          await react?.(enemy, turn);
-          verify();
-          const mover = participants(turn.combat).find(p => p.token === token);
-          if (mover && disabled(turn.combat, mover)) throw new LabError("Blocked");
-        }
-        const names = threats.map(t => foundry.utils.escapeHTML(t.name)).join(", ");
-        const proceed = await foundry.applications.api.DialogV2.confirm({
-          window: { title: turnText("Opportunity") }, rejectClose: false,
-          content: `<p class="reborn-route">${game.i18n.format("Reborn.Turn.Pause", { names })}</p>`,
-          yes: { label: "Reborn.Turn.Continue", disabled: false }, no: { label: "Reborn.Turn.Stop" }
-        });
-        if (!proceed) {
-          if (!committed) ui.notifications.info(turnText("Cancelled"));
-          return false;
-        }
         verify();
         checkCell(token, from, to);
         if (!committed) validateTravel(turn, kind, route);

@@ -151,7 +151,7 @@ export function initMarket(button:(root:HTMLElement,key:string,run:()=>Promise<u
   Hooks.on("renderGearSheet",({item},html)=>{
     const actor=item.parent;
     const root=html.querySelector<HTMLElement>(".reborn-card");
-    if (!root || !actor || actor.isToken || item.type!=="gear" || !designated() || readOnly() || item.system.reserved ||
+    if (!root || !actor || actor.isToken || item.type!=="gear" || item.system.identified===false || !designated() || readOnly() || item.system.reserved ||
         root.querySelector("[data-economy=fullValue],[data-economy=normalValue]")) return;
     const full=item.getFlag(scope,"tradeGood")===true;
     button(root,full?"normalValue":"fullValue",()=>turnWrite(async()=>{

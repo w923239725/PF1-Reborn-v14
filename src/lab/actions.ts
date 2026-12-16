@@ -239,7 +239,7 @@ export function actionBar(root:HTMLElement,actor:Actor,hud=false) {
       await game.settings.set(scope,"settlement",mode()==="auto"?"chat":"auto");
     });
   }
-  for (const item of actor.items) if (item.system.technique) {
+  for (const item of actor.items) if (item.system.identified!==false && item.system.technique) {
     const n=displayUsesLeft(actor,item);
     if (n===null) {
       const warning=root.ownerDocument.createElement("span");

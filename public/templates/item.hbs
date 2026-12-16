@@ -1,4 +1,8 @@
 <section class="reborn-card">
+  {{#if (eq document.system.identified false)}}
+  <h3>{{document.system.unidentifiedName}}</h3>
+  <p>{{localize "Reborn.Economy.unidentified"}} · {{document.system.weight}} lb</p>
+  {{else}}
   <div class="reborn-sheet-art" data-reborn-media="items">
     <img {{#if document.img}}src="{{document.img}}"{{/if}} alt="{{document.name}}">
     {{#if editable}}<button type="button" class="icon fa-solid fa-file-import" data-reborn-media-browse hidden></button>{{/if}}
@@ -27,4 +31,5 @@
   <label>{{localize "Reborn.Hero.dexCap"}}<input name="system.dexCap" type="number" min="-1" value="{{document.system.dexCap}}"></label>
   <label>{{localize "Reborn.Hero.penalty"}}<input name="system.penalty" type="number" min="0" value="{{document.system.penalty}}"></label>
   {{#if editable}}<button type="submit">{{localize "Reborn.Save"}}</button>{{/if}}
+  {{/if}}
 </section>

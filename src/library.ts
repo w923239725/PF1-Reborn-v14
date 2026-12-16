@@ -60,6 +60,10 @@ export async function search(query: string, book?: string, level?:number, ranked
   const matches = (name: string) => typeof name === "string" && name.toLowerCase().includes(needle);
   const matchesEntry=(entry:Parameters<typeof entryNames>[0])=>(match??=matchesName(query))(entry);
   function itemMatch(item:foundry.documents.Item) {
+    if (item.system?.identified===false) {
+      const view=itemView(item);
+      return matches(view.name)?view:undefined;
+    }
     const e=catalogById.get(item.system?.contentId??"");
     if (e && e.type===item.type && e.type!=="skill" && !matches(item.name) && !matchesEntry(e)) return;
     const view=itemView(item);
@@ -77,7 +81,7 @@ export async function search(query: string, book?: string, level?:number, ranked
     let index;
     try { index = await pack.getIndex(pack.documentName==="Actor" ?
       {fields:["system.secret","prototypeToken.hidden","system.bond.master","system.creature"]} :
-      core || pack.collection===`${scope}.content`?undefined:{fields:["system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
+      core || pack.collection===`${scope}.content`?undefined:{fields:["system.identified","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
     catch (error) {
       console.warn("PF1 Reborn | Unavailable index",pack.collection,error);
       ui.notifications.warn(tr("indexError"));
@@ -85,6 +89,7 @@ export async function search(query: string, book?: string, level?:number, ranked
     }
     if (!readable(pack)) continue;
     for (const item of index) {
+      if (item.system?.identified===false) continue;
       const external=packEntry(pack.collection,item._id);
       let identity=pack.documentName==="Actor"?item.system?.creature:item.system;
       if (managed && !external) continue;
@@ -138,14 +143,14 @@ export async function search(query: string, book?: string, level?:number, ranked
     for (const item of actor.items) {
       if (!item.visible || !item.testUserPermission(game.user,"OBSERVER")) continue;
       const view=itemMatch(item);
-      if (view) rows.push({name:`${actor.name} · ${view.name}`,...check(item.system??{}),open});
+      if (view) rows.push({name:`${actor.name} · ${view.name}`,...check(item.system?.identified===false?{}:item.system??{}),open});
     }
   }
   for (const doc of game.items) {
     if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) continue;
     const view=itemMatch(doc);
     if (!view) continue;
-    rows.push({ name: `${tr("world")} · ${view.name}`,...check(doc.system??{}), open: async () => {
+    rows.push({ name: `${tr("world")} · ${view.name}`,...check(doc.system?.identified===false?{}:doc.system??{}), open: async () => {
       if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) throw new Error("Permission changed");
       await doc.sheet.render({ force:true });
     } });
@@ -237,6 +242,7 @@ export function initLibrary() {
   });
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
     if (item.type!=="spell") {
+      if (item.system.identified===false) return;
       const e=catalogById.get(item.system.contentId??"");
       const external=extension(item.system.contentId??"");
       // V14 emits both the concrete sheet hook and the inherited GearSheet hook.

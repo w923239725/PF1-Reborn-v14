@@ -1,4 +1,4 @@
-# PF1 Reborn (`v1.4.6`)
+# PF1 Reborn (`v1.4.7`)
 
 **简体中文** | [English](README.en.md)
 
@@ -6,7 +6,7 @@
 
 > **问题反馈与需求建议（主要中文反馈途径）**：欢迎通过 **[【腾讯文档】PF1 Reborn 反馈收集表单](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)** 提交 Bug 报告、规则问题或体验建议（中文用户可直接使用 QQ 登录填写，无需 GitHub 账号）；也可通过 [GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues) 反馈。
 
-[**操作指南（中文）**](docs/USER_GUIDE.md) · [**User & GM Guide (EN)**](docs/USER_GUIDE.en.md) · [发布说明（v1.4.6）](RELEASE_NOTES_v1.4.6.md) · [项目计划与路线图](ROADMAP.md) · [离线世界/模组导入指南](docs/p9-world-import-cli.md) · [独立内容包样板](integrations/pf1-reborn-sample-pack/README.md) · [反馈收集表单（腾讯文档）](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h) · [许可协议（GPL-3.0）](LICENSE) · [OGL v1.0a 与 CUP 声明](OGL-1.0a.txt) · [MCP 可选桥接说明](integrations/foundry-mcp-bridge/README.md)
+[**操作指南（中文）**](docs/USER_GUIDE.md) · [**User & GM Guide (EN)**](docs/USER_GUIDE.en.md) · [发布说明（v1.4.7）](RELEASE_NOTES_v1.4.7.md) · [项目计划与路线图](ROADMAP.md) · [离线世界/模组导入指南](docs/p9-world-import-cli.md) · [独立内容包样板](integrations/pf1-reborn-sample-pack/README.md) · [反馈收集表单（腾讯文档）](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h) · [许可协议（GPL-3.0）](LICENSE) · [OGL v1.0a 与 CUP 声明](OGL-1.0a.txt) · [MCP 可选桥接说明](integrations/foundry-mcp-bridge/README.md)
 
 ---
 
@@ -39,6 +39,7 @@
 - **完整退路**：支持一键折叠或在客户端关闭底栏；关闭后原生角色卡、极简单页 NPC 卡、战斗追踪器与聊天审批全部照常运行。
 
 ### 4. GM 备团百宝箱（`P11`）、造物经济与房规扩展
+- **桌面工具**：多套早操预设、整批撤回、未鉴定物品的私密发放与揭晓、HUD 拖拽排序和本地距离环、可选暗金光标、特效绑定与不阻塞移动的反应提醒。见[操作指南](docs/USER_GUIDE.md#65-一键早操与物品鉴定)。
 - **跑团编年史（默认关闭）**：指定 GM 从日志目录选择要记的事件，插入章标与便签，按游戏时间、现实时间或章节导出。GM 全量发言（含私聊）和玩家角色扮演发言需分别开启。公开版排除私密记录；完整备份仅供 GM 保管。
 - **城镇商店**：角色目录中一键选用八档城镇规模，按书目、类别、限价和施法者等级生成可检索货架，商人背包保持为空。玩家可在角色卡询货、购买或出售；指定 GM 确认交易，可连同限量库存一起撤回。原实体店与分赃独立保留。
 - **GM 备团百宝箱（「场景 → GM 备团百宝箱」，可在世界设置开关）**：
@@ -56,7 +57,7 @@
 - 通过 `contentId` → 旧版 ID → 英文名 → 公开别名及哈希键精准桥接，仅覆盖显示名称与说明，绝不篡改规则数值；支持系统升级保留旧译文与社区译包增量刷新，每台客户端可独立选择「内容语言」而不改变 Foundry 本体界面语言。
 
 ### 6. 旧世界迁移与跨系统团本导入（`P9` + `P11.5` + `P12`）
-- **在线旧世界迁移（Foundry `13.351` / PF1 `11.11` → v14）**：配套独立模块 **`pf1-reborn-export` `v1.4.6`**，支持**模式 A（轻量结构包 + 媒体清单，按原相对路径手工补齐）**与**模式 B（按上限随包打包头像/棋子等媒体）**，保留原型棋子、场景图块、导航栏、日志页与可选加密私聊归档，不修改旧世界文件，也不静默植入隐藏补差。
+- **在线旧世界迁移（Foundry `13.351` / PF1 `11.11` → v14）**：配套独立模块 **`pf1-reborn-export` `v1.4.7`**，支持**模式 A（轻量结构包 + 媒体清单，按原相对路径手工补齐）**与**模式 B（按上限随包打包头像/棋子等媒体）**，保留原型棋子、场景图块、导航栏、日志页与可选加密私聊归档，不修改旧世界文件，也不静默植入隐藏补差。
 - **离线团本（Foundry v9–v14）**：PF1 继续使用原迁移流程。PF2e、5e、3.5e 等其他系统由指定 GM 显式确认后，迁入场景、楼层、静态区域、棋子、日志、滚动表、目录及播放列表。生物可按名关联 PF1 NPC 或新建待补卡，**不转换异系统战斗数值，不运行旧宏及区域行为**。
   - **v9–v10 NeDB**：小型世界或模块 ZIP 可直接在「角色目录 → 导入 PF1 / 跨系统团本」预检。
   - **v11–v14 LevelDB**：用 `npm run convert:world` 将世界或 Adventure 包转换为迁移 ZIP。版本信息不全时可用 `--core-version 12` 等选项指定实际主版本；大型备份可在 Linux 使用 `--copy-media`。
@@ -157,7 +158,7 @@ npm run package            # 全量校验、TypeScript 类型检查、构建双�
 - **在线 GM 要求**：多人自动落账、权限校验与玩家申请审批需要一名指定在线 GM；无 GM 在线时仍可在原生权限内手动掷骰与记账。
 - **自动化分级诚实边界**：全 CRB 623 条法术与 176 项专长均已按规则收全，其中主观效果、变形替换、自由塑形与复杂区域裁决标为 L3（记录）或 L4（手裁），由 GM 在桌面把关，不强行伪造自动结算。
 - **外部与平台边界**：HUD 优先适配桌面分辨率（实测覆盖 `1440×900` 与 `1024×768`），暂不承诺手机端与触控完整适配；第三方模块适配均提供“未安装时”的原生退路。
-- 更多细分规则与后续扩展规划请参阅 **[`ROADMAP.md`](ROADMAP.md)** 与 **[`RELEASE_NOTES_v1.4.6.md`](RELEASE_NOTES_v1.4.6.md)**。旧版世界的实测范围见[六代导入验收](docs/p9-matrix-acceptance.md)。
+- 更多细分规则与后续扩展规划请参阅 **[`ROADMAP.md`](ROADMAP.md)** 与 **[`RELEASE_NOTES_v1.4.7.md`](RELEASE_NOTES_v1.4.7.md)**。旧版世界的实测范围见[六代导入验收](docs/p9-matrix-acceptance.md)。
 
 ---
 

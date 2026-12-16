@@ -3,13 +3,22 @@ import { conditions } from "../rules/encounter";
 import { byId, allSpells as spells } from "../spells/catalog";
 import { rounds } from "../spells/schema";
 import { scale, type Bonus } from "../spells/engine";
+import { energyTypes } from "../rules/mitigation";
 
 const timer=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),end:z.int(),level:z.int().min(1).max(20),
-  kind:z.enum(["spell","condition"]),key:z.string().max(96)});
+  kind:z.enum(["spell","condition"]),key:z.string().max(96),energy:z.enum(energyTypes).optional()})
+  .refine(v=>(v.key==="resist-energy")===(v.energy!==undefined));
 export type Timed=z.infer<typeof timer>;
+const extras=new Set(["resistance","resist-energy","freedom-of-movement","death-ward","see-invisibility",
+  "heightened-awareness","bulls-strength","cats-grace"]);
+export function durationSeconds(spell:typeof spells[number],level:number) {
+  if (spell.id==="resistance") return 60;
+  if (spell.id==="bulls-strength" || spell.id==="cats-grace") return 60*level;
+  return 6*(rounds(spell.rule.duration,level)??0);
+}
 // Pools, reactions and area membership need a combat ledger. Never create
 // a second copy of those sources in the world clock.
-export const timedSpells=spells.filter(({rule:r})=>r.kind==="auto" && !r.region && !r.damage && !r.healing &&
+export const timedSpells=spells.filter(({id,rule:r})=>extras.has(id) || r.kind==="auto" && !r.region && !r.damage && !r.healing &&
   !r.sr && !r.save && !r.touch && !r.chooseEnergy && !r.counter && r.modifiers?.length &&
   r.modifiers.every(m=>!m.filter && m.stats.every(s=>["ac","attack","save","damage","skill","speed","ref","perception","missileImmunity"].includes(s))) &&
   !!rounds(r.duration,1));
@@ -26,10 +35,15 @@ export function visibleTimers(a:foundry.documents.Actor) {
     return [];
   }
 }
+export function timerBonuses(v:Timed):Bonus[] {
+  if (v.kind!=="spell") return [];
+  if (v.key==="resistance") return [{source:v.key,stat:"save",type:"resistance",value:1}];
+  if (v.key==="heightened-awareness") return [{source:v.key,stat:"perception",type:"competence",value:2}];
+  const r=byId.get(v.key)?.rule;
+  if (!r || r.kind!=="auto") return [];
+  return (r.modifiers??[]).flatMap(m=>m.stats.map(stat=>({source:v.key,stat,type:m.type,value:scale(m.value,v.level),
+    ...(v.energy && {energy:v.energy})})));
+}
 export function timedBonuses(a:foundry.documents.Actor):Bonus[] {
-  return visibleTimers(a).flatMap(v=>{
-    const r=v.kind==="spell" && byId.get(v.key)?.rule;
-    if (!r || r.kind!=="auto") return [];
-    return (r.modifiers??[]).flatMap(m=>m.stats.map(stat=>({source:v.key,stat,type:m.type,value:scale(m.value,v.level)})));
-  });
+  return visibleTimers(a).flatMap(timerBonuses);
 }

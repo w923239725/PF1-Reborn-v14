@@ -3,29 +3,47 @@ import { LabError } from "../lab/settlement";
 import { themes } from "../preferences";
 import { syncParchment } from "../character/parchment";
 import { circles, tabs, tiles, type Tab } from "./actions";
+import { drawRange, moveTile, orderKey, readOrder, sortRows, writeOrder, type RangePreview } from "./gestures";
 import { glyph } from "./icons";
 import { badges, controls, dispatch, economy, focus, label, recheck, type Focus, type Tile } from "./turn";
 
-const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle";
+const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle,.reborn-routine";
+const dialogs="dialog.application:has(> .window-content :is(.reborn-battle,.reborn-route,.reborn-attack,.reborn-legacy,.reborn-shop,.reborn-routine,.pf1-reborn-grid,.pf1-reborn-prep))";
+const cursorTargets=`${surfaces},${dialogs}`;
+const wording=(zh:string,en:string)=>game.i18n.lang==="cn"?zh:en;
 function theme() {
   const value=game.settings.get(scope,"theme");
   return themes.find(v=>v===value)??themes[0];
 }
+function enabled(key:"hudRangeRing"|"fantasyCursor") {
+  try {
+    const value=game.settings.get(scope,key);
+    if (typeof value==="boolean") return value;
+  } catch { /* May be called before integrations are registered. */ }
+  return key==="hudRangeRing";
+}
+function setCursor(el:HTMLElement,on:boolean) {
+  if (on) el.dataset.pf1FantasyCursor="";
+  else delete el.dataset.pf1FantasyCursor;
+}
 export function skin(parent:ParentNode) {
-  const value=theme();
-  for (const el of parent.querySelectorAll<HTMLElement>(surfaces)) {
+  const value=theme(),cursor=value==="fantasy" && enabled("fantasyCursor");
+  for (const el of parent.querySelectorAll<HTMLElement>(cursorTargets)) {
     try {
-      syncParchment(el,value==="legacy",badges);
-      el.dataset.pf1Theme=value;
+      if (el.matches(surfaces)) {
+        syncParchment(el,value==="legacy",badges);
+        el.dataset.pf1Theme=value;
+      }
+      setCursor(el,cursor);
     } catch (error) {
       console.warn("Reborn | Skipped a card during theme change",error);
     }
   }
 }
 
-function updateTheme() {
+function updateWindows(update:(doc:Document)=>void) {
   const documents=new Set([document]);
-  for (const app of foundry.applications.instances.values()) {
+  for (const app of foundry.applications?.instances?.values()??[]) {
     try {
       const doc=app.element?.ownerDocument;
       if (typeof doc?.querySelectorAll==="function" && !doc.defaultView?.closed) documents.add(doc);
@@ -34,15 +52,31 @@ function updateTheme() {
     }
   }
   for (const doc of documents) {
-    try {skin(doc);}
+    try {update(doc);}
     catch (error) {console.warn("Reborn | Cannot update window theme",error);}
   }
+}
+
+function updateTheme() {
+  updateWindows(skin);
+  hovered?.repaint();
+}
+
+export function refreshGestures():void {
+  const cursor=theme()==="fantasy" && enabled("fantasyCursor");
+  updateWindows(doc=>{
+    for (const el of doc.querySelectorAll<HTMLElement>(cursorTargets)) setCursor(el,cursor);
+  });
+  if (root) setCursor(root,cursor);
+  hovered?.repaint();
 }
 
 let root:HTMLElement|undefined,previous:Focus|null=null;
 let folded=false,busy=false,tab:Tab="attacks",circle="",page=0,slots=5,selection="";
 let scheduled:false|(()=>void)=false,frame:number|undefined,deadline:number|undefined;
 let observer:ResizeObserver|undefined,restoring=false;
+let hovered:{el:HTMLElement;repaint:()=>void}|undefined,destroyRing:(()=>void)|undefined;
+let rangeObserver:MutationObserver|undefined,cancelDrag:(()=>void)|undefined;
 function node<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,cls="",value="") {
   const el=document.createElement(tag);
   if (cls) el.className=cls;
@@ -58,9 +92,32 @@ function cancelPending() {
 }
 function remove() {
   cancelPending();
+  clearHover();
+  cancelDrag?.();
   root?.remove();
   root=undefined;previous=null;
   observer?.disconnect();
+}
+function clearRing() {
+  rangeObserver?.disconnect();
+  destroyRing?.();
+  destroyRing=undefined;
+  if (root) delete root.dataset.pf1RangePreview;
+}
+function clearHover() {
+  hovered=undefined;
+  clearRing();
+  const tip=root?.querySelector<HTMLElement>(".pf1-tip");
+  if (tip) tip.hidden=true;
+}
+function rangeText(preview:RangePreview) {
+  const names={
+    melee:wording("近战触及","Melee reach"),dead:wording("死区","Dead zone"),
+    increment:wording("远程首档","First range increment"),spell:wording("施法距离","Spell range"),
+    close:wording("近距","Close"),medium:wording("中距","Medium"),long:wording("远距","Long")
+  };
+  const distances=preview.rings.map(({kind,feet})=>`${names[kind]} ${feet} ${label("unit")}`).join(" · ");
+  return `${preview.reference?wording("仅三档参考（非此法术距离）","Reference only (not this spell’s range)"):wording("距离预览","Distance preview")}: ${distances}`;
 }
 function place(redraw=true) {
   if (!root) return;
@@ -93,16 +150,33 @@ function watchLayout(redraw=true) {
   }
   place(redraw);
 }
-function hint(view:Focus,el:HTMLElement,title:string,detail:Tile["hint"]) {
+function hint(view:Focus,el:HTMLElement,title:string,detail:Tile["hint"],range?:Tile["range"]) {
   const show=()=>{
-    if (restoring || !root?.contains(el)) return;
+    if (restoring || cancelDrag || !root?.contains(el) || !el.isConnected) return;
     const tip=root.querySelector<HTMLElement>(".pf1-tip")!;
     try {
       recheck(view);
       tip.replaceChildren();
       node(tip,"strong","",title);
       node(tip,"span","",hintText(detail));
+      if (range && hovered?.el===el) {
+        clearRing();
+        if (enabled("hudRangeRing")) try {
+          const preview=range();
+          if (preview && (destroyRing=drawRange(view.token,preview))) {
+            root.dataset.pf1RangePreview=preview.reference?"reference":"distance";
+            node(tip,"span","pf1-range-hint",rangeText(preview));
+            if (typeof MutationObserver==="function") {
+              rangeObserver??=new MutationObserver(()=>{
+                if (hovered && !hovered.el.isConnected) clearHover();
+              });
+              rangeObserver.observe(document.body,{childList:true,subtree:true});
+            }
+          }
+        } catch {clearRing();}
+      }
     } catch (error) {
+      if (hovered?.el===el) clearHover();
       tip.hidden=true;
       if (error instanceof LabError && error.code==="StaleTurn") {remove();refreshHud();}
       else report(error);
@@ -112,8 +186,17 @@ function hint(view:Focus,el:HTMLElement,title:string,detail:Tile["hint"]) {
     const bounds=root.getBoundingClientRect(),r=el.getBoundingClientRect();
     tip.style.left=`${Math.max(0,Math.min(bounds.width-tip.offsetWidth,r.left-bounds.left+r.width/2-tip.offsetWidth/2))}px`;
   };
-  const hide=()=>{const tip=root?.querySelector<HTMLElement>(".pf1-tip");if(tip) tip.hidden=true;};
-  el.addEventListener("mouseenter",show);el.addEventListener("focus",show);
+  const hide=()=>{
+    if (hovered?.el===el) clearHover();
+    else if (!hovered) {const tip=root?.querySelector<HTMLElement>(".pf1-tip");if(tip) tip.hidden=true;}
+  };
+  el.addEventListener("mouseenter",()=>{
+    if (cancelDrag) return;
+    clearHover();
+    if (range) hovered={el,repaint:show};
+    show();
+  });
+  el.addEventListener("focus",show);
   el.addEventListener("mouseleave",hide);el.addEventListener("blur",hide);
 }
 export function hintText(detail:Tile["hint"]) {
@@ -129,7 +212,7 @@ function button(parent:HTMLElement,key:string,title:string,run?:()=>unknown) {
   b.setAttribute("aria-label",title);
   if (!run) b.setAttribute("aria-disabled","true");
   else b.addEventListener("click",async event=>{
-    if (busy || event.detail>1 || !b.isConnected || !root?.contains(b)) return;
+    if (busy || cancelDrag || event.detail>1 || !b.isConnected || !root?.contains(b)) return;
     busy=true;root.setAttribute("aria-busy","true");
     try {await run();}
     catch(error) {report(error);}
@@ -143,7 +226,8 @@ function action(parent:HTMLElement,view:Focus,tile:Tile,source:(v:Focus)=>Tile[]
   b.append(glyph(tile.icon));
   node(b,"span","",tile.name);
   if (tile.count!=null) node(b,"b","",tile.count);
-  hint(view,b,tile.name,tile.hint);
+  hint(view,b,tile.name,tile.hint,tile.range);
+  return b;
 }
 function identity(parent:HTMLElement,view:Focus) {
   const {actor,token,turn}=view,{hp,ac,initiative}=actor.system;
@@ -195,22 +279,127 @@ function toolbar(parent:HTMLElement,view:Focus) {
   }
   const current=tab,level=circle;
   const source=(v:Focus)=>tiles(v,current,level);
-  const rows=source(view);
+  const key=orderKey(game.world?.id,view.user.id,view.actor.uuid??view.actor.id,current);
+  const order=readOrder(key),rows=sortRows(source(view),order);
+  if (key) {
+    const reset=button(group,"reset-order",wording("恢复本页签默认顺序","Restore this tab’s default order"),
+      order.length?()=>{if (writeOrder(key)) page=0;}:undefined);
+    node(reset,"span","",wording("恢复默认","Reset order"));
+  }
   const bar=node(center,"div","pf1-bar");
+  bar.dataset.pf1ActionTab=current;
   const size=slots;
   const pages=Math.ceil(rows.length/size);
   page=Math.min(page,Math.max(0,pages-1));
+  let dragged:HTMLButtonElement|undefined,marker:HTMLButtonElement|undefined;
+  let pager:HTMLButtonElement|undefined,timer:ReturnType<typeof setTimeout>|undefined;
+  const clearMarker=()=>{if (marker) delete marker.dataset.pf1Drop;marker=undefined;};
+  const clearPager=()=>{
+    clearTimeout(timer);
+    timer=undefined;
+    if (pager) delete pager.dataset.pf1Drop;
+    pager=undefined;
+  };
+  const showPage=()=>{
+    for (const [i,b] of buttons.entries()) {
+      const visible=Math.floor(i/size)===page;
+      b.hidden=!visible && b!==dragged;
+      b.tabIndex=visible?0:-1;
+      if (!visible && b===dragged) b.dataset.pf1DragCarried="";
+      else delete b.dataset.pf1DragCarried;
+    }
+    if (previousPage) previousPage.lastElementChild!.textContent=String(page+1);
+  };
+  const finish=()=>{
+    clearMarker();
+    clearPager();
+    if (!dragged) return;
+    delete dragged.dataset.pf1Dragging;
+    delete bar.dataset.pf1Sorting;
+    dragged=undefined;
+    if (cancelDrag===finish) cancelDrag=undefined;
+    showPage();
+  };
+  const accepts=(event:DragEvent)=>{
+    if (!dragged || !bar.isConnected || !root?.contains(bar) || cancelDrag!==finish) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect="move";
+    return true;
+  };
   const arrow=(back:boolean)=>{
-    const k=back?"previous":"next";
-    const b=button(bar,k,label(k),()=>{page=(page+(back?-1:1)+pages)%pages;});
+    const k=back?"previous":"next",step=back?-1:1;
+    const turnPage=()=>{page=(page+step+pages)%pages;};
+    const b=button(bar,k,label(k),turnPage);
     b.append(glyph(back?k:"nextPage"));
     b.className="pf1-page";
     node(b,"small","",back?String(page+1):`/${pages}`);
+    b.addEventListener("dragover",event=>{
+      if (!accepts(event)) return;
+      clearMarker();
+      if (pager===b) return;
+      clearPager();
+      pager=b;
+      b.dataset.pf1Drop="page";
+      timer=setTimeout(()=>{
+        if (dragged && pager===b) {turnPage();showPage();}
+      },450);
+    });
+    b.addEventListener("dragleave",event=>{
+      if (pager===b && !(event.relatedTarget instanceof Node && b.contains(event.relatedTarget))) clearPager();
+    });
+    return b;
   };
-  if (pages>1) arrow(true);
-  for (const tile of rows.slice(page*size,page*size+size)) action(bar,view,tile,source);
+  const previousPage=pages>1?arrow(true):undefined;
+  const keys=rows.map(t=>t.key);
+  const buttons=rows.map(tile=>{
+    const b=action(bar,view,tile,source);
+    if (!key || rows.length<2) return b;
+    b.draggable=true;
+    b.dataset.pf1SortKey=tile.key;
+    b.addEventListener("dragstart",event=>{
+      if (!event.dataTransfer || busy || b.hidden || !root?.contains(b)) {event.preventDefault();return;}
+      clearHover();
+      cancelDrag?.();
+      dragged=b;
+      cancelDrag=finish;
+      b.dataset.pf1Dragging="";
+      bar.dataset.pf1Sorting="";
+      event.dataTransfer.effectAllowed="move";
+      // The payload is only a browser drag marker. Keep item and actor keys in this closure.
+      event.dataTransfer.setData("text/plain","PF1 HUD");
+      event.stopPropagation();
+    });
+    b.addEventListener("dragend",finish);
+    const after=(event:DragEvent)=>{
+      const rect=b.getBoundingClientRect();
+      return event.clientX>=rect.left+rect.width/2;
+    };
+    b.addEventListener("dragover",event=>{
+      if (!accepts(event)) return;
+      clearPager();
+      clearMarker();
+      if (b!==dragged) {
+        marker=b;
+        b.dataset.pf1Drop=after(event)?"after":"before";
+      }
+    });
+    b.addEventListener("dragleave",event=>{
+      if (marker===b && !(event.relatedTarget instanceof Node && b.contains(event.relatedTarget))) clearMarker();
+    });
+    b.addEventListener("drop",event=>{
+      if (!accepts(event)) return;
+      const from=dragged?.dataset.pf1SortKey,insertAfter=after(event);
+      finish();
+      if (!from) return;
+      const next=moveTile(keys,readOrder(key),from,tile.key,insertAfter);
+      if (next && writeOrder(key,next)) refreshHud();
+    });
+    return b;
+  });
   if (pages>1) arrow(false);
   if (!rows.length) node(bar,"small","",label("empty"));
+  showPage();
 }
 
 export function renderHud() {
@@ -218,7 +407,7 @@ export function renderHud() {
   if (!view) {remove();return;}
   const selected=`${view.user.id}:${view.token.parent.id}:${view.token.id}:${view.actor.id}`;
   if (selection!==selected) {selection=selected;page=0;tab="attacks";circle="";}
-  if (!root) {
+  if (!root?.isConnected) {
     root=node(document.body,"aside","pf1-reborn-dock");
     root.setAttribute("aria-label",label("name"));
     watchLayout(false);
@@ -226,8 +415,11 @@ export function renderHud() {
   const dock=root;
   const focused=previous?.token===view.token && dock.contains(document.activeElement) && document.activeElement instanceof HTMLElement?
     document.activeElement.dataset.dock:undefined;
+  clearHover();
+  cancelDrag?.();
   previous=view;
   dock.dataset.pf1Theme=theme();
+  setCursor(dock,dock.dataset.pf1Theme==="fantasy" && enabled("fantasyCursor"));
   dock.dataset.folded=String(folded);
   dock.dataset.idle=String(!view.turn);
   dock.dataset.writer=String(view.gm);
@@ -249,7 +441,7 @@ export function renderHud() {
   }
   if (focused) {
     restoring=true;
-    try {[...dock.querySelectorAll<HTMLElement>("[data-dock]")].find(b=>b.dataset.dock===focused)?.focus({preventScroll:true});}
+    try {[...dock.querySelectorAll<HTMLElement>("[data-dock]")].find(b=>!b.hidden && b.dataset.dock===focused)?.focus({preventScroll:true});}
     finally {restoring=false;}
   }
 }
@@ -263,6 +455,7 @@ export function portraitPath(img:string) {
 export function refreshHud() {
   if (!game.ready) return;
   if (!game.settings.get(scope,"nativeHUD")) {remove();return;}
+  clearHover();
   if (scheduled) return;
   const draw=()=>{
     if (scheduled!==draw) return;
@@ -285,7 +478,15 @@ export function initHud() {
     choices:Object.fromEntries(themes.map(t=>[t,`Reborn.Dock.${t}`])),onChange:updateTheme});
   Hooks.on("renderCreatureSheet",(_,html)=>skin(html));
   Hooks.on("renderChatMessageHTML",(_,html)=>skin(html));
-  for (const name of ["ready","canvasReady","updateCombat","deleteCombat",
+  const applyCursor=(_:unknown,html:HTMLElement)=>{
+    if (typeof html?.matches!=="function" || !enabled("fantasyCursor") || theme()!=="fantasy") return;
+    if (html.matches(cursorTargets)) setCursor(html,true);
+    for (const el of html.querySelectorAll<HTMLElement>(cursorTargets)) setCursor(el,true);
+  };
+  Hooks.on("renderApplicationV2",applyCursor);
+  Hooks.on("renderDialogV2",applyCursor);
+  Hooks.on("ready",()=>{refreshGestures();refreshHud();});
+  for (const name of ["canvasReady","updateCombat","deleteCombat",
     "createCombatant","updateCombatant","deleteCombatant","updateUser","updateScene",
     "updateLevel","deleteToken","deleteActor","createWall","deleteWall","updateWall","updateRegion","deleteRegion"] as const)
     Hooks.on(name,refreshHud);
@@ -310,7 +511,13 @@ export function initHud() {
     if (previous && (item.parent===previous.actor || item.parent===previous.token.baseActor)) refreshHud();
   });
   Hooks.on("updateActorDelta",refreshHud);
-  Hooks.on("updateSetting",s=>{if (s.key.startsWith(`${scope}.`)) refreshHud();});
+  Hooks.on("updateSetting",s=>{
+    if (s.key===`${scope}.hudRangeRing` || s.key===`${scope}.fantasyCursor`) refreshGestures();
+    else if (s.key!==`${scope}.theme` && s.key.startsWith(`${scope}.`)) refreshHud();
+  });
   for (const name of ["collapseSidebar","renderSidebar","renderHotbar"] as const) Hooks.on(name,()=>watchLayout());
   window.addEventListener("resize",()=>place());
+  const blur=()=>{clearHover();cancelDrag?.();};
+  window.addEventListener("blur",blur);
+  document.addEventListener?.("visibilitychange",()=>{if (document.hidden) blur();});
 }

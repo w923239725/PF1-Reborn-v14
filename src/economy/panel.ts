@@ -278,6 +278,7 @@ function detail(e:Draft) {
     const name=game.actors.get(s.actor)?.name??s.actor;
     if (s.kind==="wallet") return `${name} · ${gold(total(s.before))} → ${gold(total(s.after))}`;
     if (s.kind==="spell") return `${name} · ${s.key} · ${s.before.length} → ${s.after.length}`;
+    if (s.kind==="timed") return `${name} · ${s.after.map(v=>v.key).join(", ")}`;
     if (s.kind==="stock") return `${name} · ${s.key} · ${t("soldCount")} ${s.before} → ${s.after}`;
     return `${name} · ${s.before?.name??s.after?.name} · ${s.before?.system.quantity??0} → ${s.after?.system.quantity??0}`;
   }).join("\n");
@@ -328,7 +329,7 @@ export function initEconomy() {
       if (!a.system.build) {
         button(bar,"inventory",async()=>{
           const choice=await input(money(a),select("stock",option("new",t("new"))+
-            [...a.items].filter(i=>i.type==="gear" && !i.system.reserved).map(i=>option(i.id,itemLabel(i))).join("")));
+            [...a.items].filter(i=>i.type==="gear" && i.system.identified!==false && !i.system.reserved).map(i=>option(i.id,itemLabel(i))).join("")));
           if (choice) await gear(a,choice.stock==="new"?undefined:String(choice.stock));
         });
         button(bar,"wallet",()=>wallet(a));

@@ -1,0 +1,16 @@
+/* Original 32 × 32 dark-gold facets. The marker is set only on PF1 Reborn surfaces. */
+[data-pf1-fantasy-cursor] {
+  --pf1-cursor-idle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 24 12l-9 3 6 9-5 4-6-10-5 8Z' fill='%231c1514' stroke='%23110e12' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='m2 2 22 10-12 1-7 13Z' fill='%23bc8740'/%3E%3Cpath d='m2 2 10 11-2 5-5 8Z' fill='%2372512d'/%3E%3Cpath d='m12 13 3 2 6 9-5 4-6-10Z' fill='%2399763f'/%3E%3Cpath d='m2 2 22 10-12 1Zm10 11 4 15 3-3Z' fill='%23f2d594'/%3E%3C/svg%3E") 2 2, default;
+  --pf1-cursor-action: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 25 10l-8 5-3 5-8 7Z' fill='%23211616' stroke='%23110e12' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='m2 2 23 8-12 4-7 13Z' fill='%23cb963f'/%3E%3Cpath d='m2 2 11 12-7 13 3-13Z' fill='%23835b31'/%3E%3Cpath d='m2 2 23 8-12 4Z' fill='%23ffe9ad'/%3E%3Cpath d='m17 16 6 2 4 5-5 7-6-4-1-5Z' fill='%23392b23' stroke='%23110e12' stroke-width='2'/%3E%3Cpath d='m21 19 5 4-4 5-4-4Z' fill='%23e4b85c'/%3E%3Cpath d='m21 19 5 4-5 1Z' fill='%23fff1bc'/%3E%3C/svg%3E") 2 2, pointer;
+  --pf1-cursor-blocked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 24 12l-10 3-9 12Z' fill='%2323181a' stroke='%23110e12' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='m2 2 22 10-11 1-8 14Z' fill='%23886643'/%3E%3Cpath d='m2 2 22 10-11 1Z' fill='%23d1ad75'/%3E%3Cpath d='m19 15 8 2 3 7-5 6-8-2-3-7Z' fill='%2335262a' stroke='%23110e12' stroke-width='2'/%3E%3Cpath d='m19 17 7 2 2 5-4 4-6-2-2-5Z' fill='none' stroke='%23b88358'/%3E%3Cpath d='m18 19 8 7' stroke='%23f2af82' stroke-width='2'/%3E%3C/svg%3E") 2 2, not-allowed;
+  cursor: var(--pf1-cursor-idle);
+}
+[data-pf1-fantasy-cursor] :is(button,a[href],summary,select,label[for],input[type="checkbox"],input[type="radio"],[role="button"],[draggable="true"]),
+.pf1-reborn-dock[data-pf1-fantasy-cursor] button {
+  cursor: var(--pf1-cursor-action);
+}
+[data-pf1-fantasy-cursor] :is(:disabled,[aria-disabled="true"]),
+.pf1-reborn-dock[data-pf1-fantasy-cursor] button[aria-disabled="true"]:not([draggable="true"]) {
+  cursor: var(--pf1-cursor-blocked);
+}
+.pf1-reborn-dock[data-pf1-fantasy-cursor] button[draggable="true"] { cursor: var(--pf1-cursor-action); }

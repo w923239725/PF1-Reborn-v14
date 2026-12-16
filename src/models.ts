@@ -41,6 +41,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       npcScores:new ObjectField({required:true,nullable:false,initial:{}}),
       stature:new ObjectField({required:true,nullable:false,initial:{base:"auto",shape:"tall"}}),
       loadout:new ObjectField({required:true,nullable:false,initial:defaultLoadout}),
+      spellFx:new ObjectField({required:true,nullable:false,initial:{}}),
       timed:new ObjectField({required:true,nullable:false,initial:{entries:[]}}),
       venue:new foundry.data.fields.StringField({required:true,initial:"none"}),
       secret:new BooleanField({initial:false}),
@@ -178,6 +179,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
 
 function provenance() {
   return {
+    fxPreset:new foundry.data.fields.ObjectField({required:false,nullable:true,initial:null}),
     sourceBook:new foundry.data.fields.ObjectField({required:false,nullable:true,initial:null}),
     sourcePack:new foundry.data.fields.StringField({required:false,initial:""}),
     sourcePage:new foundry.data.fields.StringField({required:false,initial:""})
@@ -187,6 +189,11 @@ export class GearData extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     return {
       ...provenance(),
+      identified:new foundry.data.fields.BooleanField({initial:true}),
+      unidentifiedName:new foundry.data.fields.StringField({required:false,initial:""}),
+      identifyDC:optionalScore(),
+      identifySkill:new foundry.data.fields.StringField({required:false,initial:""}),
+      seal:new foundry.data.fields.StringField({required:false,initial:""}),
       contentId:new foundry.data.fields.StringField({required:false,initial:""}),
       summary:new foundry.data.fields.StringField({required:false,initial:""}),
       quantity: bounded(1,0,1000000),house:house(),

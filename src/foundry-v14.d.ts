@@ -61,6 +61,7 @@ declare namespace foundry {
         venue:string;
         creature?:({challengeRating?:number;creatureType?:string;traits?:string[];level?:number}&import("./governance/sources").Identity)|null;
         loadout:import("./rules/loadout").Loadout;
+        spellFx:Record<string,import("./qol/fx").FxPreset>;
         npcScores:Partial<import("./character/rules").Scores>;
         stature:import("./rules/size").Stature;
         timed:{entries:import("./time/effects").Timed[]};
@@ -233,7 +234,7 @@ interface LabPack {
   visible: boolean;
   documentName: string;
   testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
-  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
+  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {identified?:boolean;creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
   getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
 }
 interface LabUser {
@@ -397,6 +398,8 @@ declare const game: {
     register(scope:string,key:"theme",config:{name:string;hint:string;scope:"client";config:true;type:StringConstructor;default:string;
       choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
+    get(scope:string,key:"reactionAlert"):string;
+    register(scope:string,key:"reactionAlert",config:{name:string;scope:"client";type:StringConstructor;default:string;choices:Record<string,string>;config:true;onChange:()=>void}):void;
     get(scope:string,key:typeof import("./preferences").switches[number][0]):boolean;
     register(scope:string,key:typeof import("./preferences").switches[number][0],
       config:{name:string;scope:"world"|"client";type:BooleanConstructor;default:boolean;config:true;requiresReload?:boolean;onChange?:()=>void}):void;
@@ -426,6 +429,7 @@ declare const ui: {
 };
 declare const Hooks: {
   on(event:"createChatMessage",callback:(message:LabMessage)=>void):void;
+  on(event:"renderApplicationV2"|"renderDialogV2",callback:(app:unknown,html:HTMLElement)=>void):void;
   on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;
   on(event:"setup",callback:()=>void):void;
   on(event:"renderCompendium",callback:(app:{collection:LabPack},html:HTMLElement)=>void):void;
@@ -439,6 +443,7 @@ declare const Hooks: {
   on(event:"preDeleteItem",callback:(item:foundry.documents.Item,options:{rebornLedger?:boolean})=>boolean|undefined):void;
   on(event: "renderActorDirectory" | "renderItemDirectory" | "renderCompendiumDirectory" | "renderSceneDirectory" | "renderJournalDirectory", callback: (app: unknown, html: HTMLElement) => void): void;
   on(event:"updateScene",callback:(scene:LabScene,changes:{active?:boolean})=>void):void;
+  on(event:"updateCombat",callback:(combat:foundry.documents.Combat,changes:object)=>void):void;
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
     "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;

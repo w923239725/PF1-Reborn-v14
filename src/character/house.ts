@@ -73,6 +73,7 @@ export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number)
   for (const i of a.items) {
     const s=i.system;
     if (i.type==="gear") {
+      if (s.identified===false) continue;
       const slot=magicSlot(s.contentId);
       if (!s.carried || !s.quantity || s.reserved) continue;
       if (s.kind!=="gear" || slot && slot!=="none") {

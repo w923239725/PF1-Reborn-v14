@@ -1,0 +1,186 @@
+.reborn-routine[data-pf1-theme] {
+  --routine-bg: #222630;
+  --routine-surface: #303642;
+  --routine-input: #1a1e27;
+  --routine-ink: #f5f2ea;
+  --routine-muted: #c4ccd9;
+  --routine-line: #656f81;
+  --routine-accent: #bbd4ff;
+  --routine-accent-ink: #111a2b;
+  --routine-danger: #ffb9b3;
+  --routine-radius: .35rem;
+  color-scheme: dark;
+  display: grid;
+  align-content: start;
+  gap: .65rem;
+  min-width: 0;
+  max-height: 75vh;
+  max-height: 75dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: .8rem;
+  color: var(--routine-ink);
+  background: var(--routine-bg);
+  border: 1px solid var(--routine-line);
+  border-radius: var(--routine-radius);
+}
+
+.reborn-routine[data-pf1-theme="classic"] {
+  --routine-radius: .25rem;
+}
+
+.reborn-routine[data-pf1-theme="fantasy"] {
+  --routine-bg: #192720;
+  --routine-surface: #23382d;
+  --routine-input: #14251e;
+  --routine-ink: #fff3d8;
+  --routine-muted: #d8d8ba;
+  --routine-line: #99865c;
+  --routine-accent: #efcf83;
+  --routine-accent-ink: #261b0c;
+  --routine-danger: #ffb4a1;
+  --routine-radius: .6rem;
+  background-image: linear-gradient(140deg, #32463a, transparent 62%);
+}
+
+.reborn-routine[data-pf1-theme="legacy"] {
+  --routine-bg: #f1e2bb;
+  --routine-surface: #f9edce;
+  --routine-input: #fdf2d5;
+  --routine-ink: #302316;
+  --routine-muted: #59442e;
+  --routine-line: #96764e;
+  --routine-accent: #734422;
+  --routine-accent-ink: #fff5dc;
+  --routine-danger: #8a3026;
+  --routine-radius: .2rem;
+  color-scheme: light;
+  background-image: radial-gradient(ellipse at 30% 0, #fff5d8, transparent 75%);
+}
+
+.reborn-routine[data-pf1-theme] :is(p, ol, ul) {
+  margin: 0;
+}
+
+.reborn-routine[data-pf1-theme] :is([data-routine-entries], [data-routine-picked]) {
+  padding: 0;
+  list-style: none;
+}
+
+.reborn-routine[data-pf1-theme] :is([data-routine-entries], [data-routine-targets], [data-routine-confirm], fieldset) {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+}
+
+.reborn-routine[data-pf1-theme] :is(fieldset, [data-routine-confirm]) {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .65rem;
+  background: var(--routine-surface);
+  border: 1px solid var(--routine-line);
+  border-radius: var(--routine-radius);
+}
+
+.reborn-routine[data-pf1-theme] legend {
+  padding-inline: .35rem;
+  color: var(--routine-accent);
+  font-weight: 700;
+}
+
+.reborn-routine[data-pf1-theme]:is([data-pf1-theme="fantasy"], [data-pf1-theme="legacy"]) legend {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.15rem;
+}
+
+.reborn-routine[data-pf1-theme] [data-routine-fields] {
+  display: grid;
+  gap: .55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.reborn-routine[data-pf1-theme] label {
+  display: grid;
+  gap: .2rem;
+  min-width: 0;
+}
+
+.reborn-routine[data-pf1-theme] :is([data-routine-actions], [data-routine-picked], [data-routine-picked] li) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+
+.reborn-routine[data-pf1-theme] [data-routine-picked] li {
+  max-width: 100%;
+  padding-inline: .5rem .2rem;
+  background: var(--routine-bg);
+  border: 1px solid var(--routine-line);
+  border-radius: var(--routine-radius);
+}
+
+.reborn-routine[data-pf1-theme] :is(button, input, select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.8rem;
+  height: auto;
+  margin: 0;
+  color: var(--routine-ink);
+  background: var(--routine-input);
+  border: 1px solid var(--routine-line);
+  border-radius: var(--routine-radius);
+}
+
+.reborn-routine[data-pf1-theme] :is(input, select) {
+  width: 100%;
+}
+
+.reborn-routine[data-pf1-theme] button {
+  justify-self: start;
+  width: auto;
+  line-height: 1.3;
+  padding: .2rem .55rem;
+  white-space: normal;
+}
+
+.reborn-routine[data-pf1-theme] [data-routine-action="remove-target"] {
+  min-height: 1.5rem;
+  padding: .1rem .35rem;
+  border-color: transparent;
+}
+
+.reborn-routine[data-pf1-theme] :is(button, input, select):focus-visible {
+  outline: 2px solid var(--routine-accent);
+  outline-offset: 2px;
+}
+
+.reborn-routine[data-pf1-theme] button:enabled:hover {
+  border-color: var(--routine-accent);
+  box-shadow: none;
+}
+
+.reborn-routine[data-pf1-theme] :is(button, input, select):disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.reborn-routine[data-pf1-theme] [data-routine-action="run"]:enabled {
+  color: var(--routine-accent-ink);
+  background: var(--routine-accent);
+  border-color: var(--routine-accent);
+  font-weight: 700;
+}
+
+.reborn-routine[data-pf1-theme] :is([data-routine-hint], [data-routine-validation]) {
+  color: var(--routine-muted);
+}
+
+.reborn-routine[data-pf1-theme] :is([data-routine-warning], [data-routine-state="error"], [data-routine-action="delete"]:enabled) {
+  color: var(--routine-danger);
+}
+
+.reborn-routine[data-pf1-theme] :is([data-routine-warning], [data-routine-validation], [data-routine-entries], [data-routine-picked]):empty,
+.reborn-routine[data-pf1-theme] [hidden] {
+  display: none;
+}

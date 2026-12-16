@@ -1,0 +1,24 @@
+.reborn-reaction {
+  position: fixed;
+  z-index: 90;
+  inset: 12% auto auto 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .8rem;
+  border: 1px solid #d4aa63;
+  border-radius: .4rem;
+  background: #21292c;
+  color: #fff3d5;
+  pointer-events: none;
+}
+.reborn-reaction[data-chat] { position: static; transform: none; }
+.reborn-reaction > button { pointer-events: auto; width: 2rem; color: inherit; }
+.pf1-reborn-dock.reborn-pulse { outline: 2px solid #ffc96c; }
+@media (prefers-reduced-motion: no-preference) {
+  .pf1-reborn-dock.reborn-pulse { animation: reborn-reaction-pulse .65s ease-in-out 6 alternate; }
+}
+@keyframes reborn-reaction-pulse { to { box-shadow: 0 0 1rem #fbb954; } }
+.reborn-identification[data-identification="passed"] { color: #257443; }
+.reborn-identification[data-identification="failed"] { color: #b04339; }

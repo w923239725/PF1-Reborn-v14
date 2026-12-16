@@ -3,6 +3,7 @@ import { language, localizeEntry, localeScope, own, publicLocaleText } from "./l
 import { classPools, specialties } from "./character";
 import type { Derived } from "../character/rules";
 import { extension } from "../governance/registry";
+import { appearance } from "../qol/appearance";
 
 export const readableItem=(item:foundry.documents.Item)=>item.visible && item.testUserPermission(game.user,"OBSERVER");
 
@@ -81,6 +82,8 @@ export function skillLabels(actor:foundry.documents.Actor) {
 }
 export function itemView(item:foundry.documents.Item) {
   const s=item.system;
+  if (item.type==="gear" && s?.identified===false)
+    return {name:appearance(s),description:game.i18n.lang==="cn"?"未鉴定":"Unidentified",aliases:[] as string[]};
   const e=catalogById.get(s?.contentId??"");
   const title=publicName(item.name);
   const summary=s?.summary && publicName(s.summary);

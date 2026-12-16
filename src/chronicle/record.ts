@@ -181,6 +181,11 @@ export function economy(e:Entry,deal?:Deal) {
   if (e.phase==="undone") return forget(`e:${e.id}`);
   if (!recording() || e.phase!=="done") return;
   const ref=`e:${e.id}`;
+  if (e.reveal) {
+    capture("loot",()=>[{kind:"loot",ref,text:say("一件物品已鉴定","An item was identified"),
+      secret:actorName(game.actors.get(e.steps[0]?.actor)).secret}]);
+    return;
+  }
   if (e.job?.state==="complete") {
     const job=e.job;
     capture("craft",()=>{

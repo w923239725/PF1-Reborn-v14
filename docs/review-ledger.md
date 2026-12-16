@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
 | **v1.4.6** | **P15-Chronicle 返工** | 闭环 `v1.4.5` 审查指出的全部 `P15-H1`（`data-visibility`/受限类名/私密内联骰/大小写系统卡防剧透 + 旧 1.4.5 自动记录保守归 GM-only）、`P15-M1`（公开场景与离场角色 `ownership.default>=2` 及全员可观察校验）、`P15-M2`（预览绑定全账摘要/选中行/渲染签名与删除入队复验）、`P15-M3`（实际状态施加/移除语义投影与自动撤销）及 `P15-L1`～`L4`，并完成 14.360 真机复验（新增 10 项回归） | 66 文件 / 2,474 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
 | **v1.4.5** | **P15-Chronicle** | 轻量跑团编年史与创作导出器（默认关闭、跨世界仅同步开关与偏好）：8 类细粒度采集开关（含「自动全量录入 GM 发言」与可选玩家 IC）、四档语义结果零骰值/AC/HP 泄露、独立受限日志合集（128 条/页、异步写入与按关联自动撤销去噪）、章标与便签、游戏/现实时间与章节分段、公开/GM 双视角与逐动作/梗概双详略、MD/TXT/JSON/CSV 四格式安全导出与备份+二次确认分段删除 | 66 文件 / 2,464 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 已验收封板 |
@@ -60,6 +61,29 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.7 · P15.5-TableQoL 跑团高性价比微增量 6 合 1
+- **交付版本**：`v1.4.7`（基于 `0f4ee4a`；请用 `git diff 0f4ee4a..HEAD` 核验）
+- **本轮开发任务范围（P15.5-TableQoL，明确不含阵型/编队集体移动）**：
+  1. **一键「早操」多来源长效 Buff 预设（`src/qol/{routine-model,routine,routine-panel}.ts`、`public/routine.css`、`src/time/effects.ts`）**：补齐常见小时级/十分钟级早操长效 Buff 定时白名单；支持维护多套轻量早操预设（施法者 + `slot`/`wand`/`scroll` + 法术 + 目标列表，按本机世界与用户存储），执行前全量预检与同源压制提示，指定 GM 确认后原子串行扣位/充能并按 CL 挂全队战外定时 Buff（无缝衔接 P6-A 跳时到期），支持失败自动回滚与受限账本一键整批撤回；
+  2. **HUD 槽位拖拽排序 & 悬停画布范围环（`src/hud/{gestures,dock,actions}.ts`、`public/hud.css`）**：四页签快捷格 HTML5 拖拽重排（按本机 + 角色偏好存顺序键、零写角色文档）与一键恢复默认；新增 `hudRangeRing` 客户端开关，悬停时仅在本机临时只读 PIXI 叠层绘制近战触及/死区双环、远程首档或法术距离圈（移出/关栏立即销毁释放，不探测或泄露隐藏敌人）；
+  3. **未鉴定物品密封发放与「一键鉴定」流程（`src/qol/{identify,presentation}.ts`、`src/summaries.ts`、`src/content/{search,view}.ts`、`src/economy/*`、`src/chronicle/record.ts`）**：新增 `identified`/`unidentifiedName`/`identifyDC` 字段，真实数据密封存受限账本；普通玩家在三主题角色卡、库存、检索、商店、聊天卡与 `getActorSummary` 仅见外观名、重量与未鉴定标记（零泄露真名/真价/原图/魔法加值/配方）；玩家一键发起法术辨识或估价检定，GM 卡对比 DC 高亮成败（玩家卡无 DC/真名），支持手动或全自动达标「揭晓真容」与一键撤销重新盖雾，同步匿名接入 P15 编年史；
+  4. **原创 32×32 内联 SVG 暗金光标（`public/fantasy-cursor.css`、`src/qol/appearance.ts`）**：三态（常规/可点击/禁用）原创极简内联 SVG 光标，限定系统组件作用域、零外链不污染宿主页面，接入 `fantasyCursor` 客户端开关与跨世界预设同步；
+  5. **纯数据可视化特效绑定面板（`src/qol/{fx,fx-panel}.ts`、`src/integrations.ts`）**：在武器方案、法术/快搓能力及消耗品提供严格纯数据白名单 `fxPreset`（`style`/`color`/`asset`，零脚本防注入），随 `actionResolved` 通过既有 `fx` 只读通道按暗骰/隐藏裁剪广播，Sequencer 缺失时完全静默、第三方异常彻底隔离；
+  6. **三档非阻塞反应/借机提醒开关（`src/qol/reactions.ts`、`src/lab/{movement,combat,battle}.ts`、`public/qol.css`）**：新增 `reactionAlert`（`off` / `highlight`［默认］ / `banner`），支持引导移动、鼠标拖动与键盘移动（按事件起止点判定修复动画中坐标延迟），对可见且有资格客户端非阻塞提醒、绝不弹出模态框锁死他人移动、隐藏威胁者零提醒。
+- **明确非目标（不审作缺漏）**：不含阵型/编队集体移动；未安装真实 Sequencer/JB2A 与 MCP 外部插件（系统内只读摘要与事件通道已完整验证）；宿主 14.360 受限合集写入时的已知 `#handleUpdateDocuments` `_source` 玩家端控制台异常按既有安全边界未放宽权限或吞错。
+- **关键文件与产出**：`src/qol/*`、`src/hud/gestures.ts`、`public/{fantasy-cursor,qol,routine}.css`、`src/preferences.ts`、`src/presets/settings.ts`、`src/integrations.ts`、`src/summaries.ts`、`src/time/effects.ts`、`src/lab/{movement,combat,battle,capacity}.ts`、`src/economy/{ledger,panel,trade,shop/*}.ts`、`tests/{table-qol,hud-gestures,fx-panel}.test.mjs`、`docs/p15.5-table-qol-acceptance.md`、`docs/p15.5-table-qol-deferred-issues.md`、`docs/USER_GUIDE{,.en}.md`、`RELEASE_NOTES_v1.4.7.md`。
+- **重点审核焦点**：
+  1. **未鉴定物品全链路防剧透与密封撤回**：核查 `identified===false` 时玩家从角色文档、三主题卡、库存、检索、商店、聊天卡、`getActorSummary` 与 P15 编年史均零泄露真名/真价/原图/DC/魔法加值/配方，未鉴定物品不可绕过穿戴/交易/制作/消耗，揭晓与撤销盖雾原子一致且不篡改原数据；
+  2. **早操批次原子落账、故障补偿与整批撤回**：核查多来源（`slot`/`wand`/`scroll`）累计扣费、目标失败回滚、跳时后撤回不倒转世界时间也不重建已到期效果、受限账本权限隔离与防篡改；
+  3. **范围环、反应提醒、特效与光标安全隔离**：核查 PIXI 范围环纯本机零广播零隐藏敌人泄露且移出/关闭即释放；反应提醒三档绝不阻塞移动且隐藏敌人零泄露；`fxPreset` 白名单防注入、暗骰裁剪与第三方异常隔离；`fantasy-cursor.css`/`qol.css`/`routine.css` 零外链严格作用域隔离、三主题零污染；
+  4. **跨世界预设同步、性能与合规**：核查 `hudRangeRing`/`fantasyCursor`/`reactionAlert` 白名单同步与回滚（不含本机角色排序/早操角色 ID）；`1.4.7` 全清单/`RELEASE_NOTES_v1.4.7.md`/`contract.ts` 一致、`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 69 个测试文件、**2,502 项全部通过**（新增 28 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成全部 6 项真机闭环（早操 `0/7/4→2/6/3` 跳时 600s 与整批撤回、HUD 拖拽与范围环销毁、未鉴定密封/手动自动揭晓撤回与匿名编年史、三态暗金光标、特效订阅与撤回、引导/鼠标拖动/键盘移动反应提醒）及 20 级 600 物品每版 200 次性能对照（卡面 P95 6.8/6.8 ms、HUD P95 30.4/30.4 ms）；Gemini 4 Neon 多轮独审已闭环无新增确定问题。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.6 · P15-Chronicle 独立审查收口补丁
 - **交付版本**：`v1.4.6`（基于 `44d0c07`；请用 `git diff 44d0c07..HEAD` 核验）

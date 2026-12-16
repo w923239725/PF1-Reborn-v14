@@ -8,6 +8,7 @@ import { selected } from "../rules/loadout";
 import { stature } from "./stature";
 import { applySpecialties, specialties, traitRules } from "../content/character";
 import { orderedGear } from "../content/crb2/gear";
+import { visibleTimers } from "../time/effects";
 
 export type Actor = foundry.documents.Actor;
 export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
@@ -50,7 +51,12 @@ export function activeRules(actor:Actor,extra?:string[]) {
 export function inventory(actor:Actor,body=stature(actor)):Inventory {
   const {wallet,magic} = actor.system;
   const extra=itemFeats(actor);
-  return {wallet,bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
+  const boosts={str:0,dex:0};
+  if (actor.system.timed?.entries?.length) for (const timer of visibleTimers(actor)) {
+    if (timer.key==="bulls-strength") boosts.str=4;
+    if (timer.key==="cats-grace") boosts.dex=4;
+  }
+  return {wallet,boosts,bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
     body,gear:orderedGear(actor)};
 }
 
@@ -61,7 +67,7 @@ export function character(actor:Actor,body=stature(actor)) {
   // Only values used by derive belong in the cache. HP-dependent rules have
   // already been selected, so a routine wound need not rebuild every skill.
   const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
-    bag.ruling,bag.rules,bag.body,bag.feats,bag.gear.map(g=>[g.contentId,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
+    bag.ruling,bag.rules,bag.body,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
   const hit=cached.get(actor);
   if (hit?.key===key) return hit.value;
@@ -107,7 +113,7 @@ export function protectedPath(path:string) {
        ["financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
-  if (["sourceBook","sourcePack","sourcePage"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
+  if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
   return parts.length===1 || ["build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));
 }

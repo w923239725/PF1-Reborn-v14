@@ -70,6 +70,18 @@ it("previews and rolls back portable governance, retains absent book rules and n
   await rollback(saved());
   expect(values.get(`${scope}.governance`)).toEqual(original);
 });
+it("round-trips table preferences but not per-character order or routine data",async()=>{
+  const {add,values}=fixture();
+  add(scope,"reactionAlert",String,"highlight","client");add(scope,"hudRangeRing",Boolean,true,"client");
+  add(scope,"fantasyCursor",Boolean,false,"client");add(scope,"routines",String,"Private","client");
+  const rows=collect().filter(r=>["reactionAlert","hudRangeRing","fantasyCursor","routines"].includes(r.key));
+  expect(rows).toHaveLength(3);
+  const patch=rows.map(r=>({...r,value:r.key==="reactionAlert"?"banner":!r.value}));
+  expect(decode(encode(patch).replace('"banner"','"invalid"')).blocked).toBe(1);
+  await apply(diff(patch));expect(values.get(`${scope}.reactionAlert`)).toBe("banner");
+  await rollback(saved());expect(values.get(`${scope}.reactionAlert`)).toBe("highlight");
+  expect(values.get(`${scope}.fantasyCursor`)).toBe(false);expect(values.get(`${scope}.hudRangeRing`)).toBe(true);
+});
 it("exports only portable settings and current house entries, then skips absent modules",()=>{
   fixture();
   const raw=encode(collect());

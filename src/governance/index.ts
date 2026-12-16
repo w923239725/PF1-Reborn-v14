@@ -78,10 +78,14 @@ export function initGovernance(refreshHud:()=>void) {
     auditButton(a,html);
     const refs:Identity[]=[a.system.creature??{}];
     if (a.isOwner) refs.push(...buildRefs(a.system.build),...spellHistory(a.system.spellSlots));
-    for (const item of a.items) if (readableItem(item)) refs.push(...itemRefs(item.system));
+    for (const item of a.items) {
+      const s=item.system;
+      if (s.identified===false || !(s.contentId || s.sourcePack || s.sourceBook || s.technique?.spell || s.product?.recipe.spell)) continue;
+      if (readableItem(item)) refs.push(...itemRefs(s));
+    }
     warnHistory(html,refs);
   });
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
-    if (readableItem(item)) warnHistory(html,itemRefs(item.system));
+    if (item.system.identified!==false && readableItem(item)) warnHistory(html,itemRefs(item.system));
   });
 }

@@ -334,6 +334,27 @@ it("reports effective granted and suppressed states and refuses incomplete books
   expect(()=>api.getActorSummary(actor.id)).toThrow("Invalid");
 });
 
+it("delivers a frozen resolved effect to the FX bridge and drops it if a target becomes hidden",async()=>{
+  const {api,token,settings}=await fixture();
+  const fx=vi.fn(),off=api.subscribe("fx",fx);
+  const target={...token,id:"target"};
+  const signal={source:token,targets:[{token:target}],actionId:"action",contentId:"cast",visibility:"gm",
+    fxPreset:{style:"beam",color:"azure",asset:"jb2a.local.test"}};
+  game.modules.set("sequencer",{active:true});
+  token.parent.tokens.get=id=>id===token.id?token:target;
+  const failure=Error("provider unavailable");
+  vi.stubGlobal("Sequence",class {effect(){throw failure}});
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  emit("actionResolved",signal);expect(fx).not.toHaveBeenCalled();
+  await vi.runAllTimersAsync();
+  expect(warn).toHaveBeenCalledWith("Reborn | Presentation",failure);
+  expect(fx.mock.calls[0][0].fxPreset).toEqual(signal.fxPreset);
+  expect(Object.isFrozen(fx.mock.calls[0][0].fxPreset)).toBe(true);
+  emit("actionResolved",signal);target.hidden=true;
+  await vi.runAllTimersAsync();
+  settings.fx=false;target.hidden=false;emit("actionResolved",signal);await vi.runAllTimersAsync();
+  expect(fx).toHaveBeenCalledOnce();off();
+});
 it("routes all seven stages to independent local subscribers without forwarding blind events or awaiting providers",async()=>{
   const {api,token,settings}=await fixture();
   const signal={source:token,actionId:"intent",contentId:"combat.test",visibility:"gm",targets:[{token}]};

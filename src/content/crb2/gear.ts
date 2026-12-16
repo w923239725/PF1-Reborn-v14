@@ -124,7 +124,7 @@ const capacity=(target:string)=>target==="ring"?2:1;
 // A batch can contain competing items before any one pre-update sees the rest.
 export function wornGear<T extends Gear>(gear:readonly T[]) {
   const counts=new Map<string,number>();
-  return gear.filter(g=>g.carried && g.equipped && g.quantity>0 && !g.reserved).sort(byOrder).filter(g=>{
+  return gear.filter(g=>g.identified!==false && g.carried && g.equipped && g.quantity>0 && !g.reserved).sort(byOrder).filter(g=>{
     const target=slot(g);
     if (!target || target==="none") return false;
     const count=counts.get(target)??0;
@@ -137,7 +137,7 @@ export function orderedGear(actor:foundry.documents.Actor) {
 }
 export function canEquip(actor:foundry.documents.Actor,id:string|undefined,g:Gear) {
   const target=slot(g);
-  if (!g.carried || !g.quantity || g.reserved || !target || target==="none") return false;
+  if (g.identified===false || !g.carried || !g.quantity || g.reserved || !target || target==="none") return false;
   const others=[...actor.items].filter(i=>i.id!==id && i.type==="gear" && i.system.equipped &&
     i.system.carried && i.system.quantity>0 && slot(i.system)===target);
   return others.length<capacity(target);

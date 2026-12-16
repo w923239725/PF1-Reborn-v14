@@ -1,8 +1,8 @@
-# PF1 Reborn (`v1.4.6`) Step-by-Step User & GM Guide
+# PF1 Reborn (`v1.4.7`) Step-by-Step User & GM Guide
 
 [简体中文](USER_GUIDE.md) | **English**
 
-> This handbook is for **non-programmers, new GMs, and tabletop players** using **`v1.4.6`**. **No third-party modules are required.**
+> This handbook is for **non-programmers, new GMs, and tabletop players** using **`v1.4.7`**. **No third-party modules are required.**
 > Have feedback or a bug report? Open **[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues)** or use the **[Tencent Docs Feedback Form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)**.
 
 ---
@@ -16,6 +16,7 @@
 5. [GM Prep Toolkit (SBC / Workbench / Random Encounters / Paired Portals / Grid Align)](#5-gm-prep-toolkit-sbc--workbench--random-encounters--paired-portals--grid-align)
 6. [Magic Crafting, Shops, Loot Splitting & World Time / Rest](#6-magic-crafting-shops-loot-splitting--world-time--rest)
    - [Chronicle](#64-chronicle)
+   - [Daily buffs and identification](#65-daily-buffs-and-identification)
 7. [Sourcebooks & Content Governance (Book Toggles & Ban List)](#7-sourcebooks--content-governance-book-toggles--ban-list)
 8. [Multi-Language Support (No External Babele Mod Needed)](#8-multi-language-support-no-external-babele-mod-needed)
 9. [Migrating Legacy Worlds & Cross-System Adventure Packs (v9–v14)](#9-migrating-legacy-worlds--cross-system-adventure-packs-v9v14)
@@ -112,8 +113,12 @@ During an enabled encounter, the **Combat dock** docks above Foundry's macro hot
 1. **Multi-Weapon Loadouts**: As designated GM, open a character sheet and click **“Manage attack schemes”** to configure melee/ranged/two-handed/oversized weapons (enter the weapon's own base size and base dice — never pre-bake *Enlarge Person* or tactical toggles). Switch active schemes via **“Switch attack scheme”**, the Combat Tracker (**“Switch scheme”**), or the HUD.
 2. **Combat Toggles**: On the combatant's turn, toggle **“Power Attack”, “Deadly Aim”, “Combat Expertise”, or “Fight defensively”** from the sheet, Combat Tracker, or HUD *Tactics & pools* tab. Attack previews update immediately, and active dodge/penalty switches lock until the actor's next turn.
 3. **Target & Roll**: Press `T` to target on the canvas, then click **“Strike”** or **“Full attack”**.
-4. **Movement, 5-ft Steps & AoOs**: Click **“Walk”** or **“5-ft step”** in the Combat Tracker and enter direction & squares. Leaving a threatened square pauses beforehand so the GM can adjudicate AoOs and choose **“Continue”** or **“Stop here”**. Free canvas dragging never auto-spends actions; log it with **“Record manual movement (no displacement)”**.
+4. **Movement, 5-ft Steps & AoOs**: Choose Walk or 5-ft step and set direction and distance. Routes still require approval, but reactions no longer pause movement. Steps skip movement alerts. Record free dragging manually. Move in short segments when the GM needs to adjudicate at the original position; a notice does not roll attacks or rewind tokens.
 5. **Charges, Flanking, Cover & Maneuvers**: Click **“Resolve actions and spells”** in the Combat Tracker for **Charge and attack**, **Opportunity attack**, **Heal**, or conditions. The spatial engine automatically flags same-level line of effect, cover (+4 defense), total cover, cross-floor elevation, and difficult terrain.
+
+**Personal controls**: Drag tiles within a tab, hover over a page arrow to cross pages, or reset the tab order. Hover over an attack or spell to preview reach or range locally. The inner circle shows the dead zone. Three reference rings are not a confirmed spell range. Rings do not check enemies or walls and disappear on exit. Settings let you disable previews or enable the optional Fantasy cursor.
+
+Reaction alerts offer Off, a HUD highlight and local chat reminder (default), or a dismissible banner. Alerts require visibility and eligibility and do not create public messages. The designated GM can bind a style and color on schemes, spells, abilities and consumables. Use Spellbook effects for spells without separate items. Optional `jb2a.` keys reference assets supplied by compatible modules; no assets are bundled. Turning off `fx` never changes resolution.
 
 ### 3.4 Grapple, Invisibility, Delay & Ready
 - **Relations & Invisibility**: In the Combat Tracker, click **“Relations and invisibility”** to bind **Grapple / Release**, apply **Invisible / Greater invisibility / End invisibility**, or mark **Observer sees subject** (attacking while ordinarily invisible prompts confirmation before breaking invisibility).
@@ -239,6 +244,16 @@ Native trade becomes quote-only when the economy is off or external trade takes 
 
 **Deletion cannot be undone.** Download the complete GM backup and verify it was saved before deleting the previewed selection and confirming again. Public mode never deletes private rows. A summary deletes its selected source entries. Any change to the timeline, even outside the filter, requires a new preview before downloading or deleting. Backups include whispers and internal references; never share them with players or third-party services. Cross-world presets copy switches, not history. If a recording is unconfirmed, reconnect and preview again in the same client to check the correction; do not replay a settled transaction or roll.
 
+### 6.5 Daily buffs and identification
+
+1. **Prepare**: Outside combat, open **Actors → Daily buffs**, name a preset and add casts. Choose an owned built caster, a slot/wand/scroll, a spell and recipients. Choose an energy for Resist Energy. Presets stay on this device for this world and user.
+2. **Run**: Review costs, targets, caster levels and durations. A player request needs approval by the designated GM in whispers. Each target costs one cast; cantrips do not spend slots. Overlap warnings do not waive costs. Freedom of Movement, Death Ward and See Invisibility are timers for GM adjudication. Include expired effects when advancing time.
+3. **Undo**: The GM can undo the latest batch from Daily buffs or use Ledger and recovery in reverse order. If resources were manually edited, inspect the receipt instead of replaying an uncertain order.
+
+**Identification**: Start from a private GM world item. Choose **Issue unidentified copy**, a recipient, appearance and DC. The public item contains no true price, artwork, effects or recipe. It cannot be equipped, sold, crafted with or consumed until revealed. Existing unequipped items can also be concealed; this cannot retract prior disclosures.
+
+The owner chooses **Attempt identification** from inventory or the item sheet. Spellcraft requires training; mundane goods use Appraise. The starting magic DC is 15 plus item caster level, editable by the GM. Confirm the prerequisites at the table. Only the GM sees the DC and verdict. Choose **Reveal item** or let automatic resolution reveal a successful check. Undo the latest reveal from the item or ledger. **Keep the private ledger**: it holds the original data.
+
 ## 7. Sourcebooks & Content Governance (Book Toggles & Ban List)
 
 Want a Core-Rulebook-only campaign or to ban *Leadership* with a visible house-rule note?
@@ -278,7 +293,7 @@ PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-langua
    ```text
    https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json
    ```
-2. **Export from an Isolated Copy**: Enable **`PF1 Reborn · Migration Export`** (`v1.4.6`), then click **“导出 PF1 迁移包 / Export ZIP”** in the **Actors** sidebar (or Settings sidebar):
+2. **Export from an Isolated Copy**: Enable **`PF1 Reborn · Migration Export`** (`v1.4.7`), then click **“导出 PF1 迁移包 / Export ZIP”** in the **Actors** sidebar (or Settings sidebar):
    - Pick **Entire world** or **Selection**.
    - **Pick Media Mode**:
      - **Mode A (Recommended for large servers)**: Outputs a lightweight structure ZIP + media checklist (`-media.txt`); manually copy authorized files to their original relative paths under target `Data/` *(allow multiple downloads in your browser)*.
@@ -330,7 +345,7 @@ Open **Compendiums sidebar → “World presets”**:
 | **Error: “An incomplete transaction needs recovery” or “Incomplete action” blocks edits/combat.** | Likely a disconnect or reload mid-write. Pause table actions and reload:<br>• **Shop / loot / crafting**: Designated GM opens **Actors sidebar → “Ledger and recovery”** → **“Undo or recover last active entry”**.<br>• **Combat**: Click **“Recover interrupted action”** in the Combat Tracker to reverse or close after manual verification. |
 | **Where did my Bottom Combat Dock (HUD) go?** | Check: (1) it isn't collapsed (**“Expand combat dock”** handle at bottom center); (2) client setting **“Show native combat bar”** is enabled; (3) outside combat, select a token you can observe; (4) in combat, the GM clicked **“Enable encounter actions”** in the Combat Tracker. |
 | **Player clicks Attack, Shop, or drags an item, and nothing changes immediately.** | By design, players only submit intents. Have the **designated online GM** click **“Record action”**, **“Review request”**, or **“Review purchase”** on the private whisper card in chat. |
-| **Imported legacy actors or maps show default/missing artwork.** | (1) Ensure you exported with `pf1-reborn-export` **`v1.4.6`**; (2) for **Mode A**, copy files listed in `-media.txt` to their original relative paths under target `Data/` and reload (`F5`, no re-import needed); (3) check **Failed entries** and **Data media to copy or check** in the import report. |
+| **Imported legacy actors or maps show default/missing artwork.** | (1) Ensure you exported with `pf1-reborn-export` **`v1.4.7`**; (2) for **Mode A**, copy files listed in `-media.txt` to their original relative paths under target `Data/` and reload (`F5`, no re-import needed); (3) check **Failed entries** and **Data media to copy or check** in the import report. |
 | **Imported scenes don't appear in the top navigation bar.** | Check the import notice: if none had navigation enabled, right-click the scene in the **Scenes** sidebar → Configure → enable Navigation. |
 | **“Complete rest” says less than 24 hours have passed.** | Double-rest guard. Use **Actors sidebar → “Advance world time”** (`+1 day`, optionally checking *Confirm rest and recover selected heroes*). |
 

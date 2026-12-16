@@ -15,11 +15,15 @@ import { confirm, text } from "../spells/display";
 import { liveGrants } from "../spells/effects";
 import { searchable } from "../library";
 import { visibleTimers } from "../time/effects";
+import type { RangePreview } from "./gestures";
 
 export const label=(key:string)=>game.i18n.localize(`Reborn.Dock.${key}`);
 export const battle=(key:string)=>game.i18n.localize(`Reborn.Battle.${key}`);
+export const undisclosedGear=(item:foundry.documents.Item)=>item.type==="gear" && item.system.identified===false;
+export const hudItem=(item:foundry.documents.Item)=>!undisclosedGear(item) && readableItem(item);
 export interface Tile {
   key:string; name:string; icon:string; hint:string|(()=>string); count?:string; pressed?:boolean; reference?:string;
+  range?:()=>RangePreview|undefined;
   run?:()=>Promise<unknown>;
 }
 export interface Focus {
@@ -65,7 +69,7 @@ export function badges({actor,token,gm}:Focus) {
     return s?text(s).name:label("private");
   };
   for (const item of actor.items) {
-    if (item.type==="buff" && item.system.enabled!==false && readableItem(item))
+    if (item.type==="buff" && item.system.enabled!==false && hudItem(item))
       add(itemView(item).name,label("rule"));
   }
   for (const timer of visibleTimers(actor)) {
