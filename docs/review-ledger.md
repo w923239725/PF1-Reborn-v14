@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 待审核 |
+| **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 已验收封板 |
 | **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | **需返工** |
 | **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
@@ -46,7 +46,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.2.1 · P11-GMPrep 独立审查收口补丁
+### [已封板] v1.2.1 · P11-GMPrep 独立审查收口补丁
 - **交付版本**：`v1.2.1`（基于 `4240747`；请用 `git diff 4240747..HEAD` 核验）
 - **本轮补丁范围**：
   - `P11-H1`（High）：`checkClear()` 检出已开始的本批次 `combat.started` 并抛出 `LabError("Pending")`，即使无待结算事件亦拒绝误清场；
@@ -60,7 +60,10 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 55 个测试文件、**2,232 项全部通过**（新增 16 项）；
   - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三套构建、独立重建样板与三份 ZIP `unzip -tq`、核心包隔离）全通过；Gemini 4 Neon 独立复核未发现显著问题。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P11-GMPrep 正式验收封板）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审仲裁，审阅基线 `4240747..50e5406`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（55 文件 / 2,232 项，+16 项）全部通过。
+  - **逐项闭环确认**：`P11-H1`（`src/prep/generate.ts:29` `checkClear()` 拦截已开始战斗 `combat?.started` 并抛 `Pending`，不误伤失败补偿或未开始战斗）、`P11-H2`（`generate.ts:134-135,146,253,261-265` 合并 `system.secret || prototypeToken?.hidden || original.hidden` 保护埋伏 NPC 棋子与先攻条，`encounter.ts:27` `party()` 同步排除隐藏 PC）、`P11-M1`（`rating.ts:2-7`、`encounter.ts:117-119` 离散阶梯 `crStep(cr)` 实测 `APL=0/1/4` × 9 档 CR 全部 27 组合与 AoN 表 12-1 一致）、`P11-M2`（`pair.ts:41-72,93-96`、`generate.ts:35,169,251` 双向通道与困难地形 Region 均保存原生内容指纹、撤销前全量预检两端未篡改再统一删除，无快照旧通道保守拒删与边界文档一致）、`P11-M3`（`generate.ts:51-54` 跨全部 `game.scenes` 拦截跨图迁移的本批棋子含关联 PC）、`P11-M4`（`import-grid.ts:9,25-35`、`grid-panel.ts:9,18,124-125,305-308` 原始画幅与独立初始草案分离，保留小数测量、`scaleMap`、`translate` 并支持取消缩放还原原画幅）、`P11-M5`（`store.ts:87-89,119-120` 禁止同图未清场遭遇叠加网格标定并保证逆序撤销）、`P11-L1`～`P11-L4`（音乐曲目快照防误停 GM 人工切曲、`calibration.ts:75` 画幅 65,536 上限与 `store.ts:46` 512 字符统一标题截断、`encounter-panel.ts:424-426` 目标 CR 离散校验、`index.ts:13,86` 网格入口统一任意正方格、克隆全流程与 `loadImage()` 跨域拦截回归及 `1.2.1` 清单一致）均已核验通过。
+  - **残留问题**：`Critical: 0` / `High: 0` / `Medium: 0`（满足封板门槛）。仅记录 2 项非阻断 `Low` 防御性备忘：`P11-R-L1`（`src/prep/store.ts:119` 后置网格检查仅针对未公开发布的 `v1.2.0` 快照若存在 `E(clearing)+G(done)` 理论中断态可加 `b.phase==="done" &&` 兜底，正常 `v1.2.1` 不可达）；`P11-R-L2`（`generate.ts:110` 仅对未发布 `v1.2.0` 无 `playing` 旧回执可按 `phase!=="building"` 保守跳过音乐恢复，不影响 `v1.2.1` 新批次）。
 
 ---
 
