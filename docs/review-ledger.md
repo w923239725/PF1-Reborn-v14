@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
+| **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
 | **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
@@ -60,7 +60,19 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 51 个测试文件、**2,154 项全部通过**；
   - 开发侧完整构建与隔离双端真机验收：`npm run package`（`tsc --noEmit`、双构建）、独立构建样板与三份 ZIP `unzip -tq` 全通过；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成样板安装/物理卸载、书目关闭与单条禁令、玩家灰显提示与多入口拒写、GM 单次理由特批、非关联棋子双分支、跨世界同步/回滚及 MCP 0.8.4 实测；原服无污染恢复；Gemini 4 Neon 复核指出的 2 High + 5 Medium 已修复复审闭合。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工（0 Critical / 0 High / 2 Medium / 6 Low，未达 `0 Medium` 封板门槛）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审交叉实证，审阅基线 `cb32451..0ddb194`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（51 文件 / 2,154 项）全部通过；`dist/pf1-reborn/` 含 `LICENSE`、`OGL-1.0a.txt`、`THIRD-PARTY.txt` 且零样板包残留；独立样板构建通过、`install.mjs:17` 历史哈希逐字节一致、宽口径 PI 专名扫描全洁净。
+  - **已核验通过的核心防线**：全入口权限与防绕过（拖放/法术书/建卡/升级/工作台/工坊扣款与原样退料/SBC/非关联 Token 双路径/跨图移交私有签名/文档前置钩子与 `protectedPath`）、`registerContentPack` 声明式 `dataOnly()` 防回调与防原型污染、卸载清理与历史卡保留/只读保护、XSS/CSS 作用域隔离、跨世界预设白名单同步与回滚（零导出特批理由/GM 身份/账本）及 1,304 条来源投影均已核验通过。
+  - **Medium（封板前必修复，2 项）**：
+    - `P10-M1` **扩展包装备无法参与 `subtype`（`gear:*`）子类筛选**：`src/content/search.ts:59,61-73`、`src/governance/registry.ts:12-16`、`integrations/pf1-reborn-sample-pack/module.json`。`search.ts:59` 仅检查内置 `e?.type==="gear" && f.subtype===e.subtype`，导致包括样板挎包在内的所有外部扩展包装备在传入 `subtype`（或 MCP `gear:gear sourcePack:pf1-reborn-sample-pack`）时全部被过滤返回空。整改：为 `type==="gear"` 扩展条目在 `registry.ts` 增加受校验的可选 `subtype`（默认 `"gear"`，非 `gear` 禁填），样板模块补 `"subtype":"gear"`，`search.ts` 合并内置与外部子类投影后再过滤并输出 `hit.subtype`，补系统 API 与 MCP 联合筛选回归。
+    - `P10-M2` **MCP `requestItemUse()` 对存量受限物品的行为与“仅限新增、不阻断既有权益”契约未对齐且缺真实函数回归**：`src/content/requests.ts:44-46`、`docs/p10-governance-deferred-issues.md:5`、`integrations/foundry-mcp-bridge/README.md:33`、`tests/mcp-adapter.test.mjs:307-317`。`requestItemUse()` 对角色已拥物品直接以 `availability!=="allowed"` 抛 `Blocked`，既未在边界文档与桥接说明中区分“原生保留既有权益 vs MCP 外部申请保守禁排”，又未对真实 `requestItemUse()` 编写自动化回归（仅 mock）。整改（二选一）：(A) 仅拦截 `missingSource` 缺包条目，存量受限条目允许进入本地 GM 确认窗并在弹窗注明治理状态与理由；或 (B) 保留保守禁排，并在 `docs/p10-governance-deferred-issues.md` 与 `integrations/foundry-mcp-bridge/README.md` 明确写明该 MCP 边界；无论选哪项均须补充针对真实 `requestItemUse()` 的自动化回归测试。
+  - **Low（非阻断，可顺手带入，6 项）**：
+    - `P10-L1`（双路共识）`src/governance/registry.ts:15,24`：`dataOnly()` 100,000 节点预算低于契约声明的 5,000 条多绑定法术包上限（约 170,000 节点），建议调至 `200000` 或在契约写明节点上限。
+    - `P10-L2` `src/governance/index.ts:30,46`：中文历史警示重复拼接“已被 GM 禁用 · 已被 GM 列入禁用清单”，建议删冗余前缀并将 `dataset.tooltip` 改为纯文本 `dataset.tooltipText`。
+    - `P10-L3` `src/governance/changes.ts:20-27` / `src/spells/configure.ts:80-86`：缺包只读检测补查 `spent` 消耗收据。
+    - `P10-L4` `src/governance/sources.ts:24-33`：补齐 `enlarge-person`/`reduce-person` 两条体型法术的已有页码（`p. 277`/`p. 330`）。
+    - `P10-L5` `ROADMAP.md:14`：测试计数基线同步至 `51` 组 / `2,154` 项。
+    - `P10-L6` `src/governance/changes.ts:30-36`（GM 原地 `0→1` 或无 `contentId` 卷轴/魔药增栈审计边界）及 `tests/governance.test.mjs:184-207`（补扁平点路径、非指定 GM 拒绝、`panel.ts` 恶意输入与 `__proto__` 回归）。
 
 ---
 
