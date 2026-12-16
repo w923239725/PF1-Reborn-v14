@@ -3,7 +3,7 @@ import { decodeSourceZip, sourceZipKind } from "../zip";
 import { assets, plain } from "./assets";
 import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields, type Raw } from "./fields";
 import { sceneData, tokenPlacement } from "./scene";
-import type { Generation } from "./generations";
+import { legacyLinks, textResult, type Generation } from "./generations";
 import { prototypeVisual, texture } from "../visual";
 import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
 
@@ -19,7 +19,8 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
   const source=await readSource(files,readLevel,override);
   const cross=source.sourceSystem!=="pf1";
   const orphaned=new Set<string>();
-  const media=assets(source.files,source.world,source.module);
+  const media=assets(source.files,source.world,source.module,source.generation);
+  const relink=legacyLinks(source.generation,source.sources);
   const rows:Data[]=[];
   const actors=new Map(source.sources.filter(s=>s.kind==="Actor" && !s.pack).map(s=>[id(s.doc._id),s.doc]));
   const qualified=(kind:string,key:unknown,pack?:string)=>`${pack?pack+".":""}${kind}.${id(key)}`;
@@ -42,7 +43,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
     const uuid=qualified(kind,doc._id,parent?.uuid??pack);
     const mediaPath=(value:unknown)=>media.path(value,notes);
     const body=(value:unknown,formatted=false)=>{
-      const text=plain(value,media,notes,formatted);
+      const text=relink(plain(value,media,notes,formatted),formatted);
       for (const m of text.matchAll(/@UUID\[([\w.-]+)\]/g)) if (validReference(m[1])) links.push(m[1]);
       return text;
     };
@@ -159,7 +160,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.body=string(doc.formula);
         row.results=list(doc.results).map((result,i)=>{
           const col=string(result.documentCollection??result.collection),key=string(result.documentId??result.resultId);
-          const textOnly=result.type==="text" || result.type===0;
+          const textOnly=textResult(result.type);
           let ref=textOnly?"":string(result.documentUuid);
           if (!textOnly && !Object.hasOwn(result,"documentUuid") && col && key) {
             if (col.includes(".")) {

@@ -107,6 +107,9 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
   }
   function collect(doc:Raw,kind:DocumentType,pack?:string) {
     checkStats(doc,kind==="Actor" || kind==="Item" || kind==="Adventure");
+    for (const field of ["pages","walls","results","levels","lights","tiles","regions","sounds"]) {
+      for (const child of list(doc[field])) if (child._stats) embedded.push({_stats:child._stats});
+    }
     if (kind==="Actor") for (const item of list(doc.items)) checkEmbedded(item);
     if (kind==="Scene") for (const token of list(doc.tokens)) checkEmbedded(token);
     if (kind==="Adventure") adventures.push(doc);
@@ -175,5 +178,5 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
   const rawVersion=version(info.systemVersion)||latest(versions)||"unknown";
   const systemVersion=/^[\w.+-]{1,64}$/.test(rawVersion)?rawVersion:"unknown";
   const sourceFormat=modern?(module?"adventure-pack":"offline-world"):"nedb-world";
-  return {world,module,files,modules,catalog,sources,collisions,adventures,core,sourceSystem,systemVersion,sourceFormat} as const;
+  return {world,module,files,modules,catalog,sources,collisions,adventures,core,generation,sourceSystem,systemVersion,sourceFormat} as const;
 }

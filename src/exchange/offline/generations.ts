@@ -2,6 +2,37 @@ import type { Raw } from "./fields";
 import type { DocumentType } from "./source";
 
 export type Generation = 9 | 10 | 11 | 12 | 13 | 14;
+export const textResult=(type:unknown)=>type==="text" || type===0;
+
+// Only legacy document references used Windows separators. ZIP entry names stay strict.
+export function mediaReference(raw:string,generation?:Generation) {
+  return generation===9 || generation===10?raw.replaceAll("\\","/"):raw;
+}
+
+// NeDB-era enrichers accepted @Actor[Name] as well as @Actor[id]. Never
+// guess between duplicate names or point a world link into an embedded item.
+export function legacyLinks(generation:Generation,sources:readonly {kind:DocumentType;doc:Raw;pack?:string}[]) {
+  const ids=new Set<string>(),names=new Map<string,string|null>();
+  if (generation<=10) for (const {kind,doc,pack} of sources) {
+    if (pack || typeof doc._id!=="string") continue;
+    const uuid=`${kind}.${doc._id}`;
+    ids.add(uuid);
+    if (typeof doc.name!=="string" || !doc.name.trim()) continue;
+    const key=`${kind}.${doc.name.trim()}`;
+    names.set(key,names.has(key)?null:uuid);
+  }
+  return (text:string,formatted:boolean)=>text.replace(
+    /@(Actor|Item|JournalEntry|Scene|RollTable|Playlist)\[([^\]\r\n]{1,256})\](\{[^{}\n]*\})?/g,
+    (whole,kind:string,raw:string,label?:string)=>{
+      const name=(formatted?raw.replaceAll("&lt;","<").replaceAll("&amp;","&"):raw).trim();
+      const key=`${kind}.${name}`;
+      if (!ids.has(key) && names.has(key)) {
+        const target=names.get(key);
+        return target?`@UUID[${target}]${label??`{${raw.replace(/[{}]/g,"")}}`}`:whole;
+      }
+      return /^[\w-]+$/.test(raw)?`@UUID[${kind}.${raw}]${label??""}`:whole;
+    });
+}
 type Storage = "nedb" | "leveldb";
 type Core = {core:string;parts:number[]};
 
@@ -44,7 +75,7 @@ function schemaGeneration(doc:Raw,storage:Storage):Generation|undefined {
   const results=Array.isArray(doc.results)?doc.results:[];
   if (Array.isArray(doc.levels) || (typeof doc.level==="string" && Array.isArray(doc.tokens)) ||
       tokens.some(t=>typeof record(t)?.level==="string")) return 14;
-  if (results.some(r=>typeof record(r)?.documentUuid==="string")) return 13;
+  if (results.some(r=>!textResult(record(r)?.type) && typeof record(r)?.documentUuid==="string")) return 13;
   if (Array.isArray(doc.regions)) return 12;
   if (storage==="nedb") {
     if (record(doc.system) || record(doc.prototypeToken) || record(doc.background) ||
@@ -211,17 +242,27 @@ function tableResult(result:Raw):Raw {
   const description=!Object.hasOwn(result,"description") && typeof result.text==="string"?result.text:undefined;
   const collection=result.documentCollection??result.collection,id=result.documentId??result.resultId;
   // Resolving a compendium's document type requires the pack catalog.
-  const documentUuid=!Object.hasOwn(result,"documentUuid") && result.type!=="text" && result.type!==0 &&
+  const documentUuid=!Object.hasOwn(result,"documentUuid") && !textResult(result.type) &&
     typeof collection==="string" && worldTypes.has(collection) &&
     typeof id==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)?`${collection}.${id}`:undefined;
   return description!==undefined || documentUuid!==undefined?{...result,
     ...(description!==undefined && {description}),...(documentUuid!==undefined && {documentUuid})}:result;
 }
 
+function pixelPosition(doc:Raw) {
+  const {x,y}=doc;
+  if (typeof x!=="number" || typeof y!=="number" || !Number.isFinite(x) || !Number.isFinite(y)) return doc;
+  if (Number.isInteger(x) && Number.isInteger(y)) return doc;
+  return {...doc,x:Math.round(x),y:Math.round(y)};
+}
+
 export function v9(kind:DocumentType,doc:Raw):Raw {
   switch (kind) {
     case "Actor": return prototypeTexture(actorFields(doc),doc.prototypeToken??doc.token,v9Texture);
-    case "Scene": return embedded(sceneMedia(legacyGrid(doc)),"tokens",token=>legacyActorData(v9Texture(token)));
+    case "Scene": {
+      const scene=embedded(sceneMedia(legacyGrid(doc)),"lights",pixelPosition);
+      return embedded(scene,"tokens",token=>legacyActorData(v9Texture(pixelPosition(token))));
+    }
     case "JournalEntry": return legacyJournal(doc);
     default: return withSystem(doc);
   }
@@ -264,7 +305,10 @@ export function v14(kind:DocumentType,doc:Raw):Raw {
   if (kind!=="Scene" || !Array.isArray(adapted.levels)) return adapted;
   const background=record(adapted.background);
   if (typeof background?.src==="string" && background.src.trim()) return adapted;
-  const initial=adapted.initialLevel==null?undefined:adapted.levels.find(l=>record(l)?._id===adapted.initialLevel);
+  const initial=adapted.initialLevel==null?undefined:adapted.levels.find(l=>{
+    const key=record(l)?._id;
+    return key!=null && String(key)===String(adapted.initialLevel);
+  });
   const base=record(record(initial??adapted.levels[0])?.background);
   if (typeof base?.src!=="string" || !base.src.trim()) return adapted;
   return {...adapted,background:{...base,...background,src:base.src}};

@@ -1,4 +1,4 @@
-# PF1 Reborn (`v1.3.1`)
+# PF1 Reborn (`v1.3.2`)
 
 [简体中文](README.md) | **English**
 
@@ -6,7 +6,7 @@
 
 > **Feedback & Feature Requests**: International users are welcome to open **[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues)**; Chinese-speaking users can also submit feedback directly via the **[Tencent Docs Feedback Form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)**.
 
-[Release Notes (`v1.3.1`)](RELEASE_NOTES_v1.3.1.md) · [Roadmap](ROADMAP.md) · [Offline World / Adventure Import Guide](docs/p9-world-import-cli.md) · [Sample Content Pack](integrations/pf1-reborn-sample-pack/README.md) · [License (`GPL-3.0`)](LICENSE) · [OGL v1.0a & Paizo CUP Notice](OGL-1.0a.txt) · [Optional MCP Bridge Adapter](integrations/foundry-mcp-bridge/README.md)
+[Release Notes (`v1.3.2`)](RELEASE_NOTES_v1.3.2.md) · [Roadmap](ROADMAP.md) · [Offline World / Adventure Import Guide](docs/p9-world-import-cli.md) · [Sample Content Pack](integrations/pf1-reborn-sample-pack/README.md) · [License (`GPL-3.0`)](LICENSE) · [OGL v1.0a & Paizo CUP Notice](OGL-1.0a.txt) · [Optional MCP Bridge Adapter](integrations/foundry-mcp-bridge/README.md)
 
 ---
 
@@ -54,7 +54,7 @@ All mechanical statistics and class spell levels are verified against [Archives 
 - Matches entries across `contentId` → legacy ID → English name → OGL public alias / hash without ever altering mechanical numbers; preserves existing translations across system upgrades and supports incremental refreshes when community packs update. Each client chooses its own Content Language independently of Foundry's UI language.
 
 ### 6. Legacy migration and cross-system adventure imports
-- **Live Legacy World Migration (Foundry `13.351` / PF1 `11.11` → v14)**: The companion **`pf1-reborn-export` `v1.3.1`** module supports **Mode A** (lightweight structure ZIP + media manifest for manual relative-path copy on large servers) and **Mode B** (bundled avatars/tokens/media up to 30 MiB per file / 85 MiB total), preserving prototype tokens, scene tiles, navigation bar visibility, journal pages, and optional passphrase-encrypted whisper archives without touching source files or injecting hidden adjustments.
+- **Live Legacy World Migration (Foundry `13.351` / PF1 `11.11` → v14)**: The companion **`pf1-reborn-export` `v1.3.2`** module supports **Mode A** (lightweight structure ZIP + media manifest for manual relative-path copy on large servers) and **Mode B** (bundled avatars/tokens/media up to 30 MiB per file / 85 MiB total), preserving prototype tokens, scene tiles, navigation bar visibility, journal pages, and optional passphrase-encrypted whisper archives without touching source files or injecting hidden adjustments.
 - **Offline worlds and adventures (Foundry v9–v14)**: The designated GM can import maps, levels, static Regions, journals, tokens, tables, playlists and folders from PF2e, 5e, 3.5e and other systems. Confirm cross-system mode and choose a PF1 NPC or a placeholder. No foreign combat values, macros or Region behaviors are activated. Matching a compendium NPC creates a local copy; reimporting individual items does not change that copy.
   - **v9–v10 NeDB**: Drop small ZIPs directly into **Actors → Import adventure**.
   - **v11–v14 LevelDB**: Run `npm run convert:world` first. If metadata is incomplete, use `--core-version` with the actual major version. A manual choice must match the database format.
@@ -102,7 +102,7 @@ All mechanical statistics and class spell levels are verified against [Archives 
 
 ### Step 4: Migrate Legacy Worlds or Offline World / Adventure Packs (Optional)
 - **Path 1: Live Foundry `13.351` + PF1 `11.11` World (Recommended for live derived stats)**
-  1. In an isolated copy of the legacy world, enable `PF1 Reborn · Migration Export` (`v1.3.1`), click **Export ZIP** in the Actors sidebar, and pick **Mode A** or **Mode B**. Whispers require secondary confirmation and **plaintext source ZIPs must never be shared**.
+  1. In an isolated copy of the legacy world, enable `PF1 Reborn · Migration Export` (`v1.3.2`), click **Export ZIP** in the Actors sidebar, and pick **Mode A** or **Mode B**. Whispers require secondary confirmation and **plaintext source ZIPs must never be shared**.
   2. In a blank v14 world, click **Import adventure** in the Actors sidebar, run preflight checks, import in batches, and review the reconciliation report (standard media checksums work over LAN HTTP; whisper archive encryption/unlock still requires HTTPS or `localhost`).
 - **Path 2: Offline Worlds & `Adventure` Module Packs (Foundry v9–v14)**
   1. **FVTT v9–v10 NeDB (`.db`)**: Drag a stopped-world backup `.zip` directly into v14's **Import adventure** wizard and run **Preflight Only** first.
@@ -147,7 +147,7 @@ Build outputs are written to `dist/pf1-reborn.zip` (v14 core system) and `dist/p
 - **Designated Online GM**: Automated multiplayer ledger commits and player request approvals require one designated online GM; manual rolls and permissioned edits remain available when no GM is online.
 - **Honest Automation Tiers**: All 623 CRB spells and 176 feats are cataloged, with subjective illusions, full polymorph replacements, freeform shaping, and complex area selections kept at L3 (Record) or L4 (GM Adjudication) rather than faking automation.
 - **Viewport & Platform Scope**: The bottom HUD targets desktop browsers (verified at `1440×900` and `1024×768`); mobile/touch layouts are not guaranteed. All third-party integrations provide native fallbacks when not installed.
-- See **[`ROADMAP.md`](ROADMAP.md)** and **[`RELEASE_NOTES_v1.3.1.md`](RELEASE_NOTES_v1.3.1.md)** for further boundaries and the compatibility matrix planned for `P9-Matrix`.
+- See the [v9–v14 import matrix](docs/p9-matrix-acceptance.md), [roadmap](ROADMAP.md) and [release notes](RELEASE_NOTES_v1.3.2.md) for tested paths and limitations.
 
 ---
 

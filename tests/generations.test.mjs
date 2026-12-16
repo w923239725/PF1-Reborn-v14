@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { adaptDocument, detectCore, v9, v10, v11, v12, v13, v14 } from "../src/exchange/offline/generations";
+import { adaptDocument, detectCore, mediaReference, v9, v10, v11, v12, v13, v14 } from "../src/exchange/offline/generations";
+import { normalizeMedia } from "../src/exchange/media";
 
 const stats=(...cores)=>cores.map(coreVersion=>({_stats:{coreVersion}}));
 function freeze(value) {
@@ -174,4 +175,28 @@ it("preserves v14 level geometry and projects only the first background when nee
   expect(v14("Scene",{...scene,background:{src:"local.webp",offsetY:9}}).background)
     .toEqual({src:"local.webp",offsetX:-8,offsetY:9});
   expect(v14("Scene",{levels:[{},scene.levels[1]]}).background).toBeUndefined();
+  expect(v14("Scene",{initialLevel:"2",levels:[{_id:1,background:{src:"first.png"}},
+    {_id:2,background:{src:"second.png"}}]}).background.src).toBe("second.png");
+});
+
+it("does not infer v13 from stale UUIDs in text results",()=>{
+  const results=[{type:0,documentUuid:"Actor.Old"},{type:"text",documentUuid:"Actor.Old"}];
+  expect(detectCore({},[{grid:{size:80},results}],"leveldb").generation).toBe(12);
+});
+
+it("rounds fractional v9 placement to native pixels without changing the original or modern numbers",()=>{
+  const doc=freeze({lights:[{x:101.49,y:204.75,config:{bright:5}}],tokens:[{x:42.5,y:-11.3}]});
+  expect(v9("Scene",doc)).toMatchObject({lights:[{x:101,y:205,config:{bright:5}}],tokens:[{x:43,y:-11}]});
+  expect(v14("Scene",doc)).toEqual(doc);
+  expect(doc.tokens[0].x).toBe(42.5);
+});
+
+it("normalizes only literal legacy separators and still refuses non-local or reserved addresses",()=>{
+  for(const version of [9,10]) {
+    expect(normalizeMedia(mediaReference("art\\sub\\tile.png",version))).toBe("art/sub/tile.png");
+    for (const input of ["C:\\maps\\a.png","\\\\server\\art\\a.png","/\\server\\a.png",
+      "maps\\..\\a.png","maps\\%252E%252E\\a.png","maps%5ca.png","worlds\\test\\data\\a.png","Config\\image.png"])
+      expect(normalizeMedia(mediaReference(input,version)),input).toBeUndefined();
+  }
+  for (const version of [11,12,13,14]) expect(normalizeMedia(mediaReference("art\\tile.png",version))).toBeUndefined();
 });

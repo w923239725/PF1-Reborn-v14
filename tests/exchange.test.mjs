@@ -17,6 +17,15 @@ const chat={uuid:"ChatMessage.1234567890abcdef",name:"Chat",group:"chat",kind:"C
 const privateChat={...chat,message:{...chat.message,private:true}};
 afterEach(()=>vi.unstubAllGlobals());
 
+it("keeps the v13 assistant's explicit text table entries inert even with stale document UUIDs",async()=>{
+  vi.stubGlobal("Hooks",{on:vi.fn()});
+  const {snapshot}=await import("../src/exchange/exporter");
+  const results=[0,"text","document"].map((type,i)=>({toObject:()=>({type,range:[i+1,i+1],weight:1,documentUuid:`Actor.Ref${i}`})}));
+  const [table]=snapshot({uuid:"RollTable.Draw",documentName:"RollTable",name:"Draw",toObject:()=>({formula:"1d3"}),results},"tables",new Set());
+  expect(table.links).toEqual(["Actor.Ref2"]);
+  expect(table.results.map(r=>r.ref)).toEqual([undefined,undefined,"Actor.Ref2"]);
+});
+
 it("omits detached source nodes when exporting a video that already has its own file",async()=>{
   vi.stubGlobal("Hooks",{on:vi.fn()});
   const {snapshot}=await import("../src/exchange/exporter");

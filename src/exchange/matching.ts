@@ -20,14 +20,32 @@ type Actor=foundry.documents.Actor;
 export type Match={uuid:string;name:string;pack?:string};
 function keys(name:string,translations=true) {
   const aliases:string[]=[];
-  for (const part of normalize(name).split(/[/|]/)) {
-    const [base,translation]=part.split(/[()]/).map(s=>s.replace(/[\s'’._-]/g,""));
-    if (!base) continue;
-    aliases.push(base);
-    // Parentheses often hold a rank or variant. Only use a different script as an alias.
-    if (translations && translation && /\p{Script=Han}/u.test(base)!==/\p{Script=Han}/u.test(translation) &&
-        /[a-z]/i.test(base+translation)) aliases.push(translation);
+  const groups:string[]=[];
+  let primary="",current="",depth=0;
+  const clean=(s:string)=>s.replace(/[\s'’._-]/g,"");
+  function flush() {
+    const base=clean(primary);
+    if (base) {
+      aliases.push(base);
+      // A later rank or variant must neither extend an alias nor become a primary name.
+      const translation=translations && groups.find(s=>s && !/[/|]/.test(s) &&
+        /\p{Script=Han}/u.test(base)!==/\p{Script=Han}/u.test(s) && /[a-z]/i.test(base+s));
+      if (translation) aliases.push(translation);
+    }
+    primary="";
+    groups.length=0;
   }
+  for (const char of normalize(name)) {
+    if (char==="(") {depth++;continue;}
+    if (char===")") {
+      if (depth && --depth===0) {groups.push(clean(current));current="";}
+      continue;
+    }
+    if (depth) current+=char;
+    else if (char==="/" || char==="|") flush();
+    else primary+=char;
+  }
+  flush();
   return aliases;
 }
 const readable=(pack:LabPack)=>pack.documentName==="Actor" && pack.visible &&

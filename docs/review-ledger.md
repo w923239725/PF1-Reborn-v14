@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
 | **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
@@ -50,6 +51,32 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.3.2 · P9-Matrix FVTT v9–v14 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug
+- **交付版本**：`v1.3.2`（基于 `cf972ec`；请用 `git diff cf972ec..HEAD` 核验）
+- **本轮开发任务范围（P9-Matrix）**：
+  1. **六代 × 多规则系统持续回归矩阵（`tests/fixtures/p9-matrix.mjs`、`tests/p9-matrix.test.mjs`）**：沉淀覆盖 FVTT `v9`、`v10`、`v11`、`v12`、`v13`、`v14` 全部 6 个主版本、每代一套 PF1 同源 + 一套跨系统（5e/3.5e/PF2e）共 12 套原创脱敏合成世界，真实生成 NeDB 与 LevelDB 数据库并在临时目录闭环验证；
+  2. **真实早期脏数据定向 Debug（`src/exchange/offline/{generations,assets,convert,source}.ts`、`src/exchange/{contract,exporter,matching}.ts`）**：
+     - v9 缺 `id` 由 `name` 识别、小数坐标灯光（0→2）与 14 枚棋子按整像素安全归一；
+     - v9 旧日志名称链接重连（0/24→24/24）：按 ID 优先、唯一顶层同类型同名其次，严防误连嵌入物品或跨包同名猜测；
+     - 仅限 v9/v10 本地文档引用兼容旧路径反斜杠分隔符，不放松 ZIP 成员与现代版本路径安全；
+     - 同步闭环 `v1.3.1` 留下的全部 4 项 `Low` 备忘（非规则嵌入子文档 `_stats.coreVersion` 采集、数字型楼层 ID 归一、在线/代际推断显式文本表项、括号内 `/` 分隔符）以及 Gemini 4 Neon 复核指出的多组括号译名与等级描述分离；
+  3. **25 对隔离真机首导/重导验收与诚实边界（`docs/p9-matrix-acceptance.md`、`docs/p9-matrix-deferred-issues.md`、`RELEASE_NOTES_v1.3.2.md`）**：
+     - 12 套原创六代 CLI `--copy-media`（新增 108，122/122 媒体可读、110/110 图像解码、60/60 引用解析）+ 4 组 NeDB 浏览器直导 + 6 组真实离线（v9.269/v10.291 开放许可样本、v11 两份 PF1 包、v13 本机副本、v14 本机副本）+ 2 组真实 NeDB 浏览器直导 + 1 组 v13 在线助手，共 25 对首导/重导零写入失败、零冲突、零重复新增；
+     - 诚实边界：对无明确授权的分享目录保持版权克制换用开放许可样本；真实 v12.331 候选 7 库均缺 `CURRENT` 指向的活动清单按损坏库拒绝并改用两套严格合成 LevelDB 对照，不虚报真实成功；外链/缺失外部依赖与 v13 在线/离线字段差异逐项单列。
+- **明确非目标（不审作缺漏）**：不修补缺活动清单的破损 LevelDB；不伪造未随包外部旧系统/模块图标；不把异系统规则数值硬转为 PF1；v13 在线助手保持既定契约不强加离线专有字段。
+- **关键文件与产出**：`src/exchange/{contract,exporter,matching}.ts`、`src/exchange/offline/{assets,convert,generations,source}.ts`、`tests/fixtures/p9-matrix.mjs`、`tests/p9-matrix.test.mjs`、`tests/{exchange,generations,offline-world,scene-geometry,universal-import}.test.mjs`、`docs/p9-matrix-acceptance.md`、`docs/p9-matrix-deferred-issues.md`、`RELEASE_NOTES_v1.3.2.md`、`docs/p9-world-import-cli.md`、`README.md`、`README.en.md`、`ROADMAP.md`。
+- **重点审核焦点**：
+  1. **定向适配与防污染边界**：v9 小数坐标灯光/棋子整像素归一、v9 旧名称链接（严格 ID 优先、唯一顶层同类型同名其次，不误连嵌入物品/跨类型文档）、v9/v10 旧反斜杠分隔符（绝不放宽 ZIP 成员、防穿越 `..` 或现代版本路径安全）是否严格隔离、无污染其他版本；
+  2. **`v1.3.1` 4 项 Low 收口与多组括号匹配**：核查嵌入式子文档 `_stats.coreVersion` 采集、数字楼层 ID 归一、在线/离线显式文本表项判定、多组括号与 `/` 分隔符拆分译名/等级描述的准确性与边界；
+  3. **版本契约与六代矩阵测试有效性**：核查 `1.3.2` 全清单/`RELEASE_NOTES_v1.3.2.md`/`contract.ts` 版本兼容（兼容 `1.3.0`/`1.3.1`/`1.3.2` 与历史格式且隔离不降级），`tests/p9-matrix.test.mjs` 真实生成并清理临时 NeDB/LevelDB 世界且覆盖全部 6 代 × 双系统；
+  4. **最高版权与隐私红线**：确认全仓、测试夹具、文档与三份构建 ZIP 零任何社区样本文件/媒体/剧情/版权名或正式服私密数据泄露，`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 62 个测试文件、**2,360 项全部通过**（新增 25 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离实机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离环境 25 对首导/重导全通过（零写入失败/冲突/重复），Gemini 4 Neon 首审 1 Medium（多组括号译名）已修并复核通过；临时服务与 741 MB 演练目录已清理，原实验服无污染。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.3.1 · P12-UniversalImport 独立审查收口补丁
 - **交付版本**：`v1.3.1`（基于 `5b88b32`；请用 `git diff 5b88b32..HEAD` 核验）

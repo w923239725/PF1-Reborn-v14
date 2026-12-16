@@ -32,7 +32,7 @@ afterEach(async()=>{
 it.each(["pf2e","dnd5e","D35E","other-rules"])("imports %s maps and inert references, not foreign rules",async system=>{
   const transfer=await readImport(oldWorld(system));
   const {manifest,rows}=transfer;
-  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.3.1"});
+  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.3.2"});
   expect(JSON.stringify(rows)).not.toContain("SECRET_SENTINEL");
   expect(rows.every(r=>!r.actor && !r.item)).toBe(true);
   const scene=rows.find(r=>r.scene?.gridType===2);
@@ -250,6 +250,12 @@ it("ignores descriptive suffixes, skips empty searches and recovers from a broke
   expect(hits.get("蓝雀")[0].uuid).toBe(entry.uuid);
   local.name="鹰（Elite）";
   expect((await creatureMatches(["狼（Elite）"])).get("狼（Elite）")).toEqual([]);
+  local.name="Wolf (Elite/Scout) | 雪狼";
+  const parenthetical=await creatureMatches(["Elite","Scout","Wolf","雪狼"]);
+  expect(parenthetical.get("Elite")).toEqual([]);
+  expect(parenthetical.get("Scout")).toEqual([]);
+  expect(parenthetical.get("Wolf")[0].uuid).toBe(local.uuid);
+  expect(parenthetical.get("雪狼")[0].uuid).toBe(local.uuid);
   local.name="Falcon (Elite)";
   pack.getDocument=async()=>{throw new Error("document unavailable");};
   expect((await creatureMatches(["Blue Finch","Falcon"])).get("Falcon")[0].uuid).toBe(local.uuid);
@@ -272,6 +278,16 @@ it("filters unreadable or banned NPCs in both candidate sources and rechecks aft
   await expect(matchActor(local.uuid)).rejects.toThrow("Blocked");
   game.user={id:"pc",isGM:false};
   await expect(creatureMatches(["Blue Finch"])).rejects.toThrow();
+});
+it("keeps a bilingual alias separate from subsequent rank and slash-delimited descriptors",async()=>{
+  const {local,pack}=session();
+  pack.visible=false;
+  for(const [name,alias] of [["蓝雀 (Blue Finch) (Elite)","Blue Finch"],["Wolf（雪狼） (Elite/Scout)","雪狼"]]) {
+    local.name=name;
+    const hits=await creatureMatches([alias,"Elite","Scout","Blue Finch Elite"]);
+    expect(hits.get(alias).map(r=>r.uuid)).toEqual([local.uuid]);
+    for(const other of ["Elite","Scout","Blue Finch Elite"]) expect(hits.get(other)).toEqual([]);
+  }
 });
 it("requires explicit GM confirmation and treats an existing world match as read-only",async()=>{
   const {local,create}=session(),t=await simple();

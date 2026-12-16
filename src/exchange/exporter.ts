@@ -3,6 +3,7 @@ import type { Data, LegacyActor, Snapshot } from "./contract";
 import { collectMedia, normalizeMedia } from "./media";
 import { prototypeVisual, sceneVisual, texture } from "./visual";
 import { mediaPlan, mediaSummary } from "./media-plan";
+import { textResult } from "./offline/generations";
 
 type Group = typeof groups[number];
 type Dict = Record<string,unknown>;
@@ -189,8 +190,8 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
       row.kind=kind;row.body=str(raw.formula);
       row.results=Array.from(doc.results??[],r=>{
         const d=r.toObject(), range=Array.isArray(d.range)?d.range:[1,1];
-        const ref=validReference(d.documentUuid)?d.documentUuid:undefined;
-        if (d.documentUuid && !ref) row.notes.push("表项引用无效");
+        const ref=!textResult(d.type) && validReference(d.documentUuid)?d.documentUuid:undefined;
+        if (!textResult(d.type) && d.documentUuid && !ref) row.notes.push("表项引用无效");
         if (ref) row.links.push(ref);
         const description=plain(d.description??d.text,media,row.notes);
         row.links.push(...refs(description));

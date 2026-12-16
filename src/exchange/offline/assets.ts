@@ -2,14 +2,15 @@ import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { MANUAL_COPY, offlineMediaIssue, normalizeMedia, type Media } from "../media";
 import { sha, validReference } from "../contract";
 import { string } from "./fields";
+import { mediaReference, type Generation } from "./generations";
 
-export function assets(files:Map<string,Uint8Array>,id:string,module:boolean) {
+export function assets(files:Map<string,Uint8Array>,id:string,module:boolean,generation?:Generation) {
   const paths=new Map<string,Uint8Array|undefined>();
   const prefix=`${module?"modules":"worlds"}/${id}/`;
   function path(value:unknown,notes:string[]) {
     const input=string(value);
     if (!input) return;
-    const normalized=normalizeMedia(input);
+    const normalized=normalizeMedia(mediaReference(input,generation));
     if (!normalized) {notes.push("外部或不安全媒体未引入");return;}
     const clean=decodeURIComponent(normalized);
     const scoped=/^(?:worlds|modules|systems|icons)\//i.test(clean) || !module && /^data\//i.test(clean);
@@ -83,6 +84,5 @@ export function plain(value:unknown,assets:Assets,notes:string[],formatted=false
     if (/^(p|br|div|li|h[1-6]|tr)$/.test(n.nodeName)) parts.push("\n");
   };
   walk(parseFragment(html),0);
-  return parts.join("").trim().replace(/\n{3,}/g,"\n\n")
-    .replace(/@(Actor|Item|JournalEntry|Scene|RollTable|Playlist)\[([\w-]+)\]/g,"@UUID[$1.$2]");
+  return parts.join("").trim().replace(/\n{3,}/g,"\n\n");
 }
