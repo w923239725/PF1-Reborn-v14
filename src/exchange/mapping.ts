@@ -2,12 +2,15 @@ import { digest, type Row, type LegacyActor, type Snapshot } from "./contract";
 import { abilities, derive, dice, jobs, races, type Ability, type Build, type Scores } from "../character/rules";
 import { baseline } from "../spells/schema";
 import { byId } from "../spells/catalog";
+import type { GridResult } from "../prep/model";
+import { origin } from "../prep/calibration";
 
 export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playlist"];
 export type Mapping = {
   action:"create"|"skip"|"fixed"|"build"|"use";
   target?:string; jobs?:string[]; race?:string; flexible?:Ability; spell?:string;
   health?:{value:number;max:number};
+  grid?:GridResult;
 };
 export interface Plan {
   row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
@@ -224,6 +227,13 @@ function tokenHealth(row:Row,origin:LegacyActor,review:Mapping["health"]) {
     ...review
   };
 }
+function mapOffset(p?:Plan) {
+  const s=p?.row.scene,g=p?.mapping.grid;
+  if (!s || !g?.translate) return {x:0,y:0};
+  const a=origin(s.width,s.height,s.padding,s.grid,0,0);
+  const b=origin(g.width,g.height,s.padding,g.size,g.shiftX,g.shiftY);
+  return {x:b.x-a.x,y:b.y-a.y};
+}
 export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
   const {row:r,id,notes}=p;
   const data:Target={_id:id,name:r.name};
@@ -265,20 +275,23 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       break;
     }
     case "Scene": {
-      const s=r.scene!;
-      Object.assign(data,{active:false,navigation:false,width:s.width,height:s.height,padding:s.padding,
-        grid:{type:s.gridType,size:s.grid,distance:s.distance,units:s.units},walls:s.walls.map((c,i)=>({c,...s.wallData?.[i]})),
-        ...(s.lights && {lights:s.lights}),
+      const s=r.scene!,g=p.mapping.grid,{x,y}=mapOffset(p);
+      Object.assign(data,{active:false,navigation:false,width:g?.width??s.width,height:g?.height??s.height,padding:s.padding,
+        ...(g && {shiftX:g.shiftX,shiftY:g.shiftY}),
+        grid:{type:s.gridType,size:g?.size??s.grid,distance:s.distance,units:s.units},
+        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i]})),
+        ...(s.lights && {lights:s.lights.map(l=>({...l,x:l.x+x,y:l.y+y}))}),
         levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img||null}}]});
       break;
     }
     case "Token": {
       const token=r.token!;
+      const offset=mapOffset(p.parent);
       checkTokenHealth(p,links);
       const uuid=token.actor && links.get(token.actor);
       if (!uuid || !/^Actor\.[A-Za-z0-9]{16}$/.test(uuid)) throw new Error("原型未关联，请先修复角色链接");
       Object.assign(data,{actorId:uuid.slice(6),actorLink:token.linked,hidden:token.hidden,
-        x:token.x,y:token.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
+        x:token.x+offset.x,y:token.y+offset.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
       if (img) data.texture={src:img};
       if (!token.linked && r.actor) {
         if (r.actor.offline) {

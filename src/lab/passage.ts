@@ -39,7 +39,7 @@ function movable(token:LabToken,cross:boolean) {
     ![...game.combats].some(c=>[...(c.combatants??c.turns)].some(p=>p.token===token && (cross || p.hidden || pending(c))));
 }
 const competing=(r:LabRegion)=>[...r.behaviors].some(b=>!b.disabled && b.type!=="modifyMovementCost");
-function landing(source:LabScene,p:End,reverse=false) {
+export function landing(source:LabScene,p:End,reverse=false) {
   const scene=game.scenes.get(p.scene),level=scene?.levels.get(p.level);
   if (!scene || !level || !square(scene) || (scene!==source && (!visible(scene) || !visible(source))) ||
       p.elevation<(level.elevation.bottom??-Infinity) || p.elevation>=(level.elevation.top??Infinity)) throw conflict();

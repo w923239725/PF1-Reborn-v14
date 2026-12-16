@@ -101,7 +101,7 @@ export const apiV1=Object.freeze({
 export function initIntegrations(onHudChange?:()=>void) {
   for (const [key,area,initial] of switches) game.settings.register(scope,key,{
     scope:area,config:true,name:key==="nativeHUD"?"Reborn.Dock.name":`Reborn.Economy.${key}`,default:initial,type:Boolean,
-    requiresReload:["externalTrade","crafting","economy","sbc"].includes(key),
+    requiresReload:["externalTrade","crafting","economy","sbc","gmPrep"].includes(key),
     ...(key==="nativeHUD" && {onChange:onHudChange})
   });
   game.system.api=Object.freeze({v1:apiV1});

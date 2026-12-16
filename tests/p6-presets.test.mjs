@@ -66,6 +66,18 @@ it("exports only portable settings and current house entries, then skips absent 
   expect(decode(raw).missing).toEqual(["demo"]);
   expect(decode(raw).result).toHaveLength(4);
 });
+it("syncs and rolls back only the GM toolbox switch, not local rosters, maps or receipts",async()=>{
+  const {add,values}=fixture();
+  add(scope,"gmPrep",Boolean,true);
+  add(scope,"prepV1",Object,{scene:"private"});
+  const rows=collect().filter(r=>["gmPrep","prepV1"].includes(r.key));
+  expect(rows).toMatchObject([{key:"gmPrep",scope:"world",value:true}]);
+  expect(()=>encode([{...rows[0],value:{batches:[]}}])).toThrow("Invalid");
+  await apply(diff([{...rows[0],value:false}]));
+  expect(values.get(`${scope}.gmPrep`)).toBe(false);
+  await rollback(saved());
+  expect(values.get(`${scope}.gmPrep`)).toBe(true);
+});
 it("transfers only client theme choices and leaves snapshots without theme alone",async()=>{
   const {add,values}=fixture();
   const old=encode(collect());

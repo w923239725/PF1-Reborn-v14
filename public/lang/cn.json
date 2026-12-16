@@ -49,6 +49,7 @@
       "str":"力量","dex":"敏捷","con":"体质","int":"智力","wis":"感知","cha":"魅力"
     },
     "Economy": {
+      "gmPrep":"GM 备团百宝箱",
       "sbc":"启用 GM 数据块导入器（SBC）",
       "cash":"仅转钱（下一步填写金额）","payment":"转出金额","forgeRing":"锻造戒指",
       "blank":"精制底材","defense":"基底防御（未附魔）","dexCap":"基底最大敏捷（-1 不限）","penalty":"检定减值（正数）","restrictive":"中甲减速","heavy":"重甲","weight":"成品重量（磅）","fraction":"报价产生不足一铜币的尾数，需 GM 改为整铜报价。","startedCancel":"已开工：保留底材；已投入的材料、费用、法术位与工期不返还。误操作请从流水撤销。","refund":"尚未开工，全额退回预付款和实物。",

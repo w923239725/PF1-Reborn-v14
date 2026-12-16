@@ -1,0 +1,135 @@
+.pf1-reborn-prep {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-block-size: min(48rem, 72vh);
+  overflow-wrap: anywhere;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-body {
+  margin: 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0 0.35rem 0 0;
+  border: 0;
+  overflow: auto;
+}
+
+.pf1-reborn-prep > :not(.pf1-reborn-prep-body) {
+  flex-shrink: 0;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
+  gap: 0.6rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-column,
+.pf1-reborn-prep .pf1-reborn-prep-field {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+
+.pf1-reborn-prep fieldset {
+  min-inline-size: 0;
+}
+
+.pf1-reborn-prep fieldset fieldset > * + * {
+  margin-block-start: 0.4rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  margin: 0;
+  gap: 0.3rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-metrics > div {
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--color-border, currentColor);
+  border-radius: 0.25rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-metrics dd {
+  margin: 0;
+  font-weight: bold;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-summary,
+.pf1-reborn-prep [data-encounter="status"] {
+  max-block-size: 25vh;
+  overflow: auto;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-row,
+.pf1-reborn-prep .pf1-reborn-prep-choices,
+.pf1-reborn-prep .pf1-reborn-prep-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-row > .pf1-reborn-prep-field {
+  flex: 1 1 9rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-check {
+  flex-wrap: nowrap;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-choices,
+.pf1-reborn-prep [data-encounter="candidates"] {
+  max-block-size: 12rem;
+  overflow: auto;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-list {
+  padding: 0;
+  margin-inline: 0;
+  list-style: none;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-list-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding-block: 0.25rem;
+  border-block-end: 1px solid var(--color-border, currentColor);
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-list-row > div {
+  flex: 1 1 11rem;
+}
+
+.pf1-reborn-prep .pf1-reborn-prep-list-row small {
+  display: block;
+}
+
+.pf1-reborn-prep [data-encounter="count"] {
+  inline-size: 6rem;
+}
+
+.pf1-reborn-prep [data-encounter="generate"] {
+  margin-inline-start: auto;
+  font-weight: bold;
+}
+
+.pf1-reborn-prep button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.pf1-reborn-prep ul:empty,
+.pf1-reborn-prep [hidden] {
+  display: none;
+}
+
+.pf1-reborn-prep p:empty {
+  margin: 0;
+}

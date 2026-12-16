@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.2.0** | **P11-GMPrep** | 可关闭「GM 备团百宝箱」（`gmPrep` 域开关与跨世界同步）：零写入随机遭遇生成面板（遵守 P10 书目/Ban List、AoN 五档 CR/XP 与三档财富预览、延迟提交顺序与 P4 宝箱分赃、补偿/清场撤回）、一键双向楼梯/跨图传送门 Region 配对与撤销、交互式地图网格 `3×3`/`5×5` 标定对齐助手（键盘微调/同步平移/一键撤销及迁移预检接入） | 55 文件 / 2,216 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 待审核 |
 | **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
@@ -43,6 +44,27 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.2.0 · P11-GMPrep GM 备团百宝箱（随机遭遇延迟生成 + 双向通道 Region 预设 + 交互式网格标定助手）
+- **交付版本**：`v1.2.0`（基于 `5e8a59b`；请用 `git diff 5e8a59b..HEAD` 核验）
+- **本轮开发任务范围（P11-GMPrep）**：
+  0. **可关闭模块域与权限隔离（`src/preferences.ts`、`src/prep/index.ts`、`src/prep/store.ts`）**：新增世界级 `gmPrep` 开关（默认开启，接入跨世界配置同步且仅同步布尔开关，零导出预设/小队/场景名/批次）；配置、预设与撤销句柄存入当前世界受限账本 `world.rebornledger`，仅限指定在线 GM 打开与写入，普通玩家零入口且不可调用内部写入接口；
+  1. **轻量级 GM 随机遭遇生成面板（`src/prep/rating.ts`、`treasure.ts`、`encounter.ts`、`encounter-panel.ts`、`generate.ts`、`public/prep-encounter.css`）**：配置、抽图、抽怪、重掷与保存轻量 JSON 预设期间严格零场景/文档写入；生物筛选严格遵守 P10 书目开关与 Ban List；按 AoN 表 12-1～3 实时核算 APL、五档总 CR/XP 难度，按表 12-5（慢/中/快三档）或手填 gp 预览战利品并复用 CRB-2/P4 配方；点击生成后严格延迟执行——先准备场景（复用非活动原图或克隆）、再投放 NPC/P4 宝箱/环境暗度与困难地形 Region/先攻/BGM、**最后一步**才拉入预设 PC 小队并激活场景；支持故障自动补偿与批次一键清场撤回（不误删原图对象或已分赃财物）；
+  2. **一键双向楼梯 / 跨图传送门 Region 预设（`src/prep/pair.ts`、`space.ts`、`src/lab/passage.ts`）**：复用 P6-B 原生 `Scene Levels` + `Region` 转场机制，避墙与冲突校验后一键生成互相指向的双向配对原生 Region 并支持一键撤销；
+  3. **交互式地图网格对齐助手（`src/prep/calibration.ts`、`grid.ts`、`grid-panel.ts`、`import-grid.ts`、`public/prep-grid.css`）**：接入场景目录、场景配置与 P2/P9 迁移预检（仅 GM 可见）；支持 `3×3`/`5×5` 及自定义 `N×M` 拉框反算 `grid.size` 与 `shiftX/shiftY`、高对比辅助网格与键盘微调（应用前零写入）、可选等比缩放画幅与同步平移已有墙/灯/棋子，以及串行快照一键撤销与进行中战斗/待恢复冲突拦截。
+- **明确非目标（不审作缺漏）**：遭遇/通道限 5 尺正方格；14.360 `grid.size`（≥20）与 `shiftX/Y` 为宿主整数约束，不重编码原图；清场不撤销已完成的 P4 分赃；已知 14.360 宿主在受限合集更新时的客户端 `_source` 控制台日志按既有安全边界未放松合集权限。
+- **关键文件与产出**：`src/prep/*`、`public/prep-encounter.css`、`public/prep-grid.css`、`src/preferences.ts`、`src/economy/ledger.ts`、`src/lab/passage.ts`、`src/exchange/{importer,mapping,panel}.ts`、`tests/prep.test.mjs`、`tests/prep-treasure.test.mjs`、`tests/prep-calibration.test.mjs`、`tests/prep-encounter-panel.test.mjs`、`docs/p11-gmprep-acceptance.md`、`docs/p11-gmprep-deferred-issues.md`。
+- **重点审核焦点**：
+  1. **权限隔离与隐私边界**：仅指定在线 GM 可见可写，普通玩家不可借随机遭遇、预设、双向通道或网格助手窥探秘密场景/隐藏 NPC 或触发任何写库；跨世界配置同步仅同步 `gmPrep` 布尔开关，零泄露私有预设/小队/批次/场景名；
+  2. **延迟执行顺序、故障补偿与精准清场**：配置与保存预设零遭遇文档写入；提交时严格确保 PC 入场与场景激活为最后一步；中途失败自动补偿回滚；清场/撤销严格限定本批次句柄与未篡改快照、绝不误删原图棋子/区域/他人战斗或已分赃物品；
+  3. **规则核算与 P10/P4/P6-B 联动**：AoN 五档 CR/XP 与三档财富表公式无误；随机抽怪与列表严格遵守 P10 书目开关与 Ban List；宝箱对接 P4 原生分赃零破坏；双向 Region 避贴边实墙、落点不落入回程触发区；
+  4. **网格标定数学精度、冲突拦截与合规**：`3×3`/`5×5` 反算、可选画幅缩放与墙/灯/棋子同步平移/撤销的坐标一致性，存在活动战斗（含未绑定场景全局战斗）或待恢复状态时拒绝覆盖；UI 零 XSS/HTML 注入，版本 `1.2.0` 与 `GPL-3.0-or-later`/`OGL-1.0a.txt` 完整无 PI 专名泄露。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 55 个测试文件、**2,216 项全部通过**（新增 48 项）；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/独立样板三构建、三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成零投放预览、P10 排除、克隆与复用严格延迟提交、P4 60 gp 平分与清场复原、故意拒建战斗自动补偿、双层与跨图往返实走及撤销、`5×5` 网格反算/平移/撤销、离线导入预检标定及关闭 `gmPrep` 验证；原服无污染恢复；Gemini 4 Neon 复核指出的 5 项边界（暗度保护、原图删除清理、已删音轨保护、贴墙落点、全局战斗冲突）已修复并复看闭合。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已封板] v1.1.1 · P10-ContentGovernance 独立审查收口补丁
 - **交付版本**：`v1.1.1`（基于 `2bcd68d`；请用 `git diff 2bcd68d..HEAD` 核验）

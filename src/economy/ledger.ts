@@ -31,7 +31,7 @@ export interface Entry {
 export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request">;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
-  getFlag(scope:string,key:"passageV1"):string|null|undefined;
+  getFlag(scope:string,key:"passageV1"|"prepV1"):string|null|undefined;
   getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined;
   update(data:Record<string,unknown>):Promise<unknown>;
 }
@@ -290,12 +290,18 @@ export async function ledger() {
   return doc?records(doc):[];
 }
 export async function passageReceipt(value?:string|null) {
+  return privateRecord("passageV1",value);
+}
+export async function prepRecord(value?:string) {
+  return privateRecord("prepV1",value);
+}
+async function privateRecord(field:"passageV1"|"prepV1",value?:string|null) {
   const doc=await book(value!==undefined);
   checkGM();
-  const current=doc?.getFlag(scope,"passageV1")??null;
+  const current=doc?.getFlag(scope,field)??null;
   if (value===undefined || value===current) return current;
   if (!doc) throw new LabError("Uncertain");
-  await writeBook(doc,{[`flags.${scope}.passageV1`]:value},()=>(doc.getFlag(scope,"passageV1")??null)===value);
+  await writeBook(doc,{[`flags.${scope}.${field}`]:value},()=>(doc.getFlag(scope,field)??null)===value);
   return value;
 }
 export async function combatPrivate(id?:string,value?:string) {

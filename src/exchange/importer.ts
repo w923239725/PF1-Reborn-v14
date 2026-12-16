@@ -4,6 +4,7 @@ import { differences, mapDocument, planRows, spellLink, type Mapping, type Plan,
 import { actual, createNative, find, lookup, packAllowed, receipt, recordOf, removeIfUntouched, saveReceipt, signature, type Native } from "./native";
 import { restoreMedia } from "./media";
 import { seal } from "./private";
+import { guard as guardPrep } from "../prep/store";
 
 type Status = "automatic"|"review"|"skipped"|"failed";
 type Audit = {
@@ -62,7 +63,8 @@ export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repa
       const paired=spellLink(ref);
       if (paired && !links.has(ref)) links.set(ref,paired);
     }
-    p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null)]);
+    p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null),
+      ...(p.parent?.mapping.grid?[p.parent.mapping.grid]:[])]);
   }
   return {plans,links,prior};
 }
@@ -173,6 +175,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
         if (p.parent?.type==="Folder" && !accepted.has(p.parent)) {
           delete data.folder;p.notes.push("目录缺失，暂放根目录");
         }
+        if (p.mapping.grid || p.parent?.mapping.grid) guardPrep();
         doc=await writeOne(p,data);
         result.created++;
         a.notes=r.message?.private?[]:[...p.notes];

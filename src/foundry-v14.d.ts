@@ -32,6 +32,7 @@ declare namespace foundry {
   }
   namespace documents {
     class Actor {
+      delete():Promise<unknown>;
       clone(patch:Record<string,unknown>,options:{keepId:boolean}):Actor;
       reset():void;
       render(force:boolean):void;
@@ -39,8 +40,8 @@ declare namespace foundry {
       updateSource(changes:object):unknown;
       items: Iterable<Item> & {get(id:string):Item|undefined};
       img:string;
-      prototypeToken: {hidden?:boolean;schema?:{has(key:string):boolean};texture:{src:string}};
-      getTokenDocument(data:Record<string,unknown>):Promise<LabToken>;
+      prototypeToken: {width:number;height:number;hidden?:boolean;schema?:{has(key:string):boolean};texture:{src:string}};
+      getTokenDocument(data:Record<string,unknown>,options?:{parent:LabScene}):Promise<LabToken>;
       createEmbeddedDocuments(type:"Item",data:Record<string,unknown>[],options?:{keepId?:boolean;rebornLedger?:boolean;rebornReason?:string}):Promise<Item[]>;
       deleteEmbeddedDocuments(type:"Item",ids:string[],options?:{rebornLedger?:boolean}):Promise<Item[]>;
       toObject(): {system:Record<string,unknown> & Actor["system"];items?:{_id:string;system:Item["system"]}[]};
@@ -121,6 +122,9 @@ declare namespace foundry {
       }): Promise<JournalEntry | undefined>;
     }
     class Combat {
+      static create(data:object,options:{keepId:true;keepEmbeddedIds:true}):Promise<Combat|undefined>;
+      delete():Promise<unknown>;
+      createEmbeddedDocuments(type:"Combatant",data:object[],options:{keepId:true}):Promise<LabCombatant[]>;
       id: string;
       active: boolean;
       started: boolean;
@@ -172,7 +176,14 @@ declare namespace foundry {
       class ItemSheetV2 { item: documents.Item }
     }
     namespace api {
-      class DialogV2 {
+      class DialogV2 extends EventTarget {
+        constructor(options:{classes?:string[];window:{title:string;resizable:boolean;contentClasses?:string[]};
+          position:{width:number};content:string;modal:boolean;
+          buttons:{action:string;label:string;type:"button";disabled?:boolean}[]});
+        element:HTMLElement;
+        render(options:{force:true}):Promise<unknown>;
+        close(options:{animate:false}):Promise<unknown>;
+        setPosition(position:{left?:null;top?:null}):void;
         static input(options: {
           window: { title: string }; content: string; rejectClose: false;
           render?: (event:Event,dialog:{element:HTMLElement})=>void;
@@ -209,6 +220,7 @@ declare namespace foundry {
 }
 
 declare const CONFIG: {
+  Scene:{documentClass:{create(data:object,options:{keepId:true;keepEmbeddedIds:true}):Promise<LabScene|undefined>}};
   Combat: { documentClass: typeof foundry.documents.Combat; initiative: { formula: string } };
   Actor: { dataModels: Record<"character" | "npc", typeof foundry.abstract.TypeDataModel> };
   Item: { dataModels: Record<"gear" | "spell" | "feat" | "buff" | "race" | "class" | "trait" | "skill", typeof foundry.abstract.TypeDataModel> };
@@ -220,7 +232,7 @@ interface LabPack {
   visible: boolean;
   documentName: string;
   testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
-  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {creature?:import("./governance/sources").Identity;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
+  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
   getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
 }
 interface LabUser {
@@ -240,6 +252,17 @@ interface LabMessage {
   getFlag(scope: string, key: string): unknown;
 }
 interface LabScene {
+  width:number;height:number;shiftX:number;shiftY:number;padding:number;active:boolean;
+  folder?:{id:string}|null;initialLevel:LabLevel;playlist?:{id:string}|null;
+  lights:Iterable<{id:string;x:number;y:number}>;
+  environment:{darknessLevel:number;darknessLock:boolean};
+  getFlag(scope:string,key:string):unknown;
+  update(data:object,options?:{autoReposition?:boolean;animate?:boolean}):Promise<LabScene|undefined>;
+  toObject():Record<string,unknown>;
+  delete():Promise<unknown>;
+  activate():Promise<LabScene>;
+  createEmbeddedDocuments(type:"Region",data:object[],options:{keepId:true}):Promise<LabRegion[]>;
+  deleteEmbeddedDocuments(type:"Region",ids:string[]):Promise<LabRegion[]>;
   id: string;
   name:string;
   navigation:boolean;
@@ -251,10 +274,11 @@ interface LabScene {
   grid: { type: number; distance: number; units: string; size: number };
   levels: Iterable<LabLevel> & { size: number;get(id:string):LabLevel|undefined };
   walls: Iterable<LabWall> & { size: number };
-  dimensions: { sceneRect: { contains(x: number, y: number): boolean } };
+  dimensions: {sceneX:number;sceneY:number; sceneRect: { contains(x: number, y: number): boolean } };
   tokens: Iterable<LabToken> & { get(id: string): LabToken | undefined };
 }
 interface LabLevel {
+  background?:{src?:string|null};
   id:string;name:string;elevation:{bottom:number|null;top:number|null;base:number};
 }
 interface LabWall {
@@ -274,6 +298,8 @@ interface LabRegion {
   tokens: Set<LabToken>;
 }
 interface LabCombatant {
+  sceneId?:string;
+  tokenId?:string;
   actorId?:string;
   id: string;
   initiative: number | null;
@@ -308,7 +334,14 @@ interface LabToken {
   update(changes: Record<string, unknown>,options?:{animate?:boolean;rebornPassage?:boolean;rebornReason?:string}): Promise<LabToken | undefined>;
 }
 declare const CONST: { USER_ROLES: { GAMEMASTER: number }; GRID_TYPES: { SQUARE: number } };
+interface LabPlaylist {
+  id:string;name:string;mode:number;playing:boolean;
+  sounds:Iterable<{id:string;playing:boolean;pausedTime?:number|null}> & {size:number};
+  playAll():Promise<unknown>;stopAll():Promise<unknown>;update(data:object):Promise<unknown>;
+}
 declare const game: {
+  playlists:Iterable<LabPlaylist> & {get(id:string):LabPlaylist|undefined};
+  folders:Iterable<{id:string;name:string;type:string}>;
   time:{worldTime:number;advance(delta:number,options?:{rebornClock:boolean}):Promise<unknown>};
   ready: boolean;
   combat: foundry.documents.Combat | null;
@@ -348,8 +381,8 @@ declare const game: {
     register(scope:string,key:"theme",config:{name:string;scope:"client";config:true;type:StringConstructor;default:string;
       choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
-    get(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD"):boolean;
-    register(scope:string,key:"sbc"|"crafting"|"economy"|"externalTrade"|"fx"|"camera"|"nativeHUD"|"diceBridge"|"portraitBridge"|"externalHUD",
+    get(scope:string,key:typeof import("./preferences").switches[number][0]):boolean;
+    register(scope:string,key:typeof import("./preferences").switches[number][0],
       config:{name:string;scope:"world"|"client";type:BooleanConstructor;default:boolean;config:true;requiresReload?:boolean;onChange?:()=>void}):void;
     get(scope:string,key:"house"):import("./character/house").Rules;
     set(scope:string,key:"house",data:import("./character/house").Rules):Promise<unknown>;
@@ -375,6 +408,7 @@ declare const ui: {
   notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
 };
 declare const Hooks: {
+  on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;
   on(event:"setup",callback:()=>void):void;
   on(event:"renderCompendium",callback:(app:{collection:LabPack},html:HTMLElement)=>void):void;
   on(event:"preCreateActor"|"preUpdateActor",callback:(a:foundry.documents.Actor,data:object,options:{rebornReason?:string},userId:string)=>false|void):void;
