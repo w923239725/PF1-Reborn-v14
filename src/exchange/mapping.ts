@@ -5,7 +5,7 @@ import { byId } from "../spells/catalog";
 import type { GridResult } from "../prep/model";
 import { origin } from "../prep/calibration";
 import { normalizeMedia } from "./media";
-import { nativeGeometry } from "./offline/geometry";
+import { nativeGeometry, rotation } from "./offline/geometry";
 import { referenceSize } from "./matching";
 
 export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playlist"];
@@ -320,7 +320,9 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
     case "Scene": {
       const s=r.scene!,g=p.mapping.grid,{x,y}=mapOffset(p);
       const foreground=resolved(s.foreground,media);
-      const geometry=nativeGeometry(s,path=>resolved(path,media),{x,y});
+      const geometry=nativeGeometry(s,path=>resolved(path,media),{x,y},img);
+      const initial=s.initialLevel??s.levels?.[0]._id;
+      const defaultLevels=(refs?:string[])=>initial && !refs?.length?{levels:[initial]}:{};
       const square=p.mapping.square;
       if (square) notes.push("已改为 5 尺方格；保留原坐标，请核对网格");
       Object.assign(data,{active:false,navigation:s.navigation??false,ownership:{default:0},
@@ -329,12 +331,12 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         shiftX:g?.shiftX??s.shiftX??0,shiftY:g?.shiftY??s.shiftY??0,
         grid:square?{type:1,size:Math.max(20,s.grid),distance:5,units:"ft"}:
           {type:s.gridType,size:g?.size??s.grid,distance:s.distance,units:s.units},
-        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i]})),
-        ...(s.lights && {lights:s.lights.map(l=>({...l,x:l.x+x,y:l.y+y}))}),
+        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i],...defaultLevels(s.wallData?.[i]?.levels)})),
+        ...(s.lights && {lights:s.lights.map(l=>({...l,...defaultLevels(l.levels),x:l.x+x,y:l.y+y}))}),
         ...(s.tiles && {tiles:s.tiles.flatMap(({src,texture,...tile})=>{
           const path=resolved(src,media);
           if (!path) {notes.push("未导入不安全图块");return [];}
-          return [{...tile,x:tile.x+x,y:tile.y+y,levels:tile.levels??[s.initialLevel??s.levels?.[0]._id??"defaultLevel0000"],
+          return [{...tile,x:tile.x+x,y:tile.y+y,levels:tile.levels?.length?tile.levels:[initial??"defaultLevel0000"],
             texture:{...texture,src:path}}];
         })}),
         levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img??null},
@@ -344,12 +346,14 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
     case "Token": {
       const token=r.token!;
       const offset=mapOffset(p.parent);
+      const scene=p.parent?.row.scene;
+      const level=token.level??scene?.initialLevel??scene?.levels?.[0]._id;
       if (token.level && !p.parent?.row.scene?.levels?.some(l=>l._id===token.level)) throw new Error("Unknown token level");
       checkTokenHealth(p,links);
       const uuid=token.actor && links.get(token.actor);
       if (!uuid || !/^Actor\.[A-Za-z0-9]{16}$/.test(uuid)) throw new Error("原型未关联，请先修复角色链接");
       Object.assign(data,{actorId:uuid.slice(6),actorLink:token.linked,hidden:token.hidden,
-        ...(token.level && {level:token.level}),...(token.rotation!==undefined && {rotation:token.rotation}),
+        ...(level && {level}),...(token.rotation!==undefined && {rotation:rotation(token.rotation)}),
         ...(token.sight && {sight:token.sight}),
         x:token.x+offset.x,y:token.y+offset.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
       if (img || token.texture) data.texture={...token.texture,...(img && {src:img})};

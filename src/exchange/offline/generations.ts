@@ -66,6 +66,7 @@ export function detectCore(info:Raw,docs:readonly Raw[],storage:Storage,override
   const versions=new Map<number,Core>();
   const collect=(doc:Raw)=>{
     const core=version(record(doc._stats)?.coreVersion);
+    if (override===undefined && core && core.parts[0]>14) checked(core.parts[0],storage);
     if (core) versions.set(core.parts[0],newest(versions.get(core.parts[0]),core));
   };
   collect(info);
@@ -81,7 +82,6 @@ export function detectCore(info:Raw,docs:readonly Raw[],storage:Storage,override
   let generation:Generation|undefined;
   let mismatch:number|undefined;
   for (const major of versions.keys()) {
-    if (major>14) checked(major,storage);
     if (!supported(major) || !matches(major,storage)) {
       mismatch=Math.max(mismatch??major,major);
       continue;
@@ -264,9 +264,10 @@ export function v14(kind:DocumentType,doc:Raw):Raw {
   if (kind!=="Scene" || !Array.isArray(adapted.levels)) return adapted;
   const background=record(adapted.background);
   if (typeof background?.src==="string" && background.src.trim()) return adapted;
-  const first=record(record(adapted.levels[0])?.background);
-  if (typeof first?.src!=="string" || !first.src.trim()) return adapted;
-  return {...adapted,background:{...first,...background,src:first.src}};
+  const initial=adapted.initialLevel==null?undefined:adapted.levels.find(l=>record(l)?._id===adapted.initialLevel);
+  const base=record(record(initial??adapted.levels[0])?.background);
+  if (typeof base?.src!=="string" || !base.src.trim()) return adapted;
+  return {...adapted,background:{...base,...background,src:base.src}};
 }
 
 const byGeneration={9:v9,10:v10,11:v11,12:v12,13:v13,14:v14};

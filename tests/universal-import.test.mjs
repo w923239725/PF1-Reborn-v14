@@ -11,6 +11,7 @@ import {makeZip,readZip} from "../src/exchange/contract";
 import {readImport} from "../src/exchange/offline/convert";
 import {mapDocument,planRows,richText} from "../src/exchange/mapping";
 import {migrate,prepare} from "../src/exchange/importer";
+import {createNative,recordOf} from "../src/exchange/native";
 import {creatureMatches,matchActor} from "../src/exchange/matching";
 import {emptyPolicy} from "../src/governance/policy";
 import {books} from "../src/governance/sources";
@@ -31,7 +32,7 @@ afterEach(async()=>{
 it.each(["pf2e","dnd5e","D35E","other-rules"])("imports %s maps and inert references, not foreign rules",async system=>{
   const transfer=await readImport(oldWorld(system));
   const {manifest,rows}=transfer;
-  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.3.0"});
+  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.3.1"});
   expect(JSON.stringify(rows)).not.toContain("SECRET_SENTINEL");
   expect(rows.every(r=>!r.actor && !r.item)).toBe(true);
   const scene=rows.find(r=>r.scene?.gridType===2);
@@ -135,11 +136,28 @@ it("rejects a conflicting Adventure system before projecting children without sy
   await expect(readImport(zipSync(files))).rejects.toThrow("Mixed adventure");
 });
 
+it("checks every declared system list and all nested actor, delta and item sources",async()=>{
+  const header={id:"fixture",system:"pf1",coreVersion:"10.291"};
+  const load=(meta,key,doc)=>readImport(zipSync({"world.json":json({...header,...meta}),[`data/${key}.db`]:json({_id:"A",...doc})}));
+  for (const inconsistent of [{systems:["dnd5e"]},{relationships:{systems:[{id:"pf2e"}]}},
+    {systems:["pf1","dnd5e"],relationships:{systems:[{id:"D35E"}]}}])
+    await expect(load(inconsistent,"actors",{})).rejects.toThrow("Conflicting system");
+  const wrong={_id:"child",_stats:{systemId:"dnd5e"}};
+  await expect(load({},"actors",{items:[wrong]})).rejects.toThrow("Mixed");
+  for (const key of ["delta","actorData","actorDelta"]) for (const change of [wrong,{items:[wrong]}]) {
+    await expect(load({},"scenes",{tokens:[{_id:"T",[key]:change}]})).rejects.toThrow("Mixed");
+  }
+  const valid=await load({systems:["pf1","dnd5e"],relationships:{systems:[{id:"pf1"}]}},"actors",
+    {items:[{_id:"I",type:"loot",_stats:{systemId:"pf1"}}]});
+  expect(valid.manifest.importMode).toBe("pf1-native");
+});
+
 it("preserves literal tags, public notes and explicitly non-document table results",async()=>{
   const stale={documentCollection:"Actor",documentId:"Bird",range:[1,1]};
   const t=await readImport(zipSync({"world.json":json({id:"case",system:"pf2e",coreVersion:"10"}),
     "data/actors.db":json({_id:"Bird",name:"Bird",system:{details:{biography:{},publicNotes:"On watch"}}}),
-    "data/tables.db":json({_id:"Draw",results:[{...stale,type:"text"},{...stale,type:0},{...stale,documentUuid:null}]}),
+    "data/tables.db":json({_id:"Draw",results:[{...stale,type:"text",documentUuid:"Actor.Bird"},
+      {...stale,type:0,documentUuid:"Actor.Bird"},{...stale,documentUuid:null}]}),
     "data/journal.db":json({_id:"Book",pages:[{_id:"Case",text:{content:
       "<i>First</i> &lt;b&gt; @UUID[Actor.Bird]{&lt;code&gt;} &amp; text"}}]})}));
   expect(t.rows.find(r=>r.foreign).foreign.summary).toBe("On watch");
@@ -180,6 +198,65 @@ function session(){
 const simple=()=>readImport(zipSync({"world.json":json({id:"test",system:"pf2e",coreVersion:"10.291"}),
   "data/actors.db":json({_id:"Blue",name:"Blue Finch",type:"npc",system:{attributes:{hp:{max:999}}}})}));
 const options={confirmAdventure:true,secret:"",limit:10,stop:()=>false,progress:()=>{},media:false};
+it("keeps template inventory and receipt unchanged across matching, partial and repeated imports",async()=>{
+  const {entry,items}=session();
+  entry.toObject=()=>({system:{hp:{value:12,max:20}},items:[{_id:"NativeItem000001",system:{}}]});
+  const transfer=await readImport(zipSync({"world.json":json({id:"nested",system:"pf2e",coreVersion:"10"}),
+    "data/actors.db":json({_id:"Bird",name:"Blue Finch",items:[{_id:"Other",type:"feat",name:"Other",img:"art/skipped.png"}]})}));
+  const actor=transfer.rows.find(r=>r.foreign),child=transfer.rows.find(r=>r.foreignItem);
+  const plan=choice=>prepare(transfer,new Map([[actor.uuid,choice]]),new Map());
+  const match={action:"create",template:entry.uuid};
+  const first=await migrate(transfer,await plan(match),options);
+  expect(first.created).toBe(1);
+  const doc=items.get(first.entries.find(e=>e.source===actor.uuid).target);
+  const before=doc.toObject(),receipt=recordOf(doc);
+  doc.createEmbeddedDocuments=vi.fn();
+  const partial=await plan({action:"skip"});
+  expect(partial.links.has(child.uuid)).toBe(false);
+  const second=await migrate(transfer,partial,options);
+  expect(second).toMatchObject({created:0,media:[]});
+  expect(second.entries.find(e=>e.source===child.uuid).status).toBe("review");
+  await expect(createNative(partial.plans.find(p=>p.row===child),{})).rejects.toThrow("拒绝附加");
+  const third=await migrate(transfer,await plan(match),options);
+  expect(third.created).toBe(0);
+  expect(third.entries.find(e=>e.source===actor.uuid).reason).toBe("已导入");
+  expect(doc.createEmbeddedDocuments).not.toHaveBeenCalled();
+  expect(doc.toObject()).toEqual(before);
+  expect(recordOf(doc)).toBe(receipt);
+});
+it("binds the review to the original source and requires literal confirmation",async()=>{
+  const {create}=session(),t=await simple();
+  const plan=await prepare(t,new Map(),new Map());
+  for (const patch of [{recordsHash:"1".repeat(64)},{importMode:"pf1-native"},{world:"replacement"},{system:"pf1"}]) {
+    await expect(migrate({...t,manifest:{...t.manifest,...patch}},plan,options)).rejects.toThrow("changed after preview");
+  }
+  await expect(migrate(t,plan,{...options,confirmAdventure:"true"})).rejects.toThrow("Confirm");
+  expect(create).not.toHaveBeenCalled();
+});
+it("ignores descriptive suffixes, skips empty searches and recovers from a broken pack",async()=>{
+  const {pack,entry,local}=session();
+  vi.stubGlobal("ui",{notifications:{warn:vi.fn()}});
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const broken={...pack,collection:"world.invalid",getIndex:vi.fn(async()=>{throw new Error("offline");})};
+  game.packs.unshift(broken);
+  game.packs.get=k=>game.packs.find(p=>p.collection===k);
+  expect((await creatureMatches([])).size).toBe(0);
+  expect(broken.getIndex).not.toHaveBeenCalled();
+  pack.getIndex=async()=>[{_id:"skip",type:"npc",name:undefined},{_id:entry.id,type:"npc",name:entry.name}];
+  local.name="Falcon (Elite)";
+  const hits=await creatureMatches(["Wolf (Elite)","Blue Finch","蓝雀"]);
+  expect(hits.get("Wolf (Elite)")).toEqual([]);
+  expect(hits.get("Blue Finch")[0].uuid).toBe(entry.uuid);
+  expect(hits.get("蓝雀")[0].uuid).toBe(entry.uuid);
+  local.name="鹰（Elite）";
+  expect((await creatureMatches(["狼（Elite）"])).get("狼（Elite）")).toEqual([]);
+  local.name="Falcon (Elite)";
+  pack.getDocument=async()=>{throw new Error("document unavailable");};
+  expect((await creatureMatches(["Blue Finch","Falcon"])).get("Falcon")[0].uuid).toBe(local.uuid);
+  expect(ui.notifications.warn).toHaveBeenCalled();
+  broken.getIndex=async()=>{game.user.isGM=false;throw new Error("revoked");};
+  await expect(creatureMatches(["Blue Finch"])).rejects.toThrow("Unavailable");
+});
 it("filters unreadable or banned NPCs in both candidate sources and rechecks after selection",async()=>{
   const {local,entry,pack,policy}=session();
   const find=async()=>[...(await creatureMatches(["blue finch"])).get("blue finch")].map(c=>c.uuid);

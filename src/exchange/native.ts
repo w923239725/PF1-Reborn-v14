@@ -143,7 +143,8 @@ export async function createNative(p:Plan,data:Target):Promise<Native> {
   let saved:NativeDoc|undefined;
   if (p.parent && p.parent.type!=="Folder") {
     const parent=await lookup(p.parent.dest);
-    if (!parent || parent.getFlag(scope,"source")!==p.parent.id || p.parent.mapping.action==="use") throw new Error("父文档非本批来源，拒绝附加");
+    if (!parent || parent.getFlag(scope,"source")!==p.parent.id || p.parent.mapping.action==="use" ||
+        p.parent.mapping.template || parent.getFlag(scope,"matchedTemplate")) throw new Error("父文档非本批可附加来源，拒绝附加");
     checkGM();
     [saved]=await parent.createEmbeddedDocuments(p.type,[data],options);
   } else saved=await CONFIG[p.type].documentClass.create(data,options);

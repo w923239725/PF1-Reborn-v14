@@ -82,17 +82,26 @@ export function regionShape(raw:Raw,offset=zero):Shape|undefined {
   }
 }
 
-export function nativeGeometry(scene:Scene,resolve:(path:string|undefined)=>string|undefined,offset:Point):{levels?:object[];regions?:object[]} {
+export function nativeGeometry(scene:Scene,resolve:(path:string|undefined)=>string|undefined,offset:Point,
+  rootBackground?:string):{levels?:object[];regions?:object[]} {
+  const initial=scene.initialLevel??scene.levels?.[0]._id;
   const levels=scene.levels?.map(({_id,name,elevation,sort,background,foreground,fog,textures,visibleLevels})=>{
-    const bg=background?resolve(background):undefined,fg=foreground?resolve(foreground):undefined,overlay=fog?resolve(fog):undefined;
+    const inherit=_id===initial;
+    const bg=background?resolve(background):inherit?rootBackground:undefined;
+    const fg=resolve(foreground??(inherit?scene.foreground:undefined)),overlay=fog?resolve(fog):undefined;
+    const transform=textures??(inherit?scene.textures:undefined);
     return {_id,name,elevation:{bottom:elevation.bottom,top:elevation.top},...(sort!==undefined && {sort}),
       ...(bg && {background:{src:bg}}),...(fg && {foreground:{src:fg}}),...(overlay && {fog:{src:overlay}}),
-      ...(textures && {textures:levelTexture(textures)}),...(visibleLevels && {visibility:{levels:[...visibleLevels]}})};
+      ...(transform && {textures:levelTexture(transform)}),...(visibleLevels && {visibility:{levels:[...visibleLevels]}})};
   });
   const regions=scene.regions?.map(({name,color,visibility,hidden,levels,elevation,shapes})=>({
     name,...(color!==undefined && {color}),...(visibility!==undefined && {visibility}),...(hidden!==undefined && {hidden}),
     ...(levels && {levels:[...levels]}),...(elevation && {elevation:{bottom:elevation.bottom,top:elevation.top}}),
-    shapes:shapes.flatMap(s=>regionShape(s,offset)??[])
+    shapes:shapes.map(s=>{
+      const moved=regionShape(s,offset);
+      if (!moved) throw new Error("Invalid region geometry");
+      return moved;
+    })
   }));
   return {...(levels?.length && {levels}),...(regions && {regions})};
 }

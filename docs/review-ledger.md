@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
 | **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -49,6 +50,25 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.3.1 · P12-UniversalImport 独立审查收口补丁
+- **交付版本**：`v1.3.1`（基于 `5b88b32`；请用 `git diff 5b88b32..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P12-H1`（High）：`prepare()`/`migrate()` 与 `createNative()` 统一拦截 `parent.getFlag(scope,"matchedTemplate")` 的父卡外来子物品附加，补三阶段模板重导回归（首次复制 → 取消父卡仅选子物品 → 原映射重导，原物品与收据零变更）；
+  - `P12-M1`（Medium）：`source.ts` 校验清单 `info.system` 与 `relationships.systems`/`info.systems` 冲突，并在 `collect()` 递归校验 `Actor.items`、`Scene.tokens[*].delta`/`actorData`/`actorDelta` 及其嵌入式 `items` 的 `_stats.systemId`；
+  - `P12-M2`（Medium）：`contract.ts` `checkSource()` 严格禁止在线导出包携带离线/v14 专有字段（`levels`/`initialLevel`/`regions`/`token.level`/`token.sight`），拆分 `levelTransform` 专供 `level.textures` 持有 `offsetX`/`offsetY`（不放宽旧版及在线普通纹理）；
+  - `P12-M3`（Medium）：收紧 `region.visibility` 为 `0|1|2`、`token.rotation` 为 `0..360` 并于 `mapping.ts` 归一、将 `shape` 改为按 `type` 校验必填尺寸的 discriminated union；
+  - `P12-M4`（Medium）：`generations.ts` 自动识别无 `override` 时先检查文档 `_stats.coreVersion` 是否含 `v15+` 未来版本再返回；
+  - `P12-M5`（Medium）：混合多楼层初始层缺背景/前景/纹理时安全回退继承根级资源（不覆写已有层资源），`levelRefs()` 过滤为空按缺省处理并统一归属 `initialLevel ?? levels[0]._id`；
+  - `P12-M6`（Medium）：`RollTable` 显式文本项强制置 `ref=""`，不再采用残留 `documentUuid`；
+  - `P12-M7`（Medium）：`matching.ts` 无待匹配生物早退，逐合集 `try/catch` 跳过损坏合集并复核 `checkGM()` 不吞权限错误；
+  - `P12-L1`～`P12-L5`（Low）：`prepare`/`migrate` 绑定 `recordsHash`/`importMode` 与 `confirmAdventure===true`、`gridMode` 严格校验与 `copy-media.mjs` 禁危险键/保留 `worldId`、保留显式空网格单位、防通用括号描述词误匹配、同步 `README.en.md`、`RELEASE_NOTES_v1.3.1.md`（随核心 ZIP 打包）与 `public/system.json` changelog。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 61 个测试文件、**2,335 项全部通过**（新增 8 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 复核 `H1`/`M1`～`M7`/`L1`～`L4` 零返工问题。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已审 · 需返工] v1.3.0 · P12-UniversalImport 通用跨系统团本导入助手 + FVTT v9–v14 主版本分层适配 + 六角格策略
 - **交付版本**：`v1.3.0`（基于 `c053508` / `v1.2.4`；请用 `git diff c053508..HEAD` 核验）

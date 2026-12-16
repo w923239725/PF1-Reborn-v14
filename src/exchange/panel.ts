@@ -209,7 +209,11 @@ async function repair(t:Transfer) {
       choice.action="build";choice.race=String(data[`race${i}`]);choice.flexible=abilities.find(k=>k===data[`ability${i}`]);
       choice.jobs=r.actor?.classes.map((_,n)=>String(data[`job${i}_${n}`]));
     } else if (!r.foreignItem && r.kind==="Item" && r.subtype==="spell") choice.spell=String(data[`spell${i}`]??"");
-    if (choice.action==="create" && r.scene && r.scene.gridType!==1 && data[`gridMode${i}`]==="square") choice.square=true;
+    const gridMode=data[`gridMode${i}`];
+    if (r.scene && r.scene.gridType!==1) {
+      if (gridMode!=="keep" && gridMode!=="square") throw new Error("Invalid grid choice");
+      if (choice.action==="create" && gridMode==="square") choice.square=true;
+    } else if (gridMode!==undefined) throw new Error("Unexpected grid choice");
     if (r.actor?.offline && (choice.action==="fixed" || choice.action==="build" || r.kind==="Token" && choice.action==="create")) {
       const health=manualHealth(choice.action,data[`hp${i}`],data[`max${i}`]);
       if (health) choice.health=health;

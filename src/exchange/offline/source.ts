@@ -15,7 +15,7 @@ export class NeedsCli extends Error {
   constructor(message=levelHint) {super(message);}
 }
 const decoder=new TextDecoder("utf-8",{fatal:true});
-function parse(raw:string) {
+export function parseSourceObject(raw:string) {
   let value:unknown;
   try {
     value=JSON.parse(raw,(key,v)=>{
@@ -36,7 +36,7 @@ function nedb(bytes:Uint8Array) {
   const docs=new Map<string,Raw>();
   for (const line of decoder.decode(bytes).split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const doc=parse(line);
+    const doc=parseSourceObject(line);
     if (doc.$$indexCreated || doc.$$indexRemoved) continue;
     const key=id(doc._id);
     if (doc.$$deleted===true) docs.delete(key);
@@ -54,10 +54,14 @@ function version(value:unknown) {
   return typeof value==="number" && Number.isInteger(value)?String(value):string(value);
 }
 export function selectedSystem(info:Raw) {
-  if (info.system) return id(info.system);
-  const systems=Array.isArray(info.systems)?info.systems.map(v=>object(v)?v.id:v):[];
-  const declared=new Set([...list(dict(info.relationships).systems).map(v=>v.id),...systems,
-    ...list(info.packs).map(p=>p.system)].filter(Boolean).map(id));
+  const declarations=[dict(info.relationships).systems,info.systems].filter(Array.isArray)
+    .filter(values=>values.length).map(values=>new Set(values.map(v=>id(object(v)?v.id??v.name:v))));
+  const declared=info.system?new Set([id(info.system)]):
+    declarations[0]??new Set(list(info.packs).map(p=>p.system).filter(Boolean).map(id));
+  for (const group of declarations) {
+    for (const key of declared) if (!group.has(key)) declared.delete(key);
+    if (!declared.size) throw new Error("Conflicting system declarations");
+  }
   if (declared.has("pf1")) return "pf1";
   if (declared.size>1) throw new Error("Ambiguous source systems");
   return declared.values().next().value;
@@ -71,7 +75,7 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
     if (!safeSourcePath(key)) throw new Error("Unsafe source path");
     if (key.startsWith(root)) files.set(key.slice(root.length),bytes);
   }
-  const info=parse(decoder.decode(input.get(header)!));
+  const info=parseSourceObject(decoder.decode(input.get(header)!));
   const module=header.toLowerCase().endsWith("module.json"),world=id(info.id??info.name);
   const packs=list(info.packs);
   const selected=selectedSystem(info);
@@ -84,12 +88,27 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
   const sources:Source[]=[],adventures:Raw[]=[],catalog:{uuid:string;type:DocumentType;name:string}[]=[];
   const versions=new Set<string>(),systems=new Set<string>();
   let modern=false,legacy=false;
-  function collect(doc:Raw,kind:DocumentType,pack?:string) {
+  const embedded:Raw[]=[];
+  function checkStats(doc:Raw,rule:boolean) {
     const stats=dict(doc._stats);
     if (stats.systemId) systems.add(id(stats.systemId));
     if ((!selected || stats.systemId===selected) && version(stats.systemVersion)) versions.add(version(stats.systemVersion));
-    if ((kind==="Actor" || kind==="Item" || kind==="Adventure") && selected && stats.systemId && stats.systemId!==selected)
+    if (rule && selected && stats.systemId && stats.systemId!==selected)
       throw new Error("Mixed adventure or rule systems");
+  }
+  function checkEmbedded(doc:Raw,depth=0) {
+    if (depth>24) throw new Error("Nested rule document limit");
+    if (doc._stats) {checkStats(doc,true);embedded.push(doc);}
+    for (const item of list(doc.items)) checkEmbedded(item,depth+1);
+    for (const field of ["delta","actorData","actorDelta"]) {
+      const change=doc[field];
+      if (object(change)) checkEmbedded(change,depth+1);
+    }
+  }
+  function collect(doc:Raw,kind:DocumentType,pack?:string) {
+    checkStats(doc,kind==="Actor" || kind==="Item" || kind==="Adventure");
+    if (kind==="Actor") for (const item of list(doc.items)) checkEmbedded(item);
+    if (kind==="Scene") for (const token of list(doc.tokens)) checkEmbedded(token);
     if (kind==="Adventure") adventures.push(doc);
     else sources.push({kind,doc,pack});
   }
@@ -146,7 +165,7 @@ export async function readSource(input:Map<string,Uint8Array>,readLevel?:LevelRe
   if (modern && legacy) throw new Error("Mixed database formats");
   if (!selected && systems.size>1) throw new Error("Ambiguous source systems");
   const sourceSystem=selected??[...systems][0]??"unknown";
-  const {core,generation}=detectCore(info,[...adventures,...sources.map(s=>s.doc)],modern?"leveldb":"nedb",override);
+  const {core,generation}=detectCore(info,[...adventures,...sources.map(s=>s.doc),...embedded],modern?"leveldb":"nedb",override);
   for (const s of sources) {
     const raw=s.doc;
     s.doc=adaptDocument(generation,s.kind,raw);

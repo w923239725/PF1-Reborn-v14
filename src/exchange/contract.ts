@@ -26,20 +26,29 @@ const levelId=z.string().regex(/^[a-zA-Z0-9]{16}$/);
 const levelRefs=z.array(levelId).max(256).optional();
 const elevation=z.strictObject({bottom:z.number().nullable(),top:z.number().nullable()})
   .refine(e=>(e.bottom??-Infinity)<=(e.top??Infinity));
-const transform=z.strictObject({scaleX:z.number(),scaleY:z.number(),rotation:z.number().optional(),
-  offsetX:integer.optional(),offsetY:integer.optional(),
-  anchorX:z.number().optional(),anchorY:z.number().optional(),fit:z.enum(["fill","contain","cover","width","height"]).optional()});
+const scale={scaleX:z.number(),scaleY:z.number(),rotation:z.number().optional()};
+const anchor={anchorX:z.number().optional(),anchorY:z.number().optional(),fit:z.enum(["fill","contain","cover","width","height"]).optional()};
+const transform=z.strictObject({...scale,...anchor});
+const levelTransform=z.strictObject({...scale,offsetX:integer.optional(),offsetY:integer.optional(),...anchor});
 const level=z.strictObject({_id:levelId,name:title,elevation,background:image.optional(),foreground:image.optional(),
-  fog:image.optional(),textures:transform.optional(),visibleLevels:levelRefs,sort:integer.optional()});
-const dimension=z.number().nonnegative().optional();
-const shape=z.strictObject({type:z.enum(["rectangle","ellipse","circle","polygon","cone","line"]),hole:z.boolean().optional(),
-  x:z.number().optional(),y:z.number().optional(),rotation:z.number().optional(),width:dimension,height:dimension,
-  radiusX:dimension,radiusY:dimension,radius:dimension,length:dimension,angle:z.number().optional(),
-  anchorX:z.number().optional(),anchorY:z.number().optional(),origin:z.strictObject({x:z.number(),y:z.number()}).nullable().optional(),
-  curvature:z.enum(["flat","semicircle","round"]).optional(),gridBased:z.boolean().optional(),
-  points:z.array(z.number()).min(4).max(100000).optional()})
-  .refine(s=>s.type==="polygon"?!!s.points && s.points.length%2===0:s.x!==undefined && s.y!==undefined);
-const region=z.strictObject({name:title,color:z.string().regex(/^#[a-f\d]{6}$/i).optional(),visibility:z.int().optional(),
+  fog:image.optional(),textures:levelTransform.optional(),visibleLevels:levelRefs,sort:integer.optional()});
+// Keep the original field order: 1.3.0 checksums cover the serialized normalized record.
+const dimension=z.number().nonnegative(),angle=z.number().min(0).max(360);
+const hole=z.boolean().optional(),gridBased=z.boolean().optional();
+const point={x:z.number(),y:z.number()},turned={hole,...point,rotation:angle.optional()};
+const shape=z.discriminatedUnion("type",[
+  z.strictObject({type:z.literal("rectangle"),...turned,width:dimension,height:dimension,
+    anchorX:z.number().optional(),anchorY:z.number().optional(),gridBased}),
+  z.strictObject({type:z.literal("ellipse"),...turned,radiusX:dimension,radiusY:dimension,gridBased}),
+  z.strictObject({type:z.literal("circle"),hole,...point,radius:dimension,gridBased}),
+  z.strictObject({type:z.literal("polygon"),hole,origin:z.strictObject(point).nullable().optional(),
+    points:z.array(z.number()).min(4).max(100000).refine(v=>v.length%2===0)}),
+  z.strictObject({type:z.literal("cone"),...turned,radius:dimension,angle,
+    curvature:z.enum(["flat","semicircle","round"]).optional(),gridBased})
+    .refine(s=>s.angle<=(s.curvature==="flat"?90:s.curvature==="semicircle"?180:360)),
+  z.strictObject({type:z.literal("line"),...turned,width:dimension,length:dimension,gridBased})
+]);
+const region=z.strictObject({name:title,color:z.string().regex(/^#[a-f\d]{6}$/i).optional(),visibility:z.literal([0,1,2]).optional(),
   hidden:z.boolean().optional(),levels:levelRefs,elevation:elevation.optional(),shapes:z.array(shape).max(10000)});
 const tile=z.strictObject({src:image,x:integer,y:integer,width:z.int().nonnegative(),height:z.int().nonnegative(),
   levels:levelRefs,
@@ -93,7 +102,7 @@ const datum = z.strictObject({
       [s.wallData,s.lights,s.tiles,s.regions].every(rows=>!rows || rows.every(r=>!r.levels || r.levels.every(k=>ids.has(k))));
   }).optional(),
   token:z.strictObject({actor:ref.nullable(),linked:z.boolean(),hidden:z.boolean(),x:z.number(),y:z.number(),
-    level:levelId.optional(),rotation:z.number().optional(),
+    level:levelId.optional(),rotation:angle.optional(),
     sight:z.strictObject({enabled:z.boolean(),range:amount.nullable().optional(),angle:z.number().min(0).max(360).optional()}).optional(),
     texture:transform.optional(),
     width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str),
@@ -108,9 +117,10 @@ export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const onlineExporter="1.3.0";
+export const onlineExporter="1.3.1";
 export const offlineExporter=onlineExporter;
-const visualVersions=["1.2.2","1.2.3","1.2.4",onlineExporter] as const;
+const universalVersions=["1.3.0",onlineExporter] as const;
+const visualVersions=["1.2.2","1.2.3","1.2.4",...universalVersions] as const;
 const withHealthFields=["0.21.1","0.21.2",...visualVersions] as const;
 const offlineVersions=["0.21.0",...withHealthFields] as const;
 const manifest = z.strictObject({
@@ -122,7 +132,7 @@ const manifest = z.strictObject({
   modules:z.array(z.strictObject({id:str,version:str})),groups:z.array(z.enum(groups)),whispers:z.boolean(),
   count:z.int().nonnegative().max(100000),recordsHash:hash,media:z.array(media).max(50000)
 }).refine(m=>{
-  const universal=m.exporter===offlineExporter;
+  const universal=universalVersions.some(v=>v===m.exporter);
   if (universal) {
     if (m.sourceSystem!==m.system || m.importMode!==(m.system==="pf1"?"pf1-native":"cross-system-adventure")) return false;
   } else if (m.system!=="pf1" || m.sourceSystem || m.importMode || m.core.startsWith("14") ||
@@ -139,7 +149,8 @@ export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8
 export class VisualVersionError extends Error {}
 function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"sourceSystem">,row:Data) {
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
-  if ((legacy || head.exporter!==offlineExporter) && row.pages?.some(page=>page.formatted))
+  const platform=!legacy && universalVersions.some(v=>v===head.exporter);
+  if (!platform && row.pages?.some(page=>page.formatted))
     throw new Error("Unsupported journal format");
   if (head.importMode==="cross-system-adventure") {
     if (row.actor || row.item || row.message || row.token?.linked || row.foreign && row.foreign.system!==head.sourceSystem ||
@@ -148,7 +159,7 @@ function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"
   if (legacy && (row.actor?.offline || row.scene?.wallData || row.scene?.lights || row.token?.hpFields))
     throw new Error("Offline fields are not valid in an exporter record");
   const scene=row.scene;
-  if (head.exporter!==offlineExporter && (scene?.levels || scene?.initialLevel || scene?.tokenVision!==undefined || scene?.regions || row.token?.level ||
+  if (!platform && (scene?.levels || scene?.initialLevel || scene?.tokenVision!==undefined || scene?.regions || row.token?.level ||
       row.token?.rotation!==undefined || row.token?.sight || scene?.tiles?.some(t=>t.levels) ||
       scene?.wallData?.some(w=>w.levels || w.threshold || [w.light,w.sound,w.sight].some(v=>(v??0)>20)) ||
       scene?.lights?.some(l=>l.levels || l.elevation!==undefined))) throw new Error("Unsupported platform fields");

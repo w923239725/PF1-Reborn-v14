@@ -37,18 +37,24 @@ export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repa
   const plans=await planRows(transfer.manifest.world,transfer.rows,choices,transfer.manifest.system);
   const links=new Map<string,string>();
   const prior=new Set<Plan>();
+  const templateParents=new Set<Plan>();
   for (const p of plans) {
     if (p.type==="Archive" || p.row.message?.private ||
-        (p.parent && p.parent.type!=="Folder" && (p.parent.mapping.action==="use" || p.parent.mapping.template))) continue;
+        (p.parent && p.parent.type!=="Folder" && (p.parent.mapping.action==="use" || templateParents.has(p.parent)))) continue;
     if (p.mapping.template) {
       if (!p.mapping.template.startsWith("Compendium.")) throw new Error("Invalid creature pack");
       await matchActor(p.mapping.template);
+      templateParents.add(p);
     }
     if (p.row.foreign && p.mapping.action==="use") await matchActor(p.dest);
     if (p.mapping.action==="skip") {
       const doc=await find(p);
       if (!doc || !recordOf(doc) || ("getFlag" in doc ? doc.getFlag(scope,"source")!==p.id : !packAllowed(doc))) continue;
+      if (p.type==="Actor" && "getFlag" in doc && doc.getFlag(scope,"matchedTemplate")) templateParents.add(p);
       prior.add(p);
+    } else if (p.type==="Actor" && p.mapping.action==="create" && !p.mapping.template) {
+      const existing=await find(p);
+      if (existing && "getFlag" in existing && existing.getFlag(scope,"matchedTemplate")) templateParents.add(p);
     }
     if (p.type==="Pack") continue;
     if (p.mapping.action==="use" && !await lookup(p.dest)) throw new Error("关联对象已不存在");
@@ -76,7 +82,8 @@ export async function prepare(transfer:Transfer,choices:Map<string,Mapping>,repa
     p.hash=await digest([p.hash,p.dest,p.row.links.map(r=>links.get(r)??null),
       ...(p.parent?.mapping.grid?[p.parent.mapping.grid]:[])]);
   }
-  return {plans,links,prior};
+  const {recordsHash,importMode,world,system}=transfer.manifest;
+  return {plans,links,prior,templateParents,recordsHash,importMode,world,system};
 }
 
 export async function inspectPlan(p:Plan) {
@@ -111,8 +118,11 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
   secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number,failed:number)=>void; media:boolean
 }) {
   checkGM();
-  const cross=transfer.manifest.importMode==="cross-system-adventure";
-  if (cross && !options.confirmAdventure) throw new Error("Confirm cross-system adventure import");
+  const {recordsHash,importMode,world,system}=transfer.manifest;
+  if (prepared.recordsHash!==recordsHash || prepared.importMode!==importMode ||
+      prepared.world!==world || prepared.system!==system) throw new Error("Import package changed after preview");
+  const cross=importMode==="cross-system-adventure";
+  if (cross && options.confirmAdventure!==true) throw new Error("Confirm cross-system adventure import");
   const {plans,links}=prepared;
   const result:Result={world:transfer.manifest.world,created:0,paused:false,entries:[],media:[]};
   const assets=new Map<string,string>();
@@ -142,11 +152,14 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       result.paused=true;a.reason="中断待续：重新选择同包";continue;
     }
     checkGM();
-    if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use" || p.parent.mapping.template) ||
+    if (p.parent && p.parent.type!=="Folder" && (!accepted.has(p.parent) || p.parent.mapping.action==="use" || prepared.templateParents.has(p.parent)) ||
         p.pack && !accepted.has(p.pack)) {
       a.status="review";a.reason="依赖未导入或冲突，未向其他文档写入";continue;
     }
     try {
+      if (p.parent?.type==="Actor" && (await lookup(p.parent.dest))?.getFlag(scope,"matchedTemplate")) {
+        a.status="review";a.reason="保留已匹配的合集副本，不追加外来物品";continue;
+      }
       if (r.foreign && p.mapping.action==="use") await matchActor(p.dest);
       if (p.mapping.template) await matchActor(p.mapping.template);
       if (r.token) {

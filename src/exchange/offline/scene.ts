@@ -58,7 +58,7 @@ function levelRefs(raw:unknown,ids:Map<string,string>,notes:string[]) {
     if (id) refs.add(id);
     else warn(notes,"未识别的楼层引用已忽略，需核对");
   }
-  return [...refs];
+  return raw.length && !refs.size?undefined:[...refs];
 }
 
 function elevation(raw:Raw,fallback:Level["elevation"],notes:string[]) {
@@ -104,8 +104,10 @@ function sceneRegions(doc:Raw,ids:Map<string,string>,notes:string[]):Region[] {
         warn(notes,`区域形状无效或不支持${label}，未导入`);
       }
     }
-    const visible=int(raw.visibility,0,4),tint=color(raw.color),levels=levelRefs(raw.levels,ids,notes);
-    return {name:title(raw.name),shapes,...(tint && {color:tint}),...(visible!==null && {visibility:visible}),
+    const visible=raw.visibility,tint=color(raw.color),levels=levelRefs(raw.levels,ids,notes);
+    const visibility=visible===0 || visible===1 || visible===2?visible:undefined;
+    if (visible!=null && visibility===undefined) warn(notes,"区域可见性无效，已恢复默认值");
+    return {name:title(raw.name),shapes,...(tint && {color:tint}),...(visibility!==undefined && {visibility}),
       ...(typeof raw.hidden==="boolean" && {hidden:raw.hidden}),...(levels && {levels}),
       ...(object(raw.elevation) && {elevation:elevation(raw.elevation,{bottom:null,top:null},notes)})};
   });
@@ -143,6 +145,10 @@ export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined):Scene 
   const levels=sceneLevels(index,resolve,notes),regions=sceneRegions(doc,aliases,notes);
   const initialLevel=aliases.get(levelKey(doc.initialLevel)??"");
   if (doc.initialLevel && !initialLevel) warn(notes,"初始楼层不存在，需核对");
+  const start=levels.findIndex(l=>l._id===(initialLevel??levels[0]?._id));
+  if (start>=0 && (object(doc.textures) || levels[start].textures)) {
+    levels[start].textures=levelTexture({...visual.textures,...dict(doc.textures),...dict(index.levels[start].raw.textures)});
+  }
   for (const w of list(doc.walls)) {
     const points=Array.isArray(w.c)?w.c:[w.x1,w.y1,w.x2,w.y2];
     if (points.length!==4 || points.some(v=>int(v)===null)) {notes.push("墙体坐标无效，未导入");continue;}
@@ -178,7 +184,7 @@ export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined):Scene 
     ...(initialLevel && {initialLevel}),...(typeof doc.tokenVision==="boolean" && {tokenVision:doc.tokenVision}),
     width,height,padding:padding!==null && padding>=0 && padding<=.5?padding:.25,
     grid:size??100,distance:distance && distance>0?distance:5,gridType:gridType??0,
-    units:string(grid.units??doc.gridUnits)||"ft",walls,wallData,lights};
+    units:typeof (grid.units??doc.gridUnits)==="string"?string(grid.units??doc.gridUnits):"ft",walls,wallData,lights};
 }
 
 export function tokenPlacement(token:Raw,scene:Raw,notes:string[]):Pick<NonNullable<Data["token"]>,"level"|"rotation"|"sight"> {

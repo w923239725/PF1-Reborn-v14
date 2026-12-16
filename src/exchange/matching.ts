@@ -18,7 +18,18 @@ export function referenceSize(value:string):Size|"auto" {
 
 type Actor=foundry.documents.Actor;
 export type Match={uuid:string;name:string;pack?:string};
-const keys=(s:string)=>normalize(s).split(/[()（）/|]/).map(k=>k.replace(/[\s'’._-]/g,"")).filter(Boolean);
+function keys(name:string,translations=true) {
+  const aliases:string[]=[];
+  for (const part of normalize(name).split(/[/|]/)) {
+    const [base,translation]=part.split(/[()]/).map(s=>s.replace(/[\s'’._-]/g,""));
+    if (!base) continue;
+    aliases.push(base);
+    // Parentheses often hold a rank or variant. Only use a different script as an alias.
+    if (translations && translation && /\p{Script=Han}/u.test(base)!==/\p{Script=Han}/u.test(translation) &&
+        /[a-z]/i.test(base+translation)) aliases.push(translation);
+  }
+  return aliases;
+}
 const readable=(pack:LabPack)=>pack.documentName==="Actor" && pack.visible &&
   game.packs.get(pack.collection)===pack && pack.testUserPermission(game.user,"OBSERVER");
 
@@ -51,6 +62,7 @@ export async function matchActor(uuid:string) {
 export async function creatureMatches(names:string[]) {
   checkGM();
   const queries=new Map<string,Set<string>>(),matches=new Map<string,Match[]>();
+  if (!names.length) return matches;
   for (const name of new Set(names)) {
     matches.set(name,[]);
     for (const key of keys(name)) {
@@ -60,25 +72,34 @@ export async function creatureMatches(names:string[]) {
   }
   function matching(name:string,entry?:ReturnType<typeof extension>) {
     const aliases=[name,entry?.en.name??"",entry?.cn.name??""];
-    return new Set(aliases.flatMap(keys).flatMap(key=>[...queries.get(key)??[]]));
+    const primary=new Set(aliases.flatMap(s=>keys(s,false)));
+    // Never match two unrelated base names solely on a shared parenthetical label.
+    return new Set(aliases.flatMap(s=>keys(s)).flatMap(key=>[...queries.get(key)??[]]
+      .filter(query=>primary.has(key) || keys(query,false).includes(key))));
   }
   function add(a:Actor,pack?:LabPack) {
-    if (!allowed(a,pack)) return;
+    if (typeof a.name!=="string" || !allowed(a,pack)) return;
     const entry=pack?packEntry(pack.collection,a.id):extension(a.system.creature?.contentId??"");
     for (const name of matching(a.name,entry))
       matches.get(name)!.push({uuid:a.uuid,name:a.name,pack:pack?.collection});
   }
   for (const a of game.actors) add(a);
   for (const pack of game.packs) {
-    if (!readable(pack)) continue;
-    const index=await pack.getIndex({fields:["type","system.creature"]});
-    checkGM();
-    for (const row of index) {
-      if (!readable(pack)) break;
-      if (row.type!=="npc" || !matching(row.name,packEntry(pack.collection,row._id)).size) continue;
-      const a=await pack.getDocument(row._id);
+    try {
+      if (!readable(pack)) continue;
+      const index=await pack.getIndex({fields:["type","system.creature"]});
       checkGM();
-      if (a && "prototypeToken" in a && a.uuid===`Compendium.${pack.collection}.Actor.${row._id}`) add(a,pack);
+      for (const row of index) {
+        if (!readable(pack)) break;
+        if (row.type!=="npc" || !matching(typeof row.name==="string"?row.name:"",packEntry(pack.collection,row._id)).size) continue;
+        const a=await pack.getDocument(row._id);
+        checkGM();
+        if (a && "prototypeToken" in a && a.uuid===`Compendium.${pack.collection}.Actor.${row._id}`) add(a,pack);
+      }
+    } catch (error) {
+      checkGM();
+      console.warn("PF1 Reborn | Adventure creature pack unavailable",error instanceof Error?error.name:"Unknown");
+      ui.notifications.warn(game.i18n.lang==="cn"?"部分生物合集不可用，已继续预检。":"Some creature packs are unavailable. Preflight will continue.");
     }
   }
   return matches;

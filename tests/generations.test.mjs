@@ -48,6 +48,8 @@ it("rejects ambiguous, contradictory, and future inputs; only a storage-compatib
   expect(()=>detectCore({},[{background:{src:"old.webp"},levels:[]}],"nedb")).toThrow(/conflicts with nedb/);
   expect(()=>detectCore({coreVersion:"15.12"},stats("14.360"),"leveldb")).toThrow(/Unsupported.*15/);
   expect(()=>detectCore({},stats("15.12","14.360"),"leveldb")).toThrow(/Unsupported.*15/);
+  expect(()=>detectCore({coreVersion:"14.360"},stats("15.12"),"leveldb")).toThrow(/Unsupported.*15/);
+  expect(detectCore({coreVersion:"14.360"},stats("15.12"),"leveldb",14)).toEqual({core:"14.360",generation:14});
   expect(detectCore({coreVersion:"15.12"},stats("15.12","14.360"),"leveldb",14))
     .toEqual({core:"14.360",generation:14});
   expect(detectCore({},[],"nedb",9)).toEqual({core:"9",generation:9});

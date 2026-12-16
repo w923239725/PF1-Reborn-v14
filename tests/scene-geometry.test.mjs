@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { makeZip, offlineExporter, readZip } from "../src/exchange/contract";
+import { digest, makeZip, offlineExporter, readZip, sha } from "../src/exchange/contract";
+import { encodeZip } from "../src/exchange/zip";
+import { mapDocument } from "../src/exchange/mapping";
+import { v14 } from "../src/exchange/offline/generations";
 import { sceneData, tokenPlacement } from "../src/exchange/offline/scene";
 import { nativeGeometry } from "../src/exchange/offline/geometry";
 
@@ -8,6 +11,89 @@ const media=new Set(["maps/floor.png","maps/canopy.png","maps/fog.png","maps/sta
 const path=raw=>media.has(raw)?`assets/${raw}`:undefined;
 const scene=extra=>({_id:"ArchiveScene0001",width:800,height:600,padding:.25,
   grid:{size:100,distance:5,type:1,units:"ft"},...extra});
+const header={format:"pf1-reborn",version:1,system:"pf1",sourceSystem:"pf1",importMode:"pf1-native",
+  core:"14.360",sourceFormat:"offline-world",systemVersion:"11.11",exporter:offlineExporter,
+  world:"fixture",created:"now",groups:["scenes"],modules:[],media:[],whispers:false};
+const base={uuid:"Scene.Map",kind:"Scene",group:"scenes",name:"Map",notes:[],links:[]};
+const simple={width:800,height:600,padding:.25,grid:50,gridType:1,units:"ft",distance:5,walls:[]};
+const token={...base,kind:"Token",uuid:"Scene.Map.Token.Bird",parent:base.uuid,
+  token:{actor:"Actor.Bird",linked:false,hidden:false,x:50,y:50,width:1,height:1,elevation:0,disposition:0,changed:[]}};
+
+async function rejectBoth(head,record) {
+  await expect(makeZip(head,[record],{})).rejects.toThrow();
+  const bytes=v=>new TextEncoder().encode(JSON.stringify(v));
+  const records=bytes([{...record,hash:await digest(record)}]);
+  const archive=await encodeZip({"records.json":records,"manifest.json":bytes({...head,recordsHash:await sha(records),count:1})});
+  await expect(readZip(archive)).rejects.toThrow();
+}
+
+it("keeps offline platform data out of online and historical formats, including signed records",async()=>{
+  const textures={scaleX:1,scaleY:1,offsetX:0,offsetY:3};
+  const record={...base,scene:{...simple,levels:[{_id:ground,name:"Floor",textures,elevation:{bottom:0,top:20}}]}};
+  for (const exporter of ["1.3.0","1.3.1"]) {
+    const current={...header,exporter};
+    const archive=await makeZip(current,[record],{});
+    expect((await readZip(archive)).rows[0].scene.levels[0].textures).toEqual(textures);
+    for(const sourceFormat of ["v13-exporter",undefined]) {
+      const online={...current,sourceFormat,core:"13.351"};
+      for(const row of [record,{...base,scene:{...simple,regions:[]}},
+        {...token,token:{...token.token,rotation:0}},{...token,token:{...token.token,sight:{enabled:false}}},
+        {...token,token:{...token.token,level:ground}},{...base,scene:{...simple,textures}}])
+        await rejectBoth(online,row);
+      expect((await readZip(await makeZip(online,[{...base,scene:simple}],{}))).rows).toHaveLength(1);
+    }
+  }
+  const {sourceSystem,importMode,...old}=header;
+  for (const exporter of ["1.2.2","1.2.3","1.2.4"]) {
+    await rejectBoth({...old,core:"13.351",exporter},{...base,scene:{...simple,textures}});
+    await rejectBoth({...old,core:"13.351",exporter},{...token,token:{...token.token,texture:textures}});
+  }
+});
+
+it("rejects missing dimensions, unsupported visibility and unbounded rotations on both ZIP paths",async()=>{
+  const region={name:"Test",shapes:[]};
+  for (const type of ["circle","ellipse","rectangle","line","polygon","cone"]) {
+    await rejectBoth(header,{...base,scene:{...simple,regions:[{...region,shapes:[{type,x:0,y:0}]}]}});
+  }
+  for (const visibility of [3,4,-1]) await rejectBoth(header,{...base,scene:{...simple,regions:[{...region,visibility}]}});
+  for (const rotation of [-1,361]) await rejectBoth(header,{...token,token:{...token.token,rotation}});
+  const notes=[];
+  expect(sceneData(scene({regions:[{...region,visibility:4}]}),notes).regions[0].visibility).toBeUndefined();
+  expect(notes.join()).toContain("可见性");
+});
+
+it("applies legacy root art and unscoped objects to the second initial floor without replacing explicit assignments",async()=>{
+  const second="LibraryFloor0002";
+  const raw=scene({initialLevel:second,grid:{type:0,size:80,distance:3,units:""},
+    background:{src:"maps/floor.png",scaleX:2,scaleY:3},foreground:"maps/canopy.png",
+    levels:[{_id:ground,name:"Below",background:{src:"maps/fog.png"}},{_id:second,name:"Above"}],
+    walls:[{c:[1,2,3,4],levels:["gone"]},{c:[2,3,4,5],levels:[ground]}],
+    lights:[{x:30,y:80,dim:8}],tiles:[{img:"maps/stairs.png",width:50,height:50,levels:["gone"]}]});
+  const project=async raw=>{
+    const s=sceneData(v14("Scene",raw),[],path);
+    const row={...base,img:path(raw.background.src),scene:s};
+    const {rows}=await readZip(await makeZip(header,[row],{}));
+    const parent={row:rows[0],id:"Test",type:"Scene",mapping:{action:"create"},notes:[]};
+    const assets=new Map([...media].map(src=>[path(src),src]));
+    const native=mapDocument(parent,new Map(),assets);
+    const child=mapDocument({parent,row:{...token,token:{...token.token,rotation:360}},type:"Token",mapping:{action:"create"},notes:[]},
+      new Map([["Actor.Bird","Actor.MatchWorld000001"]]),assets);
+    return {native,child};
+  };
+  const {native,child}=await project(raw);
+  expect(native.grid.units).toBe("");
+  expect(native.levels[0].background.src).toBe("maps/fog.png");
+  expect(native.levels[1]).toMatchObject({background:{src:"maps/floor.png"},foreground:{src:"maps/canopy.png"},
+    textures:{scaleX:2,scaleY:3}});
+  for(const obj of [native.walls[0],native.lights[0],native.tiles[0]]) expect(obj.levels).toEqual([second]);
+  expect(native.walls[1].levels).toEqual([ground]);
+  expect(child).toMatchObject({level:second,rotation:0});
+  raw.levels[1].background={src:"maps/stairs.png"};
+  raw.levels[1].textures={scaleX:4};
+  expect((await project(raw)).native.levels[1]).toMatchObject({background:{src:"maps/stairs.png"},textures:{scaleX:4,scaleY:3}});
+  delete raw.background;
+  expect(v14("Scene",raw).background.src).toBe("maps/stairs.png");
+});
 
 it("keeps native floor IDs and consistently rewrites local floor references after dropping bad assets and walls",()=>{
   const raw=scene({

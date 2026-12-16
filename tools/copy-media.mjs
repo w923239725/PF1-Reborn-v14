@@ -146,13 +146,13 @@ export async function readWorldDatabases(world,safe) {
     const module=await inspect(root,"module.json"),key=module?"module.json":"world.json";
     if (module && await inspect(root,"world.json")) fail("Ambiguous source manifest");
     await add(root,key,key);
-    let header;
-    try {header=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(files.get(key)));}
+    const {module:{selectedSystem,parseSourceObject,id}}=await runnerImport("./src/exchange/offline/source.ts",{configFile:false});
+    let header,worldId;
+    try {
+      header=parseSourceObject(new TextDecoder("utf-8",{fatal:true}).decode(files.get(key)));
+      worldId=id(header.id??header.name);
+    }
     catch {fail("Invalid world manifest");}
-    if (!header || typeof header!=="object") fail("Expected a Foundry package");
-    const worldId=header.id??header.name;
-    if (typeof worldId!=="string" || !/^[\w-]{1,128}$/.test(worldId)) fail("Invalid world identifier");
-    const {module:{selectedSystem}}=await runnerImport("./src/exchange/offline/source.ts",{configFile:false});
     const selected=selectedSystem(header);
     const databases=new Set(module?[]:collections.map(name=>`data/${name}`));
     if (Array.isArray(header.packs)) for (const pack of header.packs) {

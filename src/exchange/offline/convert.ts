@@ -159,8 +159,9 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         row.body=string(doc.formula);
         row.results=list(doc.results).map((result,i)=>{
           const col=string(result.documentCollection??result.collection),key=string(result.documentId??result.resultId);
-          let ref=string(result.documentUuid);
-          if (!Object.hasOwn(result,"documentUuid") && result.type!=="text" && result.type!==0 && col && key) {
+          const textOnly=result.type==="text" || result.type===0;
+          let ref=textOnly?"":string(result.documentUuid);
+          if (!textOnly && !Object.hasOwn(result,"documentUuid") && col && key) {
             if (col.includes(".")) {
               const prefix=col.startsWith("Compendium.")?col:`Compendium.${col}`;
               const type=prefix==="Compendium.pf1.spells"?"Item":source.catalog.find(p=>p.uuid===prefix)?.type;
