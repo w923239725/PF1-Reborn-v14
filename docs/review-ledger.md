@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 待审核 |
+| **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 已验收封板 |
 | **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | **需返工** |
 | **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
@@ -59,7 +59,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.4 · P14-VirtualShop 独立审查收口补丁
+### [已验收封板] v1.4.4 · P14-VirtualShop 独立审查收口补丁
 - **交付版本**：`v1.4.4`（基于 `390b317`；请用 `git diff 390b317..HEAD` 核验）
 - **本轮补丁范围**：
   - `P14-M1`（Medium）：`catalog.ts`/`orders.ts` 缓存全部候选职业配方（不缓存治理结果），在货架列表、只读 `quoteVirtualShop` 与 GM 审批实时按 `class-${book}` P10 治理重选最低价合法绑定，禁用法师时自动切至合法替代绑定或全拦截；
@@ -70,7 +70,17 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 64 个测试文件、**2,441 项全部通过**（新增 8 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文玩家真机完成禁 `class-wizard` 三重拦截、已开货架动态装卸扩展包 `0→1→0`、修订 `0→2→4→6` 原骰 86 保留且旧单冲突、新单 `500000→499000→500000 cp` 商人 0 件，以及销量已写/扣款中断后三种改写全拒并从流水恢复实测；Gemini 4 Neon 复核确认全部 10 项及追加补丁均闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P14-VirtualShop 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 2 非阻塞 Low 备注`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `390b317..0375964`（32 文件，+384 / -103 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（64 文件 / 2,441 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审，一致建议通过。
+  - **逐项闭环核验**：
+    - `P14-M1`（Medium）：**已闭环**（`src/economy/shop/catalog.ts:28-54,116-139`、`orders.ts:45-85,147-154` 缓存全部候选职业配方并按 `class-${book}` 实时重选最低价合法绑定，`offer()` 严格校验完整 key，阻断旧职业 key 与手拼高价 key）。
+    - `P14-M2`（Medium）：**已闭环**（`src/economy/panel.ts:119-121,312`、`trade.ts:49-65`、`sheet.ts:23-24,73-74,258-267`、`editor.ts:99-103`、`ledger.ts:114-116,413` 全链路阻断向 `venue==="market"` 虚拟商人实体转交、钱包、库存与嵌入物品写入，且 `shop`/`loot` 原流程零破坏）。
+    - `P14-M3`（Medium）：**已闭环**（`src/governance/registry.ts:28-31,125,137`、`shop/browser.ts:57-61,400,413-417` 基于 `EventTarget` 实现异常隔离的装卸广播，窗口关闭经 `AbortSignal` 自动退订无泄漏）。
+    - `P14-M4`（Medium）：**已闭环**（`src/economy/shop/config.ts:16-31`、`store.ts:23-56`、`orders.ts:56-60` 兼容旧店默认 `version: 0`，每次 `configure()` 单调递增并纳入 `revision` 摘要，保留原 `cycle` 与 `probeLog` 不解锁重掷，杜绝 `roll → gm → roll` 旧单复活）。
+    - `P14-L1`～`P14-L6` 与 `1.4.4` 合规：**已闭环**（跳过未激活/禁用扩展索引并全量逐包隔离坏索引、中断期间全面拦截裸 `flags`/命名空间覆写与 `virtualSold` 篡改、贸易品按钮去重与 `esc(key)`、可选链/特供 `sold`/回收 CL 与扩展 `active` 校验、概率 `1–99%` 文档边界对齐、`1.4.4` 全清单/`RELEASE_NOTES_v1.4.4.md`/`contract.ts` 一致与 `git ls-files resource` 为 `0`）。
+  - **非阻塞备注（Low × 2，留待后续按需打磨，不阻断封板）**：
+    1. `src/economy/ledger.ts:77-81`：`internalStockWrite()` 可进一步收窄非 `flags` 业务字段白名单，仅保留必要宿主元数据。
+    2. `src/economy/shop/catalog.ts:162-165`：若希望买卖两端 P10 判定完全对称，`resale()` 后续可对消耗品额外核验 `class-${product.recipe.book}`（当前处置存量物品无新增禁用资源、无套利且需指定 GM 审批，符合 P10 历史保留口径）。
 
 ---
 
