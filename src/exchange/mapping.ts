@@ -7,10 +7,11 @@ export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playl
 export type Mapping = {
   action:"create"|"skip"|"fixed"|"build"|"use";
   target?:string; jobs?:string[]; race?:string; flexible?:Ability; spell?:string;
+  health?:{value:number;max:number};
 };
 export interface Plan {
   row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
-  notes:string[]; parent?:Plan; pack?:Plan;
+  notes:string[]; parent?:Plan; pack?:Plan; origin?:LegacyActor;
 }
 export type Target = Record<string,unknown>;
 export const metrics = ["hp","max","temp","ac","touch","flat","cmd","fort","ref","will","bab","init","speed","wealth","nonlethal"] as const;
@@ -57,7 +58,10 @@ export async function planRows(world:string,rows:Row[],choices:Map<string,Mappin
     const parent=row.parent ? map.get(row.parent):undefined;
     const pack=row.pack ? map.get(row.pack):undefined;
     const prototype=row.token?.actor && map.get(row.token.actor);
-    if (prototype) order(prototype);
+    if (prototype) {
+      order(prototype);
+      if (row.actor?.offline) p.origin=prototype.row.actor;
+    }
     if (parent) order(parent);
     if (pack?.type==="Archive") p.type="Archive";
     else if (pack) {
@@ -135,10 +139,15 @@ function mappedBuild(a:LegacyActor,choice:Mapping):Build {
 }
 
 function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[]) {
-  const x=a.stats;
-  const hp={value:x.hp??0,max:Math.max(1,x.max??1),temp:Math.max(0,x.temp??0)};
-  if (x.hp===null || x.max===null) throw new Error("缺少旧系统实时 HP，暂不创建角色");
-  if (x.max<1) notes.push("旧卡生命上限小于 1；新卡最小上限为 1，需核定。");
+  const x=a.stats,o=a.offline,review=o && mapping.health;
+  if (!o && (x.hp===null || x.max===null)) throw new Error("缺少旧系统实时 HP，暂不创建角色");
+  if (review && (!Number.isSafeInteger(review.value) || !Number.isSafeInteger(review.max) || review.max<1))
+    throw new Error("手工生命值无效");
+  const value=review?.value??x.hp??1,max=review?.max??x.max??Math.max(1,value);
+  const hp={value,max:Math.max(1,max),temp:Math.max(0,x.temp??0)};
+  if (!review && (x.hp===null || x.max===null)) notes.push(`仅待核对占位：HP ${value}/${max}，不是旧版实时生命`);
+  if (review) notes.push("按 GM 在修复台确认的生命值导入");
+  if (max<1) notes.push("旧卡生命上限小于 1；新卡最小上限为 1，需核定。");
   const wallet=Object.fromEntries(Object.entries(a.wallet).filter(([,n])=>n!==null && n>=0));
   if (Object.keys(wallet).length!==4) notes.push("货币字段不完整，请核对");
   const base={hp,wallet};
@@ -147,11 +156,31 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[]) {
     notes.push("按 GM 选择建立职业骨架；按职业均分原生命骰合计；种族原始调整、升级顺序与可选能力待核");
     return {...base,build};
   }
-  notes.push("经确认按旧卡实时值建立手填模式，无隐藏加值；职业、装备、资源与法术书待核");
-  return {...base,ac:x.ac??10,speed:x.speed,initiative:x.init??0,defenses:{touch:x.touch,flat:x.flat,maneuver:x.cmd},
-    battle:{fort:x.fort,ref:x.ref,will:x.will}};
+  notes.push(o?"离线手填卡：仅恢复明确字段；未导出的派生值、职业、装备和法术书需核对":
+    "经确认按旧卡实时值建立手填模式，无隐藏加值；职业、装备、资源与法术书待核");
+  return {...base,...(x.ac!==null && {ac:x.ac}),speed:x.speed,...(x.init!==null && {initiative:x.init}),
+    defenses:{touch:x.touch,flat:x.flat,maneuver:x.cmd},
+    battle:{fort:x.fort,ref:x.ref,will:x.will,...(o?.sr!=null && {sr:o.sr})},
+    ...(o && {
+      npcScores:Object.fromEntries(Object.entries(a.attributes).filter(([,v])=>v!==null)),
+      attack:{...(o.attack!==null && {base:o.attack}),cmb:o.cmb},
+      ...(o.damage && {damage:o.damage}),...(o.dr!==null && {dr:o.dr}),energy:o.energy,
+      ...(x.bab!==null && x.bab>=0 && x.bab<=50 && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})
+    })};
 }
 
+// Compare only normalized, whitelisted fields. Inherited values must follow later GM repairs.
+function deltaFields(base:Target,updated:Target):Target {
+  const out:Target={};
+  for (const [key,value] of Object.entries(updated)) {
+    if (value==null || JSON.stringify(value)===JSON.stringify(base[key])) continue;
+    if (typeof value==="object" && !Array.isArray(value)) {
+      const fields=deltaFields((base[key]??{}) as Target,value as Target);
+      if (Object.keys(fields).length) out[key]=fields;
+    } else out[key]=value;
+  }
+  return out;
+}
 export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
   const {row:r,id,notes}=p;
   const data:Target={_id:id,name:r.name};
@@ -162,12 +191,19 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
   if (r.body && ["Actor","Item"].includes(p.type)) data.flags={"pf1-reborn":{archiveText:richText(r.body,links,media)}};
   switch (r.kind) {
     case "Folder": data.type=r.subtype;break;
-    case "Actor":
+    case "Actor": {
       data.type=r.subtype==="npc"?"npc":"character";
       data.system=actorSystem(r.actor!,p.mapping,notes);
-      data.prototypeToken={actorLink:data.type==="character"};
+      const portrait=r.actor?.offline?.portrait;
+      const src=portrait && media.get(portrait);
+      data.prototypeToken={actorLink:data.type==="character",...(src && {texture:{src}})};
+      if (r.actor?.offline) {
+        const unknown=!p.mapping.health && (r.actor.stats.hp===null || r.actor.stats.max===null);
+        data.flags={"pf1-reborn":{...(r.body && {archiveText:richText(r.body,links,media)}),offlineReview:unknown?"hp":"stats"}};
+      }
       if (img) data.img=img;
       break;
+    }
     case "Item": {
       const s=r.item!;
       const spell=byId.get(p.mapping.spell??"");
@@ -188,7 +224,8 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
     case "Scene": {
       const s=r.scene!;
       Object.assign(data,{active:false,navigation:false,width:s.width,height:s.height,padding:s.padding,
-        grid:{type:s.gridType,size:s.grid,distance:s.distance,units:s.units},walls:s.walls.map(c=>({c})),
+        grid:{type:s.gridType,size:s.grid,distance:s.distance,units:s.units},walls:s.walls.map((c,i)=>({c,...s.wallData?.[i]})),
+        ...(s.lights && {lights:s.lights}),
         levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img||null}}]});
       break;
     }
@@ -200,8 +237,25 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         x:token.x,y:token.y,width:token.width,height:token.height,elevation:token.elevation,disposition:token.disposition});
       if (img) data.texture={src:img};
       if (!token.linked && r.actor) {
-        const system=actorSystem(r.actor,{action:"fixed"},notes);
-        data.delta={_id:id,system:{...system,build:null,bond:null,rulings:null},items:[],effects:[]};
+        const tokenNotes:string[]=[];
+        const system=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},tokenNotes);
+        if (r.actor.offline) {
+          if (!p.origin?.offline) throw new Error("独立棋子缺少同源快照，需核对");
+          const patch=deltaFields(actorSystem(p.origin,{action:"fixed"},[]),system);
+          const hp=patch.hp as Target|undefined;
+          if (p.mapping.health) patch.hp={...hp,...p.mapping.health};
+          else if (hp) {
+            if (r.actor.stats.max===null) delete hp.max;
+            if (r.actor.stats.hp===null) delete hp.value;
+            if (!Object.keys(hp).length) delete patch.hp;
+          }
+          if (Object.keys(patch).length) data.delta={_id:id,system:patch};
+          if (p.mapping.health) notes.push("独立棋子按 GM 确认的生命值导入");
+          else notes.push("只覆盖已知差异；未核定的生命字段继承原型");
+        } else {
+          notes.push(...tokenNotes);
+          data.delta={_id:id,system:{...system,build:null,bond:null,rulings:null},items:[],effects:[]};
+        }
         notes.push(`独立棋子核对：${token.changed.join(", ")||"继承"}`);
       }
       break;

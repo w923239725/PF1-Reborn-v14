@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 待审核 |
 | **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已验收封板 |
 | **v0.20.0** | **P8-UI** | 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD：角色铭牌、几何动作经济指示灯、分页快捷栏与悬停预览、回合控制、双主题切换（`fantasy`/`classic`）、统一角色/极简 NPC/聊天战报卡样式与双端双视口真机实测 | 46 文件 / 2,006 项 | [验收](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已返工至 v0.20.1 |
 | **v0.19.1** | **CRB-3 返工** | 闭环 `v0.19.0` 审查指出的 `C3-H1`、`C3-M1`～`C3-M5`、`C3-L1`/`L3`/`L5`，并附 AoN 原典核实处理 `C3-M6`/`C3-L2`（新增 20 项回归并双端复验） | 46 文件 / 1,980 项 | [验收第 6 节](crb3-acceptance.md) · [边界](crb3-deferred-issues.md) | 已验收封板 |
@@ -38,6 +39,27 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v0.21.0 · P9-WorldImport 离线跨版本 PF1 世界包与冒险模组包转换导入器
+- **交付版本**：`v0.21.0`（基于 `e929476`；请用 `git diff e929476..HEAD` 核验）
+- **本轮开发任务范围（P9-WorldImport）**：
+  1. **覆盖三类社区离线包形态（`src/exchange/offline/`、`tools/convert-world.mjs`、`tools/world-level.mjs`）**：FVTT v9–v10 NeDB `.db` 老世界/模块包（兼容 `data.*`、单页 `JournalEntry.content`、旧 Token `actorData`/Wall/Light 与 v10 `system.*`/多页日志）；FVTT v11–v13 现代原始世界 LevelDB（`.ldb`/`.log`）及随附 `packs/`；FVTT v11–v13 `module.json` + `type: "Adventure"` 模组包；
+  2. **PF1 跨版本归一化与安全边界**：兼容 PF1 v0.8x/v9.x/v10.x/v11.x 字段路径差异，缺失或不可靠字段（如 0 上限 HP 等）诚实标明待审，绝不静默填 0 伪造数据或塞隐藏永久补差；独立棋子 `actorData`/`delta` 差值不回写原型；
+  3. **契约升级与双入口统一汇聚（`src/exchange/contract.ts`、`importer.ts`、`mapping.ts`、`media.ts`、`panel.ts`、`zip.ts`）**：保持原有 v1 导出助手（`13.351 / 11.11`，`0.7.0` 与 `1.0.0`）100% 向后兼容；支持合法离线源版本声明与 `sourceFormat`；新增 `npm run convert:world -- <输入.zip或目录> -o <输出迁移包.zip> [--media]` CLI 与浏览器端 v9–v10 NeDB `.zip` 直导（拖入 LevelDB `.zip` 时给出明确中文 CLI 引导不崩溃）；隔离旧宏与第三方模块仅作安全报告不执行；
+  4. **严格版权隔离与真机验收**：两份本地隔离真实样本仅用于本机只读调试及隔离空白 v14 世界验证，严禁将任何样本文件、图片、剧情或版权名写入仓库/测试/文档/构建产物；所有自动化回归均采用原创脱敏合成夹具（`tests/fixtures/`、`tests/offline-world.test.mjs`、`tests/source-zip.test.mjs`、`tests/world-level.test.mjs`）。
+- **明确非目标（不审作缺漏）**：不修复破损/加密数据库，不搬运用户口令/世界设置/聊天骰/第三方模块脚本，不从外站自动下载缺失旧系统资源，不替代「Release」会话的 `v1.0.0` 公开合规封包工作。
+- **关键文件与产出**：`src/exchange/contract.ts`、`src/exchange/importer.ts`、`src/exchange/mapping.ts`、`src/exchange/media.ts`、`src/exchange/panel.ts`、`src/exchange/zip.ts`、`src/exchange/offline/`、`tools/convert-world.mjs`、`tools/world-level.mjs`、`tests/fixtures/`、`tests/offline-world.test.mjs`、`tests/source-zip.test.mjs`、`tests/world-level.test.mjs`、`docs/p9-world-import-acceptance.md`、`docs/p9-world-import-cli.md`、`docs/p9-world-import-deferred-issues.md`。
+- **重点审核焦点**：
+  1. **离线解压与文件安全红线**：防 Zip Slip 路径穿越、符号链接/绝对路径拦截、解压炸弹与单文件/总解压体积上限、恶意 JSON/原型污染、LevelDB 只读打开不篡改源数据；
+  2. **跨版本归一化与反伪造红线**：v9 `data.*` / v10–v13 `system.*` 与 PF1 v0.8x–v11.x 字段提取是否诚实保留缺失待审、绝不伪造 HP/AC/豁免或隐藏永久补差；非关联 Token `actorData`/`delta` 是否绝不污染原型；
+  3. **向后兼容、判重/回滚与权限隔离**：既有 v1（`0.7.0`/`1.0.0`）严格契约零破坏；二次重导零新增且不覆盖本地编辑；收据/回滚仅清理未改动本笔新文档；非指定 GM 严格拒绝写入；旧宏/第三方模块彻底隔离不执行、无 XSS/HTML 注入；
+  4. **版权隔离与第三方依赖合规**：核查仓库、测试夹具、文档、构建产物零泄露任何社区样本版权内容，以及 `package.json`/`tools/licenses.mjs` 依赖与许可证清单准确性。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 49 个测试文件、**2,082 项全部通过**（新增 66 项）；
+  - 开发侧完整构建与真机验收：`npm run package`（含 `tsc --noEmit`、两套构建、`unzip -tq`）全通过；Foundry 14.360 三组隔离空白世界首次新增 957/891/12（失败 0）、冷重登二次重导新增与冲突均 0、31/31 地图可读、三组切图及战斗应用与撤销通过；演练后原测试服无污染恢复；Gemini 4 Neon 独立复核意见已整改复验。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已封板] v0.20.1 · P8-UI 独立审查收口补丁
 - **交付版本**：`v0.20.1`（基于 `f7e79a3`；请用 `git diff f7e79a3..HEAD` 核验）

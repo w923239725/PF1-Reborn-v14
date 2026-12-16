@@ -1,0 +1,122 @@
+import type { Data, LegacyActor, Snapshot } from "../contract";
+import { energyTypes } from "../../rules/mitigation";
+
+export type Raw=Record<string,unknown>;
+export const object=(v:unknown):v is Raw=>!!v && typeof v==="object" && !Array.isArray(v);
+export const dict=(v:unknown):Raw=>object(v)?v:{};
+export const list=(v:unknown):Raw[]=>Array.isArray(v)?v.filter(object):[];
+export const string=(v:unknown)=>typeof v==="string"?v.trim():"";
+export const title=(v:unknown)=>string(v).slice(0,256)||"—";
+export const system=(doc:Raw)=>dict(doc.system??doc.data);
+export function number(v:unknown) {
+  const n=typeof v==="string" && /^-?\d+(?:\.\d+)?$/.test(v.trim())?Number(v):v;
+  return typeof n==="number" && Number.isFinite(n)?n:null;
+}
+export function int(v:unknown,min=-10000000,max=1000000000) {
+  const n=number(v);
+  return n!==null && Number.isSafeInteger(n) && n>=min && n<=max?n:null;
+}
+const total=(v:unknown)=>int(object(v)?v.total??v.value:v);
+const bounded=(v:unknown,max=10000)=>int(total(v),0,max);
+
+// Token overrides are data, not a second document constructor. Never merge arbitrary paths into Foundry.
+function merge(base:Raw,patch:Raw,depth=0):Raw {
+  if (depth>32) throw new Error("Token override nesting limit");
+  const result={...base};
+  for (const [key,value] of Object.entries(patch)) {
+    if (["__proto__","constructor","prototype"].includes(key)) throw new Error("Invalid override key");
+    if (key.startsWith("-=")) delete result[key.slice(2)];
+    else result[key]=object(value)?merge(dict(result[key]),value,depth+1):value;
+  }
+  return result;
+}
+export function tokenActor(base:Raw,delta:Raw,notes:string[]) {
+  const items=new Map(list(base.items).map(i=>[i._id,i]));
+  for (const item of list(delta.items)) {
+    if (item._deleted===true || item._tombstone===true || item._t==="d") items.delete(item._id);
+    else items.set(item._id,merge(items.get(item._id)??{},item));
+  }
+  if (list(delta.items).length || list(delta.effects).length) notes.push("独立物品与效果差异仅供核对，未改动原型或启用旧效果");
+  return {...base,system:merge(system(base),system(delta)),items:[...items.values()]};
+}
+
+function damage(v:unknown) {
+  const d=dict(v);
+  const match=/^(\d+)d(\d+)([+-]\d+)?$/i.exec(string(d.formula??v).replace(/\s/g,""));
+  const count=int(d.count??match?.[1],1,10),faces=int(d.faces??match?.[2],2,100);
+  const flat=int(d.flat??(match?Number(match[3]??0):null),-10000,10000);
+  return count!==null && faces!==null && flat!==null?{count,faces,flat}:null;
+}
+function defenses(s:Raw,att:Raw,notes:string[]) {
+  const traits=dict(s.traits),reduction=traits.dr??att.dr??s.dr;
+  const dr=bounded(reduction);
+  const resist=dict(traits.eres??s.energy??att.energyResistance);
+  const values=dict(resist.value??resist);
+  const immunity=dict(traits.di).value;
+  const energy:NonNullable<LegacyActor["offline"]>["energy"]={};
+  for (const k of energyTypes) {
+    const data=values[k],n=bounded(dict(data).resistance??data);
+    const immune=dict(data).immune===true || Array.isArray(immunity) && immunity.includes(k);
+    if (n!==null || immune) energy[k]={...(n!==null && {resistance:n}),...(immune && {immune})};
+  }
+  const resistance=att.sr??s.sr,formula=string(dict(resistance).formula);
+  const stored=bounded(resistance,100);
+  const sr=formula && !stored?int(formula,0,100):stored;
+  if (dr===null || sr===null || Object.keys(energy).length!==energyTypes.length)
+    notes.push("DR / SR / 能量防护不全；条件减免、绕过方式、表达式与缺值需核对");
+  return {dr,sr,energy};
+}
+export function actorData(doc:Raw,notes:string[]):LegacyActor {
+  const s=system(doc),att=dict(s.attributes),hp=dict(att.hp??s.hp),ac=dict(att.ac??s.ac);
+  const saves=dict(att.savingThrows??att.saves??s.saves),ab=dict(s.abilities),money=dict(s.currency??s.wallet);
+  const ability=(key:string)=>int(dict(ab[key]).value??ab[key]);
+  const attributes={str:ability("str"),dex:ability("dex"),con:ability("con"),int:ability("int"),wis:ability("wis"),cha:ability("cha")};
+  const coin=(key:string)=>int(money[key],0);
+  const pp=coin("pp"),gp=coin("gp"),sp=coin("sp"),cp=coin("cp");
+  const items=list(doc.items),classes=items.filter(i=>i.type==="class").map(i=>{
+    const data=system(i);
+    return {name:title(i.name),level:int(data.level??data.levels),hp:int(data.hp)};
+  });
+  const slots:Snapshot["slots"]=[];
+  for (const [book,value] of Object.entries(dict(dict(att.spells).spellbooks??s.spellbooks))) {
+    const b=dict(value);
+    for (const [key,raw] of Object.entries(dict(b.spells??b.slots))) {
+      const m=/^(?:spell)?(\d)$/.exec(key),row=dict(raw);
+      const job=string(b.class),min=int(row.remaining??row.value),max=int(row.max);
+      if (m && (job || min || max)) slots.push({book,job,level:Number(m[1]),min,max,cl:total(b.cl)});
+    }
+  }
+  const value=int(hp.value),max=int(hp.max),offset=int(hp.offset),base=int(hp.base);
+  // On disk a zero maximum often means a computed field was never persisted.
+  const current=value===0 && !(max && max>0) && offset!==null?null:value;
+  const speed=dict(att.speed).land??att.speed??s.speed;
+  const stats:Snapshot={
+    hp:current,max:max!==null && max>0?max:null,temp:int(hp.temp,0),nonlethal:int(hp.nonlethal,0),
+    ac:total(ac.normal??att.ac??s.ac),touch:total(ac.touch),flat:total(ac.flatFooted??ac.flat),
+    cmd:total(att.cmd??s.cmd),fort:total(saves.fort??saves.fortitude),ref:total(saves.ref??saves.reflex),
+    will:total(saves.will),bab:total(att.bab),init:total(att.init??att.initiative??s.initiative),
+    speed:total(speed)??int(dict(speed).base,0),slots,
+    wealth:pp===null||gp===null||sp===null||cp===null?null:int(pp*1000+gp*100+sp*10+cp)
+  };
+  const attack=total(att.attack??s.attack)??int(dict(s.attack).base);
+  const offline={value,max,offset,base,attack,cmb:total(att.cmb??s.cmb),damage:damage(att.damage??s.damage),
+    ...defenses(s,att,notes)};
+  const missing=Object.entries({...stats,...attributes,attack,damage:offline.damage,cmb:offline.cmb}).filter(([,v])=>v===null).map(([k])=>k);
+  if (missing.length) notes.push(`无可靠定值：${missing.join(", ")}。新卡默认值不是旧版总值`);
+  if (current===null || stats.max===null) notes.push(`生命待审：存储值 ${value??"?"}，上限 ${max??"?"}，基础 ${base??"?"}，偏移 ${offset??"?"}；不把偏移当生命`);
+  if (dict(speed).base!=null && dict(speed).total==null) notes.push("速度仅有基础值，未计装备等修正");
+  if (object(att.init) && att.init.total==null) notes.push("先攻仅有存储字段，可能不含敏捷和专长，需核对");
+  if (items.some(i=>i.type==="attack")) notes.push("独立攻击项仅归档，未把物品攻击加值当作总命中");
+  return {attributes,wallet:{pp,gp,sp,cp},stats,classes,offline,
+    race:string(items.find(i=>i.type==="race")?.name??dict(s.details).race).slice(0,512)};
+}
+
+export function itemData(doc:Raw,notes:string[]):NonNullable<Data["item"]> {
+  const s=system(doc),prep=dict(s.preparation);
+  const weight=number(dict(s.weight).value??s.weight);
+  const actions=list(s.actions);
+  if (actions.length || s.actionType) notes.push(`动作 ${actions.length||1} 项仅归档，未执行公式`);
+  if (list(s.scriptCalls).length) notes.push("物品脚本已隔离");
+  return {count:int(s.quantity,0),weight:weight!==null && weight>=0 && weight<=1000000?weight:null,
+    equipped:s.equipped===true,book:string(s.spellbook),level:int(s.level),prepared:int(prep.maxAmount),remaining:int(prep.preparedAmount)};
+}

@@ -99,6 +99,16 @@ export function safePath(path: string): boolean {
   return classify(path) !== undefined;
 }
 
+export function offlineMediaIssue(path:string,bytes:Uint8Array,total:number,count:number) {
+  const asset=classify(path);
+  if (!asset?.format || asset.referenceOnly) return REFERENCE_ISSUE;
+  if (count>=ITEM_LIMIT) return ITEM_ISSUE;
+  if (bytes.length>FILE_LIMIT) return FILE_ISSUE;
+  if (bytes.length+total>TOTAL_LIMIT) return TOTAL_ISSUE;
+  if (!asset.format.matches(bytes)) return "媒体格式与文件扩展名不符。";
+  return "";
+}
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

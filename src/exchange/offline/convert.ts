@@ -1,0 +1,159 @@
+import { groups, makeZip, readZip, validReference, type Data, type Manifest } from "../contract";
+import { decodeSourceZip, sourceZipKind } from "../zip";
+import { assets, plain } from "./assets";
+import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, type Raw } from "./fields";
+import { sceneData } from "./scene";
+import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
+
+const group:Record<DocumentType,Data["group"]>={
+  Actor:"actors",Item:"items",Scene:"scenes",JournalEntry:"journals",RollTable:"tables",
+  Playlist:"playlists",Folder:"folders",Macro:"archive",Adventure:"archive"
+};
+export async function convertSource(files:Map<string,Uint8Array>,include=false,readLevel?:LevelReader) {
+  const source=await readSource(files,readLevel);
+  const media=assets(source.files,source.world,source.module);
+  const rows:Data[]=[];
+  const actors=new Map(source.sources.filter(s=>s.kind==="Actor" && !s.pack).map(s=>[id(s.doc._id),s.doc]));
+  const qualified=(kind:string,key:unknown,pack?:string)=>`${pack?pack+".":""}${kind}.${id(key)}`;
+  const modules=source.modules;
+  function inventory(doc:Raw) {
+    const keys=Object.keys(dict(doc.flags)).filter(k=>k!=="pf1" && k!=="core" && /^[\w-]{1,128}$/.test(k));
+    for (const key of keys) if (!modules.has(key)) modules.set(key,"");
+    return keys;
+  }
+  function push(row:Data) {
+    if (rows.length>=100000) throw new Error("Source exceeds 100000 records");
+    row.notes=[...new Set(row.notes)];
+    row.links=[...new Set(row.links.filter(validReference))];
+    rows.push(row);
+  }
+  for (const a of source.adventures) inventory(a);
+  for (const pack of source.catalog) push({kind:"Pack",group:"packs",uuid:pack.uuid,name:title(pack.name),subtype:pack.type,notes:[],links:[]});
+  function project(kind:Exclude<DocumentType,"Adventure">|"Token",doc:Raw,pack?:string,parent?:Data) {
+    const notes:string[]=[],links:string[]=[];
+    const uuid=qualified(kind,doc._id,parent?.uuid??pack);
+    const mediaPath=(value:unknown)=>media.path(value,notes);
+    const body=(value:unknown)=>{
+      const text=plain(value,media,notes);
+      for (const m of text.matchAll(/@UUID\[([\w.-]+)\]/g)) if (validReference(m[1])) links.push(m[1]);
+      return text;
+    };
+    const row:Data={uuid,kind,name:title(doc.name),subtype:string(doc.type).slice(0,512),links,notes,
+      group:parent?.group??(pack?"packs":kind==="Token"?"scenes":group[kind]),pack,
+      parent:parent?.uuid??(doc.folder?qualified("Folder",doc.folder,pack):undefined)};
+    if (source.collisions.has(doc)) notes.push("同源 ID 已去重：优先世界原件，其次 PF1 专用合集，未覆盖");
+    const extra=inventory(doc);
+    if (extra.length) notes.push(`已隔离模块设置 ${extra.length} 项`);
+    if (list(doc.effects).length) notes.push("旧效果只保留核对提示，不执行");
+    const s=system(doc);
+    switch (kind) {
+      case "Folder":
+        if (!doc.folder && doc.parent) row.parent=qualified("Folder",doc.parent,pack);
+        break;
+      case "Macro":
+        row.name="Macro";row.subtype=doc.type==="chat"?"chat":"script";
+        notes.push("宏已隔离，不携带命令");break;
+      case "Actor": {
+        row.actor=actorData(doc,notes);
+        row.img=mediaPath(doc.img);
+        const proto=dict(doc.prototypeToken??doc.token);
+        row.actor.offline!.portrait=mediaPath(dict(proto.texture).src??proto.img);
+        row.body=body(dict(dict(s.details).biography).value);
+        for (const item of list(doc.items)) project("Item",item,pack,row);
+        break;
+      }
+      case "Item": {
+        row.img=mediaPath(doc.img);
+        row.item=itemData(doc,notes);
+        row.body=body(dict(s.description).value??s.description);
+        const ref=dict(doc._stats).compendiumSource??dict(dict(doc.flags).core).sourceId;
+        if (validReference(ref)) links.push(ref);
+        if (doc.type==="attack") {
+          for (const a of [s,...list(s.actions)].slice(0,20)) {
+            const parts=dict(a.damage).parts;
+            const dice=Array.isArray(parts)?parts.flatMap(p=>Array.isArray(p)?[p[0]]:[]).filter(x=>
+              typeof x==="string" && /^[\d dD+*/().@a-z_-]{1,128}$/i.test(x)):[];
+            const bonus=string(a.attackBonus);
+            if (dice.length || int(a.attackBonus)!==null) notes.push(`攻击项加值 ${int(bonus||a.attackBonus)??"?"}，伤害 ${dice.join(", ")||"?"}（非总值，手裁）`.slice(0,500));
+          }
+        }
+        break;
+      }
+      case "Scene":
+        row.img=mediaPath(dict(doc.background).src??doc.img);
+        row.scene=sceneData(doc,notes);
+        for (const key of ["lights","tiles","walls","drawings","notes","regions"]) for (const node of list(doc[key])) inventory(node);
+        for (const token of list(doc.tokens)) project("Token",token,pack,row);
+        break;
+      case "Token": {
+        const key=doc.actorId?id(doc.actorId):null,actor=key?actors.get(key):undefined;
+        const linked=doc.actorLink===true,change=dict(doc.delta??doc.actorDelta??doc.actorData);
+        row.img=mediaPath(dict(doc.texture).src??doc.img);
+        const x=number(doc.x),y=number(doc.y);
+        if (x===null || y===null) throw new Error("Token position missing");
+        row.token={actor:key?`Actor.${key}`:null,linked,hidden:doc.hidden===true,x,y,
+          width:number(doc.width)??1,height:number(doc.height)??1,elevation:number(doc.elevation)??0,
+          disposition:int(doc.disposition,-2,1)??0,changed:Object.keys(system(change)).map(k=>k.slice(0,512))};
+        if (row.token.actor) links.push(row.token.actor);
+        if (!actor) notes.push("原型缺失，需在修复台关联，未猜测角色");
+        else if (!linked && (Object.keys(system(change)).length || list(change.items).length))
+          row.actor=actorData(tokenActor(actor,change,notes),notes);
+        else if (!linked && list(change.effects).length) notes.push("独立效果需手工核对");
+        break;
+      }
+      case "JournalEntry": {
+        const pages=list(doc.pages);
+        if (!pages.length && (doc.content || doc.img)) pages.push({_id:"LegacyPage000001",name:doc.name,content:doc.content,src:doc.img});
+        row.pages=pages.map(p=>{
+          inventory(p);
+          return {uuid:qualified("JournalEntryPage",p._id,uuid),name:title(p.name),
+            text:body(dict(p.text).content??p.content),img:mediaPath(p.src??p.img)};
+        });
+        break;
+      }
+      case "RollTable":
+        row.body=string(doc.formula);
+        row.results=list(doc.results).map((result,i)=>{
+          const col=string(result.documentCollection??result.collection),key=string(result.documentId??result.resultId);
+          let ref=string(result.documentUuid);
+          if (!ref && col && key) {
+            if (col.includes(".")) {
+              const prefix=col.startsWith("Compendium.")?col:`Compendium.${col}`;
+              const type=prefix==="Compendium.pf1.spells"?"Item":source.catalog.find(p=>p.uuid===prefix)?.type;
+              if (type) ref=`${prefix}.${type}.${key}`;
+              else notes.push("表项指向未知外部合集，仅保留说明");
+            } else if (Object.hasOwn(group,col)) ref=`${col}.${key}`;
+            else notes.push("旧表项文档类型待核对");
+          }
+          if (ref && !validReference(ref)) notes.push("旧表项引用无效，需核对");
+          const range=Array.isArray(result.range)?result.range:[],low=int(range[0])??i+1;
+          if (validReference(ref)) links.push(ref);
+          const description=body(result.description??result.text);
+          return {name:string(result.name)||description,description,low,high:Math.max(low,int(range[1])??low),
+            weight:int(result.weight,1,1000000)??1,ref:validReference(ref)?ref:undefined};
+        });
+        break;
+      case "Playlist":
+        row.sounds=list(doc.sounds).map(sound=>({name:title(sound.name),path:mediaPath(sound.path)??"",
+          volume:Math.min(1,Math.max(0,number(sound.volume)??.5)),repeat:sound.repeat===true}));
+        break;
+    }
+    push(row);
+  }
+  for (const {kind,doc,pack} of source.sources) if (kind!=="Adventure") project(kind,doc,pack);
+  for (const key of modules.keys()) push({kind:"Module",group:"archive",uuid:`Module.${id(key)}`,name:key,links:[],notes:["仅登记依赖，不执行或安装"]});
+  const {media:manifestMedia,content}=await media.collect(include);
+  const header:Omit<Manifest,"count"|"recordsHash">={format:"pf1-reborn",version:1,system:"pf1",
+    world:source.module?`module.${source.world}`:source.world,sourceFormat:source.sourceFormat,core:source.core,
+    systemVersion:source.systemVersion,exporter:"0.21.0",created:new Date().toISOString(),
+    groups:groups.filter(g=>rows.some(r=>r.group===g)),modules:[...modules].map(([id,version])=>({id,version})),
+    media:manifestMedia,whispers:false};
+  return makeZip(header,rows,content);
+}
+
+export async function readImport(bytes:Uint8Array) {
+  const kind=sourceZipKind(bytes);
+  if (kind==="leveldb") throw new NeedsCli();
+  if (kind==="transfer") return readZip(bytes);
+  return readZip(await convertSource(await decodeSourceZip(bytes),true));
+}

@@ -141,7 +141,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (state.startsWith("冲突")) {a.status="review";a.reason=state;continue;}
       let doc:Native|undefined;
       if (state==="新增") {
-        const paths=[r.img,...(r.sounds??[]).map(s=>s.path),...(r.pages??[]).map(s=>s.img)];
+        const paths=[r.img,r.actor?.offline?.portrait,...(r.sounds??[]).map(s=>s.path),...(r.pages??[]).map(s=>s.img)];
         if (!r.message) for (const text of [r.body,...(r.pages??[]).map(s=>s.text),...(r.results??[]).map(s=>s.description)]) {
           for (const match of text?.matchAll(/\[media:([^\]\n]+)\]/g)??[]) {
             paths.push(manifest.has(match[1])?match[1]:match[1].replaceAll("%5D","]"));

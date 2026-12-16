@@ -21,17 +21,36 @@ const metrics = z.strictObject({
 const image = z.string().max(2048);
 const attributes = z.strictObject({str:score,dex:score,con:score,int:score,wis:score,cha:score});
 const wallet = z.strictObject({pp:score,gp:score,sp:score,cp:score});
+const combat = z.strictObject({
+  value:score,max:score,base:score,offset:score,attack:score,cmb:score,
+  sr:z.int().min(0).max(100).nullable(),dr:z.int().min(0).max(10000).nullable(),
+  damage:z.strictObject({count:z.int().min(1).max(10),faces:z.int().min(2).max(100),flat:z.int().min(-10000).max(10000)}).nullable(),
+  energy:z.partialRecord(z.enum(["acid","cold","electricity","fire","sonic"]),
+    z.strictObject({resistance:z.int().min(0).max(10000).optional(),immune:z.boolean().optional()})),
+  portrait:image.optional()
+});
 const actor = z.strictObject({
   stats:metrics,attributes,wallet,race:str,
-  classes:z.array(z.strictObject({name:str,level:score,hp:score})).max(100)
+  classes:z.array(z.strictObject({name:str,level:score,hp:score})).max(100),
+  offline:combat.optional()
 });
+const wall=z.strictObject({
+  move:z.literal([0,10,20]).optional(),sight:z.literal([0,10,20]).optional(),
+  sound:z.literal([0,10,20]).optional(),light:z.literal([0,10,20]).optional(),
+  dir:z.literal([0,1,2]).optional(),door:z.literal([0,1,2]).optional(),ds:z.literal([0,1,2]).optional()
+});
+const light=z.strictObject({x:integer,y:integer,hidden:z.boolean(),rotation:z.number().min(0).max(360),
+  config:z.strictObject({dim:z.number().min(-100000).max(100000),bright:z.number().min(-100000).max(100000),
+    angle:z.number().min(0).max(360),color:z.string().regex(/^#[\da-f]{6}$/i).optional(),alpha:z.number().min(0).max(1).optional()})});
 const datum = z.strictObject({
   uuid:ref,kind:z.enum(kinds),group:z.enum(groups),name:title,parent:ref.optional(),pack:ref.optional(),
   subtype:str.optional(),img:image.optional(),body:text.optional(),links:z.array(ref),notes:z.array(str),
   actor:actor.optional(),
   item:z.strictObject({count:score,weight:amount.nullable(),equipped:z.boolean(),book:str,level:score,prepared:score,remaining:score}).optional(),
   scene:z.strictObject({width:integer,height:integer,padding:z.number().min(0).max(.5),grid:integer,distance:amount,units:str,
-    gridType:integer,walls:z.array(z.tuple([integer,integer,integer,integer]))}).optional(),
+    gridType:integer,walls:z.array(z.tuple([integer,integer,integer,integer])),
+    wallData:z.array(wall).optional(),lights:z.array(light).optional()
+  }).refine(s=>!s.wallData || s.wallData.length===s.walls.length).optional(),
   token:z.strictObject({actor:ref.nullable(),linked:z.boolean(),hidden:z.boolean(),x:z.number(),y:z.number(),
     width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str)}).optional(),
   pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional()})).optional(),
@@ -45,11 +64,19 @@ export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
 const manifest = z.strictObject({
-  format:z.literal("pf1-reborn"),version:z.literal(1),core:z.literal("13.351"),system:z.literal("pf1"),
-  systemVersion:z.literal("11.11"),exporter:z.literal("0.7.0"),world:ref,created:str,
+  format:z.literal("pf1-reborn"),version:z.literal(1),core:z.string().regex(/^(?:9|1[0-3])(?:\.\d{1,5}){0,2}$/),system:z.literal("pf1"),
+  systemVersion:z.string().regex(/^(?:0\.8\d*|(?:9|10|11)\.\d+)(?:\.\d+){0,2}$|^unknown$/),
+  sourceFormat:z.enum(["v13-exporter","offline-world","adventure-pack","nedb-world"]).optional(),
+  exporter:z.enum(["0.7.0","1.0.0","0.21.0"]),world:ref,created:str,
   modules:z.array(z.strictObject({id:str,version:str})),groups:z.array(z.enum(groups)),whispers:z.boolean(),
   count:z.int().nonnegative().max(100000),recordsHash:hash,media:z.array(media).max(50000)
-});
+}).refine(m=>{
+  if (!m.sourceFormat || m.sourceFormat==="v13-exporter")
+    return m.core==="13.351" && m.systemVersion==="11.11" && m.exporter!=="0.21.0";
+  const generation=Number(m.core.split(".")[0]);
+  return !m.whispers && !m.groups.includes("chat") &&
+    (m.sourceFormat==="nedb-world"?generation<=10:generation>=11);
+},"Invalid source format or version");
 export type Manifest = z.infer<typeof manifest>;
 export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>};
 const encoder = new TextEncoder();
@@ -99,6 +126,7 @@ export async function readZip(raw:Uint8Array):Promise<Transfer> {
   for (const raw of records) {
     const {hash,...data} = raw;
     const row = validate(data);
+    if (row.actor?.offline && (!head.sourceFormat || head.sourceFormat==="v13-exporter")) throw new Error("Invalid offline actor");
     if (ids.has(row.uuid) || !head.groups.includes(row.group) || (row.message?.private && !head.whispers) ||
         await digest(row)!==hash) throw new Error("Record identity or checksum mismatch");
     ids.add(row.uuid);

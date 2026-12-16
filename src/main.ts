@@ -94,7 +94,6 @@ Hooks.once("init", () => {
   initCharacter({deferGrowth:true});
   initDaily();
   initRules();
-  initImport();
   initIntegrations(refreshHud);
   initSbc();
   initEconomy();
@@ -106,6 +105,7 @@ Hooks.once("init", () => {
   initCompact();
   initDashboard();
   initContentPanel();
+  initImport();
   initDrops();
   initHud();
 });
