@@ -67,7 +67,7 @@ export function deriveBooks(d:Derived,stored:Books):Books {
 }
 
 export function recoveryMax(d:Derived,combatDrain:number) {
-  return Math.max(1,(d.restedMax??d.values.hp)-5*combatDrain);
+  return Math.max(1,(d.restedMax??d.values.hp)-5*Math.max(0,combatDrain));
 }
 
 export function dailyReset(time:number,last:number|null,hp:number,d:Derived,books:Books,extensions:Extensions,combatDrain=0) {

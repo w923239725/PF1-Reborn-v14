@@ -40,25 +40,24 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
   const changed=before.abilityDamage.con!==after.abilityDamage.con || before.abilityDrain.con!==after.abilityDrain.con;
   if (!changed && !removedDrain && levelCount(after)>=levelCount(before)) return;
   const s=a.system,bag=s.build && inventory(a),afterDrain=Math.max(0,drainedLevels(a)-removedDrain);
-  const maximum=(v:Vitals,capRecovery=false)=>{
+  const maximum=(v:Vitals,combat:number)=>{
     if (s.build && bag) {
       const hero=derive(s.build,{...bag,abilityDamage:v.abilityDamage,abilityDrain:v.abilityDrain,
         negativeLevels:v.negativeLevels},s.rulings?.values);
-      return capRecovery?recoveryMax(hero,afterDrain):Math.max(1,hero.values.hp-5*afterDrain);
+      return recoveryMax(hero,combat);
     }
     if (s.bond) {
       const pet=wolf(s.bond.rank,stature(a),v);
-      return Math.max(1,companionHP(s.bond.rank,s.rulings,pet.values.hp)-5*afterDrain);
+      return Math.max(1,companionHP(s.bond.rank,s.rulings,pet.values.hp)-5*combat);
     }
-    return manualMax(a.toObject().system,v,afterDrain);
+    return manualMax(a.toObject().system,v,combat);
   };
-  // Compare CON at the lower drain on both sides so the one-HP floor
-  // cannot mask the change when levels are gained or cleared together.
-  const baseLevels=levelCount(after)<levelCount(before)?after.negativeLevels:before.negativeLevels;
-  const delta=changed?maximum({...after,negativeLevels:baseLevels})-maximum({...before,negativeLevels:baseLevels}):0;
-  const max=maximum(after,delta>=0);
-  const capped=Math.min(max,after.hp+delta+5*removedDrain);
-  after.hp=delta<0?capped:Math.max(before.hp,capped);
+  // Isolate CON from both kinds of drain before applying the final HP floor.
+  const zero={temp:0,permanent:0};
+  const delta=changed?maximum({...after,negativeLevels:zero},0)-maximum({...before,negativeLevels:zero},0):0;
+  const max=maximum(after,afterDrain);
+  const target=after.hp+delta+5*removedDrain;
+  after.hp=delta<0?Math.min(max,target):target<=max?target:Math.max(Math.min(before.hp,target),max);
   if (delta<0 || after.hp>=0) after.survival.stable=false;
 }
 export function restVitals(a:Actor,hp:number,care=false) {

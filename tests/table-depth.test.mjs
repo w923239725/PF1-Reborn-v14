@@ -1,6 +1,6 @@
 import { afterEach, it, expect, vi } from "vitest";
 import { character, protectedPath } from "../src/character/actor";
-import { casting, dailyReset } from "../src/character/daily";
+import { casting, dailyReset, recoveryMax } from "../src/character/daily";
 import { plan as planTime } from "../src/time/panel";
 import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, state, zeros } from "../src/depth/rules";
 import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
@@ -493,6 +493,51 @@ function woundedBonus(actor,amount=5,hp=24) {
   actor.system.hp.value=hp;
   actor.system.hp.max=character(actor).values.hp;
 }
+it("caps camp at the unwounded maximum for ordinary and long-term care",async()=>{
+  const {a,choice}=fixture();
+  woundedBonus(a,-5,25);
+  expect(a.system.hp.max).toBe(30);
+  await camp({...choice,care:false});
+  expect(a.system.hp.value).toBe(30);
+  await undoCamp();
+  await camp({...choice,care:true});
+  expect([a.system.hp.value,character(a).values.hp]).toEqual([35,35]);
+  await undoCamp();
+  replaceCombatSizes(new Map(),new Map([[a.uuid,1]]));
+  a.system.hp.value=28;
+  for(const care of [false,true])expect(campPlan({...choice,care}).steps[0].after.vitals.hp).toBe(30);
+});
+it("does not deduct the negative wounded adjustment again when CON damage reduces HP",async()=>{
+  const {a}=fixture();
+  woundedBonus(a,-5,34);
+  await treat(view(a),adjust("con",2));
+  expect(a.system.hp.value).toBe(29);
+  await undoDepth(a);expect(a.system.hp.value).toBe(34);
+});
+it("keeps the negative-level HP debit when simultaneous CON damage does not change the modifier",()=>{
+  const {a}=fixture();
+  a.system.hp.value=35;
+  const before=snapshot(a),after=applyTreatment(before,adjust("temp",1),clock,opts);
+  after.abilityDamage.con=1;
+  syncCon(a,before,after);
+  expect(after.hp).toBe(30);
+});
+it("preserves four points of injury through both orders of CON damage and two negative levels",async()=>{
+  for(const drainFirst of [false,true]){
+    const {a}=fixture();
+    Object.assign(a.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:6,max:10,temp:0}});
+    const actions=[adjust("con",2),adjust("temp",2)];
+    for(const action of drainFirst?actions.reverse():actions)await treat(view(a),action);
+    expect(a.system.hp.value).toBe(-7);
+    await treat(view(a),{kind:"restore",ability:"con"});
+    expect([a.system.hp.value,a.system.abilityDamage.con,a.system.negativeLevels.temp]).toEqual([6,0,0]);
+    await undoDepth(a);expect(a.system.hp.value).toBe(-7);
+  }
+});
+it("does not increase the recovery ceiling for a negative combat drain parameter",()=>{
+  const {a}=fixture();
+  expect(recoveryMax(character(a),-1)).toBe(35);
+});
 it.each([[0,28],[5,29],[-5,28]])("caps daily and clock-panel rest under one combat drain and wounded HP adjustment %i",async(amount,hp)=>{
   const {a,start}=fixture();start();
   replaceCombatSizes(new Map(),new Map([[a.uuid,1]]));
