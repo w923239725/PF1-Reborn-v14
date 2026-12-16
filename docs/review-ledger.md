@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 待审核 |
+| **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.20.1** | **P8-UI 返工** | 闭环 `v0.20.0` 审查指出的 `P8-M1`～`P8-M4`、`P8-L1`～`P8-L4` 及实测发现的原生侧栏坏计数隔离（新增 10 项回归并双端复验） | 46 文件 / 2,016 项 | [验收第 5 节](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已验收封板 |
 | **v0.20.0** | **P8-UI** | 原创暗金奇幻游戏 UI 与 BG3 风格底部快捷战斗 HUD：角色铭牌、几何动作经济指示灯、分页快捷栏与悬停预览、回合控制、双主题切换（`fantasy`/`classic`）、统一角色/极简 NPC/聊天战报卡样式与双端双视口真机实测 | 46 文件 / 2,006 项 | [验收](p8-ui-acceptance.md) · [边界](p8-ui-deferred-issues.md) | 已返工至 v0.20.1 |
@@ -52,7 +52,14 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 49 个测试文件、**2,106 项全部通过**（新增 24 项）；
   - 开发侧完整构建与隔离真机复验：`npm run package`（`tsc --noEmit`、两套构建、`unzip -tq`）全通过；14.360 隔离空白世界 6 枚独立棋子读回与原始差量精准命中、职业重算与单侧 HP 拒绝零写入、手填 BAB `3→3`、CLI 首导 11 / 浏览器同源重导 0、原测试服无污染恢复；Gemini 4 Neon 复核意见已修复复验。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工（0 Critical / 0 High / 1 Medium / 2 Low，仅余 `P9-R1` 1 处职业重算原型+独立棋子组合边界，未达 `0 Medium` 门槛）**（2026-12-16，审查主管 + `gpt-6.3-astra` / `gemini-4-neon` 双路 `xhigh` 独立盲审仲裁，审阅基线 `69d5d69..e86f45c`）
+  - **主管实测基线**：`npm run validate:content`（1,304 条）、`tsc --noEmit`、`npm run build`、`npm run build:exporter`、`npm test`（49 文件 / 2,106 项，+24 项）全通过。
+  - **已彻底闭环项**：`P9-H1`（`fields.ts:70-105`、`convert.ts:102-105`、`mapping.ts:200-213,270-280` 占位前差量、`hpFields`、零值占位块、`attributes.hp`/`hp` 混用、GM 核准保留 `temp` 及 `0.21.0` 兼容全过）、`P9-M1`（`contract.ts:67-92,119,141` `makeZip`/`readZip` 双向 `checkSource` 严格隔离）、`P9-M3`（`native.ts:163-183`、`importer.ts:189` 手填角色及独立棋子 BAB 签收对照全过）、Actor 侧 `P9-M2`、`P9-L1`～`P9-L4` 及新增 24 项测试全部核验通过。
+  - **Medium（封板前必修复，1 项）**：
+    - `P9-R1` **职业重算（`build`）原型下的非关联独立棋子仍可提交手工 HP 上限，但派生会覆盖核准 `max`**：`src/exchange/panel.ts:131-139`、`src/exchange/mapping.ts:60-64,270-280`、`src/models.ts:147-153`。原型 Actor 选 `build`（或关联至已存在带 `system.build` 的本地 Actor）时，其非关联离线 Token 的 `choice.action` 为 `"create"`，`panel.ts:135` 调 `manualHealth("create", ...)` 放行手工 `hp`/`max`，`mapping.ts:277` 仅写 `delta.system.hp` 而未清除原型 `build`，导致 Foundry 合成棋子派生时 `models.ts:147-153` 覆盖 `s.hp.max` 为职业推导上限，却仍记录“独立棋子按 GM 确认的生命值导入”。整改：在 `order()`/`Plan` 与向导提交检查中传递/识别原型是否为职业重算模式（含本次 `action==="build"` 及关联已有 `build` 原型），若为职业重算原型且棋子填写了手工 HP，则在向导与 `mapDocument()` 双向抛出 `HealthInputError(buildHealthHint)` 明确拒绝（绝不塞隐藏补差），并补跨文档组合回归测试。
+  - **Low（非阻断，可顺手带入，2 项）**：
+    - `P9-R-L1` `tests/offline-world.test.mjs:85-98` 可顺手补 `actor.offline` 混入助手来源的合法散列负例。
+    - `P9-R-L2` `tools/convert-world.mjs:38-42` 可为纯空目录树增加宽裕的总条目硬上限（如 `names.size >= 65535`，对齐 ZIP32 上限）。
 
 ---
 
