@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.5** | **P15-Chronicle** | 轻量跑团编年史与创作导出器（默认关闭、跨世界仅同步开关与偏好）：8 类细粒度采集开关（含「自动全量录入 GM 发言」与可选玩家 IC）、四档语义结果零骰值/AC/HP 泄露、独立受限日志合集（128 条/页、异步写入与按关联自动撤销去噪）、章标与便签、游戏/现实时间与章节分段、公开/GM 双视角与逐动作/梗概双详略、MD/TXT/JSON/CSV 四格式安全导出与备份+二次确认分段删除 | 66 文件 / 2,464 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
+| **v1.4.5** | **P15-Chronicle** | 轻量跑团编年史与创作导出器（默认关闭、跨世界仅同步开关与偏好）：8 类细粒度采集开关（含「自动全量录入 GM 发言」与可选玩家 IC）、四档语义结果零骰值/AC/HP 泄露、独立受限日志合集（128 条/页、异步写入与按关联自动撤销去噪）、章标与便签、游戏/现实时间与章节分段、公开/GM 双视角与逐动作/梗概双详略、MD/TXT/JSON/CSV 四格式安全导出与备份+二次确认分段删除 | 66 文件 / 2,464 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 已验收封板 |
 | **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | **需返工** |
 | **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
@@ -60,7 +60,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.5 · P15-Chronicle 轻量跑团编年史与创作导出器（含「自动全量录入 GM 发言」开关）
+### [已审 · 需返工] v1.4.5 · P15-Chronicle 轻量跑团编年史与创作导出器（含「自动全量录入 GM 发言」开关）
 - **交付版本**：`v1.4.5`（基于 `e1e9ce3`；请用 `git diff e1e9ce3..HEAD` 核验）
 - **本轮开发任务范围（P15-Chronicle）**：
   1. **官方可关闭域与独立受限存储（`src/chronicle/{model,store,service,index}.ts`、`src/preferences.ts`）**：新增世界级可关闭域 `chronicle`（默认关闭，跨世界预设仅同步开关与 8 类分类偏好、严禁同步团史记录本身）；记录存入仅指定正式 GM 可读写的受限世界日志合集 `world.rebornchronicle`（`PLAYER`/`TRUSTED`/`ASSISTANT` 均为 `NONE`），每页最多 128 条紧凑结构化摘要（21 条实测 2,379 字节，约 113 字节/条），完全异步队列且异常隔离，绝不阻塞战斗/交易/移动/造物结算；
@@ -76,7 +76,24 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 66 个测试文件、**2,464 项全部通过**（新增 23 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 三主题实测：GM 旁白/私聊/秘密块、玩家 IC/表情、暗骰/未命中撤销→重击击倒、切图/跳时休息、P14 虚拟购买与撤回、造物完成，21 条紧凑数据 2,379 字节，8 份四格式双视角实下载与预览逐字节一致，备份 24 条并公开按章删 2 条后冷重载 GM 22/公开 15，玩家零入口无权限；Gemini 4 Neon 复核提出的 8 项及玩家端撤销误警回归已修复并复核确认。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 3 Medium / 4 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `e1e9ce3..121e897`（48 文件，+2,071 / -55 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（66 文件 / 2,464 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：`world.rebornchronicle` 权限严格 `PLAYER`/`TRUSTED`/`ASSISTANT` 均 `NONE`、匿名页号不泄露剧情、普通玩家无入口且收到撤销不查私账不弹误警；独立异步 `serial()` 队列不占 `turnWrite` 主写锁、出错自恢复不卡死、停录零创建零写入且仍清理历史撤销项；棋子只记 `token.name` 不泄露原型名、战斗四档语义零骰面/AC/HP 余额泄露；`panel.ts` 零 `innerHTML`、`public/chronicle.css` 零外链严格作用域、三主题适配；跨世界预设仅同步 9 个开关绝不同步团史记录、`1.4.5` 全清单一致且零版权/私密泄露。
+  - **High（1 项，阻断封板）**：
+    - **`P15-H1`（`src/chronicle/record.ts:27-46`）**：`speech()` 漏检 Foundry 原生 `data-visibility`（`gm`/`owner`/`none`/`self` 等非 `"all"` 值）、受限类名（`gm-only`/`gm-sensitive-data` 及大小写变体如 `Secret`）以及未富化私密内联骰（`[[/gmr ...]]`、`[[/br ...]]`、`[[/sr ...]]`，在 `createChatMessage` 触发时 `m.isRoll===false` 且 `m.rolls.length===0`），导致 GM 公开聊天中夹带的隐藏剧透被标为 `secret: false` 直泄公开预览与四格式公开导出（双子代理独立命中）。
+      - **整改要求**：① `record.ts:36-38` 卡片类名加 `/i`；② 秘密块检测扩展为 `class` 命中 `/(?:^|\s)(?:secret|gm-only|gm-sensitive-data)(?:\s|$)/i` **或**存在 `data-visibility` 属性且 `trim().toLowerCase()!=="all"`；③ 检测文本中的私密内联骰 `/\[\[\s*\/(?:gmr|gmroll|br|broll|blindroll|sr|selfroll)\b/i` 并置 `secret=true`（或跳过）；④ 补齐四类向量在公开/GM 双视角及四格式导出下的回归测试。
+  - **Medium（3 项，阻断封板）**：
+    - **`P15-M1`（`src/chronicle/record.ts:13-24`）**：`location()` 与无棋子 `actorName()` 缺少 `ownership.default >= 2` 校验，在尚无普通玩家账号（仅有 GM/助理 GM）或仅对单名玩家开放的定向授权下，因空真值将私有场景名与离场私有 NPC 原型名标为 `secret: false` 导致后续剧透泄露。
+      - **整改要求**：对齐 `src/lab/passage.ts:26`，存在 `ownership` 时要求 `(ownership.default ?? 0) >= 2`（无 `ownership` 字段且无非 GM 玩家时保守标 `secret: true`），并要求全部非 GM 具备 `OBSERVER`；补「仅 GM 用户集 + `ownership:{default:0}` 场景/离场 NPC 必标 `secret: true`」回归测试。
+    - **`P15-M2`（`src/chronicle/export.ts:3-5,27-30`、`src/chronicle/panel.ts:288-296,515-544`）**：预览快照仅比对 `JSON.stringify(selected)`，丢失挂在 `selected` 上的 `Symbol("chapterBreaks")`（决定战斗梗概切分边界）且未校验筛选范围外的全账变化；若预览后新增或删除范围外章标导致梗概条数改变，旧快照仍被放行下载/删除。
+      - **整改要求**：预览快照同时绑定全账修订指纹（如 `digest(rows)` + 选中行/最终渲染校验），确保预览后任何新增、撤销、删除或章标变化均严格拒绝下载/删除旧快照并提示重新预览；补齐章标变化改变梗概与范围外追加后的快照失效测试。
+    - **`P15-M3`（`src/chronicle/record.ts:108-115`、`src/lab/battle.ts:294-305`）**：战斗中状态施加（`status`）与解除（`clear`）事件仅写 `effect`/`removed`/`cancel` 而无 `results`，`record.ts:108-115` 既跳过无 `results` 目标、兜底分支又不包含 `status`/`clear`，导致战斗状态增删完全漏记。
+      - **整改要求**：在 `record.ts:108-115` 为实际生效的 `status`（`e.effect`）与 `clear`（`e.removed?.length || e.cancel?.length`）补充简洁安全的语义投影（复用 `ref = b:${e.id}`、目标可见性 `secret` 判定与自动撤销），不泄露内部数值；补齐状态施加/解除/撤销单测。
+  - **Low（4 项，非阻塞，建议顺手收口）**：
+    - **`P15-L1`（`src/chronicle/export.ts:143,154-164`）**：`csvCell()` 规范化 `\r\n?` 为 `\n` 并对多行单元格内换行后紧跟公式引导符的行一并安全转义；纯文本 TXT 避免把普通 `&` 改写成 `&amp;`。
+    - **`P15-L2`（`src/chronicle/store.ts:34-55`）**：`verify(p)` 用户权限循环改按 `role !== GAMEMASTER` 覆盖助理 GM；`open(true)` 建包后若 `configure()`/`verify()` 失败且合集为空则清理新建空合集。
+    - **`P15-L3`（`src/chronicle/index.ts:11-13`）**：`renderJournalDirectory` 先检查 `authorize()`，权限丧失时移除局部重渲染残留的 `[data-open-chronicle]` 按钮。
+    - **`P15-L4`（`src/chronicle/service.ts:98-105`、`src/chronicle/store.ts:104-139`）**：可选在内存中维护失败待删 `ref` 重试集合（下次读写/重连时幂等补偿）并对整页删空的空页做安全回收。
 
 ---
 
