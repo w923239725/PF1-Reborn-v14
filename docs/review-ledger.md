@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.9** | **P15.5-TableQoL 复审补丁** | 闭环 `v1.4.8` 复审唯一余项 `P15.5-R2-M1`（玩家端移动与 GM 确认双有界集合 16 条 / 8 秒按 `move.id` 配对，切图/换回合/删战斗清空缓冲防连续移动交错漏报）与 `P15.5-R2-L1`（早操最终 `phase:"done"` 用独立副本提交不提前改写内存状态）（新增 9 项回归） | 69 文件 / 2,526 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
+| **v1.4.9** | **P15.5-TableQoL 复审补丁** | 闭环 `v1.4.8` 复审唯一余项 `P15.5-R2-M1`（玩家端移动与 GM 确认双有界集合 16 条 / 8 秒按 `move.id` 配对，切图/换回合/删战斗清空缓冲防连续移动交错漏报）与 `P15.5-R2-L1`（早操最终 `phase:"done"` 用独立副本提交不提前改写内存状态）（新增 9 项回归） | 69 文件 / 2,526 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
 | **v1.4.8** | **P15.5-TableQoL 返工** | 闭环 `v1.4.7` 审查指出的全部 `P15.5-H1`（无骰申请 + 指定 GM 锁内独立掷骰 + 按 `(seal, actorId, day)` 持久化同日锁）、`P15.5-H2`（引导移动 `entry.seen` 排除秘密/隐藏/隐形威胁者）、`P15.5-M1`～`P15.5-M6`（公开远程/施法双模式脱敏提醒与私有借机/隐形裁剪、派生缓存纳入 `identified`、早操最终写入失败重读账本补偿、规则型 Buff 压制、密封副本与世界装备顶层操作符拦截、实际方案特效绑定）及 `P15.5-L1`～`L3`（新增 15 项回归及 14.360 双端真机复验） | 69 文件 / 2,517 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.6** | **P15-Chronicle 返工** | 闭环 `v1.4.5` 审查指出的全部 `P15-H1`（`data-visibility`/受限类名/私密内联骰/大小写系统卡防剧透 + 旧 1.4.5 自动记录保守归 GM-only）、`P15-M1`（公开场景与离场角色 `ownership.default>=2` 及全员可观察校验）、`P15-M2`（预览绑定全账摘要/选中行/渲染签名与删除入队复验）、`P15-M3`（实际状态施加/移除语义投影与自动撤销）及 `P15-L1`～`L4`，并完成 14.360 真机复验（新增 10 项回归） | 66 文件 / 2,474 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
@@ -64,7 +64,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.9 · P15.5-TableQoL 第二轮复审收口补丁
+### [已验收封板] v1.4.9 · P15.5-TableQoL 第二轮复审收口补丁
 - **交付版本**：`v1.4.9`（基于 `8e0994c`；请用 `git diff 8e0994c..HEAD` 核验）
 - **本轮补丁范围**：
   - `P15.5-R2-M1`（Medium）：`src/qol/reactions.ts` 将玩家端待确认移动与 GM `visibleMove` 确认改为按 `move.id` 索引的双有界短时集合（各保留最近 16 条 / 8 秒过期），按 `updateCombat` 本次消息携带的 `move.id` 配对而非读取易被后续移动覆盖的文档最新值；在 `canvasTearDown`、回合切换与 `deleteCombat` 时清空双侧缓冲；补齐 `move(A)→move(B)→ack(A)→ack(B)`、`ack(A)→ack(B)→move(A)`、文档已前移、容量上限 16、8 秒过期及切图/换回合/删战斗清缓冲全套回归；
@@ -72,7 +72,13 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 69 个测试文件、**2,526 项全部通过**（新增 9 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 独立只读复核未报告新增重大问题。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P15.5-TableQoL 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 1 非阻塞 Low 测试桩建议`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `8e0994c..57b0692`（22 文件，+208 / -61 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（69 文件 / 2,526 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审，一致建议通过。
+  - **逐项闭环核验**：
+    - `P15.5-R2-M1`（Medium）：**已闭环**（`src/qol/reactions.ts:59-171` 改用 `pending`/`confirmed` 双 `Map` 按 `move.id` 独立配对，各限 16 条 / 8,000 ms TTL + 显式到期时间戳复核；经 `foundry.utils.flattenObject(data)` 从本次更新载荷提取 `visibleMove` 同时兼容点路径与嵌套对象，支持双向乱序交错、文档前移、重复确认去重、超限淘汰，并在 `canvasTearDown`/`combatTurnChange`/`deleteCombat`/回合切换/配置切换时完整清空双侧缓冲与定时器，零隐形敌人泄露、零阻塞）。
+    - `P15.5-R2-L1`（Low）：**已闭环**（`src/economy/ledger.ts:471-501` 构造独立完成对象 `completed` 提交持久化，保持内存 `e.phase === "applying"`，保存被拒整批回滚与已落地丢回执不误退双分支均验证通过）。
+    - **`1.4.9` 合规与版本**：`package.json`、`package-lock.json`、`public/system.json`、`exporter/module.json`、`src/exchange/contract.ts`（保留 `1.4.8` 及历史迁移白名单）、`RELEASE_NOTES_v1.4.9.md`、`tools/licenses.mjs` 全线一致且 `git ls-files resource` 为 `0`。
+  - **非阻塞备注（Low × 1，不阻断封板）**：`tests/table-qol.test.mjs:373` `reactionFixture` 的 `flattenObject` 测试桩为恒等函数，后续可升级为递归展平桩并顺带覆盖嵌套 `{flags: {"pf1-reborn": {visibleMove}}}` 载荷（生产代码直接调用真实 Foundry `flattenObject` 本身已支持双格式）。
 
 ---
 
