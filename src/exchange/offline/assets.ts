@@ -15,7 +15,7 @@ export function assets(files:Map<string,Uint8Array>,id:string,module:boolean) {
     const scoped=/^(?:worlds|modules|systems|icons)\//i.test(clean) || !module && /^data\//i.test(clean);
     const relative=clean.startsWith(prefix)?clean.slice(prefix.length):clean;
     const data=!scoped || clean.startsWith(prefix)?files.get(relative):undefined;
-    const local=`pf1-offline/${module?"mod":"src"}-${id}/${relative}`;
+    const local=`pf1-offline/${module?"mod":"src"}-${id}/${relative.split("/").map(encodeURIComponent).join("/")}`;
     const key=data?normalizeMedia(local):normalized;
     if (!key) {notes.push("不安全媒体未引入");return;}
     if (paths.has(key) && paths.get(key)!==data) throw new Error("Ambiguous offline media path");

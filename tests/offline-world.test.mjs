@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("1.2.3");
+  expect(t.manifest.exporter).toBe("1.2.4");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
@@ -91,7 +91,7 @@ it("reads 0.21.0 records without a presence mask, comparing raw values instead o
   const links=new Map(plans.map(p=>[p.row.uuid,p.dest]));
   expect(mapDocument(plans.find(p=>p.type==="Token"),links,new Map()).delta.system.hp).toEqual({max:24});
 });
-it.each(["0.21.1","0.21.2","1.2.2","1.2.3"])("keeps %s token field provenance when reading an offline archive",async exporter=>{
+it.each(["0.21.1","0.21.2","1.2.2","1.2.3","1.2.4"])("keeps %s token field provenance when reading an offline archive",async exporter=>{
   const {t}=await tokenPlan({value:1});
   const data=preVisualRows(t.rows);
   const prior=await readZip(await makeZip({...t.manifest,exporter},data,{}));
@@ -117,11 +117,11 @@ it("gates every new visual field by exporter version on both write and read",asy
     [manifest,["0.21.0","0.21.1","0.21.2"]]
   ]) {
     for(const visual of visuals) {
-      for(const exporter of ["1.2.2","1.2.3"]) {
+      for(const exporter of ["1.2.2","1.2.3","1.2.4"]) {
         const archive=await makeZip({...head,media:[],exporter},[visual],{});
         expect((await readZip(archive)).rows[0]).toMatchObject(visual);
       }
-      const files=await decodeZip(await makeZip({...head,media:[],exporter:"1.2.3"},[visual],{}));
+      const files=await decodeZip(await makeZip({...head,media:[],exporter:"1.2.4"},[visual],{}));
       const header=JSON.parse(new TextDecoder().decode(files["manifest.json"]));
       for(const exporter of old) {
         const older={...header,exporter};
@@ -464,6 +464,16 @@ it("counts a document only after its receipt, and never announces completion for
   events.length=0;
   expect((await run({progress})).created).toBe(1);
   expect(events).toEqual([[0,2,1],[1,2,1],[2,2,2]]);
+});
+it("keeps failed writes visible when a later document succeeds and progress reaches 100%",async()=>{
+  const {create,run}=await migrationFixture(true);
+  create.mockRejectedValueOnce(new Error("Unable to write first item"));
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  const progress=vi.fn();
+  const result=await run({progress});
+  expect(result.created).toBe(1);
+  expect(result.entries.map(entry=>entry.status)).toEqual(["failed","review"]);
+  expect(progress.mock.calls).toEqual([[0,2,0],[1,2,1],[2,2,1]]);
 });
 it("does not consume a world database directory as a relative media folder",async()=>{
   const {header,items}=training(10);

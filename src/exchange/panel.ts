@@ -179,7 +179,10 @@ ${placeholders?`其中 ${placeholders} 张卡缺少实时生命，确认仅建�
     let outcome:Result|undefined;
     await turnWrite(async()=>{
       outcome=await migrate(t,prepared,{secret,limit:limit||Infinity,media:data.media===true,stop:()=>stop,
-        progress:(n,total)=>{status.textContent=`${Math.floor(n*100/Math.max(1,total))}% · ${n} / ${total}`;}});
+        progress:(n,total,failed)=>{
+          status.textContent=`${Math.floor(n*100/Math.max(1,total))}% · ${n} / ${total}`+
+            (failed?` · ${game.i18n.localize("Reborn.Import.Failed")}: ${failed}`:"");
+        }});
     });
     return outcome;
   } finally {progress.remove();}
@@ -188,10 +191,13 @@ ${placeholders?`其中 ${placeholders} 张卡缺少实时生命，确认仅建�
 async function report(result:Result) {
   checkGM();
   const counts=tally(result);
+  const failed=Object.values(counts).reduce((sum,c)=>sum+c.failed,0);
+  const state=game.i18n.localize(result.paused?"Reborn.Import.Paused":
+    failed?"Reborn.Import.FinishedWithFailures":"Reborn.Import.Finished");
   const view=Object.entries(counts).map(([kind,v])=>`${kind} ${v.input} = ${v.automatic} / ${v.review} / ${v.skipped} / ${v.failed}`);
   const scenes=result.entries.filter(e=>e.kind==="Scene" && e.target);
   const navHint=scenes.length && scenes.every(e=>![...game.scenes].some(s=>`Scene.${s.id}`===e.target && s.navigation));
-  const data=await input("迁移签收 / Audit",`<strong>${result.paused?"已暂停":"处理结束"} · 新增 ${result.created} · 核账 ${result.entries.length}</strong>
+  const data=await input("迁移签收 / Audit",`<strong>${esc(state)} · ${esc(game.i18n.localize("Reborn.Import.Failed"))}: ${failed} · 新增 ${result.created} · 核账 ${result.entries.length}</strong>
     <p>输入 = 自动 / 待审 / 跳过 / 失败\n${esc(view.join("\n"))}</p>
     ${navHint?`<p>${esc(game.i18n.localize("Reborn.Import.NoNavigation"))}</p>`:""}
     <details><summary>${esc(game.i18n.localize("Reborn.Import.CopyList"))} (${result.media.length})</summary>
@@ -203,7 +209,7 @@ async function report(result:Result) {
       <pre style="white-space:pre-wrap">${esc(JSON.stringify(e,null,2))}</pre></details>`).join(""),"完成");
   if (!data) return;
   checkGM();
-  const signed=!!data.sign && !result.paused && !result.entries.some(e=>e.status==="failed");
+  const signed=!!data.sign && !result.paused && !failed;
   if (data.sign && !signed) ui.notifications.warn("有失败或待续项目，未签收。");
   if (data.full || signed) download("pf1-audit.json",JSON.stringify({...result,counts,signed,gm:game.user.id},null,2));
   if (data.redacted) download("pf1-summary.json",JSON.stringify(redact(result),null,2));

@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
-import { restoreMedia } from "../src/exchange/media";
+import { normalizeMedia, restoreMedia } from "../src/exchange/media";
 import { readZip } from "../src/exchange/contract";
 import { safeSourcePath } from "../src/exchange/zip";
 import { readWorldDatabases, selectCopyWorld } from "../tools/copy-media.mjs";
@@ -122,6 +122,33 @@ it("keeps the legacy --media ZIP workflow separate from directory copying",async
   const {manifest}=await readZip(await readFile(out));
   expect(manifest.media).toMatchObject([{included:true,size:png().length}]);
   expect(await readdir(destination)).toEqual([]);
+},15000);
+
+it("keeps literal percent sequences distinct from spaces and letters in both offline workflows",async()=>{
+  const {world,dir,destination,out}=await setup();
+  const samples=[
+    ["100%20beige.png","100%2520beige.png",png(17,1)],
+    ["100 beige.png","100%20beige.png",png(17,2)],
+    ["100%50beige.png","100%2550beige.png",png(17,3)],
+    ["100Pbeige.png","100Pbeige.png",png(17,4)]
+  ];
+  for (const [file,,bytes] of samples) await put(world,`art/${file}`,bytes);
+  await records(world,"data/actors.db",samples.map(([,url],i)=>actor(`example${i}`,`worlds/example/art/${url}`)));
+  await run(world,"-o",out,"--media");
+  const bundled=await readZip(await readFile(out));
+  const copied=join(dir,"copied.zip");
+  await run(world,"-o",copied,"--copy-media",destination);
+  const direct=await readZip(await readFile(copied));
+  for (const [i,[,url,bytes]] of samples.entries()) {
+    const path=`pf1-offline/src-example/art/${url}`;
+    expect(normalizeMedia(path)).toBe(path);
+    expect(bundled.rows.find(r=>r.name===`example${i}`).img).toBe(path);
+    const entry=bundled.manifest.media.find(m=>m.path===path);
+    expect(Buffer.from(bundled.files[`media/${entry.sha256}`])).toEqual(bytes);
+    const target=direct.rows.find(r=>r.name===`example${i}`).img;
+    expect(target).toBe(dataPath(bytes));
+    expect(await readFile(join(destination,target))).toEqual(bytes);
+  }
 },15000);
 
 it("uses the explicit source Data root for an independently extracted world",async()=>{

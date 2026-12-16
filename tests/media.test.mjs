@@ -96,7 +96,8 @@ describe("media path policy", () => {
     expect(verify('<svg xmlns="http://www.w3.org/2000/svg"><!-- layer --><g><path fill="url(#tone)" d="M1 1"/></g></svg>')).toBe(true);
     for(const node of ["<svg:script/>","<g:script/>","<g:foreignObject/>","<svg:use/>","<path-other/>",
       '<g xmlns:g="urn:example"/>','<g title="<rect/>"/>',"<!-- <rect/> -->","<g></g:extra>",
-      '<path style=""/>','<path href=""/>','<g title="ok"onfocus=""/>']) {
+      '<path style=""/>','<path href=""/>','<g title="ok"onfocus=""/>','<g on.test=""/>',
+      '<g XMLNS="urn:example"/>','<path fill="image-set( )"/>','<rect fill="cross-fade ( )"/>']) {
       expect(verify(`<svg>${node}</svg>`),node).toBe(false);
     }
   });

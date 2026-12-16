@@ -152,7 +152,7 @@ export function passiveSVG(bytes:Uint8Array):boolean {
   catch {return false;}
   // Accept a small, balanced XML subset. Never strip markup before validating it.
   text=text.trim().replace(/^<\?xml\s+version=(?:"1\.0"|'1\.0')(?:\s+encoding=(?:"utf-8"|'utf-8'))?\s*\?>\s*/i,"");
-  if (!/^<svg(?=[\s/>])/.test(text) || /[\\&@\0]|\bxmlns:|url\s*\((?!\s*#)/i.test(text)) return false;
+  if (!/^<svg(?=[\s/>])/.test(text) || /[\\&@\0]|\bxmlns:|(?:image-set|cross-fade)\s*\(|url\s*\((?!\s*#)/i.test(text)) return false;
   const tag=/<([a-zA-Z]+)(?=[\s/>])|<\/([a-zA-Z]+)\s*>|<!--[^<]*?-->/y;
   const attr=/\s+([a-zA-Z_][\w.-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y;
   const end=/\s*(\/?)>/y;
@@ -172,8 +172,8 @@ export function passiveSVG(bytes:Uint8Array):boolean {
         attr.lastIndex=i;
         const pair=attr.exec(text);
         if (!pair) break;
-        if (/^(?:on[\w-]+|href|src|style)$/i.test(pair[1]) ||
-            pair[1]==="xmlns" && (pair[2]??pair[3])!=="http://www.w3.org/2000/svg") return false;
+        if (/^(?:on[\w.-]+|href|src|style)$/i.test(pair[1]) ||
+            pair[1].toLowerCase()==="xmlns" && (pair[2]??pair[3])!=="http://www.w3.org/2000/svg") return false;
         i=attr.lastIndex;
       }
       end.lastIndex=i;

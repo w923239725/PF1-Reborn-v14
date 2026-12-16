@@ -7,6 +7,10 @@
     "Import": {
       "Preparing": "准备中…",
       "PauseAfterCurrent": "完成当前项后暂停",
+      "Paused": "已暂停",
+      "Finished": "处理结束，无写入失败",
+      "FinishedWithFailures": "处理结束，但有写入失败，请核对",
+      "Failed": "失败项",
       "VisualVersion": "迁移包声明的版本不支持包内的图片或地图字段。请用新版助手重新导出，或用新版离线工具从原备份重新转换。",
       "CopyList": "待复制或核对的 Data 媒体路径（未随包迁移的文件请按相对路径复制后刷新）",
       "NoNavigation": "导入的场景都没有开启导航。请从场景目录打开地图，在场景配置中勾选导航。"

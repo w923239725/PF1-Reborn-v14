@@ -98,7 +98,7 @@ async function writeOne(p:Plan,data:Target) {
 }
 
 export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<typeof prepare>>,options:{
-  secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number)=>void; media:boolean
+  secret:string; limit:number; stop:()=>boolean; progress:(done:number,total:number,failed:number)=>void; media:boolean
 }) {
   checkGM();
   const {plans,links}=prepared;
@@ -112,8 +112,9 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
   const accepted=new Set(prepared.prior);
   const sources=new Map(plans.map(p=>[p.row.uuid,p]));
   const checked = new Map<string,boolean>();
+  let failed=0;
   for (const [completed,p] of plans.entries()) {
-    if (!result.paused) options.progress(completed,plans.length);
+    if (!result.paused) options.progress(completed,plans.length,failed);
     const r=p.row;
     const a:Audit={source:r.uuid,kind:r.kind,name:r.message?.private?"私聊（不展示内容）":r.name,status:"skipped",
       sourceHash:r.hash,...(!r.message && {mapping:p.mapping,item:r.item}),
@@ -204,6 +205,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       }
     } catch (error) {
       a.status="failed";
+      failed++;
       a.reason=r.message?.private?"受限归档失败，核对权限与口令":error instanceof Error?error.message:"写入失败";
       console.error("PF1 Reborn | Migration",p.id,r.message?.private?"Private archive failed":error);
     }
@@ -223,6 +225,6 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
     }
   }
   checkGM();
-  if (!result.paused) options.progress(plans.length,plans.length);
+  if (!result.paused) options.progress(plans.length,plans.length,failed);
   return result;
 }
