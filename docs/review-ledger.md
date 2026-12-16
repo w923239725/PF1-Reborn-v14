@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
+| **v1.3.1** | **P12-UniversalImport 返工** | 闭环 `v1.3.0` 审查指出的全部 `P12-H1`、`P12-M1`～`P12-M7`、`P12-L1`～`P12-L5`（三阶段合集模板重导防外来子物品追加、嵌入来源/未来版本/在线离线字段与形状契约收紧、混合多楼层初始层回退、文本表项去旧链、损坏合集容错及 `RELEASE_NOTES_v1.3.1.md`）（新增 8 项回归） | 61 文件 / 2,335 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.3.0** | **P12-UniversalImport** | 通用跨系统团本导入助手（PF2e/D&D 5e/3.5e/其他系统）+ FVTT `v9–v14` 按主版本分层适配架构（自动识别与 `--core-version` 覆盖）+ 六角/无格地图显式处理策略（原样保留或转 5 尺方格并一键跳转 P11 网格对齐助手）；遵守 P10 治理的同名 PF1 生物匹配与极简 NPC 占位卡、静态 Region 与 v14 多楼层支持 | 61 文件 / 2,327 项 | [验收](p12-universal-import-acceptance.md) · [边界](p12-universal-import-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
@@ -51,7 +51,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.3.1 · P12-UniversalImport 独立审查收口补丁
+### [已验收封板] v1.3.1 · P12-UniversalImport 独立审查收口补丁
 - **交付版本**：`v1.3.1`（基于 `5b88b32`；请用 `git diff 5b88b32..HEAD` 核验）
 - **本轮补丁范围**：
   - `P12-H1`（High）：`prepare()`/`migrate()` 与 `createNative()` 统一拦截 `parent.getFlag(scope,"matchedTemplate")` 的父卡外来子物品附加，补三阶段模板重导回归（首次复制 → 取消父卡仅选子物品 → 原映射重导，原物品与收据零变更）；
@@ -66,7 +66,23 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 61 个测试文件、**2,335 项全部通过**（新增 8 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立样板重建与三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 复核 `H1`/`M1`～`M7`/`L1`～`L4` 零返工问题。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P12-UniversalImport 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 4 非阻塞 Low 记录`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `5b88b32..6d91318`（29 文件，+427 / -113 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（61 文件 / 2,335 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行复核裁决。
+  - **逐项闭环核验**：
+    - `P12-H1`（High）：**已闭环**（`src/exchange/importer.ts:40-59,155-163`、`src/exchange/native.ts:79,144-147`、`tests/universal-import.test.mjs:201-226` 三层拦截 `matchedTemplate` 父卡附加外来子物品，且不恢复无用媒体、不破坏签名与三阶段重导）。
+    - `P12-M1`（Medium）：**已闭环**（`src/exchange/offline/source.ts:56-68,91-113` 清单交集校验与嵌入式 `Actor.items`/三类 `Token` 差量及嵌入式 `items` 递归核验 `_stats.systemId`）。
+    - `P12-M2`（Medium）：**已闭环**（`src/exchange/contract.ts:29-34,120-122,151-165` 拆分 `levelTransform`、`platform` 严格拦截 `v13-exporter` 与历史包携带离线/v14 专有字段，同时兼容 `1.3.0`/`1.3.1` 合法包）。
+    - `P12-M3`（Medium）：**已闭环**（`src/exchange/contract.ts:36-51,105`、`scene.ts:107-109,205`、`geometry.ts:35-83,100-104`、`mapping.ts:356` 严格对齐 `visibility` `0|1|2`、`token.rotation` `0..360` 归一与 6 类 `shape` discriminated union）。
+    - `P12-M4`（Medium）：**已闭环**（`src/exchange/offline/generations.ts:67-73` 无 `override` 时优先拦截 `v15+` 未来版本文档）。
+    - `P12-M5`（Medium）：**已闭环**（`generations.ts:264-270`、`scene.ts:53-62,148-151`、`geometry.ts:85-95`、`mapping.ts:324-356` 混合多楼层初始层根级回退不覆盖已有资源、`levelRefs` 全无效回退与统一默认归属）。
+    - `P12-M6`（Medium）：**已闭环**（`src/exchange/offline/convert.ts:162-164`、`generations.ts:216` 离线显式文本表项忽略残留 `documentUuid`）。
+    - `P12-M7`（Medium）：**已闭环**（`src/exchange/matching.ts:63-103` 无待匹配生物早退、逐合集 `try/catch` 容错、复核 `checkGM()` 不吞权限错误及非字符串名称保护）。
+    - `P12-L1`～`P12-L5`：**已闭环**（`importer.ts:85-86,121-125`、`panel.ts:212-216`、`tools/copy-media.mjs:149-155`、`scene.ts:187`、`matching.ts:21-32`、`tools/licenses.mjs:7`、`RELEASE_NOTES_v1.3.1.md`、`README.en.md` 与 `1.3.1` 全清单一致）。
+  - **非阻塞备注（Low × 4，可于 `P9-Matrix` 阶段顺手打磨，不阻断封板）**：
+    1. `src/exchange/offline/source.ts:91-113` 可扩展收集非规则嵌入子文档（`pages`/`walls`/`results`）的 `_stats.coreVersion` 供 `detectCore()` 检查；
+    2. `src/exchange/offline/generations.ts:266` 查找 `initialLevel` 时可用 `String(...)` 与 `scene.ts:17` 统一口径，兼容畸形数字型楼层 `_id`；
+    3. `src/exchange/exporter.ts:191` 在线导出与 `generations.ts:47` 代际特征推断可复用显式文本 `RollTable` 项判定；
+    4. `src/exchange/matching.ts:21-31` 先剥离完整括号区间再按括号外分隔符拆分，避免 `Wolf (Elite/Scout)` 形态把括号内词拆成独立主名。
 
 ---
 
