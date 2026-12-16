@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
 | **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
 | **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
 | **v0.21.0** | **P9-WorldImport** | 离线跨版本 PF1 世界包与冒险模组包转换导入器：覆盖 FVTT v9–v10 NeDB（含浏览器直导）、v11–v13 原始世界 LevelDB 与 Adventure 模组包；统一汇聚 v14 既有向导、判重与回滚保护，附脱敏合成测试夹具与隔离真机验收 | 49 文件 / 2,082 项 | [验收](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
@@ -41,6 +42,27 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.1.0 · P10-ContentGovernance 可插拔按书扩展模块架构 + 统一来源书标签 + GM 书目开关与 Ban List
+- **交付版本**：`v1.1.0`（基于 `cb32451` / `v1.0.0`；请用 `git diff cb32451..HEAD` 核验）
+- **本轮开发任务范围（P10-ContentGovernance）**：
+  1. **按书/包拆分的独立可插拔内容模块架构（`src/governance/registry.ts`、`src/integrations.ts`、`integrations/pf1-reborn-sample-pack/`）**：在 `api.v1` 提供声明式 `registerContentPack(manifest)`（含稳定注销句柄与严格数据校验，严禁携带任意 JS 回调或脚本）；模块卸载后核心及其他书目零报错零残留，现役角色卡历史条目保留原数值并标明“来源模块未安装”；提供独立可构建/安装的纯数据样板模块 `integrations/pf1-reborn-sample-pack/`（不打入核心 `pf1-reborn.zip`）；
+  2. **统一 `Item` 与 `Actor` 来源书/包标签（`src/governance/sources.ts`、`src/content/catalog.ts`、`src/content/character.ts`、`src/summaries.ts`）**：为全部 7 大内容类型 1,304 条内置目录（含 33 条 M2 扩展法术精确书目）与 `actor.system.creature`（`z.strictObject`）补齐 `sourceBook` / `sourcePack` / `sourcePage`，同步接入 `getActorSummary`、`getTokenSummary`、`searchCatalog`（支持按 `sourceBook`/`sourcePack` 筛选）；
+  3. **GM 逐书/逐包开关与禁用清单（`src/governance/policy.ts`、`guards.ts`、`changes.ts`、`panel.ts`、`public/governance.css`）**：仅指定 GM 可见的「书目与内容治理」面板，支持逐书/逐包开关及按书/包或稳定 `contentId` 添加带公开理由的 Ban List；玩家检索可见但灰显（dimmed）并悬停显示中英文来源/禁用理由；UI、拖放（`drop.ts`）、法术书（`configure.ts`/`daily.ts`）、建卡/升级/工作台/工坊/SBC 与 `preCreateItem`/`preUpdateActor`/`preCreateToken` 等前置钩子多层拦截，指定 GM 保留带理由单次特批权；历史存量条目安全保留并醒目标注不粗暴删卡；
+  4. **跨世界配置一键同步与 MCP 联动（`src/presets/settings.ts`、`integrations/foundry-mcp-bridge/`）**：书目开关与 Ban List 接入跨世界预设差异预览与一键回滚（严禁导出特批记录与私密信息）；MCP `searchCatalog` / `search-compendium` 返回只读 `availability`（`allowed`/`book_disabled`/`banned`）与 `reason` 状态标识（针对 Bridge 0.8.4 精简层另附摘要前缀）。
+- **明确非目标（不审作缺漏）**：Foundry `preCreate`/`preUpdate` 属于客户端前置校验，不能替代服务器权限或约束改造客户端/服务器管理员；不含扩展书全量内容/译文或新职业成长规则；不追溯删除已有角色能力或重算过往战斗。
+- **关键文件与产出**：`src/governance/*`、`public/governance.css`、`integrations/pf1-reborn-sample-pack/*`、`src/presets/settings.ts`、`src/summaries.ts`、`integrations/foundry-mcp-bridge/*`、`tests/governance.test.mjs`、`tests/sample-pack.test.mjs`、`docs/p10-governance-acceptance.md`、`docs/p10-governance-deferred-issues.md`、`docs/p7a-content-contract.md`。
+- **重点审核焦点**：
+  1. **权限与多层拦截防绕过红线**：普通玩家能否经由拖放、法术书准备/已知修改、建卡/升级、工作台、工坊、SBC、非关联 Token 差量或直接文档写库绕过书目开关/Ban List；指定 GM 单次特批是否严格校验 GM 身份与非空理由、跨图移交签名防伪造；
+  2. **模块注册声明式隔离与卸载降级**：`registerContentPack` 是否彻底拒绝函数/原型污染/越界 ID/非法类型、注销与物理卸载后是否零内存泄漏且历史角色卡安全展示原数值与缺包警示；核心 `pf1-reborn.zip` 不包含样板模块；
+  3. **公开/私密数据边界与跨世界同步**：书目/禁令预设同步与回滚是否严格白名单校验、绝不导出特批理由/GM 身份/账本或泄露私密信息；UI 与悬停提示零 XSS/原始 HTML 注入；
+  4. **合规与向后兼容**：`1.1.0` 元信息与 `GPL-3.0-or-later`/`OGL-1.0a.txt` 完整无 PI 专名泄露，旧 v1 导出助手与离线交换契约零破坏，MCP 适配器不破坏既有行为。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 51 个测试文件、**2,154 项全部通过**；
+  - 开发侧完整构建与隔离双端真机验收：`npm run package`（`tsc --noEmit`、双构建）、独立构建样板与三份 ZIP `unzip -tq` 全通过；Foundry 14.360 中文 GM + 英文 PC 隔离世界完成样板安装/物理卸载、书目关闭与单条禁令、玩家灰显提示与多入口拒写、GM 单次理由特批、非关联棋子双分支、跨世界同步/回滚及 MCP 0.8.4 实测；原服无污染恢复；Gemini 4 Neon 复核指出的 2 High + 5 Medium 已修复复审闭合。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已封板] v0.21.2 · P9-WorldImport 第二轮复审收口补丁
 - **交付版本**：`v0.21.2`（基于 `e761cbf`；请用 `git diff e761cbf..HEAD` 核验）

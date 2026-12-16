@@ -27,6 +27,7 @@ import { initDashboard } from "./character/dashboard";
 import { initSizes } from "./character/size-panel";
 import { initContentPanel } from "./content/panel";
 import { initHud, refreshHud } from "./hud/dock";
+import { initGovernance } from "./governance";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -107,5 +108,6 @@ Hooks.once("init", () => {
   initContentPanel();
   initImport();
   initDrops();
+  initGovernance(refreshHud);
   initHud();
 });

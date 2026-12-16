@@ -4,6 +4,7 @@
     "Item": { "gear": "物品", "spell": "法术", "feat":"专长", "buff":"增益与状态", "race":"种族", "class":"职业", "trait":"背景特征", "skill":"技能与分支" }
   },
   "Reborn": {
+    "Governance": "书目与内容治理",
     "Dock": {
       "oneRound":"轮",
       "noMeta":"当前没有可施放的超魔变式，请核对准备、剩余法术位和动作。",

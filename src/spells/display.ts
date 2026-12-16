@@ -9,9 +9,10 @@ export const esc = (s: string) => foundry.utils.escapeHTML(s);
 export function text(s: SpellDefinition, cn?:boolean) {
   const entry=catalogById.get(s.id);
   const t=entry && localizeEntry(entry,cn===undefined?undefined:cn?"cn":"en");
+  const chinese=cn??(typeof game!=="undefined" && game.i18n?.lang==="cn");
   return {
-    name:t?.displayName??t?.name??s.name,
-    summary:t?.description??s.rule.en,
+    name:t?.displayName??t?.name??(chinese?s.cn:s.name),
+    summary:t?.description??(chinese?s.rule.zh:s.rule.en),
     bindings: s.bindings.map(b => `${tr(b.book)} ${b.level}${b.rank ? ` (#${b.rank})` : ""}`).join(" · ")
   };
 }

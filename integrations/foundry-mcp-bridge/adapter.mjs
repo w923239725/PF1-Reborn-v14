@@ -4,6 +4,8 @@ const SOURCES = ['pack', 'world', 'token'];
 const ACTORS = ['character', 'npc'];
 const ITEMS = ['gear', 'spell', 'feat', 'buff', 'race', 'class', 'skill', 'trait'];
 const GEAR = ['gear', 'weapon', 'armor', 'shield', 'accessory', 'magic'];
+const SOURCE_FILTERS = ['sourceBook', 'sourcePack'];
+const SOURCE_FIELDS = [...SOURCE_FILTERS, 'sourcePage', 'contentId', 'availability', 'reason', 'missingSource'];
 const fold = value => value.trim().toLowerCase();
 const fail = message => { throw new Error(`PF1 Reborn: ${message}`); };
 const values = collection => collection?.contents ?? (collection?.values ? [...collection.values()] :
@@ -67,10 +69,15 @@ function conditions(summary) {
   }));
 }
 
+function sourceMetadata(row) {
+  return Object.fromEntries(SOURCE_FIELDS.filter(key => row[key] !== undefined).map(key => [key, row[key]]));
+}
+
 function itemSystem(item) {
   return {
     description: { value: item.description },
     contentId: item.contentId,
+    ...sourceMetadata(item),
     aliases: item.aliases,
     level: item.level,
     quantity: item.quantity,
@@ -104,6 +111,7 @@ function getCharacter(game, data) {
     id: actorId,
     name: summary.name,
     type: summary.type,
+    ...sourceMetadata(summary),
     system: {
       level: summary.level,
       details: { race: summary.race, class: summary.classes },
@@ -113,7 +121,8 @@ function getCharacter(game, data) {
       skills: Object.fromEntries(Object.entries(summary.skills ?? {}).filter(([, value]) => typeof value === 'number')
         .map(([key, value]) => [key, { value }])),
     },
-    items: summary.items.map(item => ({ id: item.id, name: item.name, type: item.type, system: itemSystem(item) })),
+    items: summary.items.map(item => ({ id: item.id, name: item.name, type: item.type,
+      ...sourceMetadata(item), system: itemSystem(item) })),
     effects: conditions(summary),
     spellcasting: spellcasting(book),
   };
@@ -164,16 +173,26 @@ function getCharacterEntity(game, data) {
     return { success: true, entityType: 'effect', entity: { id: row.id, name: row.name, disabled: false, scope: 'actor' } };
   }
   return { success: true, entityType: 'item', entity: {
-    id: row.id, name: row.name, type: row.type, description: row.description, system: itemSystem(row), effects: [],
+    id: row.id, name: row.name, type: row.type, description: row.description,
+    ...sourceMetadata(row), system: itemSystem(row), effects: [],
   } };
 }
 
+function sourceId(value, field) {
+  const id = fold(text(value, field));
+  if (!/^[a-z][a-z0-9-]{0,63}$/u.test(id) || id in Object.prototype) fail(`invalid ${field}`);
+  return id;
+}
+
 function catalogFilters(raw, defaultLimit) {
-  allowedFields(raw, ['type', 'book', 'level', 'source', 'limit', 'size', 'creatureType', 'challengeRating',
+  allowedFields(raw, [...SOURCE_FILTERS, 'type', 'book', 'level', 'source', 'limit', 'size', 'creatureType', 'challengeRating',
     'hasSpells', 'spellcaster', 'traits']);
   const filters = { limit: integer(raw.limit ?? defaultLimit, 'limit', 1000, 1) };
   for (const key of ['type', 'book', 'size', 'creatureType']) {
     if (raw[key] !== undefined) filters[key] = fold(text(raw[key], key));
+  }
+  for (const key of SOURCE_FILTERS) {
+    if (raw[key] !== undefined) filters[key] = sourceId(raw[key], key);
   }
   if (raw.level !== undefined) filters.level = integer(raw.level, 'level', 30);
   if (raw.source !== undefined) {
@@ -212,12 +231,20 @@ function setFilter(filters, key, value) {
 function compendiumQuery(rawQuery, filters) {
   const terms = [];
   let spellSyntax = false;
-  for (const word of text(rawQuery, 'query').split(/\s+/u)) {
+  const hasSourceFilter = SOURCE_FILTERS.some(key => filters[key] !== undefined);
+  const query = text(rawQuery === undefined && hasSourceFilter ? '' : rawQuery, 'query', hasSourceFilter);
+  for (const word of query.split(/\s+/u)) {
     if (/^gear:/iu.test(word)) {
       const subtype = fold(word.slice(5));
       if (subtype !== 'all' && !GEAR.includes(subtype)) fail('unsupported gear subtype');
       setFilter(filters, 'type', 'gear');
       if (subtype !== 'all') setFilter(filters, 'subtype', subtype);
+      continue;
+    }
+    const sourceField = /^(sourceBook|sourcePack):(.*)$/iu.exec(word);
+    if (sourceField) {
+      const key = fold(sourceField[1]) === 'sourcebook' ? 'sourceBook' : 'sourcePack';
+      setFilter(filters, key, sourceId(sourceField[2], key));
       continue;
     }
     const field = /^(book|level):(.+)$/iu.exec(word);
@@ -263,12 +290,14 @@ function uniqueHits(rows) {
 
 function formatHit(hit) {
   const { source, uuid, pack, level, size, creatureType, description } = hit;
+  // The 0.8.4 Node formatter drops custom fields but reads system.description.value.
+  const notice = hit.availability ? `[availability=${hit.availability}${hit.reason ? `; reason=${hit.reason}` : ''}] ` : '';
   return {
     ...hit,
     id: source === 'token' ? uuid : hit.id,
     packLabel: source === 'pack' ? (hit.packLabel ?? pack) : source === 'world' ? 'World actors' : 'Visible tokens',
     system: { level, size, details: { cr: hit.challengeRating, type: creatureType ? { value: creatureType } : undefined },
-      description: { value: description ?? '' } },
+      description: { value: notice + (description ?? '') } },
   };
 }
 
@@ -319,8 +348,10 @@ async function listCreatures(game, data) {
     totalCreaturesFound: creatures.length, resultsByPack: Object.fromEntries(counts), criteria: data,
     searchMethod: 'pf1-reborn-api-v1',
     // Node 0.8.4 drops PF1-specific fields from individual creature rows.
-    pf1Reborn: creatures.map(({ id, uuid, source, challengeRating, creatureType, traits, hasSpells }) =>
-      ({ id, uuid, source, challengeRating, creatureType, traits, hasSpells })),
+    pf1Reborn: creatures.map(hit => {
+      const { id, uuid, source, challengeRating, creatureType, traits, hasSpells } = hit;
+      return { id, uuid, source, challengeRating, creatureType, traits, hasSpells, ...sourceMetadata(hit) };
+    }),
   } };
 }
 

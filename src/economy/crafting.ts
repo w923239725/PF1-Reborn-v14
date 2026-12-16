@@ -11,6 +11,7 @@ import { basic, gold, itemDC, price, quote } from "./pricing";
 import type { Recipe } from "./pricing";
 import { t } from "./trade";
 import { catalogById } from "../content/catalog";
+import { decision } from "../governance/policy";
 
 export interface Design {
   name:string;recipe:Recipe;start:number;reason:string;material?:{id:string;quantity:number};
@@ -60,6 +61,7 @@ export function estimate(a:Actor,d:Design) {
   return {q,original:item?{id:item.id,goods:goods(item)}:undefined};
 }
 export function schedule(a:Actor,d:Design,id:string):Draft {
+  if (d.recipe.spell && decision()({contentId:d.recipe.spell}).reason) throw new LabError("Blocked");
   if (!d.name.trim() || !Number.isSafeInteger(d.start) || d.start<0 || d.name.length>100 || d.reason.length>240) throw new LabError("Invalid");
   if (d.properties && (!Number.isFinite(d.properties.weight) || d.properties.weight!<0 || d.properties.weight!>1000000)) throw new LabError("InvalidNumber");
   const {q,original}=estimate(a,d);
@@ -141,6 +143,7 @@ export function progress(a:Actor,prior:Job,log:Entry[],op:Operation,hours=0,chec
     job.state=job.hours?"working":"queued";
   }
   else if (op==="work" && job.state!=="paused") {
+    if (job.recipe.spell && decision()({contentId:job.recipe.spell}).reason) throw new LabError("Blocked");
     if (day<job.start || (job.day!==null && day<=job.day) || others.some(j=>j.state==="working" ||
         (j.day!==null && j.day>=day)) || !Number.isInteger(hours) || hours!==Math.min(8,job.quote.hours-job.hours)) throw new LabError("Blocked");
     if (job.recipe.spell) {

@@ -13,6 +13,7 @@ import { ensureSettled, internalWalletWrite, inventoryBlocked } from "../economy
 import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visibleRanks } from "../content/view";
 import { circles } from "./house";
 import { canEquip } from "../content/crb2/gear";
+import { additions, approval, itemRefs } from "../governance/changes";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
   button(node,key,action);
@@ -56,10 +57,12 @@ export async function gear(a:Actor,id?:string) {
   if (system.equipped && !canEquip(a,id,{...system,contentId:row?.contentId})) {
     return ui.notifications.warn(t("equipConflict"));
   }
+  const options=await approval(row?additions(itemRefs(row),itemRefs({...row,...system})):[]);
+  if (!options) return;
   await turnWrite(async()=>{
     await ensureSettled();
     guard(a,expected);
-    const saved = item ? await item.update({name,system}) :
+    const saved = item ? await item.update({name,system},options) :
       (await a.createEmbeddedDocuments("Item",[{type:"gear",name,system}]))[0];
     if (!saved || !a.items.get(saved.id) || saved.name!==name ||
         Object.entries(system).some(([key,v])=>Reflect.get(saved.system,key)!==v)) throw new LabError("Uncertain");

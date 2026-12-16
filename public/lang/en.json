@@ -4,6 +4,7 @@
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {
+    "Governance": "Content governance",
     "Dock": {
       "oneRound":"round",
       "noMeta":"No metamagic variant is available. Check preparation, remaining slots and actions.",

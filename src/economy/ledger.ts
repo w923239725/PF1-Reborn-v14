@@ -7,6 +7,7 @@ import type { Recipe, Quote } from "./pricing";
 import type { Wallet, Gear } from "../character/rules";
 import type { Actor } from "../character/actor";
 import type { Slot } from "../spells/books";
+import { additions, itemRefs, restricted } from "../governance/changes";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>};
@@ -107,7 +108,8 @@ export function goods(item:foundry.documents.Item):Goods {
 }
 // Earlier receipts predate the optional display fields. Never ignore a populated field.
 export function sameGoods(a:Goods|null,b:Goods|null) {
-  const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,...g.system}};
+  const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,
+    sourceBook:null,sourcePack:"",sourcePage:"",...g.system}};
   return equal(image(a),image(b));
 }
 export function walletStep(a:Actor,delta:number):Step {
@@ -365,6 +367,14 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     const e:Entry={...draft,version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
+    for (const s of e.steps) if (s.kind==="item" && s.after) {
+      const j=e.job;
+      if (domain==="craft" && j?.state==="cancelled" && !j.hours && j.actor===s.actor &&
+          j.material?.id===s.id && s.before?.system.reserved===j.id && j.materialImage &&
+          sameGoods(s.after,j.materialImage)) continue;
+      if (restricted(additions(s.before?itemRefs(s.before.system):[],itemRefs(s.after.system))).length)
+        throw new LabError("Blocked");
+    }
     for (const s of e.steps) verify(s,false);
     log.push(e);
     await persist(doc,log);

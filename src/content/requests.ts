@@ -12,6 +12,7 @@ import { confirm } from "../spells/display";
 import { byId } from "../spells/catalog";
 import { visibleToken } from "../summaries";
 import { itemView } from "./view";
+import { decision } from "../governance/policy";
 
 // A bridge request has no write capability. Only the local GM can open the native action flow.
 const requests=new Set<string>();
@@ -41,6 +42,9 @@ export async function requestItemUse(actorId:string,itemId:string,targets:string
   }
   const verify=()=>{
     checkGM();
+    const check=decision();
+    if ([item.system,{contentId:item.system.technique?.spell},{contentId:item.system.product?.recipe?.spell}]
+      .some(ref=>check(ref).availability!=="allowed")) throw new LabError("Blocked");
     const live=requireTurn(turn.stamp);
     if (game.user!==owner || pending(combat) || live.actor!==actor || live.token!==token || !actor.isOwner ||
         !combat.combatant || disabled(combat,member(combat,combat.combatant.id)) ||

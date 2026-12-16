@@ -1,5 +1,8 @@
 import { baseSlots, knownLimit } from "./progression";
-import { availableSpells, classes } from "../spells/schema";
+import { classes } from "../spells/schema";
+import { byId } from "../spells/catalog";
+import { extensionId } from "../governance/sources";
+import { decision } from "../governance/policy";
 import type { Book } from "../spells/schema";
 import { slot, slotKey, spontaneous } from "../spells/books";
 import type { Books, Slot } from "../spells/books";
@@ -25,17 +28,15 @@ export function casting(d:Derived,book:Book,level:number) {
     limit:knownLimit(book,rank)[level],ability:ability[book]};
 }
 
-const offers=new Map<string,Set<string>>();
-for (const s of availableSpells) for (const b of s.bindings) {
-  const key=slotKey(b.book,b.level);
-  if (!offers.has(key)) offers.set(key,new Set());
-  offers.get(key)!.add(s.id);
-}
-export function validateList(book:Book,level:number,capacity:number,limit:number,known:string[],prepared:string[]) {
+export function validateList(book:Book,level:number,capacity:number,limit:number,known:string[],prepared:string[],
+  mode:"new"|"review"|"stored"="new") {
   const free = spontaneous(book);
-  const offered=offers.get(slotKey(book,level))??new Set<string>();
+  // Editors compare the complete before/after row (including special and metamagic) before committing.
+  const check=mode==="new"?decision():undefined;
+  const offered=(id:string)=>byId.get(id)?.bindings.some(b=>b.book===book && b.level===level) ??
+    (mode==="stored" && !!extensionId(id));
   if (new Set(known).size!==known.length || (free && (prepared.length || known.length>limit)) ||
-      prepared.length>capacity || [...known,...prepared].some(id=>!offered.has(id)) ||
+      prepared.length>capacity || [...known,...prepared].some(id=>!offered(id) || check?.({contentId:id}).reason) ||
       (book==="wizard" && prepared.some(id=>!known.includes(id)))) throw new RangeError("spellList");
 }
 
@@ -54,8 +55,8 @@ export function deriveBooks(d:Derived,stored:Books):Books {
       const preparedAt = row?.preparedAt ?? baseCapacity;
       if (!Number.isInteger(preparedAt) || preparedAt<0 || preparedAt>99) throw new RangeError("spellList");
       const allowed = Math.max(preparedAt,capacity);
-      validateList(book,level,allowed+Number(!!special),limit,known,special ? [...prepared,special] : prepared);
-      const metamagic = row?.metamagic === undefined ? undefined : slot(allowed,prepared,book,level,row.metamagic).metamagic;
+      validateList(book,level,allowed+Number(!!special),limit,known,special ? [...prepared,special] : prepared,"stored");
+      const metamagic = row?.metamagic === undefined ? undefined : slot(allowed,prepared,book,level,row.metamagic,true).metamagic;
       books[key] = {capacity,prepared:prepared.slice(0,capacity),spent:row?.spent ?? [],known,...(restricted && {special:special??""}),
         ...(row?.preparedAt!==undefined && {preparedAt}),
         ...(metamagic !== undefined && {metamagic:metamagic.slice(0,Math.max(0,capacity-prepared.length))})};

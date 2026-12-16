@@ -86,10 +86,11 @@ export function guard(a:Actor,expected:string,omit?:string) {
   if ([...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor?.uuid===a.uuid))) throw new LabError("Pending");
 }
 
-export async function write(a:Actor,expected:string,patch:Record<string,unknown>,verify:()=>boolean) {
+export async function write(a:Actor,expected:string,patch:Record<string,unknown>,verify:()=>boolean,options?:{rebornReason?:string}) {
   await turnWrite(async()=>{
     guard(a,expected);
-    const saved = await a.update("system.hp.value" in patch ? {...patch,...invalidateHealth} : patch);
+    const data="system.hp.value" in patch ? {...patch,...invalidateHealth} : patch;
+    const saved = options?.rebornReason?await a.update(data,options):await a.update(data);
     if (!saved || !verify()) throw new LabError("Uncertain");
   });
 }
@@ -102,9 +103,10 @@ export function protectedPath(path:string) {
   const [root,namespace,key]=parts.map(k=>k.replace(/^(?:==|-=)/,""));
   if (root==="flags" && (parts.length===1 || parts[0]!=="flags" || (namespace==="pf1-reborn" &&
       (parts.length===2 || parts[1]!==namespace ||
-       ["financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage"].includes(key))))) return true;
+       ["financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
+  if (["sourceBook","sourcePack","sourcePage"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
   return parts.length===1 || ["build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));
 }

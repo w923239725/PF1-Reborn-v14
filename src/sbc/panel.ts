@@ -11,6 +11,7 @@ import { flow } from "../flow";
 import type { Scheme } from "../rules/loadout";
 import type { AbilityEntry } from "./abilities";
 import { energyTypes } from "../rules/mitigation";
+import { approval, itemRefs } from "../governance/changes";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.SBC.${k}`);
 function guard() {
@@ -186,13 +187,15 @@ export async function wizard() {
   block.requests.forEach((r,i)=>{if (!block.slaOnly[i]) detail.push(`${r.name} → ${review.refs[i]?.uuid??t("skip")}`);});
   detail.push(...mechanics(block,data).map(r=>`${r.warn?"⚠ ":""}${r.line}`));
   if ((!compact || clash) && !await confirm(t("create"),[review.name,...(clash?[`${t("sameName")}: ${clash}`]:[]),...detail].join("\n"))) return;
+  const permit=await approval(data.items.flatMap(item=>itemRefs(item.system)));
+  if (!permit) return;
   await turnWrite(async()=>{
     guard();
     const live=await lookup(block);
     if (JSON.stringify(index)!==JSON.stringify(live)) throw new LabError("Conflict");
     guard();
     if (existing() || collision()!==clash) throw new LabError("Conflict");
-    const actor=await foundry.documents.Actor.create(data,{keepId:true});
+    const actor=await foundry.documents.Actor.create(data,{keepId:true,...permit});
     if (!actor || actor!==existing() || !matches(actor,data)) throw new LabError("Uncertain");
     await actor.sheet.render({force:true});
   });

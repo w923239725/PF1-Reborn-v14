@@ -2,6 +2,7 @@ import { branchId, catalogByBranch, catalogById, normalize, oldSkillName, public
 import { language, localizeEntry, localeScope, own, publicLocaleText } from "./locale";
 import { classPools, specialties } from "./character";
 import type { Derived } from "../character/rules";
+import { extension } from "../governance/registry";
 
 export const readableItem=(item:foundry.documents.Item)=>item.visible && item.testUserPermission(game.user,"OBSERVER");
 
@@ -83,6 +84,13 @@ export function itemView(item:foundry.documents.Item) {
   const e=catalogById.get(s?.contentId??"");
   const title=publicName(item.name);
   const summary=s?.summary && publicName(s.summary);
+  const external=extension(s?.contentId??"");
+  if (external?.type===item.type) {
+    const t=language()==="cn"?external.cn:external.en;
+    const custom=title!==external.en.name && title!==external.cn.name;
+    return {name:custom?title:t.name,description:summary && summary!==external.en.description?summary:t.description,
+      aliases:[external.contentId,external.en.name,external.cn.name]};
+  }
   if (!e || e.type!==item.type) return {name:title,description:summary??"",aliases:[] as string[]};
   const t=localizeEntry(e);
   const custom=title!==e.en.name && title!==e.original && title!==e.cn.name && title!==previousName(e);

@@ -9,6 +9,7 @@ import { energyTypes } from "../rules/mitigation";
 import { esc } from "../spells/display";
 import { cn, stamp } from "./actor";
 import { abilityKeys, validRule, type Rule } from "./house";
+import { additions, approval, itemRefs } from "../governance/changes";
 
 type Actor = foundry.documents.Actor;
 type Item = foundry.documents.Item;
@@ -364,10 +365,14 @@ export async function workbench(actor:foundry.documents.Actor,item?:foundry.docu
       <div data-wb-fields></div><p data-wb-status aria-live="polite"></p>
     </section>`,t("保存","Save"),node=>connect(node,list,choices));
   if (!data) return;
+  const draft=submitted(data,list,choices);
+  const optionsForWrite=await approval(additions(draft.item?itemRefs(draft.item.system):[],
+    itemRefs({...draft.item?.system,technique:draft.value})));
+  if (!optionsForWrite) return;
   await turnWrite(async()=>{
     guard(actor,token);
     if (game.user!==user || actor.uuid!==uuid || snapshot()!==expected) throw new LabError("Conflict");
-    const {source,item,name,value,defense,selected} = submitted(data,list,choices);
+    const {source,item,name,value,defense,selected} = draft;
     if (source && (!(source.own ? owned(actor,source.item) : worldItem(source.item)) ||
         itemStamp(source.item)!==source.baseline)) throw new LabError("Conflict");
     if (item && !canEdit(item)) throw new LabError("Blocked");
@@ -377,10 +382,10 @@ export async function workbench(actor:foundry.documents.Actor,item?:foundry.docu
     }
     const type = itemType(value.template);
     const saved = item
-      ? await item.update({name,"system.==technique":value,...(defense!==undefined && {"system.defense":defense})})
+      ? await item.update({name,"system.==technique":value,...(defense!==undefined && {"system.defense":defense})},optionsForWrite)
       : (await actor.createEmbeddedDocuments("Item",[{name,type,system:{technique:value,
         ...(type==="gear" && {kind:defense===undefined?"gear":"armor"}),
-        ...(defense!==undefined && {defense})}}]))[0];
+        ...(defense!==undefined && {defense})}}],optionsForWrite))[0];
     const live = saved && actor.items.get(saved.id);
     const parsed = technique.safeParse(live?.system.technique);
     if (!live || !owned(actor,live) || (item && live.id!==item.id) || live.name!==name || live.type!==type ||

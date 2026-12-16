@@ -15,6 +15,9 @@ import { validRule } from "./house";
 import { feats, type Derived } from "./rules";
 import { catalogById, catalogByDoc, packItem, safeContentText } from "../content/catalog";
 import { branchId, specialties } from "../content/character";
+import { extension, listed, sourceOf } from "../governance/registry";
+import { extensionId } from "../governance/sources";
+import { approval, itemRefs, restricted } from "../governance/changes";
 
 type Item = foundry.documents.Item & {documentName:string; uuid:string};
 type Data = Record<string, unknown>;
@@ -132,6 +135,14 @@ function template(item:Item,p:Source):Template {
   const system:Data = {};
   const out:Template = {name,type,system};
   const official=p.pack===`${scope}.content`;
+  const ext=extension(item.system.contentId??"");
+  if (p.pack && !listed(p.pack,p.id,item.system) || !ext && extensionId(item.system.contentId??"")) throw blocked();
+  if (ext) {
+    if (ext.type!==type) throw invalid();
+    Object.assign(system,sourceOf(ext),{summary:ext.en.description});
+    if (type==="spell") out.spell=byId.get(ext.contentId);
+    if (type!=="gear") return out;
+  }
   const entry=official?catalogByDoc.get(p.id):typeof s.contentId==="string"?catalogById.get(s.contentId):undefined;
   if (official && (!entry || entry.type!==type || entry.contentId!==s.contentId)) throw invalid();
   if (entry?.type===type && official) out.name=entry.en.name;
@@ -248,8 +259,10 @@ function existing(a:Actor,t:Template,p:Source) {
     (t.feat && featKey(i.name,i.system.contentId)===t.feat)));
 }
 
-async function apply(a:Actor,p:Source,item:Item) {
+async function apply(a:Actor,p:Source,item:Item,initial:Template) {
   const expected = stamp(a);
+  const options=await approval(itemRefs(initial.system));
+  if (!options) return;
   await turnWrite(async()=>{
     guard(a,expected);
     if (item.type==="gear") await ensureSettled();
@@ -260,6 +273,8 @@ async function apply(a:Actor,p:Source,item:Item) {
     guard(a,expected);
     verifySource(a,p,item);
     const t = template(item,p);
+    Object.assign(t.system,sourceOf({...item.system,...t.system}));
+    if (JSON.stringify(initial)!==JSON.stringify(t)) throw new LabError("Conflict");
     const hero = a.system.build && (t.type==="spell" || t.type==="feat") ? character(a) : undefined;
     const plan = t.type==="spell" ? bookPlan(a,t.spell,hero) : undefined;
     const found = existing(a,t,p);
@@ -267,7 +282,7 @@ async function apply(a:Actor,p:Source,item:Item) {
     if (!found) {
       const sort=t.type==="trait"?Math.max(0,...[...a.items].filter(i=>i.type==="trait").map(i=>i.sort??0))+1:undefined;
       const [saved] = await a.createEmbeddedDocuments("Item",[{name:t.name,type:t.type,system:t.system,...(sort && {sort}),
-        flags:{[scope]:{[sourceFlag]:p.uuid}}}]);
+        flags:{[scope]:{[sourceFlag]:p.uuid}}}],options);
       if (!saved || a.items.get(saved.id)!==saved || saved.getFlag(scope,sourceFlag)!==p.uuid) throw new LabError("Uncertain");
       added=saved.id;
     }
@@ -278,7 +293,8 @@ async function apply(a:Actor,p:Source,item:Item) {
       const live = bookPlan(a,t.spell,character(a));
       if (live.key) {
         if (live.key!==plan.key || JSON.stringify(live.known)!==JSON.stringify(plan.known)) throw new LabError("Conflict");
-        const saved = await a.update({[`system.spellSlots.${live.key}.known`]:live.known});
+        const patch={[`system.spellSlots.${live.key}.known`]:live.known};
+        const saved = options.rebornReason?await a.update(patch,options):await a.update(patch);
         if (!saved || JSON.stringify(a.system.spellSlots[live.key]?.known)!==JSON.stringify(live.known)) throw new LabError("Uncertain");
       }
       ui.notifications.info(live.notice);
@@ -296,8 +312,11 @@ async function apply(a:Actor,p:Source,item:Item) {
 
 async function drop(a:Actor,p:Source) {
   const item = await resolve(a,p);
-  if (designated()) return apply(a,p,item);
   const t = template(item,p);
+  Object.assign(t.system,sourceOf({...item.system,...t.system}));
+  if (designated()) return apply(a,p,item,t);
+  const denied=restricted(itemRefs(t.system));
+  if (denied.length) return ui.notifications.warn(denied[0].reason);
   const handoff = say("请指定 GM 核对来源并拖入角色卡。","Ask the designated GM to verify the source and drop it onto the card.");
   if (game.user.isGM) return ui.notifications.warn(handoff);
   let gm:LabUser;
