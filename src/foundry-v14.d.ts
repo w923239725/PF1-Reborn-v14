@@ -32,6 +32,7 @@ declare namespace foundry {
   }
   namespace documents {
     class Actor {
+      ownership?:{default?:number};
       delete():Promise<unknown>;
       clone(patch:Record<string,unknown>,options:{keepId:boolean}):Actor;
       reset():void;

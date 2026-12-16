@@ -1,13 +1,13 @@
 import { scope } from "../lab/authority";
 import { themes } from "../preferences";
-import { render, select } from "./export";
+import { projection } from "./export";
 import { channels, type Filter, type Format, type Options, type Row, type View } from "./model";
 import { insert, load, options, remove, saveOptions } from "./service";
 import { authorize } from "./store";
 
 type Say = (zh: string, en: string) => string;
 type Query = { filter: Filter; view: View; format: Format };
-type Preview = { key: string; format: Format; gm: boolean; count: number; rows: string };
+type Preview = { key: string; format: Format; gm: boolean; count: number; revision: string; signature: string };
 const day = 86_400;
 const formats: Record<Format, string> = {
   md: "text/markdown", txt: "text/plain", json: "application/json", csv: "text/csv"
@@ -287,13 +287,13 @@ function mount(
       if (!snapshot || !criteria) return;
       const rows = await load();
       if (!guard() || snapshot !== currentPreview()) return;
-      const selected = select(rows, criteria.filter, criteria.view.gm);
-      if (JSON.stringify(selected) !== snapshot.rows) {
+      const current = projection(rows, criteria.filter, criteria.view, criteria.format);
+      if (current.revision !== snapshot.revision || current.signature !== snapshot.signature) {
         clearPreview();
         feedback(say("记录已变化，请重新预览。", "Entries changed. Preview again."), true);
         return;
       }
-      download(doc, render(selected, criteria.view, snapshot.format), snapshot.format, snapshot.gm ? "chronicle-gm" : "chronicle-public");
+      download(doc, current.file, snapshot.format, snapshot.gm ? "chronicle-gm" : "chronicle-public");
       feedback(say("已请求下载预览文件。", "Preview download requested."));
     }
   ));
@@ -512,10 +512,9 @@ function mount(
     const rows = await load();
     if (!guard() || key !== JSON.stringify(query())) return;
     updateChapters(rows);
-    const visible = select(rows, criteria.filter, criteria.view.gm);
-    const file = render(visible, criteria.view, criteria.format);
+    const {selected:visible, file, revision, signature} = projection(rows, criteria.filter, criteria.view, criteria.format);
     if (!guard()) return;
-    preview = { key, format: criteria.format, gm: criteria.view.gm, count: visible.length, rows: JSON.stringify(visible) };
+    preview = { key, format: criteria.format, gm: criteria.view.gm, count: visible.length, revision, signature };
     count.dataset.chronicleCount = String(visible.length);
     count.textContent = say(`所选原始记录：${visible.length} 条`, `Selected source entries: ${visible.length}`);
     output.textContent = file;
@@ -529,10 +528,10 @@ function mount(
     const rows = await load().catch(error => { if (!signal.aborted) clearPreview(); throw error; });
     if (!guard()) return;
     if (expected !== currentPreview()) return;
-    const selected = select(rows, criteria.filter, criteria.view.gm);
+    const {selected, revision, signature} = projection(rows, criteria.filter, criteria.view, criteria.format);
     const ids = new Set(selected.map(row => row.id));
     // Revalidate the exact source rows and refuse IDs that could also address an unselected row.
-    const stale = JSON.stringify(selected) !== expected.rows || ids.size !== selected.length ||
+    const stale = revision !== expected.revision || signature !== expected.signature || ids.size !== selected.length ||
       rows.filter(row => ids.has(row.id)).length !== selected.length;
     clearPreview();
     updateChapters(rows);
@@ -541,7 +540,7 @@ function mount(
       return;
     }
     if (!guard()) return;
-    await remove(selected);
+    await remove(selected, expected.revision);
     if (!guard()) return;
     updateChapters(rows.filter(row => !ids.has(row.id)));
     feedback(say(`已删除 ${selected.length} 条原始记录。`, `Deleted ${selected.length} source entries.`));

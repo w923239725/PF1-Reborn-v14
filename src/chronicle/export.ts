@@ -1,4 +1,5 @@
 import type { Filter, Format, Outcome, Row, View } from "./model";
+import { digest } from "../lab/stamp";
 
 const chapterBreaks = Symbol("chapterBreaks");
 type Break = { index: number; secret: boolean };
@@ -140,7 +141,7 @@ function entries(rows: Selection, view: View, labels: Labels): Entry[] {
   return ordered.map(item => Array.isArray(item) ? summary(item, labels) : detail(item, labels));
 }
 
-const htmlText = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const plainText = (text: string): string => text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const mdText = (text: string): string => text.replace(/^[ \t]+|[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g,
   match => [...match].map(c => `&#${c.charCodeAt(0)};`).join(""));
 const lines = (text: string): string[] => text.split(/\r\n?|\n/);
@@ -152,7 +153,7 @@ function prose(rows: readonly Entry[], labels: Labels, md: boolean): string {
       `${labels.real}: ${timestamp ?? `${at} ms`} · ${labels.game}: ${time} ${labels.seconds}`;
     if (md && kind === "chapter") chunks.push(`## ${mdText(lines(text).join(" "))}\n\n${meta}`);
     else if (md) chunks.push(`${meta}\n\n${lines(text).map(line => line ? `> ${mdText(line)}` : ">").join("\n")}`);
-    else chunks.push(`${meta}\n${lines(text).map(line => `  ${htmlText(line)}`).join("\n")}`);
+    else chunks.push(`${meta}\n${lines(text).map(line => `  ${plainText(line)}`).join("\n")}`);
   }
   return `${chunks.join("\n\n")}\n`;
 }
@@ -160,8 +161,8 @@ function prose(rows: readonly Entry[], labels: Labels, md: boolean): string {
 const columns = ["kind", "label", "at", "timestamp", "time", "secret", "text"] as const satisfies readonly (keyof Entry)[];
 function csvCell(value: Entry[keyof Entry]): string {
   if (typeof value !== "string") return String(value ?? "");
-  const prefix = /^[\t\r\n]|^[\s\p{Cc}\p{Cf}]*[-+=@－＋＝＠−]/u.test(value) ? "'" : "";
-  return `"${prefix}${htmlText(value).replace(/"/g, '""')}"`;
+  const safe=lines(value).map(line=>/^\t|^[\s\p{Cc}\p{Cf}]*[-+=@－＋＝＠−]/u.test(line)?`'${line}`:line).join("\n");
+  return `"${plainText(safe.replace(/&/g,"&amp;")).replace(/"/g, '""')}"`;
 }
 export function render(rows: readonly Row[], view: View, format: Format): string {
   const labels = view.zh ? zh : en;
@@ -173,4 +174,11 @@ export function render(rows: readonly Row[], view: View, format: Format): string
     case "md": return prose(records, labels, true);
     case "txt": return prose(records, labels, false);
   }
+}
+
+// A filtered-out chapter can split a battle without changing the selected row IDs.
+export function projection(rows: readonly Row[], filter: Filter, view: View, format: Format) {
+  const selected = select(rows, filter, view.gm);
+  const file = render(selected, view, format);
+  return { selected, file, revision: digest(rows), signature: digest([selected, file]) };
 }

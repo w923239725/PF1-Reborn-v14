@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, select } from "../src/chronicle/export";
+import { projection, render, select } from "../src/chronicle/export";
 
 const epoch = Date.parse("2026-01-02T03:04:05.000Z");
 const pub = { gm: false, brief: false, zh: false };
@@ -145,6 +145,15 @@ describe("chronicle views", () => {
 });
 
 describe("chronicle formats", () => {
+  it("changes the preview when an out-of-range chapter splits otherwise identical selected rows",()=>{
+    const a=row("a",{fight:"x",kind:"battle"}),b=row("b",{fight:"x",kind:"battle"});
+    const before=projection([a,b],{to:12},brief,"txt");
+    const after=projection([a,chapter("outside",{time:25}),b],{to:12},brief,"txt");
+    expect(JSON.stringify(after.selected)).toBe(JSON.stringify(before.selected));
+    expect(after.revision).not.toBe(before.revision);
+    expect(after.signature).not.toBe(before.signature);
+    expect(after.file).not.toBe(before.file);
+  });
   it("provides both time axes, localized labels and a white-listed machine-readable schema", () => {
     const rows = [row("ignored", { text: "Dust rises.", time: -12.5 })];
     const timestamp = "2026-01-02T03:04:05.000Z";
@@ -166,9 +175,15 @@ describe("chronicle formats", () => {
     const rows = [row("payload", { text: content }), ...[" +1", "\tfirst", "\uFEFF@SUM(A1)", "＝1", "-2"].map(
       (text, i) => row(`unsafe-${i}`, { text }))];
     const csv = render(rows, pub, "csv");
-    expect(csv).toContain(`,"'=HYPERLINK(""https://example.test"",""open"");, next\r\nnew line"\r\n`);
+    expect(csv).toContain(`,"'=HYPERLINK(""https://example.test"",""open"");, next\nnew line"\r\n`);
     for (const { text } of rows.slice(1)) expect(csv).toContain(`,"'${text}"\r\n`);
     expect(json(rows)[0].text).toBe(content);
+  });
+
+  it("protects formula-like continuation lines and preserves ordinary ampersands in plain text",()=>{
+    const rows=[row("note",{text:"Salt & pepper\r\n=3\r +2\n@x\n\t-1"})];
+    expect(render(rows,pub,"txt")).toContain("Salt & pepper");
+    expect(render(rows,pub,"csv")).toContain("\n'=3\n' +2\n'@x\n'\t-1");
   });
 
   it("treats Markdown delimiters and HTML as text, even in chapter headings and multiline notes", () => {

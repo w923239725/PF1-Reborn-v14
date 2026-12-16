@@ -11,18 +11,21 @@ import { capture, forget, plain, recording } from "./service";
 type Actor=foundry.documents.Actor;
 const say=(zh:string,en:string)=>game.i18n.lang==="cn"?zh:en;
 const name=(s?:string|null)=>plain(s??"").replace(/\s+/g," ").slice(0,120)||"—";
+function publicDocument(doc:Actor|LabScene) {
+  const players=[...game.users.values()].filter(u=>!u.isGM);
+  if (doc.ownership ? !((doc.ownership.default??0)>=2) : !players.length) return false;
+  return players.every(u=>doc.testUserPermission(u,"OBSERVER"));
+}
 function location(scene?:LabScene|null) {
   const place=name(scene?.navName||scene?.name);
-  return {place,secret:!scene || !scene.active || !scene.navigation ||
-    [...game.users.values()].some(u=>!u.isGM && !scene.testUserPermission(u,"OBSERVER"))};
+  return {place,secret:!scene || !scene.active || !scene.navigation || !publicDocument(scene)};
 }
 function actorName(a?:Actor|null,token?:LabToken|null) {
   const t=token??(a && [...game.scenes.active?.tokens??[]].find(t=>t.actor===a));
   const secret=!a || !!a.system.secret || !!a.prototypeToken?.hidden || !!t?.hidden ||
     !!t && (t.actor!==a || location(t.parent).secret || game.combat?.turns.some(p=>p.token===t && p.hidden)===true);
   if (t) return {who:name(t.name),secret};
-  const publicActor=a && [...game.users.values()].every(u=>u.isGM || a.testUserPermission(u,"OBSERVER"));
-  return {who:name(a?.name),secret:secret || !publicActor};
+  return {who:name(a?.name),secret:secret || !a || !publicDocument(a)};
 }
 
 // Ignore rendered dice, interactive cards and hidden HTML, including their descendants.
@@ -36,15 +39,19 @@ export function speech(html:string) {
       if (["script","style","template","svg","iframe","object","noscript"].includes(node.tagName) ||
         node.attrs.some(a=>a.name==="hidden" || a.name==="style" && /display\s*:\s*none/i.test(a.value))) return;
       if (["button","form","input","details"].includes(node.tagName) ||
-          node.attrs.some(a=>a.name==="class" && /(?:dice-|inline-roll|chat-card|reborn-)/.test(a.value))) card=true;
-      if (node.attrs.some(a=>a.name==="class" && a.value.split(/\s+/).includes("secret"))) secret=true;
+          node.attrs.some(a=>a.name==="class" && /(?:dice-|inline-roll|chat-card|reborn-)/i.test(a.value))) card=true;
+      if (node.attrs.some(a=>
+        a.name==="class" && /(?:^|\s)(?:secret|gm-only|gm-sensitive-data)(?:\s|$)/i.test(a.value) ||
+        a.name==="data-visibility" && a.value.trim().toLowerCase()!=="all")) secret=true;
       if (["br","p","div","li"].includes(node.tagName)) parts.push("\n");
     }
     if ("childNodes" in node) for (const child of node.childNodes) walk(child,depth+1);
     if ("tagName" in node && ["p","div","li"].includes(node.tagName)) parts.push("\n");
   };
   walk(parseFragment(html),0);
-  return {text:card?"":plain(parts.join("").replace(/\n{3,}/g,"\n\n")),secret};
+  const text=card?"":plain(parts.join("").replace(/\n{3,}/g,"\n\n"));
+  if (/\[\[\s*\/\s*(?:gmr(?:oll)?|br(?:oll)?|blindroll|sr(?:oll)?|selfroll)\b/i.test(text)) secret=true;
+  return {text,secret};
 }
 export function chat(m:LabMessage) {
   if (!recording()) return;
@@ -95,7 +102,8 @@ export function battle(c:Combat,e:Event) {
     const rows:Draft[]=[];
     const label=e.technique?say("特技","Ability"):e.magic?.item?say("使用消耗品","Use item"):
       game.i18n.localize(`Reborn.Battle.${e.kind}`);
-    for (const id of new Set([...e.targets,...e.changes.map(d=>d.id)])) {
+    const affected=e.kind==="status" && e.effect?[e.effect.subject]:e.targets;
+    for (const id of new Set([...affected,...e.changes.map(d=>d.id)])) {
       const p=c.turns.find(t=>t.id===id),to=actorName(p?.actor,p?.token);
       const base={ref,fight,place,who:from.who,target:to.who,secret:secret || to.secret || !p?.token || !!p.hidden};
       const change=e.changes.find(d=>d.id===id);
@@ -103,6 +111,15 @@ export function battle(c:Combat,e:Event) {
         const hp=p?.actor?.system.hp.value;
         if (hp!==undefined && hp<=0 && change && hp-change.hp>0)
           rows.push({...base,kind,text:say("击倒","Defeated")});
+        continue;
+      }
+      if (e.kind==="status" || e.kind==="clear") {
+        if (e.kind==="status" && e.effect?.subject===id) {
+          const condition=game.i18n.localize(`Reborn.Battle.${e.effect.kind}`);
+          rows.push({...base,kind,text:`${label} · ${condition}`,outcome:"success"});
+        } else if (e.kind==="clear" && id===e.targets[0] && (e.removed?.length || e.cancel?.length)) {
+          rows.push({...base,kind,text:label,outcome:"success"});
+        }
         continue;
       }
       const r=e.results?.[id];

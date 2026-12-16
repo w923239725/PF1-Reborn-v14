@@ -1,12 +1,11 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { digest } from "../lab/stamp";
 import { z } from "zod";
 import { auditRecord } from "../economy/ledger";
 import { plain } from "../governance/sources";
 import { checkGM } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 
-export const digest=(value:unknown)=>bytesToHex(sha256(new TextEncoder().encode(JSON.stringify(value))));
+export { digest };
 const hash=z.string().regex(/^[a-f0-9]{64}$/);
 const entry=z.strictObject({
   key:hash,actor:plain,gm:plain,at:z.int().nonnegative(),ref:hash,

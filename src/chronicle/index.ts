@@ -9,8 +9,9 @@ export function initChronicle() {
   Hooks.on("createChatMessage",chat);
   Hooks.on("updateScene",sceneChange);
   Hooks.on("renderJournalDirectory",(_,html)=>{
-    if (html.querySelector("[data-open-chronicle]")) return;
-    try {authorize();} catch {return;}
+    const existing=html.querySelector("[data-open-chronicle]");
+    try {authorize();} catch {existing?.remove();return;}
+    if (existing) return;
     const button=html.ownerDocument.createElement("button");
     button.dataset.openChronicle="";
     button.type="button";

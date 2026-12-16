@@ -3,7 +3,9 @@ import { channels } from "../src/chronicle/model";
 import { chronicleSettings } from "../src/preferences";
 import { battle, cardMode, conceal, chat, economy, elapsed, missed, quick, rested, sceneChange, travel } from "../src/chronicle/record";
 import { capture, forget, insert, load, options, registerChronicleSettings, remove, saveOptions, sync } from "../src/chronicle/service";
-import { render, select } from "../src/chronicle/export";
+import { projection, render, select } from "../src/chronicle/export";
+import { initChronicle } from "../src/chronicle/index";
+import { digest } from "../src/lab/stamp";
 
 const scope="pf1-reborn",collection="world.rebornchronicle";
 afterEach(()=>{game.ready=false;sync();vi.unstubAllGlobals();vi.restoreAllMocks();});
@@ -12,10 +14,11 @@ function fixture(){
   const settings={...chronicleSettings,labGM:gm.id,messageMode:"public"};
   const docs=new Map(),packs=new Map(),users=new Map([[gm.id,gm],[pc.id,pc]]);
   const pack={collection,metadata:{packageType:"world"},locked:false,documentName:"JournalEntry",index:docs,getIndex:vi.fn(async()=>docs),
+    folders:new Map(),deleteCompendium:vi.fn(async()=>packs.delete(collection)),
     getDocument:vi.fn(async id=>docs.get(id)),testUserPermission:u=>u===gm};
   const create=vi.fn(async data=>{
     let current=data.flags[scope].chronicleV1;
-    const doc={id:data._id,getFlag:()=>current,update:vi.fn(async changes=>{
+    const doc={id:data._id,getFlag:()=>current,delete:vi.fn(async()=>docs.delete(doc.id)),update:vi.fn(async changes=>{
       current=changes[`flags.${scope}.chronicleV1`];return doc;
     })};
     docs.set(doc.id,doc);return doc;
@@ -133,7 +136,7 @@ it("guards every read and deletion, including after an asynchronous loss of auth
   const first=await load();
   expect(pack.ownership).toEqual({PLAYER:"NONE",TRUSTED:"NONE",ASSISTANT:"NONE"});
   game.user=pc;await expect(load()).rejects.toThrow("Unavailable");
-  await expect(remove(first)).rejects.toThrow("Unavailable");
+  await expect(remove(first,digest(first))).rejects.toThrow("Unavailable");
   game.user=gm;game.data.users[0].role=3;await expect(load()).rejects.toThrow("Unavailable");
   game.data.users[0].role=4;pack.ownership.ASSISTANT="OBSERVER";await expect(load()).rejects.toThrow("Unavailable");
   pack.ownership.ASSISTANT="NONE";
@@ -213,11 +216,126 @@ it("deletes only verified rows across chunk boundaries and rejects stale selecti
   capture("gm",()=>Array.from({length:130},(_,i)=>({kind:"gm",text:`Line ${i}`,secret:i===20})));
   const rows=await load();expect(docs.size).toBe(2);
   const targets=select(rows,{chapters:[rows[0].id]}).filter(r=>r.kind==="gm"&&!r.secret);
-  await expect(remove([{...targets[0],text:"altered"}])).rejects.toThrow("Conflict");
+  await expect(remove([{...targets[0],text:"altered"}],digest(rows))).rejects.toThrow("Conflict");
   await insert("note","late",false);
-  await remove(targets);
-  await expect(remove(targets)).rejects.toThrow("Conflict");
+  await expect(remove(targets,digest(rows))).rejects.toThrow("Conflict");
+  const revision=digest(await load());
+  await remove(targets,revision);
+  await expect(remove(targets,revision)).rejects.toThrow("Conflict");
   expect((await load()).map(r=>r.text)).toEqual(["Act","Line 20","late"]);
+});
+
+it("marks restricted visibility, mixed-case classes and raw private inline rolls before every public export",async()=>{
+  const {enable,say}=fixture();await enable("gm");
+  const hidden=[
+    ...["gm","owner","none","self","unknown",""].map(v=>`<span data-visibility="${v}">Spoiler</span>`),
+    ...["Secret","GM-Only","gm-sensitive-DATA"].map(v=>`<p class="lead ${v} more">Spoiler</p>`),
+    ...["gmr","br","sr","gmroll","blindroll","SELFROLL"].map(cmd=>`Spoiler [[/${cmd} 1d6]]`)
+  ];
+  hidden.forEach(text=>say(text));
+  say('<span data-visibility=" ALL ">Visible</span>');
+  say('<div class="ChAt-CaRd">Discarded</div>');
+  const rows=await load();
+  expect(rows.filter(r=>r.secret)).toHaveLength(hidden.length);
+  for(const format of ["md","txt","csv","json"])for(const gm of [false,true]){
+    const text=render(rows,{gm,brief:false,zh:false},format);
+    expect(text).toContain("Visible");expect(text).not.toContain("Discarded");
+    expect(text.includes("Spoiler")).toBe(gm);
+  }
+});
+
+it("does not infer public ownership from an empty or individually authorized audience",async()=>{
+  const {enable,scene,turns,pc}=fixture();await enable("travel","time");
+  scene.tokens.length=0;
+  const actor=turns[0].actor;
+  const emit=()=>{sceneChange(scene,{active:true});rested(actor)};
+  scene.ownership=actor.ownership={default:0,pc:3};emit();
+  game.users.delete(pc.id);emit();
+  delete scene.ownership;delete actor.ownership;emit();
+  scene.ownership=actor.ownership={default:2};emit();
+  game.users.set(pc.id,pc);scene.testUserPermission=actor.testUserPermission=()=>false;emit();
+  expect((await load()).map(r=>r.secret)).toEqual([true,true,true,true,true,true,false,false,true,true]);
+});
+
+it("projects only effective condition applications, removals and cancellations and supports undo",async()=>{
+  const {enable,strike,combat,turns}=fixture();await enable("battle");
+  const event={...strike,kind:"status",results:undefined,changes:[],effect:{subject:"p1",kind:"prone"}};
+  battle(combat,event);
+  const clear={...event,kind:"clear",effect:undefined,id:"noop"};
+  battle(combat,clear);
+  battle(combat,{...clear,id:"remove",removed:["hit"]});
+  turns[1].token.hidden=true;
+  battle(combat,{...clear,id:"cancel",cancel:["secret-ref"]});
+  const rows=await load();
+  expect(rows.map(r=>[r.ref,r.outcome,r.secret])).toEqual([
+    ["b:hit","success",false],["b:remove","success",false],["b:cancel","success",true]]);
+  expect(rows[0].text).toContain("prone");expect(rows[0].target).toBe("Masked");
+  expect(JSON.stringify(rows)).not.toMatch(/secret-ref|Prototype|d20/);
+  forget("b:remove");expect((await load()).map(r=>r.ref)).toEqual(["b:hit","b:cancel"]);
+});
+
+it("binds a preview to invisible changes and rechecks the full revision inside queued deletion",async()=>{
+  fixture();await insert("note","keep",false);
+  const project=rows=>projection(rows,{}, {gm:false,brief:true,zh:false},"json");
+  const initial=project(await load());
+  const pending=insert("chapter","elsewhere",true);
+  const deletion=remove(initial.selected,initial.revision);
+  await pending;
+  await expect(deletion).rejects.toThrow("Conflict");
+  const current=project(await load());
+  expect(current.signature).toEqual(initial.signature);
+  expect(current.revision).not.toEqual(initial.revision);
+  expect(await load()).toHaveLength(2);
+});
+
+it("rejects an assistant with LIMITED access and removes only freshly created empty packs on failure",async()=>{
+  const {pack}=fixture();
+  const assistant={id:"helper",role:3,isGM:true};
+  game.users.set(assistant.id,assistant);
+  pack.testUserPermission=()=>true;
+  await expect(insert("note","private",true)).rejects.toThrow("Unavailable");
+  expect(pack.deleteCompendium).toHaveBeenCalledOnce();
+  expect(game.packs.has(collection)).toBe(false);
+  pack.locked=true;pack.configure=vi.fn(async()=>{throw Error("configure failed")});
+  await expect(insert("note","private",true)).rejects.toThrow("configure failed");
+  expect(pack.deleteCompendium).toHaveBeenCalledTimes(2);
+  pack.folders.set("f",{});
+  await expect(insert("note","private",true)).rejects.toThrow("configure failed");
+  expect(pack.deleteCompendium).toHaveBeenCalledTimes(2);
+});
+
+it("retries a failed undo before a read and reclaims only the fully removed page",async()=>{
+  const {enable,docs}=fixture();await enable("battle");
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  capture("battle",()=>Array.from({length:128},()=>({kind:"battle",text:"hit",secret:false,ref:"b:prior"})));
+  await insert("note","keep",false);
+  const [first,second]=[...docs.values()];
+  first.delete.mockRejectedValueOnce(Error("unavailable"));
+  forget("b:prior");
+  expect((await load()).map(r=>r.text)).toEqual(["keep"]);
+  expect(first.delete).toHaveBeenCalledTimes(2);
+  expect(second.delete).not.toHaveBeenCalled();expect(docs.size).toBe(1);
+  expect(ui.notifications.warn).toHaveBeenCalledOnce();
+});
+
+it("removes a stale directory button immediately on local rerender after permission loss",()=>{
+  const {pc}=fixture(),hooks={};
+  game.settings.register=vi.fn();vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
+  initChronicle();
+  const button={remove:vi.fn()},html={querySelector:()=>button};
+  hooks.renderJournalDirectory({},html);expect(button.remove).not.toHaveBeenCalled();
+  game.user=pc;hooks.renderJournalDirectory({},html);expect(button.remove).toHaveBeenCalledOnce();
+});
+
+it("quarantines automatic 1.4.5 records whose visibility markup was lost without losing manual notes",async()=>{
+  const {docs}=fixture();await insert("note","first",false);
+  const doc=[...docs.values()][0];
+  const old=["old",1,1,"gm",false,"LegacySpoiler",null,null,null,null,null,null];
+  await doc.update({[`flags.${scope}.chronicleV1`]:JSON.stringify([old,["note",1,1,"note",false,"Manual",null,null,null,null,null,null]])});
+  const rows=await load();
+  expect(rows.map(r=>r.secret)).toEqual([true,false]);
+  await remove([rows[1]],digest(rows));
+  expect(await load()).toEqual([rows[0]]);
 });
 
 it("isolates a rejected background write and does not block the following event",async()=>{

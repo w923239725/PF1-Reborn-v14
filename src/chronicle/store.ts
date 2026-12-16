@@ -1,5 +1,6 @@
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
+import { digest } from "../lab/stamp";
 import { row, type Row } from "./model";
 
 const name="rebornchronicle",collection=`world.${name}`,key="chronicleV1";
@@ -9,10 +10,13 @@ interface Page {
   id:string;
   getFlag(namespace:string,key:string):unknown;
   update(changes:object):Promise<unknown>;
+  delete():Promise<unknown>;
 }
 interface Pack {
   collection:string;documentName:string;metadata:{packageType:string};locked:boolean;
-  ownership:Record<string,string>;index:{keys():IterableIterator<string>};
+  ownership:Record<string,string>;index:{keys():IterableIterator<string>;size:number;has(id:string):boolean};
+  folders:{size:number};
+  deleteCompendium():Promise<unknown>;
   getIndex():Promise<unknown>;
   testUserPermission(user:LabUser,permission:"LIMITED"):boolean;
   configure(options:object):Promise<unknown>;
@@ -27,37 +31,48 @@ declare const game:{
   data:{users:{_id:string;role:number}[]};
 };
 
+function fullGM(user:LabUser) {
+  return (user.role??game.data.users.find(u=>u._id===user.id)?.role)===CONST.USER_ROLES.GAMEMASTER;
+}
 export function authorize() {
   checkGM();
-  if ((game.user.role??game.data.users.find(u=>u._id===game.user.id)?.role)!==CONST.USER_ROLES.GAMEMASTER)
-    throw new LabError("Unavailable");
+  if (!fullGM(game.user)) throw new LabError("Unavailable");
 }
 function verify(p:Pack) {
   authorize();
   if (game.packs.get(collection)!==p || p.collection!==collection || p.locked ||
       p.documentName!=="JournalEntry" || p.metadata.packageType!=="world" ||
       Object.keys(ownership).some(r=>p.ownership[r]!=="NONE") ||
-      [...game.users.values()].some(u=>!u.isGM && p.testUserPermission(u,"LIMITED")))
+      [...game.users.values()].some(u=>!fullGM(u) && p.testUserPermission(u,"LIMITED")))
     throw new LabError("Unavailable");
 }
 async function open(create:boolean) {
   authorize();
-  let p=game.packs.get(collection);
-  if (!p && create) {
-    p=await foundry.documents.collections.CompendiumCollection.createCompendium({
-      name,label:"Reborn · Chronicle (GM)",type:"JournalEntry",ownership
-    });
-    authorize();
-    if (p.collection!==collection || p!==game.packs.get(collection)) throw new LabError("Conflict");
-    if (p.locked || Object.keys(ownership).some(r=>p!.ownership[r]!=="NONE"))
-      await p.configure({ownership,locked:false});
-  }
-  if (p) {
+  const existing=game.packs.get(collection);
+  if (!existing && !create) return;
+  const p=existing??await foundry.documents.collections.CompendiumCollection.createCompendium({
+    name,label:"Reborn · Chronicle (GM)",type:"JournalEntry",ownership
+  });
+  try {
+    if (!existing) {
+      authorize();
+      if (p.collection!==collection || p!==game.packs.get(collection)) throw new LabError("Conflict");
+      if (p.locked || Object.keys(ownership).some(r=>p.ownership[r]!=="NONE"))
+        await p.configure({ownership,locked:false});
+    }
     verify(p);
     await p.getIndex();
     verify(p);
+    return p;
+  } catch (error) {
+    if (!existing && p.collection===collection && p===game.packs.get(collection) && !p.index.size && !p.folders.size) {
+      authorize();
+      await p.getIndex();
+      authorize();
+      if (p===game.packs.get(collection) && !p.index.size && !p.folders.size) await p.deleteCompendium();
+    }
+    throw error;
   }
-  return p;
 }
 function ids(pack:Pack) {
   const ids=[...pack.index.keys()].sort();
@@ -67,15 +82,18 @@ function ids(pack:Pack) {
 // Only the tail page is touched on append. Store plain tuples, not documents or chat cards.
 function encode(rows:Row[]) {
   return JSON.stringify(rows.map(({id,at,time,kind,secret,text,ref,fight,place,who,target,outcome})=>
-    [id,at,time,kind,secret,text,ref,fight,place,who,target,outcome]));
+    [id,at,time,kind,secret,text,ref,fight,place,who,target,outcome,2]));
 }
 function decode(data:unknown):Row[] {
   if (typeof data!=="string") throw new LabError("Uncertain");
   const contents:unknown=JSON.parse(data);
   if (!Array.isArray(contents) || contents.length>capacity) throw new LabError("Uncertain");
   return contents.map(values=>{
-    if (!Array.isArray(values) || values.length!==12) throw new LabError("Uncertain");
-    const [id,at,time,kind,secret,text,ref,fight,place,who,target,outcome]=values.map(v=>v??undefined);
+    if (!Array.isArray(values) || !(values.length===12 || values.length===13 && values[12]===2))
+      throw new LabError("Uncertain");
+    const [id,at,time,kind,visibility,text,ref,fight,place,who,target,outcome]=values.map(v=>v??undefined);
+    // 1.4.5 discarded the visibility markup. Never infer that an old automatic entry was public.
+    const secret=values.length===12 && kind!=="chapter" && kind!=="note"?true:visibility;
     return row.parse({id,at,time,kind,secret,text,ref,fight,place,who,target,outcome});
   });
 }
@@ -84,7 +102,8 @@ async function read(p:Pack,id:string) {
   const doc=await p.getDocument(id);
   verify(p);
   if (!doc || doc.id!==id) throw new LabError("Uncertain");
-  return {doc,rows:decode(doc.getFlag(scope,key))};
+  const raw=doc.getFlag(scope,key);
+  return {doc,raw,rows:decode(raw)};
 }
 async function write(p:Pack,id:string,rows:Row[],existing?:Page) {
   verify(p);
@@ -123,10 +142,11 @@ async function pages() {
 export async function readAll() {
   return (await pages()).pages.flatMap(p=>p.rows);
 }
-export async function erase(selection:readonly Row[]|string) {
+export async function erase(selection:{rows:readonly Row[];revision:string}|string) {
   const {pack,pages:all}=await pages();
   const rows=all.flatMap(p=>p.rows);
-  const selected=typeof selection==="string"?rows.filter(r=>r.ref===selection):selection;
+  if (typeof selection!=="string" && selection.revision!==digest(rows)) throw new LabError("Conflict");
+  const selected=typeof selection==="string"?rows.filter(r=>r.ref===selection):selection.rows;
   if (!selected.length) return;
   const ids=new Set(selected.map(r=>r.id));
   if (!pack || ids.size!==selected.length || encode(rows.filter(r=>ids.has(r.id)))!==encode([...selected]))
@@ -134,7 +154,13 @@ export async function erase(selection:readonly Row[]|string) {
   for (const page of all) {
     const keep=page.rows.filter(r=>!ids.has(r.id));
     if (keep.length===page.rows.length) continue;
-    if (page.doc.getFlag(scope,key)!==encode(page.rows)) throw new LabError("Conflict");
-    await write(pack,page.doc.id,keep,page.doc);
+    if (page.doc.getFlag(scope,key)!==page.raw) throw new LabError("Conflict");
+    if (keep.length) await write(pack,page.doc.id,keep,page.doc);
+    else {
+      verify(pack);
+      if (!await page.doc.delete()) throw new LabError("Uncertain");
+      verify(pack);
+      if (pack.index.has(page.doc.id)) throw new LabError("Uncertain");
+    }
   }
 }
