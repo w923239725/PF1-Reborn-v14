@@ -1,5 +1,6 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
+import { drainedLevels } from "../character/stature";
 import { healthState, lifeLabel, restVitals } from "../depth/health";
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
@@ -109,7 +110,7 @@ export async function plan(from:number,to:number,selection:Selection) {
     if (!a || a.isToken || !a.system.build || a.type!=="character") throw new LabError("Invalid");
     const s=a.system;
     const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
-    const natural=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions).hp;
+    const natural=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions,drainedLevels(a)).hp;
     const hp=tooSoon || !s.survival?natural:restVitals(a,natural).hp;
     return {id,name:a.name,tooSoon,natural,hp,before:s.hp.value,stamp:stamp(a),
       spent:Object.values(savedDaily(a).slots).reduce((sum,r)=>sum+(r.spent?.length??0),0)};

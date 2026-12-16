@@ -1,5 +1,6 @@
 import { character, cn, inventory, type Actor } from "../character/actor";
 import { companionHP, wolf } from "../character/companion";
+import { recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
@@ -30,11 +31,7 @@ export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,draine
 }
 
 export function healingCap(a:Actor) {
-  const {hp,build}=a.system;
-  if (!build) return hp.max;
-  const hero=character(a);
-  if (hero.restedMax>=hero.values.hp) return hp.max;
-  return Math.min(hp.max,Math.max(1,hero.restedMax-5*drainedLevels(a)));
+  return a.system.build?recoveryMax(character(a),drainedLevels(a)):a.system.hp.max;
 }
 
 // Compare the actual capped maxima, not HD × modifier: every class die has
@@ -42,25 +39,26 @@ export function healingCap(a:Actor) {
 export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
   const changed=before.abilityDamage.con!==after.abilityDamage.con || before.abilityDrain.con!==after.abilityDrain.con;
   if (!changed && !removedDrain && levelCount(after)>=levelCount(before)) return;
-  const s=a.system,bag=s.build && inventory(a),drained=drainedLevels(a);
-  const maximum=(v:Vitals,combat:number,capRecovery=false)=>{
+  const s=a.system,bag=s.build && inventory(a),afterDrain=Math.max(0,drainedLevels(a)-removedDrain);
+  const maximum=(v:Vitals,capRecovery=false)=>{
     if (s.build && bag) {
       const hero=derive(s.build,{...bag,abilityDamage:v.abilityDamage,abilityDrain:v.abilityDrain,
         negativeLevels:v.negativeLevels},s.rulings?.values);
-      const hp=capRecovery?Math.min(hero.values.hp,hero.restedMax):hero.values.hp;
-      return Math.max(1,hp-5*combat);
+      return capRecovery?recoveryMax(hero,afterDrain):Math.max(1,hero.values.hp-5*afterDrain);
     }
     if (s.bond) {
       const pet=wolf(s.bond.rank,stature(a),v);
-      return Math.max(1,companionHP(s.bond.rank,s.rulings,pet.values.hp)-5*combat);
+      return Math.max(1,companionHP(s.bond.rank,s.rulings,pet.values.hp)-5*afterDrain);
     }
-    return manualMax(a.toObject().system,v,combat);
+    return manualMax(a.toObject().system,v,afterDrain);
   };
-  // Isolate the CON delta at the original drain. Persistent levels have
-  // already been refunded; combat grants are refunded exactly once here.
-  const delta=changed?maximum({...after,negativeLevels:before.negativeLevels},drained)-maximum(before,drained):0;
-  const max=maximum(after,Math.max(0,drained-removedDrain),delta>=0);
-  after.hp=Math.min(max,after.hp+delta+5*removedDrain);
+  // Compare CON at the lower drain on both sides so the one-HP floor
+  // cannot mask the change when levels are gained or cleared together.
+  const baseLevels=levelCount(after)<levelCount(before)?after.negativeLevels:before.negativeLevels;
+  const delta=changed?maximum({...after,negativeLevels:baseLevels})-maximum({...before,negativeLevels:baseLevels}):0;
+  const max=maximum(after,delta>=0);
+  const capped=Math.min(max,after.hp+delta+5*removedDrain);
+  after.hp=delta<0?capped:Math.max(before.hp,capped);
   if (delta<0 || after.hp>=0) after.survival.stable=false;
 }
 export function restVitals(a:Actor,hp:number,care=false) {

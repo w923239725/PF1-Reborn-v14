@@ -66,7 +66,11 @@ export function deriveBooks(d:Derived,stored:Books):Books {
   return books;
 }
 
-export function dailyReset(time:number,last:number|null,hp:number,d:Derived,books:Books,extensions:Extensions) {
+export function recoveryMax(d:Derived,combatDrain:number) {
+  return Math.max(1,(d.restedMax??d.values.hp)-5*combatDrain);
+}
+
+export function dailyReset(time:number,last:number|null,hp:number,d:Derived,books:Books,extensions:Extensions,combatDrain=0) {
   if (!Number.isFinite(time) || (last!==null && (!Number.isFinite(last) || time-last<86400))) throw new RangeError("tooSoon");
   const slots:Books = {};
   for (const [key,row] of Object.entries(books)) slots[key] = {...row,spent:[]};
@@ -74,7 +78,7 @@ export function dailyReset(time:number,last:number|null,hp:number,d:Derived,book
   for (const [key,pool] of Object.entries(extensions.pools)) {
     pools[key] = {...pool,spent:pool.refresh==="rest" ? 0 : pool.spent};
   }
-  const cap=Math.min(d.restedMax??d.values.hp,d.values.hp);
+  const cap=recoveryMax(d,combatDrain);
   return {time,hp:hp>=cap ? hp : Math.min(cap,hp+d.level),slots,pools};
 }
 

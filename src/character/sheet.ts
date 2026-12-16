@@ -7,6 +7,7 @@ import { vitalPatch } from "../depth/rules";
 import { healthState, lifeLabel, restVitals } from "../depth/health";
 import type { Actor } from "./actor";
 import { dailyReset } from "./daily";
+import { drainedLevels } from "./stature";
 import { abilities, coins, jobs, totals } from "./rules";
 import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
 import { wolf } from "./companion";
@@ -95,7 +96,7 @@ async function rest(a:Actor) {
   const s = a.system;
   const time = Math.floor(game.time.worldTime);
   if (s.lastRest!==null && time-s.lastRest<86400) return ui.notifications.warn(t("tooSoon"));
-  const reset = dailyReset(time,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions);
+  const reset = dailyReset(time,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions,drainedLevels(a));
   const hp=restVitals(a,reset.hp).hp;
   if (!await confirm(t("rest"),`${t("restHint")}\nHP ${s.hp.value} → ${hp}`)) return;
   await turnWrite(async()=>{

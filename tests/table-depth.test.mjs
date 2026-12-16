@@ -1,11 +1,12 @@
 import { afterEach, it, expect, vi } from "vitest";
 import { character, protectedPath } from "../src/character/actor";
-import { casting } from "../src/character/daily";
+import { casting, dailyReset } from "../src/character/daily";
+import { plan as planTime } from "../src/time/panel";
 import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, state, zeros } from "../src/depth/rules";
 import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
 import { dueLabels, treat, undoDepth, view } from "../src/depth/service";
 import { concentration, focusForm, resolveFocus } from "../src/depth/concentration";
-import { healthState, highlight, profile, restVitals } from "../src/depth/health";
+import { healthState, highlight, profile, restVitals, syncCon } from "../src/depth/health";
 import { restPatch } from "../src/character/sheet";
 import { difficulty } from "../src/lab/actions";
 import { activeHold, recordedHold } from "../src/lab/relations";
@@ -167,9 +168,12 @@ it("restores a chosen non-CON drain and uses full healing for nonlethal damage e
   a.system.abilityDrain.dex=2;a.system.abilityDrain.con=2;
   await treat(view(a),{kind:"restore",ability:"dex"});
   expect([a.system.abilityDrain.dex,a.system.abilityDrain.con]).toEqual([0,2]);
-  a.system.hp.value=34;a.system.nonlethal=12;a.system.survival.bleed=3;
+  // The remaining two points of CON drain lower this five-HD hero's cap to 30.
+  a.system.hp.max=character(a).values.hp;
+  expect(a.system.hp.max).toBe(30);
+  a.system.hp.value=29;a.system.nonlethal=12;a.system.survival.bleed=3;
   await treat(view(a),adjust("hp",10));
-  expect([a.system.hp.value,a.system.nonlethal,a.system.survival.bleed]).toEqual([35,2,0]);
+  expect([a.system.hp.value,a.system.nonlethal,a.system.survival.bleed]).toEqual([30,2,0]);
 });
 it("handles zero, dying, Diehard, stable, death and nonlethal thresholds without changing the base build",()=>{
   const {a}=fixture(),v=snapshot(a),life=()=>state(v,12,5,false);
@@ -436,10 +440,11 @@ it("clears stability when restoration refunds an active energy drain and restore
   await reverse(c,events(c).at(-1).id);
   expect([b.system.hp.value,b.system.survival.stable]).toEqual([-2,true]);
 });
-it.each([[5,2,1],[10,0,2]])("caps restoration at the post-cancellation maximum of %i HP",async(max,con,levels)=>{
+it.each([[5,2,1,1,5],[10,0,2,1,10],[5,2,1,-4,4],[10,2,2,-4,9]])(
+  "restores to a %i HP cap with CON damage %i, combat drain %i and starting HP %i",async(max,con,levels,hp,expected)=>{
   const {b,c,turns}=spellFixture("restoration",{recovery:"con"});
   const target=turns[1];
-  Object.assign(b.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:1,max:1,temp:0}});
+  Object.assign(b.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:hp,max:1,temp:0}});
   b.system.abilityDamage.con=con;
   b.toObject=()=>({system:{...copy(b.system),hp:{...b.system.hp,max}}});
   replaceCombatSizes(new Map(),new Map([[b.uuid,levels]]));
@@ -449,9 +454,29 @@ it.each([[5,2,1],[10,0,2]])("caps restoration at the post-cancellation maximum o
   await castMenu(activeTurn());
   const cast=events(c).at(-1);
   expect(cast.cancel).toContain(`${id(88)}:${target.id}`);
-  expect([b.system.hp.value,b.system.abilityDamage.con]).toEqual([max,0]);
+  expect([b.system.hp.value,b.system.abilityDamage.con]).toEqual([expected,0]);
   await reverse(c,cast.id);
-  expect([b.system.hp.value,b.system.abilityDamage.con]).toEqual([1,con]);
+  expect([b.system.hp.value,b.system.abilityDamage.con]).toEqual([hp,con]);
+});
+it.each([[5,1,-4,4],[10,2,-4,9],[5,1,1,5]])(
+  "preserves prior wounds when clearing CON damage and persistent temporary drain at a %i HP cap",async(max,temp,hp,expected)=>{
+  const {a}=fixture();
+  Object.assign(a.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:hp,max:1,temp:0}});
+  a.system.abilityDamage.con=2;
+  a.system.negativeLevels.temp=temp;
+  a.toObject=()=>({system:{...copy(a.system),hp:{...a.system.hp,max}}});
+  const before=snapshot(a);
+  await treat(view(a),{kind:"restore",ability:"con"});
+  expect([a.system.hp.value,a.system.abilityDamage.con,a.system.negativeLevels.temp]).toEqual([expected,0,0]);
+  await undoDepth(a);expect(snapshot(a)).toEqual(before);
+});
+it("preserves the CON loss when a simultaneous new negative level would flatten both maxima",()=>{
+  const {a}=fixture();
+  Object.assign(a.system,{build:null,npcScores:{con:12},creature:{level:3},hp:{value:4,max:5,temp:0}});
+  const before=snapshot(a),after=applyTreatment(before,adjust("temp",1),clock,opts);
+  after.abilityDamage.con=2;
+  syncCon(a,before,after);
+  expect(after.hp).toBe(-4);
 });
 it.each(["restore","restorePermanent","negativeSave","adjust"])("caps HP at the real maximum on %s without a CON change",async kind=>{
   const {a,rolls}=fixture();
@@ -463,11 +488,47 @@ it.each(["restore","restorePermanent","negativeSave","adjust"])("caps HP at the 
   expect(a.system.hp.value).toBe(5);
   await undoDepth(a);expect(a.system.hp.value).toBe(1);
 });
-function woundedBonus(actor) {
-  actor.system.house.entries=[{kind:"adjust",target:"hp",amount:5,when:"wounded",ability:"con",type:"luck",reason:"Test"}];
-  actor.system.hp.value=24;
+function woundedBonus(actor,amount=5,hp=24) {
+  actor.system.house.entries=[{kind:"adjust",target:"hp",amount,when:"wounded",ability:"con",type:"luck",reason:"Test"}];
+  actor.system.hp.value=hp;
   actor.system.hp.max=character(actor).values.hp;
 }
+it.each([[0,28],[5,29],[-5,28]])("caps daily and clock-panel rest under one combat drain and wounded HP adjustment %i",async(amount,hp)=>{
+  const {a,start}=fixture();start();
+  replaceCombatSizes(new Map(),new Map([[a.uuid,1]]));
+  if(amount)woundedBonus(a,amount,hp);
+  else a.system.hp.value=hp;
+  a.system.hp.max=character(a).values.hp-5;
+  const {spellSlots,extensions}=a.system;
+  const reset=dailyReset(day,null,hp,character(a),spellSlots,extensions,1);
+  expect(reset.hp).toBe(30);
+  expect(restPatch(a,day,reset.hp)["system.hp.value"]).toBe(30);
+  const plan=await planTime(100,day,{rest:[a.id],effects:false,summons:false,craft:false});
+  expect(plan.rests[0]).toMatchObject({natural:30,hp:30});
+});
+it.each([-5,5])("uses the unwounded threshold for healing, rest and CON recovery with a %i HP rule",async amount=>{
+  const {a}=fixture();
+  woundedBonus(a,amount,30);
+  const {spellSlots,extensions}=a.system;
+  expect(dailyReset(day,null,30,character(a),spellSlots,extensions).hp).toBe(35);
+  await treat(view(a),adjust("hp",10));
+  expect([a.system.hp.value,character(a).values.hp]).toEqual([35,35]);
+  await undoDepth(a);
+  a.system.hp.value=34;a.system.abilityDamage.con=1;
+  expect(restVitals(a,34).hp).toBe(34);
+  expect(restVitals(a,35).hp).toBe(35);
+  await treat(view(a),adjust("con",-1));
+  expect(a.system.hp.value).toBe(34);
+});
+it.each([-5,5])("heals past the wounded-only %i adjustment without exceeding the drained spell cap",async amount=>{
+  const {b,c,turns}=spellFixture("cure-light-wounds",{},{amount:10});
+  replaceCombatSizes(new Map(),new Map([[b.uuid,1]]));
+  woundedBonus(b,amount);b.system.hp.max-=5;
+  await castMenu(activeTurn());
+  expect(b.system.hp.value).toBe(30);
+  expect(events(c)[0].results[turns[1].id].healing).toBe(6);
+  await reverse(c,events(c)[0].id);expect(b.system.hp.value).toBe(24);
+});
 it.each([0,1])("caps direct healing at the unwounded maximum with %i persistent levels and restores the wound on undo",async levels=>{
   const {a}=fixture();
   a.system.negativeLevels.temp=levels;

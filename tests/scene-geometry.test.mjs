@@ -30,7 +30,7 @@ async function rejectBoth(head,record) {
 it("keeps offline platform data out of online and historical formats, including signed records",async()=>{
   const textures={scaleX:1,scaleY:1,offsetX:0,offsetY:3};
   const record={...base,scene:{...simple,levels:[{_id:ground,name:"Floor",textures,elevation:{bottom:0,top:20}}]}};
-  for (const exporter of ["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12"]) {
+  for (const exporter of ["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12","1.4.13"]) {
     const current={...header,exporter};
     const archive=await makeZip(current,[record],{});
     expect((await readZip(archive)).rows[0].scene.levels[0].textures).toEqual(textures);
