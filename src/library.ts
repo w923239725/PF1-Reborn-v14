@@ -14,6 +14,9 @@ import { decision, type Status } from "./governance/policy";
 import { hint } from "./governance/changes";
 import { extension, listed, managedPack, packEntry } from "./governance/registry";
 import { language } from "./content/locale";
+import { liveInput } from "./flow";
+import { context } from "./prereq/context";
+import { filterChoices, filterControl } from "./prereq/selector";
 
 const selectBook = () => classes.map(k => `<option value="${k}">${tr(k)}</option>`).join("");
 const readable = (p?: LabPack) => p?.visible && p.testUserPermission(game.user, "OBSERVER");
@@ -149,7 +152,8 @@ export async function search(query: string, book?: string, level?:number, ranked
   return rows;
 }
 
-async function library() {
+async function library(actor?:foundry.documents.Actor) {
+  const owned=()=>actor?.type==="character" && actor.isOwner && searchable(actor) && game.actors.get(actor.id)===actor;
   const filter = await input(tr("search"), `<input name="q" placeholder="${tr("query")}">
     <select name="book"><option value="">${tr("all")}</option>${selectBook()}</select>
     <label>${tr("level")}<select name="level"><option value="">—</option>${Array.from({length:10},(_,n)=>`<option>${n}</option>`).join("")}</select></label>
@@ -158,8 +162,10 @@ async function library() {
   const rows = await search(String(filter.q ?? ""), isBook(filter.book) ? filter.book : undefined,
     filter.level==="" || filter.level==null?undefined:Number(filter.level),filter.ranked===true);
   if (!rows.length) return ui.notifications.info(tr("none"));
-  const result = await input(`${tr("search")} · ${rows.length}`, `<select name="index" size="10" required>
-    ${rows.map((row,i) => `<option value="${i}" ${hint(row)}>${esc(row.name)}${row.reason?` · ${esc(row.reason)}`:""}</option>`).join("")}</select>`);
+  const inspect=owned();
+  const result = await liveInput(`${tr("search")} · ${rows.length}`, `${inspect?filterControl():""}<select name="index" size="10" data-prereq required>
+    ${rows.map((row,i) => `<option value="${i}" data-content-id="${esc(row.contentId??"")}" ${hint(row)}>${esc(row.name)}${row.reason?` · ${esc(row.reason)}`:""}</option>`).join("")}</select>`,
+    tr("next"),root=>{if (inspect) filterChoices(root,()=>actor && owned()?context(actor):null);});
   if (result) await rows[Number(result.index)].open();
 }
 
@@ -223,7 +229,7 @@ export function initLibrary() {
   Hooks.on("renderCreatureSheet", ({actor},html) => {
     const parent = html.querySelector<HTMLElement>(".reborn-card");
     if (!parent || parent.querySelector("[data-reborn=search]")) return;
-    button(parent,"search",library);
+    button(parent,"search",()=>library(actor));
     if (actor.isOwner) button(parent,"book",() => configure(actor));
     const origin = actor.getFlag(scope,"origin.report");
     if (game.user.isGM && typeof origin === "string") button(parent,"report",() => confirm(tr("report"),origin));

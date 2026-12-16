@@ -18,6 +18,7 @@ export function checkCore(rows) {
     "leadership","masterCraftsman"]);
   const legacyKeys=new Map([["Craft Magic Arms and Armor","craftArms"],["Craft Wondrous Item","craftWondrous"]]);
   for (const f of feats) {
+    if (!f.prerequisites) throw Error(`Missing CRB prerequisites: ${f.contentId}`);
     const key=legacyKeys.get(f.en.name)??f.en.name.replaceAll("'","").toLowerCase().replace(/[^a-z0-9]+(.)/g,(_,c)=>c.toUpperCase());
     const tier=automatic.has(key)?"L1":assisted.has(key)?"L2":adjudicated.has(key)?"L4":"L3";
     if (f.key!==key || f.tier!==tier)

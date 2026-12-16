@@ -4,12 +4,29 @@ import { internalPassage } from "../lab/passage";
 import { internalRefund } from "../spells/consumable";
 import { actorRefs, additions, itemRefs, restricted } from "./changes";
 import { plain } from "./sources";
+import { guardAddition, type Approval } from "../prereq/admission";
 
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
-type Options={rebornReason?:string;rebornLedger?:boolean};
+type Options=Approval & {rebornLedger?:boolean};
 type Image={system?:Actor["system"];items?:{_id?:string;system?:Item["system"]}[]};
 const audit=`flags.${scope}.governanceApproval`;
+function hasReceipts(image:object):boolean {
+  const flags=Reflect.get(image,"flags")?.[scope];
+  if (flags && ["prereqApproval","auditMarks","governanceApproval"].some(key=>Object.hasOwn(flags,key))) return true;
+  if (Object.keys(image).some(key=>/^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval)(?:\.|$)/.test(key))) return true;
+  const items=Reflect.get(image,"items"),delta=Reflect.get(image,"delta");
+  return (Array.isArray(items) && items.some(hasReceipts)) || (!!delta && typeof delta==="object" && hasReceipts(delta));
+}
+function checkCreation(image:object,data:object,userId:string) {
+  if (!hasReceipts(image) && !hasReceipts(data)) return;
+  checkGM();
+  if (game.user.id!==userId) throw Error("Mismatched receipt writer");
+}
+function incoming(before:Image,after:Image,changes:ReturnType<typeof additions>) {
+  const choices=after.system?.build?.steps.flatMap((s,i)=>s.choice && before.system?.build?.steps[i]?.choice!==s.choice?[s.choice]:[])??[];
+  return [...choices,...changes.flatMap(r=>r.contentId?[r.contentId]:[])];
+}
 function refs(image:Image) {
   return [...actorRefs(image.system??{}),...(image.items??[]).flatMap(i=>itemRefs(i.system??{}).map(r=>
     ({...r,use:`${i._id??"new"}:${r.use}`})))];
@@ -47,26 +64,41 @@ export function initGuards() {
     Hooks.on(creating?"preCreateItem":"preUpdateItem",(item,data,options,userId)=>safeguard(()=>{
       if (internalItemWrite(item,options) || !creating && internalRefund(item,data,options.rebornRefund,userId)) return;
       const current=item.toObject();
+      if (creating) checkCreation(current,data,userId);
       const next=creating?current:project(current,data);
-      return authorize(item,data,creating,options,userId,additions(creating?[]:itemRefs(current.system),itemRefs(next.system)));
+      const changes=additions(creating?[]:itemRefs(current.system),itemRefs(next.system));
+      if (authorize(item,data,creating,options,userId,changes)===false) return false;
+      if (item.parent && changes.length) return guardAddition(item.parent,item,data,creating,
+        changes.flatMap(r=>r.contentId?[r.contentId]:[]),options,userId);
     }));
     Hooks.on(creating?"preCreateActor":"preUpdateActor",(actor,data,options,userId)=>safeguard(()=>{
       if (!creating && !relevant(data)) return;
       const current:Image=actor.toObject();
-      return authorize(actor,data,creating,options,userId,additions(creating?[]:refs(current),refs(creating?current:project(current,data))));
+      if (creating) checkCreation(current,data,userId);
+      const next=creating?current:project(current,data);
+      const changes=additions(creating?[]:refs(current),refs(next));
+      if (authorize(actor,data,creating,options,userId,changes)===false) return false;
+      const ids=incoming(creating?{}:current,next,changes);
+      if (ids.length) return guardAddition(actor,actor,data,creating,ids,options,userId,next.system?.build);
     }));
     Hooks.on(creating?"preCreateToken":"preUpdateToken",(token,data,options,userId)=>safeguard(()=>{
       if (creating && internalPassage(token,userId)) return;
       if (!creating && !Object.keys(data).some(k=>/^(?:==|-=)?(?:actorId|actorLink|delta)(?:\.|$)/.test(k))) return;
       const before={actorId:token.actorId,delta:token.toObject().delta};
+      if (creating) checkCreation(before,data,userId);
       const next=creating?before:project(before,data);
       const origin=game.actors.get(next.actorId);
       const changed=creating || next.actorId!==before.actorId;
       const extra=changed?actorRefs({creature:origin?.system.creature}):[];
       // A sparse delta omits inherited spells. Compare against the complete synthetic actor.
-      const image=(changed?origin:token.actor)?.toObject()??{};
+      const actor=changed?origin:token.actor;
+      const image=actor?.toObject()??{};
       const delta=next.delta??{};
-      return authorize(token,data,creating,options,userId,[...extra,...additions(refs(image),refs(project(image,delta)))]);
+      const merged:Image=project(image,delta);
+      const changes=additions(refs(image),refs(merged));
+      if (authorize(token,data,creating,options,userId,[...extra,...changes])===false) return false;
+      const ids=incoming(image,merged,changes);
+      if (actor && ids.length) return guardAddition(actor,null,data,creating,ids,options,userId,merged.system?.build);
     }));
   }
   Hooks.on("preUpdateActorDelta",(doc,changes,options,userId)=>safeguard(()=>{
@@ -74,6 +106,10 @@ export function initGuards() {
     const actor=doc.syntheticActor;
     if (!actor) return false;
     const image=actor.toObject();
-    return authorize(actor,changes,false,options,userId,additions(refs(image),refs(project(image,changes))));
+    const next=project(image,changes);
+    const added=additions(refs(image),refs(next));
+    if (authorize(actor,changes,false,options,userId,added)===false) return false;
+    const ids=incoming(image,next,added);
+    if (ids.length) return guardAddition(actor,null,changes,false,ids,options,userId,next.system.build);
   }));
 }

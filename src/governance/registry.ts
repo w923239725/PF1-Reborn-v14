@@ -5,6 +5,7 @@ import { scope } from "../lab/authority";
 import { allSpells, byDoc, byId } from "../spells/catalog";
 import { classes, type SpellDefinition } from "../spells/schema";
 import { sizeBuffs } from "../spells/size";
+import { prerequisites, validateDependencies } from "../prereq/schema";
 import { books, bookSchema, corePack, extensionId, plain, resourceId, sourceId, type Identity } from "./sources";
 
 const label=z.strictObject({name:plain,description:z.string().trim().min(1).max(8000).refine(safeContentText)});
@@ -13,7 +14,7 @@ const manifest=z.strictObject({
   entries:z.array(z.strictObject({
     pack:sourceId,type:z.enum(["race","class","skill","trait","feat","gear","spell","npc","character"]),
     contentId:resourceId,docId:z.string().regex(/^[a-zA-Z0-9]{16}$/),sourcePage:plain.optional(),en:label,cn:label,
-    subtype:z.enum(subtypes).optional(),
+    subtype:z.enum(subtypes).optional(),prerequisites:prerequisites.optional(),
     bindings:z.array(z.strictObject({book:z.enum(classes),level:z.int().min(0).max(9)})).min(1).max(7).optional()
   }).refine(e=>e.type==="gear" || e.subtype===undefined)).min(1).max(5000)
 });
@@ -104,6 +105,8 @@ export function registerContentPack(value:unknown) {
     ids.add(id);docs.add(docId);
     return lock({...entry,sourcePack,sourceBook,...(entry.type==="gear" && {subtype:entry.subtype??"gear"})});
   });
+  // A module can be unloaded independently: do not introduce dependencies on another optional pack.
+  validateDependencies([...catalog,...rows]);
   installed.set(sourcePack,rows);
   for (const r of rows) {
     registered.set(r.contentId,r);

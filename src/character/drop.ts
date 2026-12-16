@@ -9,11 +9,12 @@ import { allSpells, byId } from "../spells/catalog";
 import { esc, tr } from "../spells/display";
 import { classes, type SpellDefinition } from "../spells/schema";
 import { character, cn, designated, guard, label, stamp, type Actor } from "./actor";
-import { featLevel } from "./craft-feats";
+import { admit, notice, objective, strict } from "../prereq/admission";
+import { context } from "../prereq/context";
 import { casting } from "./daily";
 import { validRule } from "./house";
 import { feats, type Derived } from "./rules";
-import { catalogById, catalogByDoc, packItem, safeContentText } from "../content/catalog";
+import { catalog as entries, catalogById, catalogByDoc, packItem, safeContentText } from "../content/catalog";
 import { branchId, specialties } from "../content/character";
 import { extension, listed, sourceOf } from "../governance/registry";
 import { extensionId } from "../governance/sources";
@@ -23,7 +24,7 @@ type Item = foundry.documents.Item & {documentName:string; uuid:string};
 type Data = Record<string, unknown>;
 type Type = "gear"|"spell"|"feat"|"buff"|"race"|"class"|"trait"|"skill";
 type Source = {uuid:string; id:string; pack?:string};
-type Template = {name:string; type:Type; system:Data; spell?:SpellDefinition; feat?:typeof feats[number]};
+type Template = {name:string; type:Type; system:Data; spell?:SpellDefinition; feat?:string};
 type BookPlan = {key:string; known:string[]; notice:string} | {key?:never; notice:string};
 type Drag = {type:"Item"; uuid?:unknown};
 
@@ -116,6 +117,9 @@ function catalog(item:Item,p:Source,ref:string) {
 }
 
 function featKey(name:string,id?:string) {
+  if (id) return catalogById.get(id)?.type==="feat"?id:undefined;
+  const matches=entries.filter(e=>e.type==="feat" && [e.contentId,e.cn.name,e.en.name].some(n=>norm(n)===norm(name)));
+  if (matches.length===1) return matches[0].contentId;
   const craft = {craftArms:"Craft Magic Arms and Armor",craftWondrous:"Craft Wondrous Item"} as Record<string,string>;
   return feats.find(key=>{
     const entry=catalogById.get(key);
@@ -171,7 +175,7 @@ function template(item:Item,p:Source):Template {
       out.spell = catalog(item,p,ref);
       system.contentId = out.spell?.id ?? "";
     } else if (type==="feat") {
-      out.feat = entry?.type==="feat"?feats.find(k=>k===entry.key):featKey(name,ref);
+      out.feat = entry?.type==="feat"?entry.key:featKey(name,ref);
       system.contentId = entry?.type==="feat"?entry.contentId:out.feat??"";
     } else {
       system.enabled = boolean(s.enabled,true);
@@ -200,24 +204,6 @@ function template(item:Item,p:Source):Template {
     system.technique = parsed.data;
   }
   return out;
-}
-
-function featNotice(a:Actor,t:Template,hero?:Derived) {
-  const key = t.feat;
-  if (!key || !hero) return say("专长已作为卡片条目保留；请核对前置。","Feat kept on the card; check prerequisites manually.");
-  const held = (k:typeof feats[number]) => hero.taken.includes(k) ||
-    [...a.items].some(i=>i.type==="feat" && featKey(i.name,i.system.contentId)===k);
-  const missing:string[] = [];
-  const cl = Object.entries(featLevel).find(([id])=>id===key)?.[1];
-  if (cl && !classes.some(b=>casting(hero,b,0).cl>=cl)) missing.push(`CL ${cl}`);
-  if (["powerAttack","cleave"].includes(key) && (hero.score.str<13 || hero.values.bab<1)) missing.push("STR 13 / BAB 1");
-  if (key==="cleave" && !held("powerAttack")) missing.push(label("powerAttack"));
-  if (["dodge","mobility"].includes(key) && hero.score.dex<13) missing.push("DEX 13");
-  if (key==="mobility" && !held("dodge")) missing.push(label("dodge"));
-  if (key==="combatExpertise" && hero.score.int<13) missing.push("INT 13");
-  if (key==="deadlyAim" && (hero.score.dex<13 || hero.values.bab<1)) missing.push("DEX 13 / BAB 1");
-  if (key==="naturalSpell" && (hero.score.wis<13 || !hero.features.includes("wildShape"))) missing.push(`WIS 13 / ${label("wildShape")}`);
-  return missing.length ? `${say("已保留专长，未满足前置","Feat kept; unmet prerequisites")}: ${missing.join(" · ")}` : "";
 }
 
 function protectsUndo(a:Actor, raw:Data) {
@@ -260,10 +246,14 @@ function existing(a:Actor,t:Template,p:Source) {
 }
 
 async function apply(a:Actor,p:Source,item:Item,initial:Template) {
+  if (initial.type!=="spell" && existing(a,initial,p))
+    return ui.notifications.info(say("卡上已有此模板。","This template is already on the card."));
   const expected = stamp(a);
-  const options=await approval(itemRefs(initial.system));
-  if (!options) return;
-  await turnWrite(async()=>{
+  const policy=await approval(itemRefs(initial.system));
+  if (!policy) return;
+  const ids=itemRefs(initial.system).flatMap(r=>r.contentId?[r.contentId]:[]);
+  await admit(a,ids,context(a),permit=>turnWrite(async()=>{
+    const options={...policy,...permit};
     guard(a,expected);
     if (item.type==="gear") await ensureSettled();
     const fresh=await resolve(a,p);
@@ -275,7 +265,7 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
     const t = template(item,p);
     Object.assign(t.system,sourceOf({...item.system,...t.system}));
     if (JSON.stringify(initial)!==JSON.stringify(t)) throw new LabError("Conflict");
-    const hero = a.system.build && (t.type==="spell" || t.type==="feat") ? character(a) : undefined;
+    const hero = a.system.build && t.type==="spell" ? character(a) : undefined;
     const plan = t.type==="spell" ? bookPlan(a,t.spell,hero) : undefined;
     const found = existing(a,t,p);
     let added:string|undefined;
@@ -294,20 +284,19 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
       if (live.key) {
         if (live.key!==plan.key || JSON.stringify(live.known)!==JSON.stringify(plan.known)) throw new LabError("Conflict");
         const patch={[`system.spellSlots.${live.key}.known`]:live.known};
-        const saved = options.rebornReason?await a.update(patch,options):await a.update(patch);
+        const saved = options.rebornReason || options.rebornPrereq?await a.update(patch,options):await a.update(patch);
         if (!saved || JSON.stringify(a.system.spellSlots[live.key]?.known)!==JSON.stringify(live.known)) throw new LabError("Uncertain");
       }
       ui.notifications.info(live.notice);
     } else if (plan) ui.notifications.info(plan.notice);
     else if (found) ui.notifications.info(say("卡上已有此模板。","This template is already on the card."));
     else {
-      const notice = t.type==="feat" ? featNotice(a,t,hero) : "";
-      if (notice) ui.notifications.warn(notice);
+      if (t.type==="feat" && !t.system.contentId) ui.notifications.warn(say("自定义专长需核对前置。","Review custom feat prerequisites."));
       else ui.notifications.info(t.type==="feat"
         ? say("专长已加入角色卡；未更改升级记录。","Feat added to the card; level-up history is unchanged.")
         : say("已加入角色卡。","Added to the character card."));
     }
-  });
+  }));
 }
 
 async function drop(a:Actor,p:Source) {
@@ -317,6 +306,10 @@ async function drop(a:Actor,p:Source) {
   if (designated()) return apply(a,p,item,t);
   const denied=restricted(itemRefs(t.system));
   if (denied.length) return ui.notifications.warn(denied[0].reason);
+  const ids=itemRefs(t.system).flatMap(r=>r.contentId?[r.contentId]:[]);
+  const f=context(a),notes=notice(ids,f);
+  if (notes.length) ui.notifications.warn(esc(notes.join("\n")));
+  if (strict() && objective(ids,f).length) return;
   const handoff = say("请指定 GM 核对来源并拖入角色卡。","Ask the designated GM to verify the source and drop it onto the card.");
   if (game.user.isGM) return ui.notifications.warn(handoff);
   let gm:LabUser;

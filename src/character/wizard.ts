@@ -4,11 +4,11 @@ import { turnWrite } from "../lab/turn";
 import { confirm, esc, input } from "../spells/display";
 import { character, inventory, label as t, stamp, write } from "./actor";
 import type { Actor } from "./actor";
-import { abilities, advance, allowance, choiceList, derive, dice, featSlots, feats, jobs, Prerequisite,
+import { abilities, planLevel, allowance, choiceList, derive, dice, featSlots, jobs,
   races, replacements, totals } from "./rules";
 import type { Build, Job, Level, Overrides, Scores } from "./rules";
 import { skills } from "./skills";
-import { skillLabel } from "../content/view";
+import { growthLabel, skillLabel } from "../content/view";
 import { companionHP } from "./companion";
 import type { Ruling } from "./house";
 import { sourceRules } from "./house";
@@ -18,15 +18,23 @@ import { tr } from "../spells/display";
 import { approval, buildRefs, hint } from "../governance/changes";
 import { decision } from "../governance/policy";
 import { catalog } from "../content/catalog";
+import { liveInput } from "../flow";
+import { facts } from "../prereq/check";
+import { context, selections } from "../prereq/context";
+import { filterChoices, filterControl } from "../prereq/selector";
+import { admit } from "../prereq/admission";
+
+const feats=catalog.filter(r=>r.type==="feat").map(r=>r.contentId);
 
 export function select(name:string,values:readonly string[],optional=false) {
   const check=decision();
   const kind=name==="race"?"race":name==="job"?"class":/^(feat\d+|bonusFeat)$/.test(name)?"feat":undefined;
-  return `<label>${t(name)}<select name="${name}">${optional ? '<option value="">—</option>' : ""}
+  const inspect=kind==="feat" || name==="choice";
+  return `<label>${t(name)}<select name="${name}"${inspect?" data-prereq":""}>${optional ? '<option value="">—</option>' : ""}
     ${values.map(v=>{
       const e=kind && catalog.find(r=>r.type===kind && r.key===v);
       const status=e && check(e);
-      return `<option value="${v}"${status?.reason?` ${hint(status)} ${game.user.isGM?"":"disabled"}`:""}>${t(v)}</option>`;
+      return `<option value="${esc(v)}"${inspect?` data-content-id="${esc(v)}"`:""}${status?.reason?` ${hint(status)} ${game.user.isGM?"":"disabled"}`:""}>${esc(kind==="feat"?growthLabel(v):t(v))}</option>`;
     }).join("")}</select></label>`;
 }
 
@@ -56,6 +64,7 @@ function levelForm(b:Build,job:Job) {
   return `<b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b>
     ${next===1 ? "" : `<label>${t("die")}${numeric("die",dice[job]/2+1,1,dice[job])}</label>`}
     ${next%4===0 ? select("boost",abilities) : ""}
+    ${count || choice.length?filterControl():""}
     ${choice.length ? select("choice",choice) : ""}
     ${job==="wizard" && rank===1 ? `<label><input type="checkbox" name="specialist">${t("specialist")}</label>` : ""}
     ${job==="druid" && rank===1 ? Object.keys(replacements).map(k=>
@@ -79,7 +88,29 @@ function summary(b:Build,actor?:Actor) {
     abilities.map(k=>`${t(k)} ${d.score[k]}`).join(" · "),
     `HP ${v.hp} · AC ${v.ac}/${v.touch}/${v.flat} · BAB ${v.bab} · CMB ${v.cmb} · CMD ${v.cmd}`,
     `${t("fort")} ${v.fort} · ${t("ref")} ${v.ref} · ${t("will")} ${v.will}`,
-    [...d.taken,...d.features].map(t).join(" · "),step.exception?.reason ?? ""].join("\n");
+    [...d.taken,...d.features].map(growthLabel).join(" · "),step.exception?.reason ?? ""].join("\n");
+}
+
+function projected(b:Build,a?:Actor) {
+  return a?context(a,b):facts(b,derive(b,startingBag()));
+}
+
+function preview(root:HTMLElement,b:Build,job:Job,actor?:Actor) {
+  filterChoices(root,()=>{
+    const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
+    const boost=abilities.find(key=>key===field("boost"));
+    const step:Level={job,die:dice[job],choice:field("choice")??"",boost,
+      specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
+      variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
+      ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
+      feats:["feat0","feat1","feat2","bonusFeat"].flatMap(k=>field(k)?[field(k)!]:[])};
+    try {return projected({...b,steps:[...b.steps,step]},actor);}
+    catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      ui.notifications.warn(t(error.message));
+      return null;
+    }
+  });
 }
 
 function dailyState(actor:Actor) {
@@ -103,7 +134,7 @@ export async function wizard(actor?:Actor) {
   if (!name || name.length>100) throw new LabError("Invalid");
   const build:Build = prior ?? {version:1,race:pick(races,first.race),flexible:pick(abilities,first.flexible),
     scores:Object.fromEntries(abilities.map(k=>[k,integer(first[k],1,50)])) as Scores,steps:[]};
-  const form = await input(title,levelForm(build,job));
+  const form = await liveInput(title,levelForm(build,job),tr("next"),root=>preview(root,build,job,actor));
   if (!form) return;
   const step:Level = {
     job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
@@ -114,22 +145,23 @@ export async function wizard(actor?:Actor) {
     ...(form.specialist===true ? {specialist:true} : {})
   };
   let next:Build;
-  try { next = advance(build,step); }
+  try { next = planLevel(build,step); }
   catch (error) {
     if (error instanceof RangeError) return ui.notifications.warn(t(error.message));
-    if (!(error instanceof Prerequisite)) throw error;
-    const missing = error.missing.map(k=>k.includes(" ") ? k : t(k)).join(", ");
-    ui.notifications.warn(`${t("blocked")}: ${missing}`);
-    const exception = await input(t("blocked"),`<p>${esc(missing)}</p><label>${t("exception")}
-      <input name="reason" maxlength="250" required></label>`,t("approve"));
-    if (!exception || typeof exception.reason!=="string" || !exception.reason.trim()) return;
-    checkGM();
-    next = advance(build,step,{gm:game.user.id,reason:exception.reason});
+    throw error;
   }
   const worldRules=JSON.stringify(startingBag().rules);
-  const options=await approval(buildRefs({...next,steps:[step]}).filter(r=>!prior || r.use!=="race"));
-  if (!options) return;
+  const policy=await approval(buildRefs({...next,steps:[step]}).filter(r=>!prior || r.use!=="race"));
+  if (!policy) return;
   if (!await confirm(title,`${name}\n${summary(next,actor)}`)) return;
+  await admit(actor,selections(next),projected(next,actor),async permit=>{
+    const options={...policy,...permit};
+    await saveLevel(next,actor,before,name,worldRules,options);
+  });
+}
+
+async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefined,name:string,
+                         worldRules:string,options:import("../prereq/admission").Approval) {
   if (!actor || !before) {
     await turnWrite(async()=>{
       checkGM();

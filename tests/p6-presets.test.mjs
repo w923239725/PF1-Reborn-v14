@@ -78,6 +78,17 @@ it("syncs and rolls back only the GM toolbox switch, not local rosters, maps or 
   await rollback(saved());
   expect(values.get(`${scope}.gmPrep`)).toBe(true);
 });
+it("round-trips the world prerequisite mode and rejects unknown modes",async()=>{
+  const {add,values}=fixture();
+  add(scope,"prerequisiteMode",String,"soft");
+  const row=collect().find(r=>r.key==="prerequisiteMode");
+  expect(row.scope).toBe("world");
+  expect(()=>encode([{...row,value:"ignore"}])).toThrow();
+  await apply(diff(decode(encode([{...row,value:"strict"}])).result));
+  expect(values.get(`${scope}.prerequisiteMode`)).toBe("strict");
+  await rollback(saved());
+  expect(values.get(`${scope}.prerequisiteMode`)).toBe("soft");
+});
 it("transfers only client theme choices and leaves snapshots without theme alone",async()=>{
   const {add,values}=fixture();
   const old=encode(collect());

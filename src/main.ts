@@ -30,6 +30,7 @@ import { initContentPanel } from "./content/panel";
 import { initHud, refreshHud } from "./hud/dock";
 import { initGovernance } from "./governance";
 import { initPrep } from "./prep";
+import { initAudit } from "./prereq/panel";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -112,6 +113,7 @@ Hooks.once("init", () => {
   initImport();
   initDrops();
   initGovernance(refreshHud);
+  initAudit();
   initPrep();
   initHud();
 });

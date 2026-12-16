@@ -225,7 +225,7 @@ declare const CONFIG: {
   Actor: { dataModels: Record<"character" | "npc", typeof foundry.abstract.TypeDataModel> };
   Item: { dataModels: Record<"gear" | "spell" | "feat" | "buff" | "race" | "class" | "trait" | "skill", typeof foundry.abstract.TypeDataModel> };
 };
-interface LabSheet { render(options: {force: true}): Promise<unknown> }
+interface LabSheet { element?:HTMLElement; render(options: {force: true}): Promise<unknown> }
 interface LabPack {
   index?:{has(id:string):boolean;get(id:string):{system?:import("./governance/sources").Identity & {creature?:import("./governance/sources").Identity}}|undefined};
   collection: string;
@@ -377,6 +377,8 @@ declare const game: {
     register(scope:string,key:"settlement",options:{name:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     get(scope:string,key:"flow"):string;
     get(scope:string,key:"theme"):string;
+    get(scope:string,key:"prerequisiteMode"):string;
+    register(scope:string,key:"prerequisiteMode",config:{name:string;hint:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     set(scope:string,key:"theme",value:typeof import("./preferences").themes[number]):Promise<unknown>;
     register(scope:string,key:"theme",config:{name:string;hint:string;scope:"client";config:true;type:StringConstructor;default:string;
       choices:Record<string,string>;onChange:()=>void}):void;

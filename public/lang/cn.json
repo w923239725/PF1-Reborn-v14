@@ -4,6 +4,13 @@
     "Item": { "gear": "物品", "spell": "法术", "feat":"专长", "buff":"增益与状态", "race":"种族", "class":"职业", "trait":"背景特征", "skill":"技能与分支" }
   },
   "Reborn": {
+    "Audit": {
+      "mode":"前置校验","hint":"软提示只提醒。严控时，客观条件不足需指定 GM 填理由特批；需人工核对的条件只提醒。",
+      "soft":"软提示","strict":"严控 · 缺少前置时拦截","sheet":"一键查卡","party":"全队一键审卡",
+      "review":"标记已审阅","waive":"特批豁免","revoke":"撤销标记","reason":"GM 私密理由","locate":"定位",
+      "passed":"通过类别","marked":"已审阅 / 已豁免","prerequisites":"前置","sources":"书目",
+      "gear":"装备","skills":"技能","spellbook":"准备位","load":"负重","exceptions":"覆写与特批"
+    },
     "Parchment": {
       "summary":"概要","combat":"战斗","inventory":"物品栏","spellbook":"法术书",
       "features":"特性与专长","skills":"技能","buffs":"增益与房规","roll":"检定",

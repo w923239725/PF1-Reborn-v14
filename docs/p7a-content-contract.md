@@ -90,6 +90,27 @@
 
 ## 公开接口
 
+### P13 · 可选的 `prerequisites`
+
+内置目录与 `registerContentPack` 的每个条目可使用同一份前置定义。规则随目录登记，角色只保留稳定 ID。内置 176 项 CRB 专长必须逐条填写，没有前置时写 `{}`，而不是靠缺字段猜测。效果分级与是否符合学习门槛是两回事。
+
+```json
+{
+  "prerequisites": {
+    "abilities": {"dex": 13},
+    "bab": 4,
+    "feats": {"all": ["dodge", "mobility"]}
+  }
+}
+```
+
+- 所有字段之间为「且」。`abilities` 的键为 `str/dex/con/int/wis/cha`，值为 1–50 的整数。`bab`、`level`、`casterLevel` 为 1–20 的整数下限；施法者等级取已建卡的七种职业中最高的有效职业施法者等级，圣武士、游侠按职业等级减三，不相加。
+- `race` 是允许的核心种族键数组。`classLevel` 和 `skillRank` 为「职业键或原生技能键 → 最低等级或级数」，整数 1–20。查投入级数而非检定加值。`features` 是[白名单](../src/prereq/schema.ts)中的职业特性键数组，不把任意说明文字当作特性。
+- `feats.all` 要求全部持有，`feats.anyOf` 要求至少一个；两者均为 1–32 个不同的专长 `contentId`。不使用空组。必须能在内置目录或同一模块清单内解析，支持前向引用，不能依赖另一个可单独卸载的模块。两类边均参与环检测。整个清单验证成功才注册；不能引用装备等非专长条目。
+- `proficiency`、`manualNote` 用纯文本或 `{"en":"…","cn":"…"}` 写需要人工核实的条件，每段至多 160 字符，不写脚本、文档链接、专有名词或私密内容。没有可靠数据时不伪造客观失败。
+
+选择时用本次升级草稿（含同级选择）预览；新增与主动审卡用当时状态。禁止在派生、重绘、HUD 或战斗预览中调用资格检查。严控不替代 P10：某条前置豁免不代表允许使用禁书，也不改变数值和槽位。GM 理由与审卡记录不属于内容包或跨世界设置。
+
 ### P10 · 可插拔内容
 
 内置 `validateContent → packItem` 及扩展的原生 Item 均在 `system` 放置 `contentId`、`sourceBook: {id,en,cn}`、`sourcePack` 和可选的 `sourcePage`（短文本）。生物改放在 `system.creature`，和等级、CR、种类、特征共存。来源网址 `source`、施法职业 `book`、Foundry 合集地址 `pack` 与这几个字段互不替代。内置条目按稳定 ID 回查；旧卡不需要重写。

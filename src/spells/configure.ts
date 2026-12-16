@@ -15,6 +15,8 @@ import { classes, isBook } from "./schema";
 import type { Book } from "./schema";
 import { casting, storedSlot, validateList } from "../character/daily";
 import { character, cn, label, stamp, write } from "../character/actor";
+import { admit, type Approval } from "../prereq/admission";
+import { context } from "../prereq/context";
 
 type Variant = {name:string; prep:Preparation; count:number; allowed:boolean};
 const metaName = (key: Meta) => ({
@@ -84,7 +86,13 @@ export async function configure(actor: foundry.documents.Actor) {
   if (spellHistory({[key]:row}).some(r=>r.contentId && extensionId(r.contentId) && !byId.has(r.contentId)))
     return ui.notifications.warn(cn()?"来源模块未安装，本环仅保留原记录。":"Source module not installed; this level is read-only.");
   const attrs=fieldAttributes();
-  const authorize=(next:Slot)=>approval(additions(spellRefs({[key]:row}),spellRefs({[key]:next})));
+  async function authorize(next:Slot,save:(options:Approval)=>Promise<void>) {
+    const changes=additions(spellRefs({[key]:row}),spellRefs({[key]:next}));
+    const options=await approval(changes);
+    if (!options) return;
+    const ids=changes.flatMap(r=>r.contentId?[r.contentId]:[]);
+    return admit(actor,ids,context(actor),permit=>save({...options,...permit}));
+  }
   const free = spontaneous(book);
   const entries = variants(actor,row,book,level);
   if (actor.system.build) {
@@ -124,11 +132,12 @@ export async function configure(actor: foundry.documents.Actor) {
       return ui.notifications.warn(label("spellList"));
     }
     const next = storedSlot({...row,known:learned,prepared,metamagic,preparedAt:rule.capacity,...(rule.restricted && {special})});
-    const options=await authorize({...row,...next});
-    if (!options) return;
-    await write(actor,expected,{[`system.spellSlots.${key}`]:next},()=>
-      JSON.stringify(storedSlot(actor.system.spellSlots[key]))===JSON.stringify(next),options);
-    return ui.notifications.info(`${tr(book)} ${level} · ${rule.capacity}`);
+    await authorize({...row,...next},async options=>{
+      await write(actor,expected,{[`system.spellSlots.${key}`]:next},()=>
+        JSON.stringify(storedSlot(actor.system.spellSlots[key]))===JSON.stringify(next),options);
+      ui.notifications.info(`${tr(book)} ${level} · ${rule.capacity}`);
+    });
+    return;
   }
   const data = await input(`${tr(book)} · ${level}`,
     `<p>${tr(free ? "spontaneous" : "prepare")} · ${tr("spent")} ${level ? row.spent.length : 0}</p>
@@ -164,9 +173,7 @@ export async function configure(actor: foundry.documents.Actor) {
   }
   // Cantrip receipts protect retries and undo, but never lock preparation.
   if (!level) next.spent = row.spent;
-  const options=await authorize(next);
-  if (!options) return;
-  await turnWrite(async () => {
+  await authorize(next,options=>turnWrite(async () => {
     checkGM();
     if ([...game.combats].some(c => pending(c) && c.turns.some(p => p.actor?.uuid === actor.uuid)) ||
         before !== JSON.stringify(actor.system.spellSlots[key])) throw new Error("Conflict");
@@ -175,5 +182,5 @@ export async function configure(actor: foundry.documents.Actor) {
     const live = actor.token?.actor ?? game.actors.get(actor.id);
     if (!saved || JSON.stringify(live?.system.spellSlots[key]) !== JSON.stringify(next)) throw new Error("Slot write mismatch");
     ui.notifications.info(`${tr(book)} ${level} · ${next.capacity}`);
-  });
+  }));
 }

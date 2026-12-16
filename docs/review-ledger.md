@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
 | **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
 | **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
 | **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
@@ -53,6 +54,26 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.0 · P13-PrereqAudit 按时点触发声明式前置关联 + KM/WotR 式升级筛选 + 玩家一键查卡 / GM 批量审卡
+- **交付版本**：`v1.4.0`（基于 `48704fe` / `v1.3.4`；请用 `git diff 48704fe..HEAD` 核验）
+- **本轮开发任务范围（P13-PrereqAudit）**：
+  1. **轻量白名单声明式前置 Schema 与 176 项 CRB 专长 AoN 核对（`src/prereq/schema.ts`、`src/content/catalog.ts`、`src/content/crb1/feats-{a,b}.json`、`tools/validate-content.mjs`、`src/governance/registry.ts`）**：扩展可选 `prerequisites`（`abilities`/`bab`/`level`/`casterLevel`/`race`/`classLevel`/`skillRank`/`feats`(`all`/`anyOf`)/`features`/`proficiency`/`manualNote`），严格零任意脚本并在 `validate:content` 强校验引用存在性与无环 DAG；176 项 CRB 专长逐条核对 AoN（47 项无前置、123 项含客观条件、6 项仅人工、23 项含人工说明、127 条依赖边），原有字段完全保留；
+  2. **平时 0 触发铁律与 KM/WotR 式建卡/升级/合集筛选（`src/prereq/{context,check,selector,admission}.ts`、`src/character/{wizard,drop,actor,rules,keys}.ts`、`src/preferences.ts`、`src/presets/settings.ts`）**：严禁进入 `prepareDerivedData()`、常规开卡重绘、HUD 刷新或战斗预览（CDP 实测 26 次开卡与预览 0 调用）；在建卡/升级与角色卡内合集检索提供「仅显示当前满足前置」过滤、灰显标红具体缺口与前置依赖链展开；新增世界级 `soft`（默认软提示）/ `strict`（严控拦截 + 指定 GM 带理由特批）模式并接入跨世界预设同步；
+  3. **三主题单卡查卡 + 指定 GM 全队批量审卡与私密豁免账本（`src/prereq/{audit,records,panel}.ts`、`src/economy/ledger.ts`、`src/governance/guards.ts`）**：PC 顶栏「一键查卡」（适配 `fantasy`/`classic`/`legacy`，玩家仅限自有可见卡）与角色目录顶栏「全队一键审卡」（仅指定 GM 可见）；红/黄/绿分级检测（客观前置失效、P10 禁令/关书、装备槽位超限、技能点/级数/准备位/负重超载、GM 覆写与特批提醒、缺包历史降级、人工前置、余量提醒）与一键高亮定位；指定 GM 可对特定问题写私密理由豁免（存入受限账本、玩家不可见私密理由）并随时撤销。
+- **明确非目标（不审作缺漏）**：仅判定当前角色/升级草稿，不回溯历史逐级物品/房规；不自动删除或停用既有条目；不自动猜判武器/学派对应或叙事条件；宿主 14.360 受限合集写入时的已知 `#handleUpdateDocuments` `_source` 控制台异常按既有安全边界未放松权限或吞错。
+- **关键文件与产出**：`src/prereq/*`、`src/character/{actor,drop,keys,rules,wizard}.ts`、`src/content/catalog.ts`、`src/content/crb1/feats-{a,b}.json`、`tools/validate-content.mjs`、`src/governance/{guards,index,registry}.ts`、`src/economy/ledger.ts`、`src/preferences.ts`、`src/presets/settings.ts`、`tests/prereq-audit.test.mjs`、`docs/p13-prereq-audit-acceptance.md`、`docs/p13-prereq-audit-deferred-issues.md`、`docs/p7a-content-contract.md`、`RELEASE_NOTES_v1.4.0.md`。
+- **重点审核焦点**：
+  1. **平时 0 触发铁律与性能隔离**：确认 `prepareDerivedData()`、常规角色卡渲染、HUD 刷新与战斗预览路径零调用前置计算或查卡函数，仅在建卡/升级选单、拖放添加与主动点击查卡/审卡时按需执行；
+  2. **前置规则与 DAG/AoN 正确性**：核查 `schema.ts`/`validate-content.mjs`/`registry.ts` 白名单结构严防任意代码或循环依赖（含 `anyOf` 环检测与跨模块引用限制），抽核 CRB 专长 `prerequisites` 对照 AoN 准确性与 `manualNote` 诚实标注、零 PI 专名泄露；
+  3. **权限隔离、严控防绕过与私密理由保护**：核查普通玩家无法越权查他人卡或秘密角色、看不到 GM 私有覆写/豁免理由（且文档不泄露私密理由）；`strict` 模式下拖放/建卡/升级/前置文档钩子拦截普通玩家、防创建时伪造/携入审阅标记，指定 GM 特批与豁免撤销走受控校验与审计；
+  4. **审卡红/黄/绿零误报与跨世界同步/版本合规**：核查装备槽位、技能点/动态子技能去重、准备容量、负重、Token/Delta 选择、审阅证据稳定性、`soft`/`strict` 跨世界同步回滚、UI 零 XSS 注入、`1.4.0` 全清单与 `resource/` 零跟踪。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 63 个测试文件、**2,387 项全部通过**（新增 14 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成建卡/升级过滤与依赖链、软/严控拖放与 GM 特批撤级、单卡与全队审卡红项 `1→0→1`、私密理由隔离、重登一致与一键定位实测；20 级满载卡（600 条目/412 已知/0–9 环满准备）26 次开卡与预览 CDP 精确计数 0 触发；Gemini 4 Neon 首审 2 High + 2 Medium 已修复并复核闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.3.4 · P12.5-LegacyTheme 独立审查收口补丁
 - **交付版本**：`v1.3.4`（基于 `2c45176`；请用 `git diff 2c45176..HEAD` 核验）

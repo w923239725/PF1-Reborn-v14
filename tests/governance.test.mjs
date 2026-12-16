@@ -151,6 +151,18 @@ it.each([
   fixture();const data=structuredClone(manifest);change(data);
   expect(()=>register(data)).toThrow();expect(extension(spell)).toBeUndefined();
 });
+it("validates extension requirements against real feats before making any entry visible",()=>{
+  fixture();
+  const data=structuredClone(manifest),feat=data.entries.find(e=>e.type==="feat");
+  for(const ref of [feat.contentId,"notFound","class-cleric"]) {
+    feat.prerequisites={feats:{all:[ref]}};
+    expect(()=>register(data)).toThrow();
+    expect(extension(feat.contentId)).toBeUndefined();
+  }
+  feat.prerequisites={abilities:{str:13},feats:{anyOf:["dodge","mobility"]},manualNote:"Review"};
+  register(data);
+  expect(extension(feat.contentId).prerequisites).toEqual(feat.prerequisites);
+});
 it("does not invoke accessors, rejects inactive modules and isolates the caller's copy",()=>{
   fixture();const data=structuredClone(manifest),get=vi.fn();
   Object.defineProperty(data,"version",{get});

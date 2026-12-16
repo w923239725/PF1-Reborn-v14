@@ -10,6 +10,7 @@ import frozen from "../spells/frozen.json";
 import { contentSource } from "./source";
 import { equipmentFields, validEquipment } from "./crb2/gear";
 import { coreSource, type Source } from "../governance/sources";
+import { prerequisites, validateDependencies } from "../prereq/schema";
 
 export const safeContentText=(s:string)=>!/<[!/?a-z]|\[\[|@[\w-]+\[|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\p{Bidi_Control}]/iu.test(s);
 const text=z.string().max(8000).refine(safeContentText).trim().min(1);
@@ -24,7 +25,7 @@ const origin=(host:string)=>z.string().regex(/^https:\/\/[^@/\\?#\s\p{C}]+\/[^\s
 const fields={contentId:key,docId,source:origin("aonprd.com"),en:label,cn:label,original:title.optional(),
   originalHash:z.string().regex(/^[0-9a-f]{64}$/).optional(),
   legacyIds:z.array(docId).default([]),aliases:z.array(title).default([]),aliasSource:origin("www.d20pfsrd.com").optional(),
-  refs:z.array(key).default([])};
+  refs:z.array(key).default([]),prerequisites:prerequisites.optional()};
 const level=z.int().min(1).max(20);
 const pool=z.strictObject({id:key,en:title.optional(),cn:title.optional(),unit:z.enum(["round","point","use","foot","minute"]),start:level,
   base:z.int().min(0).max(99),ability:z.enum(abilities).optional(),growth:z.int().min(0).max(30),
@@ -186,6 +187,7 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
   for (const r of rows) for (const ref of r.refs) if (!ids.has(ref) || ref===r.contentId)
     throw Error(`Broken reference: ${r.contentId} → ${ref}`);
   if (new Set(rows.map(r=>r.type)).size!==7) throw Error("Missing content type");
+  validateDependencies(rows);
   return rows.map(row=>({...row,...coreSource(row.contentId,row.type)}));
 }
 export const catalog:readonly Entry[]=validateContent(contentSource);

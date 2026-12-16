@@ -1,18 +1,19 @@
-import { classes } from "../spells/schema";
 import { skills } from "./skills";
-import { featLevel } from "./craft-feats";
+import { abilities, jobs, races, choices } from "./keys";
+import { evaluate, facts, featureRules } from "../prereq/check";
+import { prerequisites } from "../prereq/schema";
+import first from "../content/crb1/feats-a.json";
+import second from "../content/crb1/feats-b.json";
 import { ruleValue, stats } from "./house";
 import type { Body } from "../rules/size";
 import { sizeStats } from "../rules/size";
 import type { Ruling, Source } from "./house";
 import { paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
 
-export const abilities = ["str","dex","con","int","wis","cha"] as const;
+export { abilities, jobs, races, choices };
 export type Ability = typeof abilities[number];
 export type Scores = Record<Ability,number>;
-export const jobs = [...classes,"barbarian","fighter","monk","rogue"] as const;
 export type Job = typeof jobs[number];
-export const races = ["human","elf","dwarf","gnome","halfling","halfElf","halfOrc"] as const;
 type Race = typeof races[number];
 export const coins = ["pp","gp","sp","cp"] as const;
 export type Wallet = Record<typeof coins[number],number>;
@@ -135,9 +136,7 @@ export function featureChain(rank:number, variants:string[]) {
 export const feats = ["improvedInitiative","toughness","dodge","mobility","powerAttack","cleave",
   "greatFortitude","lightningReflexes","ironWill","combatReflexes","combatExpertise","naturalSpell","deadlyAim",
   "craftArms","scribeScroll","brewPotion","craftWand","craftWondrous","forgeRing"] as const;
-export const choices = ["animal","domain","hunter","allies","familiar","object","fastStealth","bleedingAttack",
-  "combatTrick","surpriseAttack","resiliency","slowReactions","minorMagic","majorMagic",
-  "finesseRogue","ledgeWalker","quickDisable","standUp","trapSpotter","defensiveRoll"] as const;
+const coreFeats=new Map<string,{category:string;prerequisites?:unknown}>([...first,...second].map(e=>[e.key,e]));
 export function choiceList(job:Job,rank:number) {
   if (job==="druid" && rank===1) return ["animal","domain"];
   if (job==="ranger" && rank===4) return ["hunter","allies"];
@@ -249,7 +248,7 @@ export function featSlots(build:Build,job:Job) {
     fighter:job==="fighter" && (rank===1 || rank%2===0)};
 }
 
-export function advance(build:Build,step:Level,approval?:{gm:string;reason:string}) {
+export function planLevel(build:Build,step:Level):Build {
   const before = derive(build);
   const rank = before.levels[step.job]+1;
   const next = before.level+1;
@@ -267,30 +266,19 @@ export function advance(build:Build,step:Level,approval?:{gm:string;reason:strin
       d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost)) {
     throw new RangeError("ranks");
   }
-  const combat = ["improvedInitiative","dodge","mobility","powerAttack","cleave","combatReflexes","combatExpertise","deadlyAim"];
   const bonus = Number(slots.fighter)+Number(step.choice==="combatTrick");
-  if (step.feats.length>slots.general+bonus || step.feats.filter(f=>!combat.includes(f)).length>slots.general ||
-      step.feats.some(f=>!feats.some(k=>k===f)) || new Set([...before.taken,...step.feats]).size!==before.taken.length+step.feats.length) {
+  if (step.feats.length>slots.general+bonus || step.feats.filter(f=>coreFeats.get(f)?.category!=="combat").length>slots.general ||
+      step.feats.some(f=>!coreFeats.has(f)) || new Set([...before.taken,...step.feats]).size!==before.taken.length+step.feats.length) {
     throw new RangeError("feats");
   }
-  const missing:string[] = [];
-  const held = new Set([...before.taken,...step.feats]);
-  for (const f of step.feats) {
-    const craft=Object.entries(featLevel).find(([id])=>id===f);
-    if (craft && Math.max(...classes.map(k=>d.levels[k]-(k==="paladin"||k==="ranger"?3:0)))<craft[1]) missing.push(`CL ${craft[1]}`);
-    if (["powerAttack","cleave"].includes(f) && (d.score.str<13 || d.values.bab<1)) missing.push("STR 13 / BAB 1");
-    if (f==="cleave" && !held.has("powerAttack")) missing.push("powerAttack");
-    if ((f==="dodge" || f==="mobility") && d.score.dex<13) missing.push("DEX 13");
-    if (f==="mobility" && !held.has("dodge")) missing.push("dodge");
-    if (f==="combatExpertise" && d.score.int<13) missing.push("INT 13");
-    if (f==="deadlyAim" && (d.score.dex<13 || d.values.bab<1)) missing.push("DEX 13 / BAB 1");
-    if (f==="naturalSpell" && (d.score.wis<13 || !d.features.includes("wildShape"))) missing.push("WIS 13 / wildShape");
-  }
-  if (step.choice==="minorMagic" && d.score.int<10) missing.push("INT 10");
-  if (step.choice==="majorMagic") {
-    if (d.score.int<11) missing.push("INT 11");
-    if (!before.features.includes("minorMagic")) missing.push("minorMagic");
-  }
+  return {...build,steps:[...build.steps,step]};
+}
+
+export function advance(build:Build,step:Level,approval?:{gm:string;reason:string}) {
+  const next=planLevel(build,step);
+  const context=facts(next,derive(next));
+  const missing=[...step.feats.map(id=>prerequisites.parse(coreFeats.get(id)?.prerequisites)),
+    featureRules.get(step.choice)].flatMap(rule=>evaluate(rule,context).missing);
   if (missing.length && (!approval?.gm || !approval.reason.trim())) throw new Prerequisite(missing);
   const granted = missing.length && approval ? {...step,exception:{gm:approval.gm,reason:approval.reason.trim(),missing}} : step;
   return {...build,steps:[...build.steps,granted]};

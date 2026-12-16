@@ -5,6 +5,7 @@ import { publicTemplate, searchable } from "../library";
 import { buildRefs, itemRefs, spellHistory } from "./changes";
 import { initGuards } from "./guards";
 import { initGovernancePanel } from "./panel";
+import { auditButton } from "../prereq/panel";
 import { decision, emptyPolicy } from "./policy";
 import { extension, initRegistry, packEntry } from "./registry";
 import type { Identity } from "./sources";
@@ -74,6 +75,7 @@ export function initGovernance(refreshHud:()=>void) {
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
     if (!searchable(a)) return;
+    auditButton(a,html);
     const refs:Identity[]=[a.system.creature??{}];
     if (a.isOwner) refs.push(...buildRefs(a.system.build),...spellHistory(a.system.spellSlots));
     for (const item of a.items) if (readableItem(item)) refs.push(...itemRefs(item.system));

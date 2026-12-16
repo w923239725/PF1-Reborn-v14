@@ -4,6 +4,13 @@
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {
+    "Audit": {
+      "mode":"Prerequisite checks","hint":"Soft warns on addition. Strict requires a designated GM exception for unmet objective requirements. Manual checks are advisory.",
+      "soft":"Soft · warn","strict":"Strict · block until approved","sheet":"Audit Sheet","party":"Audit Party",
+      "review":"Mark reviewed","waive":"Grant exception","revoke":"Revoke","reason":"Private GM reason","locate":"Locate",
+      "passed":"Passed categories","marked":"Reviewed / waived","prerequisites":"Prerequisites","sources":"Sources",
+      "gear":"Equipment","skills":"Skills","spellbook":"Preparation","load":"Load","exceptions":"Overrides"
+    },
     "Parchment": {
       "summary":"Summary","combat":"Combat","inventory":"Inventory","spellbook":"Spellbook",
       "features":"Features","skills":"Skills","buffs":"Buffs & rules","roll":"Roll",

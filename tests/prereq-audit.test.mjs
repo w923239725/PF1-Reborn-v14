@@ -1,0 +1,250 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { catalog } from "../src/content/catalog";
+import { advance, derive, planLevel } from "../src/character/rules";
+import { protectedPath } from "../src/character/actor";
+import { emptyPolicy } from "../src/governance/policy";
+import { initGuards } from "../src/governance/guards";
+import { prerequisites, validateDependencies } from "../src/prereq/schema";
+import { evaluate, facts } from "../src/prereq/check";
+import { chain, context, requirement } from "../src/prereq/context";
+import { admit, guardAddition } from "../src/prereq/admission";
+import { audit, canAudit, markFinding, party } from "../src/prereq/audit";
+import { auditButton } from "../src/prereq/panel";
+import { readReceipt } from "../src/prereq/records";
+
+const ledger=vi.hoisted(()=>({value:null}));
+vi.mock("../src/economy/ledger",async load=>({...await load(),ensureSettled:vi.fn(),auditRecord:async value=>{
+  if(value!==undefined) ledger.value=value;
+  return ledger.value;
+}}));
+afterEach(()=>{ledger.value=null;vi.unstubAllGlobals();vi.restoreAllMocks();});
+const step=(job="fighter")=>({job,die:10,ranks:{},choice:"",variants:[],feats:[]});
+const build=(n=4,job="fighter")=>({version:1,race:"human",flexible:"wis",
+  scores:{str:12,dex:13,con:12,int:13,wis:12,cha:12},steps:Array.from({length:n},()=>step(job))});
+function fixture(b=build()){
+  const gm={isGM:true,id:"gm",active:true},player={id:"pc",isGM:false,active:true},items=new Map();
+  items[Symbol.iterator]=items.values;
+  const flags={},policy=emptyPolicy(),values={labGM:"gm",governance:policy,house:{entries:[]},prerequisiteMode:"soft"};
+  const system={build:b,wallet:{pp:0,gp:0,sp:0,cp:0},house:{entries:[]},hp:{value:8,max:10},
+    extensions:{pools:{}},magic:{},spellSlots:{}};
+  const actor={id:"subject",uuid:"Actor.subject",name:"Test",type:"character",hasPlayerOwner:true,visible:true,
+    prototypeToken:{hidden:false},isOwner:true,testUserPermission:()=>true,system,items,
+    getFlag:(_,k)=>flags[k],toObject:()=>({system:structuredClone(system)}),
+    update:vi.fn(async patch=>{
+      for(const [key,value] of Object.entries(patch)){
+        const [,,kind,hash]=key.split(".");
+        (flags[kind]??={})[hash]=value;
+      }
+      return actor;
+    })};
+  const actors=new Map([[actor.id,actor]]);actors[Symbol.iterator]=actors.values;
+  vi.stubGlobal("game",{user:gm,users:new Map([["gm",gm],["pc",player]]),socket:{connected:true},actors,scenes:[],
+    combats:[],packs:new Map(),settings:{settings:new Map([["pf1-reborn.governance",{}]]),get:(_,k)=>values[k]},
+    i18n:{lang:"en",localize:k=>k}});
+  vi.stubGlobal("ui",{notifications:{warn:vi.fn(),error:vi.fn()}});
+  const input=vi.fn(async()=>({reason:"PRIVATE-REASON"}));
+  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s},applications:{api:{DialogV2:{input}}}});
+  function add(contentId,type="feat",fields={}){
+    const id=`i${items.size}`;
+    const item={id,name:contentId,type,parent:actor,visible:true,testUserPermission:()=>true,getFlag:()=>undefined,
+      system:{contentId,enabled:true,quantity:1,kind:"gear",weight:0,carried:true,equipped:true,...fields}};
+    items.set(id,item);return item;
+  }
+  return {actor,flags,values,add,gm,player,policy,input};
+}
+it("validates all 176 CRB declarations and rejects dangling, wrong-type and alternative-cycle edges",()=>{
+  const feats=catalog.filter(x=>x.type==="feat");
+  expect(feats).toHaveLength(176);
+  for(const feat of feats) expect(prerequisites.safeParse(feat.prerequisites).success).toBe(true);
+  validateDependencies(catalog);
+  for(const target of ["bogus","class-bard","springAttack","dodge"]){
+    const copy=catalog.map(e=>e.key==="dodge"?{...e,prerequisites:{feats:{anyOf:[target]}}}:e);
+    expect(()=>validateDependencies(copy)).toThrow();
+  }
+  for(const p of [{bab:0},{abilities:{luck:1}},{classLevel:{rogue:21}},{skillRank:{foo:1}},
+    {features:["unlisted"]},{manualNote:"<b>demo</b>"},{script:"no"},{feats:{anyOf:[]}}])
+    expect(prerequisites.safeParse(p).success).toBe(false);
+});
+it("evaluates linked feats, projected same-level grants, skill ranks, alternatives and class features",()=>{
+  const {actor,add}=fixture();
+  const ids=id=>chain(id,context(actor)).map(x=>x.id);
+  expect(ids("springAttack")).toEqual(["dodge","mobility","springAttack"]);
+  expect(ids("greatCleave")).toEqual(["powerAttack","cleave","greatCleave"]);
+  expect(requirement("greatCleave",context(actor)).missing.join(" ")).toContain("STR 13");
+  add("dodge");add("mobility");
+  expect(requirement("springAttack",context(actor)).missing).toEqual([]);
+  actor.system.build.steps.pop();
+  expect(requirement("springAttack",context(actor)).missing).toEqual(["BAB 4 (now 3)"]);
+  add("combatExpertise");
+  for(const id of ["improvedTrip","improvedDisarm"]) expect(requirement(id,context(actor)).missing).toEqual([]);
+  actor.system.build.scores.int=12;
+  expect(requirement("improvedTrip",context(actor)).missing[0]).toContain("INT 13");
+  expect(requirement("mountedCombat",context(actor)).missing).toHaveLength(1);
+  actor.system.build.steps[0].ranks.ride=1;
+  expect(requirement("mountedCombat",context(actor)).missing).toEqual([]);
+  const b=build(8,"wizard"),f=facts(b,derive(b),["throwAnything"]);
+  expect(requirement("improvisedWeaponMastery",f).missing).toEqual(["BAB 8 (now 4)"]);
+  expect(evaluate({casterLevel:9,level:9,classLevel:{fighter:1},race:["elf"],features:["wildShape"]},f).missing).toHaveLength(5);
+  const start=build(0);start.scores.str=13;
+  expect(advance(start,{...step(),feats:["greatFortitude","cleave","powerAttack"]}).steps).toHaveLength(1);
+  expect(()=>planLevel(start,{...step(),feats:["greatFortitude","leadership","toughness"]})).toThrow("feats");
+});
+it("warns in soft mode, rejects stale or unauthorized strict permits and never passes a private reason to a document",async()=>{
+  const {actor,values,player,input}=fixture();
+  const ids=["powerAttack"],f=context(actor),add=vi.fn(async()=>{});
+  await admit(actor,ids,f,add);
+  expect(add).toHaveBeenCalledOnce();expect(ui.notifications.warn).toHaveBeenCalled();
+  values.prerequisiteMode="strict";
+  const item={updateSource:vi.fn()};
+  const guard=options=>guardAddition(actor,item,{},true,ids,options,game.user.id);
+  expect(guard({})).toBe(false);
+  let saved;
+  await admit(actor,ids,f,async options=>{
+    saved=options;
+    expect(guard(options)).toBeUndefined();
+    expect(JSON.stringify(options)).not.toContain("PRIVATE-REASON");
+  });
+  expect(item.updateSource).toHaveBeenCalledOnce();
+  expect(JSON.stringify(item.updateSource.mock.calls)).not.toContain("PRIVATE-REASON");
+  expect(guard(saved)).toBe(false);
+  expect(ledger.value).toContain("PRIVATE-REASON");
+  expect(input).toHaveBeenCalledOnce();
+  game.user=player;
+  await expect(admit(actor,ids,f,add)).rejects.toThrow();
+  expect(add).toHaveBeenCalledOnce();
+});
+it("reports raw overspending, suppressed equipment, bans, source loss, manual checks and overload",()=>{
+  const {actor,policy,add}=fixture(build(2,"wizard"));
+  actor.system.build.steps[0].ranks={ride:12,stealth:9};
+  const row={prepared:["shield","shield","shield","shield"],spent:[],known:["shield"],capacity:1};
+  actor.system.spellSlots={"wizard-1":{...row,prepared:["shield"]}};
+  actor.toObject=()=>({system:{...actor.system,spellSlots:{"wizard-1":row}}});
+  policy.bans.push({kind:"content",id:"weaponFocus",reason:"Not here"});
+  policy.disabledBooks.push("apg");
+  add("weaponFocus");add("trait-reactionary","trait");add("absent--entry");
+  add("magic-belt-of-giant-strength-4","gear",{weight:990});
+  add("magic-belt-of-giant-strength-4","gear");
+  add("greatCleave");
+  const result=audit(actor);
+  expect(result.rows.filter(r=>r.code==="disabled")).toHaveLength(2);
+  for(const code of ["slot","overprepared","overloaded","rank","excess","missing","manual","missingPack","free"])
+    expect(result.rows.some(r=>r.code===code),code).toBe(true);
+  expect(result.green).toEqual(["exceptions"]);
+});
+it("checks raw specialty investments once and never counts spontaneous capacity as unprepared",()=>{
+  const {actor,add}=fixture(build(3,"sorcerer"));
+  add("skill-perform-dance","skill",{rank:7,branch:"Stage"});
+  add("skill-perform-dance","skill",{rank:7,branch:"Stage"});
+  actor.system.spellSlots={"sorcerer-1":{capacity:4,prepared:[],spent:[]}};
+  const rows=audit(actor).rows;
+  expect(rows.filter(r=>r.code==="rank")).toHaveLength(1);
+  expect(rows.some(r=>r.code==="free")).toBe(false);
+  expect(rows.some(r=>r.code==="unused")).toBe(true);
+});
+it("allows visible owners only; private sources, reasons and GM controls never enter player results",async()=>{
+  const {actor,player,add}=fixture();
+  actor.system.rulings={reason:"PRIVATE-REASON",gm:"Only GM",values:{}};
+  add("hidden--entry").visible=false;
+  game.user=player;
+  const result=audit(actor);
+  expect(result.rows.some(r=>r.code==="override")).toBe(true);
+  expect(JSON.stringify(result)).not.toMatch(/PRIVATE-REASON|Only GM|hidden--entry/);
+  expect(()=>party()).toThrow();
+  await expect(markFinding(actor,result.rows[0],"waive","no")).rejects.toThrow();
+  game.scenes=[{tokens:[{actorId:actor.id,hidden:true}]}];
+  expect(canAudit(actor)).toBe(false);game.scenes=[];
+  actor.isOwner=false;expect(()=>audit(actor)).toThrow();actor.isOwner=true;
+  actor.system.secret=true;expect(()=>audit(actor)).toThrow();actor.system.secret=false;
+  actor.testUserPermission=()=>false;expect(()=>audit(actor)).toThrow();
+  expect(protectedPath("flags.pf1-reborn.auditMarks.id")).toBe(true);
+});
+it("persists only opaque decisions; rescans before writing and distinguishes reversal from new evidence",async()=>{
+  const {actor,add,player}=fixture();
+  add("powerAttack");
+  const issue=()=>audit(actor).rows.find(r=>r.code==="missing");
+  const original=issue();
+  await expect(markFinding(actor,original,"waive"," ")).rejects.toThrow();
+  await markFinding(actor,original,"waive","PRIVATE-REASON");
+  const ref=issue().ref;
+  expect((await readReceipt(ref)).reason).toBe("PRIVATE-REASON");
+  expect(audit(actor).red).toBe(0);
+  expect(ledger.value).toContain("PRIVATE-REASON");
+  expect(JSON.stringify(actor.update.mock.calls)).not.toContain("PRIVATE-REASON");
+  await expect(markFinding(actor,original,"review","old")).rejects.toThrow();
+  expect(party()).toHaveLength(1);
+  await markFinding(actor,issue(),"revoke","reopen");
+  expect(audit(actor).red).toBe(1);
+  await markFinding(actor,issue(),"review","read");
+  game.user=player;expect(audit(actor).waived).toBe(1);
+  await expect(readReceipt(ref)).rejects.toThrow();
+  actor.system.build.scores.str=11;
+  expect(audit(actor).red).toBe(1);
+});
+it("does not inspect requirements or fetch the ledger while installing a sheet button",()=>{
+  const {actor}=fixture();
+  const head={querySelector:()=>null,append:vi.fn(el=>head.lastElementChild=el),
+    ownerDocument:{createElement:()=>({dataset:{},addEventListener:vi.fn()})}};
+  Object.defineProperty(actor,"system",{get(){throw Error("hot path inspected actor");}});
+  auditButton(actor,{querySelector:()=>head});
+  expect(head.append).toHaveBeenCalledOnce();
+  expect(ledger.value).toBeNull();
+});
+
+it("keeps reviews stable across stock changes but reopens them on new governance approvals",async()=>{
+  const {actor,add,gm,player,flags}=fixture();
+  actor.system.rulings={values:{ac:15},reason:"PRIVATE-REASON",gm:gm.id};
+  const row=()=>audit(actor).rows.find(r=>r.code==="override");
+  await markFinding(actor,row(),"review","Initial");
+  add("gear-backpack","gear");
+  add("gear-leather","gear").visible=false;
+  expect(row().mark).toBe("review");
+  game.user=player;
+  expect(row().mark).toBe("review");
+  flags.governanceApproval=[{reason:"PRIVATE-POLICY",gm:gm.id,at:2}];
+  expect(row().mark).toBeUndefined();
+  expect(JSON.stringify(row())).not.toContain("PRIVATE");
+});
+
+function hooks() {
+  const handlers={};
+  vi.stubGlobal("Hooks",{on:(key,fn)=>{handlers[key]=fn;}});
+  Object.assign(foundry.utils,{flattenObject:x=>x,expandObject:x=>x,mergeObject:(a,b)=>({...a,...b}),setProperty:vi.fn()});
+  initGuards();
+  return handlers;
+}
+it("rejects injected marks at creation, including unlabelled items, nested actors and alternate GMs",()=>{
+  const {player}=fixture(),h=hooks();
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  for (const user of [player,{id:"another",isGM:true}]) {
+    game.user=user;
+    for (const key of ["prereqApproval","auditMarks","governanceApproval"]) {
+      const doc={flags:{"pf1-reborn":{[key]:{}}},system:{}};
+      expect(h.preCreateItem({toObject:()=>doc},{},{},user.id)).toBe(false);
+      expect(h.preCreateActor({toObject:()=>({items:[doc]})},{},{},user.id)).toBe(false);
+      expect(h.preCreateActor({toObject:()=>({})},{[`flags.pf1-reborn.${key}`]:{}},{},user.id)).toBe(false);
+    }
+  }
+});
+it("checks choice-only changes on both synthetic routes and never writes a world approval on the token",async()=>{
+  const {actor,gm,values}=fixture(build(4,"rogue"));
+  const h=hooks();
+  values.prerequisiteMode="strict";
+  const b=structuredClone(actor.system.build);
+  b.steps.at(-1).choice="majorMagic";
+  const patch={system:{...actor.system,build:b}};
+  const token={actorId:actor.id,actor,toObject:()=>({delta:{}}),updateSource:vi.fn()};
+  expect(h.preUpdateToken(token,{delta:patch},{},gm.id)).toBe(false);
+  expect(h.preUpdateActorDelta({syntheticActor:actor},patch,{},gm.id)).toBe(false);
+  token.toObject=()=>({delta:patch});
+  await admit(actor,["majorMagic"],context(actor,b),async permit=>{
+    expect(h.preCreateToken(token,{},permit,gm.id)).toBe(false);
+  });
+  expect(token.updateSource).not.toHaveBeenCalled();
+  expect(foundry.utils.setProperty).not.toHaveBeenCalled();
+});
+it("does not add spurious manual checks for shield expertise or a first exotic proficiency",()=>{
+  const {actor,add}=fixture(build(8));
+  add("shieldFocus");
+  for (const id of ["greaterShieldFocus","exoticWeaponProficiency","dodge"])
+    expect(requirement(id,context(actor))).toEqual({missing:[],manual:[]});
+});

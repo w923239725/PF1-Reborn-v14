@@ -80,3 +80,17 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+.reborn-battle .reborn-prereq,
+.reborn-battle .reborn-audit {
+  display: grid;
+  gap: .35rem;
+  overflow-wrap: anywhere;
+}
+.reborn-battle .reborn-prereq[hidden] { display: none; }
+.reborn-battle select[data-prereq] .reborn-unqualified { color: #696363; background: #eeeae2; }
+.reborn-battle .reborn-prereq [data-prereq-status="missing"] { color: #831c25; background: #ffede2; padding: .2rem; }
+.reborn-battle .reborn-prereq [data-prereq-status="manual"] { color: #704910; background: #fff2ce; padding: .2rem; }
+.reborn-battle .reborn-audit { max-height: 60vh; overflow-y: auto; }
+.reborn-battle .reborn-audit-line { border-block-start: 1px solid currentColor; padding-block: .3rem; }
+.reborn-battle .reborn-audit-line button { width: auto; }
+.reborn-card .reborn-audit-focus { outline: 2px solid #cb852d; outline-offset: -2px; }

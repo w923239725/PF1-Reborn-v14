@@ -1,4 +1,5 @@
 export const themes=["fantasy","classic","legacy"] as const;
+export const prereqModes=["soft","strict"] as const;
 export const switches=[
   ["gmPrep","world",true],
   ["sbc","world",true],
@@ -7,6 +8,7 @@ export const switches=[
   ["externalHUD","client",true],["diceBridge","client",false],["portraitBridge","client",true]
 ] as const;
 export const preferences=Object.freeze([
+  Object.freeze({key:"prerequisiteMode",scope:"world",initial:prereqModes[0]}),
   Object.freeze({key:"settlement",scope:"world",initial:"chat"}),
   ...switches.map(([key,scope,initial])=>Object.freeze({key,scope,initial})),
   Object.freeze({key:"lifecycle",scope:"client",initial:true}),
