@@ -11,7 +11,7 @@ import { searchable } from "../library";
 import { categories, copper, gold, recipe, slots, total, validCircle } from "./pricing";
 import { estimate, newComparison, progress, schedule, validBase } from "./crafting";
 import type { Design } from "./crafting";
-import { account, assertNative, commit, equal, interrupted, jobs, ledger, undo } from "./ledger";
+import { account, assertInventory, assertNative, commit, equal, interrupted, jobs, ledger, undo } from "./ledger";
 import type { Draft, Entry, Job } from "./ledger";
 import { approve, buy, decide, pay, quoteTransfer, split, t, terms, tradable, transfer } from "./trade";
 import { flow, liveInput } from "../flow";
@@ -117,8 +117,8 @@ async function shopping(a:Actor) {
 }
 
 async function deal(from:Actor) {
-  assertNative("trade");checkGM();
-  const targets=actors(a=>a!==from && !a.system.bond);
+  assertNative("trade");checkGM();assertInventory(from);
+  const targets=actors(a=>a!==from && !a.system.bond && a.system.venue!=="market");
   if (!targets.length) return none();
   const data=await input(t("transfer"),`<p>${esc(money(from))}</p>`+select("stock",rowOptions(from)+option("cash",t("cash")))+
     select("recipient",targets.map(a=>option(a.id,money(a))).join(""))+count("quantity",1,1,1000000)+gp("total"));
@@ -309,7 +309,7 @@ export function initEconomy() {
     }
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
-    if (a.isToken || !a.isOwner || game.actors.get(a.id)!==a) return;
+    if (a.isToken || !a.isOwner || game.actors.get(a.id)!==a || a.system.venue==="market") return;
     const root=html.querySelector<HTMLElement>(".reborn-card");
     if (!root || root.querySelector("[data-market]")) return;
     const bar=root.ownerDocument.createElement("div");
@@ -319,7 +319,7 @@ export function initEconomy() {
     if (game.settings.get(scope,"economy") && !game.settings.get(scope,"externalTrade")) {
       if (a.type==="character") button(bar,"shop",()=>shopping(a));
       if (designated()) {
-        if (a.type==="npc" && !a.hasPlayerOwner && a.system.venue!=="market") button(bar,"setup",()=>setup(a));
+        if (a.type==="npc" && !a.hasPlayerOwner) button(bar,"setup",()=>setup(a));
         if (a.system.venue==="loot") button(bar,"split",()=>divide(a));
         button(bar,"transfer",()=>deal(a));
       }

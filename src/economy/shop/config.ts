@@ -14,7 +14,7 @@ export const sku=z.string().max(128).regex(/^(?:[a-zA-Z][a-zA-Z0-9_-]{0,95}|worl
   .refine(v=>!(v in Object.prototype));
 const lot=z.strictObject({key:sku,quantity:z.int().min(1).max(1000000),price:cp.optional()});
 export const shopSchema=z.strictObject({
-  version:z.literal(1),settlement:z.enum(settlementsKeys()),baseValue:cp,purchaseLimit:cp,
+  version:z.int().nonnegative().default(0),settlement:z.enum(settlementsKeys()),baseValue:cp,purchaseLimit:cp,
   categories:z.array(z.enum(categories)).min(1).max(categories.length).refine(v=>v.length===new Set(v).size),
   mundane:z.boolean(),alwaysBelow:cp,maxPrice:cp,maxCL:z.int().min(0).max(20),
   saleRate:z.int().min(1).max(1000),buyback:z.boolean(),buyRate:z.int().min(1).max(100),
@@ -27,7 +27,7 @@ export type Size=keyof typeof settlements;
 export function settlementsKeys() {return Object.keys(settlements) as Size[];}
 export function preset(settlement:Size,cycle:string):Shop {
   const [base,limit]=settlements[settlement];
-  return {version:1,settlement,cycle,baseValue:base*100,purchaseLimit:limit*100,
+  return {version:0,settlement,cycle,baseValue:base*100,purchaseLimit:limit*100,
     categories:["weapon","armor","supply","magic"],mundane:true,alwaysBelow:0,
     maxPrice:100000000000,maxCL:20,saleRate:100,buyback:true,buyRate:50,tradeRate:100,
     mode:"roll",chance:75,specialStock:[],probeLog:{}};

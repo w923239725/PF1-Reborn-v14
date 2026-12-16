@@ -25,6 +25,10 @@ const installed=new Map<string,Extension[]>();
 const reserved=new Set(catalog.map(r=>r.contentId.toLowerCase()));
 const reservedDocs=new Set([...catalog.flatMap(e=>[e.docId,...e.legacyIds]),...sizeBuffs.map(b=>b.id)]);
 let refresh=()=>{};
+const changes=new EventTarget();
+export function watchContentPacks(listener:()=>void,signal:AbortSignal) {
+  changes.addEventListener("change",listener,{signal});
+}
 
 // Inspect property descriptors before schema parsing: getters are not declarative data.
 function dataOnly(value:unknown,depth=0,budget={nodes:200000}) {
@@ -118,6 +122,7 @@ export function registerContentPack(value:unknown) {
       allSpells.push(s);byId.set(s.id,s);byDoc.set(s.docId,s);
     }
   }
+  changes.dispatchEvent(new Event("change"));
   refresh();
   return ()=>{
     if (installed.get(sourcePack)!==rows) return;
@@ -129,6 +134,7 @@ export function registerContentPack(value:unknown) {
       if (s && allSpells.includes(s)) allSpells.splice(allSpells.indexOf(s),1);
       byId.delete(r.contentId);byDoc.delete(r.docId);
     }
+    changes.dispatchEvent(new Event("change"));
     refresh();
   };
 }

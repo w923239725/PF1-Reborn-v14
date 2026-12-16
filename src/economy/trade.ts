@@ -2,7 +2,7 @@ import { z } from "zod";
 import { checkGM, scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { disclosed, searchable } from "../library";
-import { assertNative, account, addGoods, commit, equal, goods, quantityStep, walletStep } from "./ledger";
+import { assertInventory, assertNative, account, addGoods, commit, equal, goods, quantityStep, walletStep } from "./ledger";
 import type { Draft, Step } from "./ledger";
 import { cp, gold, total } from "./pricing";
 import type { Actor } from "../character/actor";
@@ -47,6 +47,7 @@ export const terms=(o:Order)=>`${account(o.buyer).name} ← ${account(o.shop).na
 const values=(o:Order):Intent=>({shop:o.shop,buyer:o.buyer,item:o.item,quantity:o.quantity});
 
 export function transfer(from:Actor,to:Actor,itemId:string,quantity:number,price:number):Draft {
+  assertInventory(from);assertInventory(to);
   if (from===to || from.id===to.id || !Number.isSafeInteger(quantity) || quantity<=0) throw new LabError("Invalid");
   cp.parse(price);
   const source=quantityStep(from,itemId,-quantity);
@@ -60,6 +61,7 @@ export function transfer(from:Actor,to:Actor,itemId:string,quantity:number,price
 }
 
 export function pay(from:Actor,to:Actor,amount:number):Draft {
+  assertInventory(from);assertInventory(to);
   if (from.id===to.id || !amount) throw new LabError("Invalid");
   cp.parse(amount);
   return {summary:`${from.name} → ${to.name} · ${gold(amount)}`,steps:[walletStep(from,-amount),walletStep(to,amount)]};

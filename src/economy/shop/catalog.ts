@@ -6,6 +6,7 @@ import { itemView } from "../../content/view";
 import { itemRefs } from "../../governance/changes";
 import { decision } from "../../governance/policy";
 import { extension, resources, sourceOf } from "../../governance/registry";
+import { corePack } from "../../governance/sources";
 import { scope } from "../../lab/authority";
 import { byId } from "../../spells/catalog";
 import { basic, cp, itemDC, minimumCL, price, validCircle, type Recipe } from "../pricing";
@@ -24,40 +25,52 @@ const readable=(pack:LabPack|undefined,user:LabUser)=>!!pack?.visible && pack.do
   pack.testUserPermission(game.user,"OBSERVER") && pack.testUserPermission(user,"OBSERVER");
 type Spell=Extract<Entry,{type:"spell"}>|NonNullable<ReturnType<typeof extension>>;
 // A re-registered pack may reuse the same ID with new bindings. Cache by registration, not ID.
-const devices=new WeakMap<Spell,Offer[]>();
+type Device=Offer & {book:Recipe["book"]};
+const devices=new WeakMap<Spell,Device[]>();
 function devicesFor(e:Spell) {
   const cached=devices.get(e);
   if (cached) return cached;
-  const offers:Offer[]=[];
+  const offers:Device[]=[];
   if (!e.bindings) return offers;
-  for (const category of ["potion","scroll","wand"] as const) {
-    const binding=e.bindings.filter(b=>validCircle(category,e.contentId,b.level))
-      .map(b=>({...b,cl:minimumCL(b.book,b.level)}))
-      .sort((a,b)=>(a.level||.5)*a.cl-(b.level||.5)*b.cl || a.book.localeCompare(b.book))[0];
-    if (!binding) continue;
-    const {cl,book,level}=binding;
+  for (const category of ["potion","scroll","wand"] as const) for (const {book,level} of e.bindings) {
+    if (!validCircle(category,e.contentId,level)) continue;
+    const cl=minimumCL(book,level);
     const recipe:Recipe={...basic,kind:category,slot:"none",enhancement:0,book,cl,spell:e.contentId};
     const {market,charges}=price(recipe);
     const key=`${category}:${book}:${e.contentId}`;
     const product={recipe,charges,dc:itemDC(level)};
-    offers.push({key,category,cl,circle:level,value:market,name:`${category} · ${e.en.name}`,
+    offers.push({key,category,book,cl,circle:level,value:market,name:`${category} · ${e.en.name}`,
       cn:`${{potion:"魔药",scroll:"卷轴",wand:"魔杖"}[category]} · ${e.cn.name}`,
       description:`${book} ${level} · ${e.en.description}`,zh:`${book} ${level} · ${e.cn.description}`,
       system:{price:market,product,kind:"gear",weight:0,summary:e.en.description}});
   }
+  offers.sort((a,b)=>a.value-b.value || a.book.localeCompare(b.book));
   devices.set(e,offers);
   return offers;
 }
 
+function selectedDevice(e:Spell,category:string,check:Check) {
+  return devicesFor(e).find(d=>d.category===category && check({contentId:`class-${d.book}`}).availability==="allowed");
+}
+
 const indexFields=["contentId","sourceBook","sourcePack","price","weight","kind","defense","dexCap","penalty","restrictive","heavy","reserved","product"].map(k=>`system.${k}`);
 export async function loadGearIndexes(user:LabUser,key?:string) {
-  const packs=new Set<string>();
-  for (const e of key?[extension(key)]:resources()) if (e?.type==="gear" && "pack" in e)
+  const packs=new Set<string>(),loaded=new Set<string>(),check=decision();
+  for (const e of key?[extension(key)]:resources()) if (e?.type==="gear" && "pack" in e &&
+      game.modules.get(e.sourcePack)?.active && check(e).availability==="allowed")
     packs.add(`${e.sourcePack}.${e.pack}`);
   for (const id of packs) {
-    const pack=game.packs.get(id);
-    if (pack && readable(pack,user)) await pack.getIndex({fields:indexFields});
+    try {
+      const pack=game.packs.get(id);
+      if (!pack || !readable(pack,user)) continue;
+      await pack.getIndex({fields:indexFields});
+      loaded.add(id);
+    } catch (error) {
+      if (key) throw error;
+      console.warn("PF1 Reborn | Skipping unavailable shop index",id,error);
+    }
   }
+  return loaded;
 }
 
 const baseFields=z.object({
@@ -92,7 +105,7 @@ function world(key:string,user:LabUser,check:Check):Offer|undefined {
   const item=[...game.items].find(i=>`world:${i.id}`===key);
   if (!item || item.parent || item.type!=="gear" || !item.visible || !item.testUserPermission(user,"OBSERVER") ||
       item.system.contentId || item.system.product || item.system.reserved || item.system.equipped ||
-      item.system.technique || item.system.house?.entries.length || check(item.system).availability!=="allowed") return;
+      item.system.technique || item.system.house?.entries?.length || check(item.system).availability!=="allowed") return;
   const fields=baseFields.safeParse(item.system);
   if (!fields.success) return;
   const {name,description}=itemView(item);
@@ -103,21 +116,23 @@ function world(key:string,user:LabUser,check:Check):Offer|undefined {
 export function offer(key:string,user:LabUser,check:Check):Offer|undefined {
   if (key.startsWith("world:")) return world(key,user,check);
   if (!key.includes(":")) return gear(key,user,check);
-  const id=key.split(":")[2];
+  const [category,,id]=key.split(":");
   const spell=catalogById.get(id)??extension(id);
   if (spell?.type!=="spell" || !byId.has(id) || check(spell).availability!=="allowed") return;
   const collection="pack" in spell?`${spell.sourcePack}.${spell.pack}`:`${scope}.spells`;
   if ("pack" in spell && !game.modules.get(spell.sourcePack)?.active || !readable(game.packs.get(collection),user)) return;
-  return devicesFor(spell).find(device=>device.key===key);
+  const device=selectedDevice(spell,category,check);
+  return device?.key===key?device:undefined;
 }
 
-export function keys(config:Shop) {
+export function keys(config:Shop,check:Check,loaded:ReadonlySet<string>) {
   const ids:string[]=[];
-  const includeDevices=config.categories.some(k=>k==="potion" || k==="scroll" || k==="wand");
+  const types=config.categories.filter(k=>k==="potion" || k==="scroll" || k==="wand");
   for (const e of resources()) {
-    if (e.type==="gear") ids.push(e.contentId);
-    if (includeDevices && e.type==="spell") {
-      for (const d of devicesFor(e)) if (config.categories.includes(d.category)) ids.push(d.key);
+    if (e.type==="gear" && (!("pack" in e) || loaded.has(`${e.sourcePack}.${e.pack}`))) ids.push(e.contentId);
+    if (e.type==="spell") for (const category of types) {
+      const device=selectedDevice(e,category,check);
+      if (device) ids.push(device.key);
     }
   }
   return [...ids,...config.specialStock.filter(s=>s.key.startsWith("world:")).map(s=>s.key)];
@@ -144,7 +159,10 @@ export function resale(item:Item,user:LabUser,c:Shop,check:Check):Listing|undefi
   const s=item.system;
   if (!c.buyback || !item.visible || item.type!=="gear" || !item.testUserPermission(user,"OBSERVER") ||
       s.equipped || s.reserved || !s.quantity || s.quantity<1 || !s.price || !tradable(item) ||
-      item.getFlag(scope,"locked") || itemRefs(s).some(r=>check(r).availability!=="allowed")) return;
+      item.getFlag(scope,"locked") || itemRefs(s).some(r=>{
+        const {availability,sourcePack}=check(r);
+        return availability!=="allowed" || sourcePack && sourcePack!==corePack && !game.modules.get(sourcePack)?.active;
+      })) return;
   const tradeGood=item.getFlag(scope,"tradeGood")===true;
   const rate=tradeGood?c.tradeRate:c.buyRate;
   const product=s.product;
@@ -156,6 +174,7 @@ export function resale(item:Item,user:LabUser,c:Shop,check:Check):Listing|undefi
   const category=device==="potion" || device==="scroll" || device==="wand"?device:
     kind(entry?.type==="gear"?entry.subtype:s.kind==="gear"?"gear":"armor");
   const {name,description,aliases}=itemView(item);
-  return {key:item.id,name,description,terms:normalize([name,item.name,...aliases].join(" ")),category,cl:product?.recipe.cl??0,
+  const cl=entry?.type==="gear"?("pack" in entry?entry.cl:entry.magic?.cl):undefined;
+  return {key:item.id,name,description,terms:normalize([name,item.name,...aliases].join(" ")),category,cl:product?.recipe.cl??cl??0,
     price,state:"sell",remaining:s.quantity,tradeGood};
 }

@@ -21,7 +21,7 @@ export function access(shopId:string,buyerId:string,user:LabUser) {
 }
 
 export async function createShop(name:string,config:Shop) {
-  const initial=shopSchema.parse({...config,cycle:foundry.utils.randomID(),probeLog:{}});
+  const initial=shopSchema.parse({...config,version:0,cycle:foundry.utils.randomID(),probeLog:{}});
   await turnWrite(async()=>{
     checkGM();assertNative("trade");await ensureSettled();
     checkGM();assertNative("trade");
@@ -42,11 +42,11 @@ export async function replaceStore(shop:Actor,expected:Shop,next:Shop) {
 export async function configure(shop:Actor,expected:Shop,changes:Shop) {
   await turnWrite(async()=>{
     checkGM();assertNative("trade");await ensureSettled();
-    for (const {key} of expected.specialStock) {
+    for (const {key} of [...expected.specialStock,...changes.specialStock]) {
       const total=changes.specialStock.find(lot=>lot.key===key)?.quantity??0;
       if (total<sold(shop,key)) throw new LabError("Conflict");
     }
-    await replaceStore(shop,expected,{...changes,cycle:expected.cycle,probeLog:expected.probeLog});
+    await replaceStore(shop,expected,{...changes,version:expected.version+1,cycle:expected.cycle,probeLog:expected.probeLog});
   });
 }
 export async function restock(shop:Actor,expected:Shop) {

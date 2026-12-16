@@ -16,11 +16,11 @@ const say=(zh:string,en:string)=>cn()?zh:en;
 export async function shelf(shopId:string,buyerId:string):Promise<Shelf> {
   const user=game.user;
   access(shopId,buyerId,user);
-  await loadGearIndexes(user);
+  const loaded=await loadGearIndexes(user);
   if (game.user!==user) throw new LabError("Conflict");
   const {shop,buyer,config}=access(shopId,buyerId,user),check=decision();
   const buy:Listing[]=[],sell:Listing[]=[];
-  for (const key of keys(config)) {
+  for (const key of keys(config,check,loaded)) {
     const item=offer(key,user,check);
     const row=item && listing(shop,config,item);
     if (row) buy.push(row);
@@ -53,6 +53,7 @@ function resolve(v:Intent,user:LabUser) {
   const price=cp.parse(row.price*v.quantity);
   if (!price || v.action==="sell" && price>config.purchaseLimit || v.action==="buy" && price>total(buyer.system.wallet))
     throw new LabError("Blocked");
+  // The signed policy includes the edit counter, even if a GM restores previous terms.
   const {probeLog,...policy}=config;
   const revision=digest([policy,probeLog[v.key],row.remaining,row.tradeGood,
     item?[item.id,item._stats.modifiedTime,goods(item)]:[template!.name,template!.system,template!.cl]]);

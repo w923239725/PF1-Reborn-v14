@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import sample from "../integrations/pf1-reborn-sample-pack/module.json";
 import { registerContentPack } from "../src/governance/registry";
 import { emptyPolicy } from "../src/governance/policy";
-import { ledger, sold, undo } from "../src/economy/ledger";
+import { commit, ledger, sold, undo, walletStep } from "../src/economy/ledger";
+import { pay, transfer } from "../src/economy/trade";
+import { gear, initCharacter, wallet } from "../src/character/sheet";
+import { initRules } from "../src/character/editor";
+import { openShop } from "../src/economy/shop/browser";
+import { initMarket } from "../src/economy/shop/panel";
 import { total } from "../src/economy/pricing";
 import { categories, filterShelf, preset, settlementsKeys, unitPrice } from "../src/economy/shop/config";
 import { configure, createShop, restock, store } from "../src/economy/shop/store";
@@ -121,14 +126,9 @@ it("uses an in-memory bilingual shelf without creating items, applies price, CL 
   expect((await list()).buy.some(r=>r.key===bag)).toBe(false);
   await expect(quoteVirtualShop(intent())).rejects.toThrow("Blocked");
 });
-it("serves a registered extension through its readable index and removes it on unload",async()=>{
-  const {list,intent,settings,config}=fixture();
-  config.categories=[...categories];
-  config.alwaysBelow=100000;
-  const scroll=`scroll:wizard:${sample.id}--motes`;
-  await expect(quoteVirtualShop(intent(scroll))).rejects.toThrow("Blocked");
+function samplePack(){
   game.modules.set(sample.id,{...sample,active:true});
-  const manifest=sample.flags[scope].contentPack;
+  const manifest=copy(sample.flags[scope].contentPack);
   const ext=manifest.entries.find(e=>e.type==="gear");
   for(const p of sample.packs){
     const collection=`${sample.id}.${p.name}`;
@@ -138,6 +138,15 @@ it("serves a registered extension through its readable index and removes it on u
       sourceBook:manifest.sourceBook,price:125,weight:1.5}});
     game.packs.set(collection,pack);
   }
+  return {manifest,ext,pack:game.packs.get(`${sample.id}.${ext.pack}`)};
+}
+it("serves a registered extension through its readable index and removes it on unload",async()=>{
+  const {list,intent,settings,config}=fixture();
+  config.categories=[...categories];
+  config.alwaysBelow=100000;
+  const scroll=`scroll:wizard:${sample.id}--motes`;
+  await expect(quoteVirtualShop(intent(scroll))).rejects.toThrow("Blocked");
+  const {manifest,ext}=samplePack();
   const remove=registerContentPack(manifest);
   try {
     expect((await list()).buy.find(row=>row.key===ext.contentId).price).toBe(125);
@@ -159,6 +168,175 @@ it("serves a registered extension through its readable index and removes it on u
   const unload=registerContentPack(changed);
   try {expect((await quoteVirtualShop(intent(scroll))).price).toBe(15000);}
   finally{unload();}
+});
+it("reselects the cheapest permitted device binding for the shelf, quote and pending approval",async()=>{
+  const {config,list,intent,order,settings,buyer}=fixture();
+  config.categories=["scroll","wand"];config.alwaysBelow=1e6;
+  const {manifest}=samplePack();
+  const spell=manifest.entries.find(e=>e.type==="spell");
+  spell.bindings.push({book:"cleric",level:2});
+  const remove=registerContentPack(manifest);
+  const scroll=`scroll:wizard:${spell.contentId}`,alternate=`scroll:cleric:${spell.contentId}`;
+  const matches=async()=> (await list()).buy.filter(r=>r.key.endsWith(`:${spell.contentId}`)).map(r=>r.key);
+  try {
+    expect(await matches()).toEqual([scroll,`wand:wizard:${spell.contentId}`]);
+    await expect(quoteVirtualShop(intent(alternate))).rejects.toThrow("Blocked");
+    const pending=await order(intent(scroll));
+    settings.governance.bans=[{kind:"content",id:"class-wizard",reason:""}];
+    expect(await matches()).toEqual([alternate,`wand:cleric:${spell.contentId}`]);
+    await expect(quoteVirtualShop(intent(scroll))).rejects.toThrow("Blocked");
+    await expect(approveMarket(pending)).rejects.toThrow("Blocked");
+    expect(buyer.items).toHaveLength(0);
+    expect((await quoteVirtualShop(intent(alternate))).price).toBe(15000);
+    settings.governance.disabledBooks=["crb"];
+    expect(await matches()).toEqual([]);
+    settings.governance=emptyPolicy();
+    expect((await quoteVirtualShop(intent(scroll))).price).toBe(2500);
+  }finally{remove();}
+});
+it("skips inactive and disabled indexes, isolates a failed pack without serving stale index rows",async()=>{
+  const {list,settings,intent,buyer,Item}=fixture();
+  const {manifest,ext,pack}=samplePack();
+  ext.subtype="magic";ext.cl=8;
+  const remove=registerContentPack(manifest);
+  const item=new Item({name:ext.en.name,system:{price:125,contentId:ext.contentId}});
+  buyer.items.push(item,new Item({name:"Cloak",system:{price:100000,contentId:cloak}}));
+  try {
+    game.modules.get(sample.id).active=false;
+    expect((await list()).sell.some(r=>r.key===item.id)).toBe(false);
+    await expect(quoteVirtualShop(intent(item.id,"sell"))).rejects.toThrow("Blocked");
+    game.modules.get(sample.id).active=true;
+    settings.governance.disabledPacks=[sample.id];await list();
+    expect(pack.getIndex).not.toHaveBeenCalled();
+    settings.governance=emptyPolicy();
+    const normal=await list();
+    expect(normal.sell.map(r=>r.cl)).toEqual([8,5]);
+    expect(normal.buy.some(r=>r.key===ext.contentId)).toBe(true);
+    pack.getIndex.mockRejectedValue(Error("unavailable index"));
+    const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+    const rows=(await list()).buy;
+    expect(warn).toHaveBeenCalled();
+    expect(rows.some(r=>r.key===bag)).toBe(true);
+    expect(rows.some(r=>r.key===ext.contentId)).toBe(false);
+    await expect(quoteVirtualShop(intent(ext.contentId,"probe"))).rejects.toThrow("unavailable index");
+  }finally{remove();}
+});
+it("refreshes the mounted browser on register and unload, then unsubscribes on close",async()=>{
+  const {config,shop,buyer}=fixture(),{manifest,ext,pack}=samplePack();
+  config.specialStock=[{key:ext.contentId,quantity:1}];
+  let close;
+  const node=()=>({dataset:{},value:"",children:[],ownerDocument:{createElement:node},
+    append(...els){this.children.push(...els);},replaceChildren(...els){this.children=els;},
+    get valueAsNumber(){return Number(this.value);},setAttribute(){},addEventListener(){}});
+  const root=node();
+  foundry.applications.api.DialogV2=class {
+    element={querySelector:()=>root};
+    addEventListener(_,fn){close=fn;}
+    async render(){}
+  };
+  vi.stubGlobal("window",{innerWidth:1280});
+  vi.stubGlobal("Hooks",{on:vi.fn(),off:vi.fn()});
+  await openShop(shop.id,buyer.id);
+  const list=root.children.find(e=>"shopList" in e.dataset);
+  const present=()=>list.children.some(e=>e.dataset.shopKey===ext.contentId);
+  expect(present()).toBe(false);
+  const remove=registerContentPack(manifest);
+  try {
+    await vi.waitFor(()=>expect(present()).toBe(true));
+    remove();
+    await vi.waitFor(()=>expect(present()).toBe(false));
+  }finally{close();remove();}
+  pack.getIndex.mockClear();
+  const unload=registerContentPack(manifest);
+  try {await Promise.resolve();expect(pack.getIndex).not.toHaveBeenCalled();}
+  finally {unload();}
+});
+it("never revives an earlier request on roll → GM → roll and does not reroll a settled inquiry",async()=>{
+  const {shop,order,intent,roll,buyer}=fixture();
+  shop.flags.virtualShop.version=1;
+  await approveMarket(await order(intent(cloak,"probe")),true);
+  const initial=store(shop),pending=await order(intent(cloak));
+  await configure(shop,initial,{...initial,mode:"gm"});
+  await configure(shop,store(shop),initial);
+  expect(store(shop)).toEqual({...initial,version:3});
+  await expect(approveMarket(pending)).rejects.toThrow("Conflict");
+  expect(buyer.items).toHaveLength(0);
+  await approveMarket(await order(intent(cloak)));
+  expect(buyer.items).toHaveLength(1);
+  expect(roll).toHaveBeenCalledOnce();
+});
+it("validates newly listed stock against past sales and only accepts chances from 1 to 99",async()=>{
+  const {shop,config}=fixture();
+  shop.flags.virtualSold={[bag]:2};
+  await expect(configure(shop,config,{...config,specialStock:[{key:bag,quantity:1}]})).rejects.toThrow("Conflict");
+  for(const chance of [0,100,1.5])await expect(configure(shop,config,{...config,chance})).rejects.toThrow();
+  expect(store(shop)).toEqual(config);
+  for(const chance of [1,99]){
+    await configure(shop,store(shop),{...config,chance});
+    expect(store(shop).chance).toBe(chance);
+  }
+});
+function inventoryHooks(){
+  const hooks={};
+  vi.stubGlobal("Hooks",{on:(name,fn)=>hooks[name]=fn});
+  game.settings.register=vi.fn();
+  foundry.utils.flattenObject=x=>x;
+  initCharacter();initRules();
+  return hooks;
+}
+it("excludes the carrier from both sides of physical transfers, money, editing and embedded item creation",async()=>{
+  const {shop,buyer,Item}=fixture(),hooks=inventoryHooks();
+  const item=new Item({name:"Ribbon",system:{price:100}});
+  buyer.items.push(item);
+  for(const [from,to] of [[shop,buyer],[buyer,shop]]){
+    expect(()=>transfer(from,to,item.id,1,0)).toThrow("Blocked");
+    expect(()=>pay(from,to,100)).toThrow("Blocked");
+  }
+  await expect(gear(shop)).rejects.toThrow("Blocked");
+  await expect(wallet(shop)).rejects.toThrow("Blocked");
+  await expect(commit("trade",undefined,()=>({steps:[walletStep(shop,100)],summary:"test"}))).rejects.toThrow("Blocked");
+  expect(hooks.preUpdateActor(shop,{items:[item]})).toBe(false);
+  expect(hooks.preUpdateActor(shop,{"system.wallet.cp":100})).toBe(false);
+  item.parent=shop;
+  expect(hooks.preCreateItem(item,{},{rebornLedger:true})).toBe(false);
+  expect(shop.items).toHaveLength(0);
+  expect(await ledger()).toEqual([]);
+});
+it("only authorizes the current stock step while interrupted and unwinds it with a fresh proof",async()=>{
+  const {shop,buyer,send,intent,latest,config}=fixture(),hooks=inventoryHooks();
+  config.specialStock=[{key:bag,quantity:2}];
+  const path=`flags.${scope}.virtualSold.${bag}`;
+  const update=shop.update.bind(shop);
+  const seen=[];
+  shop.update=async patch=>{
+    expect(hooks.preUpdateActor(shop,patch)).toBeUndefined();
+    expect(hooks.preUpdateActor(shop,{...patch,[path]:42})).toBe(false);
+    expect(hooks.preUpdateActor(shop,{...patch,"==flags.other":true})).toBe(false);
+    expect(hooks.preUpdateActor(shop,{...patch,flags:null})).toBe(false);
+    expect(hooks.preUpdateActor(shop,{...patch,[`flags.${scope}.financeStep`]:"old"})).toBe(false);
+    seen.push(patch);return update(patch);
+  };
+  vi.spyOn(buyer,"update").mockRejectedValueOnce(Error("offline"));
+  await expect(send(intent())).rejects.toThrow("offline");
+  expect(hooks.preUpdateActor(shop,seen[0])).toBe(false);
+  expect(hooks.preUpdateActor(shop,{flags:null})).toBe(false);
+  expect(hooks.preUpdateActor(shop,{[`flags.${scope}`]:null})).toBe(false);
+  expect(hooks.preUpdateActor(shop,{[`flags.${scope}`]:{}})).toBe(false);
+  expect(hooks.preUpdateActor(shop,{[`flags.${scope}.==virtualShop.version`]:2})).toBeUndefined();
+  expect(hooks.preUpdateActor(shop,{[`flags.${scope}.-=virtualSold`]:null})).toBe(false);
+  expect(hooks.preUpdateActor(shop,{[`flags.==${scope}.other`]:1})).toBe(false);
+  await undo((await latest()).id);
+  expect(seen.map(p=>p[path])).toEqual([1,0]);
+  expect(sold(shop,bag)).toBe(0);
+});
+it("renders the trade-good switch only once across repeated sheet hooks",()=>{
+  const {Item,buyer}=fixture(),hooks={},buttons=[];
+  vi.stubGlobal("Hooks",{on:(name,fn)=>hooks[name]=fn});
+  initMarket((_,key)=>buttons.push(key));
+  const item=new Item({name:"Ribbon"});item.parent=buyer;
+  const root={querySelector:query=>buttons.some(k=>query.includes(k))};
+  for(let n=0;n<2;n++)hooks.renderGearSheet({item},{querySelector:()=>root});
+  expect(buttons).toEqual(["fullValue"]);
 });
 it("prices optional devices using the same spell and recipe as P4, gates CL, and issues one usable wand",async()=>{
   const {list,config,intent,send,buyer,settings}=fixture();

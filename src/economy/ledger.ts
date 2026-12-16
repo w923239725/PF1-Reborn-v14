@@ -70,8 +70,15 @@ function beginWrite(pack:Register) {
 }
 let applying:Step|undefined;
 let walletWrite:{actor:Actor;proof:string}|undefined;
+let stockWrite:{actor:Actor;proof:string;path:string;value:number}|undefined;
 export function internalWalletWrite(actor:Actor,proof:unknown) {
   return walletWrite?.actor===actor && walletWrite.proof===proof;
+}
+export function internalStockWrite(actor:Actor,fields:Record<string,unknown>) {
+  const pending=stockWrite;
+  return pending?.actor===actor && fields[`flags.${scope}.financeStep`]===pending.proof &&
+    fields[pending.path]===pending.value &&
+    Object.keys(fields).every(k=>!/^(?:==|-=)?flags(?:\.|$)/.test(k) || k===pending.path || k===`flags.${scope}.financeStep`);
 }
 export function internalItemWrite(item:foundry.documents.Item,options?:{rebornLedger?:boolean}) {
   return !!options?.rebornLedger && applying?.kind==="item" &&
@@ -103,6 +110,9 @@ export function account(id:string) {
   const a=game.actors.get(id);
   if (!a || a.isToken) throw fail();
   return a;
+}
+export function assertInventory(actor:Actor) {
+  if (actor.system.venue==="market") throw new LabError("Blocked");
 }
 export function goods(item:foundry.documents.Item):Goods {
   if (item.type!=="gear") throw fail();
@@ -187,7 +197,12 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     finally { walletWrite=undefined; }
   }
   else if (s.kind==="spell") saved=await actor.update({...mark,[`system.spellSlots.${s.key}.spent`]:reverse?s.before:s.after});
-  else if (s.kind==="stock") saved=await actor.update({...mark,[`flags.${scope}.virtualSold.${s.key}`]:reverse?s.before:s.after});
+  else if (s.kind==="stock") {
+    const path=`flags.${scope}.virtualSold.${s.key}`,value=reverse?s.before:s.after;
+    stockWrite={actor,proof,path,value};
+    try { saved=await actor.update({...mark,[path]:value}); }
+    finally { stockWrite=undefined; }
+  }
   else {
     const value=reverse?s.before:s.after;
     applying=s;
@@ -395,6 +410,7 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
     const e:Entry={...draft,version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
+    for (const s of e.steps) if (s.kind!=="stock") assertInventory(account(s.actor));
     for (const s of e.steps) if (s.kind==="item" && s.after) {
       const j=e.job;
       if (domain==="craft" && j?.state==="cancelled" && !j.hours && j.actor===s.actor &&

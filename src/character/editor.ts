@@ -97,6 +97,10 @@ export function initRules() {
     return !!item.system.reserved;
   }
   const protectedItem=(item:foundry.documents.Item,_data:object,options:{rebornLedger?:boolean})=>{
+    if (item.parent?.system?.venue==="market" && !internalItemWrite(item,options)) {
+      ui.notifications.warn(game.i18n.localize("Reborn.Economy.Blocked"));
+      return false;
+    }
     if (item.parent && !designated() && (item.system.sizeChange || item.system.contentId ||
         ["race","class","skill","trait"].includes(item.type))) return false;
     if (item.system.technique && (!designated() || !technique.safeParse(item.system.technique).success)) return false;

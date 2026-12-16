@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 待审核 |
 | **v1.4.3** | **P14-VirtualShop** | 零物品复制的数据库过滤器式城镇/幕间商店：内置 AoN 8 档聚落预设（`ID=844`）、动态查询 320 件 CRB 装备 + P10 扩展包装备 + 法术消耗品（商人 0 嵌入物品）、常驻/d100 同周期防刷/GM 手裁询货、限量特供并发防超卖、背包回收（折价/贸易品全价/单笔上限）、检索分页与三主题只读详情、只读 `quoteVirtualShop` 与 P4 可撤销账本/P10 硬拦截 | 64 文件 / 2,433 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | **需返工** |
 | **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 已验收封板 |
 | **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
@@ -57,6 +58,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.4 · P14-VirtualShop 独立审查收口补丁
+- **交付版本**：`v1.4.4`（基于 `390b317`；请用 `git diff 390b317..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P14-M1`（Medium）：`catalog.ts`/`orders.ts` 缓存全部候选职业配方（不缓存治理结果），在货架列表、只读 `quoteVirtualShop` 与 GM 审批实时按 `class-${book}` P10 治理重选最低价合法绑定，禁用法师时自动切至合法替代绑定或全拦截；
+  - `P14-M2`（Medium）：`economy/panel.ts`、`trade.ts`、`sheet.ts`、`editor.ts` 全面禁止向 `venue === "market"` 虚拟商人双向实体转交、钱款、库存管理及嵌入写入，严守商人 0 物品不变量；
+  - `P14-M3`（Medium）：`governance/registry.ts` 提供轻量注册/注销订阅机制，`shop/browser.ts` 挂载订阅触发已开货架即时刷新并随 `signal.abort` 自动退订；
+  - `P14-M4`（Medium）：`shopSchema` 新增单调递增 `version` 并纳入 `revision`（保留原 `cycle` 与 `probeLog` 不解锁重掷），彻底杜绝 `roll → gm → roll` 往返切换后历史旧单复活；
+  - `P14-L1`～`P14-L6`（Low）与异构复核补强：跳过未激活/禁用扩展索引并全量逐包 `try/catch` 隔离坏索引；`inventoryBlocked` 对称覆盖 `virtualSold` 并补防裸 `flags`/命名空间覆写与凭证夹带额外字段；贸易品按钮去重、`lotEditor` `esc(key)`、可选链与特供 `sold` 校验、回收 CL 读取与扩展 `active` 校验、明确询货概率 `1–99%`；全清单与发布说明统一 `1.4.4`（兼容 `1.4.3` 及历史白名单），新增 `RELEASE_NOTES_v1.4.4.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 64 个测试文件、**2,441 项全部通过**（新增 8 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文玩家真机完成禁 `class-wizard` 三重拦截、已开货架动态装卸扩展包 `0→1→0`、修订 `0→2→4→6` 原骰 86 保留且旧单冲突、新单 `500000→499000→500000 cp` 商人 0 件，以及销量已写/扣款中断后三种改写全拒并从流水恢复实测；Gemini 4 Neon 复核确认全部 10 项及追加补丁均闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已审 · 需返工] v1.4.3 · P14-VirtualShop 零物品复制的虚拟过滤器式城镇商店
 - **交付版本**：`v1.4.3`（基于 `ac3e545`；请用 `git diff ac3e545..HEAD` 核验）

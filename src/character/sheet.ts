@@ -9,7 +9,7 @@ import { abilities, coins, jobs, totals } from "./rules";
 import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
 import { wolf } from "./companion";
 import { bind, summon } from "./lifecycle";
-import { ensureSettled, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
+import { assertInventory, ensureSettled, internalStockWrite, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
 import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visibleRanks } from "../content/view";
 import { circles } from "./house";
 import { canEquip } from "../content/crb2/gear";
@@ -21,6 +21,7 @@ export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>)
 }
 
 export async function gear(a:Actor,id?:string) {
+  assertInventory(a);
   await ensureSettled();
   const expected = stamp(a);
   const item = id && a.items.get(id);
@@ -70,6 +71,7 @@ export async function gear(a:Actor,id?:string) {
 }
 
 export async function wallet(a:Actor) {
+  assertInventory(a);
   await ensureSettled();
   const expected = stamp(a);
   const data = await input(t("money"),coins.map(k=>`<label>${k}${numeric(k,a.system.wallet[k],0,100000000)}</label>`).join(""));
@@ -256,8 +258,17 @@ export function initCharacter({deferGrowth=false}={}) {
   Hooks.on("preUpdateActor",(a,changes)=>{
     if (!designated()) return protectedChange(changes);
     const fields=foundry.utils.flattenObject(changes);
-    if (Object.keys(fields).some(k=>/^(?:(?:==|-=)system|system\.(?:==|-=)?wallet|(?:==|-=)?items)(?:\.|$)/.test(k)) &&
-        !internalWalletWrite(a,fields[`flags.${scope}.financeStep`]) && inventoryBlocked(a)) {
+    const paths=Object.keys(fields);
+    const inventory=paths.some(k=>/^(?:(?:==|-=)system|system\.(?:==|-=)?wallet|(?:==|-=)?items)(?:\.|$)/.test(k)) &&
+      !internalWalletWrite(a,fields[`flags.${scope}.financeStep`]);
+    if (inventory && a.system.venue==="market") {
+      ui.notifications.warn(game.i18n.localize("Reborn.Economy.Blocked"));
+      return false;
+    }
+    const stock=paths.some(k=>k==="flags" || k===`flags.${scope}` ||
+      /^(?:(?:==|-=)flags|flags\.(?:==|-=)pf1-reborn|flags\.pf1-reborn\.(?:==|-=)?virtualSold)(?:\.|$)/.test(k)) &&
+      !internalStockWrite(a,fields);
+    if ((inventory || stock) && inventoryBlocked(a)) {
       ui.notifications.warn(game.i18n.localize("Reborn.Economy.Pending"));
       return false;
     }

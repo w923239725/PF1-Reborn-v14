@@ -40,14 +40,15 @@ export async function visit(buyer:Actor) {
   if (shop) await openShop(shop.id,buyer.id);
 }
 
-function lotEditor(root:HTMLElement,c:Shop,shop?:Actor) {
+function lotEditor(root:HTMLElement,c:Shop,loaded:ReadonlySet<string>,shop?:Actor) {
   const doc=root.ownerDocument;
   const search=root.querySelector<HTMLInputElement>("[data-stock-search]")!;
   const select=root.querySelector<HTMLSelectElement>("[data-stock-picker]")!;
   const list=root.querySelector<HTMLElement>("[data-special-stock]")!;
-  const all=keys({...c,categories:[...categories],specialStock:[]});
+  const check=decision();
+  const all=keys({...c,categories:[...categories],specialStock:[]},check,loaded);
   for (const item of game.items) if (item.type==="gear" && !item.system.contentId) all.push(`world:${item.id}`);
-  const check=decision(),rows=all.flatMap(key=>{
+  const rows=all.flatMap(key=>{
     const o=offer(key,game.user,check);
     return o?[{key,name:cn()?o.cn:o.name,terms:`${o.name} ${o.cn} ${key}`.toLowerCase(),price:o.value}]:[];
   });
@@ -63,8 +64,8 @@ function lotEditor(root:HTMLElement,c:Shop,shop?:Actor) {
     row.dataset.lot=key;
     const used=shop?sold(shop,key):0;
     row.innerHTML=`<strong>${esc(rows.find(r=>r.key===key)?.name??key)} · ${t("soldCount")} ${used}</strong>
-      <div class="shop-fields">${number(`count:${key}`,say("总量","Total quantity"),total,used,1000000)}
-      <label>${say("特价（留空用倍率）","Special price (blank = rate)")} gp<input type="number" min="0.01" step="0.01" name="cost:${key}" value="${price==null?"":price/100}"></label></div>`;
+      <div class="shop-fields">${number(`count:${esc(key)}`,say("总量","Total quantity"),total,used,1000000)}
+      <label>${say("特价（留空用倍率）","Special price (blank = rate)")} gp<input type="number" min="0.01" step="0.01" name="cost:${esc(key)}" value="${price==null?"":price/100}"></label></div>`;
     list.append(row);
   };
   search.addEventListener("input",draw);
@@ -95,7 +96,7 @@ export async function editMarket(shop?:Actor) {
       ${number("buyRate",say("常规回收 %","Buyback %"),c.buyRate,1,100)}
       ${number("tradeRate",say("宝石与商贸货 %","Gems & trade goods %"),c.tradeRate,1,100)}
       <label>${say("询货","Inquiries")}<select name="mode">${option("roll","d100",c.mode==="roll")}${option("gm",say("GM 裁定","GM ruling"),c.mode==="gm")}</select></label>
-      ${number("chance",say("有货概率 %","Chance %"),c.chance,1,99)}
+      ${number("chance",say("有货概率（1–99%）","Chance (1–99%)"),c.chance,1,99)}
     </div>
     <details><summary>${say("限量特供（最多 12 项）","Special stock (up to 12)")}</summary>
       <small>${say("总量含已售数量，设为 0 移除未售条目。刷新周期只重置询货。特供仍受类别、限价和 CL 限制。",
@@ -104,7 +105,7 @@ export async function editMarket(shop?:Actor) {
       <select data-stock-picker></select><button type="button" data-add-stock>${say("加入特供","Add special offer")}</button>
       <div data-special-stock></div>
     </details></section>`;
-  await loadGearIndexes(game.user);
+  const loaded=await loadGearIndexes(game.user);
   checkGM();assertNative("trade");
   const form=await liveInput(t(shop?"manageMarket":"createMarket"),html,t("confirm"),root=>{
     const size=root.querySelector<HTMLSelectElement>("[name=settlement]")!;
@@ -115,7 +116,7 @@ export async function editMarket(shop?:Actor) {
       root.querySelector<HTMLInputElement>("[name=baseValue]")!.value=String(base);
       root.querySelector<HTMLInputElement>("[name=purchaseLimit]")!.value=String(limit);
     });
-    lotEditor(root,c,shop);
+    lotEditor(root,c,loaded,shop);
   });
   if (!form) return;
   const specialStock=Object.keys(form).filter(k=>k.startsWith("count:")).flatMap(k=>{
@@ -150,7 +151,8 @@ export function initMarket(button:(root:HTMLElement,key:string,run:()=>Promise<u
   Hooks.on("renderGearSheet",({item},html)=>{
     const actor=item.parent;
     const root=html.querySelector<HTMLElement>(".reborn-card");
-    if (!root || !actor || actor.isToken || item.type!=="gear" || !designated() || readOnly() || item.system.reserved) return;
+    if (!root || !actor || actor.isToken || item.type!=="gear" || !designated() || readOnly() || item.system.reserved ||
+        root.querySelector("[data-economy=fullValue],[data-economy=normalValue]")) return;
     const full=item.getFlag(scope,"tradeGood")===true;
     button(root,full?"normalValue":"fullValue",()=>turnWrite(async()=>{
       await ensureSettled();checkGM();assertNative("trade");

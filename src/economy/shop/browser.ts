@@ -1,6 +1,7 @@
 import { cn } from "../../character/actor";
 import { LabError } from "../../lab/settlement";
 import { themes } from "../../preferences";
+import { watchContentPacks } from "../../governance/registry";
 import { copper, gold } from "../pricing";
 import { categories, filterShelf, quantity, type Category, type Intent, type Listing, type Shelf } from "./config";
 import { request, shelf } from "./orders";
@@ -396,6 +397,7 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
   }
 
   const relevant = (id: unknown) => id === shop || id === buyer;
+  watchContentPacks(() => { void refresh(); }, signal);
   const actorChanged = (actor?: object) => { if (actor && "id" in actor && relevant(actor.id)) void refresh(); };
   const itemChanged = (item: foundry.documents.Item) => { if (!item.parent || relevant(item.parent.id)) void refresh(); };
   const settingChanged = (setting: {key: string}) => {
