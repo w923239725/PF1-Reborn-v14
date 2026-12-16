@@ -330,7 +330,7 @@ interface LabToken {
   actor: foundry.documents.Actor | null;
   baseActor: foundry.documents.Actor | null;
   delta: { toObject(): { system?: { hp?: { value?: number; temp?: number } } } };
-  toObject(): { delta: object | null;_id:string;level:string;x:number;y:number;elevation:number;hidden?:boolean;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
+  toObject(): { delta: object | null;flags?:object;_id:string;level:string;x:number;y:number;elevation:number;hidden?:boolean;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
   update(changes: Record<string, unknown>,options?:{animate?:boolean;rebornPassage?:boolean;rebornReason?:string}): Promise<LabToken | undefined>;
 }
 declare const CONST: { USER_ROLES: { GAMEMASTER: number }; GRID_TYPES: { SQUARE: number } };

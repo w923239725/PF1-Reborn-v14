@@ -36,7 +36,7 @@ export interface Level {
   feats:string[];
   choice:string;
   exception?:{gm:string;reason:string;missing:string[]};
-  undo?:{hp:number;after:number;daily:string};
+  undo?:{hp:number;after:number;daily:string;approvals?:import("../prereq/records").Grants|null;grantRef?:string};
 }
 export interface Build {
   version:1;

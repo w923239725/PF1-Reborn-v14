@@ -19,9 +19,9 @@ export function filterChoices(root:HTMLElement,current:()=>Facts|null) {
     (select.closest("label")??select).after(detail);
     return detail;
   });
-  const draw=()=>{
-    const f=current();
-    for (const [index,select] of choices.entries()) {
+  const refresh=(f:Facts|null)=>{
+    let changed=false;
+    for (const select of choices) {
       for (const option of select.options) {
         const id=option.dataset.contentId;
         if (!id) continue;
@@ -32,7 +32,21 @@ export function filterChoices(root:HTMLElement,current:()=>Facts|null) {
         option.classList.toggle("reborn-unqualified",unavailable);
         option.hidden=toggle.checked && unavailable;
       }
-      if (select.selectedOptions[0]?.hidden) select.selectedIndex=[...select.options].findIndex(o=>!o.hidden);
+      if (select.selectedOptions[0]?.hidden) {
+        select.selectedIndex=[...select.options].findIndex(o=>!o.hidden);
+        changed=true;
+      }
+    }
+    return changed;
+  };
+  const draw=()=>{
+    let f=current();
+    // Clearing one slot can invalidate an earlier selection in the same draft.
+    for (let pass=0;refresh(f);pass++) {
+      if (pass>=choices.length) throw Error("Prerequisite selections did not stabilize");
+      f=current();
+    }
+    for (const [index,select] of choices.entries()) {
       const id=select.selectedOptions[0]?.dataset.contentId;
       const detail=details[index];
       detail.hidden=!id;

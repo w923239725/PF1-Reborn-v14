@@ -17,13 +17,19 @@ export function facts(build:Build,d:Derived,extra:Iterable<string>=[]) {
   if (l.bard) features.add("bardicPerformance");
   if (l.barbarian) features.add("rage");
   if (l.wizard) feats.add("scribeScroll");
+  if (l.ranger>=3) feats.add("endurance");
+  if (l.ranger>=7) features.add("woodlandStride");
+  if (l.sorcerer) feats.add("eschewMaterials");
   if (l.barbarian || l.bard || l.cleric || l.druid || l.fighter || l.paladin || l.ranger) feats.add("shieldProficiency");
   if (l.fighter) feats.add("towerShieldProficiency");
   if (l.monk) {feats.add("improvedUnarmedStrike");feats.add("stunningFist");}
   if (l.rogue && features.has("finesseRogue")) feats.add("weaponFinesse");
   const ranks=new Map(d.ranks.map(s=>[s.id,s.rank]));
   const caster=Math.max(0,...classes.map(k=>l[k]-(k==="paladin" || k==="ranger"?3:0)));
-  return {score:d.score,bab:d.values.bab,level:d.level,caster,race:build.race,levels:l,ranks,feats,features};
+  const races=new Set([build.race]);
+  if (build.race==="halfElf") races.add("elf");
+  if (build.race==="halfElf" || build.race==="halfOrc") races.add("human");
+  return {score:d.score,bab:d.values.bab,level:d.level,caster,race:build.race,races,levels:l,ranks,feats,features};
 }
 export type Facts=ReturnType<typeof facts>;
 export type Result={missing:string[];manual:string[]};
@@ -37,8 +43,12 @@ export function evaluate(p:Prerequisites|undefined,f:Facts|null,zh=false,name:(i
     for (const key of Object.keys(p.abilities??{}) as (keyof Facts["score"])[]) min(zh?name(key):key.toUpperCase(),p.abilities?.[key],f.score[key]);
     min("BAB",p.bab,f.bab);
     min(zh?"总等级":"Level",p.level,f.level);
-    min("CL",p.casterLevel,f.caster);
-    if (p.race && !p.race.includes(f.race)) missing.push(`${p.race.map(name).join(" / ")} (${name(f.race)})`);
+    const cl=p.casterLevel;
+    if (p.casterAlternative==="masterCraftsman" && cl && f.caster<cl &&
+        f.feats.has("masterCraftsman") && [...f.ranks].some(([id,n])=>/^(craft|profession)(:|$)/.test(id) && n>=Math.max(5,cl)))
+      manual.push(zh?"造物专家：请核实所选工艺或专业与本次制造相符":"Master Craftsman: verify the selected Craft or Profession specialty");
+    else min("CL",cl,f.caster);
+    if (p.race && !p.race.some(r=>f.races.has(r))) missing.push(`${p.race.map(name).join(" / ")} (${name(f.race)})`);
     for (const key of Object.keys(p.classLevel??{}) as (keyof Facts["levels"])[]) min(name(key),p.classLevel?.[key],f.levels[key]);
     for (const [id,n] of Object.entries(p.skillRank??{})) min(name(`skill-${id}`),n,f.ranks.get(id)??0);
     for (const id of p.feats?.all??[]) if (!f.feats.has(id)) missing.push(name(id));

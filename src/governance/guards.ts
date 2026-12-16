@@ -14,7 +14,8 @@ const audit=`flags.${scope}.governanceApproval`;
 function hasReceipts(image:object):boolean {
   const flags=Reflect.get(image,"flags")?.[scope];
   if (flags && ["prereqApproval","auditMarks","governanceApproval"].some(key=>Object.hasOwn(flags,key))) return true;
-  if (Object.keys(image).some(key=>/^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval)(?:\.|$)/.test(key))) return true;
+  if (Object.keys(foundry.utils.flattenObject(image)).some(key=>
+    /^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval)(?:\.|$)/.test(key.replace(/(^|\.)(?:==|-=)/g,"$1")))) return true;
   const items=Reflect.get(image,"items"),delta=Reflect.get(image,"delta");
   return (Array.isArray(items) && items.some(hasReceipts)) || (!!delta && typeof delta==="object" && hasReceipts(delta));
 }
@@ -23,8 +24,18 @@ function checkCreation(image:object,data:object,userId:string) {
   checkGM();
   if (game.user.id!==userId) throw Error("Mismatched receipt writer");
 }
+function enabledId(before:{enabled?:boolean;contentId?:string}|undefined,after:{enabled?:boolean;contentId?:string}|undefined) {
+  return before?.enabled===false && after?.enabled===true ? after.contentId??before.contentId : undefined;
+}
 function incoming(before:Image,after:Image,changes:ReturnType<typeof additions>) {
   const choices=after.system?.build?.steps.flatMap((s,i)=>s.choice && before.system?.build?.steps[i]?.choice!==s.choice?[s.choice]:[])??[];
+  if (before.items?.length && after.items?.length) {
+    const previous=new Map(before.items.map(item=>[item._id,item.system]));
+    for (const item of after.items) {
+      const id=item._id && enabledId(previous.get(item._id),item.system);
+      if (id) choices.push(id);
+    }
+  }
   return [...choices,...changes.flatMap(r=>r.contentId?[r.contentId]:[])];
 }
 function refs(image:Image) {
@@ -68,8 +79,9 @@ export function initGuards() {
       const next=creating?current:project(current,data);
       const changes=additions(creating?[]:itemRefs(current.system),itemRefs(next.system));
       if (authorize(item,data,creating,options,userId,changes)===false) return false;
-      if (item.parent && changes.length) return guardAddition(item.parent,item,data,creating,
-        changes.flatMap(r=>r.contentId?[r.contentId]:[]),options,userId);
+      const enabled=!creating && enabledId(current.system,next.system);
+      if (item.parent && (changes.length || enabled)) return guardAddition(item.parent,item,data,creating,
+        [...(enabled?[enabled]:[]),...changes.flatMap(r=>r.contentId?[r.contentId]:[])],options,userId);
     }));
     Hooks.on(creating?"preCreateActor":"preUpdateActor",(actor,data,options,userId)=>safeguard(()=>{
       if (!creating && !relevant(data)) return;
@@ -84,7 +96,8 @@ export function initGuards() {
     Hooks.on(creating?"preCreateToken":"preUpdateToken",(token,data,options,userId)=>safeguard(()=>{
       if (creating && internalPassage(token,userId)) return;
       if (!creating && !Object.keys(data).some(k=>/^(?:==|-=)?(?:actorId|actorLink|delta)(?:\.|$)/.test(k))) return;
-      const before={actorId:token.actorId,delta:token.toObject().delta};
+      const {delta:stored,flags}=token.toObject();
+      const before={actorId:token.actorId,delta:stored,flags};
       if (creating) checkCreation(before,data,userId);
       const next=creating?before:project(before,data);
       const origin=game.actors.get(next.actorId);

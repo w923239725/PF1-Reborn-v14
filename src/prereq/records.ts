@@ -14,14 +14,23 @@ const entry=z.strictObject({
 });
 const journal=z.array(entry).max(10000);
 export const marks=z.record(hash,z.strictObject({ref:hash,action:z.enum(["review","waive","revoke"])}));
-export const admissions=z.record(hash,hash);
+// Unbound 1.4.0 receipts remain readable as history, never as an approval for a new owner.
+const grant=z.strictObject({actor:plain,ref:hash});
+export const admissions=z.record(hash,z.union([grant,hash]));
+export type Grants=z.infer<typeof admissions>;
+export function scopedGrants(uuid:string,value:unknown) {
+  const result:Record<string,z.infer<typeof grant>>={};
+  for (const [key,row] of Object.entries(admissions.parse(value??{})))
+    if (typeof row!=="string" && row.actor===uuid) result[key]=row;
+  return result;
+}
 
-export async function readReceipt(ref:string) {
+export async function readReceipt(ref:string,actor:string) {
   checkGM();
   const raw=await auditRecord();
   checkGM();
   const row=journal.parse(raw==null?[]:JSON.parse(raw)).find(e=>e.ref===ref);
-  if (!row) throw new LabError("Conflict");
+  if (!row || row.actor!==actor) throw new LabError("Conflict");
   return row;
 }
 

@@ -195,6 +195,7 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
     const list = body.ownerDocument.createElement("ul");
     for (const key of [...d.features,...taken]) {
       const row = body.ownerDocument.createElement("li");
+      row.dataset.auditTarget=key;
       row.textContent = growthLabel(key);
       list.append(row);
     }
@@ -211,7 +212,7 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
   const ranks=visibleRanks(a,d);
   lazyDetails(root,`${t("skills")} (${ranks.length})`,body=>{
     const name=skillLabels(a);
-    body.innerHTML = ranks.map(r=>`<div>${esc(name(r))} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
+    body.innerHTML = ranks.map(r=>`<div data-audit-target="${esc(r.id)}">${esc(name(r))} ${r.classSkill?"★":""} · ${r.rank} → ${r.trained && !r.rank ? "—":r.total}</div>`).join("");
   }).dataset.heroSection = "skills";
   const controls = root.querySelector<HTMLElement>("[data-controls]")!;
   const editable = designated() && !a.isToken;

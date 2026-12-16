@@ -6,7 +6,7 @@ import { basic, quote, total } from "../src/economy/pricing";
 import { catalogById,packItem } from "../src/content/catalog";
 import { initRules } from "../src/character/editor";
 import { gear, initCharacter, wallet } from "../src/character/sheet";
-import { combatPrivate, inventoryBlocked, passageReceipt } from "../src/economy/ledger";
+import { auditRecord, combatPrivate, inventoryBlocked, passageReceipt } from "../src/economy/ledger";
 
 afterEach(()=>vi.unstubAllGlobals());
 const money=gp=>({pp:0,gp,sp:0,cp:0});
@@ -180,6 +180,17 @@ it("discards a delayed settled image after an intervening transaction was interr
   expect((await ledger())[0].phase).toBe("applying");
   expect(reload).toHaveBeenCalledOnce();
   expect(inventoryBlocked(buyer)).toBe(true);
+});
+it("closes legacy assistant access before reading a private audit record",async()=>{
+  const {pack,doc}=fixture();
+  pack.ownership.ASSISTANT="OBSERVER";
+  pack.configure=vi.fn(async({ownership})=>{pack.ownership=ownership;});
+  doc.getFlag=(_,k)=>k==="auditV1"?"[]":[];
+  expect(await auditRecord()).toBe("[]");
+  expect(pack.ownership.ASSISTANT).toBe("NONE");
+  pack.ownership.ASSISTANT="OBSERVER";
+  pack.configure.mockResolvedValue(undefined);
+  await expect(auditRecord("[]")).rejects.toThrow("Unavailable");
 });
 it.each(["passageV1","combatPrivate"])("rejects a stale index image arriving after a %s write",async key=>{
   const {buyer,pack,doc}=fixture();

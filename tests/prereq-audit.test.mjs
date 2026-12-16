@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { catalog } from "../src/content/catalog";
 import { advance, derive, planLevel } from "../src/character/rules";
+import { revert, wizard } from "../src/character/wizard";
 import { protectedPath } from "../src/character/actor";
 import { emptyPolicy } from "../src/governance/policy";
 import { initGuards } from "../src/governance/guards";
@@ -11,6 +12,7 @@ import { admit, guardAddition } from "../src/prereq/admission";
 import { audit, canAudit, markFinding, party } from "../src/prereq/audit";
 import { auditButton } from "../src/prereq/panel";
 import { readReceipt } from "../src/prereq/records";
+import { filterChoices } from "../src/prereq/selector";
 
 const ledger=vi.hoisted(()=>({value:null}));
 vi.mock("../src/economy/ledger",async load=>({...await load(),ensureSettled:vi.fn(),auditRecord:async value=>{
@@ -33,7 +35,12 @@ function fixture(b=build()){
     update:vi.fn(async patch=>{
       for(const [key,value] of Object.entries(patch)){
         const [,,kind,hash]=key.split(".");
-        (flags[kind]??={})[hash]=value;
+        if (key==="system.build.steps") system.build.steps=value;
+        else if (key==="system.hp.value") system.hp.value=value;
+        else if (kind==="==prereqApproval") flags.prereqApproval=structuredClone(value);
+        else if (kind==="-=prereqApproval") delete flags.prereqApproval;
+        else if (hash?.startsWith("-=")) delete flags[kind][hash.slice(2)];
+        else if (hash) (flags[kind]??={})[hash]=value;
       }
       return actor;
     })};
@@ -166,7 +173,7 @@ it("persists only opaque decisions; rescans before writing and distinguishes rev
   await expect(markFinding(actor,original,"waive"," ")).rejects.toThrow();
   await markFinding(actor,original,"waive","PRIVATE-REASON");
   const ref=issue().ref;
-  expect((await readReceipt(ref)).reason).toBe("PRIVATE-REASON");
+  expect((await readReceipt(ref,actor.uuid)).reason).toBe("PRIVATE-REASON");
   expect(audit(actor).red).toBe(0);
   expect(ledger.value).toContain("PRIVATE-REASON");
   expect(JSON.stringify(actor.update.mock.calls)).not.toContain("PRIVATE-REASON");
@@ -176,7 +183,7 @@ it("persists only opaque decisions; rescans before writing and distinguishes rev
   expect(audit(actor).red).toBe(1);
   await markFinding(actor,issue(),"review","read");
   game.user=player;expect(audit(actor).waived).toBe(1);
-  await expect(readReceipt(ref)).rejects.toThrow();
+  await expect(readReceipt(ref,actor.uuid)).rejects.toThrow();
   actor.system.build.scores.str=11;
   expect(audit(actor).red).toBe(1);
 });
@@ -247,4 +254,204 @@ it("does not add spurious manual checks for shield expertise or a first exotic p
   add("shieldFocus");
   for (const id of ["greaterShieldFocus","exoticWeaponProficiency","dodge"])
     expect(requirement(id,context(actor))).toEqual({missing:[],manual:[]});
+});
+
+it("inspects the actor's own origin for single sheets and party reports, including a missing pack",()=>{
+  const {actor,policy}=fixture();
+  actor.system.creature={contentId:"demo--sample",sourcePack:"demo",sourceBook:{id:"demo-book",en:"Book",cn:"书"}};
+  expect(audit(actor).rows.some(r=>r.code==="missingPack")).toBe(true);
+  expect(party()[0].result.green).not.toContain("sources");
+  for(const [kind,id] of [["content","demo--sample"],["book","demo-book"],["pack","demo"]]){
+    policy.bans=[{kind,id,reason:"unavailable"}];
+    expect(audit(actor).rows.some(r=>r.code==="disabled" && r.severity==="red")).toBe(true);
+  }
+  policy.bans=[];policy.disabledBooks=["demo-book"];
+  expect(party()[0].result.red).toBe(1);
+});
+
+it("reopens reviewed source findings when the structured policy cause changes",async()=>{
+  const {add,policy}=fixture();
+  add("dodge");
+  const actor=game.actors.get("subject");
+  const row=()=>audit(actor).rows.find(r=>r.code==="disabled" && r.item);
+  policy.disabledBooks=["crb"];
+  await markFinding(actor,row(),"waive","A");
+  expect(row().mark).toBe("waive");
+  policy.disabledBooks=[];policy.disabledPacks=["pf1-reborn-core"];
+  expect(row().mark).toBeUndefined();
+  policy.disabledPacks=[];policy.bans=[{kind:"book",id:"crb",reason:"table"}];
+  await markFinding(actor,row(),"review","B");
+  policy.bans=[{kind:"content",id:"dodge",reason:"table"}];
+  expect(row().mark).toBeUndefined();
+  await markFinding(actor,row(),"review","C");
+  policy.bans[0].reason="new reason";
+  expect(row().mark).toBeUndefined();
+});
+
+it("distinguishes unregistered feats from explicit empty requirements and non-feat references",()=>{
+  const {actor,add}=fixture();
+  add("toughness");add("custom-gear","gear");add("custom-spell","spell");
+  expect(audit(actor).green).toContain("prerequisites");
+  const blank=add("","feat");blank.name="Homebrew";
+  const unknown=add("personal-feat");
+  const result=audit(actor);
+  expect(result.green).not.toContain("prerequisites");
+  expect(result.rows.filter(r=>r.code==="manual" && r.severity==="yellow").map(r=>r.item)).toEqual([blank.id,unknown.id]);
+});
+
+it("binds a grant and its private receipt to the actor, and clears the embedded grant on revoke",async()=>{
+  const {actor,values,gm,add}=fixture();
+  values.prerequisiteMode="strict";
+  const item=add("powerAttack");
+  let stored;
+  item.updateSource=patch=>{stored=patch["flags.pf1-reborn.prereqApproval"];};
+  item.getFlag=(_,key)=>key==="prereqApproval"?stored:undefined;
+  item.update=vi.fn(async patch=>{
+    const key=Object.keys(patch)[0].split(".-=")[1];
+    delete stored[key];
+    return item;
+  });
+  await admit(actor,["powerAttack"],context(actor),async permit=>{
+    guardAddition(actor,item,{},true,["powerAttack"],permit,gm.id);
+  });
+  const granted=audit(actor).rows.find(r=>r.mark==="admit");
+  expect((await readReceipt(granted.ref,actor.uuid)).actor).toBe(actor.uuid);
+  const copy={...actor,id:"copy",uuid:"Actor.copy"};
+  game.actors.set(copy.id,copy);
+  expect(audit(copy).red).toBe(1);
+  expect(audit(copy).rows.some(r=>r.code==="override")).toBe(false);
+  await expect(readReceipt(granted.ref,copy.uuid)).rejects.toThrow("Conflict");
+  await markFinding(actor,granted,"revoke","expired");
+  expect(stored).toEqual({});
+  expect(audit(actor).red).toBe(1);
+  expect(audit(actor).rows.some(r=>r.code==="override")).toBe(false);
+});
+
+it.each(["none","existing","revoked"])("restores the pre-level grants without undoing a later revocation (%s)",async previous=>{
+  const {actor,gm,flags,values,input}=fixture();
+  const before=previous!=="none"?{["a".repeat(64)]:{actor:actor.uuid,ref:"b".repeat(64)}}:null;
+  if (before) flags.prereqApproval=structuredClone(before);
+  foundry.applications.api.DialogV2.confirm=async()=>true;
+  foundry.utils.setProperty=(patch,key,value)=>{patch[key]=value;};
+  input.mockResolvedValueOnce({job:"fighter"}).mockResolvedValueOnce({die:5,feat0:"powerAttack",choice:""});
+  values.prerequisiteMode="strict";
+  actor.system.hp.max=derive(actor.system.build).values.hp;
+  const update=actor.update;
+  actor.update=async(patch,permit)=>{
+    if (permit?.rebornPrereq) {
+      const next={...actor.system.build,steps:patch["system.build.steps"]};
+      guardAddition(actor,actor,patch,false,["powerAttack"],permit,gm.id,next);
+      flags.prereqApproval=patch["flags.pf1-reborn.prereqApproval"];
+    }
+    return update(patch);
+  };
+  await wizard(actor);
+  const issue=audit(actor).rows.find(r=>r.mark==="admit");
+  expect(issue).toBeDefined();
+  if (previous==="revoked") delete flags.prereqApproval["a".repeat(64)];
+  await revert(actor);
+  expect(flags.prereqApproval??null).toEqual(previous==="existing"?before:null);
+  expect(actor.system.build.steps).toHaveLength(4);
+  values.prerequisiteMode="soft";
+  actor.system.build.steps.push({...step(),feats:["powerAttack"]});
+  expect(audit(actor).red).toBe(1);
+  expect(audit(actor).rows.some(r=>r.code==="override")).toBe(previous==="existing");
+});
+
+it("clears an actor-level admission without touching other approval keys",async()=>{
+  const {actor,values,flags,gm}=fixture();
+  actor.system.build.steps[0].feats=["powerAttack","greatCleave"];
+  const ids=actor.system.build.steps[0].feats;
+  actor.updateSource=patch=>{flags.prereqApproval=patch["flags.pf1-reborn.prereqApproval"];};
+  values.prerequisiteMode="strict";
+  await admit(actor,ids,context(actor),async permit=>guardAddition(actor,actor,{},true,ids,permit,gm.id));
+  const first=audit(actor).rows.find(r=>r.target==="powerAttack");
+  await markFinding(actor,first,"revoke","Reconsider");
+  expect(Object.keys(flags.prereqApproval)).toHaveLength(1);
+  expect(audit(actor).red).toBe(1);
+  expect(audit(actor).rows.find(r=>r.target==="greatCleave").mark).toBe("admit");
+});
+
+it("rechecks reactivation in individual, bulk, token and delta updates, including sparse embedded rows",()=>{
+  const {actor,gm,values,add}=fixture(),h=hooks();
+  values.prerequisiteMode="strict";
+  const i=add("powerAttack","feat",{enabled:false});
+  i.toObject=()=>({_id:i.id,system:i.system});
+  actor.toObject=()=>({system:actor.system,items:[i.toObject()]});
+  const on={system:{enabled:true}},patch={items:[{_id:i.id,...on}]};
+  const token={actorId:actor.id,actor,toObject:()=>({delta:{}})};
+  expect(h.preUpdateItem(i,on,{},gm.id)).toBe(false);
+  expect(h.preUpdateActor(actor,patch,{},gm.id)).toBe(false);
+  expect(h.preUpdateToken(token,{delta:patch},{},gm.id)).toBe(false);
+  expect(h.preUpdateActorDelta({syntheticActor:actor},patch,{},gm.id)).toBe(false);
+  actor.system.build.scores.str=13;
+  expect(h.preUpdateItem(i,on,{},gm.id)).toBeUndefined();
+  expect(h.preUpdateActor(actor,patch,{},gm.id)).toBeUndefined();
+  actor.system.build.scores.str=12;values.prerequisiteMode="soft";
+  expect(h.preUpdateToken(token,{delta:patch},{},gm.id)).toBeUndefined();
+});
+
+it("rejects imported token-level receipts and normalized operator paths",()=>{
+  const {actor,player}=fixture(),h=hooks();
+  game.user=player;
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const token={actorId:actor.id,actor,toObject:()=>({delta:null,flags:{"pf1-reborn":{auditMarks:{}}}})};
+  expect(h.preCreateToken(token,{},{},player.id)).toBe(false);
+  token.toObject=()=>({delta:null});
+  expect(h.preCreateToken(token,{"==flags.pf1-reborn.==prereqApproval":{}},{},player.id)).toBe(false);
+  expect(h.preCreateToken(token,{},{},player.id)).toBeUndefined();
+});
+
+it("recognizes fixed grants at the right levels and treats mixed ancestry as equivalent only for eligibility",()=>{
+  fixture();
+  const ranger=n=>{const b=build(n,"ranger");return facts(b,derive(b));};
+  expect(requirement("diehard",ranger(2)).missing).toHaveLength(1);
+  expect(requirement("diehard",ranger(3)).missing).toEqual([]);
+  expect(ranger(6).features.has("woodlandStride")).toBe(false);
+  expect(ranger(7).features.has("woodlandStride")).toBe(true);
+  const b=build(1,"sorcerer");
+  for (const race of ["halfElf","halfOrc"]) {
+    const f=facts({...b,race},derive({...b,race}));
+    expect(f.feats.has("eschewMaterials")).toBe(true);
+    expect(f.race).toBe(race);
+    expect(evaluate({race:["human"]},f).missing).toEqual([]);
+    expect(evaluate({race:["elf"]},f).missing).toHaveLength(race==="halfElf"?0:1);
+  }
+  for(const p of [{race:["human","human"]},{features:["rage","rage"]}])
+    expect(prerequisites.safeParse(p).success).toBe(false);
+});
+
+it.each(["craft","profession"])("only treats qualified Master Craftsman %s ranks as an alternative for the two allowed feats",skill=>{
+  const {actor,add}=fixture(build(5));
+  const ids=["craftArms","craftWondrous"];
+  actor.system.build.steps[0].ranks[skill]=5;
+  expect(requirement("craftArms",context(actor)).missing).toHaveLength(1);
+  add("masterCraftsman");
+  for(const id of ids){
+    expect(requirement(id,context(actor))).toMatchObject({missing:[],manual:[expect.stringContaining("Master Craftsman")]});
+    add(id);
+  }
+  expect(audit(actor).red).toBe(0);
+  expect(requirement("craftWand",context(actor)).missing).toHaveLength(1);
+  actor.system.build.steps[0].ranks[skill]=4;
+  expect(audit(actor).red).toBe(2);
+});
+
+it("recomputes the same-level draft after a banned selection disappears, regardless of slot order",()=>{
+  const {actor}=fixture();
+  const noop=()=>{};
+  const doc={createElement:()=>({append:noop,querySelectorAll:()=>[],dataset:{}})};
+  const option=(id,banned=false)=>({dataset:{contentId:id},classList:{contains:()=>banned,toggle:noop}});
+  const select=(id,banned)=>({options:[option(""),option(id,banned)],selectedIndex:1,
+    get selectedOptions(){return [this.options[this.selectedIndex]];},closest:()=>null,after:noop});
+  const first=select("dodge",true),next=select("mobility",false);
+  const root={querySelector:()=>({checked:true}),querySelectorAll:()=>[next,first],ownerDocument:doc,addEventListener:noop};
+  const draft=vi.fn(()=>{
+    const f=context(actor);
+    if (first.selectedIndex===1) f.feats.add("dodge");
+    return f;
+  });
+  filterChoices(root,draft);
+  expect([first.selectedIndex,next.selectedIndex]).toEqual([0,0]);
+  expect(draft).toHaveBeenCalledTimes(3);
 });

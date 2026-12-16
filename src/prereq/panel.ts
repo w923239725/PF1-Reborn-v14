@@ -17,6 +17,14 @@ function action(root:HTMLElement,id:string,text:string,run:()=>Promise<unknown>)
   root.lastElementChild!.textContent=text;
 }
 
+async function expand(detail:HTMLElement) {
+  if (detail.hasAttribute("open") && detail.querySelector(".reborn-disclosure-body")) return;
+  await new Promise<void>(resolve=>{
+    detail.addEventListener("toggle",()=>resolve(),{once:true});
+    detail.setAttribute("open","");
+  });
+}
+
 async function locate(a:Actor,f:Finding) {
   if (!canAudit(a)) throw new LabError("Unavailable");
   if (f.item) {
@@ -40,10 +48,17 @@ async function locate(a:Actor,f:Finding) {
     form.scrollIntoView({block:"nearest"});
     return;
   }
-  if (!legacy) target.setAttribute("open","");
-  target.scrollIntoView({block:"nearest"});
-  target.classList.add("reborn-audit-focus");
-  setTimeout(()=>target.classList.remove("reborn-audit-focus"),1800);
+  if (!legacy) await expand(target);
+  const sub=tab==="skills" || tab==="features"?target.querySelector<HTMLDetailsElement>(`[data-hero-section="${tab}"]`):null;
+  if (sub) await expand(sub);
+  if (!canAudit(a)) throw new LabError("Unavailable");
+  const area=sub??target;
+  const row=f.target && [...area.querySelectorAll<HTMLElement>("[data-audit-target],[data-legacy-skill]")]
+    .find(el=>(el.dataset.auditTarget??el.dataset.legacySkill)===f.target);
+  const focus=row||area;
+  focus.scrollIntoView({block:"nearest"});
+  focus.classList.add("reborn-audit-focus");
+  setTimeout(()=>focus.classList.remove("reborn-audit-focus"),1800);
 }
 
 export function auditSheet(a:Actor,partyDialog?:HTMLElement) {
@@ -68,7 +83,7 @@ export function auditSheet(a:Actor,partyDialog?:HTMLElement) {
         });
         const ref=row.ref;
         if (designated() && ref) action(line,"receipt",t("reason"),async()=>{
-          const entry=await readReceipt(ref);
+          const entry=await readReceipt(ref,a.uuid);
           checkGM();
           if (!audit(a).rows.some(r=>r.key===row.key && r.ref===ref)) throw new LabError("Conflict");
           await confirm(t("reason"),`${new Date(entry.at).toLocaleString()} · ${entry.gm}\n${entry.reason}`);

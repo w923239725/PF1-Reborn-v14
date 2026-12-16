@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
 | **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
 | **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
@@ -54,6 +55,25 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.1 · P13-PrereqAudit 独立审查收口补丁
+- **交付版本**：`v1.4.1`（基于 `8e05503`；请用 `git diff 8e05503..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P13-H1`（High）：`audit.ts` 将角色自身 `a.system.creature` 纳入 P10 来源检查（关书/单条与整书禁令/缺包），消除 `sources` 绿灯漏报；
+  - `P13-M1`（Medium）：`prereqApproval` 凭据绑定并校验 `actor.uuid`（复制角色后不生效，`readReceipt` 校验归属），`wizard.ts` `revert()` 完整还原升级前凭据（且不恢复此前已撤销的旧批准），`markFinding("revoke")` 同步清理对应文档 `prereqApproval`；
+  - `P13-M2`（Medium）：`guards.ts` 在 `preUpdateItem`/`preUpdateActor`/`preUpdateToken`/`preUpdateActorDelta` 四条路径拦截 `strict` 模式下停用条目重新启用（`enabled: false -> true`）；
+  - `P13-M3`（Medium）：`check.ts` 补齐游侠 3 级 `endurance`、7 级 `woodlandStride`、术士 1 级 `eschewMaterials` 及半精灵（`elf`/`human`）/半兽人（`human`）种族等效资格（保留原种族展示）；
+  - `P13-M4`（Medium）：仅对 `Craft Magic Arms and Armor` / `Craft Wondrous Item` 在满足 `masterCraftsman` + 达标 Craft/Profession 级数时将 CL 转为黄色人工核对；
+  - `P13-M5`（Medium）：`selector.ts` `draw()` 在发生任意 `selectedIndex` 重置时重跑 `current()` 直至稳定（带迭代上限）；
+  - `P13-M6`（Medium）：`audit.ts` `sources/disabled` 的 `evidence` 纳入实际命中的结构化治理原因，切换原因重新提示；
+  - `P13-M7`（Medium）：对无 `contentId` 或 `ruleFor(id) === undefined` 的自定义 `feat` 输出黄色人工核对（显式 `{}` 与非专长不误报）；
+  - `P13-L1`～`P13-L5`（Low）：`preCreateToken` 补顶层 `flags` 检查与 `hasReceipts` 改用 `flattenObject`、`auditRecord` 收紧旧世界 `ASSISTANT: "NONE"`、`greaterPenetratingStrike` 补熟练提示与 `race`/`features` 去重、`editor.ts` `itemRules` 附加接入 `admit()`、暗金/简约主题 `locate()` 展开内部 `skills`/`features` 子区；版本统一 `1.4.1`（兼容 `1.4.0` 与历史迁移包），新增 `RELEASE_NOTES_v1.4.1.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 63 个测试文件、**2,402 项全部通过**（新增 15 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离空世界完成特批建卡→升级→撤级（1→2→1）、复制卡特批 0/红 1、撤销清除凭据、房规特批附加、严控拒重启用、双选框级联清空、简约定位与 CDP 三主题派生/开卡/HUD/攻击预览 0 触发（主动查卡正对照 1 次）复验；Gemini 4 Neon 复核确认 13 项全部闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已审 · 需返工] v1.4.0 · P13-PrereqAudit 按时点触发声明式前置关联 + KM/WotR 式升级筛选 + 玩家一键查卡 / GM 批量审卡
 - **交付版本**：`v1.4.0`（基于 `48704fe` / `v1.3.4`；请用 `git diff 48704fe..HEAD` 核验）

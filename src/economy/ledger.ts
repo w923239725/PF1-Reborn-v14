@@ -295,7 +295,8 @@ export async function passageReceipt(value?:string|null) {
 export async function prepRecord(value?:string) {
   return privateRecord("prepV1",value);
 }
-export function auditRecord(value?:string) {
+export async function auditRecord(value?:string) {
+  await restrictAssistant();
   return privateRecord("auditV1",value);
 }
 async function privateRecord(field:"passageV1"|"prepV1"|"auditV1",value?:string|null) {
@@ -307,8 +308,7 @@ async function privateRecord(field:"passageV1"|"prepV1"|"auditV1",value?:string|
   await writeBook(doc,{[`flags.${scope}.${field}`]:value},()=>(doc.getFlag(scope,field)??null)===value);
   return value;
 }
-export async function combatPrivate(id?:string,value?:string) {
-  const doc=await book(id!==undefined);
+async function restrictAssistant() {
   checkGM();
   const pack=existing();
   if (pack && pack.ownership.ASSISTANT!=="NONE") {
@@ -316,6 +316,11 @@ export async function combatPrivate(id?:string,value?:string) {
     checkGM();
     if (existing()?.ownership.ASSISTANT!=="NONE") throw new LabError("Unavailable");
   }
+}
+export async function combatPrivate(id?:string,value?:string) {
+  await restrictAssistant();
+  const doc=await book(id!==undefined);
+  checkGM();
   if (id!==undefined) {
     if (!/^[a-zA-Z0-9]{32}$/.test(id) || !doc || !value || !existing()) throw new LabError("Conflict");
     const old=doc.getFlag(scope,"combatPrivate")?.[id];

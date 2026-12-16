@@ -10,9 +10,9 @@ import { context, requirement, ruleFor, title } from "./context";
 import { admissions, digest, record } from "./records";
 
 export const strict=()=>game.settings.get(scope,"prerequisiteMode")==="strict";
-export function approvalKey(id:string,f:Facts|null) {
+export function approvalKey(uuid:string,id:string,f:Facts|null) {
   const rule=ruleFor(id);
-  return digest([id,rule,evaluate(rule,f).missing]);
+  return digest([uuid,id,rule,evaluate(rule,f).missing]);
 }
 export function notice(ids:string[],f:Facts|null) {
   return [...new Set(ids)].flatMap(id=>{
@@ -28,9 +28,9 @@ export function notice(ids:string[],f:Facts|null) {
 export function objective(ids:string[],f:Facts|null) {
   return [...new Set(ids)].filter(id=>evaluate(ruleFor(id),f).missing.length>0);
 }
-type Permit={actor?:Actor;keys:Set<string>;gm:string};
+type Permit={actor?:Actor;uuid:string;keys:Set<string>;gm:string};
 const pending=new Map<string,Permit>();
-export type Approval={rebornPrereq?:string;rebornReason?:string};
+export type Approval={rebornPrereq?:string;rebornReason?:string;rebornActorId?:string};
 
 export async function admit(actor:Actor|undefined,ids:string[],f:Facts|null,run:(options:Approval)=>Promise<unknown>) {
   const notes=notice(ids,f);
@@ -45,12 +45,14 @@ export async function admit(actor:Actor|undefined,ids:string[],f:Facts|null,run:
     cn()?"特批本次新增":"Approve this addition");
   if (!answer) return;
   const reason=plain.parse(answer.reason);
-  const keys=new Set(blocked.map(id=>approvalKey(id,f)));
+  const rebornActorId=actor?undefined:foundry.utils.randomID();
+  const uuid=actor?.uuid??`Actor.${rebornActorId}`;
+  const keys=new Set(blocked.map(id=>approvalKey(uuid,id,f)));
   let ref="";
-  await turnWrite(async()=>{ref=await record(actor?.uuid??"new",digest([...keys]),"admit",reason);});
+  await turnWrite(async()=>{ref=await record(uuid,digest([...keys]),"admit",reason);});
   checkGM();
-  pending.set(ref,{actor,keys,gm:game.user.id});
-  try {return await run({rebornPrereq:ref});}
+  pending.set(ref,{actor,uuid,keys,gm:game.user.id});
+  try {return await run({rebornPrereq:ref,...(rebornActorId && {rebornActorId})});}
   finally {pending.delete(ref);}
 }
 
@@ -66,7 +68,7 @@ export function guardAddition(actor:Actor,doc:Actor|foundry.documents.Item|null,
   const ref=options.rebornPrereq;
   const permit=ref && pending.get(ref);
   // A token delta is not an independent PC: grant exceptions only on the world document.
-  if (!doc || actor.isToken || !ref || !permit || permit.gm!==userId || userId!==game.user.id ||
+  if (!doc || actor.isToken || !ref || !permit || permit.uuid!==actor.uuid || permit.gm!==userId || userId!==game.user.id ||
       (permit.actor?permit.actor!==actor:!creating || doc!==actor)) {
     ui.notifications.warn(cn()?"前置不足，请指定 GM 特批。":"Missing prerequisites. Ask the designated GM.");
     return false;
@@ -74,9 +76,9 @@ export function guardAddition(actor:Actor,doc:Actor|foundry.documents.Item|null,
   checkGM();
   const prior=creating?{}:admissions.parse(doc.getFlag(scope,"prereqApproval")??{});
   for (const id of blocked) {
-    const key=approvalKey(id,f);
+    const key=approvalKey(actor.uuid,id,f);
     if (!permit.keys.has(key)) throw new LabError("Conflict");
-    prior[key]=ref;
+    prior[key]={actor:actor.uuid,ref};
   }
   const path=`flags.${scope}.prereqApproval`;
   if (creating) doc.updateSource({[path]:prior});

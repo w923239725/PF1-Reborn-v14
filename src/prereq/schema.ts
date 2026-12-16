@@ -11,14 +11,16 @@ const features=z.enum([...choices,"specialist","natureSense","wildEmpathy","wood
   "resistLure","wildShape","venomImmunity","thousandFaces","timeless","spiritSense","placeMagic","walkLines",
   "emptyBody","study","slayerTalent","sneak","swiftStudy","channelEnergy","kiPool","layOnHands","mercy","bardicPerformance","rage"]);
 const nonempty=(v:object)=>Object.keys(v).length>0;
+const distinct=(ids:string[])=>new Set(ids).size===ids.length;
 export const prerequisites=z.strictObject({
   abilities:z.partialRecord(z.enum(abilities),z.int().min(1).max(50)).refine(nonempty).optional(),
   bab:level.optional(),level:level.optional(),casterLevel:level.optional(),
-  race:z.array(z.enum(races)).min(1).max(races.length).optional(),
+  casterAlternative:z.literal("masterCraftsman").optional(),
+  race:z.array(z.enum(races)).min(1).max(races.length).refine(distinct).optional(),
   classLevel:z.partialRecord(z.enum(jobs),level).refine(nonempty).optional(),
   skillRank:z.record(resourceId.refine(id=>skills.some(s=>s.id===id)),level).refine(nonempty).optional(),
   feats:z.strictObject({all:group.optional(),anyOf:group.optional()}).refine(nonempty).optional(),
-  features:z.array(features).min(1).max(32).optional(),proficiency:note.optional(),manualNote:note.optional()
+  features:z.array(features).min(1).max(32).refine(distinct).optional(),proficiency:note.optional(),manualNote:note.optional()
 });
 export type Prerequisites=z.infer<typeof prerequisites>;
 export type RequirementRow={contentId:string;type:string;prerequisites?:Prerequisites};
@@ -28,6 +30,8 @@ export function validateDependencies(rows:readonly RequirementRow[]) {
   const types=new Map(rows.map(e=>[e.contentId,e.type]));
   const pending=new Map<string,number>(),dependents=new Map<string,string[]>(),ready:string[]=[];
   for (const {contentId:id,prerequisites:p} of rows) {
+    if (p?.casterAlternative && (!["craftArms","craftWondrous"].includes(id) || !p.casterLevel ||
+        types.get(p.casterAlternative)!=="feat")) throw Error(`Invalid caster alternative: ${id}`);
     const refs=new Set([...(p?.feats?.all??[]),...(p?.feats?.anyOf??[])]);
     for (const ref of refs) {
       if (types.get(ref)!=="feat") throw Error(`Unknown prerequisite feat: ${id} → ${ref}`);
