@@ -13,6 +13,7 @@ import { audit, canAudit, markFinding, party } from "../src/prereq/audit";
 import { auditButton } from "../src/prereq/panel";
 import { readReceipt } from "../src/prereq/records";
 import { filterChoices } from "../src/prereq/selector";
+import { turnWrite } from "../src/lab/turn";
 
 const ledger=vi.hoisted(()=>({value:null}));
 vi.mock("../src/economy/ledger",async load=>({...await load(),ensureSettled:vi.fn(),auditRecord:async value=>{
@@ -215,7 +216,35 @@ it("keeps reviews stable across stock changes but reopens them on new governance
 function hooks() {
   const handlers={};
   vi.stubGlobal("Hooks",{on:(key,fn)=>{handlers[key]=fn;}});
-  Object.assign(foundry.utils,{flattenObject:x=>x,expandObject:x=>x,mergeObject:(a,b)=>({...a,...b}),setProperty:vi.fn()});
+  const object=v=>v!==null && typeof v==="object" && !Array.isArray(v);
+  function expandObject(data) {
+    const out={};
+    for (const [path,value] of Object.entries(data)) {
+      const keys=path.split("."),last=keys.pop();
+      const target=keys.reduce((o,k)=>o[k]??={},out);
+      target[last]=Array.isArray(value)?value.map(row=>object(row)?expandObject(row):row):
+        object(value)?expandObject(value):value;
+    }
+    return out;
+  }
+  function flattenObject(data,prefix="",out={}) {
+    for (const [k,v] of Object.entries(data)) {
+      if (object(v) && Object.keys(v).length) flattenObject(v,`${prefix}${k}.`,out);
+      else out[prefix+k]=v;
+    }
+    return out;
+  }
+  function mergeObject(base,patch,options) {
+    const result=structuredClone(base);
+    for (const [key,v] of Object.entries(patch)) {
+      if (options.applyOperators && key.startsWith("-=")) delete result[key.slice(2)];
+      else if (Array.isArray(v)) result[key.replace(/^==/,"")]=v.map(row=>object(row)?mergeObject({},row,options):row);
+      else if (options.applyOperators && key.startsWith("==")) result[key.slice(2)]=structuredClone(v);
+      else result[key]=object(v)?mergeObject(result[key]??{},v,options):structuredClone(v);
+    }
+    return result;
+  }
+  Object.assign(foundry.utils,{flattenObject,expandObject,mergeObject,setProperty:vi.fn()});
   initGuards();
   return handlers;
 }
@@ -348,6 +377,13 @@ it.each(["none","existing","revoked"])("restores the pre-level grants without un
   await wizard(actor);
   const issue=audit(actor).rows.find(r=>r.mark==="admit");
   expect(issue).toBeDefined();
+  if (previous==="revoked") {
+    const read=vi.spyOn(actor,"getFlag");
+    await turnWrite(async()=>{
+      await expect(revert(actor)).rejects.toThrow("Conflict");
+      expect(read).not.toHaveBeenCalledWith("pf1-reborn","prereqApproval");
+    });
+  }
   if (previous==="revoked") delete flags.prereqApproval["a".repeat(64)];
   await revert(actor);
   expect(flags.prereqApproval??null).toEqual(previous==="existing"?before:null);
@@ -389,6 +425,95 @@ it("rechecks reactivation in individual, bulk, token and delta updates, includin
   expect(h.preUpdateActor(actor,patch,{},gm.id)).toBeUndefined();
   actor.system.build.scores.str=12;values.prerequisiteMode="soft";
   expect(h.preUpdateToken(token,{delta:patch},{},gm.id)).toBeUndefined();
+});
+
+function batchFixture() {
+  const {actor,values,add,gm}=fixture(),h=hooks();
+  values.prerequisiteMode="strict";
+  const feat=(id,enabled=false)=>{
+    const item=add(id,"feat",{enabled});
+    item.toObject=()=>({_id:item.id,type:item.type,system:structuredClone(item.system)});
+    return item;
+  };
+  actor.toObject=()=>({system:structuredClone(actor.system),items:[...actor.items].map(i=>i.toObject())});
+  const token={actorId:actor.id,actor,toObject:()=>({delta:{}})};
+  return {actor,feat,values,token,h,gm,
+    item:(i,patch)=>h.preUpdateItem(i,patch,{},gm.id),
+    update:(route,items,options={})=>{
+      if (route==="actor") return h.preUpdateActor(actor,{items},options,gm.id);
+      if (route==="token") return h.preUpdateToken(token,{"delta.items":items},options,gm.id);
+      return h.preUpdateActorDelta({syntheticActor:actor},{items},options,gm.id);
+    }};
+}
+it("rechecks single item enable defaults and operators, not renames or description edits",()=>{
+  const f=batchFixture(),item=f.feat("powerAttack");
+  for (const patch of [{"system.-=enabled":null},{"==system":{contentId:"powerAttack"}},
+    {"system.enabled":null},{"system.enabled":1},{"system.==enabled":true}])
+    expect(f.item(item,patch)).toBe(false);
+  for (const patch of [{name:"New"},{"system.summary":"Revised"},{"system.enabled":false}])
+    expect(f.item(item,patch)).toBeUndefined();
+  expect(item.system.enabled).toBe(false);
+});
+it.each(["actor","token","delta"])("projects dotted and operator updates on the %s path",route=>{
+  const f=batchFixture(),item=f.feat("powerAttack");
+  const change=patch=>f.update(route,[{_id:item.id,...patch}]);
+  for (const patch of [{"system.enabled":true},{"system.enabled":null},{"system.enabled":1},
+    {"system.-=enabled":null},{system:{"-=enabled":null}},{"==system":{contentId:"powerAttack"}}])
+    expect(change(patch)).toBe(false);
+  for (const patch of [{name:"New"},{"system.summary":"Revised"},{system:{summary:"Revised"}},{"system.enabled":false},
+    {system:{contentId:"powerAttack","==enabled":false}},{"==system":{contentId:"powerAttack",enabled:false}}])
+    expect(change(patch)).toBeUndefined();
+  const full=change({type:"feat",system:{contentId:"powerAttack"}});
+  expect(full).toBe(route==="actor"?false:undefined);
+  expect(change({"system.==contentId":"powerAttack"})).toBe(route==="actor"?false:undefined);
+  expect(item.system.enabled).toBe(false);
+});
+it.each(["actor","token","delta"])("uses the final feat set for both directions of a %s batch",route=>{
+  const f=batchFixture(),dodge=f.feat("dodge",true),mobility=f.feat("mobility");
+  const change=enabled=>f.update(route,[
+    {_id:mobility.id,"system.enabled":true},
+    {_id:dodge.id,system:{enabled}}
+  ]);
+  for(const off of [false,0,"","false","0","1"]) expect(change(off)).toBe(false);
+  dodge.system.enabled=false;
+  expect(change(true)).toBeUndefined();
+  for(const on of [null,1,"true"]) expect(change(on)).toBeUndefined();
+  expect(dodge.system.enabled).toBe(false);
+  expect(mobility.system.enabled).toBe(false);
+  dodge.system.enabled=true;
+  expect(f.update(route,[{_id:mobility.id,"system.enabled":true}])).toBe(route==="actor"?false:undefined);
+  f.values.prerequisiteMode="soft";
+  expect(change(false)).toBeUndefined();
+});
+it("rejects mixed collection operators and mutable embedded IDs before projecting prerequisites",()=>{
+  const {actor,feat,h,gm,token,update}=batchFixture();
+  const dodge=feat("dodge",true),mobility=feat("mobility");
+  const on=[{_id:mobility.id,"system.enabled":true}],off=[{_id:mobility.id,"system.enabled":false}];
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  for(const patch of [{"==items":off,items:on},{items:on,"==items":off},{"-=items":null,items:on}])
+    expect(h.preUpdateActor(actor,patch,{},gm.id)).toBe(false);
+  expect(h.preUpdateToken(token,{"==delta":{items:off},"delta.items":on},{},gm.id)).toBe(false);
+  for(const route of ["actor","token","delta"]) {
+    for(const key of ["==_id","-=_id"]) expect(update(route,[{[key]:dodge.id,"system.enabled":false},...on])).toBe(false);
+  }
+  expect(warn).toHaveBeenCalled();
+});
+it("never falls back to the old feat list when an actor clears its entire inventory",()=>{
+  const {actor,feat,h,gm}=batchFixture();
+  feat("dodge",true);
+  const steps=structuredClone(actor.system.build.steps);
+  steps[0].feats=["mobility"];
+  expect(h.preUpdateActor(actor,{"system.build.steps":steps},{},gm.id)).toBeUndefined();
+  for(const removal of [{"-=items":null},{"==items":[]},{items:[]}])
+    expect(h.preUpdateActor(actor,{"system.build.steps":steps,...removal},{},gm.id)).toBe(false);
+});
+it("never records an embedded batch exception on the actor even with a valid single-item permit",async()=>{
+  const f=batchFixture(),item=f.feat("powerAttack");
+  await admit(f.actor,["powerAttack"],context(f.actor),async permit=>{
+    expect(f.update("actor",[{_id:item.id,"system.enabled":true}],permit)).toBe(false);
+    expect(foundry.utils.setProperty).not.toHaveBeenCalled();
+    expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("separately"));
+  });
 });
 
 it("rejects imported token-level receipts and normalized operator paths",()=>{

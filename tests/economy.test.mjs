@@ -192,6 +192,27 @@ it("closes legacy assistant access before reading a private audit record",async(
   pack.configure.mockResolvedValue(undefined);
   await expect(auditRecord("[]")).rejects.toThrow("Unavailable");
 });
+it.each([true,false])("verifies assistant access again after creating an audit pack (repair: %s)",async repair=>{
+  const {pack,doc}=fixture();
+  game.packs.clear();
+  pack.getDocument=async()=>undefined;
+  pack.configure=vi.fn(async({ownership})=>{if (repair) pack.ownership=ownership;});
+  const createCompendium=async()=>{
+    pack.ownership.ASSISTANT="OBSERVER";
+    game.packs.set("world.rebornledger",pack);
+    return pack;
+  };
+  foundry.documents.collections={CompendiumCollection:{createCompendium}};
+  foundry.documents.JournalEntry={create:async()=>doc};
+  if (repair) {
+    expect(await auditRecord("[]")).toBe("[]");
+    expect(pack.ownership.ASSISTANT).toBe("NONE");
+  } else {
+    await expect(auditRecord("[]")).rejects.toThrow("Unavailable");
+    expect(doc.update).not.toHaveBeenCalled();
+  }
+  expect(pack.configure).toHaveBeenCalledOnce();
+});
 it.each(["passageV1","combatPrivate"])("rejects a stale index image arriving after a %s write",async key=>{
   const {buyer,pack,doc}=fixture();
   const deferred=Promise.withResolvers(),values={economyV1:[],combatPrivate:{}};

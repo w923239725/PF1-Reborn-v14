@@ -6,7 +6,7 @@ import { plain, type Identity } from "./sources";
 import type { Build } from "../character/rules";
 import type { Books } from "../spells/books";
 
-type Intent=Identity & {use:string;count?:number};
+type Intent=Identity & {use:string;count?:number;embedded?:true};
 type ItemData=Identity & {quantity?:number;branch?:string;technique?:{spell?:string}|null;product?:{recipe:{spell?:string}}|null};
 type ActorData={creature?:Identity|null;build?:Build|null;spellSlots?:Books};
 const races=new Map(catalog.flatMap(e=>e.type==="race"?[[e.key,e.contentId] as const]:[]));

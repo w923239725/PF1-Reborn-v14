@@ -5,11 +5,13 @@ import { internalRefund } from "../spells/consumable";
 import { actorRefs, additions, itemRefs, restricted } from "./changes";
 import { plain } from "./sources";
 import { guardAddition, type Approval } from "../prereq/admission";
+import { projectedEnabled } from "../prereq/context";
 
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
 type Options=Approval & {rebornLedger?:boolean};
-type Image={system?:Actor["system"];items?:{_id?:string;system?:Item["system"]}[]};
+type Row={_id?:string;type?:string;system?:Partial<Item["system"]>};
+type Image={system?:Actor["system"];items?:Row[]};
 const audit=`flags.${scope}.governanceApproval`;
 function hasReceipts(image:object):boolean {
   const flags=Reflect.get(image,"flags")?.[scope];
@@ -25,25 +27,81 @@ function checkCreation(image:object,data:object,userId:string) {
   if (game.user.id!==userId) throw Error("Mismatched receipt writer");
 }
 function enabledId(before:{enabled?:boolean;contentId?:string}|undefined,after:{enabled?:boolean;contentId?:string}|undefined) {
-  return before?.enabled===false && after?.enabled===true ? after.contentId??before.contentId : undefined;
+  return before?.enabled===false && projectedEnabled(after?.enabled) ? after?.contentId??before.contentId : undefined;
 }
-function incoming(before:Image,after:Image,changes:ReturnType<typeof additions>) {
+function incoming(actor:Actor,doc:Actor|null,data:object,creating:boolean,options:Options,userId:string,
+                  before:Image,after:Image,changes:ReturnType<typeof additions>) {
   const choices=after.system?.build?.steps.flatMap((s,i)=>s.choice && before.system?.build?.steps[i]?.choice!==s.choice?[s.choice]:[])??[];
+  const embedded=new Set<string>();
+  for (const r of changes) if (r.contentId) {
+    if (r.embedded) embedded.add(r.contentId);
+    else choices.push(r.contentId);
+  }
   if (before.items?.length && after.items?.length) {
     const previous=new Map(before.items.map(item=>[item._id,item.system]));
     for (const item of after.items) {
       const id=item._id && enabledId(previous.get(item._id),item.system);
-      if (id) choices.push(id);
+      if (id) embedded.add(id);
     }
   }
-  return [...choices,...changes.flatMap(r=>r.contentId?[r.contentId]:[])];
+  if (choices.length || embedded.size) return guardAddition(actor,doc,data,creating,[...choices,...embedded],
+    options,userId,after.system?.build,{items:after.items,embedded});
 }
 function refs(image:Image) {
   return [...actorRefs(image.system??{}),...(image.items??[]).flatMap(i=>itemRefs(i.system??{}).map(r=>
-    ({...r,use:`${i._id??"new"}:${r.use}`})))];
+    ({...r,use:`${i._id??"new"}:${r.use}`,embedded:true as const})))];
 }
 function project<T extends object>(base:T,changes:object) {
   return foundry.utils.mergeObject(base,foundry.utils.expandObject(changes),{inplace:false,applyOperators:true});
+}
+
+function operation(data:object,key:string) {
+  const matches=[key,`==${key}`,`-=${key}`].filter(k=>Object.hasOwn(data,k));
+  if (matches.length>1) throw Error(`Conflicting ${key} operations`);
+  return matches[0];
+}
+// V14 consumes nested operators even when replacing an array. Use the pre-merge
+// rows so that -=enabled and ==system run against the corresponding item by ID.
+function projectImage(base:Image,changes:object,sparse:boolean,rawDelta?:unknown):Image {
+  const patch=foundry.utils.expandObject(changes);
+  const after=foundry.utils.mergeObject(base,patch,{inplace:false,applyOperators:true});
+  const source=rawDelta && typeof rawDelta==="object" && operation(rawDelta,"items")?rawDelta:patch;
+  const op=operation(source,"items");
+  if (!op) return after;
+  if (op==="-=items") return {...after,items:[]};
+  const replace=op==="==items";
+  const updates:unknown=Reflect.get(source,op);
+  if (!Array.isArray(updates)) throw Error("Expected embedded item rows");
+  const previous=new Map((base.items??[]).map(row=>[row._id,row]));
+  const rows:Row[]=[];
+  const touched=new Set<string>();
+  for (const update of updates) {
+    if (!update || typeof update!=="object" || Array.isArray(update)) throw Error("Invalid embedded update");
+    const fields=foundry.utils.expandObject(update);
+    if (Object.hasOwn(fields,"==_id") || Object.hasOwn(fields,"-=_id")) throw Error("Cannot replace an embedded ID");
+    const id=fields._id;
+    if (id!==undefined && typeof id!=="string") throw Error("Invalid embedded ID");
+    if (id) {
+      if (touched.has(id)) throw Error("Duplicate embedded update");
+      touched.add(id);
+    }
+    const prior=id?previous.get(id):undefined;
+    const row:Row=foundry.utils.mergeObject(prior??{},fields,{inplace:false,applyOperators:true});
+    // An actor's replacement record defaults enabled to true. A delta or a
+    // name/summary edit inherits the old flag unless it explicitly removes it.
+    const systemOp=operation(fields,"system");
+    const system=systemOp && fields[systemOp];
+    const record=system && typeof system==="object"?system:{};
+    const identity=operation(record,"contentId");
+    const full=replace || !sparse && (identity==="contentId" || identity==="==contentId");
+    if (full && row.system && !operation(record,"enabled") && systemOp!=="==system")
+      row.system={...row.system,enabled:true};
+    rows.push(row);
+  }
+  if (sparse && !replace) for (const row of base.items??[]) {
+    if (row._id && !touched.has(row._id)) rows.push(row);
+  }
+  return {...after,items:rows};
 }
 function safeguard(run:()=>false|void) {
   try {return run();}
@@ -87,11 +145,10 @@ export function initGuards() {
       if (!creating && !relevant(data)) return;
       const current:Image=actor.toObject();
       if (creating) checkCreation(current,data,userId);
-      const next=creating?current:project(current,data);
+      const next=creating?current:projectImage(current,data,false);
       const changes=additions(creating?[]:refs(current),refs(next));
       if (authorize(actor,data,creating,options,userId,changes)===false) return false;
-      const ids=incoming(creating?{}:current,next,changes);
-      if (ids.length) return guardAddition(actor,actor,data,creating,ids,options,userId,next.system?.build);
+      return incoming(actor,actor,data,creating,options,userId,creating?{}:current,next,changes);
     }));
     Hooks.on(creating?"preCreateToken":"preUpdateToken",(token,data,options,userId)=>safeguard(()=>{
       if (creating && internalPassage(token,userId)) return;
@@ -99,7 +156,9 @@ export function initGuards() {
       const {delta:stored,flags}=token.toObject();
       const before={actorId:token.actorId,delta:stored,flags};
       if (creating) checkCreation(before,data,userId);
-      const next=creating?before:project(before,data);
+      const patch=creating?{}:foundry.utils.expandObject(data);
+      const deltaKey=operation(patch,"delta");
+      const next=creating?before:foundry.utils.mergeObject(before,patch,{inplace:false,applyOperators:true});
       const origin=game.actors.get(next.actorId);
       const changed=creating || next.actorId!==before.actorId;
       const extra=changed?actorRefs({creature:origin?.system.creature}):[];
@@ -107,11 +166,10 @@ export function initGuards() {
       const actor=changed?origin:token.actor;
       const image=actor?.toObject()??{};
       const delta=next.delta??{};
-      const merged:Image=project(image,delta);
+      const merged=projectImage(image,delta,true,deltaKey && patch[deltaKey]);
       const changes=additions(refs(image),refs(merged));
       if (authorize(token,data,creating,options,userId,[...extra,...changes])===false) return false;
-      const ids=incoming(image,merged,changes);
-      if (actor && ids.length) return guardAddition(actor,null,data,creating,ids,options,userId,merged.system?.build);
+      if (actor) return incoming(actor,null,data,creating,options,userId,image,merged,changes);
     }));
   }
   Hooks.on("preUpdateActorDelta",(doc,changes,options,userId)=>safeguard(()=>{
@@ -119,10 +177,9 @@ export function initGuards() {
     const actor=doc.syntheticActor;
     if (!actor) return false;
     const image=actor.toObject();
-    const next=project(image,changes);
+    const next=projectImage(image,changes,true);
     const added=additions(refs(image),refs(next));
     if (authorize(actor,changes,false,options,userId,added)===false) return false;
-    const ids=incoming(image,next,added);
-    if (ids.length) return guardAddition(actor,null,changes,false,ids,options,userId,next.system.build);
+    return incoming(actor,null,changes,false,options,userId,image,next,added);
   }));
 }

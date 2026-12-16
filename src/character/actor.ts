@@ -86,10 +86,11 @@ export function guard(a:Actor,expected:string,omit?:string) {
   if ([...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor?.uuid===a.uuid))) throw new LabError("Pending");
 }
 
-export async function write(a:Actor,expected:string,patch:Record<string,unknown>,verify:()=>boolean,options?:import("../prereq/admission").Approval) {
+export async function write(a:Actor,expected:string,patch:Record<string,unknown>|(()=>Record<string,unknown>),verify:()=>boolean,options?:import("../prereq/admission").Approval) {
   await turnWrite(async()=>{
     guard(a,expected);
-    const data="system.hp.value" in patch ? {...patch,...invalidateHealth} : patch;
+    const changes=typeof patch==="function"?patch():patch;
+    const data="system.hp.value" in changes ? {...changes,...invalidateHealth} : changes;
     const saved = options?.rebornReason || options?.rebornPrereq?await a.update(data,options):await a.update(data);
     if (!saved || !verify()) throw new LabError("Uncertain");
   });

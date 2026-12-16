@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.2** | **P13-PrereqAudit 复审补丁** | 闭环 `v1.4.1` 复审唯一余项 `P13-R2-M1`（合并前展开操作符/点路径逐行投影、按最终生效专长判定同批依赖及宿主 `BooleanField` 语义对齐）与 `P13-R2-L1`～`L3`（撤级锁内读取、建包后复核助理权限、物品逐项特批不落角色）（新增 12 项回归及 14.360 四路钩子/真机复验） | 63 文件 / 2,414 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
 | **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
@@ -55,6 +56,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.2 · P13-PrereqAudit 第二轮复审收口补丁
+- **交付版本**：`v1.4.2`（基于 `fb8b541`；请用 `git diff fb8b541..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P13-R2-M1`（Medium）：`guards.ts`/`changes.ts`/`admission.ts`/`context.ts` 从父层合并前输入按 `_id` 展开并逐行应用 `-=`/`==` 操作符与点路径，区分稀疏差分（`Token`/`ActorDelta`）与整条角色物品替换，对齐 Foundry 14.360 原生 `BooleanField` 语义（`1`/`"true"`/`null`/缺省为真，`0`/`""`/`"false"`/`"0"`/`"1"` 为假），以同批更新后最终生效嵌入式专长集合传入 `context()` 判定（同步闭环 Gemini 4 Neon 复查指出的冲突操作符、ID 更改、集合清空与布尔边界），升级测试桩并补齐正反回归；
+  - `P13-R2-L1`（Low）：`wizard.ts` `revert()` 将读取与计算 `prereqApproval` 移入 `turnWrite`（`guard()` 之后），消除与 `markFinding("revoke")` 的并发回写窗口；
+  - `P13-R2-L2`（Low）：`ledger.ts` `auditRecord()` 于 `book(true)` 建包后再次调用 `restrictAssistant()` 复核 `ASSISTANT: "NONE"`，收紧失败拒写；
+  - `P13-R2-L3`（Low）：批量更新需要物品特批时要求逐项办理，绝不把物品特批凭据落到 `Actor` 旗标；全清单与发布说明统一 `1.4.2`（兼容 `1.4.1` 及历史迁移包），新增 `RELEASE_NOTES_v1.4.2.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 63 个测试文件、**2,414 项全部通过**（新增 12 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 真实文档四路更新前钩子与角色批量写入实测（删键/替换/空值/`1`/省略 `enabled` 拦截，仅改文案放行；同批停用 `dodge`+启用 `mobility` 被拒、合法同启成功；升级→撤级凭据 `1→0`、`ASSISTANT=NONE`；三主题派生/开卡/HUD/攻击预览 CDP 0 触发、主动审卡正对照 1 次）；Gemini 4 Neon 复核确认闭环。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已复审 · 需返工] v1.4.1 · P13-PrereqAudit 独立审查收口补丁
 - **交付版本**：`v1.4.1`（基于 `8e05503`；请用 `git diff 8e05503..HEAD` 核验）

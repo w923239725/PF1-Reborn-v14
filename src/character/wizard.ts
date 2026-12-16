@@ -202,22 +202,22 @@ export async function revert(actor:Actor) {
   const notice = pets.map(p=>`${p.name} · HP ${p.system.hp.value} → ${rank ?
     p.system.hp.value+companionHP(rank,p.system.rulings)-p.system.hp.max : t("suspended")}`).join("\n");
   if (!await confirm(t("revert"),`${summary({...b,steps},actor)}\n${notice}`)) return;
-  if (pets.some((p,i)=>stamp(p)!==prior[i])) throw new LabError("Conflict");
-  // Only undo receipts issued by this level. Never resurrect an older grant revoked afterwards.
-  let approvals=saved.approvals;
-  if (saved.grantRef && approvals!==undefined) {
+  let approvals:typeof saved.approvals;
+  await write(actor,before,()=>{
+    if (pets.some((p,i)=>stamp(p)!==prior[i])) throw new LabError("Conflict");
+    const patch:Record<string,unknown>={"system.build.steps":steps,"system.hp.value":saved.hp};
+    if (!saved.grantRef || saved.approvals===undefined) return patch;
+    // Approval flags are not part of stamp(). Read them only after acquiring the writer lock.
     const current=admissions.parse(actor.getFlag(scope,"prereqApproval")??{});
     for (const [key,grant] of Object.entries(current)) {
       if (typeof grant==="string" || grant.actor!==actor.uuid || grant.ref!==saved.grantRef) continue;
-      if (approvals?.[key]) current[key]=approvals[key];
+      if (saved.approvals?.[key]) current[key]=saved.approvals[key];
       else delete current[key];
     }
     approvals=Object.keys(current).length?current:null;
-  } else if (!saved.grantRef) approvals=undefined;
-  const restore=approvals===undefined?{}:approvals===null?{[`flags.${scope}.-=prereqApproval`]:null}:
-    {[`flags.${scope}.==prereqApproval`]:approvals};
-  await write(actor,before,{"system.build.steps":steps,"system.hp.value":saved.hp,...restore},
-    ()=>actor.system.hp.value===saved.hp && JSON.stringify(actor.system.build?.steps)===JSON.stringify(steps) &&
+    patch[`flags.${scope}.${approvals?"==":"-="}prereqApproval`]=approvals;
+    return patch;
+  },()=>actor.system.hp.value===saved.hp && JSON.stringify(actor.system.build?.steps)===JSON.stringify(steps) &&
       (approvals===undefined || JSON.stringify(actor.getFlag(scope,"prereqApproval")??null)===JSON.stringify(approvals)));
 }
 

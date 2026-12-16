@@ -6,7 +6,7 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { esc, input } from "../spells/display";
 import { evaluate, type Facts } from "./check";
-import { context, requirement, ruleFor, title } from "./context";
+import { context, requirement, ruleFor, title, type ProjectedItem } from "./context";
 import { admissions, digest, record } from "./records";
 
 export const strict=()=>game.settings.get(scope,"prerequisiteMode")==="strict";
@@ -58,13 +58,19 @@ export async function admit(actor:Actor|undefined,ids:string[],f:Facts|null,run:
 
 // Native creation and bulk updates must not bypass the same policy as drag/drop.
 export function guardAddition(actor:Actor,doc:Actor|foundry.documents.Item|null,data:object,creating:boolean,
-  ids:string[],options:Approval,userId:string,build?:Build|null) {
+  ids:string[],options:Approval,userId:string,build?:Build|null,
+  batch?:{items?:readonly ProjectedItem[];embedded:ReadonlySet<string>}) {
   if (actor.type!=="character" || !ids.some(id=>ruleFor(id)) || !strict()) return;
   if (!game.user.isGM && (!actor.isOwner || actor.system.secret || actor.token?.hidden || actor.prototypeToken?.hidden))
     return false;
-  const f=context(actor,build);
+  const f=context(actor,build,batch?.items);
   const blocked=objective(ids,f);
   if (!blocked.length) return;
+  if (blocked.some(id=>batch?.embedded.has(id))) {
+    ui.notifications.warn(cn()?"批量修改中有条目前置不足，请逐项添加并由指定 GM 特批。":
+      "An embedded entry needs an exception. Add it separately with the designated GM.");
+    return false;
+  }
   const ref=options.rebornPrereq;
   const permit=ref && pending.get(ref);
   // A token delta is not an independent PC: grant exceptions only on the world document.

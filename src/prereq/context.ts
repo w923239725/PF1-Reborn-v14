@@ -27,11 +27,20 @@ export function title(id:string) {
   const text=label(id);
   return text.startsWith("Reborn.")?id:text;
 }
-export function context(actor:Actor,build=actor.system.build) {
+export type ProjectedItem={_id?:string;type?:string;system?:{enabled?:boolean;contentId?:string}};
+// V14 BooleanField(initial: true) defaults nullish values and accepts only the literal "true" string.
+export function projectedEnabled(value:unknown) {
+  return typeof value==="string"?value==="true":value==null || Boolean(value);
+}
+export function context(actor:Actor,build=actor.system.build,items?:readonly ProjectedItem[]) {
   if (!build) return null;
   const d=build===actor.system.build?character(actor):
     applySpecialties(derive(build,inventory(actor),actor.system.rulings?.values),specialties(actor),build.race==="human");
-  const extra=[...actor.items].flatMap(i=>i.type==="feat" && i.system.enabled!==false && i.system.contentId &&
+  const extra=items?items.flatMap(row=>{
+    const original=row._id?actor.items.get(row._id):undefined;
+    return (row.type??original?.type)==="feat" && row.system?.contentId && projectedEnabled(row.system.enabled) &&
+      (game.user.isGM || original && readableItem(original))?[row.system.contentId]:[];
+  }):[...actor.items].flatMap(i=>i.type==="feat" && i.system.enabled!==false && i.system.contentId &&
     (game.user.isGM || readableItem(i))?[i.system.contentId]:[]);
   return facts(build,{...d,taken:build.steps.flatMap(step=>step.feats)},extra);
 }
