@@ -11,6 +11,7 @@ import { emit } from "../lifecycle";
 import { grapple } from "./relations";
 import { interrupt, turnKey } from "./clock";
 import { readyForPrivate } from "./private-events";
+import { healthState } from "../depth/health";
 
 export const turnText = (key: string) => game.i18n.localize(`Reborn.Turn.${key}`);
 export const turnWrite = singleWriter();
@@ -57,11 +58,13 @@ export function canSpend(turn: ActiveTurn, kind: Action) {
   const { entries } = turn.state;
   if (!budget(entries)[kind]) return false;
   if (!member?.actor || !member.token) return false;
+  const life=healthState(member.actor);
+  if (["dead","dying","stable","unconscious"].includes(life)) return false;
   if (interrupt(turn.combat,member.id) && kind!=="standard") return false;
   if (["walk","step","charge"].includes(kind) && grapple(turn.combat,member.id)) return false;
   const effects = bonuses(turn.combat, { ...member, id: member.id, actor: member.actor, token: member.token });
   if (stacked(effects, "dazed")) return false;
-  if (!stacked(effects, "staggered")) return true;
+  if (life!=="disabled" && life!=="diehard" && !stacked(effects, "staggered")) return true;
   return kind !== "full" && kind !== "charge" && (["swift", "step", "immediate"].includes(kind) ||
     !entries.some(e => ["standard", "walk", "move", "full", "charge"].includes(e.kind)));
 }

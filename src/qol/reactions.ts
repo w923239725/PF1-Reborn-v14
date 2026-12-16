@@ -127,7 +127,7 @@ function changed(c:Combat,data:object) {
   known.add(last.id);
   const source=roster.find(p=>p.id===(last.private?last.reactionSource:last.source));
   if (!source) return;
-  const provokes=last.private || last.kind==="cast" || last.ranged;
+  const provokes=last.private || last.kind==="cast" && !last.defensive || last.ranged;
   if (provokes && roster.some(p=>eligible(c,source,p,true))) show(c,source,roster,true);
   else show(c,source,roster.filter(p=>last.targets.includes(p.id)),false);
 }

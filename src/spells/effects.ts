@@ -16,6 +16,7 @@ import { reached } from "../lab/clock";
 import { openEvents } from "../lab/private-events";
 import { designated } from "../character/actor";
 import { provided } from "../providers";
+import { warded } from "../depth/rules";
 
 export interface MagicCast {
   item?:import("./consumable").ItemUse;
@@ -118,7 +119,7 @@ export function bonuses(c: Combat, p: Participant, against?: Participant) {
       if (g.caster === p.id) list.push(...g.bonuses.filter(b => b.filter === "marked"));
     }
   }
-  return net(p.actor,list);
+  return net(p.actor,warded(p.actor)?list.filter(b=>b.stat!=="negativeLevels"):list);
 }
 
 // A debit records exactly which casts overlapped at that instant. A later recast

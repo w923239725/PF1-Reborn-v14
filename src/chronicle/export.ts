@@ -101,7 +101,8 @@ function summary(rows: readonly Row[], labels: Labels): Entry {
     }
     if (row.kind === "battle") {
       count++;
-      if (row.outcome === "crit_success" || row.outcome === "crit_failure") highlights.push(action(row, labels, false));
+      if (row.outcome === "crit_success" || row.outcome === "crit_failure" ||
+          ["濒死","稳定","死亡","Dying","Stable","Dead"].includes(row.text)) highlights.push(action(row, labels, false));
     } else if (row.target) defeats.push(labels.defeat(row.target, row.who));
     else loot.push(row.text);
   }

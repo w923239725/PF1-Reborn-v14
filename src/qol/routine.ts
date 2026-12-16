@@ -134,7 +134,7 @@ export function planRoutine(input:Routine,user:LabUser=game.user) {
       facts.push([to.name,live,warning]);
       step.after.push(timer);effects.set(target,step);
       const cost=item?`${entry.source} · ${item.name} −1`:`${entry.book} ${level} · ${level?"−1":say("戏法","Cantrip")}`;
-      const marker=["freedom-of-movement","death-ward","see-invisibility"].includes(spell.id);
+      const marker=["freedom-of-movement","see-invisibility"].includes(spell.id);
       lines.push(`${a.name} → ${to.name} · ${text(spell).name} ${entry.energy??""} · ${cost} · CL ${cl} · ${duration}s`+
         (marker?say(" · 仅计时，效果由 GM 裁定"," · Timer only; GM adjudication"):"")+
         (warning?say(" · 已有同等或更强加值，部分或全部不叠加"," · Equal or stronger bonus; overlaps"):""));

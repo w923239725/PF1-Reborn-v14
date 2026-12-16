@@ -276,6 +276,8 @@ async function queue(a:Actor) {
 function detail(e:Draft) {
   return e.steps.map(s=>{
     const name=game.actors.get(s.actor)?.name??s.actor;
+    if (s.kind==="clock") return `${s.before}s → ${s.after}s`;
+    if (s.kind==="care") return `${name} · HP ${s.before.vitals.hp} → ${s.after.vitals.hp}`;
     if (s.kind==="wallet") return `${name} · ${gold(total(s.before))} → ${gold(total(s.after))}`;
     if (s.kind==="spell") return `${name} · ${s.key} · ${s.before.length} → ${s.after.length}`;
     if (s.kind==="timed") return `${name} · ${s.after.map(v=>v.key).join(", ")}`;

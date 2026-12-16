@@ -100,7 +100,7 @@ async function apply(card:Card,count:number) {
   const {event,lines}=plan.build(first,count,card.edits);
   if (lines.length!==count || JSON.stringify(lines)!==JSON.stringify(card.lines.slice(first,first+count))) throw new LabError("Conflict");
   cardMode(event,card.visibility);
-  if (card.visibility==="public" && !event.private && !first && (event.kind==="cast" || event.ranged))
+  if (card.visibility==="public" && !event.private && !event.defensive && !first && (event.kind==="cast" || event.ranged))
     event.publicReaction=true;
   event.private=true;
   event.card={id:message.id,first,count,total:plan.size};

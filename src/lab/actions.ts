@@ -25,6 +25,7 @@ import { activeTurn, requireTurn, turnText, turnWrite, type ActiveTurn } from ".
 import { routine, volley } from "./volley";
 import { workbench } from "../character/workbench";
 import { writeHealth } from "./health-write";
+import { damagePenalty, levelPenalty } from "../depth/rules";
 import { stature } from "../character/stature";
 export {usesLeft};
 
@@ -112,7 +113,7 @@ export function difficulty(actor:Actor,t:Technique) {
   if (t.save==="none" && !t.spell) return 1;
   const score=t.ability && actor.system.npcScores?.[t.ability];
   const modifier=!t.ability?0:actor.system.build?character(actor).mods[t.ability]:
-    typeof score==="number"?Math.floor((score-10)/2):NaN;
+    typeof score==="number"?Math.floor((score-10-(actor.system.abilityDrain?.[t.ability]??0))/2)-damagePenalty(actor.system,t.ability):NaN;
   const dc=t.dc+modifier;
   if (!Number.isSafeInteger(dc) || dc<1 || dc>100) throw new LabError("Manual");
   return dc;
@@ -147,7 +148,9 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
     checkGM();
     if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
         JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
-    if (spell) return innateCast(turn,source,item,spell,targets,t.cl,dc,hostile?"yes":"no",requireApproval);
+    const cl=t.cl-levelPenalty(actor);
+    if ((spell || t.sr) && cl<1) throw new LabError("Manual");
+    if (spell) return innateCast(turn,source,item,spell,targets,cl,dc,hostile?"yes":"no",requireApproval);
     const e=start(turn,source,targets,"cast");
     e.technique=charge(actor,item);
     const key=`technique:${item.id}`;
@@ -181,17 +184,17 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const uses:Use[]=[],grants=liveGrants(c,p.id);
       const attackDie=t.attack==="none"?1:await dice();
       const offense=bonuses(c,source,p);
-      const attack=t.bonus+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
+      const attack=t.bonus-levelPenalty(actor)+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
         {filters:[t.attack==="rangedTouch"?"ranged":"melee","marked"]})-stacked(offense,"negativeLevels")-
         (grapple(c,source.id)?(t.attack==="rangedTouch"?4:2):0);
       const miss=t.attack!=="none" && (unseen(c,p.id,source.id) || statuses(c,source.id).has("blind"))?await dice("1d100"):0;
       const penetration=t.sr && stats.battle.sr?await dice():1;
       const saveDie=t.save==="none"?1:await dice();
-      const out=resolveTechnique(t,{key,caster:source.id,subject:p.id,amounts,dc,attackDie,attack,ac,miss:miss>0 && miss<=50,
+      const out=resolveTechnique({...t,cl},{key,caster:source.id,subject:p.id,amounts,dc,attackDie,attack,ac,miss:miss>0 && miss<=50,
         sr:stats.battle.sr,penetration,saveDie,save:mod});
       const notes:string[]=[];
       if (out.hit!==undefined) notes.push(`d20 ${attackDie} + ${attack} / AC ${ac}${miss?` · d100 ${miss} / 50`:""}`);
-      if (out.resisted!==undefined) notes.push(`SR ${penetration} + ${t.cl} / ${stats.battle.sr}`);
+      if (out.resisted!==undefined) notes.push(`SR ${penetration} + ${cl} / ${stats.battle.sr}`);
       if (out.saved!==undefined) {
         notes.push(`${game.i18n.localize(`Reborn.Battle.${t.save}`)} ${saveDie} + ${mod} / DC ${dc} · ${t.check}`);
         consume(uses,pool(grants,"guidance"),1);

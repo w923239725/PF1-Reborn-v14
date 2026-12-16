@@ -13,6 +13,12 @@ export function checkGM() {
   requireWriter(game.user.id, writer().id, game.user.isGM, game.socket.connected);
 }
 
+export function requireDirector() {
+  checkGM();
+  if ((game.user.role??game.data.users.find(u=>u._id===game.user.id)?.role)!==CONST.USER_ROLES.GAMEMASTER)
+    throw new LabError("Unavailable");
+}
+
 export function report(error: unknown) {
   console.error("PF1 Reborn | Adjudication", error);
   const code = error instanceof LabError ? error.code : "Uncertain";

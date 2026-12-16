@@ -1,15 +1,16 @@
-import { checkGM, report, scope } from "./authority";
+import { checkGM, report, requireDirector, scope } from "./authority";
 import { events, member, pending, undoCandidate } from "./battle-state";
 import type { Change, Combat, Event, Participant } from "./battle-state";
 import { LabError } from "./settlement";
 import { requireTurn } from "./turn";
 import { writeHealth } from "./health-write";
 import { battleSignal } from "../lifecycle";
-import { battle, conceal } from "../chronicle/record";
+import { battle, cardMode, conceal } from "../chronicle/record";
 import { forget } from "../chronicle/service";
 import { reservation, updateSlot } from "../spells/resources";
 import { checkUse, debitItem } from "../spells/consumable";
-import { ensureSettled } from "../economy/ledger";
+import { ensureSettled, equal } from "../economy/ledger";
+import { changeHP, snapshot, vitalPatch, type Vitals } from "../depth/rules";
 import { orderPatch, sequence } from "./sequence";
 import { projected, readyForPrivate, secure } from "./private-events";
 import { activeStances, recordedHold, veil } from "./relations";
@@ -30,6 +31,12 @@ export function change(p: Participant, after: { value: number; temp: number }): 
     inheritHP: !p.token.actorLink && delta?.value === undefined,
     inheritTemp: !p.token.actorLink && delta?.temp === undefined
   };
+}
+
+export function careChange(p:Participant,after:Vitals):Change {
+  const delta=change(p,{value:after.hp,temp:p.actor.system.hp.temp});
+  delta.care={before:snapshot(p.actor),after};
+  return delta;
 }
 
 function guard(c: Combat) {
@@ -72,6 +79,7 @@ function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
   const mark = marker(p, e.id);
   if (undo && e.phase !== "done" && (mark === "undone" || mark == null)) return;
   if (undo ? mark !== "done" || head !== e.id : mark != null) throw new LabError("Conflict");
+  if (d.care && !equal(snapshot(p.actor),undo?d.care.after:d.care.before)) throw new LabError("Conflict");
   const hp = p.actor.system.hp;
   const value = hp.value + (undo ? -d.hp : d.hp);
   const temp = hp.temp + (undo ? -d.temp : d.temp);
@@ -90,6 +98,11 @@ function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
     [`${path}.m1Head`]: undo ? d.previous??null : e.id,
     [`${path}.labHead`]: null
   };
+  if (d.care) {
+    const fields=vitalPatch(undo?d.care.before:d.care.after);
+    delete fields["system.hp.value"];
+    Object.assign(patch,fields);
+  }
   if (d.hp) patch[`system.hp.${restoreHP ? "-=value" : "value"}`] = restoreHP ? null : value;
   if (d.temp) patch[`system.hp.${restoreTemp ? "-=temp" : "temp"}`] = restoreTemp ? null : temp;
   return { p, patch, value, temp, status };
@@ -102,6 +115,7 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
   const saved = await writeHealth(p.token, p.actor, patch);
   const live = subject(c, d, undo);
   if (!saved || live.actor.system.hp.value !== value || live.actor.system.hp.temp !== temp ||
+      (d.care && !equal(snapshot(live.actor),undo?d.care.before:d.care.after)) ||
       marker(live, e.id) !== status || (live.actor.getFlag(scope, "m1Head") ?? null) !== (undo ? d.previous??null : e.id)) {
     throw new LabError("Uncertain");
   }
@@ -118,6 +132,21 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   chargeState(c,event,false);
   checkUse(c,event,false);
   if (new Set(event.changes.map(d => d.uuid)).size !== event.changes.length) throw new LabError("Manual");
+  for (const d of event.changes) {
+    const a=member(c,d.id).actor;
+    if (!d.care && a.system.survival && (d.hp>0 || d.hp<0 && a.system.survival.stable)) {
+      const prior=snapshot(a),next=structuredClone(prior);
+      changeHP(next,d.hp);
+      if (prior.nonlethal!==next.nonlethal || !equal(prior.survival,next.survival)) d.care={before:prior,after:next};
+    }
+    if (d.care) requireDirector();
+    if (d.care && !event.private) {
+      const visibility=game.settings.get("core","messageMode");
+      cardMode(event,visibility);
+      if (visibility==="public" && !event.defensive && (event.kind==="cast" || event.ranged)) event.publicReaction=true;
+      event.private=true;
+    }
+  }
   const before = event.changes.map(d => {
     const target = prepare(c, event, d, false);
     if (!target) throw new LabError("Conflict");
@@ -187,6 +216,7 @@ export async function reverse(c: Combat, expectedId: string) {
   const log = events(c);
   const e = undoCandidate(c);
   if (!e || e.id !== expectedId || e.phase === "undone" || e.phase === "manual" || e.gm !== game.user.id) throw new LabError("Conflict");
+  if (e.changes.some(d=>d.care)) requireDirector();
   const cost = e.cost;
   if (e.magic?.grants.length && playerUses(c).some(u =>
     [u.key,...(u.overlapping ?? [])].some(k => k.startsWith(`${e.id}:`)))) throw new LabError("Conflict");

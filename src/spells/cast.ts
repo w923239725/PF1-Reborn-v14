@@ -8,7 +8,10 @@ import { skillLabel, skillLabels, visibleRanks } from "../content/view";
 import { casting } from "../character/daily";
 import { checkGM } from "../lab/authority";
 import { costFor, finish, signature, start } from "../lab/battle";
-import { change } from "../lab/battle-ledger";
+import { careChange, change } from "../lab/battle-ledger";
+import { abilities } from "../character/keys";
+import { concentration, focusForm, resolveFocus } from "../depth/concentration";
+import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
 import { disabled, effects, flatFooted, participants, pending, statuses } from "../lab/battle-state";
 import type { Event, Participant } from "../lab/battle-state";
 import { LabError, remaining } from "../lab/settlement";
@@ -90,8 +93,8 @@ function variant(s:Selection) {
 export function spellStats({source,book,level,device}: Pick<Selection,"source"|"book"|"level"|"device">) {
   if (device) return {cl:device.use.cl,dc:device.use.dc};
   const formal = source.actor.system.build && casting(character(source.actor),book,level);
-  const cl=formal?.cl??source.actor.system.battle.level;
-  return {cl:cl-drainedLevels(source.actor),dc:formal?.dc??source.actor.system.battle.dc};
+  const cl=formal?.cl??source.actor.system.battle.level-levelPenalty(source.actor);
+  return {cl:cl-(warded(source.actor)?0:drainedLevels(source.actor)),dc:formal?.dc??source.actor.system.battle.dc};
 }
 
 function fastSelfCast({spell}: Selection) {
@@ -104,7 +107,7 @@ function fastSelfCast({spell}: Selection) {
 }
 
 function targetsForm(turn: ActiveTurn, selection: Selection) {
-  const {source,spell} = selection;
+  const {source,spell,book,level} = selection;
   const r = spell.rule;
   const {cl,dc} = spellStats(selection);
   const self = selection.device?.use.kind==="potion" || r.kind === "auto" && r.target === "self";
@@ -127,7 +130,12 @@ function targetsForm(turn: ActiveTurn, selection: Selection) {
     <p>${esc(text(spell).summary)}</p>${selection.device?`<strong>CL ${cl} · DC ${dc}</strong>`:
     `<label>CL ${field("cl",cl,20,1)} DC ${field("dc",dc,100,1)}</label>`}
     ${esc(variant(selection))}
-    ${grapple(turn.combat,source.id)?`<label><input type="checkbox" name="concentration" required>${tr("concentration")}</label>`:""}
+    ${selection.device?"":focusForm(turn.combat,source,book,level)}
+    ${["lesser-restoration","restoration","death-ward"].includes(spell.id)?`<label>${cn()?"GM 核实目标、施法时间与材料后应用":"GM verified target, casting time and components"}
+      <select name="recovery"><option value="">${cn()?"仅记录":"Record only"}</option>
+      ${spell.id==="death-ward"?`<option value="ward">${cn()?"防死结界":"Death ward"}</option>`:
+        abilities.map(k=>`<option value="${k}">${k.toUpperCase()}</option>`).join("")}
+      ${spell.id==="restoration"?`<option value="permanent">${cn()?"永久负向等级 −1":"Remove one permanent level"}</option>`:""}</select></label>`:""}
     ${veil(turn.combat,source.id)==="invisible"?`<label>${tr("hostile")}<select name="hostile" required>
       <option value="">—</option><option value="yes">${tr("breakVeil")}</option><option value="no">${tr("safeSpell")}</option></select></label>`:""}
     ${r.kind === "auto" && r.chooseEnergy ? `<select name="energy">${energyTypes.map(e => `<option value="${e}">${game.i18n.localize(`Reborn.Attack.Type.${e}`)}</option>`).join("")}</select>` : ""}
@@ -164,7 +172,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   const cl = number(device?.use.cl??data.cl,20,1);
   const dc = number(device?.use.dc??data.dc,100,1);
   const plan=selection.meta?planSpell(spell,book,cl,selection.meta):undefined;
-  if (grapple(c,source.id) && data.concentration!==true) throw new LabError("Manual");
+  if (grapple(c,source.id) && !data.focusMode && data.concentration!==true && !device) throw new LabError("Manual");
   const hidden=veil(c,source.id);
   if (hidden==="invisible" && !["yes","no"].includes(String(data.hostile))) throw new LabError("Manual");
   const region = data.region ? source.token.parent.regions.get(String(data.region)) : undefined;
@@ -179,6 +187,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   if (!targets.length && r.kind !== "auto" && !region && !automated) targets.push(source);
   if (!targets.length || new Set(targets.map(p => p.actor.uuid)).size !== targets.length ||
       (r.kind === "auto" && r.target === "one" && targets.length !== 1)) throw new LabError("Manual");
+  if (data.recovery && (targets.length!==1 || !checked.length)) throw new LabError("Manual");
   const covered=new Set(targets.filter(p=>requireLine(source.token,p.token)==="cover").map(p=>p.id));
   const missiles = r.kind === "auto" && r.missiles && r.dice ? scale(r.dice.count,cl) : 0;
   if (missiles && targets.reduce((sum,p) => sum + number(data[`m${p.id}`],5,1),0) !== missiles) throw new LabError("Manual");
@@ -205,6 +214,17 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   if (action === "immediate" && flatFooted(c,source)) throw new LabError("NoReaction");
   const cost = action === "manual" ? undefined : costFor(turn,source,e,action,
     action === "immediate" ? dueSwift(c,source.id) : c.round);
+  if (!device && !innate && data.focusMode) {
+    const focus=await resolveFocus(c,source,level,cl,data);
+    if (focus==="cancel") return;
+    if (focus==="lost") {
+      e.private=true;e.targets=[];e.summary=cn()?"专注失败 · 法术流失":"Failed concentration · spell lost";
+      delete e.reveal;
+      await finish(turn,expected,e,cost);
+      return;
+    }
+    if (focus==="defensive") e.defensive=true;
+  }
   if (!singleStep) battleSignal(c,e,"actionDeclared");
   const shared = await dice(spell,cl,plan?.meta);
   const checks = r.kind === "auto" || r.kind === "assist" ? r : null;
@@ -352,6 +372,10 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       notes.push(battle(out.saved ? "saved" : "failed"));
       if (r.kind === "auto" || automated) consume(uses,pool(grants,"guidance"),1);
     }
+    if (r.kind==="auto" && r.damage==="negative" && warded(p.actor) && !stats.magic.undead) {
+      out.damage=[];delete out.grant;
+      notes.push(cn()?"防死结界：免疫能量吸取":"Death ward: energy drain prevented");
+    }
     if (out.cleanse) {
       const cures = ["blind","sickened","stunned"];
       (e.removed ??= []).push(...effects(c,id).filter(x => cures.includes(x.effect!.kind)).map(x => x.id));
@@ -375,7 +399,28 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const after = remaining({hp:hp.value,temp:hp.temp,target:p.actor.uuid,head:null,inherited:false,tempInherited:false},loss);
     after.value += out.healing - drain;
     if (out.healing) notes.push(`+${out.healing}`);
-    if (after.value !== hp.value || after.temp !== hp.temp) e.changes.push(change(p,after));
+    if (data.recovery && !out.resisted) {
+      const v=snapshot(p.actor),now=Math.floor(game.time.worldTime);
+      const ability=abilities.find(k=>k===data.recovery);
+      if (spell.id==="death-ward" && data.recovery==="ward") {
+        v.survival.ward={end:now+cl*60,round:c.round+cl*10,combat:c.id};
+      } else if (spell.id==="lesser-restoration" && ability && amount>=1 && amount<=4) {
+        restore(v,"lesser",ability,amount,now);
+      } else if (spell.id==="restoration" && (ability || data.recovery==="permanent")) {
+        restore(v,ability?"restore":"restorePermanent",ability??"con",0,now);
+        if (ability) for (const grant of grants) {
+          const levels=stacked(grant.bonuses,"negativeLevels");
+          if (levels) {e.cancel.push(grant.key);v.hp+=5*levels;}
+        }
+      } else throw new LabError("Invalid");
+      e.changes.push(careChange(p,v));
+      notes.push(`${data.recovery} · HP ${hp.value} → ${v.hp}`);
+    } else if (r.kind==="auto" && r.healing && !out.resisted && out.hit!==false &&
+        !(r.undead && stats.magic.undead) && stats.survival && (stats.nonlethal || stats.survival.bleed)) {
+      const v=snapshot(p.actor);
+      applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),stats.hp.max);
+      e.changes.push(careChange(p,v));
+    } else if (after.value !== hp.value || after.temp !== hp.temp) e.changes.push(change(p,after));
     if (r.kind === "auto") {
       if (out.grant) notes.push(counters.length ? tr("counter") :
         out.grant.bonuses.map(b => `${b.stat} ${b.value}${b.energy ? ` (${b.energy})` : ""}`).join(", "));
@@ -465,7 +510,9 @@ export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell
   const expected = signature(turn);
   let selected = choices[0];
   const defaults = mode === "auto" && choices.length === 1 && !selected.meta && fastSelfCast(selected) &&
-    !grapple(turn.combat,selected.source.id) && !veil(turn.combat,selected.source.id)?spellStats(selected):undefined;
+    (!selected.source.token.parent.tokenVision || !!selected.source.token.object?.vision?.active) &&
+    !grapple(turn.combat,selected.source.id) && !veil(turn.combat,selected.source.id) &&
+    !selected.source.actor.system.survival?.bleed && !concentration(turn.combat,selected.source,selected.level).threatened?spellStats(selected):undefined;
   const singleStep = !!defaults && Number.isSafeInteger(defaults.cl) && defaults.cl >= 1 && defaults.cl <= 20 &&
     Number.isSafeInteger(defaults.dc) && defaults.dc >= 1 && defaults.dc <= 100;
   let data: Record<string,unknown> | null;
@@ -573,7 +620,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
     battleSignal(c,e,"actionRolled");
     const base = (skill?.total ?? 0)+number(data.base,999,-999);
     const mod = skill?skillModifier(skill,list,statuses(c,p.id)):
-      stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") + penalty(statuses(c,p.id));
+      stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") - levelPenalty(p.actor) + penalty(statuses(c,p.id));
     e.uses = [];
     if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
     e.summary = `${label(p)} · ${skill ? skillLabels(p.actor)(skill) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;

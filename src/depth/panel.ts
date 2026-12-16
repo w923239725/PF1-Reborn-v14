@@ -1,0 +1,470 @@
+import type { Actor } from "../character/actor";
+import { abilities } from "../character/keys";
+import type { Ability } from "../character/rules";
+import { checkGM, scope } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { themes } from "../preferences";
+import type { AfflictionInput, DepthView, Save, Treatment } from "./contract";
+import { fight, treat, undoDepth, view } from "./service";
+
+type Adjust = Extract<Treatment, { kind: "adjust" }>;
+type Action = Treatment | { kind: "undo" };
+type Editor = "adjust" | "lesser" | "restore" | "profile" | "afflict";
+type Session = {
+  actor: Actor; opening: boolean; busy: boolean; closed: boolean; close: () => void; focus?: () => void;
+};
+const say = (zh: string, en: string) => /^(cn|zh)([-_]|$)/i.test(game.i18n.lang) ? zh : en;
+const denied = () => say("此角色的生存面板仅限指定的在线正式 GM 使用。",
+  "Only the designated, connected full GM can use this actor’s survival panel.");
+let active: Session | undefined;
+
+function permitted(actor: Actor) {
+  try {
+    checkGM();
+    const role = game.user.role ?? game.data.users.find(user => user._id === game.user.id)?.role;
+    return game.ready && role === CONST.USER_ROLES.GAMEMASTER &&
+      (actor.isToken ? !!fight(actor) && !actor.hasPlayerOwner : game.actors.get(actor.id) === actor);
+  } catch { return false; }
+}
+
+export async function openDepth(actor: Actor): Promise<void> {
+  if (!permitted(actor)) {
+    if (active && !permitted(active.actor)) active.close();
+    ui.notifications.warn(denied());
+    return;
+  }
+  if (active) {
+    if (active.actor === actor && !active.closed) { active.focus?.(); return; }
+    if (active.opening || active.busy) {
+      ui.notifications.info(say("请等待当前生存面板操作完成。", "Wait for the current survival panel action to finish."));
+      return;
+    }
+    active.close();
+  }
+
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  let dialog: foundry.applications.api.DialogV2 | undefined;
+  let root: HTMLElement | undefined;
+  const session: Session = { actor, opening: true, busy: false, closed: false, close };
+  active = session;
+  const release = () => {
+    if (active === session && session.closed && !session.busy && !session.opening) active = undefined;
+  };
+  const dispose = () => {
+    session.closed = true;
+    lifetime.abort();
+    root?.replaceChildren();
+    release();
+  };
+  const closeNative = () => { void dialog?.close({ animate: false }).catch(() => undefined); };
+  function close() {
+    if (session.closed) return;
+    dispose();
+    if (!session.opening) closeNative();
+  }
+  const guard = () => {
+    if (signal.aborted) return false;
+    if (permitted(actor)) return true;
+    close();
+    ui.notifications.warn(denied());
+    return false;
+  };
+
+  try {
+    let refresh: (() => void) | undefined;
+    let scheduled = false;
+    const theme = () => {
+      if (root) root.dataset.pf1Theme = themes.find(t => t === game.settings.get(scope, "theme")) ?? themes[0];
+    };
+    const changed = () => {
+      if (!guard() || !refresh || scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => { scheduled = false; if (guard()) refresh?.(); });
+    };
+    const setting = ({ key }: { key: string }) => {
+      if (key.startsWith(`${scope}.`) && guard()) { theme(); changed(); }
+    };
+    const onActor = (doc: object) => { if (doc === actor) changed(); };
+    const hooks: [string, unknown][] = [
+      ["createSetting", Hooks.on("createSetting", setting)],
+      ["updateSetting", Hooks.on("updateSetting", setting)],
+      ["deleteSetting", Hooks.on("deleteSetting", setting)],
+      ["updateActor", Hooks.on("updateActor", onActor)],
+      ["userConnected",Hooks.on("userConnected",changed)],
+      ["createCombat",Hooks.on("createCombat",changed)],
+      ...(["updateUser", "deleteActor", "updateWorldTime", "updateCombat",
+        "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant"] as const)
+        .map((event): [string, unknown] => [event, Hooks.on(event, changed)])
+    ];
+    const socket = game.socket as typeof game.socket & {
+      on?(event: "disconnect", listener: () => void): void;
+      off?(event: "disconnect", listener: () => void): void;
+    };
+    signal.addEventListener("abort", () => {
+      for (const [event, id] of hooks) if (typeof id === "number") Hooks.off(event, id);
+      if (socket.on && socket.off) socket.off("disconnect", close);
+    }, { once: true });
+    if (socket.on && socket.off) socket.on("disconnect", close);
+    const recheck = () => { if (guard()) { theme(); changed(); } };
+    window.addEventListener("focus", recheck, { signal });
+    document.addEventListener("visibilitychange", recheck, { signal });
+
+    dialog = new foundry.applications.api.DialogV2({
+      window: { title: say("生存面板", "Survival panel"), resizable: true },
+      position: { width: Math.min(740, Math.floor(window.innerWidth * .94)) },
+      content: '<section class="reborn-depth" data-depth-panel data-pf1-theme></section>',
+      modal: false,
+      buttons: [{ action: "close", label: say("关闭", "Close"), type: "button" }]
+    });
+    dialog.addEventListener("close", dispose, { once: true, signal });
+    await dialog.render({ force: true });
+    if (!guard()) return;
+    root = dialog.element.querySelector<HTMLElement>("[data-depth-panel]") ?? undefined;
+    if (!root) throw new Error("Missing survival panel");
+    theme();
+    refresh = mount(root, session, guard, release);
+    refresh();
+    dialog.setPosition({ left: null, top: null });
+    const native = dialog;
+    session.focus = () => {
+      if (!guard()) return;
+      theme();
+      refresh?.();
+      (native as typeof native & { bringToFront?: () => void }).bringToFront?.();
+      root?.querySelector<HTMLElement>("[data-depth-action=refresh]")?.focus();
+    };
+  } catch {
+    if (!signal.aborted) {
+      close();
+      ui.notifications.error(say("无法打开生存面板。", "Could not open the survival panel."));
+    }
+  } finally {
+    session.opening = false;
+    if (session.closed) closeNative();
+    release();
+  }
+}
+
+const abilityName = (key: Ability) => game.i18n.localize(`Reborn.Hero.${key}`);
+const saves = (): Record<Save, string> => ({
+  fort: say("强韧", "Fortitude"), ref: say("反射", "Reflex"), will: say("意志", "Will")
+});
+const kindName = (kind: AfflictionInput["kind"]) => kind === "poison" ? say("毒素", "Poison") : say("疾病", "Disease");
+const units = (): Record<AfflictionInput["unit"], string> => ({
+  round: say("战斗轮", "Combat rounds"), minute: say("分钟", "Minutes"), day: say("天", "Days")
+});
+const worldSeconds = (time: number) => say(`世界秒 ${time}`, `World seconds: ${time}`);
+const unsafeText = /[<>\p{C}]/u;
+
+function mount(root: HTMLElement, session: Session, guard: () => boolean, release: () => void) {
+  const { actor } = session;
+  const doc = root.ownerDocument;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => {
+    const node = doc.createElement(tag);
+    node.textContent = text;
+    return node;
+  };
+  const part = (css: string, ...children: Node[]) => {
+    const node = el("div");
+    node.className = `depth-${css}`;
+    node.append(...children);
+    return node;
+  };
+  const group = (title: string, ...children: Node[]) => {
+    const node = el("fieldset");
+    node.append(el("legend", title), ...children);
+    return node;
+  };
+  const field = (text: string, input: HTMLElement) => {
+    const node = el("label");
+    node.append(el("span", text), input);
+    return node;
+  };
+  const button = (key: string, text: string, click: () => void, disabled = false) => {
+    const node = el("button", text);
+    node.type = "button";
+    node.dataset.depthAction = key;
+    node.disabled = disabled;
+    node.addEventListener("click", () => { if (guard() && !session.busy) click(); });
+    return node;
+  };
+  const input = (key: string, type: string, value: string) => {
+    const node = el("input");
+    node.dataset.depthField = key;
+    node.type = type;
+    node.value = value;
+    return node;
+  };
+  const number = (key: string, min: number, max: number, initial = min) => {
+    const node = input(key, "number", String(initial));
+    node.required = true;
+    node.min = String(min);
+    node.max = String(max);
+    node.step = "1";
+    return node;
+  };
+  const text = (key: string, max: number, value = "") => {
+    const node = input(key, "text", value);
+    node.maxLength = max;
+    node.autocomplete = "off";
+    return node;
+  };
+  const select = <T extends string>(key: string, choices: readonly (readonly [T, string])[], initial?: T) => {
+    const node = el("select");
+    node.dataset.depthField = key;
+    for (const [value, label] of choices) {
+      const option = el("option", label);
+      option.value = value;
+      node.append(option);
+    }
+    if (initial !== undefined) node.value = initial;
+    return { node, value: () => choices[node.selectedIndex]?.[0] ?? choices[0][0] };
+  };
+  const abilityChoices = abilities.map(key => [key, abilityName(key)] as const);
+  const hpName = say("生命值", "Hit points");
+  const targets: readonly (readonly [Adjust["target"], string])[] = [
+    ["hp", hpName], ["nonlethal", say("非致命伤害", "Nonlethal damage")], ["bleed", say("流血", "Bleed")],
+    ["temp", say("临时负向等级", "Temporary negative levels")], ["permanent", say("永久负向等级", "Permanent negative levels")],
+    ...abilityChoices
+  ];
+  const targetName = (target: Adjust["target"]) => targets.find(([key]) => key === target)?.[1] ?? target;
+
+  const actorName = el("h2");
+  const clock = el("p");
+  clock.className = "depth-muted";
+  const summary = part("summary");
+  const editor = part("editor");
+  const controls = el("fieldset");
+  controls.className = "depth-controls";
+  const status = el("p");
+  status.dataset.depthStatus = "";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-atomic", "true");
+  const feedback = (message: string, error = false) => {
+    status.textContent = message;
+    status.classList.toggle("depth-error", error);
+  };
+  const errorText = (error: unknown) => error instanceof LabError ? game.i18n.localize(`Reborn.Lab.${error.code}`)
+    : say("生存面板操作未能完成。", "The survival panel action could not be completed.");
+  const reload = button("refresh", say("刷新", "Refresh"), () => { feedback(""); refresh(); });
+  controls.append(part("header", part("identity", actorName, clock), reload), summary, editor);
+  root.append(controls, status);
+
+  let last = "";
+  let editorAnchor: HTMLButtonElement | undefined;
+  const cancelEditor = () => {
+    editor.replaceChildren();
+    if (editorAnchor?.isConnected) editorAnchor.focus();
+    else if (editorAnchor) reload.focus();
+    editorAnchor = undefined;
+  };
+  const eligibleNegative = (v: DepthView) => v.temp > 0 && v.negativeDue !== null && v.negativeDue <= game.time.worldTime;
+  function refresh() {
+    if (session.busy || !guard()) return;
+    try {
+      const current = view(actor);
+      actorName.textContent = actor.name;
+      clock.textContent = worldSeconds(game.time.worldTime);
+      const { actor: _actor, ...details } = current;
+      const { value, max, temp } = actor.system.hp;
+      const key = JSON.stringify([details, value, max, temp, eligibleNegative(current)]);
+      if (key !== last) { draw(current); last = key; }
+    } catch (error) {
+      last = "";
+      summary.replaceChildren();
+      cancelEditor();
+      feedback(errorText(error), true);
+    }
+  }
+
+  async function run(shown: DepthView, action: Action) {
+    if (!guard() || session.busy) return;
+    try {
+      if (view(actor).revision !== shown.revision) {
+        cancelEditor();
+        refresh();
+        feedback(say("数据已变化。请根据刷新后的状态重新操作。", "The state changed. Review the refreshed panel and try again."), true);
+        return;
+      }
+    } catch (error) {
+      feedback(errorText(error), true);
+      return;
+    }
+    session.busy = controls.disabled = true;
+    controls.setAttribute("aria-busy", "true");
+    feedback(say("正在处理…", "Working…"));
+    try {
+      if (action.kind === "undo") await undoDepth(actor);
+      else await treat(shown, action);
+      if (guard()) { cancelEditor(); feedback(""); }
+    } catch (error) {
+      if (guard()) feedback(errorText(error), true);
+    } finally {
+      session.busy = controls.disabled = false;
+      controls.removeAttribute("aria-busy");
+      if (guard()) refresh();
+      release();
+    }
+  }
+
+  function openEditor(mode: Editor, shown: DepthView, anchor: HTMLButtonElement) {
+    const fields = part("fields");
+    let title: string;
+    let read: () => Treatment | undefined;
+    if (mode === "adjust") {
+      title = say("调整伤情", "Adjust injuries");
+      const target = select("adjust-target", targets);
+      const amount = number("adjust-amount", -999, 999, 1);
+      const damage = select("adjust-type", [["damage", say("属性损伤", "Ability damage")], ["drain", say("属性吸取", "Ability drain")]]);
+      const dc = number("adjust-dc", 1, 99, shown.dc >= 1 && shown.dc <= 99 ? shown.dc : 10);
+      const damageField = field(say("属性影响", "Ability effect"), damage.node);
+      const dcField = field(say("负向等级 DC", "Negative level DC"), dc);
+      const hint = el("p");
+      hint.className = "depth-wide depth-muted";
+      const sync = () => {
+        const key = target.value();
+        damageField.hidden = !abilityChoices.some(([ability]) => ability === key);
+        dcField.hidden = key !== "temp" && key !== "permanent";
+        hint.textContent = key === "hp" ? say("正值增加生命，负值扣除生命。", "Positive restores HP; negative reduces HP.")
+          : say("正值增加影响，负值减少影响。", "Positive adds to the effect; negative reduces it.");
+      };
+      target.node.addEventListener("change", sync);
+      amount.addEventListener("input", () => amount.setCustomValidity(""));
+      fields.append(field(say("目标", "Target"), target.node), field(say("调整量（非零）", "Nonzero adjustment"), amount), damageField, dcField, hint);
+      sync();
+      read = () => {
+        amount.setCustomValidity(amount.valueAsNumber === 0 ? say("请输入非零调整量。", "Enter a nonzero adjustment.") : "");
+        if (!amount.reportValidity() || !dcField.hidden && !dc.reportValidity()) return;
+        return { kind: "adjust", target: target.value(), amount: amount.valueAsNumber,
+          drain: !damageField.hidden && damage.value() === "drain", dc: dcField.hidden ? 10 : dc.valueAsNumber };
+      };
+    } else if (mode === "lesser" || mode === "restore") {
+      title = mode==="lesser"?say("次等复原术", "Lesser Restoration"):say("复原术 · 清除一项吸取", "Restoration · clear one ability's drain");
+      const ability = select(`${mode}-ability`, abilityChoices);
+      fields.append(field(say("恢复的属性", "Ability to restore"), ability.node));
+      read = () => ({ kind: mode, ability: ability.value() });
+    } else if (mode === "profile") {
+      title = say("语言、感官与顽强", "Languages, senses and Diehard");
+      const languages = text("languages", 120, shown.languages);
+      const senses = text("senses", 120, shown.senses);
+      const diehard = input("diehard", "checkbox", "on");
+      diehard.checked = shown.diehard;
+      fields.append(field(say("语言", "Languages"), languages), field(say("感官", "Senses"), senses),
+        field(say("启用顽强特例", "Enable Diehard exception"), diehard));
+      read = () => {
+        const words = languages.value.trim(), perception = senses.value.trim();
+        if (languages.value.length > 120 || senses.value.length > 120 || unsafeText.test(words) || unsafeText.test(perception)) {
+          feedback(say("语言和感官各最多 120 字符，不能含尖括号或控制字符。",
+            "Languages and senses are limited to 120 characters each, without angle brackets or control characters."), true);
+        } else return { kind: "profile", languages: words, senses: perception, diehard: diehard.checked };
+      };
+    } else {
+      title = say("添加折磨", "Add affliction");
+      const name = text("affliction-name", 60);
+      name.required = true;
+      const kind = select<AfflictionInput["kind"]>("affliction-kind", [["poison", kindName("poison")], ["disease", kindName("disease")]]);
+      const unit = select("affliction-unit", Object.entries(units()) as [AfflictionInput["unit"], string][]);
+      const onset = number("affliction-onset", 0, 999);
+      const interval = number("affliction-interval", 1, 999);
+      const save = select("affliction-save", Object.entries(saves()) as [Save, string][]);
+      const dc = number("affliction-dc", 1, 99, 10);
+      const cures = number("affliction-cures", 1, 999);
+      const target = select<AfflictionInput["target"]>("affliction-target", [["hp", hpName], ...abilityChoices]);
+      const amount = number("affliction-amount", 1, 999);
+      const timing = el("p", say("轮按战斗轮计；分钟和天的到期时间以世界秒显示。",
+        "Rounds follow combat; minute and day deadlines are shown in world seconds."));
+      timing.className = "depth-wide depth-muted";
+      fields.append(field(say("名称", "Name"), name), field(say("类型", "Type"), kind.node), field(say("时间单位", "Time unit"), unit.node),
+        field(say("潜伏", "Onset"), onset), field(say("周期", "Interval"), interval), field(say("豁免", "Save"), save.node),
+        field("DC", dc), field(say("所需连续成功次数", "Consecutive successes needed"), cures),
+        field(say("伤害目标（生命值或属性）", "Damage target (HP or ability)"), target.node),
+        field(say("每次定额伤害", "Fixed damage per failed save"), amount), timing);
+      name.addEventListener("input", () => name.setCustomValidity(""));
+      read = () => {
+        const label = name.value.trim();
+        name.setCustomValidity(label && name.value.length <= 60 && !unsafeText.test(label) ? "" :
+          say("请输入 1–60 字符的名称，不含尖括号或控制字符。", "Enter a 1–60 character name without angle brackets or control characters."));
+        if (![name, onset, interval, dc, cures, amount].every(node => node.reportValidity())) return;
+        return { kind: "afflict", entry: { name: label, kind: kind.value(), unit: unit.value(), onset: onset.valueAsNumber,
+          interval: interval.valueAsNumber, save: save.value(), dc: dc.valueAsNumber, cures: cures.valueAsNumber,
+          target: target.value(), amount: amount.valueAsNumber } };
+      };
+    }
+    const submit = button("apply", say("应用", "Apply"), () => {
+      const action = read();
+      if (action) void run(shown, action);
+    });
+    feedback("");
+    editorAnchor = anchor;
+    editor.replaceChildren(group(title, fields, part("actions", submit, button("cancel", say("取消", "Cancel"), cancelEditor))));
+    fields.querySelector<HTMLElement>("input, select")?.focus();
+  }
+
+  function draw(shown: DepthView) {
+    const doAction = (action: Action, text: string, disabled?: boolean) =>
+      button(action.kind, text, () => void run(shown, action), disabled);
+    const edit = (mode: Editor, text: string) => {
+      const trigger: HTMLButtonElement = button(mode, text, () => openEditor(mode, shown, trigger));
+      return trigger;
+    };
+    const stats = (...pairs: [string, string | number][]) => {
+      const list = el("dl");
+      list.className = "depth-stats";
+      for (const [name, value] of pairs) list.append(part("stat", el("dt", name), el("dd", String(value))));
+      return list;
+    };
+    const states: Record<string, string> = {
+      well: say("健康", "Well"), disabled: say("失能", "Disabled"), dying: say("濒死", "Dying"),
+      stable: say("稳定", "Stable"), dead: say("死亡", "Dead"), unconscious: say("昏迷", "Unconscious"),
+      diehard: say("顽强 · GM 裁决", "Diehard · GM ruling")
+    };
+    const { hp } = actor.system;
+    const negativeReady = eligibleNegative(shown);
+    const hpText = `${hp.value} / ${hp.max}${hp.temp ? say(`（临时 ${hp.temp}）`, ` (${hp.temp} temporary)`) : ""}`;
+    const health = group(say("当前伤情", "Current injuries"),
+      stats([say("状态", "State"), Object.hasOwn(states, shown.state) ? states[shown.state] : shown.state],
+        [hpName, hpText], [targetName("nonlethal"), shown.nonlethal], [targetName("bleed"), shown.bleed],
+        [abilityName("con"), shown.con ?? "—"], [say("生命骰", "Hit dice"), shown.hd]),
+      part("actions", edit("adjust", say("调整伤情", "Adjust injuries")),
+        doAction({ kind: "stabilize" }, say("本轮稳定检定", "Stabilization check"), !shown.canStabilize),
+        doAction({ kind: "bleed" }, say("结算本轮流血", "Resolve bleed this round"), !shown.canBleed)));
+    const conditions = group(say("属性影响与负向等级", "Ability effects and negative levels"),
+      stats(...abilities.map((ability): [string, string] => [abilityName(ability),
+        say(`损伤 ${shown.damage[ability]} · 吸取 ${shown.drain[ability]}`, `Damage ${shown.damage[ability]} · Drain ${shown.drain[ability]}`)]),
+        [targetName("temp"), shown.temp], [targetName("permanent"), shown.permanent], ["DC", shown.dc || "—"],
+        [say("24 小时负向等级豁免", "24-hour negative level save"), shown.negativeDue === null ? "—"
+          : `${worldSeconds(shown.negativeDue)}${negativeReady ? say(" · 已到期", " · Due") : ""}`],
+        [say("负向等级防护", "Negative level ward"), shown.ward ? say("生效", "Active") : say("未生效", "Inactive")]),
+      part("actions", doAction({ kind: "negativeSave" }, say("进行 24 小时豁免", "Roll 24-hour save"), !negativeReady),
+        edit("lesser", say("次等复原术", "Lesser Restoration")),
+        edit("restore", say("复原术（含清除临时负向等级）", "Restoration (includes removing temporary levels)")),
+        doAction({ kind: "restorePermanent" }, say("复原术：移除一级永久负向等级", "Restoration: remove one permanent level"), !shown.permanent)));
+    const profile = group(say("语言、感官与顽强", "Languages, senses and Diehard"),
+      stats([say("语言", "Languages"), shown.languages || "—"], [say("感官", "Senses"), shown.senses || "—"],
+        [say("顽强特例", "Diehard exception"), shown.diehard ? say("启用", "Enabled") : say("停用", "Disabled")]),
+      part("actions", edit("profile", say("编辑档案", "Edit profile"))));
+
+    const afflictions = group(say("折磨", "Afflictions"), part("actions", edit("afflict", say("添加折磨", "Add affliction"))));
+    if (!shown.afflictions.length) afflictions.append(el("p", say("没有折磨条目。", "No afflictions.")));
+    for (const entry of shown.afflictions) {
+      const next = entry.unit === "round" ? say(`战斗第 ${entry.next} 轮`, `Combat round ${entry.next}`) : worldSeconds(entry.next);
+      const timing = units()[entry.unit];
+      const name = el("h3", entry.name);
+      const row = part("affliction", name,
+        stats([say("类型", "Type"), kindName(entry.kind)], [say("时间单位", "Time unit"), timing],
+          [say("潜伏", "Onset"), entry.onset], [say("周期", "Interval"), entry.interval],
+          [say("下次豁免", "Next save"), `${next}${entry.due ? say(" · 已到期", " · Due") : ""}`],
+          [say("豁免", "Save"), `${saves()[entry.save]} DC ${entry.dc}`],
+          [say("连续成功", "Consecutive successes"), `${entry.successes} / ${entry.cures}`],
+          [say("每次伤害", "Damage per failure"), `${targetName(entry.target)}: ${entry.amount}`]),
+        part("actions", doAction({ kind: "save", id: entry.id }, say("进行到期豁免", "Roll due save"), !entry.due),
+          doAction({ kind: "remove", id: entry.id }, say("移除折磨", "Remove affliction"))));
+      row.dataset.depthEntry = entry.id;
+      afflictions.append(row);
+    }
+    summary.replaceChildren(health, conditions, profile, afflictions,
+      part("actions", doAction({ kind: "undo" }, say("撤回最近的生存操作", "Undo last survival action"))));
+  }
+  return refresh;
+}

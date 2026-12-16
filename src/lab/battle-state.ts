@@ -18,6 +18,8 @@ import { visibleTimers } from "../time/effects";
 import { selected } from "../rules/loadout";
 import { openEvents } from "./private-events";
 import { activeEvents, grapple, unseen } from "./relations";
+import { healthState } from "../depth/health";
+import type { Vitals } from "../depth/rules";
 
 export type Combat = foundry.documents.Combat;
 export type Actor = foundry.documents.Actor;
@@ -26,6 +28,7 @@ export type Command = "strike" | "series" | "rush" | "aoo" | "immediate" | "puls
   "stance"|"grapple"|"release"|"ruling"|"delay"|"ready"|"trigger";
 
 export interface Change {
+  care?:{before:Vitals;after:Vitals};
   previous?:string;
   id: string;
   uuid: string;
@@ -51,6 +54,7 @@ export interface Event {
   ranged?:boolean;
   schemeId?:string;
   publicReaction?:boolean;
+  defensive?:boolean;
   reactionSource?:string;
   spentReaction?:string;
   veil?:{subjects:string[];kind:"invisible"|"greater"|"visible";end?:Clock};
@@ -142,11 +146,12 @@ export function statuses(c: Combat, id: string) {
     if (r.kind==="suppress") set.delete(k);
   }
   if (grants.some(g => g.bonuses.some(b => b.stat === "fearImmunity"))) set.delete("shaken");
+  if (a && ["dying","stable","dead","unconscious"].includes(healthState(a))) set.add("unconscious");
   return set;
 }
 
 export function disabled(c: Combat, p: Participant) {
-  return p.defeated || !!p.actor.system.bond?.suspended || p.actor.system.hp.value < 0 || incapacitated(statuses(c, p.id)) ||
+  return p.defeated || !!p.actor.system.bond?.suspended || incapacitated(statuses(c, p.id)) ||
     stacked(bonuses(c, p), "dazed") > 0;
 }
 

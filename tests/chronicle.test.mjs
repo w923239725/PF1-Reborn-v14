@@ -52,6 +52,21 @@ function fixture(){
   return {gm,pc,enable,settings,scene,combat,turns,pack,docs,create,say,strike};
 }
 
+it("highlights dying, stable and dead without leaking hidden participants; undo removes the linked highlight",async()=>{
+  const {combat,turns,enable,strike}=fixture();await enable("battle");
+  const {snapshot,initialSurvival}=await import("../src/depth/rules");
+  const a=turns[1].actor;
+  Object.assign(a.system,{survival:structuredClone(initialSurvival),npcScores:{con:12},battle:{level:5}});
+  battle(combat,strike);
+  const before=snapshot(a);a.system.survival.stable=true;
+  battle(combat,{...strike,id:"stabilize",changes:[{id:"p1",hp:0,care:{before,after:snapshot(a)}}]});
+  turns[1].token.hidden=true;a.system.hp.value=-12;
+  battle(combat,{...strike,id:"death"});
+  const rows=await load(),brief=gm=>render(rows,{brief:true,gm,zh:false},"txt");
+  expect(brief(true)).toMatch(/Dying[\s\S]*Stable[\s\S]*Dead/);
+  expect(brief(false)).not.toContain("Dead");
+  forget("b:stabilize");expect((await load()).some(r=>r.text==="Stable")).toBe(false);
+});
 it("keeps recording off by default, and each channel independently controls its own writes",async()=>{
   const {enable,create}=fixture();
   expect(options()).toMatchObject({chronicle:false,gm:false,ic:false});

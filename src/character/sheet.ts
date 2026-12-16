@@ -3,6 +3,7 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
 import { character, cn, designated, guard, invalidateHealth, label as t, protectedPath, stamp, write } from "./actor";
+import { recover, snapshot, vitalPatch } from "../depth/rules";
 import type { Actor } from "./actor";
 import { dailyReset } from "./daily";
 import { abilities, coins, jobs, totals } from "./rules";
@@ -110,6 +111,11 @@ export function savedDaily(a:Actor) {
 }
 export function restPatch(a:Actor,time:number,hp:number) {
   const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp,[`flags.${scope}.-=classUsage`]:null};
+  if (a.system.survival) {
+    const v=snapshot(a);
+    recover(v,hp);
+    Object.assign(patch,vitalPatch(v));
+  }
   const {extensions,slots}=savedDaily(a);
   for (const [key,pool] of Object.entries(extensions.pools)) {
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(key) || key in Object.prototype) throw new LabError("Invalid");

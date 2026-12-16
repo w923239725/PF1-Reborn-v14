@@ -7,6 +7,8 @@ import { scope } from "../lab/authority";
 import type { Result } from "../lifecycle";
 import type { Draft, Outcome } from "./model";
 import { capture, forget, plain, recording } from "./service";
+import { highlight } from "../depth/health";
+import { snapshot } from "../depth/rules";
 
 type Actor=foundry.documents.Actor;
 const say=(zh:string,en:string)=>game.i18n.lang==="cn"?zh:en;
@@ -107,6 +109,15 @@ export function battle(c:Combat,e:Event) {
       const p=c.turns.find(t=>t.id===id),to=actorName(p?.actor,p?.token);
       const base={ref,fight,place,who:from.who,target:to.who,secret:secret || to.secret || !p?.token || !!p.hidden};
       const change=e.changes.find(d=>d.id===id);
+      if (kind==="battle" && change && p?.actor?.system.survival) {
+        const after=change.care?.after??snapshot(p.actor);
+        const text=highlight(p.actor,change.care?.before??{...after,hp:after.hp-change.hp},after);
+        if (change.care && change.care.before.survival.lastBleed!==after.survival.lastBleed)
+          rows.push({...base,kind,text:say("流血","Bleeding"),who:to.who,target:undefined});
+        if (change.care && change.care.before.survival.lastCheck!==after.survival.lastCheck && !after.survival.stable)
+          rows.push({...base,kind,text:say("稳定检定失败","Failed to stabilize"),who:to.who,target:undefined});
+        if (text) rows.push({...base,kind,text,who:to.who,target:undefined});
+      }
       if (kind==="loot") {
         const hp=p?.actor?.system.hp.value;
         if (hp!==undefined && hp<=0 && change && hp-change.hp>0)
@@ -181,6 +192,20 @@ export function economy(e:Entry,deal?:Deal) {
   if (e.phase==="undone") return forget(`e:${e.id}`);
   if (!recording() || e.phase!=="done") return;
   const ref=`e:${e.id}`;
+  if (e.purpose==="camp") {
+    capture("time",()=>[{kind:"time",ref,text:say("全队扎营 8 小时","Party camped for 8 hours"),secret:true}]);
+    return;
+  }
+  if (e.purpose==="depth") {
+    capture("battle",()=>e.steps.flatMap(s=>{
+      if (s.kind!=="care") return [];
+      const a=game.actors.get(s.actor);
+      if (!a) return [];
+      const text=highlight(a,s.before.vitals,s.after.vitals);
+      return text?[{kind:"battle" as const,ref,text,who:actorName(a).who,secret:true}]:[];
+    }));
+    return;
+  }
   if (e.reveal) {
     capture("loot",()=>[{kind:"loot",ref,text:say("一件物品已鉴定","An item was identified"),
       secret:actorName(game.actors.get(e.steps[0]?.actor)).secret}]);

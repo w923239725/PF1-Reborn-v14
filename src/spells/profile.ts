@@ -79,7 +79,7 @@ export function touchModifier(source: foundry.documents.Actor, target: foundry.d
     stacked(list.filter(b => b.type === "morale" && b.value>0),"attack"));
   const eligible = list.filter(b => b.value<0 || (b.type!=="enhancement" && b.type!=="morale"));
   const d = source.system.build && character(source);
-  const base = d ? d.values.bab + (ranged ? d.mods.dex : d.mods.str) +
+  const base = d ? d.values.bab - d.negativePenalty + (ranged ? d.mods.dex : d.mods.str) +
     stature(source).current.attack : attack.base - magic.enhancement;
   return base + morale +
     stacked(eligible,["attack","guidance"],{filters:["marked",ranged ? "ranged" : "melee"]}) -

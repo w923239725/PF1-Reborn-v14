@@ -60,6 +60,15 @@ function fixture(b=build()){
   }
   return {actor,flags,values,add,gm,player,policy,input};
 }
+it("separates an injured actor's temporary prerequisite warning from an illegal base build",()=>{
+  const {actor,add}=fixture();add("powerAttack");
+  actor.system.build.scores.str=14;
+  actor.system.abilityDamage={str:2};
+  const findings=()=>audit(actor).rows.filter(r=>r.target==="powerAttack");
+  expect(findings()).toMatchObject([{severity:"yellow",code:"injured"}]);
+  actor.system.build.scores.str=12;
+  expect(findings()).toMatchObject([{severity:"red",code:"missing"}]);
+});
 it("validates all 176 CRB declarations and rejects dangling, wrong-type and alternative-cycle edges",()=>{
   const feats=catalog.filter(x=>x.type==="feat");
   expect(feats).toHaveLength(176);

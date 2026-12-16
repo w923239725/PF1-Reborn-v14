@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.10** | **P15.8-TableDepth** | 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查 7 合 1：GM 专属全队速查矩阵与公开单卡/本地暗骰点名、濒死/失能/流血/稳定/死亡与 P15 编年史联动、属性伤/吸取/非致命伤与 P13 临时黄项区分、负向等级 24h 强韧/防死/复原、可见威胁防御施法专注、轮/分/日毒病折磨追踪及全队 8 小时扎营长休可撤销结算（不含 SBC/迁移字段） | 70 文件 / 2,548 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 待审核 |
 | **v1.4.9** | **P15.5-TableQoL 复审补丁** | 闭环 `v1.4.8` 复审唯一余项 `P15.5-R2-M1`（玩家端移动与 GM 确认双有界集合 16 条 / 8 秒按 `move.id` 配对，切图/换回合/删战斗清空缓冲防连续移动交错漏报）与 `P15.5-R2-L1`（早操最终 `phase:"done"` 用独立副本提交不提前改写内存状态）（新增 9 项回归） | 69 文件 / 2,526 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
 | **v1.4.8** | **P15.5-TableQoL 返工** | 闭环 `v1.4.7` 审查指出的全部 `P15.5-H1`（无骰申请 + 指定 GM 锁内独立掷骰 + 按 `(seal, actorId, day)` 持久化同日锁）、`P15.5-H2`（引导移动 `entry.seen` 排除秘密/隐藏/隐形威胁者）、`P15.5-M1`～`P15.5-M6`（公开远程/施法双模式脱敏提醒与私有借机/隐形裁剪、派生缓存纳入 `identified`、早操最终写入失败重读账本补偿、规则型 Buff 压制、密封副本与世界装备顶层操作符拦截、实际方案特效绑定）及 `P15.5-L1`～`L3`（新增 15 项回归及 14.360 双端真机复验） | 69 文件 / 2,517 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
@@ -63,6 +64,30 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.10 · P15.8-TableDepth 生存损伤、负向等级、专注折磨、全队扎营与 GM 点名速查
+- **交付版本**：`v1.4.10`（基于 `d7e59c1`；请用 `git diff d7e59c1..HEAD` 核验）
+- **本轮开发任务范围（P15.8-TableDepth，7 项高内聚模块）**：
+  1. **GM 一键全队点名检定（公开单卡 / 本机暗骰）+ 全队速查矩阵（`src/depth/{party,party-panel}.ts`、`public/party.css`）**：严格仅指定在线正式 GM 可见可操作；提供全队只读速查矩阵（HP/AC/三豁免/察觉/察言观色/先攻/负重/语言感官）；支持选技能/豁免与可选 DC，公开投发单张全队汇总卡（拒绝非公开角色），暗骰仅在 GM 面板本地汇总零聊天泄露；
+  2. **濒死 / 失能 / 流血与稳定检定 + 编年史联动（`src/depth/{health,service}.ts`、`src/lab/{battle-state,battle-ledger,turn,cards}.ts`、`src/chronicle/{record,export}.ts`）**：HP=0 失能、`<0` 濒死昏迷并回合初提示 `DC 10 + 负血量` 体质稳定（失败扣 1 HP、抵达 `-CON` 警示死亡、预留 *Diehard* 特例）、流血每回合初提示扣血并受有效治疗自动止血；接入战斗撤销账本与 P15 编年史高光（濒死/稳定/流血/阵亡，严格防剧透与撤销去噪）；
+  3. **属性伤害 / 属性吸取 / 非致命伤联动与 P13 区分（`src/depth/{contract,rules}.ts`、`src/character/{actor,companion,rules}.ts`、`src/prereq/audit.ts`）**：`abilityDamage`（每 2 点降相关检定/AC/攻击/豁免/DC 1 点、日休恢复 1 点、联动次等复原术）、`abilityDrain`（实降属性与上限）与 `nonlethal`（达当前 HP 失能、超之昏迷，治疗等量消减非致命伤，支持撤回）；P13 一键查卡明确区分临时属性伤致前置暂失效（黄项）与正式建卡违章（红项）；
+  4. **负向等级与能量吸取（`src/depth/{rules,service}.ts`、`src/spells/{cast,effects}.ts`）**：`negativeLevels: { temp, permanent }` 每级扣检定/攻击/战技/豁免/技能 `-1`、HP 上限/当前 `-5`、有效 CL `-1`（达总 HD 警示死亡）；逐笔追踪 24h 强韧豁免（失败转永久），闭环衔接 *防死结界*（暂压减值与防吸取）与 *复原术*（永久每周限一次）；
+  5. **防御施法与专注检定快捷助手（`src/depth/concentration.ts`、`src/spells/{cast,profile}.ts`）**：仅按玩家可见的敌方近战威胁格（严禁泄露秘密/隐藏/隐形威胁者）或擒抱预填 PF1 精确 DC（`15+2×环级`、`10+敌CMB+环级`、持续伤等），一键投 `1d20+CL+施法属性`（失败提示法术流失并保留 GM 裁决与撤销）；
+  6. **毒素与疾病周期豁免追踪器（`src/depth/{contract,service,panel}.ts`、`public/depth.css`）**：结构化折磨条目（潜伏期、轮/分/日频率、豁免与 DC、连续成功痊愈次数、发作效果），随战斗轮次与 P6-A 世界时间推进到期提醒过豁免并联动扣血/属性伤与撤销；
+  7. **全队扎营长休一键结算（`src/depth/{party,service,receipt}.ts`、`src/economy/ledger.ts`、`src/character/daily.ts`）**：战外 24h 冷却校验，串联跳时 8 小时（含守夜提醒）+ 自然回血（`+1/HD` 或长期照料 `+2/HD`）+ 恢复 1 点属性伤害 + 清零非致命伤 + 触发疾病与临时负向 24h 提醒 + 刷新法术位与每日资源池，预检、逐步回读与受限账本整批撤回（含时钟撤回与冲突保护）。
+- **明确非目标（不审作缺漏）**：按防返工切分纪律，本阶段**不修改** `sbc` 怪物解析器、`exchange` 迁移字段映射（仅更新契约版本白名单）、`README` 与 `ROADMAP`（留待 `P16-CoreSeal` 收口）；多文档与时钟非跨文档数据库事务，采用预检+回读+补偿+冲突保护；宿主 14.360 受限合集已知 `#handleUpdateDocuments` `_source` 日志按既有安全边界未放宽权限或吞错。
+- **关键文件与产出**：`src/depth/*`、`public/{depth,party}.css`、`src/character/{actor,companion,daily,rules,sheet}.ts`、`src/chronicle/{export,record}.ts`、`src/content/character.ts`、`src/economy/{ledger,panel}.ts`、`src/lab/{actions,authority,battle-ledger,battle-state,cards,turn}.ts`、`src/models.ts`、`src/prereq/audit.ts`、`src/qol/{reactions,routine}.ts`、`src/spells/{cast,effects,profile}.ts`、`tests/table-depth.test.mjs`、`docs/p15.8-table-depth-acceptance.md`、`docs/p15.8-table-depth-deferred-issues.md`、`RELEASE_NOTES_v1.4.10.md`。
+- **重点审核焦点**：
+  1. **防剧透与权限隔离红线**：全队速查矩阵/点名/伤情/扎营仅指定在线正式 GM 可见可写，普通玩家零入口零越权；暗骰仅 GM 本机汇总零共享泄漏；公开点名拒非公开角色；防御施法专注严禁暴露秘密/隐藏/隐形威胁者；濒死/稳定/流血/死亡写入 P15 编年史严守可见性裁剪；战斗共享摘要零泄露私有 `survival` 明细；
+  2. **PF1 规则计算与联动准确性**：属性伤（每 2 点 -1）/吸取/非致命伤（含治疗等量消减与手填 NPC 奇偶/未知属性边界）、负向等级（`-1`/`-5 HP`/`-1 CL`/总 HD 死亡线/24h 强韧/防死结界暂压与到期/复原术每周一次）、濒死 `-CON` 与 *Diehard*、流血与有效治疗止血、P13 临时黄项 vs 红项区分、防御施法与擒抱专注 DC；
+  3. **多文档扎营与折磨撤销事务完整性**：核查扎营预检、拒写补偿、外部改时冲突检测、整批撤回（恢复时钟/生命/损伤/折磨/法术位与资源池）、折磨轮/分/日周期边界与撤销恢复、专注失败扣位与撤销；
+  4. **防返工边界与合规**：确认未触碰 `sbc`/迁移字段/`README`/`ROADMAP`、`depth.css`/`party.css` 零外链作用域隔离、零 XSS、`1.4.10` 全清单与 `RELEASE_NOTES_v1.4.10.md` 一致、`git ls-files resource` 为 0。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 70 个测试文件、**2,548 项全部通过**（新增 22 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成全部 7 项实测（公开/暗骰点名与无越权、力量伤 2 与 P13 黄项、吸取与非致命伤、负向等级 `9/35→4/30` 与 24h 强韧撤回、隐形/秘密零专注威胁、DC99 失败扣位撤回、濒死/稳定/流血/死亡写入编年史及撤回、轮毒与日病、全队扎营 `+28,800s` 与 `4→14/9→19 HP`/资源归零及完整撤回）；Gemini 4 Neon 初审 8 项已逐项整改并复核确认。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.9 · P15.5-TableQoL 第二轮复审收口补丁
 - **交付版本**：`v1.4.9`（基于 `8e0994c`；请用 `git diff 8e0994c..HEAD` 核验）

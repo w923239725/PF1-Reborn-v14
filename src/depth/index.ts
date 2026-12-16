@@ -1,0 +1,84 @@
+import { designated, type Actor } from "../character/actor";
+import { report } from "../lab/authority";
+import { button, esc } from "../spells/display";
+import { openDepth } from "./panel";
+import { openParty } from "./party-panel";
+import { dueLabels, fight, say, view } from "./service";
+import { healthState, lifeLabel } from "./health";
+import { levelCount } from "./rules";
+
+const director=()=>game.ready && designated() && game.socket.connected &&
+  (game.user.role??game.data.users.find(u=>u._id===game.user.id)?.role)===CONST.USER_ROLES.GAMEMASTER;
+function control(root:HTMLElement,key:string,label:string,run:()=>Promise<void>) {
+  root.querySelector(`[data-reborn="${key}"]`)?.remove();
+  if (!director()) return;
+  button(root,key,run);
+  root.lastElementChild!.textContent=label;
+}
+function due(a:Actor) {
+  if (!director() || !a.system.survival || a.system.venue!=="none" || a.isToken && (!fight(a) || a.hasPlayerOwner)) return;
+  const labels=dueLabels(view(a));
+  if (labels.length) ui.notifications.warn(esc(`${a.name} · ${labels.join(" / ")} · ${say("打开生存面板","Open survival panel")}`));
+}
+export function initDepth() {
+  Hooks.on("renderActorDirectory",(_,html)=>{
+    control(html.querySelector<HTMLElement>(".directory-header")??html,"party",say("全队速查与扎营","Party overview & camp"),openParty);
+  });
+  Hooks.on("renderCreatureSheet",({actor:a},html)=>{
+    const root=html.querySelector<HTMLElement>(".reborn-card");
+    if (!root || root.hasAttribute("data-reborn-restricted") || !a.system.survival || a.system.venue!=="none") return;
+    const bar=root.querySelector<HTMLElement>("[data-dashboard-overview],.reborn-compact-toolbar")??root;
+    if (!a.isToken || !a.hasPlayerOwner && fight(a)) control(bar,"depth",say("生存面板","Survival"),()=>openDepth(a));
+    if (!a.isOwner) return;
+    const s=a.system,life=healthState(a);
+    root.querySelector("[data-vital-state]")?.remove();
+    if (life!=="well" || s.survival.bleed || s.nonlethal || levelCount(s)) {
+      const el=root.ownerDocument.createElement("strong");el.dataset.vitalState=life;
+      el.textContent=`${lifeLabel(life)} · ${say("非致命","Nonlethal")} ${s.nonlethal} · ${say("流血","Bleed")} ${s.survival.bleed} · ${say("负向等级","Negative levels")} ${levelCount(s)}`;
+      bar.prepend(el);
+    }
+    if (!s.build && (levelCount(s) || Object.values(s.abilityDamage).some(Boolean) || Object.values(s.abilityDrain).some(Boolean)))
+      for (const input of root.querySelectorAll<HTMLInputElement>("input[name^='system.']")) {
+        if (/^system\.(?:hp\.max|ac|initiative|defenses\.|battle\.(?:ref|fort|will)|attack\.(?:base|cmb)|damage\.flat)/.test(input.name)) {
+          input.disabled=true;input.removeAttribute("name");
+        }
+      }
+  });
+  Hooks.on("renderCombatTracker",(_,html)=>{
+    const a=game.combat?.combatant?.actor;
+    if (a && (!a.isToken || !a.hasPlayerOwner && fight(a)) && a.system.venue==="none")
+      control(html.querySelector<HTMLElement>(".reborn-turn")??html,"depth",say("本回合伤情","Turn health"),()=>openDepth(a));
+  });
+  Hooks.on("combatTurnChange",c=>{
+    if (game.combat!==c || !c.started) return;
+    try {
+      for (const p of c.turns) if (p.actor && (p===c.combatant || p.actor.system.survival?.ward)) {
+        if (p.actor.system.survival?.ward) {p.actor.reset();p.actor.render(false);}
+        if (p===c.combatant) due(p.actor);
+      }
+    } catch(error) {report(error);}
+  });
+  const refreshWards=()=>{
+    if (!game.ready) return;
+    for (const a of game.actors) if (a.system.survival?.ward) {a.reset();a.render(false);}
+  };
+  Hooks.on("deleteCombat",refreshWards);
+  Hooks.on("updateCombat",(_,changes)=>{if ("active" in changes || "started" in changes) refreshWards();});
+  Hooks.on("updateWorldTime",(_,delta)=>{
+    if (!game.ready) return;
+    for (const a of game.actors) {
+      const s=a.system.survival;
+      if (!s) continue;
+      try {
+        if (s.ward || a.system.timed.entries.some(r=>r.key==="death-ward")) {a.reset();a.render(false);}
+        if (delta>0 && (s.saves.length || s.afflictions.length)) due(a);
+      } catch(error) {report(error);}
+    }
+  });
+  Hooks.on("updateActor",(a,data)=>{
+    if (!director() || !a.system.survival || !Object.keys(foundry.utils.flattenObject(data))
+      .some(k=>/^system\.(?:==)?(?:hp\.value|nonlethal|negativeLevels|abilityDrain|abilityDamage|survival)(?:\.|$)/.test(k))) return;
+    const life=healthState(a);
+    if (life!=="well") ui.notifications.warn(esc(`${a.name} · ${lifeLabel(life)}`));
+  });
+}

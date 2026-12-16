@@ -9,6 +9,7 @@ import type { Body } from "../rules/size";
 import { sizeStats } from "../rules/size";
 import type { Ruling, Source } from "./house";
 import { paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
+import { damagePenalty, levelCount, type Injuries } from "../depth/rules";
 
 export { abilities, jobs, races, choices };
 export type Ability = typeof abilities[number];
@@ -52,7 +53,7 @@ export interface Extensions {
   pools:Record<string,{max:number;spent:number;refresh:"rest"|"manual"}>;
 }
 export interface Bond { master:string; rank:number; suspended?:boolean }
-export type Inventory = {wallet:Wallet; gear:Gear[]; boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
+export type Inventory = Partial<Injuries> & {penalty?:number;wallet:Wallet; gear:Gear[]; boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
 export const emptyBag = ():Inventory => ({wallet:{pp:0,gp:0,sp:0,cp:0},gear:[]});
 export const mod = (score:number) => Math.floor((score-10)/2);
 export const dice:Record<Job,number> = {
@@ -163,7 +164,8 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     if (k==="str") originalStrength=mod(score[k]);
     score[k]+=Math.max(worn[k],k==="str" || k==="dex"?bag.boosts?.[k]??0:0);
     if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
-    mods[k] = mod(score[k]);
+    score[k]=Math.max(0,score[k]-(bag.abilityDrain?.[k]??0));
+    mods[k] = mod(score[k])-damagePenalty(bag,k);
   }
   const levels = Object.fromEntries(jobs.map(k=>[k,steps.filter(s=>s.job===k).length])) as Record<Job,number>;
   const trained = jobs.filter(k=>levels[k]);
@@ -209,7 +211,9 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   for (const k of totals) if (k!=="bab") {
     values[k] = overrides[k] ?? ruleValue(values[k],k,rules,bag.ruling,mods,defaults[k]);
   }
-  values.hp = Math.max(1,values.hp);
+  const negativePenalty=bag.penalty??levelCount(bag);
+  for (const key of ["attack","cmb","cmd","fort","ref","will","initiative"] as const) values[key]-=negativePenalty;
+  values.hp = Math.max(1,values.hp-5*levelCount(bag));
   const restedMax=rules.some(r=>r.when==="wounded" && r.target==="hp") ?
     Math.max(1,overrides.hp??ruleValue(hp,"hp",rules.filter(r=>r.when!=="wounded"),bag.ruling)):values.hp;
   values.speed = Math.max(0,values.speed);
@@ -221,11 +225,11 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       (race==="halfling" && ["acrobatics","climb"].includes(skill.id)) ? 2 : 0;
     const special = features.includes("natureSense") && ["knowledgeNature","survival"].includes(skill.id) ? 2 : 0;
     const adjustment = skill.id==="stealth" ? actual.stealth : skill.id==="fly" ? actual.fly : 0;
-    return {...skill,rank,classSkill,total:rank+mods[skill.ability]+(classSkill && rank ? 3 : 0)-
+    return {...skill,rank,classSkill,total:rank+mods[skill.ability]-negativePenalty+(classSkill && rank ? 3 : 0)-
       enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
-  return {score,mods,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+  return {score,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};
 }
 

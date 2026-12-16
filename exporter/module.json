@@ -2,7 +2,7 @@
   "id": "pf1-reborn-export",
   "title": "PF1 Reborn · 只读迁移导出 / Migration Export",
   "description": "Read-only ZIP export helper from PF1 11.11 on Foundry VTT 13.351 for migration to PF1 Reborn v14. Always run in an isolated world copy.",
-  "version": "1.4.9",
+  "version": "1.4.10",
   "authors": [
     {
       "name": "Mr.Joker",
@@ -20,5 +20,5 @@
   "url": "https://github.com/w923239725/PF1-Reborn-v14",
   "bugs": "https://github.com/w923239725/PF1-Reborn-v14/issues",
   "manifest": "https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json",
-  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.4.9/pf1-reborn-export.zip"
+  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.4.10/pf1-reborn-export.zip"
 }

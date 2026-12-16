@@ -6,6 +6,7 @@ import { deriveBooks } from "./character/daily";
 import { companionHP, wolf } from "./character/companion";
 import { defaultLoadout, selected } from "./rules/loadout";
 import { derivedPools } from "./content/character";
+import { damagePenalty, initialSurvival, levelCount, levelPenalty, zeros } from "./depth/rules";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
@@ -35,7 +36,11 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     const { ObjectField, BooleanField } = foundry.data.fields;
     const optional = () => new ObjectField({required:true,nullable:true,initial:null});
+    const injury=()=>new SchemaField(Object.fromEntries(Object.keys(zeros).map(k=>[k,bounded(0,0,999)])));
     return {
+      abilityDamage:injury(),abilityDrain:injury(),nonlethal:bounded(0,0,1000000),
+      negativeLevels:new SchemaField({temp:bounded(0,0,999),permanent:bounded(0,0,999)}),
+      survival:new ObjectField({required:true,nullable:false,initial:initialSurvival}),
       build:optional(), bond:optional(), rulings:optional(), creature:optional(), house:house(),
       summary:new foundry.data.fields.StringField({required:false,initial:""}),
       npcScores:new ObjectField({required:true,nullable:false,initial:{}}),
@@ -117,8 +122,9 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       s.attack.base=scheme.bonus+scheme.enhancement;
     }
     const oldStr=s.npcScores?.str,oldDex=s.npcScores?.dex;
-    const delta=(n:number|undefined,amount:number)=>n==null?amount/2:mod(Math.max(1,n+amount))-mod(n);
-    const str=delta(oldStr,body.str),dex=delta(oldDex,body.dex);
+    const delta=(n:number|undefined,amount:number)=>n==null?Math.trunc(amount/2):mod(Math.max(0,n+amount))-mod(n);
+    const loss=(k:keyof typeof zeros)=>damagePenalty(s,k)-delta(s.npcScores?.[k],-(s.abilityDrain?.[k]??0));
+    const str=delta(oldStr,body.str)-loss("str"),dex=delta(oldDex,body.dex)-loss("dex");
     const factor=scheme?.style==="twoHanded"?1.5:(scheme?.style==="offHand" || scheme?.style==="secondary")?0.5:1;
     const flat=(n:number)=>n<0?n:Math.floor(n*factor);
     if (!s.build && (raw??s).extensions) {
@@ -127,26 +133,29 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     }
     if (!s.build && !s.bond) {
       const base=raw??s;
-      if (base.hp) s.hp.max=Math.max(1,base.hp.max-drain);
+      const neg=levelPenalty(actor);
+      if (base.hp) s.hp.max=Math.max(1,base.hp.max-drain-5*levelCount(s)-loss("con")*(base.battle?.level??1));
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
       const beforeStr=oldStr==null?0:mod(oldStr);
       const deny=Math.min(0,beforeDex+dex)-Math.min(0,beforeDex);
-      s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size+
+      s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size-neg+
         (scheme?scheme.ability==="dex"?dex:scheme.ability==="str"?str:0:s.magic?.bow?dex:str);
-      if (base.attack.cmb!=null) s.attack.cmb=base.attack.cmb-size+
+      if (base.attack.cmb!=null) s.attack.cmb=base.attack.cmb-size-neg+
         (body.current.index<=2?beforeDex+dex:beforeStr+str)-(body.original.index<=2?beforeDex:beforeStr);
-      if (base.defenses?.maneuver!=null) s.defenses.maneuver=base.defenses.maneuver-size+str+dex;
+      if (base.defenses?.maneuver!=null) s.defenses.maneuver=base.defenses.maneuver-size+str+dex-neg;
       if (base.defenses?.touch!=null) s.defenses.touch=base.defenses.touch+size+dex;
       if (base.defenses?.flat!=null) s.defenses.flat=base.defenses.flat+size+deny;
       if (base.defenses?.flatTouch!=null) s.defenses.flatTouch=base.defenses.flatTouch+size+deny;
-      if (base.battle?.ref!=null) s.battle.ref=base.battle.ref+dex;
+      if (base.battle?.ref!=null) s.battle.ref=base.battle.ref+dex-neg;
+      if (base.battle?.fort!=null) s.battle.fort=base.battle.fort-loss("con")-neg;
+      if (base.battle?.will!=null) s.battle.will=base.battle.will-loss("wis")-neg;
       if (base.ac!=null) s.ac=base.ac+size+dex;
-      if (base.initiative!=null) s.initiative=base.initiative+dex;
+      if (base.initiative!=null) s.initiative=base.initiative+dex-neg;
       if (s.damage && s.battle && s.magic) prepareProfile(actor,body,s.magic.bow?0:flat(beforeStr+str)-flat(beforeStr));
       return;
     }
-    const companion = s.bond && wolf(s.bond.rank,body);
+    const companion = s.bond && wolf(s.bond.rank,body,s,levelPenalty(actor));
     const hero = s.build && character(actor,body);
     const values = hero?.values ?? (companion && {...companion.values,...s.rulings?.values});
     if (!values) return;
@@ -156,7 +165,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     s.speed = values.speed;
     s.initiative = values.initiative;
     Object.assign(s.defenses,{touch:values.touch,flat:values.flat,flatTouch:values.flatTouch,maneuver:values.cmd});
-    Object.assign(s.attack,{base:scheme && !hero?s.attack.base+body.current.attack-body.original.attack+
+    Object.assign(s.attack,{base:scheme && !hero?s.attack.base+body.current.attack-body.original.attack-levelPenalty(actor)+
       (scheme.ability==="dex" || s.magic.bow?dex:str):values.attack,cmb:values.cmb});
     Object.assign(s.battle,{fort:values.fort,ref:values.ref,will:values.will,threatens:true,
       strikes:hero?.strikes ?? companion?.strikes ?? 1,

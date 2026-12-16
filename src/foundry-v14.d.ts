@@ -65,6 +65,11 @@ declare namespace foundry {
         npcScores:Partial<import("./character/rules").Scores>;
         stature:import("./rules/size").Stature;
         timed:{entries:import("./time/effects").Timed[]};
+        abilityDamage:import("./character/rules").Scores;
+        abilityDrain:import("./character/rules").Scores;
+        nonlethal:number;
+        negativeLevels:{temp:number;permanent:number};
+        survival:import("./depth/rules").Vitals["survival"];
         build: import("./character/rules").Build | null;
         bond: import("./character/rules").Bond | null;
         wallet: import("./character/rules").Wallet;
@@ -261,6 +266,7 @@ interface LabMessage {
   getFlag(scope: string, key: string): unknown;
 }
 interface LabScene {
+  tokenVision?:boolean;
   navName?:string;
   width:number;height:number;shiftX:number;shiftY:number;padding:number;active:boolean;
   folder?:{id:string}|null;initialLevel:LabLevel;playlist?:{id:string}|null;
@@ -328,7 +334,8 @@ interface LabToken {
   width: number;
   height: number;
   disposition: number;
-  object: { isVisible: boolean; controlled?:boolean } | null;
+  object: { isVisible: boolean; controlled?:boolean;center?:{x:number;y:number};
+    vision?:{active:boolean;fov?:{contains(x:number,y:number):boolean}} } | null;
   movement: { id: string; animation: { ended: Promise<void> } };
   move(destination: { x: number; y: number },options?:{animate:boolean}): Promise<boolean>;
   id: string;
@@ -464,6 +471,7 @@ declare const Hooks: {
   on(event:"moveToken",callback:(token:LabToken,move:{id:string;method:string;origin:LabPoint;destination:LabPoint;pending:{waypoints:unknown[]}},options:{rebornPassage?:boolean;isUndo?:boolean},user:LabUser)=>void):void;
   on(event: "preUpdateActor", callback: (actor: foundry.documents.Actor, changes: object) => void): void;
   on(event: "preUpdateToken", callback: (token: LabToken, changes: object) => void): void;
+  on(event: "updateActor", callback: (actor: foundry.documents.Actor, changes: object) => void): void;
   on(event: "updateActor" | "updateToken", callback: (doc: object, changes: object) => void): void;
 };
 interface LabPoint {x:number;y:number;level:string;elevation:number}

@@ -37,6 +37,7 @@ import { initGovernance } from "./governance";
 import { initPrep } from "./prep";
 import { initAudit } from "./prereq/panel";
 import { initChronicle } from "./chronicle";
+import { initDepth } from "./depth";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -120,6 +121,7 @@ Hooks.once("init", () => {
   initMediaPicker();
   initCompact();
   initDashboard();
+  initDepth();
   initContentPanel();
   initImport();
   initDrops();

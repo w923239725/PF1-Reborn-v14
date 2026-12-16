@@ -155,7 +155,7 @@ export function applySpecialties(d:Derived,list:ReturnType<typeof specialties>,h
       skill.rank=rank;
     } else {
       const classSkill=family(skill.id)==="knowledge"?!!(d.levels.wizard || d.levels.bard):skill.classSkill;
-      const total=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty;
+      const total=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty-d.negativePenalty;
       // Cache only canonical fallbacks. The view resolves current client translations at display time.
       const mapped=catalogByBranch.get(row.id);
       d.ranks.push({...skill,classSkill,id:row.id,en:mapped?.en.name??`${skill.en.split(" (")[0]} (${row.branch})`,

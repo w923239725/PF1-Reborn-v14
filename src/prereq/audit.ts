@@ -1,7 +1,7 @@
 import { character, cn, designated, guard, stamp, type Actor } from "../character/actor";
 import { casting } from "../character/daily";
 import { circles } from "../character/house";
-import { rankBudget } from "../character/rules";
+import { abilities, rankBudget } from "../character/rules";
 import { specialties } from "../content/character";
 import { magicSlot, wornGear } from "../content/crb2/gear";
 import { byOrder } from "../content/order";
@@ -85,6 +85,14 @@ export function audit(a:Actor) {
       [id,status.sourcePack],item);
     if (!id || !ruleFor(id)) return;
     const result=requirement(id,f);
+    if (f && !result.missing.length && s.abilityDamage) {
+      const score={...f.score};
+      for (const k of abilities) score[k]-=s.abilityDamage[k]??0;
+      const lost=requirement(id,{...f,score}).missing;
+      if (lost.length) issue("prerequisites","injured","yellow",
+        `${name} · ${say("属性伤害：暂不满足","Ability damage: temporarily unavailable")} · ${lost.join(" · ")}`,
+        [id,lost,score],item,id);
+    }
     if (result.missing.length) {
       const key=approvalKey(a.uuid,id,f);
       issue("prerequisites","missing","red",`${name} · ${say("缺","Missing")}: ${result.missing.join(" · ")}`,

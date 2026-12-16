@@ -9,6 +9,7 @@ import { stature } from "./stature";
 import { applySpecialties, specialties, traitRules } from "../content/character";
 import { orderedGear } from "../content/crb2/gear";
 import { visibleTimers } from "../time/effects";
+import { levelPenalty } from "../depth/rules";
 
 export type Actor = foundry.documents.Actor;
 export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
@@ -28,10 +29,11 @@ function baseMax(actor:Actor,extra:string[]) {
   const build=actor.system.build;
   if (!build) return actor.system.hp.max;
   const gear=orderedGear(actor).filter(g=>g.identified!==false && g.equipped && g.carried && !g.reserved && g.quantity>0);
-  const key=JSON.stringify([build,extra,gear.map(g=>[g.contentId,g.kind,g.identified])]);
+  const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
+  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,negativeLevels,gear.map(g=>[g.contentId,g.kind,g.identified])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
-  const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra}).values.hp;
+  const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain,negativeLevels}).values.hp;
   naked.set(actor,{key,max});
   return max;
 }
@@ -56,7 +58,9 @@ export function inventory(actor:Actor,body=stature(actor)):Inventory {
     if (timer.key==="bulls-strength") boosts.str=4;
     if (timer.key==="cats-grace") boosts.dex=4;
   }
-  return {wallet,boosts,bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
+  const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
+  return {wallet,boosts,abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
+    bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
     body,gear:orderedGear(actor)};
 }
 
@@ -67,6 +71,7 @@ export function character(actor:Actor,body=stature(actor)) {
   // Only values used by derive belong in the cache. HP-dependent rules have
   // already been selected, so a routine wound need not rebuild every skill.
   const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
+    bag.abilityDamage,bag.abilityDrain,bag.negativeLevels,bag.penalty,
     bag.ruling,bag.rules,bag.body,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
   const hit=cached.get(actor);
@@ -114,6 +119,6 @@ export function protectedPath(path:string) {
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
   if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
-  return parts.length===1 || ["build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
+  return parts.length===1 || ["abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));
 }

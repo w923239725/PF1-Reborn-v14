@@ -19,12 +19,13 @@ export function casting(d:Derived,book:Book,level:number) {
   const score = d.score[ability[book]];
   const modifier = d.mods[ability[book]];
   const base = baseSlots(book,rank)[level];
-  const extra = level>0 && modifier>=level ? 1+Math.floor((modifier-level)/4) : 0;
+  const slotsMod=Math.floor((score-10)/2);
+  const extra = level>0 && slotsMod>=level ? 1+Math.floor((slotsMod-level)/4) : 0;
   const unlocked = cl>0 && base>=0 && base+extra>0 && score>=10+level;
   const capacity = Math.max(0,Math.min(99,ruleValue(base+extra,slotKey(book,level),d.rules,d.ruling)));
   const restricted = unlocked && capacity>0 && level>0 && (book==="cleric" ||
     (book==="druid" && d.features.includes("domain")) || (book==="wizard" && d.features.includes("specialist")));
-  return {cl,dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
+  return {cl:cl-(d.negativePenalty??0),dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
     limit:knownLimit(book,rank)[level],ability:ability[book]};
 }
 
