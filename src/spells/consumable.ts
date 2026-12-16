@@ -79,9 +79,27 @@ export function checkUse(c:Combat,e:Event,undo:boolean,verify=false) {
   return {item,patch:{[`flags.${scope}.itemUse`]:undo?r.prior:e.id,
     [wand?"system.product.charges":"system.quantity"]:(wand?r.charges:r.quantity)-Number(!undo)}};
 }
+// A verified refund restores a prior debit, not a new acquisition. Never trust an update option alone.
+const refunds=new WeakMap<foundry.documents.Item,{combat:Combat;event:Event}>();
+export function internalRefund(item:foundry.documents.Item,data:object,eventId:string|undefined,userId:string) {
+  const refund=refunds.get(item);
+  if (!refund || refund.event.id!==eventId || userId!==game.user.id || refund.combat!==game.combat) return false;
+  const expected=checkUse(refund.combat,refund.event,true);
+  if (expected?.item!==item) return false;
+  const fields=foundry.utils.flattenObject(data);
+  return Object.keys(fields).every(k=>k==="_id" || Object.hasOwn(expected.patch,k)) &&
+    Object.entries(expected.patch).every(([k,v])=>fields[k]===v);
+}
 export async function debitItem(c:Combat,e:Event,undo:boolean) {
   const change=checkUse(c,e,undo);
   if (!change) return;
-  if (!await change.item.update(change.patch)) throw new LabError("Uncertain");
+  const {item,patch}=change;
+  if (undo && "system.quantity" in patch) {
+    if (refunds.has(item)) throw new LabError("Pending");
+    refunds.set(item,{combat:c,event:e});
+    try {
+      if (!await item.update(patch,{rebornRefund:e.id})) throw new LabError("Uncertain");
+    } finally {refunds.delete(item);}
+  } else if (!await item.update(patch)) throw new LabError("Uncertain");
   checkUse(c,e,undo,true);
 }

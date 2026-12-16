@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.1.1** | **P10-ContentGovernance 返工** | 闭环 `v1.1.0` 审查指出的 `P10-M1`、`P10-M2`（方案 B 边界文档 + 真实 `requestItemUse` 回归）、`P10-L1`～`P10-L6` 及异构复核发现的战斗撤销返还精准核验（新增 14 项回归） | 51 文件 / 2,168 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
 | **v1.1.0** | **P10-ContentGovernance** | 按书独立可插拔内容模块架构（`registerContentPack` + 纯数据样板模块）、全目录 1,304 条及生物统一来源书/包标签、GM 书目启用开关与 Ban List（玩家灰显悬停提示 + 前后端双层硬拦截 + 历史保留）、跨世界一键同步与 MCP 可用性状态 | 51 文件 / 2,154 项 | [验收](p10-governance-acceptance.md) · [边界](p10-governance-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v0.21.2** | **P9-WorldImport 复审补丁** | 闭环 `v0.21.1` 复审唯一余项 `P9-R1`（含本地动物伙伴联结自动推导上限防护）及 `P9-R-L1`/`P9-R-L2`（新增 8 项回归） | 49 文件 / 2,114 项 | [验收第 5 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | 已验收封板 |
 | **v0.21.1** | **P9-WorldImport 返工** | 闭环 `v0.21.0` 审查指出的全部 `P9-H1`、`P9-M1`～`P9-M3`、`P9-L1`～`P9-L4` 及异构复核发现的独立棋子 BAB/零值占位块边界（新增 24 项回归并隔离真机复验） | 49 文件 / 2,106 项 | [验收第 4 节](p9-world-import-acceptance.md) · [CLI](p9-world-import-cli.md) · [边界](p9-world-import-deferred-issues.md) | **需返工** |
@@ -42,6 +43,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.1.1 · P10-ContentGovernance 独立审查收口补丁
+- **交付版本**：`v1.1.1`（基于 `2bcd68d`；请用 `git diff 2bcd68d..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P10-M1`（Medium）：`registry.ts` 为 `type === "gear"` 扩展条目增加受校验可选 `subtype`（默认 `"gear"`，非装备及未知子类拒注）；样板模块补 `"subtype": "gear"` 并重打独立 ZIP；`search.ts` 合并内置与外部子类投影筛选并输出 `hit.subtype`，补系统 API 与真实 MCP 路由联合回归；
+  - `P10-M2`（Medium，采用方案 B）：在 `docs/p10-governance-deferred-issues.md` 与 `integrations/foundry-mcp-bridge/README.md` 明确写明“原生保留既有权益、MCP 外部申请保守禁排”，并在 `tests/item-request.test.mjs` 补充针对真实 `requestItemUse()` 的关书/禁令/缺包及待批期间改策略回归；
+  - `P10-L1`～`P10-L6`（Low）：`dataOnly` 节点预算适配 5,000 条七职业绑定清单、中文历史警示去重与纯文本 `dataset.tooltipText`、缺包只读补查 `spent` 收据、补齐两条体型法术页码（277/330）、同步 `ROADMAP.md` 测试计数、补齐扁平点路径/非指定 GM/面板非法输入/原位 `0→1` 增栈及无 `contentId` 配方消耗品回归；
+  - 异构复核补修（Gemini 4 Neon）：为战斗撤销药水/卷轴返还补充仅限当前战斗原物品实例、事件、指定 GM、原收据与确切字段的精准核验，杜绝伪造事件号或篡改数量绕过增栈检查（`tests/encounter.test.mjs` 全链回归）。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 51 个测试文件、**2,168 项全部通过**（新增 14 项）；
+  - 开发侧完整构建：`npm run package`（`tsc --noEmit`、双构建）、独立样板重打及三份 ZIP `unzip -tq` 全通过，核心 ZIP 不含样板目录或标识；Gemini 4 Neon 复核确认无剩余阻断。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [待审核] v1.1.0 · P10-ContentGovernance 可插拔按书扩展模块架构 + 统一来源书标签 + GM 书目开关与 Ban List
 - **交付版本**：`v1.1.0`（基于 `cb32451` / `v1.0.0`；请用 `git diff cb32451..HEAD` 核验）

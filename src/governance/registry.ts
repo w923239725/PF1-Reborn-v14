@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { catalog, catalogById, publicName, safeContentText } from "../content/catalog";
+import { subtypes } from "../content/crb2/gear";
 import { scope } from "../lab/authority";
 import { allSpells, byDoc, byId } from "../spells/catalog";
 import { classes, type SpellDefinition } from "../spells/schema";
@@ -12,8 +13,9 @@ const manifest=z.strictObject({
   entries:z.array(z.strictObject({
     pack:sourceId,type:z.enum(["race","class","skill","trait","feat","gear","spell","npc","character"]),
     contentId:resourceId,docId:z.string().regex(/^[a-zA-Z0-9]{16}$/),sourcePage:plain.optional(),en:label,cn:label,
+    subtype:z.enum(subtypes).optional(),
     bindings:z.array(z.strictObject({book:z.enum(classes),level:z.int().min(0).max(9)})).min(1).max(7).optional()
-  })).min(1).max(5000)
+  }).refine(e=>e.type==="gear" || e.subtype===undefined)).min(1).max(5000)
 });
 type Manifest=z.infer<typeof manifest>;
 type Extension=Manifest["entries"][number] & Pick<Manifest,"sourceBook"|"sourcePack">;
@@ -24,7 +26,7 @@ const reservedDocs=new Set([...catalog.flatMap(e=>[e.docId,...e.legacyIds]),...s
 let refresh=()=>{};
 
 // Inspect property descriptors before schema parsing: getters are not declarative data.
-function dataOnly(value:unknown,depth=0,budget={nodes:100000}) {
+function dataOnly(value:unknown,depth=0,budget={nodes:200000}) {
   if (--budget.nodes<0 || depth>8) throw Error("Content manifest limit");
   if (typeof value==="string" && value.length<=8000 || typeof value==="number" && Number.isFinite(value)) return;
   if (!value || typeof value!=="object") throw Error("Expected plain content data");
@@ -100,7 +102,7 @@ export function registerContentPack(value:unknown) {
         [entry.en.name,entry.cn.name,entry.en.description,entry.cn.description].some(s=>s!==publicName(s)))
       throw Error("Invalid module ownership, identity or binding");
     ids.add(id);docs.add(docId);
-    return lock({...entry,sourcePack,sourceBook});
+    return lock({...entry,sourcePack,sourceBook,...(entry.type==="gear" && {subtype:entry.subtype??"gear"})});
   });
   installed.set(sourcePack,rows);
   for (const r of rows) {

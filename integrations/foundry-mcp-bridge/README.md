@@ -32,6 +32,8 @@ node integrations/foundry-mcp-bridge/install.mjs restore "$bridge"
 | `search-compendium` | 只查合集；不指定 `packType` 时包含全部系统支持类型。`Actor` 查 `npc`、`character`；`Item` 查 `gear`、`spell`、`feat`、`buff`、`race`、`class`、`skill`、`trait`。示例：`wizard:3`、`book:wizard level:3 fireball`、`gear:magic 防护戒指`、`gear:shield 重钢盾`。`gear:all` 查所有装备，`gear:gear` 仅查普通物资；另支持 `gear:weapon`、`gear:armor`、`gear:accessory`。按子类筛选再截断，不与法术条件混用。 |
 | `use-item` | 只调用系统既有 `requestItemUse` 守卫；受理后返回 `status: "pending"` 和 `requestId`，系统拒绝则报错。查询返回的治理状态不是授权凭据。目标可用行动场景中的 Token ID、精确名、同场景 Token UUID 或无歧义的 `self`；隐藏、找不到、重复或有歧义的目标报错。桥将场景内 Token ID 交给系统。Node 0.8.4 自动设置的 `consume: true` / `skipDialog: true` 不改变确认或消耗规则，不支持指定升环或强制不消耗。 |
 
+**存量物品也要区分入口。** 原生角色卡不因新禁令自动删除或停用已有条目；MCP `use-item` 调用的 `requestItemUse()` 对禁用、来源关闭或缺包的物品（包括所引用的特技法术、配方法术）不予排队。能检索到不等于能代办。申请时和 GM 确认后均复核，待确认时新增禁令会在投骰或消耗前中止。需特例使用时请由 GM 在原生角色卡处理。
+
 未传目标时，申请会列出 GM 当前地图选择；批准时应与所示目标一致。首次批准允许投骰和预览，不是同意扣账。即使世界选择全自动，MCP 的特技、类法术与法术仍需 GM 在待审卡或最终确认窗中明确应用；消耗品沿用原生消耗确认。直接从游戏内发动仍遵守世界设置。
 
 桥只在解析身份时查看 Foundry 的 ID、名称和 Token 可见性元数据，不读取 Actor/Item 的原始 `system`、flags 或活文档数据。当前 GM 的可见性由系统公开接口判定；桥的 GM 权限不能用于代查并转发给普通玩家。
@@ -43,6 +45,7 @@ node integrations/foundry-mcp-bridge/install.mjs restore "$bridge"
 - `sourceBook:apg sourcePack:pf1-reborn-core`：不写关键词，按书目和内容包查询合集。
 - `sourceBook:apg book:wizard level:0 light`：`sourceBook:` 限书目，`book:` 仍限施法职业，可同时使用。
 - `gear:shield sourcePack:pf1-reborn-core`：只筛该内容包的盾牌，不触发法术筛选。
+- `gear:gear sourcePack:pf1-reborn-sample-pack`：安装样板后只返回「云缝挎包」，旧扩展未声明装备子类时也按 `gear` 匹配。
 - `sourceBook:`、`sourcePack:pf1/reborn` 或 `sourceBook:apg sourceBook:crb`：空值、无效 ID 和冲突条件在查询前报错。结构化与查询词指定不同的同一条件也报错。
 
 目录、Actor/Token 摘要及其物品条目透传系统提供的 `sourceBook: { id, en, cn }`、`sourcePack`、`sourcePage`、`contentId`、`availability`（`allowed` / `book_disabled` / `banned`）、`reason`、`missingSource`；旧条目未提供的字段不补默认值。`get-character` 在角色和 `items[]` 条目上返回这些字段，条目 `system` 也保留这些字段。完整摘要仍可通过 `get-character-entity` 的 `pf1-reborn:summary` 读取。桥不根据这些字段重新判定可用性，也不把 `allowed` 用作写授权。

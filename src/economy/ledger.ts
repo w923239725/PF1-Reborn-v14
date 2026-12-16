@@ -372,7 +372,10 @@ export async function commitInTurn(domain:"craft"|"trade",request:string|undefin
       if (domain==="craft" && j?.state==="cancelled" && !j.hours && j.actor===s.actor &&
           j.material?.id===s.id && s.before?.system.reserved===j.id && j.materialImage &&
           sameGoods(s.after,j.materialImage)) continue;
-      if (restricted(additions(s.before?itemRefs(s.before.system):[],itemRefs(s.after.system))).length)
+      // A reserved base is stored at quantity zero. Releasing it restores existing ownership.
+      const prior=domain==="craft" && j?.actor===s.actor && j.original?.id===s.id &&
+        s.before?.system.reserved===j.id && !s.after.system.reserved ? j.original.goods : s.before;
+      if (restricted(additions(prior?itemRefs(prior.system):[],itemRefs(s.after.system))).length)
         throw new LabError("Blocked");
     }
     for (const s of e.steps) verify(s,false);

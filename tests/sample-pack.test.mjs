@@ -31,6 +31,7 @@ describe("standalone Field Notes module", () => {
         docId: expect.stringMatching(/^[A-Za-z0-9]{16}$/),
         contentId: expect.stringMatching(/^pf1-reborn-sample-pack--[a-z]+$/),
         sourcePage: "p. 1",
+        ...(type === "gear" ? { subtype: "gear" } : {}),
         en: { name: expect.stringMatching(/\S/), description: expect.stringMatching(/^[^<>]+$/) },
         cn: { name: expect.stringMatching(/\p{Script=Han}/u), description: expect.stringMatching(/^[^<>]+$/) },
         ...(type === "spell" ? { bindings: [{ book: "wizard", level: 1 }] } : {})

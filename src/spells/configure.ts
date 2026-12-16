@@ -5,7 +5,7 @@ import { turnWrite } from "../lab/turn";
 import { slot, slotKey, spontaneous } from "./books";
 import type { Slot } from "./books";
 import { allSpells as spells, byId } from "./catalog";
-import { additions, approval, hint, spellRefs } from "../governance/changes";
+import { additions, approval, hint, spellHistory, spellRefs } from "../governance/changes";
 import { decision } from "../governance/policy";
 import { extensionId } from "../governance/sources";
 import { confirm, esc, input, text, tr } from "./display";
@@ -81,11 +81,10 @@ export async function configure(actor: foundry.documents.Actor) {
   const key = slotKey(book,level);
   const before = JSON.stringify(actor.system.spellSlots[key]);
   const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);
-  const refs=spellRefs({[key]:row});
-  if (refs.some(r=>r.contentId && extensionId(r.contentId) && !byId.has(r.contentId)))
+  if (spellHistory({[key]:row}).some(r=>r.contentId && extensionId(r.contentId) && !byId.has(r.contentId)))
     return ui.notifications.warn(cn()?"来源模块未安装，本环仅保留原记录。":"Source module not installed; this level is read-only.");
   const attrs=fieldAttributes();
-  const authorize=(next:Slot)=>approval(additions(refs,spellRefs({[key]:next})));
+  const authorize=(next:Slot)=>approval(additions(spellRefs({[key]:row}),spellRefs({[key]:next})));
   const free = spontaneous(book);
   const entries = variants(actor,row,book,level);
   if (actor.system.build) {

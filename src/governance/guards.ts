@@ -1,6 +1,7 @@
 import { internalItemWrite } from "../economy/ledger";
 import { checkGM, scope } from "../lab/authority";
 import { internalPassage } from "../lab/passage";
+import { internalRefund } from "../spells/consumable";
 import { actorRefs, additions, itemRefs, restricted } from "./changes";
 import { plain } from "./sources";
 
@@ -44,7 +45,7 @@ const relevant=(data:object)=>Object.keys(foundry.utils.flattenObject(data))
 export function initGuards() {
   for (const creating of [true,false]) {
     Hooks.on(creating?"preCreateItem":"preUpdateItem",(item,data,options,userId)=>safeguard(()=>{
-      if (internalItemWrite(item,options)) return;
+      if (internalItemWrite(item,options) || !creating && internalRefund(item,data,options.rebornRefund,userId)) return;
       const current=item.toObject();
       const next=creating?current:project(current,data);
       return authorize(item,data,creating,options,userId,additions(creating?[]:itemRefs(current.system),itemRefs(next.system)));

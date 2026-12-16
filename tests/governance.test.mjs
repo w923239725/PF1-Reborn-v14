@@ -13,6 +13,9 @@ import { deriveBooks, validateList } from "../src/character/daily";
 import { derive } from "../src/character/rules";
 import { search } from "../src/library";
 import { writeHealth } from "../src/lab/health-write";
+import { configure } from "../src/spells/configure";
+import { initGovernancePanel } from "../src/governance/panel";
+import { routePf1 } from "../integrations/foundry-mcp-bridge/adapter.mjs";
 
 const scope="pf1-reborn",sourcePack=sample.id;
 const manifest=sample.flags[scope].contentPack;
@@ -32,7 +35,7 @@ function fixture(policy=emptyPolicy()) {
       return {_id:e.docId,name:e.en.name,type:e.type,prototypeToken:{hidden:false},
         system:p.type==="Actor"?{secret:false,creature:tags}:tags};
     });
-    return {collection,documentName:p.type,visible:true,testUserPermission:()=>true,getIndex:async()=>index,
+    return {collection,documentName:p.type,visible:true,testUserPermission:()=>true,index:new Map(index.map(r=>[r._id,r])),getIndex:async()=>index,
       getDocument:async id=>({...index.find(e=>e._id===id),id,uuid:`Compendium.${collection}.${p.type}.${id}`,
         visible:true,testUserPermission:()=>true,items:[]})};
   });
@@ -60,6 +63,59 @@ it("retains bilingual sources through the one native pack projection and separat
   expect(catalogById.get("trait-metamagic-master").sourceBook.id).toBe("dep");
   expect(catalogById.get("trait-omen").sourceBook.id).toBe("ucam");
   expect(catalogById.get("class-magus").sourceBook.id).toBe("um");
+  expect(["enlarge-person","reduce-person"].map(id=>packItem(catalogById.get(id)).system.sourcePage))
+    .toEqual(["p. 277","p. 330"]);
+});
+
+it("filters the real sample gear through both the catalog and the MCP query parser before truncation",async()=>{
+  const {settings}=fixture({...emptyPolicy(),disabledBooks:["sample"]});
+  register();
+  const expected={contentId:`${sourcePack}--satchel`,sourcePack,subtype:"gear",availability:"book_disabled"};
+  const filter={subtype:"gear",sourceBook:"sample",sourcePack,source:"pack",limit:1};
+  expect(await searchCatalog("挎包",filter)).toMatchObject([expected]);
+  expect(await searchCatalog("",{...filter,subtype:"magic"})).toEqual([]);
+  game.system={id:scope,api:{v1:{searchCatalog}}};
+  const get=settings.get;
+  settings.get=(m,k)=>m==="foundry-mcp-bridge" && k==="enabled" || get(m,k);
+  const lookup=subtype=>routePf1(game,{},"searchCompendium",{packType:"Item",query:`gear:${subtype} sourcePack:${sourcePack}`});
+  expect(await lookup("gear")).toMatchObject([expected]);
+  expect(await lookup("armor")).toEqual([]);
+});
+it("defaults old gear manifests to gear, supports explicit subtypes, and clears them on removal",async()=>{
+  fixture();
+  const data=structuredClone(manifest),entry=data.entries.find(e=>e.type==="gear");
+  delete entry.subtype;
+  const remove=register(data);
+  const query=subtype=>searchCatalog("",{source:"pack",sourcePack,subtype});
+  expect(await query("gear")).toMatchObject([{subtype:"gear"}]);
+  remove();
+  entry.subtype="accessory";register(data);
+  expect(await query("gear")).toEqual([]);
+  expect(await query("accessory")).toMatchObject([{subtype:"accessory"}]);
+});
+it("admits a full 5,000-entry spell manifest with seven class bindings",()=>{
+  fixture();
+  const data=structuredClone(manifest),entry=data.entries.find(e=>e.type==="spell");
+  const bindings=["bard","cleric","druid","paladin","ranger","sorcerer","wizard"].map(book=>({book,level:1}));
+  data.entries=Array.from({length:5000},(_,n)=>({...entry,bindings,contentId:`${sourcePack}--spell-${n}`,
+    docId:`Book${String(n).padStart(12,"0")}`}));
+  const remove=register(data);
+  expect(byId.get(data.entries.at(-1).contentId).bindings).toHaveLength(7);
+  remove();
+  expect(resources()).toHaveLength(catalog.length);
+});
+it("keeps a level read-only if its only missing reference is a receipt, without treating spending as learning",async()=>{
+  fixture();
+  const input=vi.fn(async()=>({book:"wizard",level:"1"}));
+  vi.stubGlobal("foundry",{applications:{api:{DialogV2:{input}}}});
+  const row={capacity:1,known:[],prepared:[],spent:[{id:"use",spell}]};
+  const actor={isOwner:true,system:{spellSlots:{"wizard-1":row}},update:vi.fn()};
+  expect(spellRefs(actor.system.spellSlots)).toEqual([]);
+  await configure(actor);
+  expect(input).toHaveBeenCalledTimes(1);
+  expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("read-only"));
+  expect(actor.update).not.toHaveBeenCalled();
+  expect(row.spent).toEqual([{id:"use",spell}]);
 });
 
 it("mounts data on both clients; stale handles cannot unregister a replacement or destroy book history",()=>{
@@ -88,6 +144,7 @@ it.each([
   d=>d.entries.push(d.entries[0]),d=>d.entries[0].contentId="dodge",d=>d.entries[0].docId=catalog[0].docId,
   d=>d.entries[0].pack="actors",d=>d.entries[0].en.name="<b>Bad</b>",d=>d.entries[0].house={},
   d=>d.entries[0].callback=()=>{},d=>d.entries.find(e=>e.bindings).bindings[0].level=10,
+  d=>d.entries.find(e=>e.type==="gear").subtype="unknown",d=>d.entries.find(e=>e.type==="feat").subtype="gear",
   d=>d.sourceBook.id="crb",d=>d.entries[0].type="macro",d=>d.entries[0].sourcePack="other",
   d=>Object.setPrototypeOf(d.entries[0],{name:"not data"})
 ])("rejects invalid module descriptor %# atomically",change=>{
@@ -180,6 +237,76 @@ it("checks current writer, fresh policy and reads the committed world setting ba
   game.user=player;
   await expect(savePolicy(prior,next)).rejects.toThrow();
   expect(settings.set).toHaveBeenCalledTimes(1);
+});
+it("requires the designated GM for dotted stack increases, including empty stacks and unlabelled consumables",()=>{
+  const {gm}=fixture({...emptyPolicy(),disabledBooks:["crb"]});
+  const handlers={};
+  vi.stubGlobal("Hooks",{on:(k,cb)=>{handlers[k]=cb;}});
+  vi.stubGlobal("foundry",{utils:{flattenObject:v=>v,expandObject:data=>{
+    const out={};
+    for(const [key,value] of Object.entries(data)) {
+      const parts=key.split("."),last=parts.pop();
+      parts.reduce((node,k)=>node[k]??={},out)[last]=value;
+    }
+    return out;
+  },mergeObject:(a,b)=>({...a,system:{...a.system,...b.system}}),setProperty:(v,k,val)=>{v[k]=val;}}});
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const other={id:"other",isGM:true,active:true};game.users.set(other.id,other);
+  initGuards();
+  try {
+    for(const [source,quantity] of [[{contentId:"gear-backpack"},0],[{product:{recipe:{spell:"haste"}}},0],
+      [{product:{recipe:{spell:"haste"}}},2]]) {
+      const doc={toObject:()=>({system:{...source,quantity}}),getFlag:()=>undefined};
+      const patch={"system.quantity":quantity+1},options={rebornReason:"Allowed once"};
+      expect(handlers.preUpdateItem(doc,{"system.quantity":quantity},{},gm.id)).toBeUndefined();
+      expect(handlers.preUpdateItem(doc,patch,{},gm.id)).toBe(false);
+      game.user=other;
+      expect(handlers.preUpdateItem(doc,patch,options,other.id)).toBe(false);
+      expect(patch).not.toHaveProperty("flags.pf1-reborn.governanceApproval");
+      game.user=gm;
+      expect(handlers.preUpdateItem(doc,patch,options,gm.id)).toBeUndefined();
+      expect(patch["flags.pf1-reborn.governanceApproval"][0].resources[0].contentId).toBe(source.contentId??"haste");
+    }
+    const actor={toObject:()=>({system:{spellSlots:{}}})};
+    expect(handlers.preUpdateActor(actor,{"system.spellSlots.wizard-3.known":["haste"]},{},gm.id)).toBe(false);
+  } finally {warn.mockRestore();}
+});
+it("rejects invalid manual IDs in the actual panel and never writes unsafe reason text",async()=>{
+  const {settings}=fixture();
+  const nodes=[];
+  function createElement(tag) {
+    const events={};
+    const el={tag,ownerDocument:{createElement},dataset:{},append(){},replaceChildren(){},focus(){},setAttribute(){},
+      querySelector:()=>null,addEventListener:(name,fn)=>{events[name]=fn;},events};
+    nodes.push(el);return el;
+  }
+  const find=key=>nodes.findLast(n=>n.dataset.governance===key);
+  const root=createElement("section"),element={querySelector:s=>s.includes("panel")?root:null};
+  const confirm=vi.fn().mockImplementationOnce(async opts=>{
+    opts.render(null,{element});
+    nodes.find(n=>n.dataset.view==="content").events.click();
+    for(const id of ["__proto__","constructor","<tag>"]) {
+      find("manual-id").value=id;find("add-manual").events.click();
+      expect(find("feedback").textContent).toContain("valid contentId");
+      expect(find("reason")).toBeUndefined();
+    }
+    find("manual-id").value="dodge";find("add-manual").events.click();
+    find("reason").value="<b>not plain</b>";find("reason").events.input();
+    return true;
+  }).mockResolvedValueOnce(false);
+  let render;
+  vi.stubGlobal("window",{innerWidth:1024});
+  vi.stubGlobal("foundry",{applications:{api:{DialogV2:{confirm}}}});
+  vi.stubGlobal("Hooks",{on:(_,cb)=>{render=cb;}});
+  ui.notifications.error=vi.fn();
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    initGovernancePanel();render(null,root);
+    await nodes.find(n=>n.dataset.reborn==="governance").events.click();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(settings.set).not.toHaveBeenCalled();
+    expect(ui.notifications.error).toHaveBeenCalledOnce();
+  } finally {warn.mockRestore();}
 });
 it("checks creation, item retargeting, spellbooks and existing characters without accepting a player's approval",()=>{
   const {player,gm}=fixture({...emptyPolicy(),bans:[ban("content","haste")]});

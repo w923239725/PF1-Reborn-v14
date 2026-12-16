@@ -1,6 +1,7 @@
 import { cn, designated } from "../character/actor";
 import { readPolicy, savePolicy, type Policy } from "./policy";
 import { resources } from "./registry";
+import { resourceId } from "./sources";
 
 type Ban = Policy["bans"][number];
 type Kind = Ban["kind"];
@@ -143,8 +144,8 @@ function mount(root: HTMLElement, draft: Policy, source: ReturnType<typeof catal
   manualId.addEventListener("input", () => { state.manual = manualId.value; feedback.textContent = ""; });
   const addManual = () => {
     const id = manualId.value.trim();
-    if (!id) {
-      feedback.textContent = say("请输入确切的 contentId。", "Enter an exact contentId.");
+    if (!resourceId.safeParse(id).success) {
+      feedback.textContent = say("请输入有效的 contentId。", "Enter a valid contentId.");
       manualId.focus();
       return;
     }

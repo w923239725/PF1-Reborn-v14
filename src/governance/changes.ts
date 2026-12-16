@@ -25,6 +25,11 @@ export function spellRefs(slots:Books={}):Intent[] {
     ...(row.metamagic??[]).map(p=>({use:`${key}:${p.meta.join("+")}`,contentId:p.spell}))
   ]);
 }
+// Receipts are history, not acquisitions. They must not block ordinary spending or reversal.
+export function spellHistory(slots:Books) {
+  return [...spellRefs(slots),...Object.values(slots).flatMap(row=>
+    (row.spent??[]).map(s=>({contentId:s.spell})))];
+}
 export function actorRefs(s:ActorData):Intent[] {
   return [...(s.creature?[{...s.creature,use:"creature"}]:[]),...buildRefs(s.build),...spellRefs(s.spellSlots)];
 }
@@ -32,9 +37,11 @@ export function itemRefs(s:ItemData):Intent[] {
   const row=catalogById.get(s.contentId??"");
   const branch=row?.type==="skill" && s.branch && catalogByBranch.get(branchId(row.key,s.branch));
   const spell=s.technique?.spell,recipe=s.product?.recipe?.spell;
-  return [{...s,use:"item",count:Math.max(1,s.quantity??1)},
+  // Account for the document itself even when its stack is empty.
+  const count=1+(s.quantity??1);
+  return [{...s,use:"item",count},
     ...(branch?[{use:"branch",contentId:branch.contentId}]:[]),
-    ...(spell?[{use:"technique",contentId:spell}]:[]),...(recipe?[{use:"recipe",contentId:recipe}]:[])];
+    ...(spell?[{use:"technique",contentId:spell,count}]:[]),...(recipe?[{use:"recipe",contentId:recipe,count}]:[])];
 }
 // A known spell, an ordinary preparation and a restricted slot are distinct acquisitions.
 export function additions(before:Intent[],after:Intent[]) {

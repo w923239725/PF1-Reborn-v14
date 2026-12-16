@@ -99,6 +99,7 @@
 - 每包一个 `version:1` 清单，`sourcePack` 必须与启用的模块 ID 完全相同，`sourceBook` 同 ID 要求中英文书名相同。`entries` 每条写模块内的 `pack` 短名、`docId`、`contentId`、`type`、`en` / `cn`（各含 `name` 与 `description`）及可选 `sourcePage`。原生合集与清单必须使用同一标识、类型和来源。`contentId` 为 `模块ID--短名`，小写，字母开头，最多 96 字符。`docId` 为 16 位字母数字。每包上限 5,000 条，最多 128 包、合计 20,000 个扩展条目。
 - `type` 可用上述七类或 `npc`、`character`。仅法术须填 `bindings:[{book,level}]`，每职业一项；不插入冻结榜。第一版扩展法术只接手裁 L4，不接受可执行逻辑。装备原生字段随文档保留；外部职业、种族等按资料卡收录，不会仅凭新名称获得内置职业的成长算法。注销移除目录和法术索引，不删除世界文档。
 - `await game.system.api.v1.searchCatalog("", {source:"pack",sourceBook:"apg",sourcePack:"pf1-reborn-core",book:"wizard",level:1})` 同时约束书目、包和同一个职业环级。查询结果、角色与棋子摘要及其物品附来源和 `availability`、`reason`。优先级为单条禁令、整包禁令、整书禁令、关闭包或书、允许；未装来源在无禁令时为 `book_disabled`，另带 `missingSource:true`。禁用不增加观察权限，不接受客户端回传的状态作为许可。
+- 仅 `type:"gear"` 的扩展条目可填 `subtype`，沿用内置 `gear / weapon / armor / shield / accessory / magic`；省略时为 `gear`。`subtype` 与 `sourcePack`、`sourceBook` 联合过滤，先筛选再应用数量上限。清单另限 200,000 个数据节点，足以容纳 5,000 条各绑定七职业的法术。
 
 调用 `game.system.api.v1`。角色、棋子、检索和法术书返回深冻结的普通数据，不包含活动文档、flags、原骰、账本或可执行回调。
 

@@ -57,7 +57,8 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     const external=hit.pack?packEntry(hit.pack,hit.id):extension(identity.contentId??"");
     if (hit.pack && (!listed(hit.pack,hit.id,identity) || external && external.type!==hit.type)) return;
     if (f.book && (hit.type!=="spell" || e?.type!=="spell" && !external?.bindings)) return;
-    if (f.subtype && (e?.type!=="gear" || f.subtype!==e.subtype)) return;
+    if (hit.type==="gear") hit.subtype=external?.type==="gear"?external.subtype:e?.type==="gear"?e.subtype:undefined;
+    if (f.subtype && f.subtype!==hit.subtype) return;
     if (!official || e?.type!==hit.type) hit.name=publicName(hit.name);
     if (external && external.type===hit.type) {
       if (![hit.name,external.contentId,external.en.name,external.cn.name].some(n=>normalize(n).includes(q))) return;

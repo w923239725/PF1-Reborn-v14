@@ -1,5 +1,6 @@
 import { z } from "zod";
 import frozen from "../spells/frozen.json";
+import { sizeSpells } from "../spells/size";
 
 export const corePack="pf1-reborn-core";
 export const resourceId=z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,95}$/).refine(k=>!(k in Object.prototype));
@@ -21,7 +22,7 @@ export const books=[
   book("dep","Dragon Empires Primer","龙之帝国入门")
 ] as const;
 const byBook=new Map(books.map(b=>[b.id,b]));
-const citations=new Map(frozen.map(s=>[s.id,s.source]));
+const citations=new Map([...frozen,...sizeSpells].map(s=>[s.id,s.source]));
 export function coreSource(id:string,type:string):Source {
   const citation=type==="spell"?citations.get(id):undefined;
   const [code,page]=citation?.split(" p.")??[];

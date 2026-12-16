@@ -49,3 +49,17 @@ Gemini 4 Neon 复核后修正了两条独立棋子路径，并补齐工坊扣款
 Gemini 4 Neon 已复看上述 2 项 High、5 项 Medium 的修复，确认这七项无剩余阻断。此记录不代替后续独立送审。
 
 见[注册与检索契约](p7a-content-contract.md)、[桥接说明](../integrations/foundry-mcp-bridge/README.md)和[现阶段边界](p10-governance-deferred-issues.md)。
+
+## v1.1.1 · 首轮返工复验
+
+本轮在 `2bcd68d` 上做自动化复验和交付包检查。上面的双端记录属于 v1.1.0；本轮没有替换运行中的测试服。
+
+| 审查项 | 修复与证据 |
+|---|---|
+| P10-M1 | 扩展装备按声明的 `subtype` 筛选，未声明的旧包按 `gear`，非装备和未知子类拒绝注册。`tests/governance.test.mjs` 用同一份样板清单串起真实桥接路由与 `searchCatalog`：`gear:gear sourcePack:pf1-reborn-sample-pack` 只返回挎包，仍保留书目关闭状态；换成 `gear:armor` 无结果。另测显式 `accessory`、省略子类和数量上限。 |
+| P10-M2 | 采用 B。原生角色卡保留旧条目；MCP 不为受限条目代办。`tests/item-request.test.mjs` 直接调用系统 `requestItemUse()`：书目关闭、单条禁令、缺包均不入队，不出现确认窗；在等待批准时关闭书目，确认后也不投骰、不写账。 |
+| P10-L1～L4 | 5,000 条、每条七个职业绑定的清单可完整挂载及注销；原生提示改为纯文本，中文警示去重。仅消耗收据引用缺包法术时配置也只读，收据不参与新增判定。两条体型法术从现有来源读回第 277、330 页。 |
+| P10-L5～L6 | 路线图同步最终计数。补测扁平字段路径、非指定 GM、手填 ID 与不安全理由、受限装备从 0 增至 1、无内容 ID 的配方消耗品增栈。取消工坊订单可取回原预留底材和材料，不算新增。 |
+| 异构复核补修 | Gemini 4 Neon 指出：增栈检查也会误拦战斗撤销。现在仅在当前战斗返还原扣款时，按物品实例、事件、指定 GM、原收据和确切字段核对。`tests/encounter.test.mjs` 串起施放、治理钩子与撤销：药水 0 → 1、卷轴 1 → 2，生命值恢复，事件为 `undone`，不再卡住战斗。仅提供事件号、篡改数量或附加字段不能获得放行。 |
+
+`npm run package` 通过：1,304 条内容、`tsc --noEmit`、双构建、**51 个测试文件 / 2,168 项**。独立执行 `node integrations/pf1-reborn-sample-pack/build.mjs`，从生成的样板 ZIP 读回挎包 `subtype: "gear"`。三份 ZIP 均通过 `unzip -tq`；核心 ZIP 不含样板目录或样板模块标识，保留 `LICENSE`、`OGL-1.0a.txt`。主系统版本与下载地址均为 1.1.1，旧导出助手未升版。

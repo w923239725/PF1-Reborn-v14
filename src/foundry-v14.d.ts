@@ -105,7 +105,7 @@ declare namespace foundry {
       isOwner:boolean;
       toObject():{system:object};
       id:string;
-      update(data:Record<string,unknown>,options?:{rebornLedger?:boolean;rebornReason?:string}):Promise<Item|undefined>;
+      update(data:Record<string,unknown>,options?:{rebornLedger?:boolean;rebornReason?:string;rebornRefund?:string}):Promise<Item|undefined>;
       name: string;
       type: string;
       visible: boolean;
@@ -378,7 +378,7 @@ declare const Hooks: {
   on(event:"setup",callback:()=>void):void;
   on(event:"renderCompendium",callback:(app:{collection:LabPack},html:HTMLElement)=>void):void;
   on(event:"preCreateActor"|"preUpdateActor",callback:(a:foundry.documents.Actor,data:object,options:{rebornReason?:string},userId:string)=>false|void):void;
-  on(event:"preCreateItem"|"preUpdateItem",callback:(i:foundry.documents.Item,data:object,options:{rebornReason?:string;rebornLedger?:boolean},userId:string)=>false|void):void;
+  on(event:"preCreateItem"|"preUpdateItem",callback:(i:foundry.documents.Item,data:object,options:{rebornReason?:string;rebornLedger?:boolean;rebornRefund?:string},userId:string)=>false|void):void;
   on(event:"preCreateToken"|"preUpdateToken",callback:(t:LabToken,data:object,options:{rebornReason?:string},userId:string)=>false|void):void;
   on(event:`pf1-reborn.${string}`,callback:(data:NonNullable<ReturnType<typeof import("./lifecycle").project>>)=>void):void;
   on(event:"renderGearSheet"|"renderSpellSheet",callback:(sheet:foundry.applications.sheets.ItemSheetV2,html:HTMLElement)=>void):void;

@@ -21,6 +21,7 @@ import { slot, spontaneous } from "../src/spells/books";
 import { useDevice } from "../src/spells/cast";
 import { deviceAction, devices } from "../src/spells/consumable";
 import { basic } from "../src/economy/pricing";
+import { initGuards } from "../src/governance/guards";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -452,6 +453,43 @@ it.each(["potion","scroll","wand"])("resolves a %s through the spell event, debi
   expect(item.system.quantity).toBe(1);
   expect(item.system.product.charges).toBe(kind==="wand"?2:1);
   expect(activeTurn().state.entries).toHaveLength(0);
+});
+it.each([["potion",1],["scroll",2]])("restores only the exact %s debit through governance after a ban",async(kind,quantity)=>{
+  const {cast,item,patient,c}=itemFixture(kind);
+  item.system.quantity=quantity;
+  item.toObject=()=>({system:structuredClone(item.system)});
+  const hooks={};
+  vi.stubGlobal("Hooks",{on:(k,cb)=>{hooks[k]=cb;}});
+  initGuards();
+  const policy={disabledBooks:[],disabledPacks:[],bans:[]},get=game.settings.get;
+  game.settings.settings=new Map([["pf1-reborn.governance",{}]]);
+  game.settings.get=(scope,k)=>k==="governance"?policy:get(scope,k);
+  ui.notifications.warn=vi.fn();
+  Object.assign(foundry.utils,{flattenObject:v=>v,expandObject:v=>v,mergeObject:(a,b)=>({
+    system:{...a.system,quantity:b["system.quantity"]}
+  })});
+  const write=item.update.getMockImplementation();
+  const allowed=(patch,opts)=>hooks.preUpdateItem(item,patch,opts,game.user.id)!==false;
+  item.update.mockImplementation(async(patch,opts={})=>{
+    if (opts.rebornRefund) {
+      expect(allowed({...patch,"system.quantity":quantity+1},opts)).toBe(false);
+      expect(allowed({...patch,"system.contentId":"other"},opts)).toBe(false);
+    }
+    if (allowed(patch,opts)) return write(patch);
+  });
+  if (kind==="potion") policy.disabledBooks.push("crb");
+  await cast();
+  const event=events(c).at(-1);
+  expect(item.system.quantity).toBe(quantity-1);
+  policy.bans.push({kind:"content",id:"cure-light-wounds",reason:"Table vote"});
+  const refund={"system.quantity":quantity,"flags.pf1-reborn.itemUse":null};
+  expect(allowed(refund,{rebornRefund:event.id})).toBe(false);
+  await reverse(c,event.id);
+  expect(item.system.quantity).toBe(quantity);
+  expect(patient.actor.system.hp.value).toBe(4);
+  expect(events(c).at(-1).phase).toBe("undone");
+  expect(pending(c)).toBe(false);
+  expect(allowed({...refund,"system.quantity":quantity+1},{rebornRefund:event.id})).toBe(false);
 });
 it("does not shorten a full-round device or turn a manual long cast into a standard action",()=>{
   const make=(kind,action)=>deviceAction({use:{kind},spell:{rule:{action}}});

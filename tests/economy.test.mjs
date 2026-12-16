@@ -463,13 +463,17 @@ it("blocks a disabled spell before prepayment but returns a reserved stack after
   expect(buyer.system.wallet).toEqual(initial);
   expect(await latest()).toBeUndefined();
   const material=new Item({name:"Supply",system:{quantity:5,contentId:"gear-backpack"}});
-  buyer.items.push(material);
-  const design={name:"Fixture",recipe:{...basic,base:35000},masterwork:true,start:0,
+  const base=new Item({name:"Base",system:{quantity:1,kind:"armor",price:35000,contentId:"fixture-armor"}});
+  buyer.items.push(material,base);
+  const design={name:"Fixture",recipe:{...basic,base:35000},masterwork:true,start:0,original:base.id,
     material:{id:material.id,quantity:2},reason:"Fixture"};
   await commit("craft",undefined,()=>schedule(buyer,design,id(74)));
+  expect(base.system.quantity).toBe(0);
+  flags.governance.bans.push({kind:"content",id:"fixture-armor",reason:""});
   flags.governance.disabledBooks.push("crb");
   await commit("craft",undefined,log=>progress(buyer,jobs(log)[0],log,"cancel"));
   expect(material.system).toMatchObject({quantity:5,reserved:""});
+  expect(base.system).toMatchObject({quantity:1,reserved:"",contentId:"fixture-armor"});
   expect(total(buyer.system.wallet)).toBe(total(initial));
 });
 it("tracks prepayment, locked material, work days, upgrade differential, cancellation and exact unwind",async()=>{

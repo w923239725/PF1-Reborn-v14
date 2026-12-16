@@ -21,6 +21,7 @@
           {
             "pack": "items",
             "type": "gear",
+            "subtype": "gear",
             "docId": "FieldSatchel0001",
             "contentId": "pf1-reborn-sample-pack--satchel",
             "sourcePage": "p. 1",

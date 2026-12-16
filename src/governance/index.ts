@@ -2,7 +2,7 @@ import { scope } from "../lab/authority";
 import { catalogByDoc, catalogById } from "../content/catalog";
 import { readableItem } from "../content/view";
 import { publicTemplate, searchable } from "../library";
-import { actorRefs, itemRefs } from "./changes";
+import { buildRefs, itemRefs, spellHistory } from "./changes";
 import { initGuards } from "./guards";
 import { initGovernancePanel } from "./panel";
 import { decision, emptyPolicy } from "./policy";
@@ -28,11 +28,11 @@ async function annotate(pack:LabPack,html:HTMLElement) {
     if (reason) {
       row.classList.add("pf1-reborn-restricted");
       row.title=reason;
-      row.dataset.tooltip=reason;
+      row.dataset.tooltipText=reason;
     } else if (row.classList.contains("pf1-reborn-restricted")) {
       row.classList.remove("pf1-reborn-restricted");
       row.removeAttribute("title");
-      delete row.dataset.tooltip;
+      delete row.dataset.tooltipText;
     }
   }
 }
@@ -46,7 +46,7 @@ function warnHistory(html:HTMLElement,refs:Identity[]) {
     if (!s.reason) continue;
     const row=s.contentId && (catalogById.get(s.contentId)??extension(s.contentId));
     const label=row?(zh?row.cn:row.en).name:s.contentId??s.sourcePack??s.sourceBook?.id;
-    lines.add(`${label} · ${s.availability==="banned" && zh?"已被 GM 禁用 · ":""}${s.reason}`);
+    lines.add(`${label} · ${s.reason}`);
   }
   if (!lines.size) return;
   const note=html.ownerDocument.createElement("aside");
@@ -74,7 +74,8 @@ export function initGovernance(refreshHud:()=>void) {
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
     if (!searchable(a)) return;
-    const refs:Identity[]=a.isOwner?actorRefs(a.system):[a.system.creature??{}];
+    const refs:Identity[]=[a.system.creature??{}];
+    if (a.isOwner) refs.push(...buildRefs(a.system.build),...spellHistory(a.system.spellSlots));
     for (const item of a.items) if (readableItem(item)) refs.push(...itemRefs(item.system));
     warnHistory(html,refs);
   });
