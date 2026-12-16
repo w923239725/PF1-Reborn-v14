@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
+| **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
 | **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
 | **v1.3.2** | **P9-Matrix** | FVTT `v9–v14` 六代世界包 × 多规则系统全矩阵导入验收与定向 Debug：沉淀 12 套原创六代合成回归矩阵（`tests/p9-matrix.test.mjs`），在 14.360 隔离环境完成 25 对首导/重导验收（零写入失败/零冲突/零重复），定向修复 v9 小数坐标灯与棋子、v9 旧名称链接（ID 优先、唯一顶层同名其次）、v9–10 旧路径分隔符及 `v1.3.1` 全部 4 项 Low 备忘 | 62 文件 / 2,360 项 | [验收](p9-matrix-acceptance.md) · [边界](p9-matrix-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
@@ -55,7 +55,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.0 · P13-PrereqAudit 按时点触发声明式前置关联 + KM/WotR 式升级筛选 + 玩家一键查卡 / GM 批量审卡
+### [已审 · 需返工] v1.4.0 · P13-PrereqAudit 按时点触发声明式前置关联 + KM/WotR 式升级筛选 + 玩家一键查卡 / GM 批量审卡
 - **交付版本**：`v1.4.0`（基于 `48704fe` / `v1.3.4`；请用 `git diff 48704fe..HEAD` 核验）
 - **本轮开发任务范围（P13-PrereqAudit）**：
   1. **轻量白名单声明式前置 Schema 与 176 项 CRB 专长 AoN 核对（`src/prereq/schema.ts`、`src/content/catalog.ts`、`src/content/crb1/feats-{a,b}.json`、`tools/validate-content.mjs`、`src/governance/registry.ts`）**：扩展可选 `prerequisites`（`abilities`/`bab`/`level`/`casterLevel`/`race`/`classLevel`/`skillRank`/`feats`(`all`/`anyOf`)/`features`/`proficiency`/`manualNote`），严格零任意脚本并在 `validate:content` 强校验引用存在性与无环 DAG；176 项 CRB 专长逐条核对 AoN（47 项无前置、123 项含客观条件、6 项仅人工、23 项含人工说明、127 条依赖边），原有字段完全保留；
@@ -71,7 +71,33 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 63 个测试文件、**2,387 项全部通过**（新增 14 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成建卡/升级过滤与依赖链、软/严控拖放与 GM 特批撤级、单卡与全队审卡红项 `1→0→1`、私密理由隔离、重登一致与一键定位实测；20 级满载卡（600 条目/412 已知/0–9 环满准备）26 次开卡与预览 CDP 精确计数 0 触发；Gemini 4 Neon 首审 2 High + 2 Medium 已修复并复核闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 7 Medium / 5 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `48704fe..2628ba2`（52 文件，+1,443 / -321 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（63 文件 / 2,387 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：平时 0 触发铁律成立（`prepareDerivedData()`/`derive()`/常规开卡/HUD/战斗预览零调用 `src/prereq/*`）；白名单 Schema + 扩展包 `dataOnly` 防注入 + 无环 DAG（含 `anyOf`/自环/间接环/跨包限制）与 176 项 CRB 专长主体抽核无误、零 PI 专名泄露；玩家越权隔离与私密理由保护（玩家无法查他人/仅观察/秘密卡，私密理由仅落 `auditV1` 受限账本且满 10,000 条拒绝覆盖）；全链路 `esc()`/`textContent` 零 XSS 注入、`prerequisiteMode` 跨世界同步回滚及 `1.4.0` 全清单一致。
+  - **High（1 项，阻断封板）**：
+    - **`P13-H1`（`src/prereq/audit.ts:71-95`，对照 `src/governance/changes.ts:33-35` 与 `src/governance/index.ts:79-82`）**：审卡遗漏角色自身 `a.system.creature` 的 P10 来源检查。`audit()` 仅检查 `itemRefs`、`buildRefs`、`step.choice` 与 `spellRefs`，当角色自身 `system.creature` 所依赖的书目被关闭、条目被禁或来源模块被卸载时，角色卡常规 P10 横幅提示受限，但单卡与全队审卡的 `sources` 类别仍可能误报绿色通过。
+      - **整改要求**：将 `a.system.creature` 纳入 `audit()` 的 `inspect()` 流程（对齐 `actorRefs` 语义），补充角色自身关书、禁令、缺包三类回归测试。
+  - **Medium（7 项，阻断封板）**：
+    - **`P13-M1`（`src/prereq/admission.ts:14-17,51-53`、`src/prereq/audit.ts:57-66,79-81,133-148`、`src/prereq/records.ts:18-23`、`src/prereq/panel.ts:74-79`、`src/character/wizard.ts:169-197`）**：`prereqApproval` 特批凭据未绑定角色 UUID、`readReceipt` 未校归属，且升级 `revert()` / 审卡 `revoke` 未清理旧凭据。① `approvalKey(id,f)` 不含 `a.uuid`，GM 复制带特批角色 A 得到角色 B 后，角色 B 的不合格条目直接命中旧凭据被静默标为 `admit`（`🔴 0`），且回查私密理由不校验 `entry.actor===a.uuid`；② `wizard.ts:169` 的 `undo` 未保存升级前 `prereqApproval`，`revert()` 回退后遗留旧特批旗标，导致 `exceptions` 永久黄灯且后续 `soft` 模式再选同专长被静默豁免；③ `markFinding(..., "revoke")` 未清除对应文档上的 `prereqApproval` 键导致 `exceptions` 持续误报黄灯。
+      - **整改要求**：将 `prereqApproval` 凭据绑定目标 `actor.uuid` 并于 `audit()`/`readReceipt()` 严格校验归属；在 `wizard.ts` `undo`/`revert()` 同步保存和还原 `prereqApproval`；撤销 `admit` 时同步移除对应文档的 `prereqApproval` 键，补全跨卡复制、撤级与撤销特批回归测试。
+    - **`P13-M2`（`src/governance/guards.ts:60-77,80-108`）**：`strict` 模式下未拦截将既有停用条目重新启用（`system.enabled: false -> true`）。`itemRefs()` 不区分 `enabled`，已有停用不合格专长在切换 `strict` 后改为启用时 `additions()` 为空，`guardAddition()` 不会被触发。
+      - **整改要求**：在 `preUpdateItem`、`preUpdateActor`、`preUpdateToken`、`preUpdateActorDelta` 中检测既有物品 `enabled: false -> true` 变更，将其 `contentId` 纳入 `guardAddition` 检查并补单测。
+    - **`P13-M3`（`src/prereq/check.ts:9-26,41`）**：遗漏 CRB 固定职业奖励专长（游侠 3 级 `Endurance`、术士 1 级 `Eschew Materials`、游侠 7 级 `woodlandStride`）与半精灵/半兽人种族等效（双子代理独立命中）。合法 3 级游侠选择 `Diehard` 会被 KM 筛选隐藏、`strict` 拦截、查卡判红；半精灵/半兽人角色会被 `race:["elf"]`/`["human"]` 严格相等误拒。
+      - **整改要求**：在 `facts()` 补齐游侠 3 级 `endurance`、术士 1 级 `eschewMaterials`（及游侠 7 级 `woodlandStride`），并将种族前置升级为支持 `halfElf`（`elf`/`human`）与 `halfOrc`（`human`）等效资格集合（保留真实种族展示），补齐游侠 2/3 级与半精灵/半兽人单测。
+    - **`P13-M4`（`src/prereq/check.ts:24-26,38-40`、`src/content/crb1/feats-a.json:27,31`、`src/content/crb1/feats-b.json:24`）**：未处理 `Master Craftsman` 对 `Craft Magic Arms and Armor` / `Craft Wondrous Item` 的替代制造资格。持有 `masterCraftsman` 且具备对应等级 Craft/Profession 技能的非施法者当前仍被判客观红灯 `CL 5 (now 0)` 并在 `strict` 下硬拦截。
+      - **整改要求**：仅对上述两项制造专长，在持有 `masterCraftsman` 且具备达标 Craft/Profession 级数时将 CL 要求降为黄色人工核对（确认所选专精一致），不判客观红灯或硬拦截，补单测。
+    - **`P13-M5`（`src/prereq/selector.ts:22-41,56-57`）**：筛选器自动清空隐藏选项后，后续联级下拉框仍使用旧草稿 `f` 渲染。例如同级双选框先选被禁 `Dodge` 再选 `Mobility`，勾选「仅显示当前满足前置」清空 `Dodge` 后，本轮未重调 `current()`，`Mobility` 仍误显满足前置。
+      - **整改要求**：若本轮遍历发生任一 `select.selectedIndex` 自动重置，重新计算 `current()` 并重绘至稳定（设有限上限防死循环），补双选框级联清空单测。
+    - **`P13-M6`（`src/prereq/audit.ts:45-50,75-80`）**：来源问题指纹未区分不同 P10 治理禁用原因（如关书 vs 关模块，或整书禁令 vs 单条禁令），导致 GM 审阅旧原因后切换治理原因时旧 `auditMarks` 仍直接豁免新原因。
+      - **整改要求**：在 `sources/disabled` 的 `evidence` 中加入实际命中的结构化治理原因（命中的禁用书目/模块及 ban 规则类型与目标），确保原因变更后重新触发审阅，补单测。
+    - **`P13-M7`（`src/prereq/audit.ts:71-91`、`src/character/drop.ts:294-297`）**：无 `contentId` 或未收录规则的自定义专长在拖放时提示人工核对，但 `audit()` 第 80 行直接 `return` 导致 `prerequisites` 类别可能报绿色通过，口径自相矛盾。
+      - **整改要求**：在 `audit()` 中对 `item.type==="feat"` 且缺少 `contentId` 或 `ruleFor(id)===undefined` 的条目输出黄色人工核对提示（显式 `{}` 已收录规则与普通装备/法术不误报），补单测。
+  - **Low（5 项，非阻塞，建议顺手收口）**：
+    - **`P13-L1`（`src/governance/guards.ts:13-17,81-82`）**：`preCreateToken` `before` 补入 `flags: token.toObject().flags`，`hasReceipts()` 改用 `flattenObject` 去操作符后匹配受保护旗标。
+    - **`P13-L2`（`src/economy/ledger.ts:167-171,247-255`）**：`auditRecord` 复用 `combatPrivate` 的旧世界 `ASSISTANT:"NONE"` 自动收紧逻辑。
+    - **`P13-L3`（`src/content/crb1/feats-a.json:71`、`src/prereq/schema.ts:17,20`）**：`greaterPenetratingStrike` 补齐 `proficiency` 人工提示；`schema.ts` 对 `race`/`features` 去重校验。
+    - **`P13-L4`（`src/character/editor.ts:150-163`）**：`itemRules` 附加世界专长入口在 `strict` 模式下接入 `admit()` 审批弹窗。
+    - **`P13-L5`（`src/prereq/panel.ts:29-46`）**：暗金/简约主题 `locate()` 展开 `hero` 后进一步展开内部 `skills`/`features` 子区并高亮具体行。
 
 ---
 
