@@ -56,17 +56,54 @@ const seen=new WeakMap<Combat,Set<string>>();
 // A player cannot reconstruct GM-only invisibility. For manual moves in a
 // private log, match a GM acknowledgement to a locally observed move, never
 // publish the concealed combatant or its effect.
-const manual=new WeakMap<Combat,{id:string;notify:()=>void}>();
-function acknowledge(c:Combat) {
-  const pending=manual.get(c);
-  if (!pending || pending.id!==c.getFlag(scope,"visibleMove")) return;
-  manual.delete(c);
-  pending.notify();
+type Buffered={expires:number;timer:number;notify?:()=>void;used?:boolean};
+const pending=new Map<string,Buffered>(),confirmed=new Map<string,Buffered>();
+let manualCombat:Combat|undefined,manualTurn:string|undefined;
+function resetManual() {
+  for (const entries of [pending,confirmed]) {
+    for (const entry of entries.values()) clearTimeout(entry.timer);
+    entries.clear();
+  }
+  manualCombat=undefined;
+  manualTurn=undefined;
+}
+function pairMove(c:Combat,id:string,notify?:()=>void) {
+  if (!c.combatant || !id) return;
+  const key=turnKey(c,c.combatant.id);
+  if (manualCombat!==c || manualTurn!==key) {
+    resetManual();
+    manualCombat=c;
+    manualTurn=key;
+  }
+  const now=Date.now();
+  const entries=notify?pending:confirmed;
+  if (entries.has(id) || confirmed.get(id)?.used) return;
+  if (entries.size>=16) {
+    const oldest=entries.keys().next().value!;
+    clearTimeout(entries.get(oldest)!.timer);
+    entries.delete(oldest);
+  }
+  entries.set(id,{notify,expires:now+8000,timer:setTimeout(()=>entries.delete(id),8000)});
+  const move=pending.get(id),ack=confirmed.get(id);
+  if (!move?.notify || !ack) return;
+  clearTimeout(move.timer);
+  pending.delete(id);
+  ack.used=true;
+  // Timers may be throttled in a background tab. Never deliver a stale pair.
+  if (now<move.expires && now<ack.expires) move.notify();
+}
+function resetNotices() {
+  resetManual();
+  clear?.();
 }
 function changed(c:Combat,data:object) {
-  if (!game.ready || game.combat!==c || !c.started || mode()==="off" || !c.combatant) return;
-  const flags=Object.keys(foundry.utils.flattenObject(data));
-  if (flags.includes(`flags.${scope}.visibleMove`)) acknowledge(c);
+  if (c===manualCombat && (!c.active || !c.started || "turn" in data || "round" in data)) resetManual();
+  if (!game.ready || game.combat!==c || !c.active || !c.started || mode()==="off" || !c.combatant) return;
+  const patch=foundry.utils.flattenObject(data);
+  const flags=Object.keys(patch);
+  // Use this update's ID, not the document's latest (possibly newer) flag.
+  const ack=patch[`flags.${scope}.visibleMove`];
+  if (!game.user.isGM && typeof ack==="string") pairMove(c,ack);
   const key=turnKey(c,c.combatant.id);
   const moved=flags.some(k=>k===`flags.${scope}.${key}.entries`);
   const acted=flags.includes(`flags.${scope}.events`);
@@ -96,7 +133,7 @@ function changed(c:Combat,data:object) {
 }
 export function initReactions() {
   game.settings.register(scope,"reactionAlert",{name:"Reborn.Economy.reactionAlert",type:String,scope:"client",
-    config:true,default:"highlight",choices:Object.fromEntries(reactionModes.map(k=>[k,label(k)])),onChange:()=>clear?.()});
+    config:true,default:"highlight",choices:Object.fromEntries(reactionModes.map(k=>[k,label(k)])),onChange:resetNotices});
   Hooks.on("updateCombat",(c,data)=>{
     try {changed(c,data);} catch (error) {console.warn("Reborn | Reaction notice skipped",error);}
   });
@@ -116,12 +153,10 @@ export function initReactions() {
       if (Array.isArray(log) && log.some(e=>e.private && e.phase!=="undone")) {
         if (!move.id) return;
         if (!writer) {
-          const key=turnKey(c,source.id),time=Date.now();
-          manual.set(c,{id:move.id,notify:()=>{
-            if (Date.now()-time<8000 && c.combatant?.id===source.id && turnKey(c,source.id)===key)
+          pairMove(c,move.id,()=>{
+            if (c.combatant?.id===source.id && c.combatant.token===token)
               show(c,source,roster,true,start);
-          }});
-          acknowledge(c);
+          });
           return;
         }
         if (!readyForPrivate(c) || veil(c,source.id)) return;
@@ -131,9 +166,11 @@ export function initReactions() {
       show(c,source,roster,true,start);
     } catch (error) {console.warn("Reborn | Manual move notice skipped",error);}
   });
-  for (const hook of ["deleteCombat","updateUser","deleteToken"] as const)
+  Hooks.on("combatTurnChange",c=>{if (c===manualCombat) resetManual();});
+  Hooks.on("canvasTearDown",resetNotices);
+  Hooks.on("deleteCombat",resetNotices);
+  for (const hook of ["updateUser","deleteToken"] as const)
     Hooks.on(hook,()=>clear?.());
-  Hooks.on("canvasTearDown",()=>clear?.());
   Hooks.on("sightRefresh",()=>recheck?.());
   Hooks.on("updateToken",()=>recheck?.());
   Hooks.on("updateCombatant",()=>recheck?.());

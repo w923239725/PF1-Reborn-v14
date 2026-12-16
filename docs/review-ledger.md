@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.9** | **P15.5-TableQoL 复审补丁** | 闭环 `v1.4.8` 复审唯一余项 `P15.5-R2-M1`（玩家端移动与 GM 确认双有界集合 16 条 / 8 秒按 `move.id` 配对，切图/换回合/删战斗清空缓冲防连续移动交错漏报）与 `P15.5-R2-L1`（早操最终 `phase:"done"` 用独立副本提交不提前改写内存状态）（新增 9 项回归） | 69 文件 / 2,526 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
 | **v1.4.8** | **P15.5-TableQoL 返工** | 闭环 `v1.4.7` 审查指出的全部 `P15.5-H1`（无骰申请 + 指定 GM 锁内独立掷骰 + 按 `(seal, actorId, day)` 持久化同日锁）、`P15.5-H2`（引导移动 `entry.seen` 排除秘密/隐藏/隐形威胁者）、`P15.5-M1`～`P15.5-M6`（公开远程/施法双模式脱敏提醒与私有借机/隐形裁剪、派生缓存纳入 `identified`、早操最终写入失败重读账本补偿、规则型 Buff 压制、密封副本与世界装备顶层操作符拦截、实际方案特效绑定）及 `P15.5-L1`～`L3`（新增 15 项回归及 14.360 双端真机复验） | 69 文件 / 2,517 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.6** | **P15-Chronicle 返工** | 闭环 `v1.4.5` 审查指出的全部 `P15-H1`（`data-visibility`/受限类名/私密内联骰/大小写系统卡防剧透 + 旧 1.4.5 自动记录保守归 GM-only）、`P15-M1`（公开场景与离场角色 `ownership.default>=2` 及全员可观察校验）、`P15-M2`（预览绑定全账摘要/选中行/渲染签名与删除入队复验）、`P15-M3`（实际状态施加/移除语义投影与自动撤销）及 `P15-L1`～`L4`，并完成 14.360 真机复验（新增 10 项回归） | 66 文件 / 2,474 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
@@ -62,6 +63,18 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.9 · P15.5-TableQoL 第二轮复审收口补丁
+- **交付版本**：`v1.4.9`（基于 `8e0994c`；请用 `git diff 8e0994c..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P15.5-R2-M1`（Medium）：`src/qol/reactions.ts` 将玩家端待确认移动与 GM `visibleMove` 确认改为按 `move.id` 索引的双有界短时集合（各保留最近 16 条 / 8 秒过期），按 `updateCombat` 本次消息携带的 `move.id` 配对而非读取易被后续移动覆盖的文档最新值；在 `canvasTearDown`、回合切换与 `deleteCombat` 时清空双侧缓冲；补齐 `move(A)→move(B)→ack(A)→ack(B)`、`ack(A)→ack(B)→move(A)`、文档已前移、容量上限 16、8 秒过期及切图/换回合/删战斗清缓冲全套回归；
+  - `P15.5-R2-L1`（Low）：`src/economy/ledger.ts` 持久化早操最终 `phase: "done"` 时用独立副本提交，不在 `await persist(...)` 前原地改写内存 `e.phase`，故障注入复验保存被拒整批补偿与已落地确认丢失不误退；全清单与发布说明统一 `1.4.9`（兼容 `1.4.8` 及历史在线/离线包），新增 `RELEASE_NOTES_v1.4.9.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 69 个测试文件、**2,526 项全部通过**（新增 9 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 独立只读复核未报告新增重大问题。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已复审 · 需返工] v1.4.8 · P15.5-TableQoL 独立审查收口补丁
 - **交付版本**：`v1.4.8`（基于 `70774d3`；请用 `git diff 70774d3..HEAD` 核验）

@@ -27,7 +27,7 @@ import { emptyPolicy } from "../src/governance/policy";
 
 const id=n=>String(n).padStart(16,"0"),copy=structuredClone,scope="pf1-reborn";
 const collection=values=>Object.assign(values,{get:id=>values.find(v=>v.id===id)});
-afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks()});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks()});
 function fixture(){
   let seq=100,log=[];
   const randomID=()=>id(seq++);
@@ -131,10 +131,13 @@ it("compensates all prior debits when one target vetoes the timer write",async()
 });
 it.each([false,true])("reconciles an uncertain final routine write against storage (landed: %s)",async landed=>{
   const {queue,state,doc}=fixture(),prior=state(),save=doc.update;
-  let rejected=false;
+  let rejected=false,lastApplying,phaseAtCommit;
   doc.update=async patch=>{
-    if (!rejected && Object.values(patch)[0].at(-1).phase==="done"){
+    const row=Object.values(patch)[0].at(-1);
+    if (row.phase==="applying")lastApplying=row;
+    if (!rejected && row.phase==="done"){
       rejected=true;
+      phaseAtCommit=lastApplying.phase;
       if(landed)await save(patch);
       return undefined;
     }
@@ -144,6 +147,7 @@ it.each([false,true])("reconciles an uncertain final routine write against stora
   if(landed) await run;
   else await expect(run).rejects.toThrow("Uncertain");
   expect(rejected).toBe(true);
+  expect(phaseAtCommit).toBe("applying");
   expect((await ledger())[0].phase).toBe(landed?"done":"undone");
   expect(state()).toEqual(landed?[2,2,2,2,2]:prior);
 });
@@ -410,7 +414,7 @@ it("uses movement endpoints even when the animated document still shows the orig
   hooks.deleteCombat();
   expect(mounted).toEqual(["banner","banner"]);
 });
-it("withholds manual reactions without GM visibility confirmation and accounts for private AoO spending",()=>{
+function manualFixture(){
   const {hooks,mounted,turns,values,scene,c}=reactionFixture();
   vi.stubGlobal("CONST",{GRID_TYPES:{SQUARE:1}});
   values.reactionAlert="banner";
@@ -425,6 +429,15 @@ it("withholds manual reactions without GM visibility confirmation and accounts f
     clock:{round:1,turn:1},veil:{subjects:[source.id],kind:"invisible"}};
   const flags={turnTracker:true,events:[projected(raw,c)]};
   c.getFlag=(_,k)=>flags[k];
+  const step=(n,x=900)=>hooks.moveToken(source.token,{...move,id:id(n),origin:{...origin,x},destination:{...origin,x:x-100}},{});
+  const ack=n=>{
+    flags.visibleMove=id(n);
+    hooks.updateCombat(c,{[`flags.${scope}.visibleMove`]:id(n)});
+  };
+  return {hooks,mounted,c,source,reactor,move,raw,flags,step,ack};
+}
+it("withholds manual reactions without GM visibility confirmation and accounts for private AoO spending",()=>{
+  const {hooks,mounted,c,source,reactor,move,raw,flags}=manualFixture();
   expect(JSON.stringify(flags.events)).not.toContain(source.id);
   hooks.moveToken(source.token,move,{});
   expect(mounted).toEqual([]);
@@ -441,6 +454,58 @@ it("withholds manual reactions without GM visibility confirmation and accounts f
   expect(mounted).toEqual([]);
   flags.visibleMove=id(30);
   hooks.updateCombat(c,{[`flags.${scope}.visibleMove`]:id(30)});
+  expect(mounted).toEqual(["banner"]);
+  hooks.deleteCombat();
+});
+it.each(["moves first","confirmations first"])("matches rapid manual moves by ID with %s",order=>{
+  const {step,ack,mounted,hooks}=manualFixture();
+  if(order==="moves first"){step(1);step(2,800);}
+  else {ack(1);ack(2);}
+  expect(mounted).toEqual([]);
+  if(order==="moves first"){ack(1);ack(2);}
+  else {step(1);step(2,800);}
+  expect(mounted).toEqual(["banner"]);
+  ack(1);step(1);
+  expect(mounted).toEqual(["banner"]);
+  hooks.deleteCombat();
+});
+it("reads the delivered confirmation even when the combat document has already advanced",()=>{
+  const {step,hooks,flags,c,mounted}=manualFixture();
+  step(1);step(2,800);
+  flags.visibleMove=id(2);
+  hooks.updateCombat(c,{[`flags.${scope}.visibleMove`]:id(1)});
+  expect(mounted).toEqual(["banner"]);
+  hooks.deleteCombat();
+});
+it.each(["canvasTearDown","combatTurnChange","deleteCombat"])("drops both sides of a manual move on %s",hook=>{
+  const {step,ack,mounted,hooks,c}=manualFixture();
+  step(1);ack(2);
+  hooks[hook](c);
+  step(2);ack(1);
+  expect(mounted).toEqual([]);
+  step(3);ack(3);
+  expect(mounted).toEqual(["banner"]);
+  hooks.deleteCombat();
+});
+it("expires pending moves and early confirmations after eight seconds, even if the combat flag remains",()=>{
+  vi.useFakeTimers();
+  const {step,ack,mounted,hooks}=manualFixture();
+  step(1);ack(2);
+  vi.advanceTimersByTime(8000);
+  step(2);ack(1);
+  expect(mounted).toEqual([]);
+  hooks.deleteCombat();
+});
+it.each(["moves","confirmations"])("retains the last 16 %s and only notifies for visible pairs",side=>{
+  const {step,ack,mounted,hooks,source}=manualFixture();
+  const [first,other]=side==="moves"?[step,ack]:[ack,step];
+  for(let n=1;n<=17;n++)first(n);
+  other(1);
+  expect(mounted).toEqual([]);
+  other(2);
+  expect(mounted).toEqual(["banner"]);
+  source.token.hidden=true;
+  other(3);
   expect(mounted).toEqual(["banner"]);
   hooks.deleteCombat();
 });

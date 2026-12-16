@@ -43,6 +43,8 @@ P4 基准为 PF1 Reborn 0.8.0，P5 复核版本为 0.9.0，核心均为 Foundry 
 
 结算卡保持私有；公开施法或远程攻击只投影可见来源的反应提示，不传原卡内容。玩家角色的借机消耗只提供计数所需的参战者标识与周期，不带对手或结果。存在私有战斗记录时，自由移动需将本机观察到的移动编号与指定 GM 确认的 `visibleMove` 匹配；没有确认就不提示，移动本身不等待。
 
+1.4.9 起，按 `updateCombat` **本次更新**携带的编号匹配，不回读可能已被下一步覆盖的标志。玩家端的移动与确认各缓存最近 16 条，最多 8 秒；配对后重新检查权限、可见性和借机次数。同一编号不会重复提醒。切图、换回合、删除战斗或切换提醒档位都会清空缓存。不增加共享历史或额外广播。
+
 `actionResolved` 可带冻结的 `fxPreset`：`style` 取 `slash/thrust/arrow/beam/burst/aura`，`none` 不发送；`color` 取 `gold/crimson/azure/emerald/violet/frost/flame`，可选 `asset` 只接受 `jb2a.` 开头的点分段键（字母、数字、下划线、连字符），不接收路径、URL 或代码。已启用 Sequencer 且存在键时尝试本地播放；不下载素材，不用特效消息广播私密战果。`movementPaused` 为保留兼容的威胁通知名，不再意味着有人等待弹窗。
 
 `getActorSummary` / `getTokenSummary` 的未鉴定装备条目只含 `id/type/identified:false/name/weight`，其中 `name` 是外观名。插件不得用物品 ID 反查 GM 账本。`hudRangeRing` 默认开、`fantasyCursor` 默认关、`reactionAlert` 为 `off/highlight/banner`，默认 `highlight`。三项可跨世界同步；预设队列和排序包含世界内 ID，不同步。

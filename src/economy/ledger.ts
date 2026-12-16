@@ -471,6 +471,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     log.push(e);
     await persist(doc,log);
     if (!e.steps.length) {economy(e,deal);return;}
+    const completed:Entry={...e,phase:"done",cursor:e.steps.length};
     try {
       for (const [index] of e.steps.entries()) {
         assertNative(domain);
@@ -479,15 +480,14 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
         await persist(doc,log);
       }
       for (const s of e.steps) verify(s,true);
-      e.phase="done";
-      await persist(doc,log);
+      await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
       if (domain==="routine") {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);
-          if (stored?.phase==="done" && equal(stored,e)) return;
+          if (stored?.phase==="done" && equal(stored,completed)) return;
           if (stored?.phase!=="applying") throw fail();
           await undoInTurn(e.id);
         }
@@ -498,7 +498,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       }
       throw error;
     }
-    economy(e,deal);
+    economy(completed,deal);
 }
 
 export async function undo(id:string) {
