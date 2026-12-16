@@ -1,5 +1,7 @@
 # PF1 Reborn (`v1.0.0`)
 
+**简体中文** | [English](README.en.md)
+
 **PF1 Reborn** 是一款面向 **Foundry VTT v14**（已验证 `14.360`）从零独立重写的 **Pathfinder 1e** 原生规则系统。系统聚焦**减轻 GM 备团负担、加速中高环战斗结算、保证规则可解释与可撤销**，内置完整的《核心规则书（CRB）》结构化合集、暗金奇幻双主题界面与底部快捷战斗 HUD、无损旧世界迁移工具与原生多语言 Babele 整合器，**零强制第三方模块依赖**即可运行完整跑团流程。
 
 > **问题反馈与需求建议（v1.0.0 主要反馈途径）**：欢迎通过 **[【腾讯文档】PF1 Reborn 反馈收集表单](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)** 提交 Bug 报告、规则问题或体验建议（中文用户可直接使用 QQ 登录填写，无需 GitHub 账号）；也可通过 [GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues) 反馈。
