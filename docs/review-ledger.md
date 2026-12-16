@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | 待审核 |
+| **v1.4.1** | **P13-PrereqAudit 返工** | 闭环 `v1.4.0` 审查指出的全部 `P13-H1`、`P13-M1`～`P13-M7`、`P13-L1`～`P13-L5`（角色自身 P10 来源与禁用原因指纹、特批绑定 `actor.uuid` 与撤级/撤销清理、4 路径停用重启用严控拦截、职业奖励/种族等效与造物专家限定替代、双选框级联重算、自定义专长黄项及 14.360 真机与 CDP 三主题 0 触发复验）（新增 15 项回归） | 63 文件 / 2,402 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.4.0** | **P13-PrereqAudit** | 按时点触发（平时 0 触发）的轻量声明式前置关联系统 + KM/WotR 式建卡升级筛选 + 玩家一键查卡 / GM 全队批量审卡：补齐 176 项 CRB 专长 AoN 结构化前置与无环 DAG 校验、新增 `soft`/`strict` 前置模式与跨世界预设同步、三主题单卡查卡与指定 GM 全队审卡/私密账本豁免及撤销 | 63 文件 / 2,387 项 | [验收](p13-prereq-audit-acceptance.md) · [边界](p13-prereq-audit-deferred-issues.md) · [契约](p7a-content-contract.md) | **需返工** |
 | **v1.3.4** | **P12.5-LegacyTheme 返工** | 闭环 `v1.3.3` 审查指出的全部 `P12.5-M1`（逐窗口/文档/卡片异常隔离与 `mount()` 失败回滚）、`P12.5-M2`（隐藏资源消耗量脱离原生 `<form>`）、`P12.5-M3`（技能分支按 ID 合并统一单一含 `dirty()` 校验检定入口）及 `P12.5-L1`～`L4`，并完成 14.360 真机实测复验（新增 6 项回归） | 62 文件 / 2,373 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | 已验收封板 |
 | **v1.3.3** | **P12.5-LegacyTheme** | 系统内置「旧版 PF1 熟悉过渡主题（`legacy`）」：原创暖羊皮纸样式表 `public/legacy.css`、三主题（`fantasy`/`classic`/`legacy`）枚举与跨世界预设同步回滚、PC 七页签熟悉布局（`parchment.ts`，仅移动原节点不复制业务逻辑、页签记忆与跨独立文档同步换肤）、极简 NPC/聊天战报/底部 HUD 换装及 20 级满载实机性能与双端验收 | 62 文件 / 2,367 项 | [验收](p12.5-legacy-theme-acceptance.md) · [边界](p12.5-legacy-theme-deferred-issues.md) | **需返工** |
@@ -56,7 +56,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.1 · P13-PrereqAudit 独立审查收口补丁
+### [已复审 · 需返工] v1.4.1 · P13-PrereqAudit 独立审查收口补丁
 - **交付版本**：`v1.4.1`（基于 `8e05503`；请用 `git diff 8e05503..HEAD` 核验）
 - **本轮补丁范围**：
   - `P13-H1`（High）：`audit.ts` 将角色自身 `a.system.creature` 纳入 P10 来源检查（关书/单条与整书禁令/缺包），消除 `sources` 绿灯漏报；
@@ -71,7 +71,20 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 63 个测试文件、**2,402 项全部通过**（新增 15 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离真机复验：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板及三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离空世界完成特批建卡→升级→撤级（1→2→1）、复制卡特批 0/红 1、撤销清除凭据、房规特批附加、严控拒重启用、双选框级联清空、简约定位与 CDP 三主题派生/开卡/HUD/攻击预览 0 触发（主动查卡正对照 1 次）复验；Gemini 4 Neon 复核确认 13 项全部闭环。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 0 High / 1 Medium / 3 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `8e05503..3550551`（35 文件，+494 / -108 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（63 文件 / 2,402 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **历史问题核验**：
+    - **`P13-H1`、`P13-M1`、`P13-M3`、`P13-M4`、`P13-M5`、`P13-M6`、`P13-M7`、`P13-L1`～`P13-L5`**：均**已闭环**（角色自身 `s.creature` 纳入 `inspect()`；`prereqApproval` 预分配真实 `Actor.${rebornActorId}` 与 `{actor,ref}` 双重绑定，安全过滤 1.4.0 旧格式不崩溃，`readReceipt` 严格校验归属，`revert()` 按 `grantRef` 精准回退且不复活已撤销旧批准，`revoke` 精准清理对应文档旗标；游侠 3/7 级、术士 1 级固定奖励、半精灵/半兽人种族等效、`craftArms`/`craftWondrous` 限定 `masterCraftsman` 替代资格含动态子技能 `craft:*`/`profession:*`；`selector.ts` 级联清空重算；`sources/disabled` 结构化治理原因指纹；自定义未知专长黄色提示；平时 0 触发铁律与 `1.4.1` 全清单一致）。
+    - **`P13-M2`**：**部分闭环**（显式 `{system:{enabled:true}}` 拦截已生效，但仍存在操作符/默认真值绕过与批量投影旧快照缺陷，见下 `P13-R2-M1`）。
+  - **Medium（1 项，阻断封板）**：
+    - **`P13-R2-M1`（`src/governance/guards.ts:27-40,82-126`、`src/prereq/admission.ts:60-67`、`src/prereq/context.ts:30-36`）**：`P13-M2` 停用条目重启用拦截存在两类同源缺口：
+      1. **操作符/默认真值/数组点路径绕过**：`enabledId()`（第 28 行）严格判断 `after?.enabled === true`，且 `incoming()`（第 30–40 行）未对 `after.items` 元素执行 `expandObject` / `project` 投影。`strict` 模式下执行 `item.update({"system.-=enabled": null})`、`"==system": {contentId}`、`"system.enabled": null` / `1`，或通过 `Actor`/`Token`/`ActorDelta` 传入 `{items: [{_id, "system.enabled": true}]}` / `{items: [{_id, system: {"-=enabled": null}}]}` 或 `Actor.update` 全量替换 `items` 时省略 `enabled`，Foundry `BooleanField({initial: true})` 与运行时 `enabled !== false` 均将其恢复启用，绕过严控拦截。
+      2. **批量更新资格上下文仍用更新前快照**：`preUpdateActor`/`preUpdateToken`/`preUpdateActorDelta` 调用 `guardAddition()` 时，`context(actor, build)` 仍从更新前的 `actor.items` 收集生效专长，导致同批更新“停用 `dodge` 同时启用 `mobility`”被误放行（或同批同时启用两者被误拒）。
+      - **整改要求**：① 将 `enabledId(before, after)` 收紧为 `before?.enabled === false && after?.enabled !== false`；② 在 `incoming()` 对 `after.items` 按项执行 `expandObject` 并按 `_id` 合并投影到完整物品快照（区分稀疏更新 `preUpdateToken`/`preUpdateActorDelta` 与全量替换 `preUpdateActor`：仅修改 `name`/`summary` 时保留 `enabled: false` 不误报，删键/`==system`/`null`/`1`/省略 `enabled` 均准确拦截）；③ 将更新后投影出的生效嵌入式专长集合（`enabled !== false`）传入 `context()`，使批量同停同启按更新后最终状态判定；④ 在 `tests/prereq-audit.test.mjs` 升级测试桩支持 `-=`/`==` 与点路径展开并补齐上述正反回归。
+  - **Low（3 项，非阻塞，建议顺手收口）**：
+    - **`P13-R2-L1`（`src/character/wizard.ts:206-222`）**：将 `revert()` 读取与计算 `prereqApproval` 还原对象的逻辑移入 `turnWrite`（`guard(actor, before)` 之后），消除与 `markFinding("revoke")` 的并发回写窗口。
+    - **`P13-R2-L2`（`src/economy/ledger.ts:194-204,298-319`）**：在 `auditRecord()` 于 `book(true)` 首次建包后再次调用 `restrictAssistant()` 复核 `ASSISTANT: "NONE"`，与 `combatPrivate()` 保持一致。
+    - **`P13-R2-L3`（`src/governance/guards.ts:91-94`、`src/prereq/admission.ts:77-85`）**：若 `preUpdateActor` 批量更新的待特批项来源于嵌入式物品（非 `system.build`），避免把 Item 级特批写入 `Actor` 旗标导致与 `audit.ts:91` 落点不一致（可直接拒绝批量嵌入特批引导走单条 Item 流程，或落入对应 Item）。
 
 ---
 
