@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 待审核 |
+| **v1.2.4** | **P11.5-RealServerMigration 复审补丁** | 闭环 `v1.2.3` 复审唯一余项 `P11.5-R2-M1`（离线 `assets.path()` 按段重编码消除二次解码）及 `P11.5-R2-L1`～`L3`（SVG 图像函数与属性名收紧、失败结束状态区分、`ROADMAP` 同步）（新增 3 项回归） | 58 文件 / 2,290 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | 已验收封板 |
 | **v1.2.3** | **P11.5-RealServerMigration 返工** | 闭环 `v1.2.2` 审查指出的全部 `P11.5-H1`（SVG 命名空间 XSS 严格白名单）、`P11.5-H2`（`restoreMedia` 可延后 `issue` 白名单严拒失败条目）、`P11.5-M1`～`P11.5-M3`、`P11.5-L1`～`P11.5-L4` 及脱离正文嵌套媒体回归（新增 14 项回归） | 58 文件 / 2,287 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.2** | **P11.5-RealServerMigration** | 正式服真实迁移（v13.351/PF1 11.11 → v14.360）媒体与视觉丢失彻底排查与修复：放行任意自定义目录合法媒体与缓存后缀/错后缀 PNG/安全 SVG、缺失媒体忠实保留路径（含先导后拷/先拷后导）、补全原型棋子/图块/导航/日志页、纯 JS SHA-256 兼容非 HTTPS、在线模式 A/B 与离线 `--copy-media` 按用途归整至 `pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`（哈希去重防覆盖+旧路径兼容）、新系统选图器默认/空路径预设目录打开与弹窗双语进度 | 58 文件 / 2,273 项 | [验收](p11.5-real-migration-acceptance.md) · [边界](p11.5-real-migration-deferred-issues.md) · [CLI](p9-world-import-cli.md) | **需返工** |
 | **v1.2.1** | **P11-GMPrep 返工** | 闭环 `v1.2.0` 审查指出的全部 `P11-H1`/`P11-H2`、`P11-M1`～`P11-M5`、`P11-L1`～`P11-L4`（新增 16 项回归，Gemini 4 Neon 复核零显著问题） | 55 文件 / 2,232 项 | [验收](p11-gmprep-acceptance.md) · [边界](p11-gmprep-deferred-issues.md) | 已验收封板 |
@@ -49,7 +49,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.2.4 · P11.5-RealServerMigration 第二轮复审收口补丁
+### [已验收封板] v1.2.4 · P11.5-RealServerMigration 第二轮复审收口补丁
 - **交付版本**：`v1.2.4`（基于 `339ffe0`；请用 `git diff 339ffe0..HEAD` 核验）
 - **本轮补丁范围**：
   - `P11.5-R2-M1`（Medium）：`src/exchange/offline/assets.ts` 构造 `local` 时对已解码磁盘相对路径按 `/` 分段重新 `encodeURIComponent`，消除 `normalizeMedia()` 二次解码；合成夹具实测同目录共存字面 `%20`、空格、字面 `%50`、字母 `P` 四个不同文件在 `--media` 与 `--copy-media` 双链路均逐字节比对一致；
@@ -59,7 +59,14 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 58 个测试文件、**2,290 项全部通过**（新增 3 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、系统/助手/样板三构建、独立重建样板与三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 复核未发现实质问题。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（P11.5-RealServerMigration 正式验收封板）**（`0 Critical / 0 High / 0 Medium / 1 非阻塞 Low 记录`，满足 `0 Critical / 0 High / 0 Medium` 门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `339ffe0..dfb1e1e`（19 文件，+115 / -35 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（58 文件 / 2,290 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审，一致建议通过，并经主审逐行复核确认。
+  - **逐项闭环核验**：
+    - `P11.5-R2-M1`（Medium）：**已闭环**（`src/exchange/offline/assets.ts:18` 按段重新 `encodeURIComponent` 后再交 `normalizeMedia()` 复验，`source.ts:29-32` 已限定来源 ID 不含 `%` 与 `/`；`tests/copy-media.test.mjs:127-152` 实测同目录共存字面 `%20`、空格、字面 `%50`、字母 `P` 四份不同内容在 `--media` 与 `--copy-media` 双链路均无冲突且逐字节一致）。
+    - `P11.5-R2-L1`（Low）：**已闭环**（`src/exchange/media.ts:155,175-176`、`tests/media.test.mjs:96-103` 已补拦截 `image-set`/`cross-fade` 并收紧 `on[\w.-]+` 与大小写归一化 `xmlns` 校验）。
+    - `P11.5-R2-L2`（Low）：**已闭环**（`src/exchange/importer.ts:101,115-117,208,228`、`src/exchange/panel.ts:182-212`、`public/lang/{cn,en}.json:10-13`、`tests/offline-world.test.mjs:468-477` 完整区分成功/含失败/暂停三态，进度仅写 `.textContent`、签收动态文本全部经 `esc()` 转义，零 XSS 风险）。
+    - `P11.5-R2-L3` 与版本契约：**已闭环**（`package.json`、`package-lock.json`、`public/system.json`、`exporter/module.json`、`src/exchange/contract.ts:78-80` 全部统一输出 `1.2.4`，兼容 `1.2.2`/`1.2.3`/`1.2.4` 且维持旧版视觉字段隔离；`ROADMAP.md` 已同步模式 A 原路径 vs 模式 B/CLI 六类归整说明）。
+  - **非阻塞备注（Low × 1，不阻断封板）**：`src/exchange/media.ts:155` 的 `(?:image-set|cross-fade)\s*\(` 预检作用于整份 SVG XML 字符串，若极少数合法静态 SVG 的 `<title>`/`<text>` 纯文本恰好包含字面 `image-set(` 或 `cross-fade(` 会保守拒收，属于安全优先的极低概率兼容边界，留作后续按需优化。
 
 ---
 
