@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | 待审核 |
+| **v1.4.7** | **P15.5-TableQoL** | 跑团体验高性价比 6 合 1 微增量（不含编队）：一键「早操」多来源长效 Buff 预检/原子串行落账与整批撤回、HUD 四页签槽位拖拽排序与本机只读 PIXI 悬停范围环、未鉴定物品密封发放/全链路防剧透与一键鉴定揭晓撤回、原创 32×32 内联 SVG 暗金光标、纯数据白名单 `fxPreset` 特效绑定与只读通道广播、三档非阻塞反应/借机提醒开关（均接入跨世界偏好同步） | 69 文件 / 2,502 项 | [验收](p15.5-table-qol-acceptance.md) · [边界](p15.5-table-qol-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.6** | **P15-Chronicle 返工** | 闭环 `v1.4.5` 审查指出的全部 `P15-H1`（`data-visibility`/受限类名/私密内联骰/大小写系统卡防剧透 + 旧 1.4.5 自动记录保守归 GM-only）、`P15-M1`（公开场景与离场角色 `ownership.default>=2` 及全员可观察校验）、`P15-M2`（预览绑定全账摘要/选中行/渲染签名与删除入队复验）、`P15-M3`（实际状态施加/移除语义投影与自动撤销）及 `P15-L1`～`L4`，并完成 14.360 真机复验（新增 10 项回归） | 66 文件 / 2,474 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | 已验收封板 |
 | **v1.4.5** | **P15-Chronicle** | 轻量跑团编年史与创作导出器（默认关闭、跨世界仅同步开关与偏好）：8 类细粒度采集开关（含「自动全量录入 GM 发言」与可选玩家 IC）、四档语义结果零骰值/AC/HP 泄露、独立受限日志合集（128 条/页、异步写入与按关联自动撤销去噪）、章标与便签、游戏/现实时间与章节分段、公开/GM 双视角与逐动作/梗概双详略、MD/TXT/JSON/CSV 四格式安全导出与备份+二次确认分段删除 | 66 文件 / 2,464 项 | [验收](p15-chronicle-acceptance.md) · [边界](p15-chronicle-deferred-issues.md) · [指南](USER_GUIDE.md) | **需返工** |
 | **v1.4.4** | **P14-VirtualShop 返工** | 闭环 `v1.4.3` 审查指出的全部 `P14-M1`（法术消耗品实时按 `class-${book}` P10 治理重选最低价合法绑定）、`P14-M2`（彻底隔离虚拟商人实体转交/钱包/库存与嵌入写入）、`P14-M3`（扩展包动态注册/注销自动刷新已开货架）、`P14-M4`（配置单调 `version` 纳入 `revision` 防止 `roll→gm→roll` 旧单复活）及 `P14-L1`～`L6`（含中断期间裸 `flags`/命名空间覆写防抹销量），并完成 14.360 真机复验（新增 8 项回归） | 64 文件 / 2,441 项 | [验收](p14-virtual-shop-acceptance.md) · [边界](p14-virtual-shop-deferred-issues.md) · [生态](p4-integrations.md) | 已验收封板 |
@@ -62,7 +62,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.7 · P15.5-TableQoL 跑团高性价比微增量 6 合 1
+### [已审 · 需返工] v1.4.7 · P15.5-TableQoL 跑团高性价比微增量 6 合 1
 - **交付版本**：`v1.4.7`（基于 `0f4ee4a`；请用 `git diff 0f4ee4a..HEAD` 核验）
 - **本轮开发任务范围（P15.5-TableQoL，明确不含阵型/编队集体移动）**：
   1. **一键「早操」多来源长效 Buff 预设（`src/qol/{routine-model,routine,routine-panel}.ts`、`public/routine.css`、`src/time/effects.ts`）**：补齐常见小时级/十分钟级早操长效 Buff 定时白名单；支持维护多套轻量早操预设（施法者 + `slot`/`wand`/`scroll` + 法术 + 目标列表，按本机世界与用户存储），执行前全量预检与同源压制提示，指定 GM 确认后原子串行扣位/充能并按 CL 挂全队战外定时 Buff（无缝衔接 P6-A 跳时到期），支持失败自动回滚与受限账本一键整批撤回；
@@ -81,7 +81,31 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 69 个测试文件、**2,502 项全部通过**（新增 28 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机验收：`VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 中文 GM + 英文 PC 覆盖三主题完成全部 6 项真机闭环（早操 `0/7/4→2/6/3` 跳时 600s 与整批撤回、HUD 拖拽与范围环销毁、未鉴定密封/手动自动揭晓撤回与匿名编年史、三态暗金光标、特效订阅与撤回、引导/鼠标拖动/键盘移动反应提醒）及 20 级 600 物品每版 200 次性能对照（卡面 P95 6.8/6.8 ms、HUD P95 30.4/30.4 ms）；Gemini 4 Neon 多轮独审已闭环无新增确定问题。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 2 High / 6 Medium / 3 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测）**：基线 `0f4ee4a..4917a2d`（84 文件，+3,181 / -214 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`npm test` 通过（69 文件 / 2,502 项）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行裁决。
+  - **已通过的核心防线**：未鉴定惰性壳文档及三主题角色卡/检索/`getActorSummary`/商店/编年史正常路径防剧透与受限账本 `ASSISTANT:"NONE"` 收紧；早操多来源累计扣费、个人法术/P10 治理、前缀回滚与跳时后整批撤回（不倒转世界时间）；HUD 四页签拖拽排序零写核心文档、本机只读 PIXI 范围环全路径释放；`fxPreset` 纯数据白名单、暗骰裁剪与第三方异常隔离；原创内联 SVG 暗金光标及 `fantasy-cursor.css`/`qol.css`/`routine.css` 零外链严格作用域隔离；新增面板全量 `esc()`/`textContent` 零 XSS；跨世界仅同步 3 个新偏好、`1.4.7` 全清单一致。
+  - **High（2 项，阻断封板）**：
+    - **`P15.5-H1`（`src/qol/identify.ts:81-118,134-140,188-193`）**：`settlement === "auto"` 模式下普通玩家可通过零工具重复点击或客户端伪造掷骰绕过未鉴定物品密封自动揭晓真容。`attempt()` 在玩家客户端执行 `new Roll("1d20").evaluate()` 并发送已求值结果，失败时既不更新 `modifiedTime` 也不在账本记录失败冷却，导致普通玩家只需连续点击「尝试鉴定」按钮（每次新消息 ID 绕过 `request` 去重），或在客户端预掷/伪造自然 20，即可直接触发 GM 端 `automaticReveal` 将真名/真价/原图/配方/加值全量揭晓。
+      - **整改要求**：① 改为玩家仅发送无骰鉴定申请（`{actor, item, seal, revision}`），由指定 GM 客户端在 `turnWrite` 内独立执行 `new foundry.dice.Roll("1d20").evaluate({allowInteractive:false})` 并结算（同时移除玩家壳物品上的 `identifySkill` 明文，杜绝提前泄密凡物/魔法分类）；② 在受限账本持久化每次失败尝试（按 `(seal, actorId, Math.floor(game.time.worldTime / 86400))` 锁定同日重试或待 GM 放行），彻底封堵重复点击刷鉴定与伪造掷骰；补齐单测。
+    - **`P15.5-H2`（`src/lab/movement.ts:104-112,144-161`、`src/qol/reactions.ts:13-23,66-73`）**：引导移动 `candidates()` 将未排除 `actor.system.secret` 与 `actor.prototypeToken?.hidden` 的威胁者 `token.id` 写入共享公开回合状态 `entry.seen`（Combat flag），导致普通玩家可从共享战斗数据中读出秘密威胁者身份。
+      - **整改要求**：在 `movement.ts:104-112` 的 `candidates()` 中同步排除 `c.actor.system.secret || c.actor.prototypeToken?.hidden`，并确保写入共享 Combat flag 的 `entry.seen` 仅含可公开展示的威胁者（私有去重不写入共享态）；补充秘密角色/隐藏原型零写入共享回合状态的回归测试。
+  - **Medium（6 项，阻断封板）**：
+    - **`P15.5-M1`（`src/qol/reactions.ts:21-22,75-105`、`src/lab/cards.ts:96-105`、`src/lab/private-events.ts:18-55`）**：① 默认聊天结算卡统一设 `event.private = true`，被 `reactions.ts:76` 跳过导致远程攻击/施法反应提醒大面积失效；② 玩家端缺乏私有借机消耗与 `veil` 隐形投影，导致本轮已耗尽私有借机（如含额外元素伤害的武器）或面对未设 `token.hidden` 的 `veil` 隐形敌时，玩家端在 `moveToken` 中持续误报借机提醒。
+      - **整改要求**：对公开非隐藏的远程攻击/施法提供脱敏反应触发信号，确保聊天/自动双模式均正常提醒且不泄公式/AC/HP/暗骰；在 `projected()` 中为非隐藏玩家角色保留匿名借机消耗计数（不泄目标与伤害），并对 `veil` 隐形敌补齐可见性裁剪避免玩家端误报，补齐双模式及隐形/耗尽借机测试。
+    - **`P15.5-M2`（`src/character/actor.ts:27-35,63-77`）**：`baseMax()` 与 `character()` 角色派生缓存键均遗漏 `g.identified`（且 `baseMax()` 过滤未排除 `identified === false`），导致装备仅变更鉴定状态时命中旧缓存、加值未及时刷新。
+      - **整改要求**：在 `baseMax()` 与 `character()` 缓存键及装备过滤中纳入 `g.identified`，补仅改 `identified` 刷新派生值单测。
+    - **`P15.5-M3`（`src/economy/ledger.ts:456-475`）**：早操批次在 `await persist(doc, log)` 写入最终 `phase = "done"` 之前先原地改写了内存中的 `e.phase = "done"`；若最终 `persist` 抛错，catch 中 `e.phase === "applying"` 为假直接跳过自动补偿，导致消耗与效果全落盘但账本仍卡在 `applying`。
+      - **整改要求**：`persist` 前不原地提前覆写 `e.phase`（或在 catch 中重读权威账本 `records(doc)`：持久态为 `done` 则收尾、仍为 `applying` 则执行 `undoInTurn(e.id)` 补偿、无法证明则抛 `Uncertain`），补最终 `done` 写入失败单测。
+    - **`P15.5-M4`（`src/qol/routine.ts:72-82`）**：早操加值压制提示 `suppressed()` 仅比对穿戴装备与计时器，遗漏目标已启用的规则型 Buff（`activeRules` / `passiveBonuses`），导致如已有高士气 Buff 再施放 `heroism` 时漏报压制。
+      - **整改要求**：将规则型 Buff 被动加值纳入 `suppressed()` 比较并补齐单测。
+    - **`P15.5-M5`（`src/governance/guards.ts:108-114,155-164`、`src/character/editor.ts:121-126`）**：`preCreateActor` 未拒绝复制/创建携带旧 `seal`/`identified: false` 的非法密封占位物（导致整卡副本永久 `Conflict` 无法揭晓），且 `editor.ts:122` 对世界级装备（无 `parent`）漏拦顶层 `==system` / `-=system` 替换符。
+      - **整改要求**：在 `preCreateActor`/`preCreateItem` 统一拦截非账本写入携带 `seal`/`identified: false`，并将 `editor.ts:122` 顶层 `==system`/`-=system` 拦截覆盖至全部 `gear`，补齐回归。
+    - **`P15.5-M6`（`src/qol/presentation.ts:6-16`、`src/lab/volley.ts:133-142`、`src/hud/actions.ts:103-112`）**：`bindingFx()` 对攻击类动作硬编码读取当前激活方案 `selected(actor)?.fxPreset`，当通过 HUD/菜单执行非当前激活方案的独立攻击时播错特效。
+      - **整改要求**：随结算事件传递实际执行的攻击方案 ID（或已校验的特效快照），使 `bindingFx()` 精准对应实际执行方案，补双方案单测。
+  - **Low（3 项，非阻塞，建议顺手收口）**：
+    - **`P15.5-L1`（`src/qol/routine-panel.ts:12,41-59,348-359`）**：256 KiB 早操存储上限改用 `TextEncoder` 在读写两端按 UTF-8 字节数统一执行。
+    - **`P15.5-L2`（`src/qol/identify.ts:89-90,141-158,173-178`）**：`review()` 校验 `Array.isArray(m.rolls)`；自动揭晓重绘聊天卡时回查账本渲染历史结果徽章；「撤销鉴定」按钮仅在对应物品确实由末条未撤 `reveal` 记录揭晓时渲染。
+    - **`P15.5-L3`（`src/qol/identify.ts:29,59`）**：配合 `P15.5-H1` 移除壳文档明文 `identifySkill`（避免提前暴露凡物 vs 魔法分类）。
 
 ---
 
