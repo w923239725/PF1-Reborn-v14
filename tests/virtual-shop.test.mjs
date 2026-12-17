@@ -140,6 +140,43 @@ function samplePack(){
   }
   return {manifest,ext,pack:game.packs.get(`${sample.id}.${ext.pack}`)};
 }
+function spellPack(sourcePack,contentId,priority) {
+  const collection=sourcePack+".spells",docId=sourcePack.padEnd(16,"x");
+  const sourceBook={id:sourcePack,en:sourcePack,cn:sourcePack},label={name:"Test pulse",description:"Test"};
+  const index=new Map(),pack={collection,documentName:"Item",visible:true,testUserPermission:()=>true,index,indexed:false,
+    getIndex:vi.fn(async()=>{
+      pack.indexed=true;
+      if(!priority)index.set(docId,{type:"spell",system:{sourcePack,contentId,sourceBook}});
+      return index.values();
+    })};
+  game.modules.set(sourcePack,{active:true});game.packs.set(collection,pack);
+  const remove=registerContentPack({version:1,sourcePack,sourceBook,priority,replacesPacks:priority?["primary"]:[],
+    entries:[{type:"spell",pack:"spells",contentId,docId,en:label,cn:label,bindings:[{book:"wizard",level:1}]}]});
+  return {pack,remove};
+}
+it("P16BR2 skips a deleted spell instead of failing the whole scroll, wand and potion shelf",async()=>{
+  const {config,list}=fixture();
+  config.categories=[...categories];
+  const base=spellPack("primary","primary--pulse",0),overlay=spellPack("higher","higher--pulse",10);
+  try {
+    await overlay.pack.getIndex();
+    const keys=(await list()).buy.map(r=>r.key);
+    expect(keys).toContain("scroll:wizard:primary--pulse");
+    expect(keys).toContain(bag);
+    expect(keys).not.toContain("scroll:wizard:higher--pulse");
+  } finally {overlay.remove();base.remove();}
+});
+it.each([true,false])("P16BR2 first quote loads spell-only replacement indexes before fallback, same ID=%s",async same=>{
+  const {config,intent}=fixture();
+  config.categories=["scroll"];config.alwaysBelow=100000;
+  const base=spellPack("primary","primary--pulse",0),overlay=spellPack("higher",same?"primary--pulse":"higher--pulse",10);
+  try {
+    const quote=await quoteVirtualShop(intent("scroll:wizard:primary--pulse"));
+    expect(quote.price).toBe(2500);
+    expect(overlay.pack.getIndex).toHaveBeenCalledOnce();
+    expect(base.pack.getIndex).toHaveBeenCalledOnce();
+  } finally {overlay.remove();base.remove();}
+});
 it("serves a registered extension through its readable index and removes it on unload",async()=>{
   const {list,intent,settings,config}=fixture();
   config.categories=[...categories];

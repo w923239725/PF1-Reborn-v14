@@ -16,7 +16,8 @@ import { validRule } from "./house";
 import { feats, type Derived } from "./rules";
 import { catalog as entries, catalogById, catalogByDoc, packItem, safeContentText } from "../content/catalog";
 import { branchId, specialties } from "../content/character";
-import { extension, listed, sourceOf } from "../governance/registry";
+import { currentEntry, extension, listed, sourceOf } from "../governance/registry";
+import { decision } from "../governance/policy";
 import { extensionId } from "../governance/sources";
 import { approval, itemRefs, restricted } from "../governance/changes";
 
@@ -128,6 +129,13 @@ function featKey(name:string,id?:string) {
   });
 }
 
+function verifySpell(id:string) {
+  const row=extension(id);
+  const spell=byId.get(id);
+  if (!row || row.type!=="spell" || !currentEntry(row,decision()) || !spell) throw blocked();
+  return spell;
+}
+
 function template(item:Item,p:Source):Template {
   const type = types.find(t=>t===item.type);
   const s = record(item.system);
@@ -144,7 +152,7 @@ function template(item:Item,p:Source):Template {
   if (ext) {
     if (ext.type!==type) throw invalid();
     Object.assign(system,sourceOf(ext),{summary:ext.en.description});
-    if (type==="spell") out.spell=byId.get(ext.contentId);
+    if (type==="spell") out.spell=verifySpell(ext.contentId);
     if (type!=="gear") return out;
   }
   const entry=official?catalogByDoc.get(p.id):typeof s.contentId==="string"?catalogById.get(s.contentId):undefined;
@@ -215,6 +223,7 @@ function protectsUndo(a:Actor, raw:Data) {
 }
 
 function bookPlan(a:Actor,s:SpellDefinition|undefined,hero?:Derived):BookPlan {
+  if (s && extensionId(s.id) && verifySpell(s.id)!==s) throw blocked();
   const reference = say("仅保留法术参考","Kept as a spell reference");
   const bindings = s && hero ? s.bindings.filter(b=>(b.book==="wizard" || spontaneous(b.book)) &&
     casting(hero,b.book,b.level).unlocked) : [];

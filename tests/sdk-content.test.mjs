@@ -142,6 +142,17 @@ it("P16BR1 rejects a namesake manual spell replacing core magic without the cano
   expect(byId.has("alias--fireball")).toBe(false);
   expect(listed(`${scope}.spells`,fire.docId)).toBe(true);
 });
+it("P16BR2 a same-ID core overlay cannot be hidden through a second named replacement",async()=>{
+  const fire=byId.get("fireball");
+  install("overlay",[{type:"spell",name:"Fireball",contentId:fire.id,
+    bindings:fire.bindings.map(({book,level})=>({book,level}))}],{priority:4,replacesPacks:[corePack]});
+  install("alias",[{type:"spell",slug:"fireball",name:"Fireball",bindings:[{book:"wizard",level:1}]}],
+    {priority:8,replacesPacks:["overlay"]});
+  expect(await searchCatalog("Fireball",{source:"pack",book:"sorcerer",level:3})).toMatchObject([
+    {sourcePack:"overlay",contentId:"fireball",tier:"L1",bindings:[{level:3,rank:8}]}]);
+  expect(await search("Fireball","sorcerer",3,true)).toMatchObject([{rank:8}]);
+  expect(offer("scroll:wizard:fireball",game.user,decision())?.circle).toBe(3);
+});
 it("P16BR1 preserves core rules, ranks and automation on same-ID spell overlays",async()=>{
   const base=byId.get("fireball");
   const {entries}=install("alt",[{contentId:base.id,type:"spell",name:"Fireball",

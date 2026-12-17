@@ -5,6 +5,7 @@ import { initDrops } from "../src/character/drop";
 import { revert } from "../src/character/wizard";
 import { byId } from "../src/spells/catalog";
 import { catalogById, packItem } from "../src/content/catalog";
+import { registerContentPack } from "../src/governance/registry";
 
 const scope = "pf1-reborn";
 const flush = () => new Promise(resolve=>setImmediate(resolve));
@@ -110,6 +111,32 @@ function fixture(hero=null,spellSlots={}) {
   return {a,raw,gm,player,other,pack,source,notices,whisper,fromUuid,embedded,dispatch,drag,native,listen,packs,card};
 }
 
+it.each(["shadowed","unreadable","deleted"])("P16BR2 refuses a %s world spell before copying or adding to a book",async mode=>{
+  const f=fixture(build("wizard"));
+  game.modules=new Map();
+  const stops=[];
+  function install(sourcePack,priority) {
+    const collection=sourcePack+".items",pack=f.pack(collection);
+    pack.collection=collection;
+    game.modules.set(sourcePack,{active:true});
+    const label={name:"Moon mist",description:"Mist"};
+    stops.push(registerContentPack({version:1,sourcePack,priority,replacesPacks:priority?["primary"]:[],
+      sourceBook:{id:sourcePack,en:sourcePack,cn:sourcePack},entries:[{pack:"items",type:"spell",
+        contentId:`${sourcePack}--mist`,docId:sourcePack.padEnd(16,"x"),en:label,cn:label,bindings:[{book:"wizard",level:1}]}]}));
+    return pack;
+  }
+  try {
+    const base=install("primary",0);
+    if(mode==="shadowed")install("higher",2);
+    if(mode==="unreadable")base.visible=false;
+    if(mode==="deleted"){base.indexed=true;base.index=new Map();}
+    f.drag(f.source("spell","Moon mist",{contentId:"primary--mist"}));
+    await flush();
+    expect(f.a.createEmbeddedDocuments).not.toHaveBeenCalled();
+    expect(f.a.update).not.toHaveBeenCalled();
+    expect(f.notices.warn).toHaveBeenCalled();
+  } finally {for(const stop of stops.reverse())stop();}
+});
 it("accepts gear and feat drops from a parchment page but never from a restricted sheet",async()=>{
   const f=fixture();
   for(const type of ["gear","feat"]) {

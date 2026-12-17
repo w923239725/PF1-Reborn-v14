@@ -56,7 +56,8 @@ function selectedDevice(e:Spell,category:string,check:Check) {
 const indexFields=["identified","contentId","sourceBook","sourcePack","price","weight","kind","defense","dexCap","penalty","restrictive","heavy","reserved","product"].map(k=>`system.${k}`);
 export async function loadGearIndexes(user:LabUser,key?:string) {
   const packs=new Set<string>(),loaded=new Set<string>(),check=decision();
-  for (const e of key?offerSources(key):resources()) if (e.type==="gear" && "pack" in e &&
+  const contentId=key?.replace(/^(?:potion|scroll|wand):[a-z]+:/,"");
+  for (const e of contentId?offerSources(contentId):resources()) if ((e.type==="gear" || e.type==="spell") && "pack" in e &&
       game.modules.get(e.sourcePack)?.active && check(e).availability==="allowed")
     packs.add(`${e.sourcePack}.${e.pack}`);
   for (const id of packs) {
@@ -129,9 +130,10 @@ export function keys(config:Shop,check:Check,loaded:ReadonlySet<string>) {
   const ids:string[]=[];
   const types=config.categories.filter(k=>k==="potion" || k==="scroll" || k==="wand");
   for (const e of resources()) {
-    if (!currentEntry(e,check)) continue;
-    if (e.type==="gear" && (!("pack" in e) || loaded.has(`${e.sourcePack}.${e.pack}`))) ids.push(e.contentId);
-    if (e.type==="spell") for (const category of types) {
+    if (e.type!=="gear" && e.type!=="spell" || "pack" in e && !loaded.has(`${e.sourcePack}.${e.pack}`) ||
+        !currentEntry(e,check)) continue;
+    if (e.type==="gear") ids.push(e.contentId);
+    if (e.type==="spell" && types.length && byId.has(e.contentId)) for (const category of types) {
       const device=selectedDevice(e,category,check);
       if (device) ids.push(device.key);
     }

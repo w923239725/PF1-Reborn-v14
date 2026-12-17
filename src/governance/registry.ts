@@ -90,13 +90,15 @@ export function selectedEntry(id:string,check:Check,user=game.user) {
     (!core || r.priority>0 || !!check(core).reason));
 }
 export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user) {
-  if ("pack" in row && !active(row)) return false;
+  if ("pack" in row && !readable(row,user)) return false;
   const group=registered.get(row.contentId);
   if (group && (group.length>1 || catalogById.has(row.contentId))) {
     const fallback=catalogById.get(row.contentId)??group.find(r=>extensionId(row.contentId)===r.sourcePack);
     if ((selectedEntry(row.contentId,check,user)??fallback)!==row) return false;
   }
-  if (!shadows.size) return true;
+  // A same-ID overlay still represents the core spell, even if a third
+  // module targets the overlay by name rather than the core pack.
+  if (!shadows.size || row.type==="spell" && catalogById.has(row.contentId)) return true;
   const priority="priority" in row?row.priority:0;
   return !shadows.get(nameKey(row))?.some(other=>other.priority>priority &&
     other.replacesPacks.includes(row.sourcePack) && readable(other,user) && !check(other).reason &&

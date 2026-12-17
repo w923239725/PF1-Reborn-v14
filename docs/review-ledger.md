@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.23** | **P16B-CoreSDK 复审补丁** | 闭环 `v1.4.22` 复审全部 7 项 `P16B-R2-H1`（已加载索引缺文档的异 ID 替代法术不再抛 `RangeError: spell` 拖垮虚拟货架，`currentEntry()` 校验唯一条目可读性）、`P16B-R2-M1`（核心 ID 法术豁免链式 `shadows` 同名异 ID 遮蔽）、`P16B-R2-M2`（`forgetSealed()` 串行队列与脏标记重试确保批量转密与写锁重叠零漏清）、`P16B-R2-M3`（法术商品首次询价解析商品键预载纯法术替代包触发回退）、`P16B-R2-M4` & `L1`（世界物品拖放已让位/不可读/已删扩展法术统一拦截入书）与 `P16B-R2-L2`（仅导入物品译文时同步复核已有 `actor:` 译文）（新增 10 项回归） | 78 文件 / 2,849 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 待审核 |
 | **v1.4.22** | **P16B-CoreSDK 返工** | 闭环 `v1.4.21` 审查指出的全部 `P16B-H1`～`H2`（禁止 `replacesPacks` 英文名冒充遮蔽核心法术并分离历史法术 ID 解析与新增候选、贯通配置/自发/造物/货架与单品首次询价让位；`sourceOf()` 显式历史 `sourcePack` 严守原包、省略时按当前权限与策略选活跃胜出者）、`P16B-M1`～`M5`（补齐 `previewLocales`/`ready` 无参 `forgetSealed()`/已开合集窗秘密与失权译文清理、同 ID 核心法术保留原 `tier`/规则/完整 `rank`、已加载索引缺文档回退原包、`grants` 重授 `fastMovement`/`scribeScroll` 贯通速度/前置/制造、战士替换 `bonusFeat` 动态增减专长框并冲突保留）及 `P16B-L1`～`L4`（新增 19 项回归及 14.360 双端真机复验） | 78 文件 / 2,839 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.21** | **P16B-CoreSDK** | v1 底层封板下篇（扩展契约与公开 SDK 一次性封板）：声明式变体职业（`archetype.replaces`/`grants` 冲突拦截与 P13/P10 联动）及分页职业子选项池（血脉/领域/巫术/发现/狂暴之力等通用池）；内容包通用让位互斥（`replacesPacks` + `priority` 同 `contentId`/规范名覆写、禁用/卸载零残留恢复，零硬编码外部模块 ID）；`game.system.api.v1` 公开动态主题 `registerTheme`（白名单 CSS 变量与跨世界同步）、光标包 `registerCursorPack`（32/64px 本地安全 PNG 优先接管与回退）、逐文件 GM 授权导入适配器 `registerImportAdapter`、只读立绘映射 `registerArtMap`/`lookupArt` 与纯文字只读面板 `registerPanel`；外部公开 `Actor` 合集及其内嵌项 Babele 原生多语言扩展（严格防剧透、私有合集与未鉴定物品隔离） | 78 文件 / 2,820 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.20** | **P16A-CoreTypes 复审补丁** | 闭环 `v1.4.19` 复审全部 6 项 `P16A-R2-H1`（更新路径拦截无操作符精确键 `flags`/`flags.pf1-reborn` 及整块删除防助理 `labGM` 清除形态凭据）、`P16A-R2-M1`（非链接独立棋子按自身 HD 计算 `drainedLevel`）、`P16A-R2-M2`（统一 5 类空白 SR 槽允许单一防御文本补全）、`P16A-R2-M3`（P11 新箱逐堆记录 `{id, quantity}` 阻止堆叠增数静默删除、兼容旧 `string[]`）、`P16A-R2-L1`（危害棋子补 `ownership` 校验并拒非空 delta）与 `P16A-R2-L2`（独立棋子防御阵列按 DR 与五能量逐项互补合并）（新增 16 项回归） | 74 文件 / 2,771 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 已验收封板 |
@@ -76,6 +77,22 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.23 · P16B-CoreSDK 第二轮复审收口补丁
+- **交付版本**：`v1.4.23`（基于 `28f0534`；请用 `git diff 28f0534..HEAD` 核验）
+- **本轮补丁范围（闭环 `v1.4.22` 复审全部 7 项）**：
+  - `P16B-R2-H1`（High）：`src/economy/shop/catalog.ts`、`src/governance/registry.ts` 校验 `byId.has(e.contentId)` 与唯一注册条目在已加载索引中的可读性，删除异 ID 替代法术文档时剔除失效商品并回退原包，不再抛 `RangeError: spell` 炸毁虚拟货架；
+  - `P16B-R2-M1`（Medium）：`src/governance/registry.ts` `currentEntry()` 对核心 ID 法术豁免 `shadows` 按名遮蔽，彻底阻断链式跳板同名异 ID 替换核心法术；
+  - `P16B-R2-M2`（Medium）：`src/content/actor-locale.ts` 为 `forgetSealed()` 增加串行队列与脏标记重扫机制，批量转密或遇写锁 `Conflict` 时合并请求并在锁释放后自动补扫零漏清；
+  - `P16B-R2-M3`（Medium）：`src/economy/shop/catalog.ts`、`src/governance/registry.ts` 法术商品首次询价解析商品键提取法术 ID 并预载纯法术替代包索引，同 ID 与同名异 ID 缺文档均准确回退；
+  - `P16B-R2-M4` & `P16B-R2-L1`（Medium/Low）：`src/character/drop.ts`、`src/governance/registry.ts` 从世界目录拖放已让位、唯一来源不可见或文档已删的扩展法术统一拒接入书；
+  - `P16B-R2-L2`（Low）：`src/content/translator.ts` `needsRecheck` 纳入 `current` 已有 `actor:` 译文键；版本统一 `1.4.23`（兼容 `1.4.22`，独立样板 `1.0.0`），新增 `RELEASE_NOTES_v1.4.23.md`，继续严格未改 `MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 78 个测试文件、**2,849 项全部通过**（较 `v1.4.22` 新增 10 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq` 及逐字节成员比对）全绿；Gemini 4 Neon 独立只读复核 7 项明确放行；未启动临时服或浏览器，原服 30360 健康。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已审 · 需返工] v1.4.22 · P16B-CoreSDK 第一轮审查收口补丁
 - **交付版本**：`v1.4.22`（完整差量基于 `56fe188`；注：含中断恢复自动保存快照 `c633f65`，请务必用 `git diff 56fe188..HEAD` 核验完整改动）

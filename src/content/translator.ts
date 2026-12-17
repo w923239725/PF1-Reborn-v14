@@ -695,7 +695,8 @@ export async function translate(): Promise<void> {
     if (!approved || !changes.length && !removed) return;
     await turnWrite(async () => {
       checkGM();
-      const needsRecheck = actors.handled.size || actors.rows.length || removed;
+      const needsRecheck = actors.handled.size || actors.rows.length || removed ||
+        Object.values(current).some(rows=>Object.keys(rows).some(isActorLocaleKey));
       const latest = needsRecheck ? previewLocales(sources, current, code, catalog, ignored, old,
         await prepareActorLocales(sources, current, code, selected)) : preview;
       checkGM();

@@ -1,5 +1,6 @@
 import { checkGM } from "../lab/authority";
 import { turnWrite } from "../lab/turn";
+import { LabError } from "../lab/settlement";
 import {
   actorLocaleKey, actorLocaleTarget, actorPackKey, canonicalLanguage, language, localeFields, localeScope, own,
   publicLocaleText, validLocales, type Locales, type LocaleText
@@ -258,13 +259,27 @@ async function cleanLocales(actor?: Actor) {
     refreshActorLocales();
   });
 }
-function forgetSealed(actor?:Actor) {
-  void cleanLocales(actor).catch(error=>console.warn("PF1 Reborn | Could not remove sealed Actor translations",error));
-}
-
 export function initActorLocales() {
   observeSettings = true;
   localeSnapshot = undefined;
+  // Coalesce overlapping document hooks into a fresh scan. Never queue a
+  // stale settings patch behind another writer.
+  let cleaning=false,dirty=false;
+  const forgetSealed=(actor?:Actor)=>{
+    if (actor && !packOf(actor) || !game.user.isGM || game.settings.get(localeScope,"labGM")!==game.user.id) return;
+    if (cleaning) {dirty=true;return;}
+    cleaning=true;
+    void cleanLocales(actor).catch(error=>{
+      if (error instanceof LabError && error.code==="Conflict") dirty=true;
+      else console.warn("PF1 Reborn | Could not remove sealed Actor translations",error);
+    }).finally(()=>{
+      if (!dirty) {cleaning=false;return;}
+      setTimeout(()=>{
+        cleaning=dirty=false;
+        forgetSealed();
+      },50);
+    });
+  };
   Hooks.on("closeApplicationV2", app => {
     const view = views.get(app);
     if (view) passes.delete(view.root);

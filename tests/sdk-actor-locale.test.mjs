@@ -2,6 +2,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
 import { actorLocale, embeddedLocale, initActorLocales } from "../src/content/actor-locale";
 import { actorLocaleKey, validLocales } from "../src/content/locale";
+import { turnWrite } from "../src/lab/turn";
 import { exportLocales, prepareActorLocales, previewLocales, readLocaleFile, translate } from "../src/content/translator";
 
 const collection = "creatures.bestiary";
@@ -84,6 +85,34 @@ it.each(["private","secret","hidden","hazard","masterLink","bond"])("excludes %s
   const p=await preview([source({wolf:{name:"Secret NPC",items:{howl:{name:"Secret ability"}}}},{collection})]);
   expect(p.next).toEqual({});
   expect(JSON.stringify(p)).not.toContain("Secret");
+});
+it.each([false,true])("P16BR2 cleans a batch of secret actors after overlapping writes, external lock=%s",async locked=>{
+  const {wolf,bear,state}=setup();
+  const hooks=new Map();
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
+  initActorLocales();
+  state.locales={cn:{[actorKey("wolf")]:{name:"A"},[actorKey("wolf","howl")]:{name:"B"},
+    [actorKey("bear")]:{name:"C"},haste:{name:"Safe"}}};
+  const batch=()=>{
+    for(const a of [wolf,bear]){a.system.secret=true;hooks.get("updateActor")(a);}
+  };
+  if(locked)await turnWrite(async()=>{batch();await new Promise(resolve=>setTimeout(resolve,65));});
+  else batch();
+  await vi.waitFor(()=>expect(state.locales).toEqual({cn:{haste:{name:"Safe"}}}));
+});
+it("P16BR2 rechecks existing actor translations even when importing only ordinary items",async()=>{
+  const {state,wolf,dialogs,set,notifications}=setup();
+  state.locales={cn:{[actorKey("wolf")]:{name:"Old"}}};
+  dialogs.input.mockImplementation(async({render})=>{
+    const file=new File([JSON.stringify({entries:{haste:{name:"Fast"}}})],"items.json");
+    render(null,{element:{querySelector:s=>s==="[name=archive]"?{files:[file],addEventListener:(_,fn)=>fn()}:null}});
+    return {language:"cn",actorPack:""};
+  });
+  dialogs.confirm.mockImplementation(async()=>{wolf.system.secret=true;return true;});
+  await translate();
+  expect(dialogs.confirm).toHaveBeenCalledOnce();
+  expect(set).not.toHaveBeenCalled();
+  expect(notifications.error).toHaveBeenCalledWith(expect.stringContaining("preview again"));
 });
 it("removes a newly secret Actor and its nested translations together",async()=>{
   const {state,wolf,set}=setup();
