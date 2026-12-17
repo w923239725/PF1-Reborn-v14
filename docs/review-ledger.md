@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.24** | **P16B-CoreSDK 特批定向补丁** | 按监督会话特批严格限定 2 文件闭环 `P16B-R3-M1`（`actor-locale.ts` 单文档读取 `try/catch` 隔离与单一定时器指数退避、8 次连续 `Conflict` 上限停轮询及新事件恢复）与 `P16B-R3-M2`（`drop.ts` 全扩展类型复制前统一核对显式 `sourcePack` 及全部角色观察者 `readers(a)` 可读性并保护唯一可读 P10 禁用条目的 GM 特批路径）（新增 8 项回归） | 78 文件 / 2,857 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 待审核 |
+| **v1.4.24** | **P16B-CoreSDK 特批定向补丁** | 按监督会话特批严格限定 2 文件闭环 `P16B-R3-M1`（`actor-locale.ts` 单文档读取 `try/catch` 隔离与单一定时器指数退避、8 次连续 `Conflict` 上限停轮询及新事件恢复）与 `P16B-R3-M2`（`drop.ts` 全扩展类型复制前统一核对显式 `sourcePack` 及全部角色观察者 `readers(a)` 可读性并保护唯一可读 P10 禁用条目的 GM 特批路径）（新增 8 项回归） | 78 文件 / 2,857 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 已验收封板 |
 | **v1.4.23** | **P16B-CoreSDK 复审补丁** | 闭环 `v1.4.22` 复审全部 7 项 `P16B-R2-H1`（已加载索引缺文档的异 ID 替代法术不再抛 `RangeError: spell` 拖垮虚拟货架，`currentEntry()` 校验唯一条目可读性）、`P16B-R2-M1`（核心 ID 法术豁免链式 `shadows` 同名异 ID 遮蔽）、`P16B-R2-M2`（`forgetSealed()` 串行队列与脏标记重试确保批量转密与写锁重叠零漏清）、`P16B-R2-M3`（法术商品首次询价解析商品键预载纯法术替代包触发回退）、`P16B-R2-M4` & `L1`（世界物品拖放已让位/不可读/已删扩展法术统一拦截入书）与 `P16B-R2-L2`（仅导入物品译文时同步复核已有 `actor:` 译文）（新增 10 项回归） | 78 文件 / 2,849 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.22** | **P16B-CoreSDK 返工** | 闭环 `v1.4.21` 审查指出的全部 `P16B-H1`～`H2`（禁止 `replacesPacks` 英文名冒充遮蔽核心法术并分离历史法术 ID 解析与新增候选、贯通配置/自发/造物/货架与单品首次询价让位；`sourceOf()` 显式历史 `sourcePack` 严守原包、省略时按当前权限与策略选活跃胜出者）、`P16B-M1`～`M5`（补齐 `previewLocales`/`ready` 无参 `forgetSealed()`/已开合集窗秘密与失权译文清理、同 ID 核心法术保留原 `tier`/规则/完整 `rank`、已加载索引缺文档回退原包、`grants` 重授 `fastMovement`/`scribeScroll` 贯通速度/前置/制造、战士替换 `bonusFeat` 动态增减专长框并冲突保留）及 `P16B-L1`～`L4`（新增 19 项回归及 14.360 双端真机复验） | 78 文件 / 2,839 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.21** | **P16B-CoreSDK** | v1 底层封板下篇（扩展契约与公开 SDK 一次性封板）：声明式变体职业（`archetype.replaces`/`grants` 冲突拦截与 P13/P10 联动）及分页职业子选项池（血脉/领域/巫术/发现/狂暴之力等通用池）；内容包通用让位互斥（`replacesPacks` + `priority` 同 `contentId`/规范名覆写、禁用/卸载零残留恢复，零硬编码外部模块 ID）；`game.system.api.v1` 公开动态主题 `registerTheme`（白名单 CSS 变量与跨世界同步）、光标包 `registerCursorPack`（32/64px 本地安全 PNG 优先接管与回退）、逐文件 GM 授权导入适配器 `registerImportAdapter`、只读立绘映射 `registerArtMap`/`lookupArt` 与纯文字只读面板 `registerPanel`；外部公开 `Actor` 合集及其内嵌项 Babele 原生多语言扩展（严格防剧透、私有合集与未鉴定物品隔离） | 78 文件 / 2,820 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
@@ -79,7 +79,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.24 · P16B-CoreSDK 特批 2 文件定向收口补丁
+### [已验收封板] v1.4.24 · P16B-CoreSDK 特批 2 文件定向收口补丁
 - **交付版本**：`v1.4.24`（基于 `9c7a5c6`；请用 `git diff 9c7a5c6..HEAD` 核验）
 - **本轮补丁范围（严格限定仅改 2 个业务文件闭环 `P16B-R3-M1` 与 `P16B-R3-M2`）**：
   - `P16B-R3-M1`（`src/content/actor-locale.ts`）：`cleanLocales()` 单文档 `getLocaleActor()` 独立 `try/catch` 警告跳过不中断同批其余转密译文清理；`initActorLocales()` 为 `forgetSealed()` 管理唯一 `timer` 与连续 `LabError("Conflict")` 计数器，执行 `Math.min(5000, 50 * 2 ** (conflicts - 1))` 指数退避并在第 8 次连续冲突警告停轮询，新事件到达重新触发全量清理；
@@ -87,7 +87,14 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 78 个测试文件、**2,857 项全部通过**（较 `v1.4.23` 新增 8 项回归），`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq` 及逐字节成员比对）全绿；Gemini 4 Neon 独立只读复核放行；未启动浏览器或临时测试服。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（正式验收封板）**（`0 Critical / 0 High / 0 Medium`，仅 2 项非阻断 Low 备忘，满足 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `9c7a5c6..f1ddb42`（16 文件，+202 / -38 行，业务源码严格限定 `actor-locale.ts`、`drop.ts` 与 `contract.ts` 版本兼容白名单）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（78 文件 / 2,857 项，+8 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。
+  - **双盲审与主审源码核验闭环**：`gpt-6.3-astra` 与 `gemini-4-neon`（均 `xhigh` + `long_context`）并行独立复审并经主审源码复核确认：
+    - `P16B-R3-M1`（`src/content/actor-locale.ts:226-308`）：`cleanLocales()` 对单文档 `getLocaleActor()` 独立 `try/catch` 隔离并记入 `failed`（不中断同批其余转密译文清理，亦不误删未读文档译文）；`forgetSealed()` 维护唯一 `timer` 与连续 `LabError("Conflict")` 指数退避（`50ms → 3200ms`，封顶 `5000ms`），第 8 次连续冲突记录警告并停轮询，新事件到达时清零计数并升级为全量重扫；
+    - `P16B-R3-M2`（`src/character/drop.ts:132-164, 232-233, 281, 320`）：`template(item, p, users)` 接收 `readers(a)`，在 `if (ext)` 复制写入前对全部 7 类扩展条目统一校验显式 `sourcePack === ext.sourcePack` 与全体观察者 `currentEntry(ext, check, u)`，阻断已让位/显式旧来源/不可见/已删/GM 私有合集扩展条目经世界目录拖放落盘或泄露 `ext.en.description`，同时保留唯一可读来源仅被 P10 禁用时的指定 GM 特批路径；
+    - 防返工边界（未触碰 `MODDING.md`/`README`/`ROADMAP`）与 `1.4.24` 全清单（保留 `1.4.23` 兼容、独立样板 `1.0.0`）完全一致。
+  - **非阻断 Low 备忘（留待后续顺手优化）**：① `P16B-R4-L1`（`src/character/drop.ts:154`）对畸形非字符串 `sourcePack` 可收紧为与 `listed()` 一致的显式类型拒收（Foundry v14 `StringField` 已约束字符串且 `sourceOf(ext)` 会覆写为合法来源）；② `P16B-R4-L2`（`src/content/actor-locale.ts:292`）持续持锁第 8 次冲突扫描窗口内到达的新事件将在下一次相关事件到达时全量补扫，后续可按需区分事件脏标记与冲突重试计数。
+  - **阶段签收**：`P16B-CoreSDK` 全部扩展契约、公开 SDK 接口、外部 Actor Babele 翻译及全部审查项（`v1.4.21`～`v1.4.24`）正式验收封板；至此 **`P16A` + `P16B` v1 底层地基全线封板**。
 
 ---
 
