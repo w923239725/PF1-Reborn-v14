@@ -118,11 +118,13 @@ it("keeps GM overrides local to a target, consuming only the actual pools and le
 });
 it("accumulates the minimum nonlethal point per hit, not per skipped or overridden strike",()=>{
   const {p}=lab();
+  p.actor.system.hp.max=2;
   vi.stubGlobal("document",{createElement:()=>({children:[],append(el){this.children.push(el)}})});
   const row={p,offset:0,facts:{die:15,base:9,ac:12,morale:0,marked:false,markedMorale:0,
     pool:{profile:{count:1,faces:6,flat:-3,threshold:20,multiplier:2,extraD6:0},groups:[[1],[2]],confirmation:13,extra:[]}}};
   const result=volleyRows([row,row,row,row],[{},{skip:true},{damage:0},{}]);
   expect(result.changes).toMatchObject([{hp:0,temp:0,care:{before:{nonlethal:0},after:{nonlethal:2}}}]);
+  expect(()=>volleyRows([row,row,row],[{},{},{}])).toThrow("Manual");
 });
 it("replays the same attack and confirmation with local corrections and suppresses duplicate morale",()=>{
   const {p}=lab();

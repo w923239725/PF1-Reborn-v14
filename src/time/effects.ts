@@ -4,21 +4,46 @@ import { byId, allSpells as spells } from "../spells/catalog";
 import { rounds, scale } from "../spells/schema";
 import type { Bonus } from "../spells/engine";
 import { energyTypes } from "../rules/mitigation";
+import type { Ability, Scores } from "../character/rules";
 
 const timer=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),end:z.int(),level:z.int().min(1).max(20),
   kind:z.enum(["spell","condition"]),key:z.string().max(96),energy:z.enum(energyTypes).optional()})
   .refine(v=>(v.key==="resist-energy")===(v.energy!==undefined));
 export type Timed=z.infer<typeof timer>;
-const extras=new Set(["resistance","resist-energy","freedom-of-movement","death-ward","see-invisibility",
-  "heightened-awareness","bulls-strength","cats-grace"]);
+const abilitySpells=new Map<string,Ability>([
+  ["bulls-strength","str"],["cats-grace","dex"],["bears-endurance","con"],
+  ["foxs-cunning","int"],["owls-wisdom","wis"],["eagles-splendor","cha"]
+]);
+export function timerAbilityBonus(v:Timed) {
+  const ability=v.kind==="spell" && abilitySpells.get(v.key);
+  return ability?{ability,value:4}:undefined;
+}
+export function timedAbilityBoosts(a:foundry.documents.Actor):Scores {
+  const boosts:Scores={str:0,dex:0,con:0,int:0,wis:0,cha:0};
+  if (!a.system.timed?.entries?.length) return boosts;
+  for (const timer of visibleTimers(a)) {
+    const b=timerAbilityBonus(timer);
+    if (b) boosts[b.ability]=Math.max(boosts[b.ability],b.value);
+  }
+  return boosts;
+}
+const manualRoutine=new Map<string,"self"|"creature">([
+  ["freedom-of-movement","creature"],["darkvision","creature"],["delay-poison","creature"],
+  ["endure-elements","creature"],["comprehend-languages","self"],["tongues","creature"],
+  ["air-walk","creature"],["overland-flight","self"],["water-walk","creature"]
+]);
+export const routineManualTarget=(id:string)=>manualRoutine.get(id);
+const extras=new Set(["resistance","resist-energy","death-ward","see-invisibility",
+  "heightened-awareness"]);
 export function durationSeconds(spell:typeof spells[number],level:number) {
   if (spell.id==="resistance") return 60;
-  if (spell.id==="bulls-strength" || spell.id==="cats-grace") return 60*level;
+  if (abilitySpells.has(spell.id)) return 60*level;
   return 6*(rounds(spell.rule.duration,level)??0);
 }
 // Pools, reactions and area membership need a combat ledger. Never create
 // a second copy of those sources in the world clock.
-export const timedSpells=spells.filter(({id,rule:r})=>extras.has(id) || r.kind==="auto" && !r.region && !r.damage && !r.healing &&
+export const timedSpells=spells.filter(({id,rule:r})=>extras.has(id) || abilitySpells.has(id) ||
+  manualRoutine.has(id) && !!rounds(r.duration,1) || r.kind==="auto" && !r.region && !r.damage && !r.healing &&
   !r.sr && !r.save && !r.touch && !r.chooseEnergy && !r.counter && r.modifiers?.length &&
   r.modifiers.every(m=>!m.filter && m.stats.every(s=>["ac","attack","save","damage","skill","speed","ref","perception","missileImmunity"].includes(s))) &&
   !!rounds(r.duration,1));

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Actor, designated } from "../character/actor";
-import { changeForm, formProjection, recoverForm, restoreDetached, type FormBackup } from "../core/forms";
+import { changeForm, formProjection, preflightRestore, recoverForm, restoreDetached, type FormBackup } from "../core/forms";
 import { ensureSettled, formRecord } from "../economy/ledger";
 import { report, requireDirector, scope } from "../lab/authority";
 import { events, pending, undoCandidate, type Combat } from "../lab/battle-state";
@@ -16,6 +16,7 @@ export const wildKey="crb-wild-shape";
 const batch=z.strictObject({
   id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","committing","active","clearing","reversing","released","refunded"]),
   placing:id.optional(),
+  code:z.string().regex(/^[A-Za-z0-9]{6,16}$/).optional(),closed:z.literal(true).optional(),
   request:id.optional(),
   combat:id.optional(),anchor:id.optional(),round:z.int().optional(),turn:z.int().optional(),time:z.number(),
   debit:z.strictObject({id,book:z.enum(classes),level:z.int().min(1).max(9),spell:z.string()}).optional(),
@@ -76,7 +77,7 @@ export async function summonProgress(actor:string,user:LabUser,key:{batch:string
     const t=scene.tokens.get(k);
     return t && ownedToken(b,t) && !t.hidden && !t.actor?.system.secret && t.actor?.testUserPermission(user,"OWNER");
   })) return;
-  return {count:b.count,placed:b.tokens.length};
+  return {count:b.count,placed:b.tokens.length,...(b.closed && {closed:b.closed})};
 }
 export async function moveFormBatch(actor:string,form:FormBackup,from:LabToken,to:{scene:string;token:string},checkOnly=false) {
   requireDirector();
@@ -163,6 +164,12 @@ export function ownedToken(b:Batch,t:LabToken) {
   return t.parent.id===b.scene && b.tokens.includes(t.id) && t.actorId===b.template && !t.actorLink &&
     t.getFlag(scope,"summonBatchId")===b.id;
 }
+function restoreBatchProjection(b:Batch) {
+  const a=game.actors.get(b.actor);
+  if (!a || a.system.activePolymorph?.source.split(":").at(-1)!==b.id) return;
+  const t=formProjection(a)??(!a.getFlag(scope,"formBackup")?game.scenes.get(b.scene)?.tokens.get(b.origin):undefined);
+  return t?.actor===a && t.actorLink?t:undefined;
+}
 // The next cell is reserved before creation, but is not a trusted member until acknowledged.
 export async function cancelPlacement(rows:Batch[],b:Batch) {
   const key=b.placing;
@@ -212,6 +219,10 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false,mode:"clock"|"b
   const released=b.phase==="released";
   const reverse=undo || b.phase==="building" || b.phase==="reversing";
   if (b.template && !released) removals(b);
+  if (!b.template && !released) {
+    const t=restoreBatchProjection(b);
+    if (t && !t.getFlag(scope,"formPending")) preflightRestore(t,reverse?b:undefined);
+  }
   b.phase=reverse?"reversing":"clearing";
   await save(rows);
   const a=game.actors.get(b.actor);

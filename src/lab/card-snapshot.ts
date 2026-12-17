@@ -55,18 +55,19 @@ function subject(c:Combat,id:string,p:LabCombatant|undefined,log:ReturnType<type
   const identity=[id,p?.hidden,p?.defeated,a?.uuid,a?.type,a?.prototypeToken?.hidden];
   const token=t && [t.id,t.name,t.x,t.y,t.elevation,t.level,t.width,t.height,t.disposition,t.hidden,t.actorLink,t.actorId,
     t.actor===a,t.object?.isVisible,t.parent.id,t.parent.tokens ? live===t : undefined];
+  const place=digest(t && [p?.hidden,t.x,t.y,t.elevation,t.level,t.width,t.height,t.hidden,t.object?.isVisible,t.parent.id,t.movement?.id]);
   // Timers stay applied until settled; record when each becomes due, not the clock itself.
   const now=game.time?.worldTime??-Infinity;
   const timers=a && visibleTimers(a).map(row=>[row,row.end<=now]);
   const hold=participant(p) ? activeHold(c,id)?.id : undefined;
   const image=digest([identity,token,hold,timers,
     a?.system._source??a?.system,a?.system.hp,a?.system.ac,a?.system.defenses,a?.system.attack,
-    a?.system.damage,a?.system.magic,a?.system.loadout,
+    a?.system.damage,a?.system.magic,a?.system.loadout,a?.system.battle,a?.system.speed,
     a && ["m1Head","labHead","attackMark","techniqueUses","formAttack"].map(k=>a.getFlag?.(scope,k)),
     Array.from(a?.items??[],itemImage),liveGrants(c,id,log)]);
   // The target image still sees routine HP updates; the caster check sees eligibility and cast inputs.
   const sourceImage=selfSource && participant(p) ? digest([identity,token,hold,timers,casterInputs(c,p)]) : image;
-  return {id,a,t,live,image,sourceImage};
+  return {id,a,t,live,image,sourceImage,place};
 }
 
 export function snapshot(turn:ActiveTurn,{source,targets,request,melee}:Subjects) {
@@ -90,10 +91,11 @@ export function snapshot(turn:ActiveTurn,{source,targets,request,melee}:Subjects
 
 export type CardSnapshot=ReturnType<typeof snapshot>;
 
-export function compare(before:CardSnapshot,after:CardSnapshot):"expired"|"ready"|"changed" {
+export function compare(before:CardSnapshot,after:CardSnapshot,pinTargets=false):"expired"|"ready"|"changed" {
   if (before.boundary!==after.boundary || before.rules!==after.rules || before.selection!==after.selection ||
       before.refs.length!==after.refs.length ||
-      before.refs.some((p,i)=>p.a!==after.refs[i].a || p.t!==after.refs[i].t || p.live!==after.refs[i].live) ||
+      before.refs.some((p,i)=>p.a!==after.refs[i].a || p.t!==after.refs[i].t || p.live!==after.refs[i].live ||
+        pinTargets && p.place!==after.refs[i].place) ||
       before.selfTarget!==after.selfTarget || before.refs[0]?.sourceImage!==after.refs[0]?.sourceImage) return "expired";
   return before.fingerprint===after.fingerprint && before.flanks.every((v,i)=>v===after.flanks[i])?"ready":"changed";
 }

@@ -195,6 +195,10 @@ export function economy(e:Entry,deal?:Deal) {
   if (e.purpose==="hazard") return;
   if (!recording() || e.phase!=="done") return;
   const ref=`e:${e.id}`;
+  if (e.purpose==="xp") {
+    capture("battle",()=>[{kind:"battle",ref,text:e.summary,secret:true}]);
+    return;
+  }
   if (e.purpose==="camp") {
     capture("time",()=>[{kind:"time",ref,text:say("全队扎营 8 小时","Party camped for 8 hours"),secret:true}]);
     return;

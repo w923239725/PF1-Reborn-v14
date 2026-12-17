@@ -8,7 +8,7 @@ import { isBook } from "./schema";
 
 export function reservation(c: Combat, event: Event, undo: boolean) {
   if (!event.magic || event.magic.item || event.technique) return null;
-  if ((event.kind==="strike" || event.kind==="series") && event.magic.spell==="combat.trip" && event.magic.debit===null) return null;
+  if (["strike","series","rush","aoo"].includes(event.kind) && event.magic.spell==="combat.trip" && event.magic.debit===null) return null;
   checkGM();
   const p = c.turns.find(candidate => candidate.id === event.source);
   if (!p?.actor || !p.token || p.actor.uuid !== event.magic.owner || p.token.actor !== p.actor ||

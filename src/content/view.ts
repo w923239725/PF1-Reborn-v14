@@ -4,9 +4,32 @@ import { classPools, specialties } from "./character";
 import type { Derived } from "../character/rules";
 import { extension } from "../governance/registry";
 import { appearance } from "../qol/appearance";
-import { embeddedLocale } from "./actor-locale";
+import { embeddedLocale, sealedLocaleItem } from "./actor-locale";
 
 export const readableItem=(item:foundry.documents.Item)=>item.visible && item.testUserPermission(game.user,"OBSERVER");
+
+export function bilingualName(local:string,english:string):string {
+  const title=local.trim().replaceAll("（","(").replaceAll("）",")");
+  const en=english.trim().replaceAll("（","(").replaceAll("）",")");
+  if (!title || !en || normalize(title)===normalize(en)) return title || en;
+  const suffix=/\s*\(([^()]*)\)$/.exec(title);
+  if (suffix && normalize(suffix[1])===normalize(en)) return `${title.slice(0,suffix.index).trim()} (${en})`;
+  return `${title} (${en})`;
+}
+
+export const searchKey=(s:string)=>normalize(s).replace(/[\s\p{P}]+/gu,"");
+export function nameQuery(query:string) {
+  const normalized=normalize(query),whole=searchKey(normalized);
+  const mixed=/\p{Script=Han}/u.test(normalized) && /[a-z]/.test(normalized);
+  const parts=mixed?normalized.match(/[\p{Script=Han}]+|[a-z]+[0-9]*|[0-9]+/gu)??[]:[];
+  return (terms:readonly string[])=>!normalized || (whole?
+    terms.some(s=>s.includes(whole)) || parts.length>1 && parts.every(p=>terms.some(s=>s.includes(p))):
+    terms.some(s=>s.includes(normalized)));
+}
+export function searchNames(query:string) {
+  const match=nameQuery(query);
+  return (terms:readonly (string|undefined|null)[])=>match(terms.filter((s):s is string=>!!s).map(searchKey));
+}
 
 export function visibleRanks(actor:foundry.documents.Actor,d:Derived) {
   const ids=new Set([...actor.items].filter(i=>i.type==="skill" && readableItem(i)).map(i=>i.id));
@@ -43,19 +66,19 @@ export function matchesName(query:string) {
   if (!q) return ()=>true;
   const locales=game.settings.get(localeScope,"locales"),legacy=game.settings.get(localeScope,"translations");
   const current=own(locales,language()),chinese=own(locales,"cn");
-  const contains=(s:string)=>s.includes(q);
+  const match=nameQuery(q);
   return (e:Entry)=>{
     let terms=keys.get(e);
     if (!terms) {
-      terms=publicNames(e).map(normalize);
+      terms=publicNames(e).map(searchKey);
       keys.set(e,terms);
     }
-    if (terms.some(contains)) return true;
+    if (match(terms)) return true;
     const local=own(current,e.contentId),cn=own(chinese,e.contentId),old=own(legacy,e.docId);
     if (!local && !cn && !old) return false;
     const title=publicLocaleText(own(cn,"name"),"name")??publicLocaleText(own(old,"name"),"name");
-    return [title,publicLocaleText(own(local,"name"),"name"),publicLocaleText(own(local,"displayName"),"displayName")]
-      .some(s=>s && contains(normalize(s)));
+    const overlays=[title,publicLocaleText(own(local,"name"),"name"),publicLocaleText(own(local,"displayName"),"displayName")];
+    return match(terms.concat(overlays.flatMap(s=>s?[searchKey(s)]:[])));
   };
 }
 export function displayLabel(e:Entry,code?:string) {
@@ -91,7 +114,7 @@ export function skillLabels(actor:foundry.documents.Actor) {
 }
 export function itemView(item:foundry.documents.Item) {
   const s=item.system;
-  if (s?.identified===false)
+  if (sealedLocaleItem(item))
     return {name:appearance(s),description:game.i18n.lang==="cn"?"未鉴定":"Unidentified",aliases:[] as string[]};
   const e=catalogById.get(s?.contentId??"");
   const title=publicName(item.name);

@@ -3,7 +3,8 @@ import { report } from "../lab/authority";
 import { button, esc } from "../spells/display";
 import { openDepth } from "./panel";
 import { openParty } from "./party-panel";
-import { dueLabels, eligibleDepthActor, say, view } from "./service";
+import { initPartyInvites } from "./party-invites";
+import { dueLabels, eligibleDepthActor, expiredLabels, say, view } from "./service";
 import { healthState, lifeLabel } from "./health";
 import { levelCount } from "./rules";
 
@@ -15,12 +16,13 @@ function control(root:HTMLElement,key:string,label:string,run:()=>Promise<void>)
   button(root,key,run);
   root.lastElementChild!.textContent=label;
 }
-function due(a:Actor) {
+function due(a:Actor,includeDue=true,prior:{now?:number;round?:number}={}) {
   if (!director() || !a.system.survival || a.system.venue!=="none" || !eligibleDepthActor(a)) return;
-  const labels=dueLabels(view(a));
+  const v=view(a),labels=[...(includeDue?dueLabels(v):[]),...expiredLabels(v,prior)];
   if (labels.length) ui.notifications.warn(esc(`${a.name} · ${labels.join(" / ")} · ${say("打开生存面板","Open survival panel")}`));
 }
 export function initDepth() {
+  initPartyInvites();
   Hooks.on("renderActorDirectory",(_,html)=>{
     control(html.querySelector<HTMLElement>(".directory-header")??html,"party",say("全队速查与扎营","Party overview & camp"),openParty);
   });
@@ -49,12 +51,17 @@ export function initDepth() {
     if (a && a.system.venue==="none" && eligibleDepthActor(a))
       control(html.querySelector<HTMLElement>(".reborn-turn")??html,"depth",say("本回合伤情","Turn health"),()=>openDepth(a));
   });
-  Hooks.on("combatTurnChange",c=>{
+  Hooks.on("combatTurnChange",(c,previous,current)=>{
     if (game.combat!==c || !c.started) return;
     try {
-      for (const p of c.turns) if (p.actor && (p===c.combatant || p.actor.system.survival?.ward)) {
+      const prior=previous && current && current.round>previous.round?{round:previous.round}:{};
+      const seen=new Set<Actor>();
+      for (const p of c.turns) if (p.actor) {
         if (p.actor.system.survival?.ward) {p.actor.reset();p.actor.render(false);}
-        if (p===c.combatant) due(p.actor);
+        const acting=p.actor===c.combatant?.actor;
+        if (!seen.has(p.actor) && (acting || prior.round!==undefined && p.actor.system.survival?.afflictions.length)) {
+          seen.add(p.actor);due(p.actor,acting,prior);
+        }
       }
     } catch(error) {report(error);}
   });
@@ -73,14 +80,14 @@ export function initDepth() {
     else if (c===game.combat && ("flags" in changes || "flags.pf1-reborn.events" in changes))
       for (const {actor} of c.turns) if (actor?.system.survival?.ward) {actor.reset();actor.render(false);}
   });
-  Hooks.on("updateWorldTime",(_,delta)=>{
+  Hooks.on("updateWorldTime",(now,delta)=>{
     if (!game.ready) return;
     for (const a of worldAndTokens()) {
       const s=a.system.survival;
       if (!s) continue;
       try {
         if (s.ward || a.system.timed.entries.length) a.render(false);
-        if (delta>0 && (s.saves.length || s.afflictions.length)) due(a);
+        if (delta>0 && (s.saves.length || s.afflictions.length)) due(a,true,{now:Math.floor(now-delta)});
       } catch(error) {report(error);}
     }
   });

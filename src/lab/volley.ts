@@ -1,7 +1,7 @@
 import { resolveAttack, type AttackFacts } from "../rules/attack";
 import { missed } from "../chronicle/record";
 import { recording } from "../chronicle/service";
-import { loadout, selected, type Scheme } from "../rules/loadout";
+import { defaultLoadout, loadout, selected, type Scheme } from "../rules/loadout";
 import type { Use } from "../rules/pools";
 import { bonuses } from "../spells/effects";
 import { stacked } from "../spells/engine";
@@ -12,12 +12,12 @@ import { battleSignal, localDice } from "../lifecycle";
 import { attackFacts, breakdown } from "./attack";
 import { costFor, start } from "./battle";
 import { hitChange } from "./battle-ledger";
-import { disabled, events, member, statuses, tactics, type Combat, type Event, type Participant } from "./battle-state";
+import { combatLabel, disabled, events, member, statuses, tactics, type Combat, type Event, type Participant } from "./battle-state";
 import { attackDefense, trackHit } from "../defense/resolution";
 import { obscurity, smiteDefense, targetBonuses } from "../defense/state";
 import { healthState, profile as healthProfile } from "../depth/health";
 import { changeHP, snapshot as vitals } from "../depth/rules";
-import { cardStamp, say, submit, type Edit, type Line, type Proposal } from "./cards";
+import { auditDeclaration, cardStamp, say, submit, type Declaration, type Edit, type Line, type Proposal } from "./cards";
 import { verdict } from "./outcomes";
 import { grapple, veil } from "./relations";
 import { rollAttack } from "./rolls";
@@ -26,9 +26,10 @@ import { rangedAttack, requireLine } from "./space";
 import type { ActiveTurn } from "./turn";
 
 interface Strike {scheme?:Scheme;offset:number;extra?:boolean}
-interface Rolled extends Strike {p:Participant;facts:AttackFacts;trip?:AttackFacts;rolls?:string}
+interface Rolled extends Strike {p:Participant;facts:AttackFacts;trip?:AttackFacts;rolls?:string;targetLabel?:string}
+interface SpecialAttack {event:Event;draft:Declaration;verify:(turn:ActiveTurn)=>void}
 export function routine(source:Participant,id:string,full:boolean,extra:boolean):Strike[] {
-  const bag=loadout.parse(source.actor.system.loadout);
+  const bag=loadout.parse(source.actor.system.loadout??defaultLoadout);
   const scheme=bag.profiles.find(s=>s.id===id);
   if (id && !scheme) throw new LabError("Invalid");
   if (!full) return [{scheme,offset:0}];
@@ -78,7 +79,7 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
   for (const [i,row] of rows.entries()) {
     const {p,scheme,offset}=row;
     const extra=row.extra?say("（额外一击）"," (extra attack)"):"";
-    const title=`${scheme?.name??say("攻击","Attack")}${extra} ${offset>=0?"+":""}${offset} → ${p.token.name}`;
+    const title=`${scheme?.name??say("攻击","Attack")}${extra} ${offset>=0?"+":""}${offset} → ${row.targetLabel??p.token.name}`;
     const rolls=row.rolls??originalDice(row.facts);
     const hp=balances.get(p.id)??{p,value:p.actor.system.hp.value,temp:p.actor.system.hp.temp,nonlethal:0,
       fallen:p.defeated || grounded(healthState(p.actor))};
@@ -163,8 +164,8 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
   return {uses,changes,results,lines,trips,...spentDefense};
 }
 
-function strikeOrder(c:Combat,source:Participant,targets:Participant[],id:string,full:boolean) {
-  if (source.id!==c.combatant?.id || disabled(c,source) || !targets.length ||
+function strikeOrder(c:Combat,source:Participant,targets:Participant[],id:string,full:boolean,special?:SpecialAttack) {
+  if (special?.event.kind!=="aoo" && source.id!==c.combatant?.id || disabled(c,source) || !targets.length ||
       targets.some(t=>t.actor.uuid===source.actor.uuid)) throw new LabError("Manual");
   const strikes=routine(source,id,full,stacked(bonuses(c,source),"extraAttack")>0);
   if (grapple(c,source.id) && strikes.some(s=>s.scheme?.style==="twoHanded" || s.scheme?.style==="bow")) throw new LabError("Blocked");
@@ -172,24 +173,26 @@ function strikeOrder(c:Combat,source:Participant,targets:Participant[],id:string
   return strikes;
 }
 
-function shot(c:Combat,source:Participant,p:Participant,{scheme,offset,extra}:Strike,intent:ActiveTurn["intent"]) {
+function shot(c:Combat,source:Participant,p:Participant,{scheme,offset,extra}:Strike,intent:ActiveTurn["intent"],special?:SpecialAttack) {
   if (p.defeated || !intent && !p.token.object?.isVisible) throw new LabError("Manual");
   requireLine(source.token,p.token);
   const actor=scheme && scheme.id!==selected(source.actor)?.id?
     source.actor.clone({[source.actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):source.actor;
   if (selected(actor)?.id!==scheme?.id) throw new LabError("Conflict");
   const from={...source,id:source.id,actor,token:source.token};
-  const profile=damageProfile(actor,bonuses(c,from),rangedAttack(source.token,p.token,scheme));
-  if (!profile.count) throw new LabError("Manual");
+  const ranged=rangedAttack(source.token,p.token,scheme);
+  if (special && ranged) throw new LabError("Manual");
+  const profile=damageProfile(actor,bonuses(c,from),ranged);
+  if (!profile.count && !special) throw new LabError("Manual");
   return {p,from,scheme,offset,profile,extra};
 }
 
 type Shot=ReturnType<typeof shot>;
 type Rolls=Awaited<ReturnType<typeof rollAttack>>;
-function shotFacts(c:Combat,{p,from,offset,profile}:Shot,rolls:Rolls,revealed:boolean) {
+function shotFacts(c:Combat,{p,from,offset,profile}:Shot,rolls:Rolls,revealed:boolean,charge=false) {
   const facts=attackFacts({rolls},from.actor,p.actor,"normal","physical",p.token,profile);
   if (!facts.percentile) throw new LabError("InvalidRoll");
-  facts.tactics=tactics(c,from,p,facts.percentile);
+  facts.tactics=tactics(c,from,p,facts.percentile,0,charge);
   facts.base+=offset;
   applyMagic(c,from,p,facts,revealed);
   return facts;
@@ -240,44 +243,53 @@ function replayDefense(c:Combat,{from,p}:Shot,f:AttackFacts,original:AttackFacts
   }
 }
 
-export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean,requireApproval=false,revealConfirmed=false) {
+export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean,requireApproval=false,
+                             revealConfirmed=false,special?:SpecialAttack) {
   const c=turn.combat;
-  const strikes=strikeOrder(c,source,targets,id,full);
-  const base=start(turn,source,targets,full?"series":"strike");
+  special?.verify(turn);
+  const strikes=strikeOrder(c,source,targets,id,full,special);
+  const base=special?.event??start(turn,source,targets,full?"series":"strike");
+  const title=`${combatLabel(c,source)} · ${special?game.i18n.localize(`Reborn.Battle.${base.kind}`):
+    say(full?"全力攻击":"攻击",full?"Full attack":"Strike")}`;
   const targetIds=targets.map(p=>p.id);
   const expected=cardStamp(turn,source.id,targetIds,base.request);
-  const cost=costFor(turn,source,base,full?"full":"standard");
+  const cost=special?undefined:costFor(turn,source,base,full?"full":"standard");
   if (veil(c,source.id)==="invisible") {
     if (turn.intent && !revealConfirmed) throw new LabError("StaleTurn");
     if (!revealConfirmed && !await confirm(say("破隐","Reveal"),game.i18n.localize("Reborn.Battle.breakAttack"))) return;
     base.reveal=true;
   }
   turn.intent?.verify();
-  const shots=strikes.map((strike,i)=>shot(c,source,targets[i%targets.length],strike,turn.intent));
+  const shots=strikes.map((strike,i)=>shot(c,source,targets[i%targets.length],strike,turn.intent,special));
   battleSignal(c,base,"actionDeclared");
   const original:(Rolled & {dice:Rolls})[]=[];
   for (const current of shots) {
     const {from,p,scheme,offset,profile,extra}=current;
     const rolls=await rollAttack("normal",from.actor,p.token,profile,!turn.intent);
     localDice(rolls[0]);
-    const facts=shotFacts(c,current,rolls,!!base.reveal && original.length>0);
+    const targetLabel=combatLabel(c,p);
+    if (special) await auditDeclaration(turn,special.draft,{target:p.id,label:`${title} → ${targetLabel}`,damage:0,
+      detail:say("原骰；核对后手裁。","Original dice; verify before adjudicating manually."),
+      rolls:rolls.map(r=>`${r.formula}: ${r.dice.flatMap(d=>d.values).join(", ")}`).join(" · ")});
+    const facts=shotFacts(c,current,rolls,!!base.reveal && original.length>0,base.kind==="rush");
     await attackDefense(c,from,p,facts,original.filter(row=>row.p.id===p.id).length);
     const trip=tripFacts(c,current,facts,!!base.reveal);
     if (trip) await attackDefense(c,from,p,trip);
-    original.push({p,scheme,offset,facts,extra,trip,dice:rolls,rolls:originalDice(facts)});
+    original.push({p,scheme,offset,facts,extra,trip,dice:rolls,rolls:originalDice(facts),targetLabel});
   }
   battleSignal(c,base,"actionRolled");
-  const title=`${source.token.name} · ${say(full?"全力攻击":"攻击",full?"Full attack":"Strike")}`;
   function written() {
     const log=events(c);
     const ref=log.find(e=>e.id===base.id)?.card?.id;
     return ref?log.filter(e=>e.card?.id===ref && e.phase==="done"):[];
   }
   const plan=(rolled:Rolled[],rebasedAt=0):Proposal=>({title,cost,attack:true,size:rolled.length,requireApproval,request:base.request,
+    manualDamage:!!special && !shots[0].profile.count,verify:special?.verify,
     refresh:live=>{
       if (live.combat!==c) throw new LabError("StaleTurn");
+      special?.verify(live);
       const current=member(c,source.id),fresh=targetIds.map(id=>member(c,id));
-      const order=strikeOrder(c,current,fresh,id,full);
+      const order=strikeOrder(c,current,fresh,id,full,special);
       if (order.length!==strikes.length || order.some((s,i)=>s.scheme?.id!==strikes[i].scheme?.id ||
           s.offset!==strikes[i].offset || s.extra!==strikes[i].extra)) throw new LabError("Manual");
       const next=written().reduce((n,e)=>n+e.card!.count,0);
@@ -285,14 +297,14 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
         if (i<next) return saved;
         const p=fresh[i%fresh.length];
         if (p.token!==saved.p.token || p.actor!==saved.p.actor) throw new LabError("StaleTurn");
-        const s=shot(c,current,p,order[i],live.intent);
+        const s=shot(c,current,p,order[i],live.intent,special);
         const revealed=!!base.reveal && i>0;
-        const facts=shotFacts(c,s,saved.dice,revealed);
+        const facts=shotFacts(c,s,saved.dice,revealed,base.kind==="rush");
         const prior=original.slice(next,i).filter(row=>row.p.id===p.id).length;
         replayDefense(c,s,facts,saved.facts,prior);
         const trip=tripFacts(c,s,facts,!!base.reveal);
         if (trip) replayDefense(c,s,trip,saved.trip,0);
-        return {...saved,p,scheme:s.scheme,facts,trip};
+        return {...saved,p,scheme:s.scheme,facts,trip,targetLabel:combatLabel(c,p)};
       }),next);
     },
     build:(first,count,edits)=>{
@@ -309,5 +321,5 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
     }
     return {event,lines};
   }});
-  await submit(turn,expected,plan(original));
+  await submit(turn,expected,plan(original),special?.draft);
 }

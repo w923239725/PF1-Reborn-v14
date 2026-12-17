@@ -154,6 +154,13 @@ it("reports raw overspending, suppressed equipment, bans, source loss, manual ch
     expect(result.rows.some(r=>r.code===code),code).toBe(true);
   expect(result.green).toEqual(["exceptions"]);
 });
+it("includes the combat trick slot in the rogue's total feat allowance",()=>{
+  const {actor}=fixture(build(2,"rogue"));
+  actor.system.build.steps[0].feats=["ironWill","toughness"];
+  actor.system.build.steps[1].choice="combatTrick";
+  actor.system.build.steps[1].feats=["dodge"];
+  expect(audit(actor).rows.some(r=>r.category==="featCount")).toBe(false);
+});
 it("checks raw specialty investments once and never counts spontaneous capacity as unprepared",()=>{
   const {actor,add}=fixture(build(3,"sorcerer"));
   add("skill-perform-dance","skill",{rank:7,branch:"Stage"});
@@ -198,10 +205,25 @@ it("persists only opaque decisions; rescans before writing and distinguishes rev
   await markFinding(actor,issue(),"revoke","reopen");
   expect(audit(actor).red).toBe(1);
   await markFinding(actor,issue(),"review","read");
-  game.user=player;expect(audit(actor).waived).toBe(1);
+  game.user=player;expect(audit(actor)).toMatchObject({waived:0,reviewed:1,red:1});
   await expect(readReceipt(ref,actor.uuid)).rejects.toThrow();
   actor.system.build.scores.str=11;
   expect(audit(actor).red).toBe(1);
+});
+it("keeps pre-drain INT and favored ranks, and audits enabled feats and spontaneous spells separately",()=>{
+  const {actor,add}=fixture(build(1,"sorcerer"));
+  const step=actor.system.build.steps[0];
+  step.fcb="skill";step.ranks={a:1,b:1,c:1,d:1,e:1};
+  actor.system.abilityDrain={int:4};
+  step.feats=["ironWill","dodge"];
+  const extra=add("improvedInitiative","feat",{enabled:false});
+  const codes=()=>audit(actor).rows.map(r=>r.code);
+  expect(codes()).not.toContain("excess");
+  expect(codes()).not.toContain("excessFeats");
+  extra.system.enabled=true;
+  actor.system.spellSlots["sorcerer-1"]={known:["a","b","c"]};
+  expect(codes()).toEqual(expect.arrayContaining(["excessFeats","excessKnown"]));
+  expect(codes()).not.toContain("free");
 });
 it("does not inspect requirements or fetch the ledger while installing a sheet button",()=>{
   const {actor}=fixture();

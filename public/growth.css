@@ -1,0 +1,186 @@
+.pf1-reborn-growth-window {
+  max-width: 98vw;
+}
+
+.pf1-reborn-growth-window .window-content {
+  min-height: 0;
+  overflow: auto;
+}
+
+.pf1-reborn-growth {
+  --growth-ink: #f0eadc;
+  --growth-muted: #c6c2b5;
+  --growth-gold: #e4c283;
+  --growth-line: #5c5b4a;
+  --growth-panel: #202b29;
+  display: grid;
+  grid-template-columns: minmax(12rem, 26%) minmax(0, 1fr);
+  gap: .55rem;
+  height: min(68vh, 42rem);
+  min-height: 0;
+  max-width: 100%;
+  padding: .5rem;
+  color: var(--growth-ink);
+  background: #141d1b;
+  border: 1px solid var(--growth-line);
+  border-radius: .4rem;
+  color-scheme: dark;
+}
+
+.pf1-reborn-growth [hidden] { display: none !important; }
+.pf1-reborn-growth h3, .pf1-reborn-growth h4 { color: var(--growth-gold); margin: .15rem 0 .45rem; }
+.pf1-reborn-growth p { margin: .2rem 0 .55rem; }
+.pf1-reborn-growth small { color: var(--growth-muted); }
+.pf1-reborn-growth :focus-visible { outline: 2px solid var(--growth-gold); outline-offset: 1px; }
+.pf1-reborn-growth label { overflow-wrap: anywhere; }
+.pf1-reborn-growth input:not([type="checkbox"]), .pf1-reborn-growth select {
+  color: var(--growth-ink);
+  background: #101917;
+  border-color: #817c64;
+  min-width: 0;
+}
+.pf1-reborn-growth button {
+  --button-text-color: var(--growth-ink);
+  --button-background-color: #283a34;
+  --button-border-color: #6f7968;
+  color: var(--growth-ink);
+  background: #283a34;
+  border-color: #6f7968;
+  min-width: 0;
+  min-height: 26px;
+  width: auto;
+  white-space: normal;
+}
+.pf1-reborn-growth button:hover:not(:disabled),
+.pf1-reborn-growth button[aria-current="step"],
+.pf1-reborn-growth button[aria-pressed="true"] {
+  color: #fff3d4;
+  background: #52614a;
+  border-color: var(--growth-gold);
+}
+.pf1-reborn-growth [data-growth-summary] {
+  overflow: auto;
+  padding: .65rem;
+  border: 1px solid var(--growth-line);
+  border-inline-start: .2rem solid var(--growth-gold);
+  border-radius: .3rem;
+  background: #25322c;
+  overflow-wrap: anywhere;
+}
+.pf1-reborn-growth [data-growth-summary] dl { margin: .65rem 0; font-variant-numeric: tabular-nums; }
+.pf1-reborn-growth [data-growth-summary] dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .35rem;
+  padding: .25rem 0;
+  border-bottom: 1px solid var(--growth-line);
+}
+.pf1-reborn-growth [data-growth-summary] dd { margin: 0; text-align: end; white-space: nowrap; }
+.pf1-reborn-growth .growth-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: .4rem;
+}
+.pf1-reborn-growth .growth-authority { margin: 0; color: var(--growth-muted); }
+.pf1-reborn-growth .growth-steps,
+.pf1-reborn-growth .growth-actions,
+.pf1-reborn-growth .growth-spell-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.pf1-reborn-growth .growth-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .55rem;
+  border: 1px solid var(--growth-line);
+  border-radius: .3rem;
+  background: var(--growth-panel);
+}
+.pf1-reborn-growth .growth-actions { justify-content: flex-end; }
+.pf1-reborn-growth [data-growth-message] { color: #ffd18e; margin: 0; }
+.pf1-reborn-growth [data-growth-stage] > label { display: grid; gap: .15rem; margin-block: .35rem; }
+.pf1-reborn-growth [data-growth-stage] label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+}
+.pf1-reborn-growth [data-growth-stage] label > :is(select, input:not([type="checkbox"])) { width: 100%; }
+.pf1-reborn-growth .growth-hp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, 8rem) auto;
+  gap: .4rem;
+  align-items: end;
+}
+.pf1-reborn-growth .growth-hp label { display: grid; }
+.pf1-reborn-growth .growth-boost { margin-top: .55rem; }
+.pf1-reborn-growth .growth-abilities {
+  display: grid;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  gap: .3rem;
+  text-align: center;
+}
+.pf1-reborn-growth .growth-abilities > div {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .2rem;
+}
+.pf1-reborn-growth .growth-abilities > div > :is(span,strong) { grid-column: span 2; }
+.pf1-reborn-growth .growth-abilities button { padding: .1rem; }
+.pf1-reborn-growth .growth-skill-bar {
+  position: sticky;
+  top: -.55rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .25rem .65rem;
+  flex-wrap: wrap;
+  padding: .35rem;
+  margin-bottom: .2rem;
+  border-bottom: 1px solid var(--growth-line);
+  background: #25322c;
+}
+.pf1-reborn-growth [data-growth-budget] { font-variant-numeric: tabular-nums; }
+.pf1-reborn-growth [data-growth-budget][data-state="ok"] { color: #b4e1a6; }
+.pf1-reborn-growth [data-growth-budget][data-state="bad"] { color: #ffaba2; }
+.pf1-reborn-growth .growth-skill-table {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 1px .5rem;
+}
+.pf1-reborn-growth .growth-skill {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 1em 1.6em 3.2em;
+  align-items: center;
+  gap: .2rem;
+  min-height: 27px;
+  padding-inline: .25rem;
+  background: #26342e;
+  font-variant-numeric: tabular-nums;
+}
+.pf1-reborn-growth .growth-skill-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pf1-reborn-growth .growth-skill input[type="number"] { height: 25px; padding: 0 .15rem; }
+.pf1-reborn-growth .growth-skill[data-invalid="true"] { outline: 1px solid #ffaba2; outline-offset: -1px; }
+.pf1-reborn-growth [data-class-options], .pf1-reborn-growth [data-picked-options], .pf1-reborn-growth .growth-spells {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .3rem;
+  margin-block: .35rem;
+}
+.pf1-reborn-growth .growth-spell-controls input { flex: 1 1 8rem; }
+.pf1-reborn-growth .growth-ring { margin-top: .6rem; padding-top: .45rem; border-top: 1px solid var(--growth-line); }
+
+@media (max-width: 760px) {
+  .pf1-reborn-growth { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
+  .pf1-reborn-growth [data-growth-summary] { max-height: 15vh; }
+  .pf1-reborn-growth [data-growth-summary] dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .1rem .5rem; }
+}
+@media (max-width: 460px) {
+  .pf1-reborn-growth .growth-skill-table, .pf1-reborn-growth .growth-spells { grid-template-columns: minmax(0,1fr); }
+  .pf1-reborn-growth .growth-abilities { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}

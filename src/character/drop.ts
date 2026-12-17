@@ -7,7 +7,7 @@ import { itemType, technique } from "../rules/technique";
 import { slotKey, spontaneous } from "../spells/books";
 import { liveSpells, byId } from "../spells/catalog";
 import { esc, tr } from "../spells/display";
-import { classes, type SpellDefinition } from "../spells/schema";
+import { classes, isBook, type Book, type SpellDefinition } from "../spells/schema";
 import { character, cn, designated, guard, label, stamp, type Actor } from "./actor";
 import { admit, notice, objective, strict } from "../prereq/admission";
 import { context } from "../prereq/context";
@@ -20,6 +20,8 @@ import { currentEntry, extension, listed, sourceOf } from "../governance/registr
 import { decision } from "../governance/policy";
 import { extensionId } from "../governance/sources";
 import { approval, itemRefs, restricted } from "../governance/changes";
+import { sealedLocaleItem } from "../content/actor-locale";
+import { publicLocaleText } from "../content/locale";
 
 type Item = foundry.documents.Item & {documentName:string; uuid:string};
 type Data = Record<string, unknown>;
@@ -27,7 +29,8 @@ type Type = "gear"|"spell"|"feat"|"buff"|"race"|"class"|"trait"|"skill";
 type Source = {uuid:string; id:string; pack?:string};
 type Template = {name:string; type:Type; system:Data; spell?:SpellDefinition; feat?:string};
 type BookPlan = {key:string; known:string[]; notice:string} | {key?:never; notice:string};
-type Drag = {type:"Item"; uuid?:unknown};
+type Drag = {type:"Item"; uuid?:unknown;pf1Quick?:unknown};
+export type DropIntent = {mode:"auto"|"card"}|{mode:"book";book?:Book;level?:number};
 
 const sourceFlag = "dropSource";
 const worldPath = /^Item\.([A-Za-z0-9]{16})$/;
@@ -51,9 +54,11 @@ const path = (uuid:unknown):Source|undefined => {
   if (pack?.[0]===uuid) return {uuid,pack:pack[1],id:pack[2]};
 };
 
+export const dropTarget=(a:Actor)=>a.type==="character" && !a.isToken && !a.system.secret && !a.system.bond &&
+  !a.system.masterLink && (!a.system.venue || a.system.venue==="none") && game.actors.get(a.id)===a &&
+  a.isOwner && a.testUserPermission(game.user,"OWNER");
 function target(a:Actor) {
-  if (a.type!=="character" || a.isToken || game.actors.get(a.id)!==a ||
-      !a.isOwner || !a.testUserPermission(game.user,"OWNER")) throw blocked();
+  if (!dropTarget(a)) throw blocked();
 }
 
 function worldItem(id:string) {
@@ -73,7 +78,7 @@ function verifySource(a:Actor,p:Source,item?:Item) {
   const users = readers(a);
   const world = p.pack ? undefined : worldItem(p.id);
   const pack = p.pack ? game.packs.get(p.pack) : undefined;
-  if (p.pack ? !pack || pack.documentName!=="Item" || !canRead(pack,users)
+  if (p.pack ? !pack || pack.documentName!=="Item" || pack.index?.has(p.id)===false || !canRead(pack,users)
       : !world || world.documentName!=="Item" || world.uuid!==p.uuid || world.parent || !canRead(world,users)) throw blocked();
   if (item && (item.documentName!=="Item" || item.parent || item.uuid!==p.uuid || item.id!==p.id ||
       (!p.pack && item!==world) || !canRead(item,users))) throw blocked();
@@ -82,10 +87,11 @@ function verifySource(a:Actor,p:Source,item?:Item) {
 async function resolve(a:Actor,p:Source) {
   target(a);
   verifySource(a,p);
+  const user=game.user,pack=p.pack?game.packs.get(p.pack):undefined;
   const utils = foundry.utils as typeof foundry.utils & {fromUuid(uuid:string):Promise<Item|null>};
   const item = await utils.fromUuid(p.uuid);
   target(a);
-  if (!item) throw blocked();
+  if (!item || game.user!==user || p.pack && game.packs.get(p.pack)!==pack) throw blocked();
   verifySource(a,p,item);
   return item;
 }
@@ -136,12 +142,20 @@ function verifySpell(id:string,users:LabUser[]) {
   return spell;
 }
 
+export function dropTemplate(item:foundry.documents.Item) {
+  const s=record(item.system);
+  return !!path(item.uuid) && !item.parent && !!s && types.some(t=>t===item.type) &&
+    !sealedLocaleItem(item) && !s.secret && !s.private && !s.locked && !s.reserved && !s.product &&
+    !s.stock && !s.container && !s.summon &&
+    !["financeStep","itemUse","tradeGood","techniqueUses","packing","packDrops","prepBatch","summonBatchId","summon","summonProfile"]
+      .some(key=>item.getFlag(scope,key));
+}
+
 function template(item:Item,p:Source,users:LabUser[]):Template {
   const type = types.find(t=>t===item.type);
   const s = record(item.system);
   if (!type || !s) throw invalid();
-  if (s.identified===false || s.secret || s.private || s.locked || s.reserved || s.product ||
-      item.getFlag(scope,"financeStep") || item.getFlag(scope,"itemUse")) throw blocked();
+  if (!dropTemplate(item)) throw blocked();
   const name = plain(item.name,256);
   if (!name || /[\r\n\t]/.test(name)) throw invalid();
   const system:Data = {};
@@ -229,10 +243,11 @@ function protectsUndo(a:Actor, raw:Data) {
     undo.daily===JSON.stringify([raw.spellSlots,raw.lastRest,raw.extensions,raw.rulings]);
 }
 
-function bookPlan(a:Actor,s:SpellDefinition|undefined,hero?:Derived):BookPlan {
+function bookPlan(a:Actor,s:SpellDefinition|undefined,hero?:Derived,pick?:{book?:Book;level?:number}):BookPlan {
   if (s && extensionId(s.id) && verifySpell(s.id,readers(a))!==s) throw blocked();
-  const reference = say("仅保留法术参考","Kept as a spell reference");
-  const bindings = s && hero ? s.bindings.filter(b=>(b.book==="wizard" || spontaneous(b.book)) &&
+  const reference = pick?say("未修改法术书","Spellbook unchanged"):say("仅保留法术参考","Kept as a spell reference");
+  const bindings = s && hero ? s.bindings.filter(b=>(pick || b.book==="wizard" || spontaneous(b.book)) &&
+    (!pick?.book || b.book===pick.book) && (pick?.level===undefined || b.level===pick.level) &&
     casting(hero,b.book,b.level).unlocked) : [];
   if (!s || !hero || bindings.length!==1) return {notice:`${reference} · ${bindings.length>1
     ? say("多个职业可用，请手动选择法术书","Multiple eligible classes; choose the book manually")
@@ -261,7 +276,7 @@ function existing(a:Actor,t:Template,p:Source) {
     (t.feat && featKey(i.name,i.system.contentId)===t.feat)));
 }
 
-async function apply(a:Actor,p:Source,item:Item,initial:Template) {
+async function apply(a:Actor,p:Source,item:Item,initial:Template,intent:DropIntent) {
   if (initial.type!=="spell" && existing(a,initial,p))
     return ui.notifications.info(say("卡上已有此模板。","This template is already on the card."));
   const expected = stamp(a);
@@ -282,10 +297,11 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
     Object.assign(t.system,sourceOf({...item.system,...t.system}));
     if (JSON.stringify(initial)!==JSON.stringify(t)) throw new LabError("Conflict");
     const hero = a.system.build && t.type==="spell" ? character(a) : undefined;
-    const plan = t.type==="spell" ? bookPlan(a,t.spell,hero) : undefined;
+    const plan = t.type==="spell" && intent.mode!=="card"
+      ? bookPlan(a,t.spell,hero,intent.mode==="book"?intent:undefined) : undefined;
     const found = existing(a,t,p);
     let added:string|undefined;
-    if (!found) {
+    if (!found && intent.mode!=="book") {
       const sort=t.type==="trait"?Math.max(0,...[...a.items].filter(i=>i.type==="trait").map(i=>i.sort??0))+1:undefined;
       const [saved] = await a.createEmbeddedDocuments("Item",[{name:t.name,type:t.type,system:t.system,...(sort && {sort}),
         flags:{[scope]:{[sourceFlag]:p.uuid}}}],options);
@@ -296,7 +312,7 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
       target(a);
       guard(a,expected,added);
       verifySource(a,p,item);
-      const live = bookPlan(a,t.spell,character(a));
+      const live = bookPlan(a,t.spell,character(a),intent.mode==="book"?intent:undefined);
       if (live.key) {
         if (live.key!==plan.key || JSON.stringify(live.known)!==JSON.stringify(plan.known)) throw new LabError("Conflict");
         const patch={[`system.spellSlots.${live.key}.known`]:live.known};
@@ -315,28 +331,47 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
   }));
 }
 
-async function drop(a:Actor,p:Source) {
+async function drop(a:Actor,p:Source,intent:DropIntent) {
   const item = await resolve(a,p);
   const t = template(item,p,readers(a));
   Object.assign(t.system,sourceOf({...item.system,...t.system}));
-  if (designated()) return apply(a,p,item,t);
+  if (intent.mode==="book") {
+    if (!t.spell) throw blocked();
+    const plan=bookPlan(a,t.spell,a.system.build?character(a):undefined,intent);
+    if (!plan.key) return ui.notifications.info(plan.notice);
+  }
+  if (designated()) return apply(a,p,item,t,intent);
   const denied=restricted(itemRefs(t.system));
   if (denied.length) return ui.notifications.warn(denied[0].reason);
   const ids=itemRefs(t.system).flatMap(r=>r.contentId?[r.contentId]:[]);
   const f=context(a),notes=notice(ids,f);
   if (notes.length) ui.notifications.warn(esc(notes.join("\n")));
   if (strict() && objective(ids,f).length) return;
-  const handoff = say("请指定 GM 核对来源并拖入角色卡。","Ask the designated GM to verify the source and drop it onto the card.");
+  const action=intent.mode==="book"?`${say("加书","Add to spellbook")} ${intent.book?tr(intent.book):""} ${intent.level??""}`.trim():
+    say("加角色卡","Add to character card");
+  const handoff = intent.mode==="auto"
+    ? say("请指定 GM 核对来源并拖入角色卡。","Ask the designated GM to verify the source and drop it onto the card.")
+    : say("请指定 GM 核对角色、来源和权限后，在法术库执行指定操作。",
+      "Ask the designated GM to verify the character, source and permissions, then perform the selected library action.");
   if (game.user.isGM) return ui.notifications.warn(handoff);
   let gm:LabUser;
   try { gm = writer(); }
   catch { return ui.notifications.warn(handoff); }
   // A whisper is a handoff, not an executable approval. The GM repeats the drop against live permissions.
   const sent = await foundry.documents.ChatMessage.create({whisper:[gm.id,game.user.id],flags:{},
-    content:`<p>${esc(say("拖放复核","Drop review"))} · ${esc(a.name)} · ${esc(t.name)}</p>`+
-      `<p>${esc(a.uuid)} · ${esc(p.uuid)}</p><p>${esc(handoff)}</p>`});
+    content:`<p>${esc(say("拖放复核","Drop review"))} · ${esc(publicLocaleText(a.name,"name")??a.id)} · ${esc(t.name)}</p>`+
+      `<p>${esc(a.uuid)} · ${esc(p.uuid)}</p><p>${esc(action)} · ${esc(handoff)}</p>`});
   if (!sent) throw new LabError("Uncertain");
   ui.notifications.info(say("已私聊指定 GM，等待复核。","Whisper sent to the designated GM for review."));
+}
+
+export async function addDropTemplate(a:Actor,uuid:string,intent:DropIntent={mode:"card"}) {
+  const p=path(uuid);
+  if (!p) throw blocked();
+  if (busy.has(a.uuid)) throw new LabError("Pending");
+  busy.add(a.uuid);
+  try { await drop(a,p,intent); }
+  finally { busy.delete(a.uuid); }
 }
 
 function itemDrag(event:DragEvent):Drag|undefined {
@@ -376,18 +411,22 @@ export function initDrops() {
       if (typeof data.uuid==="string" && Object.keys(data).length===2 &&
           data.uuid.startsWith(`${a.uuid}.Item.`)) {
         const own = a.items.get(data.uuid.slice(a.uuid.length+6));
-        if (own?.parent===a && !own.system.reserved && a.isOwner) return; // Native same-sheet sorting.
+        if (own?.parent===a && !own.system.reserved && a.isOwner &&
+            !(event.target as Element|null)?.closest?.("[data-dashboard-panel=spell],[data-quick-book]")) return;
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      const p = path(data.uuid);
-      if (!p) {
+      if (typeof data.uuid!=="string" || !path(data.uuid)) {
         ui.notifications.warn(say("只能拖入可观察的世界或合集物品模板；库存物品请走交易。","Use an observable world or compendium Item template; trade inventory items instead."));
         return;
       }
       if (busy.has(a.uuid)) return;
-      busy.add(a.uuid);
-      void drop(a,p).catch(error=>{
+      const bookZone=(event.target as Element|null)?.closest?.("[data-dashboard-panel=spell],[data-quick-book]");
+      const circle=bookZone?.querySelector<HTMLSelectElement>("[data-dashboard-circle]")?.selectedOptions[0];
+      const [book,level]=circle?Object.keys(a.system.spellSlots).sort((x,y)=>x.localeCompare(y))[Number(circle.value)]?.split("-")??[]:[];
+      const intent:DropIntent=bookZone?{mode:"book",...(isBook(book) && {book,level:Number(level)})}:
+        {mode:typeof data.pf1Quick==="string"?"card":"auto"};
+      void addDropTemplate(a,data.uuid,intent).catch(error=>{
         if (error instanceof LabError && error.code==="Blocked") {
           ui.notifications.warn(say("角色、来源权限或物品账目不允许此次拖放。","Actor, source permissions, or item accounting disallow this drop."));
         } else if (error instanceof LabError && error.code==="Invalid") {
@@ -395,7 +434,7 @@ export function initDrops() {
         } else {
           ui.notifications.error(say("拖放失败；重试前请检查角色卡。","Drop failed; check the character card before retrying."));
         }
-      }).finally(()=>busy.delete(a.uuid));
+      });
     },true);
   });
 }

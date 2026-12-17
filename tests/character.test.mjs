@@ -88,6 +88,7 @@ it("derives slots by individual class and applies ability bonuses only to unlock
   expect(casting({...d,levels:{...d.levels,ranger:4}},"ranger",1)).toMatchObject({cl:1,capacity:1});
   expect(casting({...d,levels:{...d.levels,ranger:3}},"ranger",1).unlocked).toBe(false);
   expect(casting({...d,mods:{...d.mods,wis:5},score:{...d.score,wis:20}},"druid",1).capacity).toBe(4);
+  expect(casting(derive(third,{...emptyBag(),boosts:{wis:4}}),"druid",1)).toMatchObject({dc:17,capacity:3});
   expect(casting(derive({...third,scores:{...base.scores,cha:10}}),"sorcerer",1).unlocked).toBe(false);
 });
 

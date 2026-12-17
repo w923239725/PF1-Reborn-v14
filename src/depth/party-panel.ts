@@ -4,6 +4,7 @@ import { LabError } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
 import type { CampChoice, PartyRow } from "./contract";
 import { callParty, camp, party, undoCamp } from "./party";
+import { inviteParty } from "./party-invites";
 import { roster } from "../quarter/state";
 import { openDepth } from "./panel";
 import { oneShotRollHint } from "./service";
@@ -239,17 +240,19 @@ function mount(
   dc.step = "1";
   const blind = checkbox("field", "blind");
   blind.checked = true;
-  const roll = button("call", say("点名掷骰", "Roll for selected"));
+  const roll = button("call", say("GM 代投（仅本机）", "GM rolls (local only)"));
+  const invite = button("invite", say("邀请玩家自投", "Invite players to roll"));
   const callFields = mark(el("div"), "fields");
   callFields.append(field(say("技能或豁免", "Skill or save"), check),
     field(say("DC（1–99，可空）", "DC (1–99, optional)"), dc));
   const publicHint = mark(el("p", say(
-    "公开模式会在聊天发布一张卡；非公开角色不可选。", "Public mode posts one chat card; non-public characters cannot be selected."
+    "GM 代投公开汇总；玩家自投只私聊一位在线角色持有者，待 GM 核准后才公开总值（DC 私密；不耗一次性加值）。非公开角色不可选。",
+    "GM rolls publish a summary. Player rolls go by whisper to one online owner; only the total becomes public after GM approval. The DC stays private and one-use bonuses are not spent. Non-public characters cannot be selected."
   )), "public-warning");
   publicHint.id = "pf1-party-public-warning";
   blind.setAttribute("aria-describedby", publicHint.id);
   const callControls = mark(el("div"), "actions");
-  callControls.append(field(say("暗骰（仅本机）", "Blind roll (local only)"), blind), roll);
+  callControls.append(field(say("暗骰（仅本机）", "Blind roll (local only)"), blind), roll, invite);
   calls.append(callFields, callControls, publicHint);
 
   const result = mark(el("div"), "result");
@@ -281,7 +284,10 @@ function mount(
     refresh.disabled = locked;
     calls.disabled = camping.disabled = locked;
     publicHint.hidden = blind.checked;
+    roll.textContent = blind.checked ? say("GM 代投（仅本机）", "GM rolls (local only)") : say("GM 代投并公开", "GM rolls and posts publicly");
     roll.disabled = !rows.some(row => selected(row, "call"));
+    invite.hidden = blind.checked;
+    invite.disabled = blind.checked || roll.disabled;
     rest.disabled = !rows.some(row => selected(row, "camp"));
     for (const key of picks) {
       const count = rows.filter(row => eligible(row, key)).length;
@@ -446,6 +452,19 @@ function mount(
       if (omittedOneShot) result.append(mark(el("p", oneShotRollHint()), "roll-warning"));
       result.append(el("pre", summary));
     }, say("点名未获确认，请核对后再试。", "Roll call was not confirmed. Check before trying again."));
+  }, { signal });
+  invite.addEventListener("click", () => {
+    if (!guard() || busy() || blind.checked || !dc.reportValidity()) return;
+    const key = check.value, difficulty = dc.value === "" ? null : dc.valueAsNumber;
+    if (!keys.has(key) || difficulty !== null && (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 99)) return;
+    void run(async () => {
+      const ids = targets("call");
+      if (!ids) return;
+      result.replaceChildren();
+      const sent = await inviteParty(ids, key, difficulty, version);
+      if (guard()) message(say(`已发出 ${sent} 条私聊邀请。请在聊天中核准回执（10 分钟内）。`,
+        `${sent} private invitations sent. Approve replies in chat within 10 minutes.`));
+    }, say("邀请未全部确认；重试前请检查聊天中的已发邀请。", "Not all invitations were confirmed. Check chat for invitations already sent before retrying."));
   }, { signal });
   rest.addEventListener("click", () => {
     if (!guard() || busy()) return;

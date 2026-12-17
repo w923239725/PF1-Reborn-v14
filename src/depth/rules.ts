@@ -3,7 +3,7 @@ import { abilities } from "../character/keys";
 import type { Ability, Scores } from "../character/rules";
 import { LabError } from "../lab/settlement";
 import { visibleTimers } from "../time/effects";
-import type { Affliction, Treatment } from "./contract";
+import type { Affliction, AfflictionStatus, Regeneration, Treatment } from "./contract";
 
 export const day=86400;
 export const zeros:Scores={str:0,dex:0,con:0,int:0,wis:0,cha:0};
@@ -11,12 +11,18 @@ const small=z.int().min(0).max(999);
 const positive=z.int().min(1).max(999);
 const dc=z.int().min(1).max(99);
 const safeText=(limit:number)=>z.string().trim().max(limit).regex(/^[^<>\p{C}]*$/u);
+const deadline=z.int().min(1).max(1e12);
+const regenerationMode=z.enum(["unknown","applies","absent"]);
 export const affliction=z.strictObject({
   kind:z.enum(["poison","disease"]),name:safeText(60).refine(s=>s.length>0),
   onset:small,unit:z.enum(["round","minute","day"]),interval:positive,
-  save:z.enum(["fort","ref","will"]),dc,cures:positive,target:z.enum(["hp",...abilities]),amount:positive
+  save:z.enum(["fort","ref","will"]),dc,cures:positive,target:z.enum(["hp",...abilities]),amount:positive,
+  maxSaves:positive.optional(),expiresAt:deadline.optional()
 });
-const afflictionRow=affliction.extend({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),next:z.int(),successes:small,combat:z.string()});
+const id=z.string().regex(/^[a-zA-Z0-9]{16}$/);
+const afflictionRow=affliction.extend({id,next:z.int(),successes:small,combat:z.string(),
+  attempts:small.optional(),pausedAt:z.int().optional()
+}).refine(row=>(row.attempts??0)<=(row.maxSaves??0));
 const survival=z.strictObject({
   dead:z.literal(true).optional(),
   stable:z.boolean(),bleed:small,diehard:z.boolean(),lastCheck:z.string(),lastBleed:z.string(),
@@ -37,8 +43,9 @@ type Actor=foundry.documents.Actor;
 export const treatment=z.discriminatedUnion("kind",[
   z.strictObject({kind:z.literal("adjust"),target:z.enum(["hp","nonlethal","bleed","temp","permanent",...abilities]),
     amount:z.int().min(-999).max(999).refine(n=>n!==0),drain:z.boolean(),dc}),
+  z.strictObject({kind:z.literal("nonlethal"),amount:positive,regeneration:regenerationMode}),
   z.strictObject({kind:z.literal("afflict"),entry:affliction}),
-  z.strictObject({kind:z.enum(["save","remove"]),id:z.string().regex(/^[a-zA-Z0-9]{16}$/)}),
+  z.strictObject({kind:z.enum(["save","remove","pause","resume"]),id}),
   z.strictObject({kind:z.enum(["stabilize","bleed","negativeSave","restorePermanent","revive"])}),
   z.strictObject({kind:z.enum(["lesser","restore"]),ability:z.enum(abilities)}),
   z.strictObject({kind:z.literal("profile"),languages:safeText(120),senses:safeText(120),diehard:z.boolean()})
@@ -82,6 +89,17 @@ export function changeHP(v:Vitals,amount:number) {
   }
   if (amount) v.survival.stable=v.hp<0 && amount>0;
 }
+// Only this hit can overflow. An older count above the cap is not converted retroactively.
+export function resolveNonlethalDamage(current:number,incoming:number,maximum:number,regeneration:Regeneration) {
+  if (![current,incoming,maximum].every(Number.isSafeInteger) || current<0 || incoming<0 || maximum<1 ||
+      !regenerationMode.safeParse(regeneration).success) throw new LabError("InvalidNumber");
+  const overflow=Math.max(0,incoming-Math.max(0,maximum-current));
+  if (overflow && regeneration==="unknown") throw new LabError("Manual");
+  const lethal=regeneration==="applies"?0:overflow;
+  const nonlethal=current+(incoming-lethal);
+  if (!Number.isSafeInteger(nonlethal)) throw new LabError("InvalidNumber");
+  return {nonlethal,lethal};
+}
 export function applyHealing(v:Vitals,amount:number,max:number) {
   if (amount<=0) return;
   const before=v.hp;
@@ -94,9 +112,18 @@ export function recover(v:Vitals,hp:number,hd:number,care=false) {
   for (const key of abilities) v.abilityDamage[key]=Math.max(0,v.abilityDamage[key]-(care?2:1));
   v.nonlethal=Math.max(0,nonlethal-8*hd);
 }
-export function due(row:Affliction,t:Clock) {
-  return row.unit==="round"?!!t.combat && t.combat===row.combat && t.round>=row.next:t.now>=row.next;
+function afflictionTime(row:Pick<Affliction,"unit"|"combat">,t:Clock) {
+  return row.unit==="round"?t.combat && t.combat===row.combat?t.round:undefined:t.now;
 }
+export function afflictionStatus(row:Affliction,t:Clock):AfflictionStatus {
+  const at=afflictionTime(row,t);
+  if (row.maxSaves!==undefined && (row.attempts??0)>=row.maxSaves ||
+      at!==undefined && row.expiresAt!==undefined && at>=row.expiresAt) return "expired";
+  if (row.pausedAt!==undefined) return "paused";
+  if (at===undefined) return "combat";
+  return at>=row.next?"due":"waiting";
+}
+export const due=(row:Affliction,t:Clock)=>afflictionStatus(row,t)==="due";
 const factor=(unit:Affliction["unit"])=>unit==="day"?day:unit==="minute"?60:1;
 export function restore(v:Vitals,kind:"restore"|"restorePermanent"|"lesser",ability:Ability,amount:number,now:number) {
   const s=v.survival,n=v.negativeLevels;
@@ -112,11 +139,11 @@ export function restore(v:Vitals,kind:"restore"|"restorePermanent"|"lesser",abil
 }
 export function requiresLife(action:Treatment) {
   return action.kind==="adjust"?action.target==="hp" && action.amount>0:
-    action.kind!=="profile" && action.kind!=="remove" && action.kind!=="revive";
+    action.kind!=="profile" && action.kind!=="remove" && action.kind!=="revive" && action.kind!=="pause";
 }
 export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
   max:number;ward:boolean;canBleed:boolean;canStabilize:boolean;passed?:boolean;amount?:number;
-  con?:number|null;diehard?:boolean;dead?:boolean
+  con?:number|null;diehard?:boolean;dead?:boolean;temporaryHP?:number
 }) {
   const action=treatment.parse(input),v=structuredClone(before),s=v.survival,n=v.negativeLevels;
   const reject=()=>new LabError("Blocked");
@@ -129,6 +156,14 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
       s.stable=false;
       break;
     case "profile": Object.assign(s,{languages:action.languages,senses:action.senses,diehard:action.diehard});break;
+    case "nonlethal": {
+      const {nonlethal,lethal}=resolveNonlethalDamage(v.nonlethal,action.amount,options.max,action.regeneration);
+      // Survival care receipts snapshot real HP, not the temporary HP pool.
+      if (lethal && (options.temporaryHP??0)>0) throw new LabError("Manual");
+      v.nonlethal=nonlethal;
+      changeHP(v,-lethal);
+      break;
+    }
     case "adjust": {
       const {target,amount}=action;
       if (target==="hp") {
@@ -176,8 +211,25 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
     case "afflict": {
       const a=action.entry,round=a.unit==="round";
       if (round && !t.combat) throw reject();
+      const next=(round?t.round:t.now)+a.onset*factor(a.unit);
+      if (a.expiresAt!==undefined && a.expiresAt<=next) throw new LabError("Invalid");
       s.afflictions.push({...a,id:foundry.utils.randomID(),successes:0,combat:round?t.combat:"",
-        next:(round?t.round:t.now)+a.onset*factor(a.unit)});
+        next});
+      break;
+    }
+    case "pause":case "resume": {
+      const a=s.afflictions.find(r=>r.id===action.id);
+      if (!a) throw reject();
+      const at=afflictionTime(a,t),status=afflictionStatus(a,t);
+      if (at===undefined || status==="expired") throw reject();
+      if (action.kind==="pause") {
+        if (a.pausedAt!==undefined) throw reject();
+        a.pausedAt=at;
+      } else {
+        if (a.pausedAt===undefined || at<a.pausedAt) throw reject();
+        a.next=at+Math.max(0,a.next-a.pausedAt);
+        delete a.pausedAt;
+      }
       break;
     }
     case "save":case "remove": {
@@ -185,6 +237,7 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
       if (!a) throw reject();
       if (action.kind==="save") {
         if (!due(a,t) || options.passed===undefined) throw reject();
+        if (a.maxSaves!==undefined) a.attempts=(a.attempts??0)+1;
         a.successes=options.passed?a.successes+1:0;
         if (!options.passed) {
           if (a.target==="hp") changeHP(v,-a.amount);

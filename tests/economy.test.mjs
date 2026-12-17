@@ -5,6 +5,7 @@ import { estimate, progress, schedule } from "../src/economy/crafting";
 import { basic, quote, total } from "../src/economy/pricing";
 import { catalogById,packItem } from "../src/content/catalog";
 import { initRules } from "../src/character/editor";
+import { threshold, xpDraft } from "../src/character/experience";
 import { gear, initCharacter, wallet } from "../src/character/sheet";
 import { allowHandoff, auditRecord, combatPrivate, invalidateHandoff, inventoryBlocked, passageReceipt } from "../src/economy/ledger";
 
@@ -55,6 +56,7 @@ function fixture() {
       update:vi.fn(async data=>{
         a.proof=data["flags.pf1-reborn.financeStep"];
         if (data["system.wallet"]) a.system.wallet=copy(data["system.wallet"]);
+        if ("system.experience" in data) a.system.experience=data["system.experience"];
         return a;
       }),
       createEmbeddedDocuments:vi.fn(async (_,rows)=>{
@@ -85,6 +87,36 @@ function fixture() {
   return {gm,pc,buyer,other,shop,loot,item,Item,balances,latest,flags,pack,doc,intent,msg};
 }
 
+function partyXP() {
+  const f=fixture();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  f.gm.role=4;f.pack.ownership.ASSISTANT="NONE";f.flags.xpMode="fast";
+  for (const a of [f.buyer,f.other]) {a.hasPlayerOwner=true;a.system.experience=1100;}
+  f.flags.partyRoster={version:1,members:[f.buyer.id,f.other.id],stewards:[],vault:""};
+  return f;
+}
+it("shares exact CR XP and reverses the complete party award even after switching back to milestones",async()=>{
+  const {buyer,other,flags,latest}=partyXP();
+  expect(["milestone","fast","medium","slow"].map(track=>threshold(track,1))).toEqual([undefined,1300,2000,3000]);
+  expect(threshold("slow",19)).toBe(5350000);
+  expect(threshold("slow",20)).toBeUndefined();
+  await commit("xp",undefined,()=>xpDraft(1));
+  expect([buyer.system.experience,other.system.experience]).toEqual([1300,1300]);
+  flags.xpMode="milestone";
+  expect(()=>xpDraft(1)).toThrow("Invalid");
+  await undo((await latest()).id);
+  expect([buyer.system.experience,other.system.experience]).toEqual([1100,1100]);
+});
+it("compensates partial awards when attendance changes and never pays an unapproved roster",async()=>{
+  const {buyer,other,flags,latest,pc}=partyXP();
+  const save=buyer.update.getMockImplementation();
+  buyer.update.mockImplementationOnce(async data=>{flags.partyRoster.version++;return save(data);});
+  await expect(commit("xp",undefined,()=>xpDraft(1/2))).rejects.toThrow("Conflict");
+  expect([buyer.system.experience,other.system.experience]).toEqual([1100,1100]);
+  expect(await latest()).toBeUndefined();
+  other.system.secret=true;expect(()=>xpDraft(3)).toThrow("Unavailable");
+  game.user=pc;expect(()=>xpDraft(3)).toThrow();
+});
 it("does not quote or transfer an empty wand or an ambiguous stack of wands",()=>{
   const {shop,item,buyer,intent}=fixture();
   item.system.product={recipe:{...basic,kind:"wand"},charges:0};

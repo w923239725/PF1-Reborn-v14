@@ -118,6 +118,6 @@ export function protectedPath(path:string) {
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
   if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray","masterLink","activePolymorph","hazard","hazardKey"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
-  return parts.length===1 || ["abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
+  return parts.length===1 || ["experience","abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));
 }

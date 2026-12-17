@@ -120,7 +120,7 @@ async function reset(resetBars: () => Promise<void>) {
       content: pane(`<p>${say("恢复本系统的界面、内容语言、快捷键和动作条布局（含钉选项）。不会修改世界设置。",
         "Restore system display, content language, shortcuts, and action bar layouts (including pinned slots). World settings are unchanged.")}</p>`)
     })) return;
-    const client = new Map<string, string | boolean>(
+    const client = new Map<string, string | boolean | number>(
       preferences.filter(p => p.scope === "client").map(p => [p.key, p.initial]));
     for (const [key, value] of Object.entries({...clientUX, contentLanguage: ""})) client.set(key, value);
     for (const [key, value] of client) {

@@ -1,23 +1,22 @@
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
-import { confirm, esc, input } from "../spells/display";
+import { confirm, esc, input, text, tr } from "../spells/display";
 import { character, cn, inventory, label as t, stamp, write } from "./actor";
 import type { Actor } from "./actor";
-import { abilities, planLevel, allowance, choiceList, derive, dice, featSlots, jobs,
-  races, replacements, totals } from "./rules";
+import { abilities, planLevel, choiceList, derive, dice, featSlots, jobs,
+  mod, races, replacements, totals } from "./rules";
 import type { Build, Job, Level, Overrides, Scores } from "./rules";
 import { skills } from "./skills";
-import { growthLabel, skillLabel } from "../content/view";
+import { growthLabel } from "../content/view";
 import { followerPreview, occupied } from "../core/followers";
 import { profile } from "../depth/health";
-import { snapshot } from "../depth/rules";
+import { damagePenalty, snapshot } from "../depth/rules";
 import { drainedLevels } from "./stature";
 import type { Ruling } from "./house";
 import { sourceRules } from "./house";
 import { emptyBag } from "./rules";
 import { classes } from "../spells/schema";
-import { tr } from "../spells/display";
 import { approval, buildRefs, hint } from "../governance/changes";
 import { decision } from "../governance/policy";
 import { catalog } from "../content/catalog";
@@ -29,6 +28,10 @@ import { selection } from "./specialization";
 import { filterChoices, filterControl } from "../prereq/selector";
 import { admit } from "../prereq/admission";
 import { admissions } from "../prereq/records";
+import { fields, openGrowth, refreshSkills, refreshSummary, say, skillsForm, stage } from "./growth";
+import { planBooks, rawBooks, spellPicker, type Learn } from "./growth-spells";
+import type { Books } from "../spells/books";
+import { manualReview } from "./loadout";
 
 const feats=catalog.filter(r=>r.type==="feat").map(r=>r.contentId);
 
@@ -61,6 +64,7 @@ function pick<T extends string>(list:readonly T[],v:unknown) {
   return chosen;
 }
 
+const fcbKinds=["hp","skill","variant"] as const;
 function levelForm(b:Build,job:Job,options:Extension[]) {
   const next = b.steps.length+1;
   const rank = b.steps.filter(s=>s.job===job).length+1;
@@ -68,10 +72,31 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
   const choice = choiceList(job,rank);
   const bonus=job==="fighter" && (rank===1 || rank%2===0);
   const count = slots.general+Number(bonus);
-  return `<b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b>
-    ${next===1 ? "" : `<label>${t("die")}${numeric("die",dice[job]/2+1,1,dice[job])}</label>`}
-    ${next%4===0 ? select("boost",abilities) : ""}
-    ${count || choice.length || options.length?filterControl():""}
+  const favored=[...new Set(b.steps.filter(s=>s.fcb).map(s=>s.job))];
+  const canFavor=favored.includes(job) || favored.length<(b.race==="halfElf"?2:1);
+  return stage(1,`<p><b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b></p>
+    ${next===1 ? `<p>${say("首级自动取满生命骰。","The first hit die is maximized automatically.")}</p>` :
+    `<div class="growth-hp"><label>${say("生命骰方式","Hit die method")}<select name="dieMode">
+      <option value="half">${say("取半 +1","Half +1")}</option><option value="roll">${say("投骰","Roll")}</option>
+      <option value="manual">${say("手动填入","Manual")}</option></select></label>
+      <label>${t("die")}${numeric("die",dice[job]/2+1,1,dice[job])}</label>
+      <button type="button" data-growth-roll hidden>${say("投","Roll")} d${dice[job]}</button></div>`}
+    <label>${say("天赋职业奖励（可选）","Favored class bonus (optional)")}<select name="fcb"${canFavor?"":" disabled"}>
+      <option value="">${say("不选","None")}</option>
+      <option value="hp">+1 HP</option><option value="skill">${say("+1 技能点","+1 skill rank")}</option>
+      <option value="variant">${say("变体奖励（GM 手裁）","Variant reward (GM adjudicates)")}</option></select></label>
+    <p>${canFavor?say(`首次选奖励将锁定天赋职业${b.race==="halfElf"?"之一（半精灵可选两个）":""}；不选不锁定。`,
+      `The first bonus sets ${b.race==="halfElf"?"one of your two half-elf favored classes":"your favored class"}; choosing none does not lock a class.`):
+      say(`本次兼职无奖励；已选天赋职业：${favored.map(t).join("、")}。`,
+        `No favored class bonus for this multiclass level. Already chosen: ${favored.map(t).join(", ")}.`)}</p>
+    <label data-growth-note hidden>${say("变体备注（不自动应用规则）","Variant note (no automatic effects)")}
+      <input name="fcbNote" maxlength="200"></label>
+    ${next%4===0 ? `<div class="growth-boost"><span>${t("boost")}</span><input type="hidden" name="boost" value="${abilities[0]}">
+      <div class="growth-abilities" data-growth-abilities>${abilities.map(key=>
+        `<div><span>${t(key)}</span><strong data-growth-score="${key}"></strong>
+          <button type="button" data-growth-minus="${key}" aria-label="${t(key)} −">−</button>
+          <button type="button" data-growth-plus="${key}" aria-label="${t(key)} +">+</button></div>`).join("")}</div></div>`:""}`)+
+    stage(2,skillsForm(b,job))+stage(3,`${count || choice.length || options.length?filterControl():""}
     ${options.length?`<fieldset data-specializations><legend>变体与职业选项 / Archetypes & options</legend>
       <input type="search" data-class-query placeholder="搜索 / Search"><input type="hidden" name="specializations">
       <div data-picked-options></div><div data-class-options></div>
@@ -84,9 +109,13 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
     ${Array.from({length:slots.general},(_,i)=>select(`feat${i}`,feats,true)).join("")}
     ${bonus && (slots.fighter || options.length)?`<div data-fighter-feat>${select(`feat${slots.general}`,feats,true)}</div>`:""}
     ${choice.includes("combatTrick") ? select("bonusFeat",feats,true) : ""}
-    <details><summary>${t("ranks")} · ${allowance(b,job)} ${t("rankHint")}
-    ${next%4===0 ? ` · ${t("int")} +1: ${allowance(b,job,"int")}` : ""}</summary>
-    ${skills.map(s=>`<label>${esc(skillLabel(s))} ${s.classes.includes(job)?"★":""}${numeric(`r${s.id}`,0,0,next)}</label>`).join("")}</details>`;
+    ${count || choice.length || options.length || (job==="druid" && rank===1) || (job==="wizard" && rank===1)?"":`<p>${
+      say("本级没有额外的专长或职业选项。","There are no extra feat or class choices at this level.")}</p>`}`)+
+    stage(4,`<p>${say("点击法术可将其加入本次草稿，再点一次取消。不会自动预备或消耗法术位。",
+      "Click a spell to queue it for this advancement; click again to remove it. Nothing is prepared and no slots are spent.")}</p>
+      <div class="growth-spell-controls"><input type="search" data-growth-spell-query placeholder="${say("搜索法术","Search spells")}"
+        aria-label="${say("搜索法术","Search spells")}"><button type="button" data-growth-clear-spells>${say("清空待加入法术","Clear queued spells")}</button></div>
+      <div data-growth-spell-list aria-live="polite"></div>`);
 }
 
 function startingBag() {
@@ -114,19 +143,29 @@ function choicesFrom(value:unknown,rows:Extension[]) {
   if (choices.length!==ids.length) throw new LabError("Conflict");
   return {specializations:choices.map(selection)};
 }
-function preview(root:HTMLElement,b:Build,job:Job,options:Extension[],actor?:Actor) {
+const featFields=["feat0","feat1","feat2","bonusFeat"] as const;
+function previewStep(root:HTMLElement,b:Build,job:Job,options:Extension[]) {
+  const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
+  const boost=abilities.find(key=>key===field("boost"));
+  const fcb=fcbKinds.find(key=>key===field("fcb"));
+  const paths=choicesFrom(field("specializations"),options);
+  const {general,fighter}=featSlots(b,job,paths.specializations);
+  const die=Number(field("die"));
+  const pendingDie=b.steps.length>0 && (!Number.isInteger(die) || die<1 || die>dice[job]);
+  const step:Level={job,die:pendingDie?dice[job]/2+1:b.steps.length?die:dice[job],choice:field("choice")??"",boost,fcb,...paths,
+    specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
+    variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
+    ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
+    feats:featFields.flatMap(k=>!fighter && k===`feat${general}`?[]:field(k)?[field(k)!]:[])};
+  return {step,fighter,pendingDie};
+}
+
+function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],actor?:Actor) {
   const bonus=root.querySelector<HTMLElement>("[data-fighter-feat]");
   const slot=bonus?.querySelector<HTMLSelectElement>("select");
   const current=()=>{
-    const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
-    const boost=abilities.find(key=>key===field("boost"));
-    const paths=choicesFrom(field("specializations"),options);
-    const {fighter}=featSlots(b,job,paths.specializations);
-    const step:Level={job,die:dice[job],choice:field("choice")??"",boost,...paths,
-      specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
-      variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
-      ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
-      feats:["feat0","feat1","feat2","bonusFeat"].flatMap(k=>!fighter && k===slot?.name?[]:field(k)?[field(k)!]:[])};
+    const b=build();
+    const {step,fighter}=previewStep(root,b,job,options);
     try {
       const result=projected({...b,steps:[...b.steps,step]},actor);
       // Only change live fields after the tentative choices passed conflict checks.
@@ -190,68 +229,276 @@ function preview(root:HTMLElement,b:Build,job:Job,options:Extension[],actor?:Act
   draw();
 }
 
-function dailyState(actor:Actor) {
+function dailyState(actor:Actor,books?:Books) {
   const raw = actor.toObject().system;
-  return JSON.stringify([raw.spellSlots,raw.lastRest,raw.extensions,raw.rulings]);
+  return JSON.stringify([books??raw.spellSlots,raw.lastRest,raw.extensions,raw.rulings]);
+}
+
+function identityForm(prior:Build|undefined,actor?:Actor) {
+  return (prior ? `<strong>${esc(actor!.name)} · ${t("level")} ${prior.steps.length}</strong>` :
+    `<label>${t("name")}<input name="name" maxlength="100" required></label>${select("race",races)}
+    ${select("flexible",abilities)}<small>${t("baseHint")}</small>
+    <div class="growth-abilities">${abilities.map(k=>`<label>${t(k)}${numeric(k,10,1,50)}</label>`).join("")}</div>`)+select("job",jobs);
+}
+
+function identity(first:Record<string,unknown>,prior:Build|undefined,actor?:Actor,draft=false) {
+  const job = pick(jobs,first.job);
+  const name = actor?.name ?? String(first.name??"").trim();
+  if (!draft && (!name || name.length>100)) throw new LabError("Invalid");
+  const score=(k:string)=>{
+    if (draft && (!first[k] || Number(first[k])<1 || Number(first[k])>50 || !Number.isInteger(Number(first[k])))) return 10;
+    return integer(first[k],1,50);
+  };
+  const build:Build = prior ?? {version:1,race:pick(races,first.race),flexible:pick(abilities,first.flexible),
+    scores:Object.fromEntries(abilities.map(k=>[k,score(k)])) as Scores,steps:[]};
+  return {name,job,build};
+}
+
+const classRank=(build:Build,job:Job)=>build.steps.filter(s=>s.job===job).length+1;
+function classOptions(build:Build,job:Job) {
+  return classEntries(job,classRank(build,job)).filter(r=>!build.steps.some(s=>
+    s.specializations?.some(v=>v.contentId===r.contentId)));
+}
+function levelStep(build:Build,job:Job,form:Record<string,unknown>,options:Extension[]):Level {
+  const rank=classRank(build,job);
+  const live=new Set(classEntries(job,rank));
+  const fcb=form.fcb?pick(fcbKinds,form.fcb):undefined;
+  const fcbNote=fcb==="variant"?String(form.fcbNote??"").trim():"";
+  return {
+    ...choicesFrom(form.specializations,options.filter(r=>live.has(r))),
+    job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
+    ranks:Object.fromEntries(skills.filter(s=>form[`r${s.id}`]!=null && form[`r${s.id}`]!=="" && Number(form[`r${s.id}`])!==0)
+      .map(s=>[s.id,integer(form[`r${s.id}`],0,20)])),
+    variants:Object.keys(replacements).filter(k=>form[k]===true),
+    feats:featFields.flatMap(k=>form[k] ? [pick(feats,form[k])] : []),
+    choice:String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
+    ...(fcb && {fcb}),...(fcbNote && {fcbNote}),
+    ...(form.specialist===true ? {specialist:true} : {})
+  };
+}
+
+function forecast(build:Build,next:Build,actor?:Actor) {
+  const bag=actor?inventory(actor):startingBag(), overrides=actor?.system.rulings?.values;
+  const after=derive(next,bag,overrides);
+  const shift=bag.form?.conType==="enhancement"?Math.max(0,bag.form.con-Math.max(after.worn.con,bag.boosts?.con??0)):bag.form?.con??0;
+  const conScore=shift && after.baseScore.con===1
+    ?derive(next,{...bag,form:{...bag.form!,con:0}},overrides).baseScore.con:after.baseScore.con-shift;
+  const con=mod(Math.max(0,conScore-(bag.abilityDrain?.con??0)))-damagePenalty(bag,"con");
+  return {before:derive(build,bag,overrides),after,con};
+}
+
+function bindHealth(root:HTMLElement,job:Job) {
+  const mode=root.querySelector<HTMLSelectElement>("[name=dieMode]");
+  const die=root.querySelector<HTMLInputElement>("[name=die]");
+  const roll=root.querySelector<HTMLButtonElement>("[data-growth-roll]");
+  if (mode && die && roll) {
+    const half=String(dice[job]/2+1);
+    let manual=half,rolled="",pending=false;
+    const set=()=>{
+      roll.hidden=mode.value!=="roll";
+      roll.disabled=pending;
+      die.readOnly=mode.value!=="manual";
+      die.value=mode.value==="manual"?manual:mode.value==="roll"?rolled:half;
+    };
+    mode.addEventListener("change",set);
+    die.addEventListener("input",()=>{if (mode.value==="manual") manual=die.value;});
+    roll.onclick=async()=>{
+      if (pending) return;
+      pending=true;rolled="";set();
+      die.dispatchEvent(new Event("change",{bubbles:true}));
+      try {
+        const result=await new foundry.dice.Roll(`1d${dice[job]}`).evaluate({allowInteractive:false});
+        rolled=String(integer(result.total,1,dice[job]));
+      } catch {
+        ui.notifications.warn(say("投骰失败，可重试或手动输入。","Roll failed. Try again or enter a result manually."));
+      } finally {
+        pending=false;set();
+        die.dispatchEvent(new Event("change",{bubbles:true}));
+      }
+    };
+    set();
+  }
+  const boost=root.querySelector<HTMLInputElement>("[name=boost]");
+  const fcb=root.querySelector<HTMLSelectElement>("[name=fcb]")!;
+  const note=root.querySelector<HTMLElement>("[data-growth-note]")!;
+  const refresh=()=>{
+    note.hidden=fcb.value!=="variant";
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-plus],[data-growth-minus]")) {
+      button.disabled=boost?.value===(button.dataset.growthPlus??button.dataset.growthMinus)?!!button.dataset.growthPlus:
+        !!button.dataset.growthMinus;
+    }
+  };
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-plus],[data-growth-minus]")) {
+    button.onclick=()=>{
+      boost!.value=button.dataset.growthPlus??"";
+      refresh();
+      boost!.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+  }
+  fcb.onchange=refresh;
+  refresh();
 }
 
 export async function wizard(actor?:Actor) {
   checkGM();
-  const prior = actor?.system.build;
+  const prior = actor?.system.build??undefined;
   if (actor && !prior) throw new LabError("Invalid");
   const before = actor && stamp(actor);
-  const title = t(prior?"upgrade":"create");
-  const first = await input(title, (prior ? `<strong>${esc(actor!.name)} · ${t("level")} ${prior.steps.length}</strong>` :
-    `<label>${t("name")}<input name="name" maxlength="100" required></label>${select("race",races)}
-    ${select("flexible",abilities)}<small>${t("baseHint")}</small>
-    ${abilities.map(k=>`<label>${t(k)}${numeric(k,10,1,50)}</label>`).join("")}`)+select("job",jobs));
-  if (!first) return;
-  const job = pick(jobs,first.job);
-  const name = actor?.name ?? String(first.name??"").trim();
-  if (!name || name.length>100) throw new LabError("Invalid");
-  const build:Build = prior ?? {version:1,race:pick(races,first.race),flexible:pick(abilities,first.flexible),
-    scores:Object.fromEntries(abilities.map(k=>[k,integer(first[k],1,50)])) as Scores,steps:[]};
-  const rank=build.steps.filter(s=>s.job===job).length+1;
-  const options=classEntries(job,rank).filter(r=>!build.steps.some(s=>s.specializations?.some(v=>v.contentId===r.contentId)));
-  const form = await liveInput(title,levelForm(build,job,options),tr("next"),root=>preview(root,build,job,options,actor));
-  if (!form) return;
-  const live=new Set(classEntries(job,rank));
-  const step:Level = {
-    ...choicesFrom(form.specializations,options.filter(r=>live.has(r))),
-    job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
-    ranks:Object.fromEntries(skills.filter(s=>Number(form[`r${s.id}`])>0).map(s=>[s.id,integer(form[`r${s.id}`],0,20)])),
-    variants:Object.keys(replacements).filter(k=>form[k]===true),
-    feats:["feat0","feat1","feat2","bonusFeat"].flatMap(k=>form[k] ? [pick(feats,form[k])] : []),
-    choice:String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
-    ...(form.specialist===true ? {specialist:true} : {})
-  };
-  let next:Build;
-  try { next = planLevel(build,step); }
-  catch (error) {
-    if (error instanceof RangeError) return ui.notifications.warn(t(error.message));
-    throw error;
+  const title = t(prior?"upgrade":"create"), intro=identityForm(prior,actor);
+  const submit=(who:ReturnType<typeof identity>,form:Record<string,unknown>,options:Extension[],picked:Learn[]=[])=>
+    submitLevel(title,who,form,options,picked,actor,before);
+  if (typeof foundry.applications.api.DialogV2!=="function" || typeof window==="undefined") {
+    const first=await input(title,intro);
+    if (!first) return;
+    const who=identity(first,prior,actor), {build,job}=who, options=classOptions(build,job);
+    const form=await liveInput(title,levelForm(build,job,options).replaceAll(/(<section data-growth-stage="\d") hidden/g,"$1"),
+      tr("next"),root=>preview(root,()=>build,job,options,actor));
+    if (form) await submit(who,form,options);
+    return;
   }
-  const worldRules=JSON.stringify(startingBag().rules);
-  const policy=await approval(buildRefs({...next,steps:[step]}).filter(r=>!prior || r.use!=="race"));
-  if (!policy) return;
-  if (!await confirm(title,`${name}\n${summary(next,actor)}`)) return;
-  await admit(actor,selections(next),projected(next,actor),async permit=>{
-    const options={...policy,...permit};
-    await saveLevel(next,actor,before,name,worldRules,options);
+  await openGrowth(title,intro,(root,dirty)=>{
+    const first=root.querySelector<HTMLElement>("[data-growth-stage='0']")!;
+    const left=root.querySelector<HTMLElement>("[data-growth-summary]")!;
+    const body=root.querySelector<HTMLElement>("[data-growth-body]")!;
+    const status=root.querySelector<HTMLElement>("[data-growth-message]")!;
+    const stored=rawBooks(actor);
+    const drafts=new Map<string,{node:HTMLElement;build:Build;options:Extension[];spells:ReturnType<typeof spellPicker>}>();
+    let current:ReturnType<typeof drafts.get>;
+    const message=(value:string)=>{status.textContent=value;status.hidden=!value;};
+    const update=(page:number,force=false)=>{
+      const {build,job}=identity(fields(first),prior,actor,true);
+      const key=`${build.race}:${job}`;
+      let draft=drafts.get(key);
+      if (!draft) {
+        const node=root.ownerDocument.createElement("div");
+        node.dataset.growthLevel="";
+        const options=classOptions(build,job);
+        node.innerHTML=levelForm(build,job,options);
+        const spells=spellPicker(node,stored,dirty);
+        node.querySelector<HTMLButtonElement>("[data-growth-clear-spells]")!.onclick=()=>spells.clear();
+        draft={node,build,options,spells};drafts.set(key,draft);
+        const state=draft;
+        preview(node,()=>state.build,job,options,actor);
+        bindHealth(node,job);
+      }
+      const eligibilityChanged=build.flexible!==draft.build.flexible ||
+        abilities.some(key=>build.scores[key]!==draft.build.scores[key]);
+      draft.build=build;
+      if (eligibilityChanged) draft.node.dispatchEvent(new Event("change"));
+      if (current!==draft) {
+        current=draft;
+        body.replaceChildren(draft.node);
+        for (const panel of draft.node.querySelectorAll<HTMLElement>("[data-growth-stage]"))
+          panel.hidden=Number(panel.dataset.growthStage)!==page;
+      }
+      const {step,pendingDie}=previewStep(draft.node,build,job,draft.options);
+      try {
+        const {before,after,con}=forecast(build,{...build,steps:[...build.steps,step]},actor);
+        const cap=refreshSummary(left,build,step,before,after,con,pendingDie);
+        refreshSkills(draft.node,cap);
+        if (page===4) draft.spells.refresh(before,after,force);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        left.textContent=say("请修正当前成长选项以显示概要。","Fix the current advancement choices to see the preview.");
+      }
+      return draft;
+    };
+    const prepare=()=>{
+      const data=fields(first);
+      const invalid=[...first.querySelectorAll<HTMLInputElement|HTMLSelectElement>("input, select")].find(el=>!el.validity.valid);
+      if (invalid) {invalid.reportValidity();return false;}
+      try {identity(data,prior,actor);return true;}
+      catch {
+        message(say("请填写角色名和合法的起始属性。","Enter a character name and valid starting ability scores."));
+        return false;
+      }
+    };
+    return {prepare,refresh:update,save:async()=>{
+      const who=identity(fields(first),prior,actor);
+      const draft=update(4,true);
+      if (!draft.spells.valid()) {
+        message(say("可选法术已变。请清空后重新选择。","Spell choices have changed. Clear the queue and choose again."));
+        return false;
+      }
+      const form=fields(draft.node);
+      if (form.dieMode==="roll" && !form.die || form.die!==undefined &&
+          (!Number.isInteger(Number(form.die)) || Number(form.die)<1 || Number(form.die)>dice[who.job])) {
+        message(say("请返回生命值步骤投骰或填写合法的骰值。","Return to HP and roll or enter a valid hit die result."));
+        return false;
+      }
+      if (form.fcb==="variant" && /[\p{C}<>]/u.test(String(form.fcbNote??""))) {
+        message(say("请返回生命值步骤检查变体备注；不能包含控制字符或尖括号。",
+          "Return to HP and check the variant note; control characters and angle brackets are not allowed."));
+        return false;
+      }
+      if ((who.build.steps.length+1)%4===0 && !form.boost) {
+        message(say("请返回生命值与属性步骤，用「+」选择一项永久属性加值。",
+          "Return to HP & abilities and choose one permanent ability increase with +."));
+        return false;
+      }
+      for (const field of draft.node.querySelectorAll<HTMLInputElement>("[data-growth-skill] input")) {
+        if (!field.validity.valid) {
+          message(say("请返回技能步骤，修正超过上限或不是整数的阶数。",
+            "Return to Skills and correct any over-cap or non-integer ranks."));
+          return false;
+        }
+      }
+      return submit(who,form,draft.options,draft.spells.selected());
+    }};
   });
 }
 
+async function submitLevel(title:string,{name,job,build}:ReturnType<typeof identity>,form:Record<string,unknown>,
+  options:Extension[],picked:Learn[],actor?:Actor,expected?:string) {
+  checkGM();
+  const step=levelStep(build,job,form,options);
+  let next:Build;
+  const books=rawBooks(actor);
+  const plan=()=>{
+    const {before,after}=forecast(build,next,actor);
+    return planBooks(before,after,books,picked);
+  };
+  let spellPlan:ReturnType<typeof plan>;
+  try {next=planLevel(build,step);spellPlan=picked.length?plan():undefined;}
+  catch (error) {
+    if (error instanceof RangeError) {ui.notifications.warn(t(error.message));return false;}
+    throw error;
+  }
+  const worldRules=JSON.stringify(startingBag().rules);
+  const policy=await approval([...buildRefs({...next,steps:[step]}).filter(r=>!actor || r.use!=="race"),...(spellPlan?.refs??[])]);
+  if (!policy) return false;
+  const review=actor?manualReview(actor,build,next):[];
+  const detail=[name,summary(next,actor),
+    step.fcbNote && `${say("手裁变体","GM-adjudicated variant")}: ${step.fcbNote}`,
+    picked.length && `${say("加入法术书","Add to spellbooks")}: ${picked.map(p=>`${text(p.spell).name} (${p.key})`).join(" · ")}`,
+    review.length && `${say("力量修正值跨档；这些手填旧方案需要人工复核","Strength modifier changed; review these manual attack schemes")}: ${review.join(" · ")}`];
+  if (!await confirm(title,detail.filter(Boolean).join("\n"))) return false;
+  let saved=false;
+  await admit(actor,[...selections(next),...picked.map(p=>p.spell.id)],projected(next,actor),async permit=>{
+    const options={...policy,...permit};
+    await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,()=>{
+      if (spellPlan && JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan.book)) throw new LabError("Conflict");
+    });
+    saved=true;
+  });
+  return saved;
+}
+
 async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefined,name:string,
-                         worldRules:string,options:import("../prereq/admission").Approval) {
+                         worldRules:string,options:import("../prereq/admission").Approval,book:Books|undefined,validateBooks:()=>void) {
+  const bookAfter=book && JSON.stringify(book);
   if (!actor || !before) {
     await turnWrite(async()=>{
       checkGM();
       if (worldRules!==JSON.stringify(startingBag().rules)) throw new LabError("Conflict");
+      validateBooks();
       const {rebornActorId,...permit}=options;
       const created = await foundry.documents.Actor.create({name,type:"character",ownership:{default:0},
-        ...(rebornActorId && {_id:rebornActorId}),prototypeToken:{actorLink:true},system:{build:next,hp:{value:derive(next,startingBag()).values.hp}}},
+        ...(rebornActorId && {_id:rebornActorId}),prototypeToken:{actorLink:true},
+        system:{build:next,hp:{value:derive(next,startingBag()).values.hp},...(book && {spellSlots:book})}},
         rebornActorId?{...permit,keepId:true}:permit);
-      if (!created || rebornActorId && created.id!==rebornActorId || created.system.build?.steps.length!==1 || created.system.hp.max!==created.system.hp.value) {
+      if (!created || rebornActorId && created.id!==rebornActorId || created.system.build?.steps.length!==1 ||
+          created.system.hp.max!==created.system.hp.value || bookAfter!==undefined && JSON.stringify(rawBooks(created))!==bookAfter) {
         throw new LabError("Uncertain");
       }
       await created.sheet.render({force:true});
@@ -260,11 +507,15 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
   }
   const hp = actor.system.hp.value;
   const after = hp+derive(next,inventory(actor),actor.system.rulings?.values).values.hp-actor.system.hp.max;
-  const prior=actor.getFlag(scope,"prereqApproval");
-  next.steps.at(-1)!.undo = {hp,after,daily:dailyState(actor),approvals:prior==null?null:admissions.parse(prior),
-    ...(options.rebornPrereq && {grantRef:options.rebornPrereq})};
-  await write(actor,before,{"system.build.steps":next.steps,"system.hp.value":after},
-    ()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps),options);
+  await write(actor,before,()=>{
+    validateBooks();
+    const prior=actor.getFlag(scope,"prereqApproval");
+    next.steps.at(-1)!.undo = {hp,after,daily:dailyState(actor,book),approvals:prior==null?null:admissions.parse(prior),
+      ...(bookAfter!==undefined && {bookBefore:rawBooks(actor),bookAfter}),
+      ...(options.rebornPrereq && {grantRef:options.rebornPrereq})};
+    return {"system.build.steps":next.steps,"system.hp.value":after,...(book && {"system.==spellSlots":book})};
+  },()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps) &&
+      (bookAfter===undefined || JSON.stringify(rawBooks(actor))===bookAfter),options);
 }
 
 function projectSystem(a:Actor,changes:Partial<Actor["system"]>):Actor {
@@ -297,7 +548,8 @@ export async function revert(actor:Actor) {
   const last = b?.steps.at(-1);
   const saved = last?.undo;
   if (!b || b.steps.length<2 || !saved || actor.system.hp.value!==saved.after ||
-      saved.daily!==dailyState(actor)) throw new LabError("Conflict");
+      saved.daily!==dailyState(actor) || (saved.bookAfter===undefined)!==(saved.bookBefore===undefined) ||
+      saved.bookAfter!==undefined && JSON.stringify(rawBooks(actor))!==saved.bookAfter) throw new LabError("Conflict");
   const before = stamp(actor);
   const steps=b.steps.slice(0,-1),next={...b,steps};
   const followers=()=>[...game.actors].filter(a=>a.type==="npc" && !a.isToken && !a.system.build &&
@@ -315,13 +567,15 @@ export async function revert(actor:Actor) {
     })].join("\n");
   };
   const expectedNotice=notice();
-  if (!await confirm(t("revert"),`${summary(next,actor)}\n${expectedNotice}`)) return;
+  const bookNotice=saved.bookBefore===undefined?"":`\n${say("法术书将恢复到升级前。","Spellbooks will be restored to their pre-level state.")}`;
+  if (!await confirm(t("revert"),`${summary(next,actor)}\n${expectedNotice}${bookNotice}`)) return;
   let approvals:typeof saved.approvals;
   await write(actor,before,()=>{
     const live=followers();
     if (live.length!==pets.length || live.some((p,i)=>p!==pets[i] || stamp(p)!==prior[i]) ||
         notice()!==expectedNotice) throw new LabError("Conflict");
     const patch:Record<string,unknown>={"system.build.steps":steps,"system.hp.value":saved.hp};
+    if (saved.bookBefore!==undefined) patch["system.==spellSlots"]=saved.bookBefore;
     if (!saved.grantRef || saved.approvals===undefined) return patch;
     // Approval flags are not part of stamp(). Read them only after acquiring the writer lock.
     const current=admissions.parse(actor.getFlag(scope,"prereqApproval")??{});
@@ -334,6 +588,7 @@ export async function revert(actor:Actor) {
     patch[`flags.${scope}.${approvals?"==":"-="}prereqApproval`]=approvals;
     return patch;
   },()=>actor.system.hp.value===saved.hp && JSON.stringify(actor.system.build?.steps)===JSON.stringify(steps) &&
+      (saved.bookBefore===undefined || JSON.stringify(rawBooks(actor))===JSON.stringify(saved.bookBefore)) &&
       (approvals===undefined || JSON.stringify(actor.getFlag(scope,"prereqApproval")??null)===JSON.stringify(approvals)));
 }
 

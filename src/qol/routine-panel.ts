@@ -32,11 +32,13 @@ const choiceKey = ({ book, spell, item }: Pick<Entry, "book" | "spell" | "item">
 const findCaster = (list: Roster, entry: Entry) => list.casters.find(actor => actor.id === entry.caster);
 const findChoice = (list: Roster, entry: Entry) => findCaster(list, entry)?.choices.find(choice =>
   choice.cast.source === entry.source && choiceKey(choice.cast) === choiceKey(entry));
+const targetAllowed = (list: Roster, choice: Choice, id: string) =>
+  !choice.excludedTargets?.includes(id) && list.targets.some(actor => actor.id === id);
 const permitted = (list: Roster, entry: Cast) => {
   const choice = findChoice(list, entry);
   return !!choice && choice.energy === !!entry.energy &&
     (!choice.self || entry.targets.length === 1 && entry.targets[0] === entry.caster) &&
-    entry.targets.every(id => list.targets.some(actor => actor.id === id));
+    entry.targets.every(id => targetAllowed(list, choice, id));
 };
 
 function readPresets(key: string) {
@@ -255,14 +257,14 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
     if (option) {
       box.append(part(el("p", `${option.label} — ${cost(option.cast.source)}`), "hint"));
       const target = part(el("div"), "targets");
-      const notAvailable = entry.targets.filter(id => !list.targets.some(actor => actor.id === id)).length;
+      const notAvailable = entry.targets.filter(id => !targetAllowed(list, option, id)).length;
       if (option.self) {
         target.append(el("p", say(`仅自身：${caster?.name ?? ""}`, `Self only: ${caster?.name ?? ""}`)));
       } else {
         const picked = part(el("ul"), "picked");
         for (const id of entry.targets) {
           const actor = list.targets.find(actor => actor.id === id);
-          if (!actor) continue;
+          if (!actor || option.excludedTargets?.includes(id)) continue;
           const item = el("li");
           const forget = button("remove-target", "×", locked);
           forget.value = id;
@@ -270,7 +272,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
           item.append(el("span", actor.name), forget);
           picked.append(item);
         }
-        const others = list.targets.filter(actor => !entry.targets.includes(actor.id));
+        const others = list.targets.filter(actor => !entry.targets.includes(actor.id) && !option.excludedTargets?.includes(actor.id));
         target.append(picked, label(say(`添加目标（${entry.targets.length}/${maxTargets}）`, `Add target (${entry.targets.length}/${maxTargets})`),
           select("target", [["", say("选择目标", "Choose a target")], ...others.map(actor => [actor.id, actor.name] as const)],
             "", locked || entry.targets.length >= maxTargets || !others.length)));
@@ -371,6 +373,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
     ...(choice.energy && entry.energy ? { energy: entry.energy } : {})
   });
   const edit = (index: number, entry: Entry, field: string | undefined, value: string) => {
+    const activeChoice = findChoice(list, entry);
     if (field === "caster") {
       const actor = list.casters.find(actor => actor.id === value);
       draft.entries[index] = actor ? { caster: actor.id, targets: [] } : { targets: [] };
@@ -379,13 +382,13 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
       draft.entries[index] = { caster: entry.caster, source, targets: [] };
     } else if (field === "choice") {
       const choice = findCaster(list, entry)?.choices.find(choice => choice.cast.source === entry.source && choiceKey(choice.cast) === value);
-      const targets = findChoice(list, entry)?.self ? [] : entry.targets;
+      const targets = activeChoice?.self ? [] : entry.targets;
       draft.entries[index] = choice ? withChoice(choice, { ...entry, targets })
         : { caster: entry.caster, source: entry.source, targets: [] };
-    } else if (field === "energy" && findChoice(list, entry)?.energy) {
+    } else if (field === "energy" && activeChoice?.energy) {
       entry.energy = energyTypes.find(energy => energy === value);
-    } else if (field === "target" && value && findChoice(list, entry)?.self === false &&
-      entry.targets.length < maxTargets && !entry.targets.includes(value) && list.targets.some(actor => actor.id === value)) {
+    } else if (field === "target" && value && activeChoice?.self === false &&
+      entry.targets.length < maxTargets && !entry.targets.includes(value) && targetAllowed(list, activeChoice, value)) {
       entry.targets.push(value);
     } else { draw(); return; }
     dirty = true;
@@ -499,7 +502,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
     else if (action === "repair") {
       const choice = findChoice(list, entry);
       if (!choice) { draw(); return; }
-      draft.entries[index] = withChoice(choice, { ...entry, targets: entry.targets.filter(id => list.targets.some(actor => actor.id === id)) });
+      draft.entries[index] = withChoice(choice, { ...entry, targets: entry.targets.filter(id => targetAllowed(list, choice, id)) });
     } else if (action === "up" || action === "down") {
       moved = index + (action === "up" ? -1 : 1);
       if (!draft.entries[moved]) return;
@@ -527,7 +530,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
     const on = (event: string) => (Hooks as unknown as { on(key: string, callback: () => void): number }).on(event, schedule);
     for (const event of ["createActor", "updateActor", "deleteActor", "createItem", "updateItem", "deleteItem",
       "updateUser", "userConnected", "updateSetting", "createSetting", "deleteSetting", "createCombat", "updateCombat",
-      "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant"]) {
+      "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "createToken", "updateToken", "deleteToken"]) {
       const id = on(event);
       if (typeof id === "number") hookIds.push([event, id]);
     }

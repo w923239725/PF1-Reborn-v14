@@ -75,6 +75,7 @@ declare namespace foundry {
         abilityDamage:import("./character/rules").Scores;
         abilityDrain:import("./character/rules").Scores;
         nonlethal:number;
+        experience:number;
         negativeLevels:{temp:number;permanent:number};
         survival:import("./depth/rules").Vitals["survival"];
         build: import("./character/rules").Build | null;
@@ -405,6 +406,10 @@ declare const game: {
   settings: {
     storage:{get(scope:"world"):{getSetting(key:string):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
     settings:Map<string,unknown>;
+    get(scope:string,key:"xpMode"):import("./character/experience").XPMode;
+    get(scope:string,key:"searchLimit"):number;
+    register(scope:string,key:"xpMode",config:{name:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>;onChange:()=>void}):void;
+    register(scope:string,key:"searchLimit",config:{name:string;scope:"client";config:true;type:NumberConstructor;default:number;range:{min:number;max:number;step:number};onChange:()=>void}):void;
     get(scope:string,key:"marketReversalEpochs"):string[];
     set(scope:string,key:"marketReversalEpochs",value:string[]):Promise<unknown>;
     register(scope:string,key:"marketReversalEpochs",config:{scope:"world";config:false;type:ArrayConstructor;default:never[]}):void;
@@ -490,7 +495,7 @@ declare const Hooks: {
   on(event:"updateCombat",callback:(combat:foundry.documents.Combat,changes:object)=>void):void;
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
-    "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteScene" | "deleteActor" | "createUser" | "updateUser" | "deleteUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
+    "deleteCombat" | "updateWorldTime" | "createToken" | "sightRefresh" | "deleteToken" | "deleteScene" | "deleteActor" | "createUser" | "updateUser" | "deleteUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
   on(event:"createSetting"|"updateSetting"|"deleteSetting",callback:(setting:{key:string})=>void):void;
   on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
   on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|"ready"|"updateUser"|"canvasReady"|

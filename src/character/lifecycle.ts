@@ -10,7 +10,7 @@ import { aligned, canCross, mapStamp } from "../lab/space";
 import { approval } from "../governance/changes";
 import { visibleSource } from "../governance/registry";
 import { decision } from "../governance/policy";
-import { deriveLink, legacyCompanionVitals, occupied, syncFollower } from "../core/followers";
+import { deriveLink, followerOwnership, legacyCompanionVitals, occupied, syncFollower } from "../core/followers";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -27,25 +27,39 @@ export function due(s:Summon,time:number,combat?:foundry.documents.Combat) {
 
 export async function bind(master:Actor) {
   requireDirector();
-  if (occupied(master)) throw new LabError("Blocked");
+  const choices=()=>{
+    if (master.type!=="character" || master.isToken || game.actors.get(master.id)!==master ||
+        !master.system.build || master.system.bond || master.system.masterLink || occupied(master)) throw new LabError("Blocked");
+    const hero=character(master);
+    return [...(hero.companion?["companion" as const]:[]),...(hero.features.includes("familiar")?["familiar" as const]:[])];
+  };
+  const kinds=choices();
+  if (!kinds.length) throw new LabError("Blocked");
+  const label=(kind:"companion"|"familiar")=>kind==="companion"?t("companion"):cn()?"魔宠":"Familiar";
   const expected = stamp(master);
-  const data=await input(t("companion"),`<p>${esc(master.name)}</p><select name="growth">
-    <option value="7">${t("wolf")} · 7</option><option value="4">${cn()?"小型猫科":"Small cat"} · 4</option></select>`);
+  const data=await input(kinds.length===1?label(kinds[0]):cn()?"创建随从":"Create follower",
+    `<p>${esc(master.name)}</p><select name="kind">${kinds.map(k=>`<option value="${k}">${label(k)}</option>`).join("")}</select>`+
+    (kinds.includes("companion")?`<label>${t("companion")}<select name="growth">
+      <option value="7">${t("wolf")} · 7</option><option value="4">${cn()?"小型猫科":"Small cat"} · 4</option></select></label>`:"")+
+    (kinds.includes("familiar")?`<p>${cn()?"魔宠会绑定主人并使用主人的半数生命上限；其余生物数据请按所选魔宠手填。":"A familiar links to its master and uses half the master's maximum HP. Enter the chosen familiar's remaining creature stats manually."}</p>`:""));
   if (!data) return;
   await turnWrite(async()=>{
     requireDirector();
     guard(master,expected);
-    if (occupied(master)) throw new LabError("Blocked");
-    const existing = [...game.actors].find(a=>a.system.bond?.master===master.id ||
-      a.system.masterLink?.kind==="companion" && a.system.masterLink.master===master.id);
+    const available=choices();
+    const kind=available.find(k=>k===data.kind)??(data.kind===undefined && available.length===1?available[0]:undefined);
+    if (!kind || !kinds.includes(kind)) throw new LabError("Blocked");
+    const existing = [...game.actors].find(a=>kind==="companion" && a.system.bond?.master===master.id ||
+      a.system.masterLink?.kind===kind && a.system.masterLink.master===master.id);
     if (existing) { await existing.sheet.render({force:true}); return; }
-    const growth=Number(data.growth);
-    if (!character(master).companion || growth!==4 && growth!==7) throw new LabError("Blocked");
-    const link=deriveLink(master,{master:master.id,kind:"companion",offset:0,growth,evolutionPoints:0});
-    const created = await foundry.documents.Actor.create({name:`${master.name} · ${growth===7?t("wolf"):cn()?"小型猫科":"Small cat"}`,type:"npc",
-      prototypeToken:{actorLink:true},ownership:{default:0},
-      system:{masterLink:link,hp:{value:animalStats(link).values.hp}}});
-    if (!created || created.system.masterLink?.master!==master.id) throw new LabError("Uncertain");
+    const growth=kind==="companion"?Number(data.growth):7;
+    if (growth!==4 && growth!==7) throw new LabError("Blocked");
+    const link=deriveLink(master,{master:master.id,kind,offset:0,growth,evolutionPoints:0});
+    const name=kind==="familiar"?label(kind):growth===7?t("wolf"):cn()?"小型猫科":"Small cat";
+    const created = await foundry.documents.Actor.create({name:`${master.name} · ${name}`,type:"npc",
+      prototypeToken:{actorLink:true},ownership:followerOwnership(master),
+      system:{masterLink:link,hp:{value:kind==="familiar"?link.halfHP:animalStats(link).values.hp}}});
+    if (!created || created.system.masterLink?.master!==master.id || created.system.masterLink.kind!==kind) throw new LabError("Uncertain");
     await created.sheet.render({force:true});
   });
 }
@@ -71,9 +85,10 @@ export async function summon(master:Actor) {
   const inCombat = c?.started && c.scene===scene && anchor;
   const clock = [c?.round,c?.turn];
   const expected = stamp(master);
-  const data = await input(t("summon"),`<select name="template">${actors.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
+  const data = await input(cn()?"手动投放（不消耗法术位）":"Manual placement (no spell slot spent)",`<select name="template">${actors.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
     <select name="mode">${inCombat?`<option value="rounds">${t("rounds")}</option>`:""}<option value="seconds">${t("seconds")}</option></select>
-    <input type="number" name="duration" min="1" max="864000" required value="1"><small>${t("summonHint")}</small>`);
+    <input type="number" name="duration" min="1" max="864000" required value="1">
+    <small>${cn()?"仅投放临时棋子，不施法、不消耗法术位。":"Places a temporary token only; does not cast a spell or spend a spell slot."} ${t("summonHint")}</small>`);
   if (!data) return;
   const duration = Number(data.duration);
   const template = actors.find(a=>a.id===data.template);

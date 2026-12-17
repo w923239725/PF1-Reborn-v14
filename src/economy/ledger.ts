@@ -31,6 +31,7 @@ export interface Job {
   properties?:Partial<Gear>;materialImage?:Goods;
 }
 export type Step = {actor:string} & (
+  {kind:"xp";before:number;after:number} |
   ({kind:"trap"} & TrapStep) |
   {kind:"impact";scene:string;token:string;uuid:string;linked:boolean;before:Impact;after:Impact;
     inheritHP?:boolean;inheritTemp?:boolean} |
@@ -50,7 +51,7 @@ export type Identification={request:string;user:string;day:number;die:number;tot
 export interface Entry {
   market?:MarketReceipt;
   reversalSent?:true;
-  purpose?:"routine"|"identify"|"depth"|"camp"|"hazard"|"quarter";
+  purpose?:"routine"|"identify"|"depth"|"camp"|"hazard"|"quarter"|"xp";
   mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
   reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
@@ -159,7 +160,7 @@ export function assertNative(domain:Domain):void {
     return assertNative("trade");
   }
   if ((domain==="camp" || domain==="hazard") && [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
-  if (domain==="camp" || domain==="depth" || domain==="hazard") return requireDirector();
+  if (domain==="camp" || domain==="depth" || domain==="hazard" || domain==="xp") return requireDirector();
   if (domain!=="trade" && domain!=="craft") {checkGM();return;}
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
     !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) throw new LabError("Blocked");
@@ -271,6 +272,7 @@ function impactToken(s:Extract<Step,{kind:"impact"}>) {
 }
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
+  if (s.kind==="xp") return a.type==="character" && a.system.experience===(after?s.after:s.before);
   if (s.kind==="packing" || s.kind==="packDrops") return (a.getFlag(scope,s.kind)??null)===(after?s.after:s.before);
   if (s.kind==="trap") return trapActor(s).system.hazardKey===(after?s.after:s.before);
   if (s.kind==="impact") {
@@ -366,6 +368,8 @@ function safeActors(steps:Step[]) {
     account(s.actor);
     if ([...game.combats].some(c=>pending(c) && c.turns.some(t=>t.actor?.id===s.actor))) throw new LabError("Pending");
     if (s.kind==="wallet") {total(s.before);total(s.after);}
+    if (s.kind==="xp" && (!Number.isInteger(s.before) || !Number.isInteger(s.after) ||
+      s.before<0 || s.after<=s.before || s.after>1_000_000_000)) throw fail();
     if (s.kind==="timed" && (!s.after.length || new Set(s.after.map(t=>t.id)).size!==s.after.length)) throw fail();
     if (s.kind==="stock" && (!sku.safeParse(s.key).success || !Number.isSafeInteger(s.before) ||
         !Number.isSafeInteger(s.after) || s.before<0 || s.after<=s.before || s.after>1000000)) throw fail();
@@ -415,6 +419,7 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     return;
   }
   if (s.kind==="trap") saved=await changeTrap(s,reverse,proof);
+  else if (s.kind==="xp") saved=await actor.update({...mark,"system.experience":reverse?s.before:s.after});
   else if (s.kind==="impact") {
     const {token,actor:recipient}=impactToken(s),v=reverse?s.before:s.after;
     const patch:Record<string,unknown>={...mark,[`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null};
@@ -573,7 +578,7 @@ function records(doc:Book) {
 async function ledgerBook(create:boolean) {
   const doc=await book(create);
   const rows=doc?.getFlag(scope,key);
-  const director=rows?.some(e=>e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard" || e.purpose==="quarter");
+  const director=rows?.some(e=>e.purpose==="xp" || e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard" || e.purpose==="quarter");
   if (director || rows?.some(e=>e.mask)) {
     if (director) requireDirector();
     await restrictAssistant();
@@ -799,6 +804,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     safeActors(e.steps);
     checkDropped(e);
     if (e.steps.some(s=>(s.kind==="trap" || s.kind==="impact")!==(domain==="hazard") ||
+        (s.kind==="xp")!==(domain==="xp") ||
         s.kind==="packDrops" && (domain!=="quarter" || s.actor!==roster().vault) ||
         s.kind==="packing" && (!chest(account(s.actor)) || !(domain==="trade" ||
           domain==="quarter" && s.actor===roster().vault ||
@@ -855,7 +861,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
+      if (domain==="xp" || domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
           splitConflict || e.job?.funding || e.steps.some(s=>s.kind==="packing")) {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.

@@ -13,7 +13,7 @@ import { forget } from "../chronicle/service";
 import { reservation, updateSlot } from "../spells/resources";
 import { checkUse, debitItem } from "../spells/consumable";
 import { ensureSettled, equal } from "../economy/ledger";
-import { changeHP, snapshot, vitalPatch, type Vitals } from "../depth/rules";
+import { changeHP, resolveNonlethalDamage, snapshot, vitalPatch, type Vitals } from "../depth/rules";
 import { healthState, profile, sealDeath } from "../depth/health";
 import { timers } from "../time/effects";
 import { orderPatch, sequence } from "./sequence";
@@ -49,7 +49,7 @@ export function hitChange(p:Participant,after:{value:number;temp:number},nonleth
   if (nonlethal) {
     const before=snapshot(p.actor),next=structuredClone(before);
     changeHP(next,d.hp);
-    next.nonlethal+=nonlethal;
+    next.nonlethal=resolveNonlethalDamage(before.nonlethal,nonlethal,p.actor.system.hp.max,"unknown").nonlethal;
     d.care={before,after:next};
   }
   return d;

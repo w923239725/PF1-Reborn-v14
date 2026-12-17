@@ -6,10 +6,11 @@ import { LabError } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
 import type { AfflictionInput, DepthView, Save, Treatment } from "./contract";
 import { eligibleDepthActor, reviveHint, treat, undoDepth, view } from "./service";
+import { day } from "./rules";
 
 type Adjust = Extract<Treatment, { kind: "adjust" }>;
 type Action = Treatment | { kind: "undo" };
-type Editor = "adjust" | "lesser" | "restore" | "profile" | "afflict";
+type Editor = "adjust" | "nonlethal" | "lesser" | "restore" | "profile" | "afflict";
 type Session = {
   actor: Actor; opening: boolean; busy: boolean; closed: boolean; close: () => void; focus?: () => void;
 };
@@ -223,7 +224,7 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
   const abilityChoices = abilities.map(key => [key, abilityName(key)] as const);
   const hpName = say("生命值", "Hit points");
   const targets: readonly (readonly [Adjust["target"], string])[] = [
-    ["hp", hpName], ["nonlethal", say("非致命伤害", "Nonlethal damage")], ["bleed", say("流血", "Bleed")],
+    ["hp", hpName], ["nonlethal", say("非致命计数（历史校正）", "Nonlethal tally (historical correction)")], ["bleed", say("流血", "Bleed")],
     ["temp", say("临时负向等级", "Temporary negative levels")], ["permanent", say("永久负向等级", "Permanent negative levels")],
     ...abilityChoices
   ];
@@ -330,6 +331,7 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
         amount.max = deadHP ? "-1" : "999";
         hint.textContent = deadHP ? say("角色已死亡，普通治疗无效。请撤回误操作或使用显式复活。", "Dead: ordinary healing is unavailable. Undo an error or use Explicit revival.")
           : key === "hp" ? say("正值增加生命，负值扣除生命。", "Positive restores HP; negative reduces HP.")
+          : key === "nonlethal" ? say("仅改已有计数；不会转换为致命伤害。", "Corrects the existing tally only; never converts to lethal damage.")
           : say("正值增加影响，负值减少影响。", "Positive adds to the effect; negative reduces it.");
       };
       target.node.addEventListener("change", sync);
@@ -342,6 +344,19 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
         return { kind: "adjust", target: target.value(), amount: amount.valueAsNumber,
           drain: !damageField.hidden && damage.value() === "drain", dc: dcField.hidden ? 10 : dc.valueAsNumber };
       };
+    } else if (mode === "nonlethal") {
+      title = say("结算本次非致命承伤", "Apply incoming nonlethal damage");
+      const amount = number("nonlethal-amount", 1, 999);
+      const regeneration = select("nonlethal-regeneration", [
+        ["unknown", say("未知（溢出时须手裁）", "Unknown (rule manually if it overflows)")],
+        ["absent", say("不适用再生特例", "Regeneration exception does not apply")],
+        ["applies", say("适用再生特例", "Regeneration exception applies")]
+      ] as const);
+      const hint = el("p", say("以最大生命值（不含临时生命）封顶。适用再生特例则全部保持非致命；仍有临时生命时，致命溢出须手裁。",
+        "The cap is maximum HP (excluding temporary HP). Regeneration can keep the entire hit nonlethal. Rule lethal overflow manually if temporary HP remains."));
+      hint.className = "depth-wide depth-muted";
+      fields.append(field(say("本次承伤量", "Damage taken"), amount), field(say("再生特例（GM 裁决）", "Regeneration exception (GM ruling)"), regeneration.node), hint);
+      read = () => amount.reportValidity() ? { kind: "nonlethal", amount: amount.valueAsNumber, regeneration: regeneration.value() } : undefined;
     } else if (mode === "lesser" || mode === "restore") {
       title = mode==="lesser"?say("次等复原术", "Lesser Restoration"):say("复原术 · 清除一项吸取", "Restoration · clear one ability's drain");
       const ability = select(`${mode}-ability`, abilityChoices);
@@ -373,14 +388,30 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       const save = select("affliction-save", Object.entries(saves()) as [Save, string][]);
       const dc = number("affliction-dc", 1, 99, 10);
       const cures = number("affliction-cures", 1, 999);
+      const maxSaves = number("affliction-max-saves", 1, 999);
+      const expiresAt = number("affliction-expires-at", 1, 1e12);
+      for (const node of [maxSaves, expiresAt]) { node.required = false; node.value = ""; }
       const target = select<AfflictionInput["target"]>("affliction-target", [["hp", hpName], ...abilityChoices]);
       const amount = number("affliction-amount", 1, 999);
-      const timing = el("p", say("轮按战斗轮计；分钟和天的到期时间以世界秒显示。",
-        "Rounds follow combat; minute and day deadlines are shown in world seconds."));
+      const timing = el("p");
       timing.className = "depth-wide depth-muted";
+      const syncTiming = () => {
+        expiresAt.setCustomValidity("");
+        const { now, round } = shown.afflictionClock;
+        timing.textContent = unit.value() === "round"
+          ? say(`截止填绝对战斗轮（当前：${round ?? "未参战"}）。到达截止时停止豁免，暂停也不延长截止。`,
+            `Enter an absolute combat round (current: ${round ?? "not in combat"}). No saves at or after the deadline, even when paused.`)
+          : say(`截止填绝对世界秒（当前：${now}）。到达截止时停止豁免，暂停也不延长截止。`,
+            `Enter absolute world seconds (current: ${now}). No saves at or after the deadline, even when paused.`);
+      };
+      syncTiming();
+      unit.node.addEventListener("change", syncTiming);
+      expiresAt.addEventListener("input", () => expiresAt.setCustomValidity(""));
       fields.append(field(say("名称", "Name"), name), field(say("类型", "Type"), kind.node), field(say("时间单位", "Time unit"), unit.node),
         field(say("潜伏", "Onset"), onset), field(say("周期", "Interval"), interval), field(say("豁免", "Save"), save.node),
         field("DC", dc), field(say("所需连续成功次数", "Consecutive successes needed"), cures),
+        field(say("最大豁免次数（可空）", "Maximum save attempts (optional)"), maxSaves),
+        field(say("绝对截止（可空）", "Absolute deadline (optional)"), expiresAt),
         field(say("伤害目标（生命值或属性）", "Damage target (HP or ability)"), target.node),
         field(say("每次定额伤害", "Fixed damage per failed save"), amount), timing);
       name.addEventListener("input", () => name.setCustomValidity(""));
@@ -388,10 +419,15 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
         const label = name.value.trim();
         name.setCustomValidity(label && name.value.length <= 60 && !unsafeText.test(label) ? "" :
           say("请输入 1–60 字符的名称，不含尖括号或控制字符。", "Enter a 1–60 character name without angle brackets or control characters."));
-        if (![name, onset, interval, dc, cures, amount].every(node => node.reportValidity())) return;
+        const cadence = unit.value(), { round, now } = shown.afflictionClock;
+        const first = (cadence === "round" ? round ?? 0 : now) + onset.valueAsNumber * (cadence === "day" ? day : cadence === "minute" ? 60 : 1);
+        expiresAt.setCustomValidity(expiresAt.value && expiresAt.valueAsNumber <= first
+          ? say("截止必须晚于首个豁免。", "The deadline must be later than the first save.") : "");
+        if (![name, onset, interval, dc, cures, amount, maxSaves, expiresAt].every(node => node.reportValidity())) return;
         return { kind: "afflict", entry: { name: label, kind: kind.value(), unit: unit.value(), onset: onset.valueAsNumber,
           interval: interval.valueAsNumber, save: save.value(), dc: dc.valueAsNumber, cures: cures.valueAsNumber,
-          target: target.value(), amount: amount.valueAsNumber } };
+          target: target.value(), amount: amount.valueAsNumber, ...(maxSaves.value && { maxSaves: maxSaves.valueAsNumber }),
+          ...(expiresAt.value && { expiresAt: expiresAt.valueAsNumber }) } };
       };
     }
     const submit = button("apply", say("应用", "Apply"), () => {
@@ -409,7 +445,7 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       button(action.kind, text, () => void run(shown, action), disabled);
     const edit = (mode: Editor, text: string) => {
       const trigger: HTMLButtonElement = button(mode, text, () => openEditor(mode, shown, trigger),
-        shown.dead && (mode === "lesser" || mode === "restore"));
+        shown.dead && mode !== "profile" && mode !== "adjust");
       return trigger;
     };
     const stats = (...pairs: [string, string | number][]) => {
@@ -428,9 +464,10 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
     const hpText = `${hp.value} / ${hp.max}${hp.temp ? say(`（临时 ${hp.temp}）`, ` (${hp.temp} temporary)`) : ""}`;
     const health = group(say("当前伤情", "Current injuries"),
       stats([say("状态", "State"), Object.hasOwn(states, shown.state) ? states[shown.state] : shown.state],
-        [hpName, hpText], [targetName("nonlethal"), shown.nonlethal], [targetName("bleed"), shown.bleed],
+        [hpName, hpText], [say("非致命伤害", "Nonlethal damage"), shown.nonlethal], [targetName("bleed"), shown.bleed],
         [abilityName("con"), shown.con ?? "—"], [say("生命骰", "Hit dice"), shown.hd]),
       part("actions", edit("adjust", say("调整伤情", "Adjust injuries")),
+        edit("nonlethal", say("本次非致命承伤", "Incoming nonlethal damage")),
         doAction({ kind: "stabilize" }, say("本轮稳定检定", "Stabilization check"), !shown.canStabilize),
         doAction({ kind: "bleed" }, say("结算本轮流血", "Resolve bleed this round"), !shown.canBleed)));
     if (shown.dead) {
@@ -457,19 +494,30 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
     const afflictions = group(say("折磨", "Afflictions"), part("actions", edit("afflict", say("添加折磨", "Add affliction"))));
     if (!shown.afflictions.length) afflictions.append(el("p", say("没有折磨条目。", "No afflictions.")));
     for (const entry of shown.afflictions) {
-      const next = entry.unit === "round" ? say(`战斗第 ${entry.next} 轮`, `Combat round ${entry.next}`) : worldSeconds(entry.next);
+      const at = (value: number) => entry.unit === "round" ? say(`战斗第 ${value} 轮`, `Combat round ${value}`) : worldSeconds(value);
+      const state = {
+        waiting: say("待结算", "Waiting"), due: entry.due ? say("豁免到期", "Save due") : "—",
+        expired: say("已结束", "Expired"), paused: say("已暂停", "Paused"),
+        combat: say("需原战斗或 GM 手裁", "Original combat or GM ruling required")
+      }[entry.status];
       const timing = units()[entry.unit];
       const name = el("h3", entry.name);
       const row = part("affliction", name,
         stats([say("类型", "Type"), kindName(entry.kind)], [say("时间单位", "Time unit"), timing],
           [say("潜伏", "Onset"), entry.onset], [say("周期", "Interval"), entry.interval],
-          [say("下次豁免", "Next save"), `${next}${entry.due ? say(" · 已到期", " · Due") : ""}`],
+          [say("状态", "Status"), state],
+          [say("下次豁免", "Next save"), entry.status === "expired" || entry.status === "paused" ? "—" : at(entry.next)],
+          [say("绝对截止", "Absolute deadline"), entry.expiresAt === undefined ? "—" : at(entry.expiresAt)],
+          [say("已用／最大次数", "Attempts used / maximum"), entry.maxSaves === undefined ? "—" : `${entry.attempts ?? 0} / ${entry.maxSaves}`],
           [say("豁免", "Save"), `${saves()[entry.save]} DC ${entry.dc}`],
           [say("连续成功", "Consecutive successes"), `${entry.successes} / ${entry.cures}`],
           [say("每次伤害", "Damage per failure"), `${targetName(entry.target)}: ${entry.amount}`]),
         part("actions", doAction({ kind: "save", id: entry.id }, say("进行到期豁免", "Roll due save"), !entry.due),
+          doAction({ kind: "pause", id: entry.id }, say("暂停豁免", "Pause saves"), !entry.canPause),
+          doAction({ kind: "resume", id: entry.id }, say("恢复豁免", "Resume saves"), !entry.canResume),
           doAction({ kind: "remove", id: entry.id }, say("移除折磨", "Remove affliction"))));
       row.dataset.depthEntry = entry.id;
+      row.dataset.depthAfflictionStatus = entry.status;
       afflictions.append(row);
     }
     summary.replaceChildren(health, conditions, profile, afflictions,

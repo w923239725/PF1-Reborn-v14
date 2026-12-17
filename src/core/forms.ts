@@ -13,6 +13,9 @@ import { button, confirm, esc, input } from "../spells/display";
 import { liveGrants } from "../spells/effects";
 import { art, formSchema, type ActivePolymorph } from "./types";
 import { issuedSummon } from "../forms/batches";
+import { anchorCandidates, expandsAnchor, formLanding, sameCell } from "../forms/anchors";
+import type { Point } from "../forms/contract";
+import { pickFormAnchor } from "../forms/placement";
 
 const key="bodyReceipt";
 const dimensions=z.strictObject({width:z.number().positive(),height:z.number().positive()});
@@ -98,8 +101,10 @@ export async function reconcileForms(c:Combat,log:Event[]=events(c),subjects?:Se
   }
 }
 
-const backup=z.strictObject({...binding,before:dimensions.extend({portrait:art,texture:art}),form:formSchema});
-const reservation=backup.extend({restore:z.boolean(),missing:z.literal(true).optional()});
+const anchor=z.strictObject({dx:z.int().min(0).max(5),dy:z.int().min(0).max(5)});
+const backup=z.strictObject({...binding,before:dimensions.extend({portrait:art,texture:art}),form:formSchema,
+  anchor:anchor.optional()});
+const reservation=backup.extend({restore:z.boolean(),missing:z.literal(true).optional(),attack:z.string().optional()});
 const pendingKey="formPending";
 export class FormSceneConflict extends LabError {
   constructor(scene:LabScene) {
@@ -113,12 +118,18 @@ export function singleProjection(t:LabToken,scene=t.parent) {
 }
 function appearance(data:z.infer<typeof backup>) {
   const {form,before}=data;
-  return {width:squares(form.size),height:squares(form.size),texture:art.parse(form.texture??before.texture),
+  const width=squares(form.size);
+  if (data.anchor && (before.width!==1 || before.height!==1 || width<=1 ||
+      data.anchor.dx>=width || data.anchor.dy>=width)) throw conflict();
+  return {width,height:width,texture:art.parse(form.texture??before.texture),
     portrait:art.parse(form.portrait??before.portrait)};
 }
 const backupKey="formBackup";
 export type FormBackup=z.infer<typeof backup>;
 type FormUndo={combat?:string;id:string};
+type FormPlacement={anchor?:Point;verify?:()=>void;beforeActor?:()=>void};
+const spatial=(t:LabToken)=>({x:t.x,y:t.y,level:t.level,elevation:t.elevation,size:t.parent.grid?.size});
+const hasMap=(t:LabToken)=>!!(t.parent.grid && t.parent.dimensions?.sceneRect && t.parent.walls);
 function blockedByCombat(a:foundry.documents.Actor,scene:string,undo?:FormUndo) {
   return [...game.combats].some(c=>{
     if (!c.started || !c.turns.some(p=>p.actor===a && (p.token?.parent.id??p.sceneId??c.scene?.id??scene)===scene) || !pending(c)) return false;
@@ -198,13 +209,15 @@ export async function preserveLinkedForm(t:LabToken) {
   if (!await a.update({[`flags.${scope}.==${backupKey}`]:data}) || !equal(a.getFlag(scope,backupKey),data))
     throw new LabError("Uncertain");
 }
-async function writeActor(t:LabToken,img:string,shape:ActivePolymorph|null,data:z.infer<typeof backup>) {
+async function writeActor(t:LabToken,img:string,shape:ActivePolymorph|null,data:FormBackup,attack?:string) {
   const patch:Record<string,unknown>={img,"system.==activePolymorph":shape};
-  if (live(t).getFlag(scope,"formAttack")!=null) patch[`flags.${scope}.-=formAttack`]=null;
+  if (attack!==undefined) patch[`flags.${scope}.formAttack`]=attack;
+  else if (live(t).getFlag(scope,"formAttack")!=null) patch[`flags.${scope}.-=formAttack`]=null;
   if (t.actorLink) patch[`flags.${scope}.${shape?"==":"-="}${backupKey}`]=shape?data:null;
   if (t.parent===game.scenes.active) singleProjection(t);
   if (!await writeHealth(t,live(t),patch) || live(t).img!==img ||
       !equal(live(t).system.activePolymorph,shape) ||
+      (live(t).getFlag(scope,"formAttack")??undefined)!==attack ||
       t.actorLink && !equal(live(t).getFlag(scope,backupKey)??null,shape?data:null)) throw new LabError("Uncertain");
 }
 
@@ -227,7 +240,7 @@ export async function restoreDetached(a:foundry.documents.Actor,undo?:FormUndo) 
 export async function recoverForm(t:LabToken) {
   const raw=t.getFlag(scope,pendingKey);
   if (!raw) return;
-  const {restore,missing,...data}=reservation.parse(raw);
+  const {restore,missing,attack,...data}=reservation.parse(raw);
   const changed=appearance(data),from=restore?changed:data.before,to=restore?data.before:changed;
   const old=restore?data.form:null,next=restore?null:data.form;
   const verify=()=>{
@@ -237,17 +250,46 @@ export async function recoverForm(t:LabToken) {
         t.width!==from.width || t.height!==from.height || t.texture.src!==from.texture) throw conflict();
   };
   verify();
-  if (live(t).img===to.portrait && equal(live(t).system.activePolymorph,next))
-    await writeActor(t,from.portrait,old,data);
+  const a=live(t),saved=a.getFlag(scope,backupKey)??null;
+  if (a.img===to.portrait && equal(a.system.activePolymorph,next)) {
+    if (t.actorLink && (saved || data.anchor) && !equal(saved,next?data:null) ||
+        a.getFlag(scope,"formAttack")!=null) throw conflict();
+    // A native move may have happened while pending. Roll back the actor, never the move.
+    await writeActor(t,from.portrait,old,data,attack);
+  }
   verify();
-  if (live(t).img!==from.portrait || !equal(live(t).system.activePolymorph,old)) throw conflict();
+  if (a!==live(t) || a.img!==from.portrait || !equal(a.system.activePolymorph,old) ||
+      data.anchor && t.actorLink && !equal(a.getFlag(scope,backupKey)??null,old?data:null) ||
+      attack!==undefined && a.getFlag(scope,"formAttack")!==attack) throw conflict();
   if (!await t.update({[`flags.${scope}.-=${pendingKey}`]:null},{animate:false}) || t.getFlag(scope,pendingKey))
     throw new LabError("Uncertain");
 }
 export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
-  await turnWrite(()=>changeForm(t,value));
+  requireDirector();
+  const before=spatial(t), size=value && squares(value.size);
+  let placement:FormPlacement|undefined, direction:string|undefined;
+  if (size && expandsAnchor(t,size) && hasMap(t)) {
+    const sheet=live(t).sheet;
+    if (t.parent!==game.scenes.active) throw conflict();
+    singleProjection(t);
+    const minimize=anchorCandidates(t,size,true).length>1 && sheet?.rendered && !sheet.minimized;
+    if (minimize) await sheet.minimize();
+    try {
+      const choice=await pickFormAnchor(t,size,cn()?"选择变形占格（保留原格）":"Choose a form footprint containing the original square");
+      if (choice.state==="empty") throw new LabError("Terrain");
+      if (choice.state==="unavailable") throw new LabError("Unavailable");
+      if (choice.state!=="chosen") return;
+      placement={anchor:choice.cell};
+      direction=choice.direction;
+    } finally { if (minimize && sheet.rendered && sheet.minimized) await sheet.maximize(); }
+  }
+  await turnWrite(()=>{
+    if (!equal(before,spatial(t))) throw conflict();
+    return changeForm(t,value,undefined,placement);
+  });
+  if (direction) ui.notifications.info(cn()?`已自动向${direction}扩展占格。`:`Footprint automatically expanded ${direction}.`);
 }
-export async function changeForm(t:LabToken,value:ActivePolymorph|null,undo?:FormUndo) {
+function planForm(t:LabToken,value:ActivePolymorph|null,undo?:FormUndo,placement?:FormPlacement) {
     const a=live(t),owner=identity(t),prior=t.getFlag(scope,"polymorph");
     if (t.parent===game.scenes.active) singleProjection(t);
     if ((value && t.parent!==game.scenes.active) || read(t) || t.getFlag(scope,pendingKey) ||
@@ -261,19 +303,64 @@ export async function changeForm(t:LabToken,value:ActivePolymorph|null,undo?:For
     if (value?(prior || a.system.activePolymorph):(!equal(data,{...data,...owner}) ||
         !equal(current,changed) || !equal(form,a.system.activePolymorph))) throw conflict();
     const next=value?changed:before;
-    const marker={...data,restore:!value,...(!value && !prior && {missing:true})};
+    let destination:Point|undefined;
+    if (value && expandsAnchor(t,changed.width) && (placement || hasMap(t))) {
+      const candidates=anchorCandidates(t,changed.width,true);
+      if (placement?.anchor) {
+        if (!candidates.some(p=>sameCell(p,placement.anchor!))) throw new LabError("Terrain");
+        destination=placement.anchor;
+      } else {
+        if (candidates.length!==1) throw new LabError(candidates.length?"Manual":"Terrain");
+        destination=candidates[0];
+      }
+      const size=t.parent.grid.size;
+      data.anchor=anchor.parse({dx:(t.x-destination.x)/size,dy:(t.y-destination.y)/size});
+    } else if (placement?.anchor) throw new LabError("Invalid");
+    else if (!value && data.anchor) {
+      const size=t.parent.grid.size;
+      // The anchor is a cell within the current body, not a teleport to a former scene or position.
+      destination={x:t.x+data.anchor.dx*size,y:t.y+data.anchor.dy*size};
+    }
+    const checkLanding=()=>{
+      if (destination || hasMap(t) && (next.width>current.width || next.height>current.height) && !data.anchor) {
+        if (!formLanding(t,destination??t,next.width,next.height,true)) throw new LabError("Terrain");
+      }
+    };
+    checkLanding();
+    return {a,owner,prior,current,form,data,next,destination,checkLanding,saved};
+}
+export function preflightRestore(t:LabToken,undo?:FormUndo) {
+  planForm(t,null,undo);
+}
+export async function changeForm(t:LabToken,value:ActivePolymorph|null,undo?:FormUndo,placement?:FormPlacement) {
+    const {a,owner,prior,current,form,data,next,destination,checkLanding,saved}=planForm(t,value,undo,placement);
+    const from=spatial(t);
+    const check=()=>{
+      placement?.verify?.();
+      if (live(t)!==a || value && t.parent!==game.scenes.active || !equal(spatial(t),from)) throw conflict();
+      checkLanding();
+    };
+    const attack=a.getFlag(scope,"formAttack");
+    const marker={...data,restore:!value,...(!value && !prior && {missing:true}),...(typeof attack==="string" && {attack})};
+    check();
     try {
       if (!await t.update({[`flags.${scope}.==${pendingKey}`]:marker},{animate:false}) ||
           !equal(t.getFlag(scope,pendingKey),marker) || !equal(identity(t),owner) ||
-          live(t).img!==current.portrait || !equal(live(t).system.activePolymorph,value?null:form)) throw new LabError("Uncertain");
+          live(t).img!==current.portrait || !equal(live(t).system.activePolymorph,value?null:form) ||
+          live(t).getFlag(scope,"formAttack")!==attack || !equal(t.getFlag(scope,"polymorph"),prior) ||
+          t.actorLink && !equal(live(t).getFlag(scope,backupKey),saved)) throw new LabError("Uncertain");
+      check();
+      placement?.beforeActor?.();
       await writeActor(t,next.portrait,value?form:null,data);
+      check();
       if (t.parent===game.scenes.active) singleProjection(t);
       if (!equal(identity(t),owner) || !equal(t.getFlag(scope,pendingKey),marker) ||
           t.width!==current.width || t.height!==current.height || t.texture.src!==current.texture ||
-          !await t.update({width:next.width,height:next.height,"texture.src":next.texture,
+          !await t.update({width:next.width,height:next.height,"texture.src":next.texture,...destination,
             [`flags.${scope}.-=${pendingKey}`]:null,
             [`flags.${scope}.${value?"==":"-="}polymorph`]:value?data:null},{animate:false}) ||
           !equal(identity(t),owner) || t.width!==next.width || t.height!==next.height || t.texture.src!==next.texture ||
+          !equal(spatial(t),{...from,...destination}) ||
           t.getFlag(scope,pendingKey) || !equal(t.getFlag(scope,"polymorph")??null,value?data:null)) throw new LabError("Uncertain");
     } catch (error) {
       if (equal(t.getFlag(scope,pendingKey),marker)) await recoverForm(t);

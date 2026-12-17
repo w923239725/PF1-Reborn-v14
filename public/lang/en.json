@@ -5,6 +5,7 @@
   },
   "Reborn": {
     "Audit": {
+      "featCount":"Feat slots",
       "mode":"Prerequisite checks","hint":"Soft warns on addition. Strict requires a designated GM exception for unmet objective requirements. Manual checks are advisory.",
       "soft":"Soft · warn","strict":"Strict · block until approved","sheet":"Audit Sheet","party":"Audit Party",
       "review":"Mark reviewed","waive":"Grant exception","revoke":"Revoke","reason":"Private GM reason","locate":"Locate",

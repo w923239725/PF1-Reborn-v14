@@ -4,7 +4,7 @@ import { character } from "./character/actor";
 import { drainedLevels, prepareProfile, stature } from "./character/stature";
 import { deriveBooks } from "./character/daily";
 import { animal, animalStats, companionHP } from "./character/companion";
-import { defaultLoadout, selected } from "./rules/loadout";
+import { defaultLoadout, selected, strengthDamage } from "./rules/loadout";
 import { derivedPools } from "./content/character";
 import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
@@ -13,13 +13,14 @@ import { sealHazard } from "./core/hazard-store";
 import { fitsForm, formLoadout } from "./forms/mechanics";
 import { paceAt } from "./content/crb2/gear";
 import { followerLoad } from "./quarter/load";
+import { timedAbilityBoosts } from "./time/effects";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
 type Model=foundry.documents.Actor["system"];
 const books=new WeakMap<foundry.documents.Actor,{key:string;value:Model["spellSlots"]}>();
 function spellbooks(a:foundry.documents.Actor,d:Derived,stored:Model["spellSlots"]) {
-  const key=JSON.stringify([d.levels,d.score,d.features,d.rules,d.ruling,stored]);
+  const key=JSON.stringify([d.levels,d.score,d.temporaryMental,d.features,d.rules,d.ruling,stored]);
   const old=books.get(a);
   if (old?.key===key) return structuredClone(old.value);
   const value=structuredClone(deriveBooks(d,stored));
@@ -66,6 +67,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const { ObjectField, BooleanField } = foundry.data.fields;
     const injury=()=>new SchemaField(Object.fromEntries(Object.keys(zeros).map(k=>[k,bounded(0,0,999)])));
     return {
+      experience:bounded(0,0,1_000_000_000),
       abilityDamage:injury(),abilityDrain:injury(),nonlethal:bounded(0,0,1000000),
       negativeLevels:new SchemaField({temp:bounded(0,0,999),permanent:bounded(0,0,999)}),
       survival:new ObjectField({required:true,nullable:false,initial:initialSurvival}),
@@ -165,11 +167,11 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     }
     const oldStr=s.npcScores?.str,oldDex=s.npcScores?.dex;
     const delta=(n:number|undefined,amount:number)=>n==null?Math.trunc(amount/2):mod(Math.max(0,n+amount))-mod(n);
-    const loss=(k:keyof typeof zeros)=>damagePenalty(s,k)-delta(s.npcScores?.[k],-(s.abilityDrain?.[k]??0));
-    const shifted=(k:"str"|"dex")=>delta(s.npcScores?.[k],body[k]-(s.abilityDrain?.[k]??0))-damagePenalty(s,k);
+    const boosts=s.build?zeros:timedAbilityBoosts(actor);
+    const loss=(k:keyof typeof zeros)=>damagePenalty(s,k)-delta(s.npcScores?.[k],boosts[k]-(s.abilityDrain?.[k]??0));
+    const shifted=(k:"str"|"dex")=>delta(s.npcScores?.[k],body[k]+boosts[k]-(s.abilityDrain?.[k]??0))-damagePenalty(s,k);
     const str=shifted("str"),dex=shifted("dex");
-    const factor=scheme?.style==="twoHanded"?1.5:(scheme?.style==="offHand" || scheme?.style==="secondary")?0.5:1;
-    const flat=(n:number)=>n<0?n:Math.floor(n*factor);
+    const flat=(n:number)=>strengthDamage(scheme?.style??"main",n,scheme?.compositeCap);
     if (!s.build && (raw??s).extensions) {
       const base=(raw??s).extensions;
       s.extensions={...base,pools:derivedPools(actor,base.pools)};
@@ -180,7 +182,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       const neg=levelPenalty(actor);
       const enc=followerLoad(actor,body);
       const band=enc?.category??"light";
-      if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor));
+      if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor),boosts.con);
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
       const beforeStr=oldStr==null?0:mod(oldStr);
@@ -207,10 +209,10 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       if (s.damage && s.battle && s.magic) prepareProfile(actor,body,s.magic.bow?0:flat(beforeStr+str)-flat(beforeStr));
       return;
     }
-    const companion = pet && animalStats(pet,body,s,levelPenalty(actor));
+    const companion = pet && animalStats(pet,body,s,levelPenalty(actor),boosts);
     const hero = s.build && character(actor,body);
     if (companion && !hero) {
-      const enc=followerLoad(actor,body,companion.score.str);
+      const enc=followerLoad(actor,body,animalStats(pet!,body,s).score.str);
       if (enc) {
         const {category}=enc;
         const delta=Math.min(0,loadEffects(category).cap-mod(companion.score.dex));
@@ -243,8 +245,10 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       s.magic.natural = true;
     }
     const before=hero?.originalStrength??companion?.originalStrength??0;
-    const change=form && scheme?.id.startsWith("naturalAttack")?0:hero?flat(hero.mods.str)-flat(before):scheme?flat(before+str)-flat(before):0;
-    prepareProfile(actor,body,s.magic.bow?0:change);
+    const change=hero && scheme?.strengthDamage?flat(hero.mods.str):
+      s.magic.bow || form && scheme?.id.startsWith("naturalAttack")?0:
+      hero?flat(hero.mods.str)-flat(before):scheme?flat(before+str)-flat(before):0;
+    prepareProfile(actor,body,change);
   }
 }
 

@@ -1,6 +1,7 @@
 import { mitigate } from "./mitigation";
 import type { Mitigation } from "./mitigation";
 import type { Point } from "./movement";
+import { separation, threatens, type Body } from "./geometry";
 
 export const conditions = ["prone", "shaken", "sickened", "stunned", "blind", "unconscious"] as const;
 export type Condition = typeof conditions[number];
@@ -41,14 +42,63 @@ export function penalty(status: Set<string>) {
 }
 
 export function opposed(a: Point, target: Point, flank: Point, size: number) {
-  // The line joining the two centers must cross opposite sides or corners.
-  // Reach and line of effect are checked independently for each participant.
-  const ax=a.x-target.x,ay=a.y-target.y,bx=flank.x-target.x,by=flank.y-target.y;
-  const crosses=(x1:number,y1:number,x2:number,y2:number)=>{
-    if (x1*x2>=0 || Math.min(Math.abs(x1),Math.abs(x2))<size) return false;
-    return [-size/2,size/2].every(x=>Math.abs(y1+(x-x1)*(y2-y1)/(x2-x1))<=size/2);
+  const body=(p:Point) => {
+    const {width=1,height=1}=p as Partial<Body>;
+    return {...p,width,height};
   };
-  return size>0 && (crosses(ax,ay,bx,by) || crosses(ay,ax,by,bx));
+  const [from,to,ally]=[a,target,flank].map(body);
+  if (!Number.isFinite(size) || size<=0 || [from,to,ally].some(p=>!Number.isFinite(separation(p,p,size)) ||
+      p.width*p.height>256)) return false;
+  const center=(p:Body)=>({x:p.x+p.width*size/2,y:p.y+p.height*size/2});
+  const t=center(to);
+  const crosses=(u:Point,v:Point)=>{
+    const ax=u.x-t.x,ay=u.y-t.y,bx=v.x-t.x,by=v.y-t.y;
+    return borders(ax,ay,bx,by,to.width*size/2,to.height*size/2) ||
+      borders(ay,ax,by,bx,to.height*size/2,to.width*size/2);
+  };
+  const cells=(p:Body)=>Array.from({length:p.width*p.height},(_,i)=>({
+    x:p.x+(i%p.width+0.5)*size,y:p.y+(Math.floor(i/p.width)+0.5)*size
+  }));
+  const gaps=[separation(from,to,size),separation(ally,to,size)];
+  return gaps.every(n=>Number.isFinite(n) && n>0) &&
+    cells(from).some(u=>cells(ally).some(v=>crosses(u,v)));
+}
+
+function borders(x1:number,y1:number,x2:number,y2:number,halfX:number,halfY:number) {
+  if (x1*x2>=0 || Math.min(Math.abs(x1),Math.abs(x2))<halfX) return false;
+  return [-halfX,halfX].every(x=>Math.abs(y1+(x-x1)*(y2-y1)/(x2-x1))<=halfY);
+}
+
+export interface MeleeReach {reach:number;minimum:number}
+
+export function chargeStop(from:Body,target:Body,size:number,speed:number|null,{reach,minimum}:MeleeReach) {
+  if (!speed || !Number.isSafeInteger(speed) || speed<0 || !Number.isFinite(separation(from,target,size)) ||
+      ![5,10,15,20,30].includes(reach) || !Number.isSafeInteger(minimum) || minimum<0 || minimum>reach ||
+      from.width*from.height>256 || target.width*target.height>256 ||
+      separation(from,target,size)===0 || threatens(from,target,size,reach,minimum)) return null;
+  const feet=(x:number,y:number)=>5*(Math.max(Math.abs(x),Math.abs(y))+Math.floor(Math.min(Math.abs(x),Math.abs(y))/2));
+  const tx=(target.x-from.x)/size,ty=(target.y-from.y)/size,margin=reach/5;
+  const cap=Math.min(60,Math.floor(speed*2/5));
+  let closest=Infinity, routes:Point[]=[];
+  // Measure the nearest attack space before inspecting walls or occupants, never route around a blocked landing.
+  for (let x=Math.max(-cap,Math.round(tx)-from.width+1-margin);x<=Math.min(cap,Math.round(tx)+target.width-1+margin);x++) {
+    for (let y=Math.max(-cap,Math.round(ty)-from.height+1-margin);y<=Math.min(cap,Math.round(ty)+target.height-1+margin);y++) {
+      const length=feet(x,y);
+      if (length>closest || length>speed*2) continue;
+      const end={...from,x:from.x+x*size,y:from.y+y*size};
+      if (separation(end,target,size)===0 || !threatens(end,target,size,reach,minimum)) continue;
+      if (length<closest) {closest=length;routes=[];}
+      const cells=Math.max(Math.abs(x),Math.abs(y));
+      if (cells<2 || x && y && Math.abs(x)!==Math.abs(y)) continue;
+      const prev={...end,x:end.x-Math.sign(x)*size,y:end.y-Math.sign(y)*size};
+      // A reach weapon cannot charge by backing out of its minimum range.
+      if (separation(end,target,size)>=separation(prev,target,size)) continue;
+      routes.push({x,y});
+    }
+  }
+  if (routes.length!==1) return null;
+  const [{x,y}]=routes;
+  return {x:from.x,y:from.y,dx:Math.sign(x),dy:Math.sign(y),cells:Math.max(Math.abs(x),Math.abs(y))};
 }
 
 export function chargePath(from: Point, target: Point, size: number, speed: number | null) {

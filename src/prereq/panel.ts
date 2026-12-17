@@ -11,7 +11,8 @@ import { readReceipt } from "./records";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
 const t=(key:string)=>game.i18n.localize(`Reborn.Audit.${key}`);
-const total=(result:ReturnType<typeof audit>)=>`🔴 ${result.red} · 🟡 ${result.yellow} · 🟢 ${result.green.length} · ${t("marked")} ${result.waived}`;
+const decision={review:()=>say("已读（不消项）","Read (still active)"),waive:()=>say("特批豁免","Waived"),admit:()=>say("准入特批","Admission granted")};
+const total=(result:ReturnType<typeof audit>)=>`🔴 ${result.red} · 🟡 ${result.yellow} · 🟢 ${result.green.length} · ${decision.review()} ${result.reviewed} · ${decision.waive()} ${result.waived} · ${decision.admit()} ${result.admitted}`;
 
 function action(root:HTMLElement,id:string,text:string,run:()=>Promise<unknown>) {
   button(root,id,run,true);
@@ -75,7 +76,7 @@ export function auditSheet(a:Actor,partyDialog?:HTMLElement) {
         const marked=row.mark && row.mark!=="revoke";
         line.className="reborn-audit-line";
         const message=root.ownerDocument.createElement("p");
-        message.textContent=`${marked?`✓ ${t("marked")}`:row.severity==="red"?"🔴":"🟡"} · ${row.message}`;
+        message.textContent=`${row.severity==="red"?"🔴":"🟡"}${row.mark && row.mark!=="revoke"?` · ${decision[row.mark]()}`:""} · ${row.message}`;
         line.append(message);
         action(line,"locate",t("locate"),async()=>{
           dialog.querySelector<HTMLButtonElement>('[data-action="ok"]')?.click();

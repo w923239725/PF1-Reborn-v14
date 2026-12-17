@@ -4,6 +4,7 @@ import { glossaryEntry } from "../src/ux/glossary";
 import { initKeys, resetKeys } from "../src/ux/keys";
 import { initPreferences } from "../src/ux/settings";
 import { initDraftGuards } from "../src/ux/drafts";
+import { bindQuickSearch } from "../src/content/quick-key";
 
 vi.mock("../src/hud/turn", () => ({
   endCurrentTurn: () => false,
@@ -47,12 +48,14 @@ it("registers opt-in client effects and default-on tracker at the correct settin
   expect(["90", "100", "115", "130", "130%", 1.3].map(scaleValue)).toEqual([0.9, 1, 1.15, 1.3, 1, 1]);
 });
 
-it("routes Alt+B straight to Quartermaster and leaves Ctrl+Space reserved but unconsumed", () => {
-  const bindings = new Map(), party = vi.fn(), lock = vi.fn();
+it("routes Alt+B to Quartermaster and Ctrl+Space to search only outside editing and IME", () => {
+  const bindings = new Map(), party = vi.fn(), lock = vi.fn(), search = vi.fn();
   vi.stubGlobal("game", {ready: true, i18n: {lang: "en"}, keybindings: {
     register: (_, id, config) => bindings.set(id, config)
   }});
-  vi.stubGlobal("document", {activeElement: null});
+  const doc={activeElement: null};
+  vi.stubGlobal("document", doc);
+  bindQuickSearch(search);
   initKeys({openParty: party, toggleBarsLock: lock});
   expect(bindings.size).toBe(5);
   const library = bindings.get("publicLibrary"), reserved = bindings.get("reservedSearch");
@@ -61,8 +64,16 @@ it("routes Alt+B straight to Quartermaster and leaves Ctrl+Space reserved but un
   expect(party).toHaveBeenCalledOnce();
   expect(library.onDown({event: {isComposing: true}})).toBe(false);
   expect(library.onDown({event: {keyCode: 229}})).toBe(false);
-  expect(reserved.editable).toEqual([]);
-  expect(reserved.onDown({event: {}})).toBe(false);
+  expect(reserved.editable).toEqual([{key:"Space",modifiers:["Control"]}]);
+  expect(reserved.onDown({event:{code:"Space",ctrlKey:true}})).toBe(true);
+  for (const event of [{isComposing:true},{keyCode:229},{key:"Process"}])
+    expect(reserved.onDown({event})).toBe(false);
+  const edit={closest:()=>({})};
+  doc.activeElement={shadowRoot:{activeElement:edit}};
+  expect(reserved.onDown({event:{code:"Space",ctrlKey:true}})).toBe(false);
+  doc.activeElement=null;
+  expect(reserved.onDown({event:{target:edit}})).toBe(false);
+  expect(search).toHaveBeenCalledOnce();
   expect(party).toHaveBeenCalledOnce();
 });
 it("resets only changed hotkeys when Foundry reports normalized modifiers", async () => {

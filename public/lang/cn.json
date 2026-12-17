@@ -5,6 +5,7 @@
   },
   "Reborn": {
     "Audit": {
+      "featCount":"专长名额",
       "mode":"前置校验","hint":"软提示只提醒。严控时，客观条件不足需指定 GM 填理由特批；需人工核对的条件只提醒。",
       "soft":"软提示","strict":"严控 · 缺少前置时拦截","sheet":"一键查卡","party":"全队一键审卡",
       "review":"标记已审阅","waive":"特批豁免","revoke":"撤销标记","reason":"GM 私密理由","locate":"定位",

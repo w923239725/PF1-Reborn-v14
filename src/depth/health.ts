@@ -4,11 +4,14 @@ import { recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
-import { damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
+import { timedAbilityBoosts } from "../time/effects";
+import { afflictionStatus, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
 export function profile(a:Actor,v:Vitals,additionalDrain=0) {
-  const s=a.system,hero=s.build?character(a):undefined,link=animal(s),companion=link?animalStats(link,stature(a)):undefined;
-  const base=hero?.baseScore??companion?.score??s.npcScores??{};
+  const s=a.system,hero=s.build?character(a):undefined,link=animal(s),boosts=timedAbilityBoosts(a);
+  const companion=link?animalStats(link,stature(a),{},0,boosts):undefined;
+  const base=hero?.baseScore??companion?.score??{...s.npcScores};
+  if (!hero && !companion) for (const k of abilities) if (base[k]!=null) base[k]+=boosts[k];
   const con=base.con==null?null:Math.max(0,base.con-v.abilityDrain.con);
   const hd=hero?.level??companion?.hd??s.creature?.level??s.battle?.level??0;
   const diehard=v.survival.diehard || !!hero?.taken.includes("diehard") ||
@@ -32,8 +35,13 @@ export function restRisk(a:Actor,until:number) {
   const v=snapshot(a),s=v.survival,now=game.time.worldTime,life=profile(a,v).status;
   if (life==="dead" || life==="dying" || v.hp<0 && !s.stable && life!=="diehard") return {at:now,reason:lifeLabel(life)};
   if (s.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
+  const c=game.combat, combat=c?.active && c.started && c.turns.some(p=>p.actor===a)?c.id:"";
   return [...s.saves.map(r=>({at:r.at,reason:cn()?"负向等级豁免":"Negative level save"})),
-    ...s.afflictions.map(r=>({at:r.unit==="round"?now:r.next,reason:r.name}))]
+    ...s.afflictions.flatMap(r=>{
+      const status=afflictionStatus(r,{now,combat,round:c?.round??0,turn:""});
+      if (status==="expired" || status==="paused" || r.expiresAt!==undefined && r.next>=r.expiresAt && status!=="combat") return [];
+      return [{at:r.unit==="round"?now:r.next,reason:r.name}];
+    })]
     .filter(r=>r.at<=until).sort((a,b)=>a.at-b.at)[0];
 }
 export function requireSafeParty(actors:Actor[],until:number) {
@@ -48,9 +56,9 @@ export function requireSafeParty(actors:Actor[],until:number) {
   throw new LabError("Blocked");
 }
 
-export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,drained:number) {
+export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,drained:number,boost=0) {
   const con=base.npcScores?.con,drain=injuries.abilityDrain?.con??0;
-  const loss=damagePenalty(injuries,"con")+(con==null?Math.floor(drain/2):mod(con)-mod(Math.max(0,con-drain)));
+  const loss=damagePenalty(injuries,"con")+(con==null?Math.floor(drain/2)-boost/2:mod(con)-mod(Math.max(0,con+boost-drain)));
   const max=base.masterLink?.kind==="familiar"?base.masterLink.halfHP:base.hp.max;
   return Math.max(1,max-5*(levelCount(injuries)+drained)-loss*(base.creature?.level??base.battle?.level??1));
 }
@@ -73,10 +81,10 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
     }
     const link=animal(s);
     if (link) {
-      const pet=animalStats(link,stature(a),v);
+      const pet=animalStats(link,stature(a),v,levelCount(v),timedAbilityBoosts(a));
       return Math.max(1,companionHP(link.rank,s.rulings,pet.values.hp)-5*combat);
     }
-    return manualMax(a.toObject().system,v,combat);
+    return manualMax(a.toObject().system,v,combat,timedAbilityBoosts(a).con);
   };
   // Isolate CON from both kinds of drain before applying the final HP floor.
   const zero={temp:0,permanent:0};

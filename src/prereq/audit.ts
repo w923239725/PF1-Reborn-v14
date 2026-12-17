@@ -2,7 +2,7 @@ import { character, cn, designated, guard, stamp, type Actor } from "../characte
 import { attends } from "../quarter/state";
 import { casting } from "../character/daily";
 import { circles } from "../character/house";
-import { abilities, rankBudget } from "../character/rules";
+import { abilities, featSlots, rankBudget } from "../character/rules";
 import { specialties } from "../content/character";
 import { magicSlot, wornGear } from "../content/crb2/gear";
 import { byOrder } from "../content/order";
@@ -23,7 +23,7 @@ import { context, requirement, ruleFor, title } from "./context";
 import { digest, marks, record, scopedGrants } from "./records";
 
 type Item=foundry.documents.Item;
-type Category="prerequisites"|"sources"|"gear"|"skills"|"spellbook"|"load"|"exceptions";
+type Category="prerequisites"|"featCount"|"sources"|"gear"|"skills"|"spellbook"|"load"|"exceptions";
 export type Action="waive"|"review"|"revoke";
 export type Finding={
   key:string;code:string;category:Category;severity:"red"|"yellow";message:string;item?:string;
@@ -123,6 +123,17 @@ export function audit(a:Actor) {
   if (build) {
     checked.add("skills");checked.add("spellbook");checked.add("load");
     const d=character(a);
+    const slots=build.steps.reduce((total,s,i)=>{
+      const n=featSlots({...build,steps:build.steps.slice(0,i)},s.job,s.specializations);
+      return total+n.general+Number(n.fighter)+Number(s.choice==="combatTrick" && d.features.includes("combatTrick"));
+    },0);
+    const selected=build.steps.flatMap(s=>s.feats);
+    const extras=items.filter(i=>i.type==="feat" && i.system.enabled!==false);
+    const count=selected.length+extras.length;
+    checked.add("featCount");
+    if (count!==slots) issue("featCount",count>slots?"excessFeats":"unusedFeats",count>slots?"red":"yellow",
+      `${say("已启用专长 / 成长名额","Enabled feats / growth slots")} ${count}/${slots}`,
+      [slots,selected,extras.map(i=>[i.id,i.system.contentId])]);
     const ranks=new Map<string,number>();
     for (const step of build.steps) for (const [id,n] of Object.entries(step.ranks)) ranks.set(id,(ranks.get(id)??0)+n);
     const branches=new Set<string>(),visible=new Map(items.map(i=>[i.id,i]));
@@ -138,8 +149,14 @@ export function audit(a:Actor) {
       `${say("技能点","Skill points")} ${used}/${max}`,[used,max]);
     for (const key of circles) {
       const [book,level]=key.split("-");
-      if (!isBook(book) || spontaneous(book) || (!d.levels[book] && !raw[key])) continue;
+      if (!isBook(book) || (!d.levels[book] && !raw[key])) continue;
       const row=raw[key],limit=casting(d,book,Number(level));
+      if (spontaneous(book)) {
+        const n=row?.known?.length??0,max=Math.max(0,limit.limit);
+        if (n>max) issue("spellbook","excessKnown","red",
+          `${key} · ${say("已知法术","Spells known")} ${n}/${max}`,[key,row.known,max]);
+        continue;
+      }
       // A restricted slot cannot absorb excess ordinary preparations, or vice versa.
       const count=(row?.prepared?.length??0)+(row?.metamagic?.length??0);
       const special=Number(!!row?.special),cap=limit.capacity,extra=Number(limit.restricted);
@@ -151,10 +168,11 @@ export function audit(a:Actor) {
       `${say("超载","Overloaded")} ${d.enc.weight}/${d.enc.limits[2]} lb`,[d.enc.weight,d.enc.limits[2]]);
   } else issue("prerequisites","noBuild","yellow",say("手填卡，等级与成长需核对","Manual character; check advancement"),"manual");
   const rows=[...issues.values()];
-  const active=rows.filter(r=>!r.mark || r.mark==="revoke");
+  const active=rows.filter(r=>r.mark!=="waive" && r.mark!=="admit");
   const green=[...checked].filter(key=>!rows.some(r=>r.category===key));
   return {rows,red:active.filter(r=>r.severity==="red").length,yellow:active.filter(r=>r.severity==="yellow").length,
-    green,waived:rows.length-active.length};
+    green,waived:rows.filter(r=>r.mark==="waive").length,reviewed:rows.filter(r=>r.mark==="review").length,
+    admitted:rows.filter(r=>r.mark==="admit").length};
 }
 
 export function party() {

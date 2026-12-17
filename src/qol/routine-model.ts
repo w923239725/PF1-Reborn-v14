@@ -19,8 +19,25 @@ export interface Choice {
   label:string;
   energy:boolean;
   self:boolean;
+  excludedTargets?:readonly string[];
 }
 export interface Roster {
   casters:{id:string;name:string;choices:Choice[]}[];
   targets:{id:string;name:string}[];
+}
+
+export function actorLabels(actors:ReadonlyArray<{id:string;name:string}>) {
+  const groups=new Map<string,string[]>();
+  const group=(name:string)=>name.trim().toLowerCase();
+  for (const {id,name} of actors) {
+    const key=group(name);
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key)!.push(id);
+  }
+  return new Map(actors.map(({id,name})=>{
+    const matches=groups.get(group(name))!;
+    let length=4;
+    while (length<id.length && matches.some(other=>other!==id && other.slice(-length)===id.slice(-length))) length++;
+    return [id,matches.length===1?name:`${name} · #${id.slice(-length)}`] as const;
+  }));
 }

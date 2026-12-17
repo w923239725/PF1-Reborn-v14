@@ -217,6 +217,8 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
   lazyDetails(root,`${t("history")} (${build.steps.length})`,body=>{
     body.innerHTML = `<ol>${build.steps.map((step,i)=>{
       const chosen = [...step.variants,...(step.specializations??[]).map(s=>s.contentId),...step.feats,step.choice].filter(Boolean).map(k=>esc(growthLabel(k)));
+      if (step.fcb) chosen.push(`FCB: ${step.fcb==="hp"?"+1 HP":step.fcb==="skill"?(zh?"+1 技能点":"+1 skill rank"):
+        esc(step.fcbNote || (zh?"变体（手裁）":"Variant (manual)"))}`);
       const approval = game.user.isGM && step.exception;
       return `<li>${i+1} · ${t(step.job)} · ${step.die} HP · ${chosen.join(" / ")}
         ${approval ? `<br><strong>${t("exception")}</strong> ${esc(approval.gm)} · ${esc(approval.missing.join(", "))} · ${esc(approval.reason)}`:""}</li>`;
@@ -242,8 +244,16 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
       restButton.setAttribute("disabled","");
       restButton.textContent=`${t("rest")} · ${lifeLabel("dead")}`;
     }
-    if (d.companion) control(controls,"companion",()=>bind(a));
-    control(controls,"summon",()=>summon(a));
+    if (d.companion || d.features.includes("familiar")) {
+      control(controls,"companion",()=>bind(a));
+      if (d.features.includes("familiar")) controls.lastElementChild!.textContent=zh?"伙伴 / 魔宠":"Companion / familiar";
+    }
+    if (game.settings.get(scope,"formsSummons")===true) {
+      lazyDetails(controls,zh?"其他投放工具":"Other placement tools",box=>{
+        control(box,"summon",()=>summon(a));
+        box.lastElementChild!.textContent=zh?"手动投放临时棋子（免耗位）":"Place temporary token manually (no slot)";
+      });
+    } else control(controls,"summon",()=>summon(a));
     privacy(controls,a);
   }
   if (!withGear) return;

@@ -47,6 +47,8 @@ import { initChronicle } from "./chronicle";
 import { initDepth } from "./depth";
 import { initDefense } from "./defense";
 import { initActorLocales } from "./content/actor-locale";
+import { initPageLanguages } from "./content/page-language";
+import { initExperience } from "./character/experience";
 import { initPanels } from "./sdk/display";
 import { initHandoff, initQuarter, lootControls } from "./quarter";
 import { openParty } from "./quarter/panel";
@@ -143,6 +145,7 @@ Hooks.once("init", () => {
   initMediaPicker();
   initCompact((actor,bar)=>{formControl(actor,bar);followerControl(actor,bar);intentBar(actor,bar);lootControls(actor,bar);},lootControls);
   initDashboard();
+  initExperience();
   initIntents();
   initDepth();
   initDefense();
@@ -159,6 +162,7 @@ Hooks.once("init", () => {
   initPrep();
   initHud();
   initActorLocales();
+  initPageLanguages();
   initPanels();
   initDirectories();
   initBars();

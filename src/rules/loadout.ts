@@ -14,6 +14,7 @@ export type Bypass=typeof bypasses[number];
 const part=z.strictObject({type:z.enum(["physical","precision",...energyTypes]),count:z.int().min(1).max(10),
   faces:z.int().min(2).max(100),flat:z.int().min(0).max(999)});
 export const attackScheme=z.strictObject({
+  strengthDamage:z.literal(true).optional(),compositeCap:z.int().min(0).max(99).optional(),
   fxPreset:fxPreset.optional(),
   id:z.string().regex(/^[a-zA-Z0-9]{16}$/),name:z.string().trim().min(1).max(60),
   style:z.enum(styles),ability:z.enum(attributes),bonus:z.int().min(-999).max(999),
@@ -25,12 +26,18 @@ export const attackScheme=z.strictObject({
   weaponSize:z.enum(sizes).optional(),trip:z.boolean().optional(),also:z.enum(physicalTypes).optional(),
   routine:z.array(z.int().min(-100).max(100)).min(1).max(12).optional(),
   group:z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional()
-}).refine(p=>p.minimum<=p.reach && (p.style!=="bow" || p.range>0) && new Set(p.tags).size===p.tags.length);
+}).refine(p=>p.minimum<=p.reach && (p.style!=="bow" || p.range>0) && new Set(p.tags).size===p.tags.length &&
+  (p.style==="bow" && p.strengthDamage ? p.compositeCap!==undefined : p.compositeCap===undefined));
 export const loadout=z.strictObject({active:z.string(),profiles:z.array(attackScheme).max(20),
   bab:z.int().min(0).max(50),bypass:z.enum(bypasses),bypassOr:z.enum(bypasses).optional(),
   precisionImmune:z.boolean().optional(),criticalImmune:z.boolean().optional()})
   .refine(s=>new Set(s.profiles.map(p=>p.id)).size===s.profiles.length && (!s.active || s.profiles.some(p=>p.id===s.active)));
 export type Scheme=z.infer<typeof attackScheme>;
+export function strengthDamage(style:Scheme["style"],modifier:number,cap?:number) {
+  if (modifier<=0) return modifier;
+  if (style==="bow") return Math.min(modifier,cap??0);
+  return Math.floor(modifier*(style==="twoHanded"?1.5:style==="offHand" || style==="secondary"?0.5:1));
+}
 export type Loadout=z.infer<typeof loadout>;
 export const defaultLoadout:Loadout={active:"",profiles:[],bab:0,bypass:"none"};
 export function selected(actor:foundry.documents.Actor) {

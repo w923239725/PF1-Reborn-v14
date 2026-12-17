@@ -9,7 +9,7 @@ const pageSize = 12, quickSize = 5, favoriteLimit = 32, useLimit = 64, countLimi
 const validId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9][a-z0-9_.:-]{0,159}$/i.test(id);
 const stylesheet = "systems/pf1-reborn/forms.css";
 
-export function formRequestNotice(state:"pending"|"rejected"|"unknown"|{placed:number;count:number},scene?:string) {
+export function formRequestNotice(state:"pending"|"rejected"|"unknown"|{placed:number;count:number;closed?:true},scene?:string) {
   const zh=/^(cn|zh)([-_]|$)/i.test(game.i18n.lang);
   if (state==="pending") ui.notifications.info(zh?"申请中，等待 GM 回执。":"Request pending; waiting for the GM.");
   else if (state==="rejected") ui.notifications.warn(scene
@@ -17,7 +17,8 @@ export function formRequestNotice(state:"pending"|"rejected"|"unknown"|{placed:n
     :(zh?"GM 已明确拒绝，未执行。":"The GM denied the request; it was not applied."));
   else if (state==="unknown") ui.notifications.warn(zh?"结果未知，请查原批次或请 GM 查账，勿重新申请。"
     :"Outcome unknown. Check the original batch or ask the GM to check the ledger; do not resubmit.");
-  else ui.notifications.info(zh?`原批已落 ${state.placed}/${state.count}。`:`Original batch: ${state.placed}/${state.count} placed.`);
+  else ui.notifications.info(zh?`原批已落 ${state.placed}/${state.count}。${state.closed?"落放已结束，余量已放弃。":""}`:
+    `Original batch: ${state.placed}/${state.count} placed.${state.closed?" Placement closed; remaining units forfeited.":""}`);
 }
 
 function storageKey(kind: "favorites" | "uses") {

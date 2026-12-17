@@ -1,8 +1,8 @@
 import { incapacitated, opposed, penalty, reactionAllowed } from "../rules/encounter";
-import { acted, after, cycle, reached, turnKey } from "./clock";
+import { acted, after, cycle, reached, started, turnKey } from "./clock";
 import type { Switch } from "../rules/loadout";
 import type { Clock, Effect, Tactics } from "../rules/encounter";
-import { rangedAttack, requireLine, spatialLabel, threat } from "./space";
+import { evidence, footprint, meleeReach, rangedAttack, requireLine, spatialLabel, threat, withinReach } from "./space";
 import { readTurn } from "../rules/turn";
 import type { Turn } from "../rules/turn";
 import { scope } from "./authority";
@@ -15,9 +15,9 @@ import { stacked } from "../spells/engine";
 import { activeRules } from "../character/actor";
 import { conditions } from "../rules/encounter";
 import { visibleTimers } from "../time/effects";
-import { selected } from "../rules/loadout";
-import { openEvents } from "./private-events";
-import { activeEvents, grapple, unseen } from "./relations";
+import { loadout, selected } from "../rules/loadout";
+import { openEvents, publicParticipant } from "./private-events";
+import { activeEvents, grapple, unseen, veil } from "./relations";
 import { healthState } from "../depth/health";
 import type { Vitals } from "../depth/rules";
 import { obscurity } from "../defense/state";
@@ -109,6 +109,13 @@ export function member(c: Combat, id: string) {
   if (!p) throw new LabError("StaleTurn");
   return p;
 }
+export function combatLabel(c:Combat,p:Participant) {
+  const same=participants(c).filter(other=>other.id!==p.id && other.token.name===p.token.name);
+  if (!same.length) return p.token.name;
+  let length=4;
+  while (length<p.token.id.length && same.some(other=>other.token.id.slice(-length)===p.token.id.slice(-length))) length++;
+  return `${p.token.name} · ${p.token.id.slice(-length)}`;
+}
 // A GM can record their hidden combatant's own expenditure without making
 // that actor selectable as a target or visible to players.
 export function actingMember(c:Combat) {
@@ -153,6 +160,12 @@ export function effects(c: Combat, id: string) {
 
 export function statuses(c: Combat, id: string) {
   const set = new Set(effects(c, id).map(e => e.effect!.kind));
+  // A committed charge has already used the movement. Its AC penalty survives
+  // an abandoned or reversed attack and expires when the charger next starts.
+  const round=c.round-Number(!started(c,id));
+  if (c.turns.some(p=>p.id===id) && round>=1 &&
+      readTurn(c.getFlag(scope,`turns.r${round}.${id}`)).entries.some(e=>e.kind==="charge" && e.committed))
+    set.add("charging");
   const grants = liveGrants(c,id);
   for (const grant of grants) if (grant.condition) set.add(grant.condition);
   const a = c.turns.find(p=>p.id===id)?.actor;
@@ -201,16 +214,22 @@ export function canFlank(c: Combat, p: Participant) {
 // The strike can use a different weapon from the active loadout. The supporting ally is independent of it.
 export function flankSupport(c: Combat, from: Participant, to: Participant) {
   const scene=from.token.parent;
-  const ordinary=(t:LabToken)=>t.width===1 && t.height===1;
-  return from.token.disposition*to.token.disposition===-1 && ordinary(from.token) && ordinary(to.token) &&
-    !!scene.grid && !!scene.walls && threat(from.token,to.token) &&
-    participants(c).some(p=>p.id!==from.id && p.token.disposition===from.token.disposition &&
-      ordinary(p.token) && opposed(from.token,to.token,p.token,scene.grid.size) &&
-      threat(p.token,to.token) && canFlank(c,p));
+  if (!scene.grid || !scene.walls || from.token.disposition*to.token.disposition!==-1 ||
+      evidence(from.token,to.token).kind!=="clear") return false;
+  const canReach=(profile:ReturnType<typeof meleeReach>)=>!!profile?.reach && withinReach(from.token,to.token,profile);
+  if (!canReach(meleeReach(from.token,undefined,from.actor)) &&
+      !loadout.safeParse(from.actor.system.loadout).data?.profiles.some(s=>canReach(meleeReach(from.token,s,from.actor)))) return false;
+  const a=footprint(from.token),b=footprint(to.token);
+  return !!a && !!b && participants(c).some(p=>{
+    if (p.id===from.id || p.actor.uuid===from.actor.uuid || p.token.disposition!==from.token.disposition ||
+        !publicParticipant(p) || veil(c,p.id) || !canFlank(c,p) || !threat(p.token,to.token)) return false;
+    const ally=footprint(p.token);
+    return !!ally && opposed(a,b,ally,scene.grid.size);
+  });
 }
 
 export function flanking(c:Combat,from:Participant,to:Participant) {
-  return flankSupport(c,from,to) && canFlank(c,from);
+  return canFlank(c,from) && threat(from.token,to.token,from.actor) && flankSupport(c,from,to);
 }
 
 export function slots(c: Combat, p: Participant) {

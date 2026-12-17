@@ -15,7 +15,7 @@ import { bonuses, liveGrants, passiveBonuses, passiveConditions, pool, saveBonus
 import { stacked } from "../spells/engine";
 import type { DepthView, Save, Treatment } from "./contract";
 import { healingCap, lifeLabel, profile, sealDeath, syncCon } from "./health";
-import { applyTreatment, due, levelPenalty, requiresLife, snapshot, treatment, warded, type Clock } from "./rules";
+import { afflictionStatus, applyTreatment, levelPenalty, requiresLife, resolveNonlethalDamage, snapshot, treatment, warded, type Clock } from "./rules";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
 export const oneShotRollHint=()=>say(
@@ -54,7 +54,12 @@ export function view(actor:Actor):DepthView {
     dc:s.saves[0]?.dc??15,negativeDue:dead?null:s.saves[0]?.at??null,ward:warded(actor),
     canStabilize:!!t.turn && status==="dying" && con!==null && t.turn!==s.lastCheck && !s.bleed,
     canBleed:!!t.turn && !!s.bleed && status!=="dead" && t.turn!==s.lastBleed,
-    afflictions:s.afflictions.map(row=>({...row,due:!dead && due(row,t)})),
+    afflictionClock:{now:t.now,round:t.combat?t.round:null},
+    afflictions:s.afflictions.map(row=>{
+      const status=afflictionStatus(row,t),sameClock=row.unit!=="round" || !!t.combat && row.combat===t.combat;
+      return {...row,status,due:!dead && status==="due",canPause:status==="waiting" || status==="due",
+        canResume:!dead && status==="paused" && sameClock && (row.unit==="round"?t.round:t.now)>=(row.pausedAt??0)};
+    }),
     revision:digest([actor.uuid,stamp(actor),t,game.combat?.turn])};
 }
 function rollModifiers(a:Actor,readOnly:boolean) {
@@ -97,11 +102,19 @@ export function savingThrow(roll:number,modifier:number,dc:number) {
 }
 export function dueLabels(v:DepthView,now=game.time.worldTime) {
   if (v.dead) return [];
-  const labels=v.afflictions.filter(a=>a.due || a.unit!=="round" && a.next<=now).map(a=>a.name);
+  const labels=v.afflictions.filter(a=>a.unit==="round"?a.due:
+    afflictionStatus(a,{now:Math.floor(now),combat:"",round:0,turn:""})==="due").map(a=>a.name);
   if (v.negativeDue!==null && v.negativeDue<=now) labels.push(say("负向等级 · 强韧","Negative level · Fortitude"));
   if (v.canBleed) labels.push(say("流血","Bleed"));
   if (v.canStabilize) labels.push(`${say("稳定","Stabilize")} DC ${10-v.actor.system.hp.value}`);
   return labels;
+}
+export function expiredLabels(v:DepthView,prior:{now?:number;round?:number}) {
+  return v.afflictions.filter(a=>{
+    const from=a.unit==="round"?prior.round:prior.now;
+    return a.status==="expired" && from!==undefined && a.expiresAt!==undefined && from<a.expiresAt &&
+      (a.maxSaves===undefined || (a.attempts??0)<a.maxSaves);
+  }).map(a=>`${a.name} · ${say("已达折磨截止","Affliction deadline reached")}`);
 }
 function verify(v:DepthView) {
   if (view(v.actor).revision!==v.revision) throw new LabError("Conflict");
@@ -111,10 +124,16 @@ export async function treat(v:DepthView,input:Treatment) {
   const action=treatment.parse(input),a=v.actor;
   verify(v);
   if (action.kind==="revive" && !v.dead) throw new LabError("Blocked");
+  if (v.dead && requiresLife(action)) throw new LabError("Blocked");
   const guidanceApplies=action.kind==="negativeSave" || action.kind==="save";
   const shownOmission=guidanceApplies && rollSource(a).ctx.omittedOneShot;
   const title=say("伤情与恢复","Injuries and recovery");
+  const incoming=action.kind==="nonlethal" &&
+    resolveNonlethalDamage(v.nonlethal,action.amount,a.system.hp.max,action.regeneration);
+  if (incoming && incoming.lethal && a.system.hp.temp>0) throw new LabError("Manual");
   const note=action.kind==="revive"?reviveHint():
+    incoming?say(`本次承伤：非致命 +${incoming.nonlethal-v.nonlethal}；致命溢出 ${incoming.lethal}（直接扣除生命值）。`,
+      `This hit: +${incoming.nonlethal-v.nonlethal} nonlethal; ${incoming.lethal} lethal overflow (applied directly to HP).`):
     action.kind==="bleed"?say("回合开始时已濒死且尚未稳定检定时，自动失败并额外损失 1 点生命。","If already dying at turn start, an outstanding stabilization check fails automatically for 1 more HP."):
     action.kind==="restorePermanent"?say("核实 1,000 gp 材料及每周限制","Verify 1,000 gp components and the weekly limit"):
     action.kind==="restore" || action.kind==="lesser"?say("仅结算恢复；请先核对施法、法术位与材料。","Recovery only; verify casting, slots and components first."):
@@ -147,11 +166,23 @@ export async function treat(v:DepthView,input:Treatment) {
     }
     verify(v);
     const max=action.kind==="adjust" && action.target==="hp" && action.amount>0?healingCap(a):a.system.hp.max;
-    const after=applyTreatment(before,action,t,{...live,max,passed,amount});
+    const after=applyTreatment(before,action,t,{...live,max,passed,amount,temporaryHP:a.system.hp.temp});
     syncCon(a,before,after);
     if (action.kind!=="revive") sealDeath(a,before,after);
     else if (profile(a,after).status==="dead") throw new LabError("Blocked");
     if (equal(before,after)) throw new LabError("Blocked");
+    if (action.kind==="nonlethal" || action.kind==="adjust" && action.target==="nonlethal") {
+      const label=action.kind==="nonlethal"?say("本次非致命承伤","Incoming nonlethal damage"):say("非致命计数校正","Nonlethal tally correction");
+      detail=`${label} ${before.nonlethal} → ${after.nonlethal}`;
+    } else if (action.kind==="afflict") detail=`${say("添加折磨","Add affliction")} · ${action.entry.name}`;
+    else if (action.kind==="pause" || action.kind==="resume" || action.kind==="remove") {
+      const label=action.kind==="pause"?say("暂停折磨","Pause affliction"):
+        action.kind==="resume"?say("恢复折磨","Resume affliction"):say("移除折磨","Remove affliction");
+      detail=`${label} · ${before.survival.afflictions.find(r=>r.id===action.id)?.name??""}`;
+    } else if (action.kind==="save") {
+      const row=after.survival.afflictions.find(r=>r.id===action.id);
+      if (row && afflictionStatus(row,t)==="expired") detail+=` · ${say("已达最大豁免次数","Maximum save attempts reached")}`;
+    }
     const summary=`${a.name} · ${title} · ${detail} · HP ${before.hp} → ${after.hp} · ${lifeLabel(profile(a,after).status)}`;
     if (current && turn && expected) {
       const e=start(turn,current.p,[current.p],"ruling");

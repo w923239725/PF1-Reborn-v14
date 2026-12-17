@@ -4,6 +4,7 @@ import { digest } from "./stamp";
 export interface Snapshot {
   target: string;
   hp: number;
+  maximum?:number;
   temp: number;
   tempInherited: boolean;
   head: string | null;
@@ -71,6 +72,7 @@ function validNonlethal(value: number) {
 
 export function attackVitals(live: Snapshot, attack: AttackResult, sealed?: true): HealthWrite {
   const nonlethal = (live.nonlethal ?? 0) + Number(attack.minimumNonlethal === true);
+  if (attack.minimumNonlethal && live.maximum!==undefined && nonlethal>live.maximum) throw new LabError("Manual");
   if (!validNonlethal(nonlethal)) throw new LabError("InvalidNumber");
   return { ...remaining(live, attack.loss), nonlethal, dead: live.dead ?? sealed,
     ...(live.stable!==undefined && {stable:live.stable && attack.loss<=live.temp}) };
@@ -87,7 +89,7 @@ export function plan(id: string, gm: string, player: string, preview: Snapshot, 
   if (!attack) throw new LabError("InvalidRoll");
   if (preview.target !== live.target || preview.hp !== live.hp || preview.head !== live.head ||
       preview.inherited !== live.inherited || preview.temp !== live.temp || preview.tempInherited !== live.tempInherited ||
-      preview.nonlethal !== live.nonlethal || preview.nonlethalInherited !== live.nonlethalInherited ||
+      preview.maximum!==live.maximum || preview.nonlethal !== live.nonlethal || preview.nonlethalInherited !== live.nonlethalInherited ||
       preview.dead !== live.dead || preview.deadInherited !== live.deadInherited ||
       preview.stable!==live.stable || preview.stableInherited!==live.stableInherited) {
     throw new LabError("Conflict");

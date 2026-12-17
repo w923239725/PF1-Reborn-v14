@@ -8,7 +8,7 @@ import { abilities } from "../character/keys";
 import { healingCap, healthState, syncCon } from "../depth/health";
 import type { Result } from "../lifecycle";
 import type { Event, Participant } from "./battle-state";
-import { events } from "./battle-state";
+import { combatLabel, events } from "./battle-state";
 import { careChange, change } from "./battle-ledger";
 import { say, submit, type Edit, type Line, type Proposal } from "./cards";
 import { LabError, remaining } from "./settlement";
@@ -93,7 +93,7 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
     }
     event.changes=event.changes.filter(d=>d.id!==id);
     event.results![id]={};
-    return {target:id,label:`${p.token.name} · ${say("改判无效","Ignored")}`,damage:0,detail};
+    return {target:id,label:`${combatLabel(turn.combat,p)} · ${say("改判无效","Ignored")}`,damage:0,detail};
   }
   const uses=row.uses.filter(u=>edit.damage===undefined || u.stat==="guidance");
   if (edit.healing!==undefined || refresh && healing) {
@@ -123,7 +123,7 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
   event.uses!.push(...uses);
   const d=event.changes.find(d=>d.id===id);
   const damage=result.damage?.reduce((n,v)=>n+v.amount,0)??0;
-  return {target:id,label:`${p.token.name} · ${status}${edit.damage!==undefined || edit.healing!==undefined || edit.saved!==undefined || omit?" · GM":""}`,damage,success,effect,
+  return {target:id,label:`${combatLabel(turn.combat,p)} · ${status}${edit.damage!==undefined || edit.healing!==undefined || edit.saved!==undefined || omit?" · GM":""}`,damage,success,effect,
     ...(healing && {healing:result.healing??0}),...(row.replaySave && {saved:result.saved,canChangeSave:true}),
     ...(edit.reason && {reason:edit.reason}),
     detail:`${detail}${healing?` · +${result.healing??0} HP`:""}\nHP ${hp.value} → ${hp.value+(d?.hp??0)} · ${say("临时","Temp")} ${hp.temp} → ${hp.temp+(d?.temp??0)}`};

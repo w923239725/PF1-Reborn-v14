@@ -6,12 +6,13 @@ import { cardRecords, combatPrivate, ensureSettled } from "../economy/ledger";
 import { checkGM, report, requireDirector, scope, writerEpoch } from "./authority";
 import { finish, signature } from "./battle";
 import { reverse } from "./battle-ledger";
-import { events, member, pending, undoCandidate, type Combat, type Event } from "./battle-state";
+import { combatLabel, events, member, participants, pending, undoCandidate, type Combat, type Event } from "./battle-state";
 import { cachedRecord, cardRecordKeys, loadRecords, persist, persistRecord, progress, readRecord, resetRecords, terminalRecord, type CardRecord } from "./card-record";
 import { boundary, compare, snapshot, type CardSnapshot, type Subjects } from "./card-snapshot";
 import { projectedLog, readyForPrivate } from "./private-events";
 import { LabError } from "./settlement";
 import { activeTurn, requireTurn, turnWrite, type ActiveTurn } from "./turn";
+import { digest } from "./stamp";
 import type { Turn } from "../rules/turn";
 import type { Result } from "../lifecycle";
 
@@ -36,6 +37,8 @@ export interface Batch {event:Event;lines:Line[]}
 export interface Proposal {
   title:string;size:number;attack?:boolean;
   requireApproval?:boolean;
+  manualDamage?:boolean;
+  verify?:(turn:ActiveTurn)=>void;
   request?:string;
   refresh?:(turn:ActiveTurn)=>Proposal;
   cost?:{key:string;state:Turn};
@@ -50,6 +53,67 @@ interface Card {
 // Untrusted chat HTML/flags never carry an executable plan or secret dice.
 const cards=new Map<string,Card>();
 const targetResults=new WeakMap<Line,Result>();
+let generation=0;
+
+export interface Declaration {
+  combat:Combat;identity:string;message:LabMessage;record:CardRecord;generation:number;
+}
+
+async function createMessage(record:CardRecord) {
+  const message=await foundry.documents.ChatMessage.create({
+    whisper:[record.gm],content:`<strong>${say("战斗结算","Combat resolution")}</strong>`,
+    flags:{[scope]:{settlement:record.nonce}}
+  });
+  if (!message) throw new LabError("Uncertain");
+  if (!matchesRecord(message,record) || record.epoch!==writerEpoch()) throw new LabError("StaleTurn");
+  return message;
+}
+
+// Reserve irreversible movement or a specific opening before moving or rolling.
+// The durable placeholder cannot execute and blocks re-declaration after reload.
+export async function declareCard(turn:ActiveTurn,key:unknown[],title:string):Promise<Declaration> {
+  requireDirector();
+  const c=turn.combat,epoch=writerEpoch(),session=generation,declaration=digest(key);
+  const records=await cardRecords(c.id);
+  const check=()=>{
+    requireDirector();
+    const live=requireTurn(turn.stamp);
+    if (live.combat!==c || !mode() || pending(c) || session!==generation || epoch!==writerEpoch())
+      throw new LabError("StaleTurn");
+    return live;
+  };
+  const live=check();
+  if (Object.values(records).some(raw=>readRecord(raw)?.declaration===declaration)) throw new LabError("Conflict");
+  const record:CardRecord={version:1,nonce:foundry.utils.randomID(),gm:game.user.id,epoch,boundary:boundary(live),
+    title,state:"manual",first:0,original:[],lines:[],declaration};
+  const message=await createMessage(record);
+  check();
+  await persist(c,message.id,record);
+  await checkDeclarationRecord(c,message.id,record);
+  check();
+  return {combat:c,identity:turn.identity,message,record,generation:session};
+}
+async function checkDeclarationRecord(c:Combat,id:string,record:CardRecord) {
+  const records=await cardRecords(c.id);
+  requireDirector();
+  if (record.epoch!==writerEpoch() || records[id]!==JSON.stringify(record) ||
+      Object.entries(records).some(([other,raw])=>other!==id && readRecord(raw)?.declaration===record.declaration))
+    throw new LabError("Conflict");
+}
+export function verifyDeclaration(turn:ActiveTurn,draft:Declaration) {
+  requireDirector();
+  if (draft.combat!==turn.combat || draft.identity!==turn.identity || draft.generation!==generation ||
+      draft.record.epoch!==writerEpoch() || !matchesRecord(draft.message,draft.record) ||
+      JSON.stringify(cachedRecord(turn.combat,draft.message.id))!==JSON.stringify(draft.record)) throw new LabError("StaleTurn");
+}
+export async function auditDeclaration(turn:ActiveTurn,draft:Declaration,line:Line) {
+  verifyDeclaration(turn,draft);
+  const record={...draft.record,original:[line],lines:[line]};
+  await persist(turn.combat,draft.message.id,record);
+  draft.record=record;
+  verifyDeclaration(turn,draft);
+  refresh(draft.message);
+}
 
 export function cardStamp(turn:ActiveTurn,source:string,targets:string[],request=turn.intent?.id) {
   return snapshot(turn,{source,targets,request});
@@ -110,7 +174,8 @@ export async function pendingCards(combatId:string):Promise<number> {
 }
 
 function matchesRecord(message:LabMessage,r:CardRecord) {
-  return authorizedCard(message) && r.gm===message.author?.id && r.nonce===message.getFlag(scope,"settlement");
+  return authorizedCard(message) && (!r.declaration || fullGM()) &&
+    r.gm===message.author?.id && r.nonce===message.getFlag(scope,"settlement");
 }
 
 function liveContext(card:Card) {
@@ -121,7 +186,8 @@ function liveContext(card:Card) {
   if (turn.combat!==card.combat || pending(turn.combat)) throw new LabError("StaleTurn");
   card.intent?.verify();
   const now=snapshot(turn,card.subjects);
-  const raw=compare(card.before,now);
+  const raw=compare(card.before,now,!!card.record.declaration);
+  card.plan.verify?.(turn);
   return {turn:{...turn,intent:card.intent},now,state:raw==="ready" && card.stale?"changed" as const:raw};
 }
 
@@ -203,9 +269,15 @@ async function apply(card:Card,count:number,automatic=false) {
   const turn=validate(card);
   const {plan,record,message}=card,{first}=record;
   if (automatic && (!allowsAuto() || mode()!=="auto" || plan.requireApproval)) return;
+  if (record.declaration) {
+    await checkDeclarationRecord(turn.combat,message.id,record);
+    validate(card);
+  }
   const limit=record.lines.findIndex((r,i)=>i>=first && r.manual);
   if (!Number.isInteger(count) || count<1 || first+count>(limit<0?plan.size:limit) ||
       (!plan.attack && count!==plan.size)) throw new LabError("Invalid");
+  if (plan.manualDamage && record.lines.slice(first,first+count)
+    .some((row,i)=>row.success && card.edits[first+i].damage===undefined)) throw new LabError("Manual");
   const {event,lines}=preview(plan,first,count,card.edits);
   if (event.source!==undefined && event.source!==card.subjects.source ||
       event.targets?.some(id=>!card.subjects.targets.includes(id)) ||
@@ -275,13 +347,18 @@ async function apply(card:Card,count:number,automatic=false) {
 }
 
 // Called under the same single-writer lock as the original declaration.
-export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:Proposal) {
+export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:Proposal,draft?:Declaration) {
   checkGM();
   turn.intent?.verify();
   const live=requireTurn(turn.stamp,turn.untrackedSave);
   const policy=mode(),visibility=game.settings.get("core","messageMode");
   if (!policy || !Number.isInteger(plan.size) || plan.size<1 || plan.size>100 || pending(live.combat) ||
       typeof expected==="string" && signature(live)!==expected) throw new LabError("StaleTurn");
+  if (draft) {
+    verifyDeclaration(live,draft);
+    if (!plan.attack || plan.size!==1) throw new LabError("StaleTurn");
+  }
+  plan.verify?.(live);
   const edits:Edit[]=Array.from({length:plan.size},()=>({}));
   const {event,lines}=preview(plan,0,plan.size,edits);
   const request=turn.intent?.id??plan.request??event.request;
@@ -292,7 +369,7 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
   const now=snapshot(live,subjects), epoch=writerEpoch();
   const before=typeof expected==="string"?now:{...expected,flanks:expected.flanks.map((v,i)=>
     v && melee.has(expected.refs[i+1].id))};
-  const initialState=compare(before,now);
+  const initialState=compare(before,now,!!draft);
   if (initialState==="expired") throw new LabError("StaleTurn");
   let settleState:ReturnType<typeof compare>="ready";
   let postState:ReturnType<typeof compare>="ready";
@@ -309,13 +386,9 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
     postState=compare(now,snapshot(requireTurn(turn.stamp),subjects));
     if (postState==="expired") throw new LabError("StaleTurn");
   }
-  const record:CardRecord={version:1,nonce:foundry.utils.randomID(),gm:game.user.id,epoch,boundary:now.boundary,
-    title:plan.title,state:"review",first:0,original:lines,lines,request};
-  const message=await foundry.documents.ChatMessage.create({
-    whisper:[record.gm],content:`<strong>${say("战斗结算","Combat resolution")}</strong>`,
-    flags:{[scope]:{settlement:record.nonce}}
-  });
-  if (!message) throw new LabError("Uncertain");
+  const record:CardRecord={version:1,nonce:draft?.record.nonce??foundry.utils.randomID(),gm:game.user.id,epoch,boundary:now.boundary,
+    title:plan.title,state:"review",first:0,original:lines,lines,request,declaration:draft?.record.declaration};
+  const message=draft?.message??await createMessage(record);
   if (!matchesRecord(message,record) || epoch!==writerEpoch()) throw new LabError("StaleTurn");
   // A plan may already contain pre-roll defenses. Returning to the preview snapshot cannot validate those facts.
   const stale=initialState==="changed" || settleState==="changed" || postState==="changed";
@@ -325,9 +398,11 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
   if (cards.size>=60) cards.delete(cards.keys().next().value!);
   cards.set(message.id,card);
   try {
+    if (draft && draft.generation!==generation) throw new LabError("StaleTurn");
     const {state}=liveContext(card);
     if (state==="expired") cards.delete(message.id);
-    if (state==="ready" && policy==="auto" && allowsAuto() && !plan.requireApproval && !lines.some(line=>line.trip || line.manual)) {
+    if (state==="ready" && policy==="auto" && allowsAuto() && !plan.requireApproval && !plan.manualDamage &&
+        !lines.some(line=>line.trip || line.manual)) {
       await apply(card,plan.size,true);
     }
   } catch (error) {
@@ -350,10 +425,14 @@ export function authorizedCard(message:LabMessage) {
   return designated() && message.isContentVisible && !message.blind && message.author?.id===game.user.id &&
     message.whisper.length===1 && message.whisper[0]===game.user.id && game.messages.get(message.id)===message;
 }
+function fullGM() {
+  return (game.user.role??game.data?.users.find(u=>u._id===game.user.id)?.role)===CONST.USER_ROLES.GAMEMASTER;
+}
 function authorizedHistory(message:LabMessage,record?:CardRecord) {
   return designated() && message.isContentVisible && !message.blind && message.whisper.length===1 &&
     message.author?.isGM && message.whisper[0]===message.author.id && game.messages.get(message.id)===message &&
-    (!record || record.gm===message.author.id && record.nonce===message.getFlag(scope,"settlement"));
+    (!record || (!record.declaration || fullGM()) &&
+      record.gm===message.author.id && record.nonce===message.getFlag(scope,"settlement"));
 }
 async function projectOwners(turn:ActiveTurn,lines:Line[]) {
   const epoch=writerEpoch();
@@ -481,6 +560,7 @@ function render(message:LabMessage,html:HTMLElement) {
   if (record && !authorizedHistory(message,record)) return;
   if (!record && game.socket.connected) for (const battle of combats) loadRecords(battle,()=>refresh(message));
   const log=c?cardLog(c,message.id):[];
+  if (log.some(e=>e.kind==="rush" || e.kind==="aoo") && !fullGM()) return;
   // An old writer's card only becomes visible to a new writer through a matching private record.
   if (!record && !authorizedCard(message)) return;
   if (log.some(e=>e.phase!=="done")) cards.delete(message.id);
@@ -521,7 +601,8 @@ function render(message:LabMessage,html:HTMLElement) {
     const byTarget=new Map<string,Line[]>();
     for (const row of rows) byTarget.set(row.target,[...byTarget.get(row.target)??[],row]);
     if (byTarget.size>1) for (const [target,group] of byTarget) {
-      const name=c?.turns.find(p=>p.id===target)?.token?.name??group[0].label;
+      const p=c && participants(c).find(p=>p.id===target);
+      const name=p && c?combatLabel(c,p):group[0].label;
       totals(line(parent,""),group,`${name} ·`);
     }
   }
@@ -577,7 +658,9 @@ function render(message:LabMessage,html:HTMLElement) {
   const count=(limit<0?record.lines.length:limit)-cursor;
   const editable=state==="ready" && record.state==="review";
   if (record.state==="manual" || record.state==="discarded") line(panel,record.state==="manual"?
-    say("剩余项已移交手裁；本卡不再写入。","Remaining results handed off; this card cannot write again."):
+    record.declaration && !card && !log.length?
+      say("仅作手裁或查账。核对已耗移动与原骰，勿从本卡重投。","Manual adjudication or audit only. Check spent movement and original dice; do not reroll from this card."):
+      say("剩余项已移交手裁；本卡不再写入。","Remaining results handed off; this card cannot write again."):
     say("剩余项已废弃；原骰仅供查账。","Remaining results discarded; original dice remain for audit."));
   else if (state==="expired" && audit.remaining.length)
     line(panel,say("卡片已冻结。仅供查账或手裁；勿重投。","Card frozen. Audit or hand off; do not reroll."));
@@ -639,8 +722,10 @@ function render(message:LabMessage,html:HTMLElement) {
     const lines=record.lines.slice(cursor,cursor+count);
     totals(panel,lines,say("待应用","Pending"));
     groups(panel,lines);
+    const needsDamage=card.plan.manualDamage && lines.some((row,i)=>row.success && card.edits[cursor+i].damage===undefined);
+    if (needsDamage) line(panel,say("无伤害骰。请手填净伤害或移交手裁。","No damage dice. Enter net damage or hand off for manual adjudication."));
     const send=(n:number)=>run(()=>turnWrite(()=>apply(card,n)));
-    add(panel,"applyCard",limit>=0?say(`仅应用前 ${count} 击`,`Apply only the next ${count} strikes`):
+    if (!needsDamage) add(panel,"applyCard",limit>=0?say(`仅应用前 ${count} 击`,`Apply only the next ${count} strikes`):
       say("应用伤害／治疗／挂载状态","Apply damage / healing / effects"),()=>send(count));
     if (card.plan.attack && count>1) add(panel,"applyNext",say("只应用下一击","Apply next strike"),()=>send(1));
   }
@@ -676,6 +761,10 @@ export function initCards() {
   game.settings.register(scope,"settlement",{name:"Reborn.Turn.settlement",scope:"world",config:true,
     type:String,default:"chat",choices:{chat:"Reborn.Turn.chatResolve",auto:"Reborn.Turn.autoResolve"}});
   Hooks.on("renderChatMessageHTML",render);
+  Hooks.on("ready",()=>{
+    const socket=game.socket as typeof game.socket & {on?(event:string,listener:()=>void):void};
+    socket.on?.("disconnect",()=>{generation++;cards.clear();resetRecords();});
+  });
   Hooks.on("deleteChatMessage",message=>{
     if (cards.get(message.id)?.message===message) cards.delete(message.id);
     if (!game.ready || !designated() || !game.socket.connected || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
@@ -685,6 +774,7 @@ export function initCards() {
   Hooks.on("updateSetting",s=>{
     if ([`${scope}.labGM`,`${scope}.settlement`,"core.messageMode"].includes(s.key)) {
       const stale=[...cards.values()];
+      generation++;
       cards.clear();
       if (s.key===`${scope}.labGM`) resetRecords();
       for (const card of stale) refresh(card.message);

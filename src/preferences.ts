@@ -17,6 +17,8 @@ export const switches=[
   ["externalHUD","client",true],["diceBridge","client",false],["portraitBridge","client",true]
 ] as const;
 export const preferences=Object.freeze([
+  Object.freeze({key:"xpMode",scope:"world",initial:"milestone"}),
+  Object.freeze({key:"searchLimit",scope:"client",initial:10}),
   Object.freeze({key:"autoTracker",scope:"world",initial:true}),
   Object.freeze({key:"loadMode",scope:"world",initial:"light"}),
   Object.freeze({key:"uiScale",scope:"client",initial:"100"}),

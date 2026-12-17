@@ -4,7 +4,7 @@ import { stature } from "../character/stature";
 import { orderedGear, wornBonuses } from "../content/crb2/gear";
 import { exchange, physicalExchange, physicalPayment } from "../economy/pricing";
 import type { Body } from "../rules/size";
-import { visibleTimers } from "../time/effects";
+import { timedAbilityBoosts } from "../time/effects";
 import { burden } from "./state";
 
 export function loadMode():LoadMode {
@@ -29,13 +29,8 @@ export function payCoins(from:Wallet,to:Wallet,amount:number):[Wallet,Wallet] {
 type Actor=foundry.documents.Actor;
 export function carriedInventory(actor:Actor,extraWeight?:number):Inventory {
   const s=actor.system;
-  const boosts={str:0,dex:0};
-  if (s.timed?.entries?.length) for (const timer of visibleTimers(actor)) {
-    if (timer.key==="bulls-strength") boosts.str=4;
-    if (timer.key==="cats-grace") boosts.dex=4;
-  }
   const mode=loadMode();
-  return {wallet:s.wallet??emptyBag().wallet,gear:actor.items?orderedGear(actor):[],boosts,loadMode:mode,
+  return {wallet:s.wallet??emptyBag().wallet,gear:actor.items?orderedGear(actor):[],boosts:timedAbilityBoosts(actor),loadMode:mode,
     extraWeight:mode==="off"?0:extraWeight??(actor.id?burden(actor.id):0)};
 }
 

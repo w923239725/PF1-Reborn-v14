@@ -9,7 +9,7 @@ import type { Books, Slot } from "../spells/books";
 import type { Ability, Derived, Extensions } from "./rules";
 import { ruleValue } from "./house";
 
-export const castingAbility:Record<Book,Ability> = {
+export const castingAbility:Record<Book,Extract<Ability,"int"|"wis"|"cha">> = {
   bard:"cha",cleric:"wis",druid:"wis",paladin:"cha",ranger:"wis",sorcerer:"cha",wizard:"int"
 };
 
@@ -19,7 +19,7 @@ export function casting(d:Derived,book:Book,level:number) {
   const score = d.score[castingAbility[book]];
   const modifier = d.mods[castingAbility[book]];
   const base = baseSlots(book,rank)[level];
-  const slotsMod=Math.floor((score-10)/2);
+  const slotsMod=Math.floor((score-(d.temporaryMental?.[castingAbility[book]]??0)-10)/2);
   const extra = level>0 && slotsMod>=level ? 1+Math.floor((slotsMod-level)/4) : 0;
   const unlocked = cl>0 && base>=0 && base+extra>0 && score>=10+level;
   const capacity = Math.max(0,Math.min(99,ruleValue(base+extra,slotKey(book,level),d.rules,d.ruling)));

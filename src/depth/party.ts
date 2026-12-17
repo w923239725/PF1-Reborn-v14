@@ -23,7 +23,7 @@ import { image, restedImage } from "./receipt";
 import { day } from "./rules";
 import { die, dueLabels, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
 
-function canShare(a:Actor) {
+export function canShare(a:Actor) {
   if (a.system.secret || a.prototypeToken?.hidden || (a.ownership?.default??0)<2 ||
       [...game.users.values()].some(u=>!u.isGM && !a.testUserPermission(u,"OBSERVER"))) return false;
   for (const t of game.scenes.active?.tokens??[]) if (t.actor===a && (t.hidden || !t.object?.isVisible)) return false;
@@ -35,12 +35,12 @@ function skill(a:Actor,key:string,context=readOnlyModifiers(a)) {
   const s=character(a).ranks.find(r=>r.id===key);
   return !s || s.trained && !s.rank?null:s.total+skillModifier(s,context.list,context.conditions);
 }
-function eligible(a:Actor) {
-  return a.type==="character" && a.hasPlayerOwner && !a.isToken && a.isOwner && attends(a) && (!a.system.venue || a.system.venue==="none");
+export function partyMember(a:Actor) {
+  return a.type==="character" && a.hasPlayerOwner && !a.isToken && attends(a) && (!a.system.venue || a.system.venue==="none");
 }
 export function party():PartyRow[] {
   checkGM();
-  return [...game.actors].filter(eligible).map(actor=>{
+  return [...game.actors].filter(a=>a.isOwner && partyMember(a)).map(actor=>{
     const s=actor.system,d=s.build && character(actor),v=view(actor),ctx=readOnlyModifiers(actor);
     const race=s.build && catalogById.get(`race-${s.build.race}`);
     const senses=race?.type==="race"?race.senses.map(k=>k==="lowLight"?say("昏暗视觉","Low-light vision"):say("黑暗视觉 60 尺","Darkvision 60 ft")).join(", "):"";
@@ -64,17 +64,26 @@ function members(ids:string[]) {
   });
 }
 const saves:Save[]=["fort","ref","will"];
+export function partyCheck(key:string,dc:number|null) {
+  const save=saves.find(s=>s===key),entry=skills.find(s=>s.id===key);
+  if ((!save && !entry) || dc!==null && (!Number.isSafeInteger(dc) || dc<1 || dc>99)) throw new LabError("Invalid");
+  return {save,title:entry?say(entry.cn,entry.en):game.i18n.localize(`Reborn.Battle.${key}`),
+    bonus:(a:Actor,ctx:ReturnType<typeof readOnlyModifiers>)=>save?ctx.save(save):skill(a,key,ctx)};
+}
+export const partyPublicName=(a:Actor)=>[...game.scenes.active?.tokens??[]].find(t=>t.actor===a)?.name??a.name;
+export const partyChatText=(line:string)=>esc(line).replaceAll("[","&#91;").replaceAll("@","&#64;");
+
 export async function callParty(ids:string[],key:string,dc:number|null,blind:boolean,onOmitted?:()=>void) {
   checkGM();
   const version=roster().version;
-  const save=saves.find(s=>s===key),entry=skills.find(s=>s.id===key);
-  if ((!save && !entry) || typeof blind!=="boolean" || dc!==null && (!Number.isSafeInteger(dc) || dc<1 || dc>99)) throw new LabError("Invalid");
-  const title=entry?say(entry.cn,entry.en):game.i18n.localize(`Reborn.Battle.${key}`);
+  const check=partyCheck(key,dc);
+  if (typeof blind!=="boolean") throw new LabError("Invalid");
+  const {save,title}=check;
   const prepare=()=>members(ids).map(row=>{
     if (!blind && !row.public) throw new LabError("Blocked");
     const {ctx,use,participant}=rollSource(row.actor);
-    const bonus=save?ctx.save(save):skill(row.actor,key,ctx);
-    const shown=blind?row.name:[...game.scenes.active?.tokens??[]].find(t=>t.actor===row.actor)?.name??row.name;
+    const bonus=check.bonus(row.actor,ctx);
+    const shown=blind?row.name:partyPublicName(row.actor);
     return {id:row.actor.id,name:shown,bonus,omitted:ctx.omittedOneShot,...(bonus!==null && use && {use,participant})};
   });
   let result="";
@@ -100,9 +109,11 @@ export async function callParty(ids:string[],key:string,dc:number|null,blind:boo
     checkRoster(version);
     if (rows.some(r=>r.omitted)) onOmitted?.();
     result=lines.join("\n");
-    const safe=(line:string)=>esc(line).replaceAll("[","&#91;").replaceAll("@","&#64;");
-    if (!blind && !await foundry.documents.ChatMessage.create({content:`<section class="reborn-party-check">${lines.map(safe).join("<br>")}</section>`,
-      whisper:[],flags:{[scope]:{partyCheck:true}}})) throw new LabError("Uncertain");
+    if (!blind) {
+      const body=[say("GM 代投","GM-rolled"),...lines].map(partyChatText).join("<br>");
+      if (!await foundry.documents.ChatMessage.create({content:`<section class="reborn-party-check" data-party-check-mode="gm-proxy">${body}</section>`,
+        whisper:[],flags:{[scope]:{partyCheck:true}}})) throw new LabError("Uncertain");
+    }
     checkGM();
   });
   return result;

@@ -7,7 +7,7 @@ import { LabError } from "./settlement";
 export interface CardRecord {
   version:1; nonce:string; gm:string; epoch:string; boundary:string; title:string;
   state:"review"|"manual"|"discarded"|"closed";
-  first:number; original:Line[]; lines:Line[]; request?:string;
+  first:number; original:Line[]; lines:Line[]; request?:string; declaration?:string;
 }
 
 export function cardRecordKeys(store:Record<string,string>) {
@@ -28,6 +28,8 @@ export function readRecord(raw:string|undefined):CardRecord|undefined {
   if (r?.version!==1 || typeof r.nonce!=="string" || typeof r.gm!=="string" ||
       !["review","manual","discarded","closed"].includes(r.state) || !Array.isArray(r.lines) ||
       !Array.isArray(r.original) || r.original.length!==r.lines.length || r.lines.length>100 ||
+      (r.declaration!==undefined && (typeof r.declaration!=="string" || !/^[a-f0-9]{64}$/.test(r.declaration) ||
+        r.lines.length>1 || !r.lines.length && r.state!=="manual")) ||
       !Number.isInteger(r.first) || r.first<0 || r.first>r.lines.length) throw new LabError("Conflict");
   return r;
 }

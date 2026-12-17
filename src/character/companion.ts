@@ -1,4 +1,4 @@
-import { mod } from "./rules";
+import { mod, type Scores } from "./rules";
 import type { Body } from "../rules/size";
 import type { Ruling } from "./house";
 import { damagePenalty, levelCount, type Injuries } from "../depth/rules";
@@ -24,7 +24,8 @@ export function companionHP(rank:number,ruling?:Ruling|null,base=wolf(rank).valu
 export function wolf(rank:number,body?:Body,injuries:Partial<Injuries>={},penalty=levelCount(injuries)) {
   return animalStats({rank,growth:7},body,injuries,penalty);
 }
-export function animalStats({rank,growth}:Pet,body?:Body,injuries:Partial<Injuries>={},penalty=levelCount(injuries)) {
+export function animalStats({rank,growth}:Pet,body?:Body,injuries:Partial<Injuries>={},penalty=levelCount(injuries),
+  boosts:Partial<Scores>={}) {
   if (!Number.isInteger(rank) || rank<1 || rank>20) throw new RangeError("bond");
   const hd = Math.floor((3*rank+6)/4);
   const bonus = Math.floor(rank/3);
@@ -36,7 +37,7 @@ export function animalStats({rank,growth}:Pet,body?:Body,injuries:Partial<Injuri
   score.str+=body?.str??0;
   score.dex+=body?.dex??0;
   const size=body?.current.attack??(cat?1-advanced:-large);
-  for (const k of Object.keys(score) as (keyof typeof score)[]) score[k]=Math.max(0,score[k]-(injuries.abilityDrain?.[k]??0));
+  for (const k of Object.keys(score) as (keyof typeof score)[]) score[k]=Math.max(0,score[k]+(boosts[k]??0)-(injuries.abilityDrain?.[k]??0));
   const str = mod(score.str)-damagePenalty(injuries,"str");
   const dexMod=mod(score.dex), dexPenalty=damagePenalty(injuries,"dex");
   const dex=dexMod-dexPenalty, denied=Math.min(0,dexMod)-dexPenalty;

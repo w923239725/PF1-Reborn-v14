@@ -4,8 +4,19 @@ import { changeForm } from "../src/core/forms";
 import { batches, save } from "../src/forms/batches";
 import { examples } from "../src/forms/library";
 import { shapeFor } from "../src/forms/shapes";
+import { arrivalEntry } from "../src/core/hazard";
 
 afterEach(()=>vi.unstubAllGlobals());
+it("distinguishes cross-map arrival from movement inside one visible hazard",()=>{
+  const token={parent:{id:"here",grid:{size:100}},width:1,height:1};
+  const region={levels:new Set(["ground"]),testPoint:p=>p.x>=100};
+  const to={x:100,y:0,level:"ground",elevation:0};
+  expect(arrivalEntry(region,token,{...to,scene:"here"},to)).toBe(false);
+  expect(arrivalEntry(region,token,{...to,scene:"there"},to)).toBe(true);
+  expect(arrivalEntry(region,token,{...to,x:0,scene:"here"},to)).toBe(true);
+  expect(arrivalEntry({...region,hidden:true},token,{...to,scene:"there"},to)).toBe(false);
+  expect(arrivalEntry(region,token,{...to,scene:"there"},{...to,level:"upper"})).toBe(false);
+});
 function fixture(){
   const gm={id:"GM",isGM:true,active:true,role:4},pc={id:"PC",isGM:false};
   const users=new Map([[gm.id,gm],[pc.id,pc]]);

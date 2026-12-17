@@ -12,15 +12,17 @@ import { alignments } from "./contract";
 import { id, initExpiry } from "./batches";
 import { execute, inspectSummon, legal, position, range, request, type Reply, type Request, type StatusRequest } from "./execute";
 import { chooseCreature, formRequestNotice, rememberChoice } from "./panel";
-import { pickCell } from "./placement";
+import { locateSummon, pickCell, pickFormAnchor } from "./placement";
 import { fitsForm } from "./mechanics";
+import { expandsAnchor, viewToken } from "./anchors";
+import { batchCode, summonRows } from "./summon-display";
 
 const counts={count:z.int().min(0).max(6),placed:z.int().min(0).max(6)};
 const outcome=z.discriminatedUnion("state",[
-  z.strictObject({state:z.literal("applied"),id,...counts}),
+  z.strictObject({state:z.literal("applied"),id,...counts,code:z.string().regex(/^[A-Za-z0-9]{6,16}$/).optional()}),
   z.strictObject({state:z.literal("rejected"),multiple:z.literal(true).optional()}),
   z.strictObject({state:z.literal("unknown")}),
-  z.strictObject({state:z.literal("status"),...counts})
+  z.strictObject({state:z.literal("status"),...counts,closed:z.literal(true).optional()})
 ]);
 type Outcome=z.infer<typeof outcome>;
 const epoch=z.string().min(1).max(256);
@@ -143,7 +145,7 @@ async function adjudicate(action:Request|StatusRequest,user:LabUser,nonce:string
       report(error);
       return unknown;
     }
-    return {state:"rejected",...(error instanceof FormSceneConflict && {multiple:true})};
+    return {state:"rejected",...(user.isGM && error instanceof FormSceneConflict && {multiple:true})};
   }
 }
 async function send(action:Request|StatusRequest,nonce:string):Promise<Outcome> {
@@ -165,9 +167,10 @@ async function send(action:Request|StatusRequest,nonce:string):Promise<Outcome> 
   } catch {return unknown;}
   finally {clearTimeout(timeout!);waiting.delete(nonce);}
 }
-async function submit(action:Request):Promise<Reply|undefined> {
+async function submit(action:Request,onRejected?:()=>void) {
   const nonce=foundry.utils.randomID(),key=statusKey(action.actor);
-  const check:StatusRequest|undefined=action.kind==="release" && action.cell?{kind:"status",actor:action.actor,
+  const check:StatusRequest|undefined=action.kind==="finish"?{kind:"status",actor:action.actor,key:{batch:action.batch}}:
+    action.kind==="release" && action.cell?{kind:"status",actor:action.actor,
     key:action.next?{batch:action.next.id}:{request:nonce}}:undefined;
   if (check) {
     if (pendingSummon(action.actor)) {
@@ -188,10 +191,20 @@ async function submit(action:Request):Promise<Reply|undefined> {
   if (value.state==="applied") return value;
   if (value.state==="rejected") {
     formRequestNotice("rejected",value.multiple?game.scenes.get(action.scene)?.name:undefined);
+    onRejected?.();
   } else {
     if (check) game.actors.get(action.actor)?.render(false);
     formRequestNotice("unknown");
   }
+}
+function placementNotice(reply:Reply,reason?:"empty"|"unavailable") {
+  const code=reply.code??batchCode(reply.id), remaining=reply.count-reply.placed;
+  const prefix=reason==="empty"?say("没有可用落点。","No legal placement squares found."):
+    reason==="unavailable"?say("当前画布不可用。","Placement canvas unavailable."):"";
+  ui.notifications.info([prefix,say(`批次 ${code}：已落 ${reply.placed}/${reply.count}。`,
+    `Batch ${code}: ${reply.placed}/${reply.count} placed.`),remaining?say(
+    `落放已结束：保留已召唤单位，余下 ${remaining} 个放弃，不退还施法消耗。`,
+    `Placement ended: placed units stay, ${remaining} unplaced forfeited; the cast is not refunded.`):""].filter(Boolean).join(" "));
 }
 function origin(a:Actor) {
   const scene=game.scenes.active,candidates=[...scene?.tokens??[]].filter(t=>eligibleOrigin(a,t));
@@ -228,24 +241,68 @@ export async function workbench(a:Actor,only?:string,from?:LabToken) {
   const row=rows.find(r=>r.id===choice.entry),cast=p.casts.find(c=>c.id===choice.cast);
   if (!row || !cast || row.reason || cast.reason) throw new LabError("Blocked");
   const base={...choice,actor:a.id,scene:t.parent.id,origin:t.id,key:fingerprint(row.c,cast,p),position:location};
-  const feet=range(cast.cl),width=Math.ceil(squares(row.c.size));
-  const minimize=summoning(cast) && a.sheet.rendered && !a.sheet.minimized;
+  const summon=summoning(cast),feet=range(cast.cl),width=Math.ceil(squares(row.c.size));
+  const anchor=!summon && expandsAnchor(t,width);
+  const minimize=(summon || anchor) && a.sheet.rendered && !a.sheet.minimized;
   if (minimize) await a.sheet.minimize();
   try {
-    let next:{id:string;index:number}|undefined,hint=`${row.c.name} · ${feet} ft`;
-    do {
+    const validate=()=>{
       verify();
-      const cell=summoning(cast)?await pickCell(t,feet,width,p=>legal(t,width,feet,p),hint):undefined;
-      if (summoning(cast) && !cell) return;
-      verify();
-      if (position(t)!==location) throw new LabError("Conflict");
-      const reply=await submit({...base,kind:"release",...(cell && {cell}),...(next && {next})});
-      if (!reply) return;
-      if (!next) rememberChoice(choice.entry);
-      if (!summoning(cast) || reply.placed>=reply.count) break;
-      hint=`${row.c.name} · ${reply.placed+1}/${reply.count} · Esc ${say("结束落放","finish")}`;
-      next={id:reply.id,index:reply.placed};
-    } while (true);
+      if (!eligibleOrigin(a,t) || t.parent.tokens.get(t.id)!==t || !a.isOwner || position(t)!==location)
+        throw new LabError("Conflict");
+    };
+    validate();
+    if (!summon) {
+      const selected=anchor?await pickFormAnchor(t,width,say("选择变形占格（保留原格）","Choose a form footprint containing the original square")):undefined;
+      if (selected && selected.state!=="chosen") {
+        if (selected.state==="empty") ui.notifications.warn(say("没有可用的变形占格；未施法。","No legal form footprint; no cast applied."));
+        if (selected.state==="unavailable") ui.notifications.warn(say("当前画布不可用；未施法。","Placement canvas unavailable; no cast applied."));
+        return;
+      }
+      validate();
+      if (await submit({...base,kind:"release",...(selected && {anchor:selected.cell})})) {
+        rememberChoice(choice.entry);
+        if (selected?.direction) ui.notifications.info(say(`已自动向${selected.direction}扩展占格。`,
+          `Footprint automatically expanded ${selected.direction}.`));
+      }
+      return;
+    }
+    let placed:Reply|undefined;
+    const finish=async(reason?:"empty"|"unavailable")=>{
+      if (!placed) {
+        const text=reason==="empty"?say("没有可用落点。","No legal placement squares found."):
+          reason==="unavailable"?say("当前画布不可用。","Placement canvas unavailable."):"";
+        ui.notifications.info([text,say("未确认首个落点，未消耗法术或动作。","No first square confirmed; no spell or action spent.")].filter(Boolean).join(" "));
+        return;
+      }
+      const reply=await submit({kind:"finish",actor:a.id,scene:base.scene,origin:t.id,batch:placed.id,placed:placed.placed});
+      if (reply) placementNotice(reply,reason);
+    };
+    for (;;) {
+      try { validate(); }
+      catch (error) { if (!placed) throw error; await finish("unavailable"); return; }
+      const stage=placed?say(`批次 ${placed.code??batchCode(placed.id)} · 第 ${placed.placed+1}/${placed.count} 只；结束时放弃余量。`,
+        `Batch ${placed.code??batchCode(placed.id)} · unit ${placed.placed+1}/${placed.count}; finishing forfeits unplaced units.`):
+        say("确认首个落点前取消不消耗法术或动作。","Cancel before the first square to spend no spell or action.");
+      const stop:{reason?:"empty"|"unavailable"}={};
+      const cell=await pickCell(t,feet,width,p=>legal(t,width,feet,p),`${row.c.name} · ${feet} ft · ${stage}`,{
+        cancel:placed?say("结束落放","Finish placement"):say("取消（未消耗）","Cancel (no cost)"),
+        stopped:reason=>{stop.reason=reason;}
+      });
+      if (!cell) {await finish(stop.reason);return;}
+      try { validate(); }
+      catch (error) { if (!placed) throw error; await finish("unavailable"); return; }
+      let rejected=false;
+      const reply=await submit({...base,kind:"release",cell,...(placed && {next:{id:placed.id,index:placed.placed}})},
+        ()=>{rejected=true;});
+      if (!reply) {
+        if (rejected && placed) await finish();
+        return;
+      }
+      if (!placed) rememberChoice(choice.entry);
+      placed=reply;
+      if (placed.placed>=placed.count) {placementNotice(placed);return;}
+    }
   } finally {
     if (minimize && a.sheet.rendered && a.sheet.minimized) await a.sheet.maximize();
   }
@@ -262,6 +319,49 @@ async function alignment(a:Actor) {
     if (!key || game.actors.get(a.id)!==a || old!==a.getFlag(scope,"alignment") ||
       !await a.setFlag(scope,"alignment",key) || a.getFlag(scope,"alignment")!==key) throw new LabError("Conflict");
   });
+}
+const summonPanels=new Map<Actor,HTMLElement>();
+function renderSummons(a:Actor,panel:HTMLElement) {
+  const groups=summonRows(a), signature=JSON.stringify([...groups].map(([id,row])=>[id,row.code,row.origin.id,row.dismiss,
+    row.units.map(({token,code,rounds,total})=>[token.id,token.name,code,rounds,total])]));
+  if (panel.dataset.formsSummons===signature) return;
+  panel.dataset.formsSummons=signature;
+  panel.replaceChildren();
+  panel.hidden=!groups.size;
+  const doc=panel.ownerDocument;
+  const line=(parent:HTMLElement,tag:string,text:string)=>{
+    const node=doc.createElement(tag);node.textContent=text;parent.append(node);
+  };
+  if (groups.size) line(panel,"p",say("只显示当前可见的自有召唤物。棋子按 Foundry 所有权操作；原申请人或指定 GM 可请求整批遣返，由指定 GM 执行。定位只移动视角。",
+    "Only currently visible summons you own are listed. Foundry ownership governs token control. The requester or designated GM may request dismissal; the designated GM applies it. Locate only pans the view."));
+  for (const [batch,row] of groups) {
+    const group=doc.createElement("section");
+    panel.append(group);
+    line(group,"h4",say(`召唤批次 ${row.code}`,`Summon batch ${row.code}`));
+    const units=doc.createElement("ul");group.append(units);
+    for (const {token,code,rounds,total} of row.units) {
+      const item=doc.createElement("li");units.append(item);
+      const name=token.name?.endsWith(` · ${code}`)?token.name:`${token.name} · ${code}`;
+      const duration=rounds===undefined?(total===undefined?say("旧批次：轮数未记录","Legacy batch: rounds not recorded"):
+        say(`初始 ${total} 轮`,`${total} initial rounds`)):rounds===0?say("本轮到期","Expires this round"):
+        say(`剩余约 ${rounds}/${total} 轮`,`~${rounds}/${total} rounds left`);
+      line(item,"span",`${name} · ${duration} `);
+      button(item,"locateSummon",async()=>{
+        const fresh=summonRows(a).get(batch)?.units.find(v=>v.token===token);
+        if (!fresh || !await locateSummon(token)) ui.notifications.warn(say("当前画布无法定位该单位。","This unit cannot be located on the current canvas."));
+      },true);
+      item.lastElementChild!.textContent=say("定位","Locate");
+    }
+    if (!row.dismiss) continue;
+    button(group,"dismissBatch",async()=>{
+      const current=summonRows(a).get(batch);
+      if (!current?.dismiss || !eligibleOrigin(a,current.origin)) throw new LabError("Blocked");
+      if (await confirm(say("整批遣返","Dismiss batch"),say(`遣返批次 ${current.code} 的所有单位？不退还施法消耗。`,
+        `Dismiss all units in batch ${current.code}? The cast is not refunded.`)))
+        return submit({kind:"dismiss",actor:a.id,origin:current.origin.id,scene:current.origin.parent.id,batch});
+    },true);
+    group.lastElementChild!.textContent=say(`整批遣返 · ${row.code}`,`Dismiss batch · ${row.code}`);
+  }
 }
 function controls(a:Actor,bar:HTMLElement) {
   if (a.type!=="character" || !a.isOwner || a.isToken || a.system.secret || game.user.isGM && !designated() ||
@@ -293,6 +393,10 @@ function controls(a:Actor,bar:HTMLElement) {
   }
   if (enabled()) {
     add("workbench",say("召唤与变形","Summons & forms"),()=>workbench(a));
+    const note=bar.ownerDocument.createElement("p");
+    note.textContent=say("场上自有棋子可选点并申请；只有指定 GM 写入。未确认首个落点可无消耗取消。",
+      "Choose for your token and request placement; only the designated GM writes. Cancel before the first square at no cost.");
+    bar.append(note);
     if (designated()) add("formAlignment",`${say("召唤阵营","Alignment")} · ${String(a.getFlag(scope,"alignment")??"—").toUpperCase()}`,()=>alignment(a));
   }
   const form=a.system.activePolymorph;
@@ -308,7 +412,7 @@ function controls(a:Actor,bar:HTMLElement) {
       form.mechanics.meld?say("武器与护甲融合","Arms and armor melded"):""].filter(Boolean).join(" · ");
     add("restoreShape",`${say("恢复原形","Restore form")} · ${text}`,()=>{
       const scene=game.scenes.active;
-      if (scene && [...scene.tokens].filter(t=>t.actorLink && t.actor===a).length>1) {
+      if (scene && [...scene.tokens].filter(t=>t.actorLink && t.actor===a && (game.user.isGM || viewToken(t))).length>1) {
         formRequestNotice("rejected",scene.name);
         return Promise.resolve();
       }
@@ -316,15 +420,10 @@ function controls(a:Actor,bar:HTMLElement) {
       return submit({kind:"dismiss",actor:a.id,origin:t.id,scene:t.parent.id,batch:b});
     });
   }
-  const batches=new Set<string>();
-  for (const token of game.scenes.active?.tokens??[]) {
-    const batch=token.getFlag(scope,"summonBatchId"),source=token.getFlag(scope,"summoner");
-    if (token.hidden || typeof batch!=="string" || typeof source!=="string" || batches.has(batch) ||
-        token.parent.tokens.get(source)?.actor!==a || !token.actor?.isOwner) continue;
-    batches.add(batch);
-    add("dismissBatch",`${say("整批遣返","Dismiss batch")} · ${token.name}`,()=>
-      submit({kind:"dismiss",actor:a.id,origin:source,scene:token.parent.id,batch}));
-  }
+  const summons=bar.ownerDocument.createElement("section");
+  bar.append(summons);
+  summonPanels.set(a,summons);
+  renderSummons(a,summons);
 }
 export function initWorkbench() {
   initExpiry();
@@ -341,8 +440,16 @@ export function initWorkbench() {
     const root=html.querySelector<HTMLElement>(".reborn-card");
     if (root) controls(actor,root.querySelector<HTMLElement>("[data-dashboard-overview]")??root);
   });
-  for (const event of ["createToken","deleteToken"] as const) Hooks.on(event,(token:LabToken)=>{
-    const source=token.getFlag(scope,"summoner");
-    if (typeof source==="string") token.parent.tokens.get(source)?.actor?.render(false);
-  });
+  const refresh=()=>{
+    for (const [a,panel] of summonPanels) {
+      if (!panel.isConnected) summonPanels.delete(a);
+      else renderSummons(a,panel);
+    }
+  };
+  Hooks.on("createToken",refresh);
+  Hooks.on("deleteToken",refresh);
+  Hooks.on("sightRefresh",refresh);
+  for (const event of ["updateCombat","deleteCombat","updateWorldTime","canvasReady"] as const)
+    Hooks.on(event,refresh);
+  Hooks.on("updateToken",refresh);
 }

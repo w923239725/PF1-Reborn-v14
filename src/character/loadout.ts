@@ -4,12 +4,13 @@ import { checkGM } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { fxFields, parseFxFields } from "../qol/fx-panel";
-import { attackScheme, attributes, bypasses, defaultLoadout, loadout, materials, physicalTypes, styles } from "../rules/loadout";
+import { attackScheme, attributes, bypasses, defaultLoadout, loadout, materials, physicalTypes, strengthDamage, styles } from "../rules/loadout";
 import type { Loadout, Scheme } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
 import { labels, sizes } from "../rules/size";
 import { button, confirm, esc, input } from "../spells/display";
-import { cn, designated, guard, stamp } from "./actor";
+import { character, cn, designated, guard, stamp } from "./actor";
+import { derive, type Build } from "./rules";
 import type { Actor } from "./actor";
 import { integer, numeric } from "./wizard";
 import { canReadLoadout } from "./stature";
@@ -156,7 +157,13 @@ function liveFields(node:HTMLElement) {
   update();
 }
 
-async function editScheme(old?:Scheme) {
+export function manualReview(a:Actor,before:Build,after:Build) {
+  if (!canReadLoadout(a) || derive(before).originalStrength===derive(after).originalStrength) return [];
+  const bag=loadout.safeParse(a.toObject().system.loadout??defaultLoadout);
+  return bag.success?bag.data.profiles.filter(p=>!p.strengthDamage).map(p=>p.name):[];
+}
+
+async function editScheme(actor:Actor,old?:Scheme) {
   const p = old ?? blank;
   const data = await liveInput(text("编辑攻击方案","Edit attack scheme"),`
     ${hint(text(
@@ -181,9 +188,15 @@ async function editScheme(old?:Scheme) {
     </fieldset>
     ${numberField("count",text("基础伤害骰数","Base damage dice"),p.count,1,10)}
     ${numberField("faces",text("基础伤害骰面","Sides per base damage die"),p.faces,2,100)}
-    ${numberField("flat",text("基础固定伤害","Base flat damage"),p.flat,-999,999)}
-    ${hint(text("固定伤害填写全部固定值（包含属性调整值，不含增强与战斗开关加值）。",
-      "Enter the entire fixed damage amount, including the ability modifier but excluding enhancement and combat toggles."))}
+    ${actor.system.build?field(text("伤害计算","Damage"),select("damageMode",
+      option("manual",text("手填总值（含力量）","Manual total (includes STR)"),p.strengthDamage?"str":"manual")+
+      option("str",text("随属性推导（另加力量）","Derive from STR"),p.strengthDamage?"str":"manual")))+
+      numberField("compositeCap",text("复合弓力量上限（普通弓 0）","Composite STR cap (ordinary bow 0)"),p.compositeCap??0,0,99)+
+      hint(text("推导：主手/主要天生 ×1，双手 ×1.5，副手/次要天生 ×0.5；正数向下取整，负值全计。弓受上限约束。",
+        "Derived: main/primary ×1, two-handed ×1.5, off-hand/secondary ×0.5. Round down bonuses, count full penalties. Bow bonuses are capped.")):""}
+    ${numberField("flat",text("固定伤害（推导时只填额外值）","Flat damage (only extras if derived)"),p.flat,-999,999)}
+    ${hint(text("不含增强与战斗开关。切换为推导时请先减去原已计入的力量。",
+      "Exclude enhancement and toggles. Remove any included STR before switching to derived damage."))}
     ${numberField("threshold",text("重击威胁骰面下限","Minimum die result for a critical threat"),p.threshold,2,20)}
     ${numberField("multiplier",text("重击伤害倍率","Critical damage multiplier"),p.multiplier,2,4)}
     ${distance("reach",text("最大近战触及（尺）","Maximum melee reach (ft.)"),p.reach)}
@@ -198,6 +211,8 @@ async function editScheme(old?:Scheme) {
     parseFxFields(data):p.fxPreset;
   const parsed = attackScheme.safeParse({
     id:old?.id ?? foundry.utils.randomID(),name:data.name,style:data.style,ability:data.ability,
+    ...(actor.system.build && data.damageMode==="str" && {strengthDamage:true,
+      ...(data.style==="bow" && {compositeCap:integer(data.compositeCap,0,99)})}),
     ...(old?.routine && {routine:old.routine}),...(old?.group && {group:old.group}),
     ...(binding && {fxPreset:binding}),
     bonus:integer(data.bonus,-999,999),type:data.type,enhancement:integer(data.enhancement,0,5),
@@ -256,7 +271,7 @@ async function manage(a:Actor) {
   }
   const adding = choice.action==="add" && prior.profiles.length<20;
   if (!adding && (choice.action!=="edit" || !old)) throw new LabError("Invalid");
-  const scheme = await editScheme(adding?undefined:old);
+  const scheme = await editScheme(a,adding?undefined:old);
   if (!scheme) return;
   await save(a,expected,{...prior,profiles:adding?[...prior.profiles,scheme]:
     prior.profiles.map(p=>p.id===scheme.id?scheme:p)});
@@ -275,6 +290,15 @@ export function initLoadouts():void {
     status.textContent = `${text("当前攻击方案","Active attack scheme")}: ${bag.success ?
       active?.name ?? inactive() : text("方案数据无效","Invalid loadout")}`;
     row.append(status);
+    const build=actor.system.build;
+    if (build && active?.strengthDamage) {
+      const mod=character(actor).mods.str;
+      status.textContent+=` · ${text("固定","Flat")} ${active.flat} + STR (${mod}) → ${strengthDamage(active.style,mod,active.compositeCap)} + ${text("增强","Enhancement")} ${active.enhancement} = ${actor.system.damage.flat}`;
+    }
+    if (build?.steps.at(-1)?.boost==="str") {
+      const names=manualReview(actor,{...build,steps:build.steps.slice(0,-1)},build);
+      if (names.length) status.textContent+=` · ${text("力量跨档，手填伤害待核","STR changed; review manual damage")}: ${names.join(", ")}`;
+    }
     if (designated() && editableActor(actor)) {
       button(row,"loadout",()=>manage(actor));
       row.lastElementChild!.textContent = manageTitle();

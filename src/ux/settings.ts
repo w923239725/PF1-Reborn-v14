@@ -1,7 +1,7 @@
 import { scope } from "../lab/authority";
 import { scaleValue, uiScales } from "./policy";
 
-type Value = string | boolean;
+type Value = string | boolean | number;
 type Config = {
   name: string; hint?: string; scope: "client" | "world"; config: boolean; default: Value;
   type: StringConstructor | BooleanConstructor; choices?: Record<string, string>; onChange?: () => void;

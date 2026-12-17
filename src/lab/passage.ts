@@ -2,6 +2,7 @@ import { z } from "zod";
 import { designated } from "../character/actor";
 import { FormSceneConflict, handoffForm, passageForm, relocateForm, singleProjection } from "../core/forms";
 import { moveFormBatch } from "../forms/batches";
+import { passageArrival } from "../core/hazard";
 import { spatialStamp } from "./stamp";
 import { passageReceipt } from "../economy/ledger";
 import { travel } from "../chronicle/record";
@@ -183,6 +184,9 @@ export async function transferToken(token:LabToken,to:End,expected:string,undo?:
   if (undo) await returned(row);
   else {
     row.phase="done";await save(row);
+    const arrived=next;
+    passageArrival?.(arrived,from,to,()=>matches(arrived,to) && !arrived.actor?.system.secret &&
+      !arrived.actor?.prototypeToken.hidden && (!cross || visible(source) && visible(target)));
     if (row.journey) travel(target,next,`p:${row.journey}`);
   }
   ui.notifications.info(`${t("arrived")} ${esc(label(to))}`);

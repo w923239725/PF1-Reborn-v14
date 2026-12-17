@@ -191,6 +191,9 @@ function targetsForm(turn: ActiveTurn, selection: Selection) {
   }).join("");
   const action=selection.device?deviceAction(selection.device):selection.meta?planSpell(spell,selection.book,cl,selection.meta).action:r.action??"standard";
   return `<strong>${tr(spell.tier)} · ${action==="manual"?tr("manualAction"):turnText(action)}</strong>
+    ${r.kind==="assist"?`<p data-assisted-scope>${cn()?"已代算":"Calculated"}: CL ${cl} · DC ${dc} · ${esc(r.save??r.aid)}${r.sr?" · SR":""}
+      <br>${cn()?"将写入：确认后的动作、法术位或次数":"Writes on resolution: action, slot or charge"}${r.onFailedSave?` · ${esc(r.onFailedSave)}`:""}
+      <br>${cn()?"需手动：核实目标、选择与未列明效果":"Manual: verify targets, choices and unlisted effects"}</p>`:""}
     ${r.kind==="auto" && r.body?`<label><input type="checkbox" name="room" required>${cn()?"已核对人形目标、空间与一轮施法完成时点":"Humanoid, room and one-round casting completion verified"}</label>
       <label><input type="checkbox" name="willing">${cn()?"自愿放弃豁免（法抗另算）":"Voluntarily waive save (SR still applies)"}</label>`:""}
     <p>${esc(text(spell).summary)}</p>${selection.device?`<strong>CL ${cl} · DC ${dc}</strong>`:

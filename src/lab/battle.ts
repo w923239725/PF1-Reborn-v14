@@ -1,5 +1,5 @@
-import { chargePath, conditions, reactionAllowed } from "../rules/encounter";
-import { after, cycle, dueSwift, interrupt } from "./clock";
+import { conditions, reactionAllowed } from "../rules/encounter";
+import { after, dueSwift, interrupt } from "./clock";
 import type { Condition } from "../rules/encounter";
 import { resolveAttack } from "../rules/attack";
 import { missed } from "../chronicle/record";
@@ -15,20 +15,20 @@ import { liveInput } from "../flow";
 import type { Flow } from "../flow";
 import { applyMagic } from "../spells/profile";
 import { bonuses, complexRegions, liveGrants } from "../spells/effects";
-import { stacked, speed } from "../spells/engine";
+import { stacked } from "../spells/engine";
 import { canSpend } from "./turn";
 import {
-  canReact, clock, disabled, effects, events, flatFooted, history, member, opportunities, participants,
+  canReact, clock, combatLabel, disabled, effects, events, flatFooted, history, member, opportunities, participants,
   pending, statuses, tactics, turnState, undoCandidate
 } from "./battle-state";
 import type { Command, Event, Participant } from "./battle-state";
 import { hitChange, closeManually, commit, reverse } from "./battle-ledger";
 import { LabError, remaining } from "./settlement";
-import { activeTurn, requireTurn, turnWrite } from "./turn";
+import { requireTurn, turnWrite } from "./turn";
 import type { ActiveTurn } from "./turn";
-import { travel, validateTravel } from "./movement";
-import { grapple, unseen, veil } from "./relations";
+import { grapple, veil } from "./relations";
 import { volley } from "./volley";
+import { specialAttack } from "./charge";
 import { mode as settlement } from "./cards";
 import { selected } from "../rules/loadout";
 import { providerRevision } from "../providers";
@@ -87,7 +87,7 @@ export async function quickStrike(turn: ActiveTurn, mode: Flow = "manual") {
         window: { title: tr("strike") }, rejectClose: false, ok: { label: cn() ? "掷攻击骰" : "Roll attack" },
         content: `<div class="reborn-battle"><p>${esc(describe(attacker))}</p><label>${tr("target")}
           <select name="target" required><option value="">—</option>${candidates.map(p =>
-            `<option value="${esc(p.id)}">${esc(describe(p))}</option>`).join("")}</select></label></div>`
+            `<option value="${esc(p.id)}">${esc(combatLabel(turn.combat,p))}</option>`).join("")}</select></label></div>`
       });
       if (!data) return;
       verify(turn, expected);
@@ -183,28 +183,17 @@ async function confirm(title: string, detail: string) {
 }
 
 async function strike(turn: ActiveTurn, source: Participant, target: Participant,
-                      kind: "strike" | "series" | "rush" | "aoo", opportunity?: string, mode: Flow = "manual") {
+                      kind: "strike" | "series", mode: Flow = "manual") {
   const c = turn.combat;
-  const line=requireLine(source.token,target.token);
-  if ((kind==="strike" || kind==="series") && settlement() && source.actor.system.damage.count) {
+  requireLine(source.token,target.token);
+  if (settlement() && source.actor.system.damage.count) {
     return volley(turn,source,[target],selected(source.actor)?.id??"",kind==="series",mode!=="auto");
-  }
-  if (kind==="rush" && (line!=="clear" || source.actor.system.magic.bow || (source.actor.system.battle.reach??5)!==5 ||
-      (source.actor.system.battle.minimum??5)!==5 ||
-      [source.token,target.token].some(t=>t.width!==1 || t.height!==1))) {
-    throw new LabError("Manual");
   }
   const event = start(turn, source, [target], kind);
   if (veil(c,source.id) || veil(c,target.id)) event.private=true;
   let cost;
   let index = 0;
-  if (kind === "aoo") {
-    event.cycle=cycle(c,source.id);
-    if (!canReact(c, source) || unseen(c,target.id,source.id) || source.id === target.id || source.token.disposition * target.token.disposition !== -1 ||
-        !threat(source.token,target.token) ||
-        (opportunity && opportunities(c, source).some(e => e.opportunity === opportunity))) throw new LabError("NoReaction");
-    if (opportunity) event.opportunity = opportunity;
-  } else if (kind === "series") {
+  if (kind === "series") {
     if (interrupt(c,source.id)) throw new LabError("Blocked");
     index = history(c).filter(e => e.source === source.id && e.kind === kind && e.clock.round === c.round).length;
     const extra = stacked(bonuses(c, source), "extraAttack") > 0 ? 1 : 0;
@@ -212,20 +201,6 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
     if (!index) cost = costFor(turn, source, event, "full");
     event.sequence = index + 1;
     index = Math.max(0, index - extra);
-  } else if (kind === "rush") {
-    const route = chargePath(source.token, target.token, source.token.parent.grid.size,
-      speed(source.actor.system.speed ?? 0, bonuses(c, source)));
-    if (!route || source.token.disposition * target.token.disposition !== -1) throw new LabError("Terrain");
-    validateTravel(turn, "charge", route);
-    const before = signature(turn);
-    if (!await confirm("rush", `${describe(source)} → ${describe(target)} · ${tr("rushHint")}`)) return;
-    verify(turn, before);
-    if (!await travel(turn, "charge", route)) return;
-    const live = activeTurn();
-    if (!live || live.identity !== turn.identity || live.state.entries.at(-1)?.kind !== "charge" ||
-        !threat(source.token,target.token)) throw new LabError("StaleTurn");
-    turn = live;
-    event.effect = { subject: source.id, kind: "charging", start: clock(c), end:after(c,1) };
   } else cost = costFor(turn, source, event, "standard");
   const expected = signature(turn);
   battleSignal(c, event, "actionDeclared");
@@ -233,7 +208,7 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
   localDice(rolls[0]);
   const facts = attackFacts({ rolls }, source.actor, target.actor, "normal", "physical", target.token);
   if (facts.percentile === undefined) throw new LabError("InvalidRoll");
-  facts.tactics = tactics(c, source, target, facts.percentile, index, kind === "rush");
+  facts.tactics = tactics(c, source, target, facts.percentile, index);
   applyMagic(c, source, target, facts);
   await attackDefense(c,source,target,facts);
   battleSignal(c, event, "actionRolled");
@@ -244,10 +219,7 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
   const ruling = await adjudicate(facts, targetState(target), {
     player: tr(kind), source: describe(source), target: describe(target), token: target.token.id
   }, compact);
-  if (!ruling) {
-    if (kind === "rush") ui.notifications.warn(tr("rushStopped"));
-    return;
-  }
+  if (!ruling) return;
   if (veil(c,source.id)==="invisible") {
     if (!await confirm("ruling",tr("breakAttack"))) return;
     event.reveal=true;
@@ -326,7 +298,8 @@ export async function runCommand(turn: ActiveTurn, kind: typeof commands[number]
   }
   if (kind !== "aoo" && source.id !== c.combatant?.id) throw new LabError("StaleTurn");
   if (!target || targets.length !== 1 || source.actor.uuid === target.actor.uuid) throw new LabError("Manual");
-  return strike(turn, source, target, kind, undefined, mode);
+  if (kind==="rush" || kind==="aoo") return specialAttack(turn,source,target,kind,mode!=="auto");
+  return strike(turn, source, target, kind, mode);
 }
 
 // Callers outside the native tracker retain the step-by-step flow.
@@ -335,10 +308,11 @@ export async function battleMenu(turn: ActiveTurn, mode: Flow = "manual") {
   const c = turn.combat;
   const log = events(c);
   const last = log.at(-1);
+  const expected=signature(turn);
   const options = participants(c).map(p => {
     const b = p.actor.system.battle;
     return {
-      id: p.id, name: describe(p), current: p.id === c.combatant?.id,
+      id: p.id, name: combatLabel(c,p), current: p.id === c.combatant?.id,
       selected: [...game.user.targets].some(t => t.document === p.token),
       used: opportunities(c, p).length, max: b.reflexes ? b.opportunities : Math.min(b.opportunities, 1),
       effects: [...statuses(c, p.id),...(grapple(c,p.id)?["grapple"]:[]),...(veil(c,p.id)?[veil(c,p.id)!]:[])].map(tr).join(", "), canReact: canReact(c, p)
@@ -373,6 +347,7 @@ export async function battleMenu(turn: ActiveTurn, mode: Flow = "manual") {
     const kind = commands.find(k => k === data.command);
     const status = conditions.find(k => k === data.condition);
     if (!kind || !status || typeof data.source !== "string") throw new LabError("InvalidTurn");
+    if (kind==="rush" || kind==="aoo") verify(turn,expected);
     const ids = kind === "immediate" ? [] : [String(data.target)];
     await runCommand(turn, kind, data.source, ids, status, Number(data.duration), mode);
   });

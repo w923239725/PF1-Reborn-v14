@@ -1,26 +1,22 @@
-import { checkGM, scope } from "./lab/authority";
+import { checkGM, report, scope } from "./lab/authority";
 import { turnWrite } from "./lab/turn";
 import { chooseLanguage, translate } from "./content/translator";
 import { catalogByDoc, catalogById } from "./content/catalog";
 import { gearDescription } from "./content/crb2/gear";
-import { displayLabel, growthLabel, itemView, matchesName, names as entryNames } from "./content/view";
+import { bilingualName, displayLabel, growthLabel, itemView, matchesName, names as entryNames, searchNames } from "./content/view";
 import { confirmedHP, fingerprint, inspectSource, mapSource } from "./legacy/import";
 import { byDoc, byId } from "./spells/catalog";
 import { button, confirm, esc, input, text, tr } from "./spells/display";
-import { classes, isBook } from "./spells/schema";
+import type { Book } from "./spells/schema";
 import { configure } from "./spells/configure";
 import { featLevel } from "./character/craft-feats";
 import { label } from "./character/actor";
 import { decision, type Status } from "./governance/policy";
-import { hint } from "./governance/changes";
 import { extension, listed, managedPack, packEntry } from "./governance/registry";
 import { language } from "./content/locale";
-import { actorLocale, refreshActorLocales } from "./content/actor-locale";
-import { liveInput } from "./flow";
-import { context } from "./prereq/context";
-import { filterChoices, filterControl } from "./prereq/selector";
+import { actorLocale, refreshActorLocales, sealedLocaleItem } from "./content/actor-locale";
+import { bindQuickSearch, trackQuickCard } from "./content/quick-key";
 
-const selectBook = () => classes.map(k => `<option value="${k}">${tr(k)}</option>`).join("");
 const readable = (p?: LabPack) => p?.visible && p.testUserPermission(game.user, "OBSERVER");
 
 // 14.360 omits "hidden" from PrototypeToken. Missing index data alone is not permission.
@@ -59,19 +55,19 @@ export function disclosed(actor:foundry.documents.Actor,user:LabUser,seen=new Se
 }
 
 export async function search(query: string, book?: string, level?:number, ranked=false) {
-  const needle=query.trim().toLowerCase();
+  const matchText=searchNames(query);
   let match:ReturnType<typeof matchesName>|undefined;
-  const matches = (name: string) => typeof name === "string" && name.toLowerCase().includes(needle);
+  const matches = (name: string) => matchText([name]);
   const matchesEntry=(entry:Parameters<typeof entryNames>[0])=>(match??=matchesName(query))(entry);
   function itemMatch(item:foundry.documents.Item) {
-    if (item.system?.identified===false) {
+    if (sealedLocaleItem(item)) {
       const view=itemView(item);
       return matches(view.name)?view:undefined;
     }
     const e=catalogById.get(item.system?.contentId??"");
     if (e && e.type===item.type && e.type!=="skill" && !matches(item.name) && !matchesEntry(e)) return;
     const view=itemView(item);
-    if ([item.name,view.name,...view.aliases].some(matches)) return view;
+    if (matchText([item.name,view.name,...view.aliases])) return view;
   }
   const spellsOnly=!!book || level!==undefined || ranked;
   const check=decision();
@@ -85,7 +81,7 @@ export async function search(query: string, book?: string, level?:number, ranked
     let index;
     try { index = await pack.getIndex(pack.documentName==="Actor" ?
       {fields:["system.secret","prototypeToken.hidden","system.bond.master","system.masterLink.master","system.creature"]} :
-      core || pack.collection===`${scope}.content`?undefined:{fields:["system.identified","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
+      {fields:["system.identified","system.seal","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
     catch (error) {
       console.warn("PF1 Reborn | Unavailable index",pack.collection,error);
       ui.notifications.warn(tr("indexError"));
@@ -95,7 +91,7 @@ export async function search(query: string, book?: string, level?:number, ranked
     for (const item of index) {
       if (pack.documentName==="Actor" && item.type==="hazard" && (!game.user.isGM ||
           game.user.role!==CONST.USER_ROLES.GAMEMASTER || game.settings.get(scope,"labGM")!==game.user.id)) continue;
-      if (item.system?.identified===false) continue;
+      if (item.system && (item.system.identified===false || Reflect.get(item.system,"seal"))) continue;
       const external=packEntry(pack.collection,item._id);
       let identity=pack.documentName==="Actor"?item.system?.creature:item.system;
       if (managed && !external) continue;
@@ -107,7 +103,8 @@ export async function search(query: string, book?: string, level?:number, ranked
       const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
       const overlay=pack.documentName==="Actor"?actorLocale(pack.collection,item._id):undefined;
       const translated=overlay?.displayName??overlay?.name;
-      if (!(translated && matches(translated)) && (entry?!matchesEntry(entry):external?![external.en.name,external.cn.name,external.contentId].some(matches):!matches(item.name))) continue;
+      if (!(translated && matches(translated)) && (entry?!matchesEntry(entry):external?
+        !matchText([external.en.name,external.cn.name,external.contentId]):!matches(item.name))) continue;
       if (pack.documentName==="Actor" && (!game.user.isGM || !identity)) {
         if (!game.user.isGM && (item.system?.secret || item.prototypeToken?.hidden || item.system?.bond?.master ||
             item.system?.masterLink?.master) || !readable(pack)) continue;
@@ -126,6 +123,7 @@ export async function search(query: string, book?: string, level?:number, ranked
         if (!readable(pack)) throw new Error("Permission changed");
         const doc = await pack.getDocument(item._id);
         if (!doc?.visible || !readable(pack) || !doc.testUserPermission(game.user,"OBSERVER") ||
+            !("prototypeToken" in doc) && sealedLocaleItem(doc) ||
             (!game.user.isGM && pack.documentName==="Actor" && (!("prototypeToken" in doc) ||
               !publicTemplate(doc)))) throw new Error("Unavailable");
         await doc.sheet.render({force:true});
@@ -152,36 +150,36 @@ export async function search(query: string, book?: string, level?:number, ranked
     for (const item of actor.items) {
       if (!item.visible || !item.testUserPermission(game.user,"OBSERVER")) continue;
       const view=itemMatch(item);
-      if (view) rows.push({name:`${actor.name} · ${view.name}`,...check(item.system?.identified===false?{}:item.system??{}),open});
+      if (view) rows.push({name:`${actor.name} · ${view.name}`,...check(sealedLocaleItem(item)?{}:item.system??{}),open});
     }
   }
   for (const doc of game.items) {
     if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) continue;
     const view=itemMatch(doc);
     if (!view) continue;
-    rows.push({ name: `${tr("world")} · ${view.name}`,...check(doc.system?.identified===false?{}:doc.system??{}), open: async () => {
+    rows.push({ name: `${tr("world")} · ${view.name}`,...check(sealedLocaleItem(doc)?{}:doc.system??{}), open: async () => {
       if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) throw new Error("Permission changed");
+      if (sealedLocaleItem(doc)) return confirm(itemView(doc).name,itemView(doc).description);
       await doc.sheet.render({ force:true });
     } });
   }
   return rows;
 }
 
-async function library(actor?:foundry.documents.Actor) {
-  const owned=()=>actor?.type==="character" && actor.isOwner && searchable(actor) && game.actors.get(actor.id)===actor;
-  const filter = await input(tr("search"), `<input name="q" placeholder="${tr("query")}">
-    <select name="book"><option value="">${tr("all")}</option>${selectBook()}</select>
-    <label>${tr("level")}<select name="level"><option value="">—</option>${Array.from({length:10},(_,n)=>`<option>${n}</option>`).join("")}</select></label>
-    <label><input type="checkbox" name="ranked">${tr("rankedOnly")}</label>`);
-  if (!filter) return;
-  const rows = await search(String(filter.q ?? ""), isBook(filter.book) ? filter.book : undefined,
-    filter.level==="" || filter.level==null?undefined:Number(filter.level),filter.ranked===true);
-  if (!rows.length) return ui.notifications.info(tr("none"));
-  const inspect=owned();
-  const result = await liveInput(`${tr("search")} · ${rows.length}`, `${inspect?filterControl():""}<select name="index" size="10" data-prereq required>
-    ${rows.map((row,i) => `<option value="${i}" data-content-id="${esc(row.contentId??"")}" ${hint(row)}>${esc(row.name)}${row.reason?` · ${esc(row.reason)}`:""}</option>`).join("")}</select>`,
-    tr("next"),root=>{if (inspect) filterChoices(root,()=>actor && owned()?context(actor):null);});
-  if (result) await rows[Number(result.index)].open();
+export async function openLibrarySearch(actor?:foundry.documents.Actor) {
+  const {openQuickSearch}=await import("./content/quick");
+  return openQuickSearch(actor?.type==="character"?actor:undefined);
+}
+
+export async function renderLibraryDetail(root:HTMLElement,item:foundry.documents.Item,
+  context?:{actor?:foundry.documents.Actor;book?:Book;level?:number}) {
+  const {renderQuickDetail}=await import("./content/quick");
+  return renderQuickDetail(root,item,context);
+}
+
+export async function redrawLibrarySearch() {
+  const {redrawQuickSearch}=await import("./content/quick");
+  await redrawQuickSearch();
 }
 
 const paste = () => `<label>${tr("paste")}<textarea name="json" rows="6" required></textarea></label>`;
@@ -223,11 +221,16 @@ async function migrate() {
 }
 
 export function initLibrary() {
+  bindQuickSearch(()=>void openLibrarySearch().catch(report));
   const refresh=()=>{
     if (!game.ready) return;
     refreshActorLocales();
+    void redrawLibrarySearch().catch(report);
     for (const a of game.actors) if (a.isOwner) a.render(false);
   };
+  game.settings.register(scope,"searchLimit",{type:Number,scope:"client",config:true,default:10,
+    range:{min:5,max:30,step:1},name:game.i18n.lang==="cn"?"全局检索条数":"Global search results",
+    onChange:()=>{if (game.ready) void redrawLibrarySearch().catch(report);}});
   game.settings.register(scope,"locales",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{},onChange:refresh});
   game.settings.register(scope,"contentLanguage",{name:"Reborn.Magic.language",scope:"client",config:false,type:String,default:"",onChange:refresh});
   game.settings.register(scope,"translations",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{},onChange:refresh});
@@ -235,7 +238,7 @@ export function initLibrary() {
     Hooks.on(hook, (_,html) => {
       const parent = html.querySelector<HTMLElement>(".directory-header") ?? html;
       if (parent.querySelector("[data-reborn=search]")) return;
-      button(parent,"search",library);
+      button(parent,"search",()=>openLibrarySearch());
       if (hook==="renderCompendiumDirectory") button(parent,"language",chooseLanguage);
       if (!game.user.isGM || game.settings.get(scope,"labGM") !== game.user.id) return;
       if (hook === "renderActorDirectory") button(parent,"import",migrate);
@@ -244,15 +247,29 @@ export function initLibrary() {
   }
   Hooks.on("renderCreatureSheet", ({actor},html) => {
     const parent = html.querySelector<HTMLElement>(".reborn-card");
-    if (!parent || parent.querySelector("[data-reborn=search]")) return;
-    button(parent,"search",()=>library(actor));
+    if (!parent) return;
+    trackQuickCard(parent,actor);
+    if (parent.querySelector("[data-reborn=search]")) return;
+    button(parent,"search",()=>openLibrarySearch(actor));
     if (actor.isOwner) button(parent,"book",() => configure(actor));
     const origin = actor.getFlag(scope,"origin.report");
     if (game.user.isGM && typeof origin === "string") button(parent,"report",() => confirm(tr("report"),origin));
   });
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
+    const root=html.querySelector<HTMLElement>(".reborn-card");
+    if (sealedLocaleItem(item)) {
+      root?.querySelector("[data-reborn-library-detail]")?.remove();
+      html.querySelector("[data-translated]")?.remove();
+      const view=itemView(item);
+      for (const [selector,value] of [["[data-spell-name]",view.name],["[data-spell-summary]",view.description],["[data-spell-bindings]",""]]) {
+        const field=html.querySelector(selector);
+        if (field) field.textContent=value;
+      }
+      return;
+    }
+    if (game.ready && root && !item.parent && typeof item.uuid==="string" && (hook==="renderSpellSheet" || item.type==="gear"))
+      void renderLibraryDetail(root,item).catch(report);
     if (item.type!=="spell") {
-      if (item.system.identified===false) return;
       const e=catalogById.get(item.system.contentId??"");
       const external=extension(item.system.contentId??"");
       // V14 emits both the concrete sheet hook and the inherited GearSheet hook.
@@ -298,7 +315,9 @@ export function initLibrary() {
     const name = html.querySelector("[data-spell-name]");
     const summary = html.querySelector("[data-spell-summary]");
     const bindings = html.querySelector("[data-spell-bindings]");
-    if (name) name.textContent = `${s.tier} · ${view.name}`;
+    const entry=catalogById.get(s.id),detail=bilingualName(entry?displayLabel(entry,"cn"):s.cn,s.name);
+    const native=[s.name,s.cn,s.legacyName,entry?.en.name,entry?.cn.name].includes(item.name);
+    if (name) name.textContent = `${s.tier} · ${!item.parent && native?detail:view.name}`;
     if (summary) summary.textContent = view.description;
     if (bindings) bindings.textContent = `${s.source} · ${text(s).bindings} · ${tr(s.tier)}`;
   });

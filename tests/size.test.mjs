@@ -22,7 +22,7 @@ async function sizeActor(options={}) {
   const {CreatureData}=await import("../src/models");
   const scheme={id:"sizeWeaponPlan01",name:"Sized weapon",style:"twoHanded",ability:"manual",bonus:9,count:1,faces:8,
     flat:3,threshold:20,multiplier:2,reach:5,minimum:5,range:0,type:"slashing",enhancement:0,tags:[],parts:[],...options.scheme};
-  const raw={magic:{bow:false},ac:14,defenses:{touch:9,flat:14,flatTouch:9,maneuver:19},battle:{reach:5,minimum:5,ref:0},
+  const raw={extensions:{pools:{}},magic:{bow:false},ac:14,defenses:{touch:9,flat:14,flatTouch:9,maneuver:19},battle:{reach:5,minimum:5,ref:0},
     attack:{base:9,cmb:7},damage:{count:1,faces:6,flat:3},npcScores:{str:16,dex:8},
     stature:{base:options.base??"medium",shape:"tall"},
     loadout:{active:scheme.id,profiles:[scheme],bab:6,bypass:"none"}};
@@ -32,6 +32,23 @@ async function sizeActor(options={}) {
   return {actor,prepare};
 }
 
+it.each([["main",3,4],["twoHanded",4,6],["offHand",1,2],["natural",3,4],["secondary",1,2],["bow",3,4]])(
+  "derives %s damage on permanent advancement and reversal without compounding",async(style,before,after)=>{
+    const {actor,prepare}=await sizeActor({scheme:{style,flat:0,strengthDamage:true,enhancement:1,
+      ...(style==="bow"?{range:100,compositeCap:4}:{})}});
+    Object.assign(actor.system,{build:{...human,scores:{...human.scores,str:17},steps:Array(3).fill(human.steps[0])},
+      hp:{value:10,max:10},wallet:emptyBag().wallet,extensions:{pools:{}},spellSlots:{}});
+    const read=()=>{prepare();prepare();return actor.system.damage.flat;};
+    expect(read()).toBe(before+1);
+    actor.system.build.steps.push({...human.steps[0],boost:"str"});
+    expect(read()).toBe(after+1);
+    actor.system.build.steps.pop();
+    expect(read()).toBe(before+1);
+    const p=actor.system.loadout.profiles[0];
+    delete p.strengthDamage;delete p.compositeCap;p.flat=9;
+    actor.system.build.steps.push({...human.steps[0],boost:"str"});
+    expect(read()).toBe(10);
+  });
 it("uses the nine distinct physical scales, not the attack bonus for Fly or Stealth",()=>{
   const s=sizes.map((_,i)=>sizeStats(i));
   expect(s.map(v=>v.attack)).toEqual([8,4,2,1,0,-1,-2,-4,-8]);

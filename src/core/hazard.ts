@@ -52,27 +52,32 @@ export async function bindRegion(a:Actor) {
   if (scene!==game.scenes.active || data.region && (!r || scene.regions.get(r.id)!==r)) throw stale();
   await saveHazard(a,expected,{...h,region:r?{scene:scene.id,id:r.id}:null,trigger:r?"entry":"manual"});
 }
-export function entered(r:LabRegion,t:LabToken,from:LabPoint,to:LabPoint) {
+function inside(r:LabRegion,t:LabToken,p:LabPoint) {
   const s=t.parent.grid.size;
-  const inside=(p:LabPoint)=>(!r.levels.size || r.levels.has(p.level)) &&
+  return (!r.levels.size || r.levels.has(p.level)) &&
     r.testPoint({...p,x:p.x+t.width*s/2,y:p.y+t.height*s/2});
-  return !inside(from) && inside(to);
 }
-function recipient(t:LabToken) {
+export function entered(r:LabRegion,t:LabToken,from:LabPoint,to:LabPoint) {
+  return !inside(r,t,from) && inside(r,t,to);
+}
+export function arrivalEntry(r:LabRegion,t:LabToken,from:LabPoint & {scene:string},to:LabPoint) {
+  return !r.hidden && (from.scene!==t.parent.id || !inside(r,t,from)) && inside(r,t,to);
+}
+function recipient(t:LabToken,arrival?:()=>boolean) {
   const a=t.actor;
   if (a && ["npc","character"].includes(a.type) && a.system.venue==="none" &&
-      t.parent===game.scenes.active && t.parent.tokens.get(t.id)===t &&
+      (arrival?arrival():t.parent===game.scenes.active) && t.parent.tokens.get(t.id)===t &&
       (t.actorLink || !a.hasPlayerOwner || a.isToken && a.token===t && issuedSummon(t))) return a;
 }
-function target(t:LabToken) {
-  const a=recipient(t);
+function target(t:LabToken,entry?:Entry) {
+  const a=recipient(t,entry?.arrival);
   if (!a) throw stale();
   if (healthState(a)==="dead") throw new LabError("Blocked");
   return a;
 }
-type Entry={region:LabRegion;epoch:string};
+type Entry={region:LabRegion;epoch:string;arrival?:()=>boolean};
 async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,entry?:Entry) {
-  const recipient=target(t),prior=stamp(recipient);
+  const recipient=target(t,entry),prior=stamp(recipient);
   const region=entry?.region;
   const c=game.combat?.started?game.combat:undefined;
   const turn=c?activeTurn():null,p=c && participants(c).find(p=>p.token===t);
@@ -81,7 +86,7 @@ async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,entry?:Entry) 
   const check=()=>{
     verify(a,expected);usableHazard(h);
     if (h.disabled || decision()(a.system.creature??{}).availability!=="allowed") throw new LabError("Blocked");
-    if (target(t)!==recipient || prior!==stamp(recipient) || (game.combat?.started?game.combat:undefined)!==c ||
+    if (target(t,entry)!==recipient || prior!==stamp(recipient) || (game.combat?.started?game.combat:undefined)!==c ||
         entry && hazardEpoch()!==entry.epoch ||
         region && (h.region?.scene!==t.parent.id || t.parent.regions.get(h.region.id)!==region) ||
         turn && snapshot!==signature(turn)) throw stale();
@@ -155,13 +160,13 @@ async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,entry?:Entry) 
   ui.notifications.info(esc(summary));
 }
 async function trigger(a:Actor,t:LabToken,entry?:Entry) {
-  const current=target(t),revision=stamp(current);
+  const current=target(t,entry),revision=stamp(current);
   const expected=stamp(a),h=await readHazard(a);
   if (entry && (hazardEpoch()!==entry.epoch || h.disabled || h.trigger!=="entry" ||
       h.region?.scene!==t.parent.id || h.region.id!==entry.region.id || t.parent.regions.get(entry.region.id)!==entry.region)) return;
   verify(a,expected);
   if (h.disabled) throw new LabError("Blocked");
-  if (current!==target(t) || stamp(current)!==revision) throw stale();
+  if (current!==target(t,entry) || stamp(current)!==revision) throw stale();
   if ((!entry || mode()!=="auto") && !await confirm(say("触发危害","Trigger hazard"),
     `${a.name} → ${t.name} · ${h.save} DC ${h.dc} · ${h.count}d${h.faces}+${h.flat} ${h.damage} ${h.spell}`)) return;
   const combat=game.combat;
@@ -175,7 +180,7 @@ async function trigger(a:Actor,t:LabToken,entry?:Entry) {
         started=true;
         await ensureSettled();
         if (entry && hazardEpoch()!==entry.epoch) return;
-        if (game.combat!==combat || current!==target(t) || stamp(current)!==revision) throw stale();
+        if (game.combat!==combat || current!==target(t,entry) || stamp(current)!==revision) throw stale();
         await settle(a,t,h,expected,entry);
       });
     } catch (error) {
@@ -197,9 +202,29 @@ export async function undoHazard(a:Actor) {
   if (e?.purpose!=="hazard" || e.steps[0]?.actor!==a.id) throw stale();
   if (await confirm(say("撤回危害","Undo hazard"),e.summary)) await undo(e.id);
 }
+type Arrival=(token:LabToken,from:LabPoint & {scene:string},to:LabPoint,valid:()=>boolean)=>void;
+export let passageArrival:Arrival|undefined;
 export function initHazards() {
   const candidates=initHazardIndex();
   let seen=new WeakMap<LabToken,Set<string>>(),queue=Promise.resolve(),owner:string|undefined;
+  passageArrival=(token,from,to,valid)=>{
+    const epoch=hazardEpoch(),scene=token.parent,actor=token.actor;
+    if (!epoch || !actor) return;
+    const live=()=>hazardEpoch()===epoch && valid() && token.actor===actor && !token.hidden && token.actorLink &&
+      game.scenes.get(scene.id)===scene && scene.tokens.get(token.id)===token && healthState(actor)!=="dead";
+    queue=queue.then(async()=>{
+      if (!live()) return;
+      const traps=await candidates(scene,epoch,r=>arrivalEntry(r,token,from,to));
+      for (const {id,region} of traps) {
+        if (!live()) return;
+        const a=game.actors.get(id);
+        if (!a || a.type!=="hazard") continue;
+        const arrival=()=>live() && scene.regions.get(region.id)===region && arrivalEntry(region,token,from,to);
+        if (arrival()) try {await trigger(a,token,{region,epoch,arrival});}
+        catch (error) {report(error);}
+      }
+    }).catch(report);
+  };
   Hooks.on("moveToken",(token,move,options,user)=>{
     const epoch=hazardEpoch();
     if (epoch===undefined || !move.id ||

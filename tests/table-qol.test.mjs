@@ -585,6 +585,8 @@ it("does not double count queued resources, tolerate hidden targets, or apply a 
   expect(()=>planRoutine(queue,pc)).toThrow("Blocked");caster.testUserPermission=()=>true;
   values.governance.disabledBooks=["crb"];expect(()=>planRoutine(queue)).toThrow("Blocked");
   values.governance=emptyPolicy();game.time.worldTime++;
+  expect(planRoutine(queue,pc).revision).toBe(draft.revision);
+  caster.name="Renamed after preview";
   await expect(settleRoutine(queue,draft.revision)).rejects.toThrow("Conflict");
   expect(state()).toEqual(initial);expect(await ledger()).toHaveLength(0);
 });

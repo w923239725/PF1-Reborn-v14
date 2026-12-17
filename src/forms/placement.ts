@@ -1,6 +1,7 @@
 import { separation } from "../rules/geometry";
 import { castingFootprint } from "../lab/space";
 import { applyAppearance } from "../sdk/skin";
+import { anchorCandidates, anchorDirection, formLanding, sameCell, viewToken } from "./anchors";
 import type { Point } from "./contract";
 
 interface Graphics {
@@ -22,6 +23,7 @@ interface PlacementCanvas {
   level?: { id: string } | null;
   interface?: { addChild(child: Graphics): unknown };
   canvasCoordinatesFromClient?(point: Point): Point;
+  animatePan?(position: Point & { duration: number }): Promise<unknown> | unknown;
   stage?: { toLocal(point: Point): Point };
   app?: {
     canvas?: HTMLCanvasElement;
@@ -36,18 +38,51 @@ const stylesheet = "systems/pf1-reborn/forms.css";
 const pickingClass = "pf1-reborn-placement-active";
 let picking = false;
 
+export async function locateSummon(t: LabToken) {
+  return !!t.actor?.isOwner && viewToken(t) && panToToken(t);
+}
+export async function panToToken(t: LabToken) {
+  const board = typeof canvas === "undefined" ? undefined : canvas;
+  if (!board?.ready || board.scene !== t.parent || !board.animatePan || t.hidden || !t.object?.isVisible ||
+      board.level?.id && board.level.id !== t.level || t.parent.tokens.get(t.id) !== t) return false;
+  const size = t.parent.grid.size, x = t.x + t.width * size / 2, y = t.y + t.height * size / 2;
+  if (![x, y].every(Number.isFinite)) return false;
+  await board.animatePan({ x, y, duration: 250 });
+  return true;
+}
+
+type PickOptions = {
+  candidates?: readonly Point[];
+  cancel?: string;
+  stopped?: (reason: "unavailable" | "empty") => void;
+};
+
+type AnchorPick = {state:"chosen";cell:Point;direction?:string} | {state:"cancelled"|"unavailable"|"empty"};
+export async function pickFormAnchor(t: LabToken, width: number, hint: string): Promise<AnchorPick> {
+  const { x, y } = t, size = t.parent.grid.size, all = game.user.isGM;
+  const candidates = anchorCandidates(t, width, all);
+  if (!candidates.length) return { state: "empty" as const };
+  if (candidates.length === 1) return { state: "chosen" as const, cell: candidates[0],
+    direction: anchorDirection({ x, y }, candidates[0], width, size, /^(cn|zh)([-_]|$)/i.test(game.i18n.lang)) };
+  const stop: { state: "cancelled" | "unavailable" | "empty" } = { state: "cancelled" };
+  const cell = await pickCell(t, 0, width, p => formLanding(t, p, width, width, all), hint,
+    { candidates, stopped: reason => { stop.state = reason; } });
+  return cell ? { state: "chosen", cell } : stop;
+}
+
 export async function pickCell(
-  origin: LabToken, range: number, width: number, legal: (p: Point) => boolean, hint: string
+  origin: LabToken, range: number, width: number, legal: (p: Point) => boolean, hint: string, options?: PickOptions
 ): Promise<Point | undefined> {
-  if (picking || typeof document === "undefined" || typeof canvas === "undefined" || typeof PIXI === "undefined") return;
+  const unavailable = () => { options?.stopped?.("unavailable"); return undefined; };
+  if (picking || typeof document === "undefined" || typeof canvas === "undefined" || typeof PIXI === "undefined") return unavailable();
   const board = canvas, scene = origin.parent, layer = board?.interface, GraphicsClass = PIXI?.Graphics;
   const view = board?.app?.canvas ?? board?.app?.view ?? document.querySelector<HTMLCanvasElement>("#board");
   if (!board?.ready || board.scene !== scene || !layer || !GraphicsClass || !view ||
       !origin.object?.isVisible || origin.hidden && !game.user?.isGM ||
-      board.level?.id && origin.level && board.level.id !== origin.level) return;
+      board.level?.id && origin.level && board.level.id !== origin.level) return unavailable();
   const nativeProject = board.canvasCoordinatesFromClient?.bind(board);
   const stage = board.stage, events = board.app?.renderer?.events;
-  if (!nativeProject && (!stage || !events)) return;
+  if (!nativeProject && (!stage || !events)) return unavailable();
   const doc = view.ownerDocument, win = doc.defaultView;
   const { type, size, distance, units } = scene.grid;
   const { sceneX, sceneY, sceneRect } = scene.dimensions;
@@ -57,7 +92,8 @@ export async function pickCell(
   const from = castingFootprint(origin);
   if (!from || !win || type !== CONST.GRID_TYPES.SQUARE || distance !== 5 || units && !/^(?:ft\.?|feet|foot|英尺)$/i.test(units.trim()) ||
       !Number.isSafeInteger(size) || size < 1 || !Number.isSafeInteger(width) || width < 1 ||
-      !Number.isFinite(range) || range < 0 || ![from.x, from.y, sceneX, sceneY, sceneRight, sceneBottom, footprint].every(Number.isSafeInteger)) return;
+      !Number.isFinite(range) || range < 0 || ![from.x, from.y, sceneX, sceneY, sceneRight, sceneBottom, footprint].every(Number.isSafeInteger))
+    return unavailable();
   const rows = new Map<number, Set<number>>();
   const gx = from.x / size, gy = from.y / size, span = Math.floor(range / 5);
   const lowerX = Math.max(Math.ceil(sceneX / size), gx - (width - 1) - span);
@@ -78,19 +114,20 @@ export async function pickCell(
       const columns = new Set<number>();
       for (let col = lowerX; col <= upperX; col++) {
         const point = { x: col * size, y: row * size };
-        if (separation(from, { ...point, width, height: width }, size) <= range &&
+        if ((!options?.candidates || options.candidates.some(candidate => sameCell(point, candidate))) &&
+            separation(from, { ...point, width, height: width }, size) <= range &&
             sceneRect.contains(point.x, point.y) &&
             sceneRect.contains(point.x + footprint - 1, point.y + footprint - 1) && legal(point)) columns.add(col);
       }
       if (columns.size) rows.set(row, columns);
     }
-    if (!rows.size) return;
+    if (!rows.size) { options?.stopped?.("empty"); return; }
     graphic = new GraphicsClass();
     graphic.eventMode = "none";
     graphic.interactiveChildren = false;
-    const color = 0x76e5c4, alpha = .36;
+    const color = options?.candidates ? 0xfbe48b : 0x76e5c4, alpha = .36;
     const modern = typeof graphic.rect === "function" && typeof graphic.fill === "function";
-    if (!modern && (!graphic.beginFill || !graphic.drawRect || !graphic.endFill)) return;
+    if (!modern && (!graphic.beginFill || !graphic.drawRect || !graphic.endFill)) return unavailable();
     const gap = Math.min(2, size / 8), side = size - 2 * gap;
     if (!modern) graphic.beginFill!(color, alpha);
     for (const [row, columns] of rows) for (const col of columns) {
@@ -119,12 +156,14 @@ export async function pickCell(
     caption.textContent = hint;
     const status = doc.createElement("p");
     status.dataset.formsPlacementStatus = "";
-    status.textContent = zh ? "点击高亮格放置；按 Esc 或右键取消。" : "Click a highlighted square; press Esc or right-click to cancel.";
+    status.textContent = options?.candidates
+      ? (zh ? "点击高亮的左上角选择占格；按 Esc 或右键取消。" : "Choose the highlighted top-left square; Esc or right-click cancels.")
+      : (zh ? "点击高亮格放置；按 Esc 或右键可停止。" : "Click a highlighted square to place; Esc or right-click stops.");
     message.append(caption, status);
     const cancel = doc.createElement("button");
     cancel.type = "button";
     cancel.dataset.formsPlacementCancel = "";
-    cancel.textContent = zh ? "取消" : "Cancel";
+    cancel.textContent = options?.cancel ?? (zh ? "取消" : "Cancel");
     prompt.append(message, cancel);
     applyAppearance(prompt);
     doc.body.append(prompt);

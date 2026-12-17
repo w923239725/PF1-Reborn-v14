@@ -69,6 +69,8 @@ function allowed(r:Setting,local=false) {
   const v=r.value;
   if (r.module===scope) {
     if (r.key==="actionBars") return validBars(v,local);
+    if (r.key==="xpMode") return typeof v==="string" && ["milestone","fast","medium","slow"].includes(v);
+    if (r.key==="searchLimit") return typeof v==="number" && Number.isInteger(v) && v>=5 && v<=30;
     if (r.key==="mediaDirectories") return validDirectories(v);
     if (r.key==="uiScale") return typeof v==="string" && ["90","100","115","130"].includes(v);
     if (r.key==="loadMode") return v==="off" || v==="light" || v==="strict";

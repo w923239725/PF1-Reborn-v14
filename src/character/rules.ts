@@ -33,6 +33,8 @@ export type Overrides = Partial<Record<typeof totals[number],number>>;
 export interface Level {
   job:Job;
   die:number;
+  fcb?:"hp"|"skill"|"variant";
+  fcbNote?:string;
   ranks:Record<string,number>;
   boost?:Ability;
   specialist?:boolean;
@@ -41,7 +43,8 @@ export interface Level {
   feats:string[];
   choice:string;
   exception?:{gm:string;reason:string;missing:string[]};
-  undo?:{hp:number;after:number;daily:string;approvals?:import("../prereq/records").Grants|null;grantRef?:string};
+  undo?:{hp:number;after:number;daily:string;approvals?:import("../prereq/records").Grants|null;grantRef?:string;
+    bookBefore?:import("../spells/books").Books;bookAfter?:string};
 }
 export interface Build {
   version:1;
@@ -58,7 +61,7 @@ export interface Bond { master:string; rank:number; suspended?:boolean }
 export type LoadMode = "off"|"light"|"strict";
 export type LoadBand = "light"|"medium"|"heavy"|"over";
 export type LoadInput = {wallet:Wallet;gear:Gear[];loadMode?:LoadMode;extraWeight?:number;quadruped?:boolean};
-export type Inventory = Partial<Injuries> & LoadInput & {form?:import("../forms/contract").FormData;penalty?:number;boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
+export type Inventory = Partial<Injuries> & LoadInput & {form?:import("../forms/contract").FormData;penalty?:number;boosts?:Partial<Scores>; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
 export const emptyBag = ():Inventory => ({wallet:{pp:0,gp:0,sp:0,cp:0},gear:[]});
 export const mod = (score:number) => Math.floor((score-10)/2);
 export const dice:Record<Job,number> = {
@@ -85,7 +88,7 @@ function racialAbility(build:Build,k:Ability) {
 }
 function enhancedAbility(score:number,k:Ability,worn:Scores,bag:Inventory) {
   const physical=k==="str" || k==="dex";
-  const enhanced=score+Math.max(worn[k],physical?bag.boosts?.[k]??0:0);
+  const enhanced=score+Math.max(worn[k],bag.boosts?.[k]??0);
   return physical && bag.body?Math.max(1,enhanced+bag.body[k]):enhanced;
 }
 function meldedGear(bag:Inventory) {
@@ -202,7 +205,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     if (k==="con") {
       hpCon=mod(Math.max(0,score.con-(bag.abilityDrain?.con??0)))-damagePenalty(bag,"con");
       if (bag.form) score.con=Math.max(1,score.con+(bag.form.conType==="enhancement"?
-        Math.max(0,bag.form.con-worn.con):bag.form.con));
+        Math.max(0,bag.form.con-Math.max(worn.con,bag.boosts?.con??0)):bag.form.con));
     }
     baseScore[k]=score[k];
     score[k]=Math.max(0,baseScore[k]-(bag.abilityDrain?.[k]??0));
@@ -246,7 +249,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const save = (k:keyof typeof good,ability:Ability,feat:string) => mods[ability]+
     trained.reduce((sum,job)=>sum+(good[k].includes(job) ? 2+Math.floor(levels[job]/2) : Math.floor(levels[job]/3)),0)+
     (levels.paladin>=2 && !replaced("paladin","divineGrace") ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling")+worn.save;
-  const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+hpCon),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
+  const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+hpCon)+Number(s.fcb==="hp"),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
   const ability=bag.scheme?.ability??(bag.bow?"dex":"str");
   const values = {bab,hp,ac:touch+armor,touch,flat:flat+armor,flatTouch:flat,
     cmb:bab+(actual.index<=2?mods.dex:mods.str)-size,cmd:10+bab+mods.str+mods.dex-size+dodge+monk+worn.deflection,
@@ -278,23 +281,27 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
-  return {score,baseScore,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+  const temporaryMental={int:0,wis:0,cha:0};
+  for (const key of ["int","wis","cha"] as const)
+    temporaryMental[key]=Math.max(0,(bag.boosts?.[key]??0)-worn[key]);
+  return {score,temporaryMental,baseScore,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+    permanentInt:racialAbility(build,"int"),favoredRanks:steps.filter(s=>s.fcb==="skill").length,
     ...(changeset && {replaced:[...changeset.removed]}),
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};
 }
 
 export type Derived = ReturnType<typeof derive>;
 export function rankBudget(d:Derived,human:boolean) {
-  // A headband's designated skills are not freely spendable level-up ranks.
-  const intellect=mod(d.score.int-d.worn.int);
-  return jobs.reduce((sum,j)=>sum+d.levels[j]*(Math.max(1,points[j]+intellect)+Number(human)),0);
+  // Audit ranks purchased at level-up, not temporary enhancement, gear or subsequent drain.
+  const intellect=mod(d.permanentInt);
+  return jobs.reduce((sum,j)=>sum+d.levels[j]*(Math.max(1,points[j]+intellect)+Number(human)),d.favoredRanks);
 }
-export function allowance(build:Build,job:Job,boost?:Ability) {
+export function allowance(build:Build,job:Job,boost?:Ability,fcb?:Level["fcb"]) {
   const d = derive(build);
   const now = mod(d.score.int+Number(boost==="int"));
   const earned = (j:Job,bonus:number)=>Math.max(1,points[j]+bonus);
   const retroactive = build.steps.reduce((n,s)=>n+earned(s.job,now)-earned(s.job,d.mods.int),0);
-  return earned(job,now)+Number(build.race==="human")+retroactive;
+  return earned(job,now)+Number(build.race==="human")+retroactive+Number(fcb==="skill");
 }
 
 export function featSlots(build:Build,job:Job,selected:Level["specializations"]=[]) {
@@ -313,6 +320,10 @@ export function planLevel(build:Build,step:Level):Build {
   const next = before.level+1;
   const choices = choiceList(step.job,rank);
   const slots = featSlots(build,step.job,step.specializations);
+  if (step.fcb!==undefined && (!["hp","skill","variant"].includes(step.fcb) ||
+      new Set([...build.steps.filter(s=>s.fcb).map(s=>s.job),step.job]).size>(build.race==="halfElf"?2:1)) ||
+      step.fcbNote!==undefined && (step.fcb!=="variant" || typeof step.fcbNote!=="string" ||
+        step.fcbNote.length>200 || /[\p{C}<>]/u.test(step.fcbNote))) throw new RangeError("step");
   if (!jobs.includes(step.job) || next>20 || !Number.isInteger(step.die) || step.die<1 || step.die>dice[step.job] ||
       (step.specialist && (step.job!=="wizard" || rank!==1)) ||
       (next===1 && step.die!==dice[step.job]) || (step.variants.length && (step.job!=="druid" || rank!==1)) ||
@@ -322,7 +333,7 @@ export function planLevel(build:Build,step:Level):Build {
   const draft = {...build,steps:[...build.steps,{...step,feats:[]}]};
   const d = derive(draft);
   if (Object.entries(step.ranks).some(([k,n])=>!skills.some(s=>s.id===k) || !Number.isInteger(n) || n<0) ||
-      d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost)) {
+      d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost,step.fcb)) {
     throw new RangeError("ranks");
   }
   const bonus = Number(slots.fighter)+

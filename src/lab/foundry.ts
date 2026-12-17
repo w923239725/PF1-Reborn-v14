@@ -52,7 +52,7 @@ function snapshot(actor: foundry.documents.Actor, forUndo = false): Snapshot {
   if (survival?.dead !== undefined && survival.dead !== true) throw new LabError("Conflict");
   const delta = token.delta.toObject().system;
   return {
-    target: actor.uuid, hp: value, temp, head: head ?? null,
+    target: actor.uuid, hp: value, maximum:actor.system.hp.max, temp, head: head ?? null,
     inherited: delta?.hp?.value === undefined, tempInherited: delta?.hp?.temp === undefined,
     nonlethal, nonlethalInherited: delta?.nonlethal === undefined,
     dead: survival?.dead, deadInherited: delta?.survival?.dead === undefined,

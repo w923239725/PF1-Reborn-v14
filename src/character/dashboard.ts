@@ -304,6 +304,9 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   quick.className = "reborn-dashboard-row";
   const scheme = selected(actor);
   const canAct = actor.isOwner && sheet.isEditable!==false && designated();
+  node(combat,"small",canAct?text("本人执行 · 指定 GM","Execute · designated GM"):
+    !game.user.isGM && actor.isOwner?text("本人回合可发申请，其余请 GM 操作","Request on your turn; otherwise ask the GM"):
+    text("仅预览 · 请指定 GM 操作","Preview only · ask the designated GM"));
   if (scheme && canAct) {
     for (const full of [false,true]) {
       button(quick,full?"full-attack":"attack",full?label("Turn.FullAttack"):text("单次攻击","Single attack"),()=>{

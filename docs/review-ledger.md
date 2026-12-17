@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.44** | **P17B-GrowthSearchAndCombatPolish** | KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导 + `Ctrl+Space` 可拖拽全局检索与一键入书 + 标题栏整页多语言原文热切 + 大体型长柄冲锋夹击与桌面高频联动打磨：三档 XP 曲线（AoN 表 3–1/12–2）按出席名册均分与原子撤回、KM 式四步向导（FCB、每 4 级加点、`sticky` 技能点条、草稿跨步保留）、攻击方案「随属性推导 / 手填总值」（`A04` 主手/双手 1.5×/副手 0.5×/复合弓/天生攻击自动联动、手填不双加并提示待核）；`Ctrl+Space` 全局检索（5–30 条跨世界同步、中英混搜与全半角归一、严格 `J-02` 分派不伪装免费复制）、`library.ts` 预选本职与原生拖拽/一键入书、窗口标题栏 `[切换][弹出][关闭]` 整页原文热切（保留双语标题、纯视图零写库）；多格矩形夹击与大体型/长柄冲锋借机双模结算含免费摔绊（`AUD-BUG-06`）、靠墙四向寻锚点放大变形退回原格（`AUD-BUG-11`）、P13 智力吸取预算修正/超额专长/已读与豁免分离（`AUD-BUG-12`/`X-02`）、伙伴早操与自动继承 `OWNER`/旧 P3 召唤折叠（`AUD-BUG-13`/`15`）、非致命满额溢真伤 vs 再生、有限次数折磨、同名召唤批次短码与跨图通道抵达可见危害单次触发（`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`） | 101 文件 / 3,482 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | 待审核 |
 | **v1.4.43** | **P17A-QuartermasterAndActionBars 特批定向补丁** | 按监督会话特批严格限定闭环 `P17A-R3-M1`（`drafts.ts`/`compact.ts` 导出 `syncNPCDraft` 同步非草稿 HP/临时 HP `baseline`/`source` 并收紧 `bindNative()` 同 `root` 守卫杜绝未重绘陈旧 DOM 覆盖远端）、`P17A-R3-M2`（`ledger.ts` 撤回含 `packDrops` 流水强检目标为现役 `roster().vault` 拦截跨库 `Blocked`）及 `P17A-R3-L1`～`L3`（`readableLoad()` 改用 `disclosed(vault, u)` 并获批于 `src/quarter/index.ts` 净增 10 行接入公库棋子/场景/参战者 `refreshLoads()` 缓存联动、`deliverReversal()` 标记写盘独立异常提示、同格慢拖放 ABA 单格修订号）（新增 11 项回归） | 95 文件 / 3,414 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 已验收封板 |
 | **v1.4.42** | **P17A-QuartermasterAndActionBars 复审补丁** | 闭环 `v1.4.41` 双盲复审全部 9 项：`P17A-R2-H1`～`H2`（保留全部 `dropped(a).actors` 参与重量锁定仅放行显式 `recover` 与 `Off` 杜绝失联/暂停卸包提前解锁；解耦可见重量与权威规则负重、禁止分配对承载人所有者不可读物品且失权后两端衍生规则恒等且零泄露）、`P17A-R2-M1`～`M5`（`clearEmptyLoads()` 仅针对现役公库并接入 `domain === "craft"` 解决换库清扫与造物取消退款冲突、NPC 紧凑卡切完整表单重建草稿基线并保留关窗/冲突保护、旧式宝箱扫库跳过零充能等 `!tradable` 物品同时保留未鉴定密封件、非公库宝箱分账遇 `roster.version` 并发冲突自动 `undoInTurn` 补偿）及 `P17A-R2-L1`～`L2`（撤回回执发送失败幂等补发、区分结构性重置代次支持独立格并发慢拖放）（新增 12 项回归） | 95 文件 / 3,403 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.41** | **P17A-QuartermasterAndActionBars 返工** | 闭环 `v1.4.40` 双盲审查全部 14 项：`P17A-H1`～`H4`（按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁、`Off` 档不阻断经济操作与正式 GM 回收失联/删除/暂停卸包行囊、按局部差量合并分摊保留不可见队友归属且玩家侧过滤 `!readableItem(i)`、`drafts.ts` 改回原值必检远端冲突且仅推进已回读确认字段支持可空数字字段）、`P17A-M1`～`M5`（旧式 `venue` 宝箱扫库跳过非装备/已装备/预留项、常驻品撤回发关联私密回执并优先于旧成交回执支持跨 GM 撤回、点名/扎营/分账确认与提交绑定 `roster().version`、整袋四币转运解耦单商品定价上限、动作条异步拖放核对布局代次防覆盖恢复默认）及 `P17A-L1`～`L5`（新增 32 项回归及 14.360 双端/冷重载真机复验） | 95 文件 / 3,391 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
@@ -97,6 +98,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.44 · P17B-GrowthSearchAndCombatPolish（KM 向导/XP/随属性方案 + 全局检索/原文热切 + 大体型冲锋夹击与桌面打磨）
+- **交付版本**：`v1.4.44`（基于 `761bf3a`；请用 `git diff 761bf3a..HEAD` 核验）
+- **交付范围**：
+  1. **KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导（`N03`/`A04`/`A17`/`A18`）**：世界级里程碑/XP 双模式与快/中/慢三档曲线（AoN 表 3–1/12–2）、按 CR 均分出席名册与原子撤回/编年史；重构 `wizard.ts` 为左固定概要 + 右四步（HP/FCB/4 级加点、`sticky` 紧凑双列技能表、专长/子选项、新环法术）且跨步保草稿；攻击方案支持「随属性推导 / 手填总值」（STR 17→18 联动主手/双手 1.5×/副手 0.5×/复合弓/天生攻击，手填不双加并提示待核，撤级完整复原）；
+  2. **`Ctrl+Space` 原生全局检索 + 法术筛选断链修复 + 标题栏整页原文热切（`N02`/`A14`/`J-02`）**：绑定 `P17A` 预留快捷键槽的毫秒级全类型检索框（5–30 条跨世界同步、不抢中文输入法、中英混搜与全半角归一、`中文 (English)` 显示、严守玩家可见性与 `J-02` 来源×目标分派不将商品/召唤伪装成免费复制）；`library.ts` 默认预选角色施法职业、原生拖拽交互行与行尾/详情一键加书；标题栏 `[切换] [弹出] [关闭]` 整页语言热切（保留双语标题、纯视图零写库）；
+  3. **桌面战斗与跨模块高频联动收口（`AUD-BUG-06`/`11`/`12`/`13`/`15`、`G-02`/`03`、`X-01`～`03`、`J-04`、`A14`/`A18`）**：多格矩形夹击与大体型/长柄冲锋、借机双模结算含免费摔绊；靠墙四向寻锚点放大变形与原格精准复原；P13 智力吸取技能预算修正、超额专长/自发已知上限核对与已读/豁免分离；动物伙伴/魔宠自动继承主人 `OWNER` 权并支持早操（含 4 动物属性 Buff、GM 落账重算剩余秒数）、旧 P3 召唤降级折叠；非致命满额溢真伤 vs 再生与历史校正分离；折磨最大次数/截止点；同名召唤批次短码与退出原因区分；原生通道抵达可见危害单次触发；入口操作权标注、公开点名代投/自投分离与 L2 能力出手清单；
+  4. **防返工边界**：未触碰 `P17C`（迁移升级/绿红拆解/文档归档）、`MODDING.md`/`README`/`ROADMAP`，仅交付 `docs/p17b-growth-search-polish-acceptance.md`、`docs/p17b-growth-search-polish-deferred-issues.md`、`RELEASE_NOTES_v1.4.44.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 101 个测试文件、**3,482 项全部通过**（较 `761bf3a` 新增 68 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端 12 组全场景回放通过（临时服/浏览器/目录已清）；两路 Gemini 4 Neon 独立复核问题均已修复。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.43 · P17A-QuartermasterAndActionBars 特批极窄定向收口补丁
 - **交付版本**：`v1.4.43`（基于 `87b7984`；请用 `git diff 87b7984..HEAD` 核验）
