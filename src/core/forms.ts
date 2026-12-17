@@ -11,7 +11,7 @@ import { writeHealth } from "../lab/health-write";
 import { labels, sizeStats, sizes, type Size } from "../rules/size";
 import { button, confirm, input } from "../spells/display";
 import { liveGrants } from "../spells/effects";
-import { formSchema, type ActivePolymorph } from "./types";
+import { art, formSchema, type ActivePolymorph } from "./types";
 
 const key="bodyReceipt";
 const dimensions=z.strictObject({width:z.number().positive(),height:z.number().positive()});
@@ -97,7 +97,6 @@ export async function reconcileForms(c:Combat,log:Event[]=events(c),subjects?:Se
   }
 }
 
-const art=z.string().max(2048).regex(/^(?!\/|.*(?:\.\.|:|\\|[<>\p{C}]))[^?#]+\.(?:png|webp|gif|jpg|jpeg|svg|avif)$/iu);
 const backup=z.strictObject({...binding,before:dimensions.extend({portrait:art,texture:art}),form:formSchema});
 const reservation=backup.extend({restore:z.boolean()});
 const pendingKey="formPending";
@@ -109,9 +108,73 @@ function appearance(data:z.infer<typeof backup>) {
   return {width:squares(form.size),height:squares(form.size),texture:art.parse(form.texture??before.texture),
     portrait:art.parse(form.portrait??before.portrait)};
 }
-async function writeActor(t:LabToken,img:string,shape:ActivePolymorph|null) {
-  if (!unique(t) || !await writeHealth(t,live(t),{img,"system.==activePolymorph":shape}) ||
-      live(t).img!==img || !equal(live(t).system.activePolymorph,shape)) throw new LabError("Uncertain");
+const backupKey="formBackup";
+function checkPortrait(a:foundry.documents.Actor,data:z.infer<typeof backup>) {
+  requireDirector();
+  if (a.isToken || game.actors.get(a.id)!==a || !data.linked || data.actor!==a.uuid ||
+      !equal(a.system.activePolymorph,data.form) || a.img!==appearance(data).portrait ||
+      [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor===a))) throw conflict();
+}
+function checkedForm(t:LabToken) {
+  const a=live(t),data=backup.parse(t.getFlag(scope,"polymorph")),saved=a.getFlag(scope,backupKey);
+  checkPortrait(a,data);
+  const current={width:t.width,height:t.height,texture:t.texture.src,portrait:a.img};
+  if (!equal(data,{...data,...identity(t)}) || !equal(current,appearance(data)) ||
+      t.getFlag(scope,pendingKey) || (saved?!equal(saved,data):!unique(t))) throw conflict();
+  return {a,data,saved};
+}
+// Find detached backups too: a previous cleanup may have stopped after deleting the scene.
+export function cleanupForms(scene:string,tokens:string[]) {
+  const forms=new Set<foundry.documents.Actor>();
+  const map=game.scenes.get(scene);
+  for (const id of tokens) {
+    const t=map?.tokens.get(id);
+    if (!t?.actorLink) continue;
+    if (t.getFlag(scope,pendingKey)) throw conflict();
+    if (t.getFlag(scope,"polymorph")) forms.add(checkedForm(t).a);
+  }
+  for (const a of game.actors) {
+    const raw=a.getFlag(scope,backupKey);
+    if (!raw || typeof raw!=="object" || Reflect.get(raw,"scene")!==scene || !tokens.includes(Reflect.get(raw,"token"))) continue;
+    const data=backup.parse(raw);
+    checkPortrait(a,data);
+    const t=map?.tokens.get(data.token);
+    if (t && (t.actor!==a || !t.actorLink || !forms.has(a))) throw conflict();
+    forms.add(a);
+  }
+  return forms;
+}
+// 1.4.18 stored the only copy on the token. Promote it only while both images still agree.
+export async function preserveLinkedForm(t:LabToken) {
+  const {a,data,saved}=checkedForm(t);
+  if (saved) return;
+  if (!await a.update({[`flags.${scope}.==${backupKey}`]:data}) || !equal(a.getFlag(scope,backupKey),data))
+    throw new LabError("Uncertain");
+}
+async function writeActor(t:LabToken,img:string,shape:ActivePolymorph|null,data:z.infer<typeof backup>) {
+  const patch:Record<string,unknown>={img,"system.==activePolymorph":shape};
+  if (t.actorLink) patch[`flags.${scope}.${shape?"==":"-="}${backupKey}`]=shape?data:null;
+  if (!unique(t) || !await writeHealth(t,live(t),patch) || live(t).img!==img ||
+      !equal(live(t).system.activePolymorph,shape) ||
+      t.actorLink && !equal(live(t).getFlag(scope,backupKey)??null,shape?data:null)) throw new LabError("Uncertain");
+}
+
+// Called under turnWrite, including after deleting the containing scene.
+export async function restoreDetached(a:foundry.documents.Actor) {
+  requireDirector();
+  const raw=a.getFlag(scope,backupKey);
+  if (!raw) return;
+  const data=backup.parse(raw);
+  if (a.isToken || game.actors.get(a.id)!==a || !data.linked || data.actor!==a.uuid) throw conflict();
+  const token=game.scenes.get(data.scene)?.tokens.get(data.token);
+  if (token?.actor===a && token.actorLink) {
+    if (!equal(token.getFlag(scope,"polymorph"),data) && !token.getFlag(scope,pendingKey)) throw conflict();
+    return;
+  }
+  checkPortrait(a,data);
+  if (!await a.update({img:data.before.portrait,"system.==activePolymorph":null,[`flags.${scope}.-=${backupKey}`]:null}) ||
+      game.actors.get(a.id)!==a || a.img!==data.before.portrait || a.system.activePolymorph || a.getFlag(scope,backupKey))
+    throw new LabError("Uncertain");
 }
 // Both sides of a form change have a durable pre-image until the token update
 // replaces the reservation. Recover only a provably unchanged prefix.
@@ -128,7 +191,7 @@ export async function recoverForm(t:LabToken) {
   };
   verify();
   if (live(t).img===to.portrait && equal(live(t).system.activePolymorph,next))
-    await writeActor(t,from.portrait,old);
+    await writeActor(t,from.portrait,old,data);
   verify();
   if (live(t).img!==from.portrait || !equal(live(t).system.activePolymorph,old)) throw conflict();
   if (!await t.update({[`flags.${scope}.-=${pendingKey}`]:null},{animate:false}) || t.getFlag(scope,pendingKey))
@@ -142,6 +205,8 @@ export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
         [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor===a))) throw conflict();
     const current={width:t.width,height:t.height,texture:t.texture.src,portrait:a.img};
     const data=value?backup.parse({...owner,before:current,form:value}):backup.parse(prior);
+    const saved=t.actorLink && a.getFlag(scope,backupKey);
+    if (saved && (value || !equal(saved,data))) throw conflict();
     const {form,before}=data;
     const changed=appearance(data);
     if (value?(prior || a.system.activePolymorph):(!equal(data,{...data,...owner}) ||
@@ -152,7 +217,7 @@ export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
       if (!await t.update({[`flags.${scope}.==${pendingKey}`]:marker},{animate:false}) ||
           !equal(t.getFlag(scope,pendingKey),marker) || !equal(identity(t),owner) ||
           live(t).img!==current.portrait || !equal(live(t).system.activePolymorph,value?null:form)) throw new LabError("Uncertain");
-      await writeActor(t,next.portrait,value?form:null);
+      await writeActor(t,next.portrait,value?form:null,data);
       if (!equal(identity(t),owner) || !unique(t) || !equal(t.getFlag(scope,pendingKey),marker) ||
           t.width!==current.width || t.height!==current.height || t.texture.src!==current.texture ||
           !await t.update({width:next.width,height:next.height,"texture.src":next.texture,
@@ -169,6 +234,13 @@ export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
 async function editForm(a:foundry.documents.Actor) {
   requireDirector();
   const candidates=[...game.scenes.active?.tokens??[]].filter(t=>t.actor===a);
+  if (!a.isToken && a.getFlag(scope,backupKey) &&
+      !candidates.some(t=>t.getFlag(scope,"polymorph") || t.getFlag(scope,pendingKey))) {
+    return turnWrite(async()=>{
+      await restoreDetached(a);
+      if (a.getFlag(scope,backupKey)) throw new LabError("Manual");
+    });
+  }
   if (candidates.length!==1) throw new LabError("Manual");
   const [t]=candidates;
   const title=cn()?"形态覆写":"Form override";
@@ -202,9 +274,13 @@ export function initForms() {
   let timer:ReturnType<typeof setTimeout>;
   const run=async()=>{
     if (!game.ready || !designated() || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
+    for (const a of game.actors) if (a.getFlag(scope,backupKey)) {
+      try {await restoreDetached(a);} catch (error) {report(error);}
+    }
     for (const s of game.scenes) for (const t of s.tokens) {
       try {
         if (t.getFlag(scope,pendingKey)) await recoverForm(t);
+        if (t.actorLink && t.getFlag(scope,"polymorph") && !t.actor?.getFlag(scope,backupKey)) await preserveLinkedForm(t);
         const saved=t.getFlag(scope,key);
         if (!saved) continue;
         const r=receipt.parse(saved);
@@ -228,5 +304,5 @@ export function initForms() {
       });
     },100);
   };
-  for (const hook of ["ready","canvasReady","updateCombat","deleteCombat","deleteCombatant","updateCombatant"] as const) Hooks.on(hook,schedule);
+  for (const hook of ["ready","canvasReady","updateCombat","deleteCombat","deleteCombatant","updateCombatant","deleteToken","deleteScene"] as const) Hooks.on(hook,schedule);
 }

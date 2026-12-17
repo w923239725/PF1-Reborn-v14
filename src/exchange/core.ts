@@ -2,8 +2,9 @@ import { coreImportSchema, type CoreImport } from "../core/types";
 import { emptyDefense, energyGuard, reduction } from "../defense/model";
 import { affliction } from "../depth/rules";
 import { energyTypes } from "../rules/mitigation";
+import { afflictionLabel } from "../sbc/afflictions";
 import { parseCoreText } from "../sbc/core";
-import { dict, int, number, object, string, system, type Raw } from "./offline/fields";
+import { dict, int, number, object, spellResistance, spellResistanceSource, string, system, type Raw } from "./offline/fields";
 
 type Defense = NonNullable<CoreImport["defenseArray"]>;
 type Changed = "defenseArray"|"sr"|"negativeLevels"|"afflictions";
@@ -13,6 +14,8 @@ const unbox=(v:unknown)=>object(v) && Object.hasOwn(v,"value")?v.value:v;
 const energyType=(v:unknown)=>energyTypes.find(k=>k===v || k==="electricity" && v==="electric");
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const typeOf=(v:unknown)=>string(v).toLowerCase();
+const srDisagreement="SR 公式字面值与总值不一致；保留总值，需 GM 核对";
+const activeHeading=new RegExp(`^${afflictionLabel}\\s*:`,"i");
 
 function actorKind(doc:Raw,s:Raw,notes:string[]):CoreImport["kind"] {
   const flag=dict(dict(doc.flags)["item-piles"]),pile=dict(flag.data);
@@ -61,23 +64,41 @@ function extract(s:Raw,pf1:boolean,notes:string[]) {
     if (!notes.includes(message)) notes.push(message);
   };
   const defenseIssue=()=>issue("defenseArray","部分 DR / 能量防护无法可靠转换；条件、非能量类型或异系统弱点需核对");
-  const afflictionIssue=()=>issue("afflictions","部分毒病缺少可靠定值；未启用旧阶段、计时、脚本或不完整条目");
-  const att=dict(s.attributes),traits=dict(s.traits),survival=dict(s.survival);
+  const defenseConflict=()=>{
+    const message="DR / 能量抗性数值冲突；保留较低的明确值，需 GM 核对";
+    if (!notes.includes(message)) notes.push(message);
+  };
+  const afflictionIssue=()=>issue("afflictions","部分毒病未确认当前已患或缺少可靠定值；未启用旧阶段、计时、脚本或不完整条目");
+  const att=dict(s.attributes),traits=dict(s.traits),survival=dict(s.survival),defenses=dict(s.defenses);
   const dr:Defense["dr"]=[],energy=new Map<Defense["energy"][number]["type"],Defense["energy"][number]>();
   const afflictions:NonNullable<CoreImport["afflictions"]>=[];
   const conflictingAfflictions=new Set<string>();
   let hasDefense=false,hasAfflictions=false;
+  const drKey=(row:Defense["dr"][number])=>`${row.requires.length>1?row.match:""}:${[...row.requires].sort().join(",")}`;
   function addDR(row:Defense["dr"][number]) {
     hasDefense=true;
-    if (!row.amount || dr.some(a=>same(a,row))) return;
+    if (!row.amount) return;
+    const prior=dr.findIndex(d=>drKey(d)===drKey(row));
+    if (prior>=0) {
+      if (dr[prior].amount!==row.amount) {
+        defenseConflict();
+        if (row.amount<dr[prior].amount) dr[prior]=row;
+      }
+      return;
+    }
     if (dr.length===16) defenseIssue();
     else dr.push(row);
   }
   function addEnergy(value:Defense["energy"][number]) {
     hasDefense=true;
     const prior=energy.get(value.type);
-    if (prior) energy.set(value.type,{type:value.type,resistance:Math.max(prior.resistance,value.resistance),
-      immune:prior.immune||value.immune,vulnerable:prior.vulnerable||value.vulnerable});
+    if (prior) {
+      const {resistance}=value;
+      if (prior.resistance && resistance && prior.resistance!==resistance) defenseConflict();
+      energy.set(value.type,{type:value.type,
+        resistance:prior.resistance && resistance?Math.min(prior.resistance,resistance):prior.resistance||resistance,
+        immune:prior.immune||value.immune,vulnerable:prior.vulnerable||value.vulnerable});
+    }
     else if (value.resistance || value.immune || value.vulnerable) energy.set(value.type,value);
   }
   function addAffliction(value:unknown,kind?:"poison"|"disease") {
@@ -116,17 +137,12 @@ function extract(s:Raw,pf1:boolean,notes:string[]) {
       Resist:/^(?:Resist(?:ance[s]?)?\b|(?:能量)?(?:抗性|抗力))/i,
       Immune:/^(?:Immun(?:e|ities|ity)\b|免疫)/i,
       Vulnerable:/^(?:Vulnerab(?:le|ility|ilities)\b|易伤|弱点)/i};
-    const input=category==="afflictions"?raw.split(/\r\n?|\n/).map(line=>{
-      if (/^(?:poison|disease)\b|^(?:毒素|疾病)/i.test(line)) return `Active afflictions: ${line}`;
-      if (label && !/^(?:active|current)\b|^(?:当前|活动|已患)/i.test(line)) return `Active ${label}: ${line}`;
-      return line;
-    }).join("\n"):label && !prefixes[label]?.test(raw)?`${label} ${raw}`:raw;
+    const input=category!=="afflictions" && label && !prefixes[label]?.test(raw)?`${label} ${raw}`:raw;
     const parsed=parseCoreText(input);
     if (category==="defenseArray") {
       if (parsed.core.defenseArray) {
-        hasDefense=true;
-        if (label==="DR") parsed.core.defenseArray.dr.forEach(addDR);
-        else parsed.core.defenseArray.energy.forEach(addEnergy);
+        parsed.core.defenseArray.dr.forEach(addDR);
+        parsed.core.defenseArray.energy.forEach(addEnergy);
       }
       if (!parsed.core.defenseArray || parsed.notes.length) defenseIssue();
     } else if (category==="afflictions") {
@@ -138,116 +154,128 @@ function extract(s:Raw,pf1:boolean,notes:string[]) {
   }
 
   const native=s.defenseArray;
-  const array=coreImportSchema.shape.defenseArray.safeParse(native);
+  const array=coreImportSchema.shape.defenseArray.safeParse(object(native)?{...emptyDefense,...native}:native);
   if (native!==undefined && !array.success) defenseIssue();
-  if (array.success && array.data) core.defenseArray=array.data;
-  else {
-    function reductionEntry(value:unknown) {
-      const entry=dict(value);
-      if (Object.keys(entry).some(k=>!["amount","value","total","requires","match","bypass"].includes(k))) {
-        defenseIssue();return;
-      }
-      const flat=int(entry.amount??entry.total??entry.value??value,0,10000);
-      const bypass=entry.bypass;
-      if (typeof value==="string" && flat===null) text(value,"DR","defenseArray");
-      else if (flat!==null && (entry.requires!==undefined || bypass!==undefined || entry.match!==undefined)) {
-        const parsed=reduction.safeParse({amount:flat,requires:entry.requires,match:entry.match});
-        if (parsed.success && bypass===undefined) addDR(parsed.data);
-        else if (typeof bypass==="string" && entry.requires===undefined && entry.match===undefined)
-          text(`${flat}/${bypass}`,"DR","defenseArray");
-        else defenseIssue();
-      } else if (flat!==null && Object.keys(entry).every(k=>["amount","value","total"].includes(k))) {
-        addDR({amount:flat,requires:[],match:"all"});
-      } else defenseIssue();
-    }
-    const rawDR=traits.dr??att.dr??s.dr??traits.damageReduction??s.damageReduction??dict(s.defenses).dr;
-    if (rawDR!==undefined) {
-      const d=dict(rawDR);
-      const custom=string(d.custom).trim();
-      if (custom) {
-        if (pf1) text(custom,"DR","defenseArray");
-        else defenseIssue();
-      }
-      const entries=d.entries??(Array.isArray(d.value) || typeof d.value==="string" && int(d.value)===null?d.value:rawDR);
-      if (!pf1) {
-        const rows=Array.isArray(entries)?entries:[entries];
-        const parsed=rows.map(row=>reduction.safeParse(row));
-        if (parsed.every(row=>row.success)) {
-          hasDefense=true;
-          for (const row of parsed) if (row.success) addDR(row.data);
-        } else defenseIssue();
-      }
-      else if (Array.isArray(entries)) {hasDefense=true;entries.forEach(reductionEntry);}
-      else if (entries==="") hasDefense=true;
-      else reductionEntry(entries);
-    }
-    function energyEntry(type:unknown,value:unknown,facet:"resistance"|"immune"|"vulnerable") {
-      const k=energyType(typeOf(type)),entry=dict(value);
-      if (Object.entries(entry).some(([key,v])=>!["type","value","resistance","immune","vulnerable"].includes(key) &&
-          v!=null && v!==false && v!=="" && !(Array.isArray(v) && !v.length))) {defenseIssue();return;}
-      const payload=entry[facet]??entry.value??value;
-      const amount=facet==="resistance"?int(payload,0,10000):0;
-      const on=facet==="resistance"?false:payload===true || payload===undefined;
-      const parsed=energyGuard.safeParse({type:k,resistance:amount,
-        immune:facet==="immune"?on:entry.immune??false,vulnerable:facet==="vulnerable"?on:entry.vulnerable??false});
-      if (parsed.success && (facet==="resistance" || payload===undefined || typeof payload==="boolean")) addEnergy(parsed.data);
-      else defenseIssue();
-    }
-    function energies(raw:unknown,facet:"resistance"|"immune"|"vulnerable",label:string) {
-      if (raw===undefined) return;
-      const v=unbox(raw),custom=dict(raw).custom;
-      if (typeof v==="string") {
-        if (!v.trim()) hasDefense=true;
-        else if (facet!=="resistance" && energyType(typeOf(v))) energyEntry(v,true,facet);
-        else text(v,label,"defenseArray");
-      } else if (Array.isArray(v)) {
-        hasDefense=true;
-        for (const item of v) {
-          if (typeof item==="string" && facet==="resistance" && !energyType(typeOf(item))) text(item,label,"defenseArray");
-          else if (typeof item==="string") energyEntry(item,facet==="resistance"?null:true,facet);
-          else if (object(item)) energyEntry(item.type,facet==="resistance"?item:{...item,[facet]:item[facet]??item.value??true},facet);
-          else defenseIssue();
-        }
-      } else if (object(v)) {
-        hasDefense=true;
-        for (const [k,value] of Object.entries(v)) {
-          if (k==="custom") continue;
-          if (facet==="resistance" && object(value) && value.resistance===undefined && value.value===undefined &&
-              (typeof value.immune==="boolean" || typeof value.vulnerable==="boolean"))
-            energyEntry(k,{...value,resistance:0},facet);
-          else energyEntry(k,value,facet);
-        }
-      } else defenseIssue();
-      if (custom) text(custom,label,"defenseArray");
-    }
-    energies(traits.eres??s.energy??att.energyResistance??s.resistances??att.resistances??traits.energyResistance,"resistance","Resist");
-    energies(traits.di??s.immunities??att.immunities,"immune","Immune");
-    const weakness=traits.dv??s.vulnerabilities;
-    if (pf1) energies(weakness,"vulnerable","Vulnerable");
-    else if (weakness!==undefined || s.weaknesses!==undefined || att.weaknesses!==undefined)
-      defenseIssue(); // A PF2e flat weakness, for example, is not a PF1 ×1.5 vulnerability.
-    if (hasDefense) core.defenseArray={...emptyDefense,dr,energy:energyTypes.flatMap(k=>energy.get(k)??[])};
+  const normalized=array.success?array.data:undefined;
+  if (normalized) {
+    hasDefense=true;
+    normalized.dr.forEach(addDR);
+    normalized.energy.forEach(addEnergy);
   }
 
-  const rawSR=att.sr??s.sr??dict(s.battle).sr??traits.sr??dict(s.defenses).sr;
+  function reductionEntry(value:unknown) {
+    const entry=dict(value);
+    if (Object.keys(entry).some(k=>!["amount","value","total","requires","match","bypass"].includes(k))) {
+      defenseIssue();return;
+    }
+    const flat=int(entry.amount??entry.total??entry.value??value,0,10000);
+    const bypass=entry.bypass;
+    if (typeof value==="string" && flat===null) text(value,"DR","defenseArray");
+    else if (flat!==null && (entry.requires!==undefined || bypass!==undefined || entry.match!==undefined)) {
+      const parsed=reduction.safeParse({amount:flat,requires:entry.requires,match:entry.match});
+      if (parsed.success && bypass===undefined) addDR(parsed.data);
+      else if (typeof bypass==="string" && entry.requires===undefined && entry.match===undefined)
+        text(`${flat}/${bypass}`,"DR","defenseArray");
+      else defenseIssue();
+    } else if (flat!==null) addDR({amount:flat,requires:[],match:"all"});
+    else defenseIssue();
+  }
+  for (const rawDR of [traits.dr,att.dr,s.dr,traits.damageReduction,s.damageReduction,defenses.dr]) {
+    if (rawDR==null) continue;
+    const {custom,...fields}=dict(rawDR);
+    if (string(custom)) {
+      if (pf1) text(custom,"DR","defenseArray");
+      else defenseIssue();
+    }
+    const value=fields.value;
+    const entries=fields.entries??(Array.isArray(value) || typeof value==="string" && int(value)===null
+      ?value:object(rawDR)?fields:rawDR);
+    if (object(entries) && !Object.keys(entries).length) continue;
+    if (!pf1) {
+      const rows=Array.isArray(entries)?entries:[entries];
+      if (!rows.length) hasDefense=true;
+      for (const entry of rows) {
+        const parsed=reduction.safeParse(entry);
+        if (parsed.success) addDR(parsed.data);
+        else defenseIssue();
+      }
+    } else if (Array.isArray(entries)) {hasDefense=true;entries.forEach(reductionEntry);}
+    else if (entries==="") hasDefense=true;
+    else reductionEntry(entries);
+  }
+  function energyEntry(type:unknown,value:unknown,facet:"resistance"|"immune"|"vulnerable") {
+    const k=energyType(typeOf(type)),entry=dict(value);
+    if (Object.entries(entry).some(([key,v])=>!["type","value","resistance","immune","vulnerable"].includes(key) &&
+        v!=null && v!==false && v!=="" && !(Array.isArray(v) && !v.length))) {defenseIssue();return;}
+    const payload=entry[facet]??entry.value??value;
+    const amount=facet==="resistance"?int(payload,0,10000):0;
+    const on=facet==="resistance"?false:payload===true || payload===undefined;
+    const parsed=energyGuard.safeParse({type:k,resistance:amount,
+      immune:facet==="immune"?on:entry.immune??false,vulnerable:facet==="vulnerable"?on:entry.vulnerable??false});
+    if (parsed.success && (facet==="resistance" || payload===undefined || typeof payload==="boolean")) addEnergy(parsed.data);
+    else defenseIssue();
+  }
+  function energies(raw:unknown,facet:"resistance"|"immune"|"vulnerable",label:string) {
+    if (raw==null) return;
+    const v=unbox(raw),custom=dict(raw).custom;
+    if (typeof v==="string") {
+      if (!v.trim()) hasDefense=true;
+      else if (facet!=="resistance" && energyType(typeOf(v))) energyEntry(v,true,facet);
+      else text(v,label,"defenseArray");
+    } else if (Array.isArray(v) || v instanceof Set) {
+      hasDefense=true;
+      for (const item of v) {
+        if (typeof item==="string" && facet==="resistance" && !energyType(typeOf(item))) text(item,label,"defenseArray");
+        else if (typeof item==="string") energyEntry(item,facet==="resistance"?null:true,facet);
+        else if (object(item)) energyEntry(item.type,facet==="resistance"?item:{...item,[facet]:item[facet]??item.value??true},facet);
+        else defenseIssue();
+      }
+    } else if (object(v)) {
+      hasDefense=true;
+      for (const [k,value] of Object.entries(v)) {
+        if (k==="custom") continue;
+        if (facet==="resistance" && object(value) && value.resistance===undefined && value.value===undefined &&
+            (typeof value.immune==="boolean" || typeof value.vulnerable==="boolean"))
+          energyEntry(k,{...value,resistance:0},facet);
+        else energyEntry(k,value,facet);
+      }
+    } else defenseIssue();
+    if (custom) text(custom,label,"defenseArray");
+  }
+  for (const raw of [traits.eres,s.energy,att.energyResistance,s.resistances,att.resistances,traits.energyResistance,defenses.resistances])
+    energies(raw,"resistance","Resist");
+  for (const raw of [traits.di,s.immunities,att.immunities,defenses.immunities])
+    energies(raw,"immune","Immune");
+  const vulnerabilities=[traits.dv,s.vulnerabilities,att.vulnerabilities,defenses.vulnerabilities];
+  if (pf1) {
+    for (const raw of vulnerabilities) energies(raw,"vulnerable","Vulnerable");
+  } else if (vulnerabilities.some(v=>v!==undefined) || s.weaknesses!==undefined || att.weaknesses!==undefined)
+    defenseIssue(); // A PF2e flat weakness, for example, is not a PF1 ×1.5 vulnerability.
+
+  const rawSR=spellResistanceSource(s);
   if (rawSR!==undefined) {
-    const entry=dict(rawSR),formula=string(entry.formula);
-    const total=int(entry.total,0,100),value=int(entry.value??rawSR,0,100);
-    const sr=formula?(int(formula,0,100)??(total && total>0?total:null)):(total??value);
-    if (sr!==null) core.sr=sr;
+    const {value,disagrees}=spellResistance(rawSR);
+    if (value!==null) core.sr=value;
     else if (typeof rawSR==="string") text(rawSR,"SR","sr");
     else issue("sr","SR 缺少可靠定值，未恢复公式");
+    if (disagrees) notes.push(srDisagreement);
   }
-  const defenseText=pf1?string(traits.defenses??att.defenses??s.defenses):"";
-  if (defenseText && defenseText.length<=8192 && !/[<>]/.test(defenseText) &&
-      (!core.defenseArray || rawSR===undefined)) {
-    const parsed=parseCoreText(defenseText);
-    if (!core.defenseArray) {
-      if (parsed.core.defenseArray) core.defenseArray=parsed.core.defenseArray;
+  if (pf1) {
+    const textualSR=new Set<number>();
+    for (const summary of new Set([traits.defenses,att.defenses,s.defenses].map(string).filter(Boolean))) {
+      if (summary.length>8192 || /[<>]/.test(summary)) {defenseIssue();continue;}
+      const parsed=parseCoreText(summary);
+      parsed.core.defenseArray?.dr.forEach(addDR);
+      parsed.core.defenseArray?.energy.forEach(addEnergy);
       if (parsed.notes.length) defenseIssue();
+      if (parsed.core.sr!==undefined) textualSR.add(parsed.core.sr);
     }
-    if (rawSR===undefined && parsed.core.sr!==undefined) core.sr=parsed.core.sr;
+    const blankSR=rawSR==null || core.sr===0 && object(rawSR) && !string(rawSR.formula) && rawSR.value==null;
+    if (blankSR && textualSR.size===1) core.sr=[...textualSR][0];
+    else if (textualSR.size>1 || [...textualSR].some(n=>n!==core.sr))
+      notes.push("SR 结构字段与防御文本定值冲突，保留可靠结构值，需 GM 核对");
   }
+  if (hasDefense) core.defenseArray={...emptyDefense,...normalized,dr,energy:energyTypes.flatMap(k=>energy.get(k)??[])};
 
   const levelSource=s.negativeLevels??att.negativeLevels??att.energyDrain??s.energyDrain;
   if (levelSource!==undefined) {
@@ -264,20 +292,38 @@ function extract(s:Raw,pf1:boolean,notes:string[]) {
     }
   }
 
-  function conditions(raw:unknown,kind?:"poison"|"disease") {
-    if (raw===undefined) return;
+  function conditions(raw:unknown,kind:"poison"|"disease"|undefined,confirmed:boolean,inherited=false) {
+    if (raw==null) return;
+    const flags=dict(raw),state=typeOf(flags.status);
+    if (flags.active===false || flags.current===false || /^(?:inactive|cured|resolved)$/.test(state)) {
+      if (confirmed) hasAfflictions=true;
+      return;
+    }
+    const active=inherited || flags.active===true || flags.current===true || /^(?:active|current|afflicted)$/.test(state);
+    if (state && !active) {afflictionIssue();return;}
     const v=unbox(raw);
     if (Array.isArray(v)) {
-      if (!v.length) hasAfflictions=true;
-      v.forEach(item=>conditions(item,kind));
+      if (!v.length && confirmed) hasAfflictions=true;
+      v.forEach(item=>conditions(item,kind,confirmed,active));
     } else if (typeof v==="string") {
-      if (!v.trim()) hasAfflictions=true;
-      else text(v,kind??"","afflictions");
-    } else addAffliction(v,kind);
+      const source=v.trim();
+      if (!source) {
+        if (confirmed) hasAfflictions=true;
+        return;
+      }
+      const value=(confirmed || active) && kind && !activeHeading.test(source) && !/[\r\n]/.test(source)
+        ?`Active ${kind}: ${source}`:source;
+      text(value,kind??"","afflictions");
+    } else if (confirmed || active) addAffliction(v,kind);
+    else afflictionIssue();
   }
-  conditions(s.afflictions??survival.afflictions??att.afflictions??traits.afflictions);
-  conditions(s.poison??att.poison??traits.poison,"poison");
-  conditions(s.disease??att.disease??traits.disease,"disease");
+  conditions(s.afflictions??survival.afflictions??att.afflictions,undefined,true);
+  conditions(traits.afflictions,undefined,false);
+  for (const kind of ["poison","disease"] as const) {
+    conditions(s[kind],kind,true);
+    conditions(att[kind],kind,false);
+    conditions(traits[kind],kind,false);
+  }
   if (hasAfflictions) core.afflictions=afflictions;
   if (afflictions.some(a=>a.unit==="round")) notes.push("按轮毒病不绑定旧战斗；需 GM 按新战斗重新登记");
   return {core,uncertain};
@@ -298,7 +344,8 @@ export function actorCore(doc:Raw,sourceSystem:string,notes:string[]):CoreImport
 export function tokenCore(base:Raw,merged:Raw,sourceSystem:string,notes:string[]):CoreImport|undefined {
   const pf1=sourceSystem==="pf1";
   if (isSpecialActor(base)) return;
-  const before=extract(system(base),pf1,[]),afterNotes:string[]=[];
+  const beforeNotes:string[]=[],afterNotes:string[]=[];
+  const before=extract(system(base),pf1,beforeNotes);
   const after=extract(system(merged),pf1,afterNotes),patch:CoreImport={};
   const changed=<K extends Changed>(key:K)=>{
     if (same(before.core[key],after.core[key])) return;
@@ -308,6 +355,7 @@ export function tokenCore(base:Raw,merged:Raw,sourceSystem:string,notes:string[]
   };
   for (const key of keys) changed(key);
   if ([...after.uncertain].some(key=>!before.uncertain.has(key))) notes.push(...afterNotes);
+  else for (const note of afterNotes) if (!beforeNotes.includes(note)) notes.push(note);
   if (patch.afflictions?.some(a=>a.unit==="round")) notes.push("按轮毒病不绑定旧战斗；需 GM 按新战斗重新登记");
   return Object.keys(patch).length?patch:undefined;
 }

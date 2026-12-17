@@ -66,7 +66,7 @@ export function activeAffliction(clause:string):Affliction|undefined {
     const cycle=part.match(/^(?:frequency\b|interval\b|频率|间隔)\s*:?\s*(.+)$/i);
     if (cycle && interval===undefined) {
       const m=cycle[1].match(frequencyTime),single=cycle[1].match(oneUnit);
-      if (!m && !single) return;
+      if (!m && !single || m?.[1]!==undefined && Number(m[1])!==1) return;
       interval=m?Number(m[1]??m[3]):1;frequencyUnit=unit(m?(m[2]??m[4]):single![1]);continue;
     }
     const effect=part.match(/^(?:effect\b|效果|发作)\s*:?\s*(.+)$/i);

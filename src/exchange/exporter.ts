@@ -5,7 +5,7 @@ import { prototypeVisual, sceneVisual, texture } from "./visual";
 import { mediaPlan, mediaSummary } from "./media-plan";
 import { textResult } from "./offline/generations";
 import { actorCore, isSpecialActor, tokenCore } from "./core";
-import { system as legacySystem, tokenActor, tokenHealthFields } from "./offline/fields";
+import { spellResistanceSource, system as legacySystem, tokenActor, tokenHealthFields, unidentifiedShell } from "./offline/fields";
 
 type Group = typeof groups[number];
 type Dict = Record<string,unknown>;
@@ -71,13 +71,16 @@ function actorSnapshot(doc:LegacyDocument):LegacyActor {
       wealth:pp===null||gp===null||sp===null||cp===null?null:pp*1000+gp*100+sp*10+cp}};
 }
 
-function coreSource(doc:LegacyDocument,raw=doc.toObject()) {
+function coreSource(doc:LegacyDocument,raw=doc.toObject(),tokenOverride=false) {
   const live=record(doc.system),source=legacySystem(raw);
   const s=Object.keys(source).length?source:live;
-  const attributes=record(s.attributes),sr=record(attributes.sr);
-  const total=int(record(record(live.attributes).sr).total);
-  return {type:doc.type,...raw,system:total!==null && total>0 && Object.keys(sr).length
-    ?{...s,attributes:{...attributes,sr:{...sr,total}}}:s};
+  const stored=spellResistanceSource(s),sr=record(stored),prepared=record(spellResistanceSource(live));
+  const total=int(prepared.total);
+  const consistent=(!str(sr.formula) || !str(prepared.formula) || str(sr.formula).trim()===str(prepared.formula).trim()) &&
+    (sr.value===undefined || prepared.value===undefined || sr.value===prepared.value);
+  return {type:doc.type,...raw,system:total!==null && total>0 && total<=100 && (!tokenOverride || consistent) &&
+      (stored===undefined || Object.keys(sr).length)
+    ?{...s,attributes:{...record(s.attributes),sr:{...(stored===undefined?prepared:sr),total}}}:s};
 }
 
 const restricted=".secret,.gm-only,.gm-sensitive-data,[data-visibility='gm'],[data-visibility='owner'],[data-visibility='self']";
@@ -122,6 +125,10 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
   const system=record(doc.system);
   const row:Data = {uuid:doc.uuid,kind:"Unsupported",group,name:name(doc.name),notes:[],links:[],pack,
     parent:parent??doc.folder?.uuid,subtype:str(doc.type)};
+  if (kind==="Item" && unidentifiedShell(row,"pf1",raw,system)) {
+    row.kind=kind;
+    return [row];
+  }
   const children:Data[]=[];
   const mediaPath=(x:unknown)=>cleanPath(x,media,row.notes);
   const flags=Object.keys(record(raw.flags)).filter(k=>k!=="core" && k!=="pf1");
@@ -182,8 +189,12 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
             delete row.actor;
             if (row.token.changed.length) row.notes.push("战利品容器和危害的棋子不恢复独立角色差异");
           } else {
-            if (row.token.changed.length)
-              row.core=tokenCore(source,tokenActor(source,{system:legacySystem(change)},row.notes),"pf1",row.notes);
+            if (row.token.changed.length) {
+              const override=legacySystem(change);
+              const merged=tokenActor(source,{system:override},row.notes);
+              const changedSR=spellResistanceSource(override)!==undefined;
+              row.core=tokenCore(source,changedSR?coreSource(doc.actor,merged,true):merged,"pf1",row.notes);
+            }
             // Online records cannot carry the offline hpFields field.
             if (row.core || actorCore(source,"pf1",[]))
               row.token.changed.push(...tokenHealthFields(change).map(k=>`hp.${k}`));

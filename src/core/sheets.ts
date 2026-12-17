@@ -254,7 +254,9 @@ function hazardEditor(view:View,panel:HTMLElement,h:Hazard,expected?:string) {
   action(view,bar,"trigger-hazard",say("触发所选目标","Trigger selected target"),()=>{
     clean(); return triggerHazard(a);
   },{write:true,redraw:true});
-  action(view,bar,"open-calculator",say("快搓公式","Quick formula"),()=>openCalculator(a),{write:true});
+  action(view,bar,"open-calculator",say("快搓公式","Quick formula"),()=>{
+    clean(); return openCalculator(a);
+  },{write:true});
   action(view,bar,"undo-hazard",say("战外撤销","Undo outside combat"),()=>{
     clean(); return undoHazard(a);
   },{write:true,redraw:true,combat:true});

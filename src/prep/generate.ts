@@ -1,5 +1,6 @@
-import { assertNative, equal } from "../economy/ledger";
+import { assertNative, equal, hasLiveReference } from "../economy/ledger";
 import { travel } from "../chronicle/record";
+import { cleanupForms, preserveLinkedForm, restoreDetached } from "../core/forms";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { spatialStamp } from "../lab/stamp";
@@ -46,16 +47,19 @@ export function checkClear(b:Batch) {
   for (const key of b.actors) {
     const actor=game.actors.get(key);
     owned(actor,b);
-    if (actor?.hasPlayerOwner || key===b.chest && actor && [...actor.items].some(i=>!b.chestItems?.includes(i.id)))
+    if (actor?.hasPlayerOwner || key===b.chest && actor && (hasLiveReference(key) ||
+        !equal({...actor.system.wallet},b.chestWallet??{pp:0,gp:0,sp:0,cp:0}) ||
+        [...actor.items].some(i=>!b.chestItems?.includes(i.id))))
       throw new LabError("Conflict");
   }
   for (const s of game.scenes) for (const t of s.tokens) {
     if (s!==scene && b.tokens.includes(t.id)) throw new LabError("Conflict");
     if (b.actors.includes(t.actorId) && !b.tokens.includes(t.id)) throw new LabError("Conflict");
   }
+  return cleanupForms(b.scene,b.tokens);
 }
 export async function clearEncounter(b:Batch) {
-  checkClear(b);
+  const forms=checkClear(b);
   const scene=game.scenes.get(b.scene),combat=combatById(b.combat);
   if (b.restoring?.scene && scene?.active && b.priorScene && b.priorScene!==b.scene) {
     const prior=game.scenes.get(b.priorScene);
@@ -83,6 +87,11 @@ export async function clearEncounter(b:Batch) {
   }
   if (scene) {
     checkClear(b);
+    for (const key of b.tokens) {
+      const t=scene.tokens.get(key);
+      if (t?.actorLink && t.getFlag(scope,"polymorph")) await preserveLinkedForm(t);
+    }
+    checkClear(b);
     if (b.copy) {
       await scene.delete();
       if (game.scenes.get(scene.id)) throw new LabError("Uncertain");
@@ -98,6 +107,7 @@ export async function clearEncounter(b:Batch) {
       }
     }
   }
+  for (const a of forms) await restoreDetached(a);
   for (const key of b.actors) {
     const actor=game.actors.get(key);
     if (!actor) continue;
@@ -186,6 +196,7 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
   const party=d.bring?d.party:[];
   if (p.treasure.total) {
     b.chest=id();b.actors.push(b.chest);
+    b.chestWallet={...p.treasure.wallet};
     b.chestItems=p.treasure.items.map(id);
   }
   b.tokens=Array.from({length:npcCount+Number(!!b.chest)+party.length},id);

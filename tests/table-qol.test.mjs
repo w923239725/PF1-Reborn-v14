@@ -241,6 +241,12 @@ async function inspection(dc=99) {
   }
   return {...f,item,roll,send};
 }
+it("P16R1 does not accept identification requests on a hazard",async()=>{
+  const {caster,item,chat}=await inspection();
+  caster.type="hazard";
+  await expect(attempt(item)).rejects.toThrow("Blocked");
+  expect(chat).not.toHaveBeenCalled();
+});
 it("rolls only on the designated GM and locks a failed check across messages until the next game day",async()=>{
   const {send,roll,item,pc,gm}=await inspection();
   const m=await send();expect(roll).not.toHaveBeenCalled();

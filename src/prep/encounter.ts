@@ -38,11 +38,11 @@ export async function menuData():Promise<Menu> {
   for (const pack of game.packs) {
     if (pack.documentName!=="Actor" || !pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) continue;
     try {
-      const index=await pack.getIndex({fields:["type","system.creature","system.venue","system.bond.master"]});
+      const index=await pack.getIndex({fields:["type","system.creature","system.venue","system.bond.master","system.masterLink.master"]});
       guard();
       if (game.packs.get(pack.collection)!==pack || !pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) continue;
       for (const row of index) {
-        if (row.type!=="npc" || row.system?.bond?.master || row.system?.venue && row.system.venue!=="none" ||
+        if (row.type!=="npc" || row.system?.bond?.master || row.system?.masterLink?.master || row.system?.venue && row.system.venue!=="none" ||
             !listed(pack.collection,row._id,row.system?.creature)) continue;
         const parsed=creatureSchema.safeParse(row.system?.creature??{});
         if (!parsed.success) continue;

@@ -69,6 +69,16 @@ it("limits hazard search to the designated director and keeps loot subject to ex
   game.actors[1].visible=false;
   expect(await search("loot")).toEqual([]);
 });
+it("P16R1 filters follower pack rows before requesting private actor details",async()=>{
+  const {player,packs}=fixture();game.user=player;
+  const pack=packs.find(p=>p.documentName==="Actor");
+  pack.getIndex=async({fields})=>[{_id:"x",type:"npc",name:"Pet",system:{
+    ...(fields.includes("system.masterLink.master") && {masterLink:{master:"private"}})}}];
+  const get=vi.spyOn(pack,"getDocument");
+  expect(await searchCatalog("Pet",{type:"npc",source:"pack"})).toEqual([]);
+  expect(await search("Pet")).toEqual([]);
+  expect(get).not.toHaveBeenCalled();
+});
 it("retains bilingual sources through the one native pack projection and separates all 33 non-core spells",()=>{
   const counts={};
   for (const e of catalog) {

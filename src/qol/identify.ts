@@ -23,7 +23,7 @@ const skill=z.enum(["spellcraft","appraise"]);
 const dc=z.int().min(1).max(999);
 const say=(zh:string,en:string)=>cn()?zh:en;
 const blocked=()=>new LabError("Blocked");
-const validActor=(a:Actor)=>!a.isToken && a.system.venue!=="market" && game.actors.get(a.id)===a;
+const validActor=(a:Actor)=>a.type!=="hazard" && !a.isToken && a.system.venue!=="market" && game.actors.get(a.id)===a;
 export function appraisal(item:Item) {
   const s=item.system;
   const entry=catalogById.get(s.contentId??"")??extension(s.contentId??"");

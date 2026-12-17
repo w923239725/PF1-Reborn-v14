@@ -114,14 +114,14 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     if ((f.book || f.type && !actors.has(f.type)) && pack.documentName!=="Item") continue;
     if ((creature || f.type && actors.has(f.type)) && pack.documentName!=="Actor") continue;
     const index=await pack.getIndex(pack.documentName==="Actor"?
-      {fields:["type","system.secret","system.bond.master","prototypeToken.hidden"]}:
+      {fields:["type","system.secret","system.bond.master","system.masterLink.master","prototypeToken.hidden"]}:
       officialPacks.has(pack.collection)?undefined:{fields:["type","system.identified","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]});
     const docs=[];
     if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
       if (!row.type || !actors.has(row.type) || row.type==="hazard" && !user.isGM) continue;
       if (docs.length>=f.limit && !creature && f.level===undefined && !f.sourceBook && !f.sourcePack && !managedPack(pack.collection)) break;
       const external=packEntry(pack.collection,row._id);
-      if (!user.isGM && (row.system?.secret || row.prototypeToken?.hidden || row.system?.bond?.master) ||
+      if (!user.isGM && (row.system?.secret || row.prototypeToken?.hidden || row.system?.bond?.master || row.system?.masterLink?.master) ||
           ![row.name,external?.en.name,external?.cn.name,external?.contentId].some(n=>n && normalize(n).includes(q)) ||
           (f.type && row.type!==f.type)) continue;
       if (!readable(pack)) break;

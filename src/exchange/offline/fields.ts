@@ -19,6 +19,36 @@ export function int(v:unknown,min=-10000000,max=1000000000) {
 const total=(v:unknown)=>int(object(v)?v.total??v.value:v);
 const bounded=(v:unknown,max=10000)=>int(total(v),0,max);
 
+export function unidentifiedShell(row:Data,sourceSystem:string,doc:Raw,live?:Raw) {
+  const flags=dict(doc.flags),pile=dict(flags["item-piles"]);
+  const sources=[doc,system(doc),live,dict(flags[sourceSystem]),dict(flags.loot),pile,dict(pile.data),dict(pile.item)];
+  if (!sources.some(source=>{
+    const data=dict(source),identity=dict(data.identification);
+    const status=string(identity.status).toLowerCase();
+    return data.identified===false || dict(data.identified).value===false || identity.identified===false ||
+      data.unidentified===true || status==="unidentified" || status==="misidentified";
+  })) return false;
+  row.name="未鉴定物品";
+  row.subtype=undefined;
+  row.unidentified=true;
+  row.notes.push("未鉴定物品：只保留通用外壳，待 GM 核对；不进入库存、分配或交易");
+  if (sourceSystem==="pf1") row.item={count:null,weight:null,equipped:false,book:"",level:null,prepared:null,remaining:null};
+  else row.foreignItem=true;
+  return true;
+}
+
+export function spellResistanceSource(s:Raw) {
+  return dict(s.attributes).sr??s.sr??dict(s.battle).sr??dict(s.traits).sr??dict(s.defenses).sr;
+}
+
+export function spellResistance(raw:unknown) {
+  const entry=dict(raw),formula=string(entry.formula),literal=int(formula,0,100);
+  const prepared=int(entry.total,0,100);
+  // Old saves may carry a default total of zero even when they have an SR formula.
+  const value=formula?(prepared && prepared>0?prepared:literal):prepared??int(entry.value??raw,0,100);
+  return {value,disagrees:literal!==null && prepared!==null && prepared>0 && literal!==prepared};
+}
+
 // Token overrides are data, not a second document constructor. Never merge arbitrary paths into Foundry.
 function merge(base:Raw,patch:Raw,depth=0):Raw {
   if (depth>32) throw new Error("Token override nesting limit");
@@ -39,7 +69,7 @@ export function tokenActor(base:Raw,delta:Raw,notes:string[]) {
   if (list(delta.items).length || list(delta.effects).length) notes.push("独立物品与效果差异仅供核对，未改动原型或启用旧效果");
   const override=system(delta),merged=merge(system(base),override);
   // A prepared SR total is not evidence for a new formula/value in a token.
-  for (const [s,d] of [[merged,override],[dict(merged.attributes),dict(override.attributes)]]) {
+  for (const [s,d] of [[merged,override],...["attributes","battle","traits","defenses"].map(k=>[dict(merged[k]),dict(override[k])])]) {
     const sr=dict(d.sr);
     if ((Object.hasOwn(sr,"formula") || Object.hasOwn(sr,"value")) && !Object.hasOwn(sr,"total")) {
       delete dict(s.sr).total;
@@ -71,9 +101,7 @@ function defenses(s:Raw,att:Raw,notes:string[]) {
       (immunity.includes(k) || k==="electricity" && immunity.includes("electric"));
     if (n!==null || immune) energy[k]={...(n!==null && {resistance:n}),...(immune && {immune})};
   }
-  const resistance=att.sr??s.sr,formula=string(dict(resistance).formula);
-  const total=int(dict(resistance).total,1,100);
-  const sr=formula?total??int(formula,0,100):bounded(resistance,100);
+  const sr=spellResistance(spellResistanceSource(s)).value;
   if (dr===null || sr===null || Object.keys(energy).length!==energyTypes.length)
     notes.push("DR / SR / 能量防护不全；条件减免、绕过方式、表达式与缺值需核对");
   return {dr,sr,energy};

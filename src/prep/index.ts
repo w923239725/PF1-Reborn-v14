@@ -39,8 +39,8 @@ async function cleanup() {
   }
   const warning=b.kind==="grid"?say("还原标定前的网格和坐标。","Restore original grid and positions."):
     b.kind==="pair"?say("仅清除这对通道，不移动棋子。","Remove this pair only; tokens will not move."):
-    say("清场会删除临时战斗、棋子、剩余宝箱及本批克隆地图。已分赃物品不收回；清场后不能再撤销该笔分赃。",
-      "Clears temporary combat, tokens, chest contents and cloned scene. Distributed loot stays with recipients; its transfer cannot be undone after cleanup.");
+    say("清场会删除临时战斗、棋子、宝箱及本批克隆地图。请先撤回宝箱交易和分赃，核对余额并取走后来放入的物品。",
+      "Clears temporary combat, tokens, the chest and the cloned scene. First undo chest trades and distributions, check the balance and remove any added items.");
   if (!await confirm(labels[b.kind],`${b.title}\n${warning}`)) return;
   await undo(b);
   ui.notifications.info(say("已撤销。","Reverted."));

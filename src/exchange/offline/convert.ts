@@ -1,7 +1,8 @@
 import { groups, makeZip, offlineExporter, readZip, validReference, type Data, type Manifest } from "../contract";
 import { decodeSourceZip, sourceZipKind } from "../zip";
 import { assets, plain } from "./assets";
-import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields, type Raw } from "./fields";
+import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields,
+  unidentifiedShell, type Raw } from "./fields";
 import { sceneData, tokenPlacement } from "./scene";
 import { legacyLinks, textResult, type Generation } from "./generations";
 import { prototypeVisual, texture } from "../visual";
@@ -51,6 +52,10 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
     const row:Data={uuid,kind,name:title(doc.name),subtype:string(doc.type).slice(0,512),links,notes,
       group:parent?.group??(pack?"packs":kind==="Token"?"scenes":group[kind]),pack,
       parent:parent?.uuid??(doc.folder?qualified("Folder",doc.folder,pack):undefined)};
+    if (kind==="Item" && unidentifiedShell(row,source.sourceSystem,doc)) {
+      push(row);
+      return;
+    }
     if (source.collisions.has(doc)) notes.push("同源 ID 已去重：优先世界原件，其次对应系统专用合集，未覆盖");
     const extra=inventory(doc);
     if (extra.length) notes.push(`已隔离模块设置 ${extra.length} 项`);

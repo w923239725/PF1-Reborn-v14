@@ -245,7 +245,7 @@ interface LabPack {
   visible: boolean;
   documentName: string;
   testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
-  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {identified?:boolean;creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
+  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {identified?:boolean;creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string};masterLink?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
   getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
 }
 interface LabUser {
@@ -461,7 +461,7 @@ declare const Hooks: {
   on(event:"updateCombat",callback:(combat:foundry.documents.Combat,changes:object)=>void):void;
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
-    "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
+    "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteScene" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
   on(event:"createSetting"|"updateSetting"|"deleteSetting",callback:(setting:{key:string})=>void):void;
   on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
   on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|

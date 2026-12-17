@@ -320,6 +320,61 @@ it("keeps hazard configuration sealed across secret, ownership and whole-system 
   gm.role=3;
   expect(h.preUpdateActor(a,{name:"Changed"},{},gm.id)).toBe(false);
 });
+it.each(["hazard","loot"])("P16R1 guards %s on token creation, delta edits and dormant overrides",type=>{
+  const {actor,gm}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  actor.type=type;
+  const hazard=type==="hazard";
+  actor.system=hazard?{secret:true,hazard:null,hazardKey:"a".repeat(32)}:{venue:"loot"};
+  actor.toObject=()=>({system:actor.system,ownership:{default:0}});
+  const system=hazard?{secret:false,hazard:{dc:72}}:{venue:"market"};
+  const t={actorId:actor.id,actorLink:false,hidden:hazard,baseActor:actor,actor,toObject:()=>({delta:{system},hidden:hazard})};
+  expect(h.preCreateToken(t,{}, {},gm.id)).toBe(false);
+  t.toObject=()=>({delta:{},hidden:hazard});
+  expect(h.preUpdateToken(t,{delta:{system}},{},gm.id)).toBe(false);
+  expect(h.preUpdateActorDelta({parent:t,syntheticActor:actor,toObject:()=>({})},{system},{},gm.id)).toBe(false);
+  t.actorLink=true;
+  expect(h.preUpdateToken(t,{delta:{system}},{},gm.id)).toBe(false);
+  if (hazard) {
+    expect(h.preUpdateToken(t,{hidden:false},{},gm.id)).toBe(false);
+    gm.role=4;
+    expect(h.preCreateToken(t,{hidden:true},{},gm.id)).toBeUndefined();
+    t.hidden=false;t.toObject=()=>({delta:{},hidden:t.hidden});
+    t.updateSource=patch=>Object.assign(t,patch);
+    expect(h.preCreateToken(t,{}, {},gm.id)).toBeUndefined();
+    expect(t.hidden).toBe(true);
+  }
+});
+it("P16R1 protects form receipts on entire flag replacement and on prototypes",()=>{
+  const {actor,gm}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const flags={"pf1-reborn":{bodyReceipt:{token:"private"}}};
+  const t={actorId:actor.id,actor,actorLink:true,toObject:()=>({flags,delta:null})};
+  expect(h.preCreateToken(t,{}, {},gm.id)).toBe(false);
+  for(const snapshot of [{flags},{prototypeToken:{flags}}])
+    expect(h.preCreateActor({...actor,toObject:()=>snapshot},{}, {},gm.id)).toBe(false);
+  for(const patch of [{"-=flags":null},{"==flags":{other:{x:1}}},{"flags.-=pf1-reborn":null},{"flags.==pf1-reborn":{other:true}}])
+    expect(h.preUpdateToken(t,patch,{},gm.id)).toBe(false);
+  for (const path of ["prototypeToken.flags.pf1-reborn.bodyReceipt.token","prototypeToken.flags.==pf1-reborn.polymorph",
+    "prototypeToken.==flags.other","==prototypeToken.flags.pf1-reborn.formPending","prototypeToken.flags.-=pf1-reborn"])
+    expect(protectedPath(path)).toBe(true);
+  expect(protectedPath("prototypeToken.texture.src")).toBe(false);
+});
+it("P16R1 requires matching author, local artwork and an independent master",()=>{
+  const {actor,gm}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=4;
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const form={source:"gm",size:"large",name:"Test",portrait:"icons/a.svg"};
+  expect(h.preUpdateActor(actor,{"system.activePolymorph":form},{},"other")).toBe(false);
+  expect(h.preUpdateActor(actor,{"system.activePolymorph":{...form,portrait:"https://invalid.test/a.svg"}},{},gm.id)).toBe(false);
+  expect(h.preUpdateActor(actor,{"system.activePolymorph":form},{},gm.id)).toBeUndefined();
+  actor.id="a".repeat(16);game.actors.set(actor.id,actor);actor.system.bond={master:"other",rank:2};
+  const masterLink={master:actor.id,kind:"mount",offset:0,growth:7,evolutionPoints:0,rank:4,suspended:false,halfHP:1,ranks:{}};
+  const pet={type:"npc",toObject:()=>({system:{masterLink,venue:"none"}})};
+  expect(h.preCreateActor(pet,{}, {},gm.id)).toBe(false);
+});
 it("keeps inherited defenses and advancement when a sparse delta only edits a name or items",()=>{
   const {actor,gm}=fixture(),h=hooks();
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;

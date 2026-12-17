@@ -37,7 +37,7 @@ export function differences(source:Snapshot,target:Snapshot,mode:string) {
 
 export function kindOf(row:Row) {
   if (row.kind==="ChatMessage") return "JournalEntry";
-  if (row.kind==="Macro" || row.kind==="Module" || row.kind==="Unsupported") return "Archive";
+  if (row.unidentified || row.kind==="Macro" || row.kind==="Module" || row.kind==="Unsupported") return "Archive";
   if (row.kind==="Pack" && !primary.includes(row.subtype??"")) return "Archive";
   if (row.kind==="Folder" && ![...primary,"Compendium"].includes(row.subtype??"")) return "Archive";
   return row.kind;
@@ -215,8 +215,29 @@ function maximumWithLevels(max:number,levels:CoreImport["negativeLevels"]) {
   return Math.max(1,max)+5*((levels?.temp??0)+(levels?.permanent??0));
 }
 const negativeHealthNote="负向等级由新系统扣减上限；手填基础上限按旧值已经扣减处理，当前 HP 不重复扣减；其余派生总值请核对";
+const unknownHDNote="负向等级已恢复；没有可靠生命骰，暂不按默认等级判定死亡，需 GM 核对";
 
-function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImport) {
+function drainedLevel(row:Row,mapping:Mapping,levels:CoreImport["negativeLevels"]) {
+  if (row.core?.kind ||
+      mapping.action!=="fixed" && mapping.action!=="create" || mapping.template ||
+      !(levels && (levels.temp || levels.permanent))) return;
+  const classes=row.actor?.classes;
+  if (!classes?.length || classes.some(c=>c.level===null || !Number.isInteger(c.level) || c.level<0)) return 0;
+  const hd=classes.reduce((sum,c)=>sum+(c.level??0),0);
+  return hd<=30?hd:0;
+}
+
+function legacyGuards(o:NonNullable<LegacyActor["offline"]>,defense:CoreImport["defenseArray"]) {
+  const flat=defense?.dr.find(d=>!d.requires.length);
+  const energy=Object.fromEntries(Object.entries(o.energy).map(([type,value])=>{
+    const guard=defense?.energy.find(e=>e.type===type);
+    return [type,guard?.resistance && value.resistance!==undefined
+      ?{...value,resistance:Math.min(value.resistance,guard.resistance)}:value];
+  }));
+  return {...(o.dr!==null && {dr:flat?Math.min(o.dr,flat.amount):o.dr}),energy};
+}
+
+function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImport,defense=core?.defenseArray) {
   const x=a.stats,o=a.offline,review=o && mapping.health;
   if (mapping.action==="build" && mapping.health) throw new HealthInputError(buildHealthHint);
   if (!o && (x.hp===null || x.max===null)) throw new Error("缺少旧系统实时 HP，暂不创建角色");
@@ -245,7 +266,7 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImpo
     ...(o && {
       npcScores:Object.fromEntries(Object.entries(a.attributes).filter(([,v])=>v!==null)),
       attack:{...(o.attack!==null && {base:o.attack}),cmb:o.cmb},
-      ...(o.damage && {damage:o.damage}),...(o.dr!==null && {dr:o.dr}),energy:o.energy,
+      ...(o.damage && {damage:o.damage}),...legacyGuards(o,defense),
       ...(validBab(x.bab) && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})
     })};
 }
@@ -299,6 +320,7 @@ function mapOffset(p?:Plan) {
 }
 export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
   const {row:r,id,notes}=p;
+  if (r.unidentified) throw new Error("未鉴定物品仅限隔离报告");
   const data:Target={_id:id,name:r.name};
   if (p.parent?.type==="Folder" && links.has(p.parent.row.uuid)) data.folder=p.parent.id;
   if (primary.includes(p.type) && p.type!=="Scene") data.ownership={default:0};
@@ -335,6 +357,11 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       } else if (!r.foreign) {
         data.type=r.subtype==="npc"?"npc":"character";
         data.system=actorSystem(r.actor!,p.mapping,notes,r.core);
+      }
+      const hd=drainedLevel(r,p.mapping,r.core?.negativeLevels);
+      if (hd!==undefined) {
+        data.system={...(data.system as Target),creature:{level:hd}};
+        if (hd===0) notes.push(unknownHDNote);
       }
       const proto=r.foreign?.prototype??r.actor?.prototype;
       const src=resolved(proto?.src??r.actor?.offline?.portrait,media);
@@ -427,13 +454,18 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       if (img || token.texture) data.texture={...token.texture,...(img && {src:img})};
       if (r.core?.kind) notes.push("棋子不能改写角色类型或危害配置，已隔离");
       const core=actualOrigin && prototype?.mapping.action!=="skip" && !r.core?.kind?r.core:undefined;
+      const levels=core?.negativeLevels??(actualOrigin?coreOrigin?.negativeLevels:undefined);
+      const hd=core?.negativeLevels && prototype?drainedLevel(prototype.row,prototype.mapping,levels):undefined;
+      const inheritedHD=prototype?drainedLevel(prototype.row,prototype.mapping,coreOrigin?.negativeLevels):undefined;
+      const tokenHD=hd!==undefined && hd!==inheritedHD?{creature:{level:hd}}:{};
       if ((token.linked || special || !core) && r.core) notes.push("未向链接、特殊类型或未确认原型写入核心差异");
       if (!token.linked && !special && (r.actor || core)) {
         if (r.actor?.offline) {
           if (!p.origin?.offline) throw new Error("独立棋子缺少同源快照，需核对");
           const hp=tokenHealth(r,p.origin,p.mapping.health);
-          const {hp:baseHP,...base}=actorSystem(p.origin,{action:"fixed"},[]);
-          const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[]);
+          const {hp:baseHP,...base}=actorSystem(p.origin,{action:"fixed"},[],undefined,coreOrigin?.defenseArray);
+          const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[],
+            undefined,core?.defenseArray??coreOrigin?.defenseArray);
           const patch=deltaFields(base,system);
           if (core) {
             patchCore(patch,core);
@@ -455,9 +487,9 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
               if (Object.keys(cleared).length) patch.energy={...legacy,...cleared};
             }
           }
-          const levels=core?.negativeLevels??(actualOrigin?coreOrigin?.negativeLevels:undefined);
           if (hp.max!==undefined && levels) hp.max=maximumWithLevels(hp.max,levels);
           if (Object.keys(hp).length) patch.hp=hp;
+          Object.assign(patch,tokenHD);
           if (Object.keys(patch).length) data.delta={_id:id,system:patch};
           if (p.mapping.health) notes.push("独立棋子按 GM 确认的生命值导入");
           else notes.push("只覆盖已知差异；未核定的生命字段继承原型");
@@ -471,13 +503,14 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
             const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed"},[]);
             Object.assign(patch,deltaFields(base,system));
             const hp=onlineTokenHealth(r);
-            const levels=core?.negativeLevels??(actualOrigin?coreOrigin?.negativeLevels:undefined);
             if (hp.max!==undefined && levels) hp.max=maximumWithLevels(hp.max,levels);
             if (Object.keys(hp).length) patch.hp=hp;
           }
           if (core) patchCore(patch,core);
+          Object.assign(patch,tokenHD);
           if (Object.keys(patch).length) data.delta={_id:id,system:patch};
         }
+        if (tokenHD.creature?.level===0) notes.push(unknownHDNote);
         if (core?.negativeLevels) notes.push("独立负向等级单独恢复；未确认的 HP 差异继承原型，请核对");
         notes.push(`独立棋子核对：${token.changed.join(", ")||"继承"}`);
       }

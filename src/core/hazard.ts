@@ -128,10 +128,12 @@ async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,region?:LabReg
   } else {
     const before:Impact={hp:hp.value,temp:hp.temp,stable:s.survival.stable};
     const after:Impact={hp:next.value,temp:next.temp,stable:loss>hp.temp?false:before.stable};
+    const delta=t.actorLink?null:t.delta.toObject().system?.hp;
     await commitInTurn("hazard",undefined,()=>{
       check();
       return {summary,steps:[{kind:"trap",...trap},...(loss?[{kind:"impact" as const,actor:t.actorId,scene:t.parent.id,
-        token:t.id,uuid:recipient.uuid,linked:t.actorLink,before,after}]:[])]};
+        token:t.id,uuid:recipient.uuid,linked:t.actorLink,before,after,
+        inheritHP:!t.actorLink && delta?.value===undefined,inheritTemp:!t.actorLink && delta?.temp===undefined}]:[])]};
     });
   }
   ui.notifications.info(esc(summary));

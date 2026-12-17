@@ -26,7 +26,8 @@ export interface Job {
 }
 export type Step = {actor:string} & (
   ({kind:"trap"} & TrapStep) |
-  {kind:"impact";scene:string;token:string;uuid:string;linked:boolean;before:Impact;after:Impact} |
+  {kind:"impact";scene:string;token:string;uuid:string;linked:boolean;before:Impact;after:Impact;
+    inheritHP?:boolean;inheritTemp?:boolean} |
   {kind:"care";before:Care;after:Care} |
   {kind:"clock";before:number;after:number;proof?:{marker:string;revision:string}} |
   {kind:"wallet";before:Wallet;after:Wallet} |
@@ -99,6 +100,16 @@ export function internalStockWrite(actor:Actor,fields:Record<string,unknown>) {
 export function internalItemWrite(item:foundry.documents.Item,options?:{rebornLedger?:boolean}) {
   return !!options?.rebornLedger && applying?.kind==="item" &&
     applying.actor===item.parent?.id && applying.id===item.id;
+}
+// P11 reads the restricted book before preflight under the shared turn writer.
+export function hasLiveReference(id:string) {
+  const pack=existing();
+  if (!pack) return false;
+  const doc=pack.get?.(bookId)??loaded.get(pack);
+  if (!doc || writing.has(pack) || uncertain.has(pack)) throw new LabError("Pending");
+  const rows=doc.getFlag(scope,key);
+  if (!Array.isArray(rows)) throw new LabError("Uncertain");
+  return rows.some(e=>e.phase!=="undone" && e.steps.some(s=>s.actor===id));
 }
 export function inventoryBlocked(actor:Actor) {
   const pack=game.packs?.get(collection);
@@ -185,7 +196,14 @@ function matches(s:Step,after:boolean) {
   const a=account(s.actor);
   if (s.kind==="trap") return trapActor(s).system.hazardKey===(after?s.after:s.before);
   if (s.kind==="impact") {
-    const {hp,survival}=impactToken(s).actor.system;
+    const {token,actor}=impactToken(s),{hp,survival}=actor.system;
+    if (!s.linked && s.inheritHP!==undefined) {
+      const own=token.delta.toObject().system?.hp;
+      if (s.inheritHP && token.baseActor?.system.hp.value!==s.before.hp ||
+          s.inheritTemp && token.baseActor?.system.hp.temp!==s.before.temp ||
+          (own?.value===undefined)!==(s.inheritHP && (!after || s.before.hp===s.after.hp)) ||
+          (own?.temp===undefined)!==(s.inheritTemp && (!after || s.before.temp===s.after.temp))) return false;
+    }
     return equal({hp:hp.value,temp:hp.temp,stable:survival.stable},after?s.after:s.before);
   }
   if (s.kind==="clock") {
@@ -267,8 +285,15 @@ async function apply(e:Entry,index:number,reverse:boolean) {
   if (s.kind==="trap") saved=await changeTrap(s,reverse,proof);
   else if (s.kind==="impact") {
     const {token,actor:recipient}=impactToken(s),v=reverse?s.before:s.after;
-    saved=await writeHealth(token,recipient,{...mark,"system.hp.value":v.hp,"system.hp.temp":v.temp,
-      "system.survival.stable":v.stable,[`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null});
+    const patch:Record<string,unknown>={...mark,[`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null};
+    if (s.before.stable!==s.after.stable) patch["system.survival.stable"]=v.stable;
+    for (const field of ["value","temp"] as const) {
+      const k=field==="value"?"hp":"temp";
+      if (s.before[k]===s.after[k]) continue;
+      const inherit=reverse && !s.linked && (field==="value"?s.inheritHP:s.inheritTemp);
+      patch[`system.hp.${inherit?"-=":""}${field}`]=inherit?null:v[k];
+    }
+    saved=await writeHealth(token,recipient,patch);
   }
   else if (s.kind==="care") {
     saved=await actor.update({...mark,...carePatch(reverse?s.before:s.after),

@@ -131,7 +131,10 @@ function checkPresentation(image:Image,before:Image,userId:string,linkWrite=fals
     throw Error("Use follower binding");
   const form=image.system?.activePolymorph;
   if (form) formSchema.parse(form);
-  if (JSON.stringify(form??null)!==JSON.stringify(before.system?.activePolymorph??null)) requireDirector();
+  if (JSON.stringify(form??null)!==JSON.stringify(before.system?.activePolymorph??null)) {
+    requireDirector();
+    if (userId!==game.user.id) throw Error("Mismatched form writer");
+  }
   const read=(raw:unknown)=>arraySchema.parse(raw===undefined?emptyDefense:raw);
   const next=read(image.system?.defenseArray);
   const previous=read(before.system?.defenseArray);
@@ -171,6 +174,18 @@ function authorize(doc:Actor|Item|LabToken,data:object,creating:boolean,options:
 const relevant=(data:object)=>Object.keys(foundry.utils.flattenObject(data))
   .some(k=>/^(?:==|-=)system(?:\.|$)/.test(k) ||
     /^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature|loadout|spellFx|defenseArray|masterLink|activePolymorph|venue|hazard|hazardKey)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
+function formFlags(fields:string[]) {
+  return fields.some(k=>
+    /^(?:==|-=)flags(?:\.|$)|^flags\.(?:==|-=)pf1-reborn(?:\.|$)/.test(k) ||
+    /^flags\.pf1-reborn\.(?:formPending|polymorph|bodyReceipt|formBackup)(?:\.|$)/.test(k.replace(/(?:==|-=)/g,"")));
+}
+function specialToken(base:Actor|undefined,image:Image,hidden:boolean,userId:string) {
+  if (base?.type==="loot" && image.system?.venue!=="loot") throw Error("Invalid loot container");
+  if (base?.type!=="hazard") return;
+  requireDirector();
+  if (userId!==game.user.id || hidden!==true || image.system?.secret!==true || image.system.hazard!=null ||
+      image.system.hazardKey!==base.system.hazardKey) throw Error("Unsealed hazard token");
+}
 export function initGuards() {
   for (const creating of [true,false]) {
     Hooks.on(creating?"preCreateItem":"preUpdateItem",(item,data,options,userId)=>safeguard(()=>{
@@ -187,8 +202,17 @@ export function initGuards() {
         [...(enabled?[enabled]:[]),...changes.flatMap(r=>r.contentId?[r.contentId]:[])],options,userId);
     }));
     Hooks.on(creating?"preCreateActor":"preUpdateActor",(actor,data,options,userId)=>safeguard(()=>{
+      const snapshot=creating?actor.toObject():undefined;
+      const fields=Object.keys(foundry.utils.flattenObject(data));
+      if (snapshot) fields.push(...Object.keys(foundry.utils.flattenObject(snapshot)));
+      if (fields.some(k=>/^prototypeToken\.flags\.pf1-reborn\.(?:formPending|polymorph|bodyReceipt|formBackup)(?:\.|$)/.test(k.replace(/(?:==|-=)/g,""))))
+        throw Error("Cannot store form receipts on a prototype");
+      if (formFlags(fields)) {
+        requireDirector();
+        if (creating || game.user.id!==userId) throw Error("Cannot transfer a form receipt");
+      }
       if (!creating && actor.type!=="hazard" && !relevant(data)) return;
-      const current:Image=actor.toObject();
+      const current:Image=snapshot??actor.toObject();
       if (creating) checkCreation(current,data,userId);
       const next=creating?current:projectImage(current,data,false);
       if (actor.type==="loot" && next.system?.venue!=="loot") throw Error("Invalid loot container");
@@ -203,7 +227,7 @@ export function initGuards() {
       if (creating && link) {
         requireDirector();
         const master=game.actors.get(link.master);
-        if (actor.type!=="npc" || !master || master.type!=="character" || master.isToken || master.system.masterLink ||
+        if (actor.type!=="npc" || !master || master.type!=="character" || master.isToken || master.system.masterLink || master.system.bond ||
             next.system?.build || next.system?.bond || next.system?.venue!=="none" ||
             JSON.stringify(masterSchema.parse(link))!==JSON.stringify(deriveLink(master,link))) throw Error("Invalid follower");
       }
@@ -214,14 +238,22 @@ export function initGuards() {
     }));
     Hooks.on(creating?"preCreateToken":"preUpdateToken",(token,data,options,userId)=>safeguard(()=>{
       if (creating && internalPassage(token,userId)) return;
+      const hazard=token.actor?.type==="hazard" || token.baseActor?.type==="hazard";
       const fields=Object.keys(foundry.utils.flattenObject(data));
-      if (fields.some(k=>/^flags\.pf1-reborn\.(?:formPending|polymorph|bodyReceipt)(?:\.|$)/.test(k.replace(/(?:==|-=)/g,"")))) {
+      if (creating) fields.push(...Object.keys(foundry.utils.flattenObject(token.toObject())));
+      if (formFlags(fields)) {
         if (creating || userId!==game.user.id) throw Error("Cannot transfer a form receipt");
         requireDirector();
       }
-      if (!creating && !Object.keys(data).some(k=>/^(?:==|-=)?(?:actorId|actorLink|delta)(?:\.|$)/.test(k))) return;
-      const {delta:stored,flags}=token.toObject();
-      const before={actorId:token.actorId,actorLink:token.actorLink,delta:stored,flags};
+      if (hazard) {
+        requireDirector();
+        if (game.user.id!==userId) throw Error("Mismatched hazard writer");
+        // v14 PrototypeToken has no hidden field. Hide the new document before it is saved.
+        if (creating && !token.hidden) token.updateSource({hidden:true});
+      }
+      if (!creating && !hazard && !Object.keys(data).some(k=>/^(?:==|-=)?(?:actorId|actorLink|delta)(?:\.|$)/.test(k))) return;
+      const {delta:stored,flags,hidden}=token.toObject();
+      const before={actorId:token.actorId,actorLink:token.actorLink,delta:stored,flags,hidden:hidden??token.hidden};
       if (creating) checkCreation(before,data,userId);
       const patch=creating?{}:foundry.utils.expandObject(data);
       const deltaKey=operation(patch,"delta");
@@ -233,7 +265,10 @@ export function initGuards() {
       const actor=changed?origin:token.actor;
       const image=(creating?origin:token.actor)?.toObject()??{};
       const base=origin?.toObject()??{};
-      const merged=next.actorLink?base:projectImage(base,next.delta??{},true,deltaKey && patch[deltaKey]);
+      const special=origin?.type==="hazard" || origin?.type==="loot";
+      const overlay=next.actorLink && !special?base:projectImage(base,next.delta??{},true,deltaKey && patch[deltaKey]);
+      if (special) specialToken(origin,overlay,next.hidden,userId);
+      const merged=next.actorLink?base:overlay;
       checkPresentation(merged,image,userId);
       const changes=additions(refs(image),refs(merged));
       if (authorize(token,data,creating,options,userId,[...extra,...changes])===false) return false;
@@ -241,13 +276,14 @@ export function initGuards() {
     }));
   }
   Hooks.on("preUpdateActorDelta",(doc,changes,options,userId)=>safeguard(()=>{
-    if (!relevant(changes)) return;
     const actor=doc.syntheticActor;
+    if (actor?.type!=="hazard" && doc.parent?.baseActor?.type!=="hazard" && !relevant(changes)) return;
     if (!actor) return false;
     const image=actor.toObject();
     const patch=foundry.utils.expandObject(changes);
     const delta=foundry.utils.mergeObject(doc.toObject(),patch,{inplace:false,applyOperators:true});
     const next=projectImage(doc.parent?.baseActor?.toObject()??{},delta,true,patch);
+    specialToken(doc.parent?.baseActor??actor,next,doc.parent?.hidden,userId);
     checkPresentation(next,image,userId);
     const added=additions(refs(image),refs(next));
     if (authorize(actor,changes,false,options,userId,added)===false) return false;

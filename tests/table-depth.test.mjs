@@ -6,7 +6,7 @@ import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, 
 import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
 import { dueLabels, treat, undoDepth, view } from "../src/depth/service";
 import { concentration, focusForm, resolveFocus } from "../src/depth/concentration";
-import { healthState, highlight, profile, restVitals, syncCon } from "../src/depth/health";
+import { healthState, highlight, manualMax, profile, restVitals, syncCon } from "../src/depth/health";
 import { restPatch } from "../src/character/sheet";
 import { difficulty } from "../src/lab/actions";
 import { activeHold, recordedHold } from "../src/lab/relations";
@@ -28,6 +28,8 @@ import { saveSecret } from "../src/core/hazard-store";
 import { deriveLink,setMaster,syncFollower } from "../src/core/followers";
 import { familiarSkills } from "../src/character/companion";
 import { stamp } from "../src/character/actor";
+import { bind,initDaily } from "../src/character/lifecycle";
+import { animal } from "../src/core/types";
 
 const scope="pf1-reborn",copy=structuredClone,id=n=>String(n).padStart(16,"0");
 afterEach(async()=>{await new Promise(resolve=>setTimeout(resolve,0));replaceCombatSizes(new Map());vi.unstubAllGlobals();vi.restoreAllMocks()});
@@ -128,6 +130,85 @@ it.each([false,true])("records a trap save, temp HP and reset state in one rever
   } else await undoHazard(h);
   expect(h.system.hazardKey).toBe(before);
   expect(a.system.hp).toMatchObject({value:9,temp:2});
+});
+it.each([true,false])("P16R1 restores a synthetic hazard target's inherited HP, inherited temp=%s",async inheritTemp=>{
+  const {a,h,turns,rolls}=await trapFixture();
+  const t=turns[0].token;
+  a.system.hp.temp=2;a.hasPlayerOwner=false;a.isToken=true;a.token=t;t.actorLink=false;
+  const hp=inheritTemp?{}:{temp:2};
+  t.baseActor={...a,isToken:false,system:copy(a.system)};
+  game.actors[0]=t.baseActor;
+  t.delta={toObject:()=>({system:{hp}})};t.toObject=()=>({delta:t.delta.toObject()});
+  t.update=async patch=>{
+    for(const [k,v] of Object.entries(patch)) {
+      const path=k.slice(6);
+      if(path.startsWith("system.hp.")) {
+        const key=path.split(".").at(-1).replace(/^(==|-=)/,"");
+        if(path.includes("-="))delete hp[key];else hp[key]=v;
+        a.system.hp[key]=hp[key]??t.baseActor.system.hp[key];
+      } else await a.update({[path]:v});
+    }
+    return t;
+  };
+  rolls.push(1);
+  await triggerHazard(h);expect(hp).toEqual({value:3,temp:0});
+  t.baseActor.system.hp.value++;
+  await expect(undoHazard(h)).rejects.toThrow("Conflict");
+  expect((await ledger()).at(-1).phase).toBe("done");
+  t.baseActor.system.hp.value--;
+  await undoHazard(h);
+  expect(hp).toEqual(inheritTemp?{}:{temp:2});
+});
+it.each([false,true])("P16R1 preserves HP at zero effective rank, previously eligible=%s",async eligible=>{
+  const {a,b}=fixture();
+  a.visible=b.visible=true;b.type="npc";b.system.build=null;
+  const choice={master:a.id,kind:"companion",offset:7,growth:7,evolutionPoints:0};
+  if (eligible) b.system.masterLink=deriveLink(a,choice);
+  b.system.hp={max:60,value:51,temp:0};
+  await setMaster(b,stamp(b),{...choice,offset:0});
+  expect(b.system.masterLink).toMatchObject({suspended:true,rank:0});
+  if (eligible) expect(animal(b.system)).toMatchObject({rank:7,suspended:true});
+  else expect(animal(b.system)).toBeUndefined();
+  expect(b.system.hp.value).toBe(51);
+  expect(manualMax(b.system,b.system,0)).toBe(60);
+  expect(manualMax(b.system,b.system,1)).toBe(55);
+});
+it("P16R1 retains the last eligible animal's HD, attacks and saves during suspension, not a default level one",async()=>{
+  const {a,b}=fixture();
+  a.visible=b.visible=true;b.type="npc";b.system.build=null;b.system.battle.level=1;
+  b.system.negativeLevels.temp=1;
+  const choice={master:a.id,kind:"companion",offset:7,growth:7,evolutionPoints:0};
+  b.system.masterLink=deriveLink(a,choice);
+  const original=wolf(7,undefined,b.system);
+  b.system.hp={value:original.values.hp,max:original.values.hp,temp:0};
+  await setMaster(b,stamp(b),{...choice,offset:0});
+  expect(profile(b,snapshot(b))).toMatchObject({hd:original.hd,status:"well"});
+  expect(animal(b.system)).toMatchObject({rank:7,growth:7,suspended:true});
+  expect(b.system.hp.value).toBe(original.values.hp);
+  await syncFollower(b);
+  expect(animal(b.system)).toMatchObject({rank:7,suspended:true});
+  await setMaster(b,stamp(b),choice);
+  expect(animal(b.system)).toMatchObject({rank:7,suspended:false});
+  expect(b.system.hp.value).toBe(original.values.hp);
+});
+it("P16R1 rejects quick binding before the prompt during combat",async()=>{
+  const {a,start}=fixture();start();
+  const input=foundry.applications.api.DialogV2.input=vi.fn(async()=>null);
+  await expect(bind(a)).rejects.toThrow("Blocked");
+  expect(input).not.toHaveBeenCalled();
+});
+it("P16R1 freezes old bond updates during combat",async()=>{
+  const {a,b,start}=fixture();start();b.type="npc";b.system.build=null;b.system.bond={master:a.id,rank:7};
+  game.settings.register=vi.fn();
+  const get=game.settings.get;
+  game.settings.get=(s,k)=>k==="summons"?[]:get(s,k);
+  const on=vi.spyOn(Hooks,"on");
+  vi.useFakeTimers();
+  try {
+    initDaily();on.mock.calls.find(([k])=>k==="updateActor")[1](a);
+    await vi.advanceTimersByTimeAsync(120);
+    expect(b.update).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers()}
 });
 it("compensates the trap state when the target vetoes a world HP update",async()=>{
   const {a,h,rolls}=await trapFixture();

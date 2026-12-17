@@ -22,7 +22,8 @@ export function deriveLink(master:Actor,choice:Choice):MasterLink {
   const base=hero?(choice.kind==="companion"?hero.companion:hero.level):master.system.creature?.level??master.system.battle.level;
   const level=base+choice.offset;
   const familiar=choice.kind==="familiar";
-  return masterSchema.parse({...choice,rank:Math.min(20,Math.max(1,level)),suspended:level<1,
+  const {master:owner,kind,offset,growth}=choice;
+  return masterSchema.parse({master:owner,kind,offset,growth,rank:Math.min(20,Math.max(0,level)),suspended:level<1,
     halfHP:familiar?Math.max(1,Math.floor(master.system.hp.max/2)):1,
     ranks:familiar?Object.fromEntries((hero?.ranks??[]).filter(r=>r.rank>0).map(r=>[r.id,r.rank])):{},
     evolutionPoints:choice.kind==="eidolon"?choice.evolutionPoints:0});
@@ -33,8 +34,8 @@ export function internalLink(a:Actor,next:MasterLink|null|undefined,userId:strin
   requireDirector();
   return true;
 }
-function occupied(pet:Actor,master?:Actor) {
-  const ids=new Set([pet.id,master?.id,pet.system.masterLink?.master].filter((s):s is string=>!!s));
+export function occupied(pet:Actor,master?:Actor) {
+  const ids=new Set([pet.id,master?.id,pet.system.masterLink?.master,pet.system.bond?.master].filter((s):s is string=>!!s));
   return [...game.combats].some(c=>(c.started || pending(c)) && c.turns.some(p=>ids.has(p.actor?.id??p.token?.actorId??"")));
 }
 function mayBind(pet:Actor,master?:Actor) {
@@ -43,16 +44,25 @@ function mayBind(pet:Actor,master?:Actor) {
       game.actors.get(pet.id)!==pet || master && (!validMaster(master) || game.actors.get(master.id)!==master) ||
       occupied(pet,master)) throw new LabError("Blocked");
 }
+function freezeCompanion(pet:Actor,next:MasterLink|null) {
+  if (next?.suspended && next.kind==="companion") {
+    const prior=animal(pet.system);
+    if (prior) next.paused={rank:prior.rank,growth:prior.growth};
+  }
+}
 async function writeLink(pet:Actor,next:MasterLink|null) {
+  freezeCompanion(pet,next);
   const raw=pet.toObject().system;
   const candidate={...raw,masterLink:next};
   const link=animal(candidate),drain=drainedLevels(pet);
   const max=link?Math.max(1,companionHP(link.rank,raw.rulings,animalStats(link,undefined,raw).values.hp)-5*drain):
     manualMax(candidate,raw,drain);
-  const hp=Math.min(max,pet.system.hp.value+max-pet.system.hp.max);
+  const hp=next?.paused?pet.system.hp.value:Math.min(max,pet.system.hp.value+max-pet.system.hp.max);
+  const patch:Record<string,unknown>={"system.==masterLink":next};
+  if (hp!==pet.system.hp.value) Object.assign(patch,{"system.hp.value":hp},invalidateHealth);
   writing.set(pet,next);
   try {
-    if (!await pet.update({"system.==masterLink":next,"system.hp.value":hp,...invalidateHealth}) ||
+    if (!await pet.update(patch) ||
         !equal(pet.system.masterLink,next) || pet.system.hp.value!==hp) throw new LabError("Uncertain");
   } finally {writing.delete(pet);}
 }
@@ -72,6 +82,7 @@ export async function syncFollower(pet:Actor) {
   const master=game.actors.get(prior.master);
   if (occupied(pet,master)) return;
   const next=master && validMaster(master)?deriveLink(master,prior):{...prior,suspended:true,ranks:{}};
+  freezeCompanion(pet,next);
   if (equal(next,prior)) return;
   mayBind(pet,master && validMaster(master)?master:undefined);
   await writeLink(pet,next);

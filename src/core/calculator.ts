@@ -22,7 +22,7 @@ export function estimate(h:Hazard,options:z.infer<typeof design>) {
   if (kind!=="mechanical") {
     if (kind==="device" && h.reset==="manual") throw new LabError("Manual");
     const auto=h.reset==="auto";
-    const price=kind==="spell"?0:h.cl*level*(auto?500:50)+materials*(auto?100:1);
+    const price=kind==="spell"?0:h.cl*(level||0.5)*(auto?500:50)+materials*(auto?100:1);
     return {average,damage,cr:1+Math.max(level,damage),price:price+fees,dc:25+level};
   }
   if (h.attack!==null && h.attack>20) throw new LabError("Manual");

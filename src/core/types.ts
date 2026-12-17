@@ -24,18 +24,26 @@ export const emptyHazard:Hazard={cr:1,perception:20,disable:20,trigger:"manual",
 export const masterSchema=z.strictObject({
   master:id,kind:z.enum(["companion","familiar","mount","eidolon"]),offset:z.int().min(-20).max(20),
   growth:z.literal([4,7]),evolutionPoints:z.int().min(0).max(100),
-  rank:z.int().min(1).max(20),suspended:z.boolean(),halfHP:z.int().min(1).max(1000000),
-  ranks:z.record(z.string().regex(/^[a-zA-Z0-9:_-]{1,90}$/),z.int().min(0).max(20))
+  rank:z.int().min(0).max(20),suspended:z.boolean(),halfHP:z.int().min(1).max(1000000),
+  paused:z.strictObject({rank:z.int().min(1).max(20),growth:z.literal([4,7])}).optional(),
+  ranks:z.custom<Record<string,number>>(v=>!!v && typeof v==="object" && !Array.isArray(v) &&
+    Object.keys(v).every(k=>!(k in Object.prototype))).pipe(
+      z.record(z.string().regex(/^[\p{L}\p{N}_-]+(?::[^.<>[\]@\p{C}]+)?$/u).max(128),z.int().min(0).max(20)))
 });
 export type MasterLink=z.infer<typeof masterSchema>;
 export type Pet={rank:number;growth:4|7;suspended?:boolean};
 export function animal(s:{masterLink?:MasterLink|null;bond?:Bond|null}):Pet|undefined {
   const link=s.masterLink;
-  if (link) return link.kind==="companion"?link:undefined;
+  if (link) {
+    if (link.kind!=="companion") return;
+    if (link.suspended) return link.paused && {...link.paused,suspended:true};
+    return link.rank>0?link:undefined;
+  }
   if (s.bond) return {...s.bond,growth:7};
 }
+export const art=z.string().max(2048).regex(/^(?!\/|.*(?:\.\.|:|\\|[<>\p{C}]))[^?#]+\.(?:png|webp|gif|jpg|jpeg|svg|avif)$/iu);
 export const formSchema=z.strictObject({
-  size:z.enum(sizes),portrait:z.string().max(2048).optional(),texture:z.string().max(2048).optional(),
+  size:z.enum(sizes),portrait:art.optional(),texture:art.optional(),
   name:z.string().trim().max(80),source:z.string().max(128)
 });
 export type ActivePolymorph=z.infer<typeof formSchema>;

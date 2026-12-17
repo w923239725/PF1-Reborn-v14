@@ -225,6 +225,58 @@ it.each(["player","other","offline","disabled"])("blocks %s before any private l
   await expect(savePresets({},{})).rejects.toThrow();
   expect(read).not.toHaveBeenCalled();expect(doc.update).not.toHaveBeenCalled();
 });
+it("P16R1 checks the party portrait before touching the active scene or combat and retries after token deletion",async()=>{
+  const {draft,gm,target,hero}=fixture(),api=tools(await menuData());
+  gm.role=4;CONST.USER_ROLES={GAMEMASTER:4};
+  await api.generate(api.preview(draft));
+  const [batch]=(await readPrep()).batches;
+  const t=[...target.tokens].find(t=>t.actor===hero);
+  t.parent=target;t.texture={src:"icons/test.svg"};t.width=t.height=2;
+  const form={name:"Test",size:"large",source:"gm",portrait:"icons/new.svg"};
+  const data={scene:target.id,token:t.id,actor:hero.uuid,linked:true,form,
+    before:{width:1,height:1,texture:t.texture.src,portrait:"icons/old.svg"}};
+  t.flags[scope].polymorph=data;
+  hero.system.activePolymorph=form;hero.img="icons/manual.svg";
+  let saved=data;
+  hero.getFlag=(_,key)=>key==="formBackup"?saved:undefined;
+  await expect(undoPrep(batch,clearEncounter,checkClear)).rejects.toThrow("Conflict");
+  expect((await readPrep()).batches[0].phase).toBe("done");
+  expect(game.combats.get(batch.combat)).toBeDefined();
+  expect(game.scenes.active).toBe(target);
+  hero.img=form.portrait;target.tokens.delete(t.id);
+  hero.update=vi.fn(async patch=>{
+    hero.img=patch.img;hero.system.activePolymorph=patch["system.==activePolymorph"];
+    if(`flags.${scope}.-=formBackup` in patch)saved=undefined;
+    return hero;
+  });
+  await undoPrep(batch,clearEncounter,checkClear);
+  expect(hero.img).toBe(data.before.portrait);
+  expect(saved).toBeUndefined();
+});
+it.each(["wallet","reference"])("P16R1 refuses to clear a generated chest with changed %s before deleting anything",async kind=>{
+  const {draft,target,storage}=fixture(),api=tools(await menuData());
+  await api.generate(api.preview(draft));
+  const [batch]=(await readPrep()).batches;
+  const chest=game.actors.get(batch.chest);
+  if(kind==="wallet")chest.system.wallet.cp++;
+  else storage.economyV1.push({id:"split",version:1,phase:"done",steps:[{kind:"item",actor:chest.id}]});
+  await expect(undoPrep(batch,clearEncounter,checkClear)).rejects.toThrow("Conflict");
+  expect(target.tokens.size).toBe(5);
+  expect(game.actors.get(chest.id)).toBe(chest);
+  expect((await readPrep()).batches[0].phase).toBe("done");
+  if(kind==="wallet")chest.system.wallet.cp--;
+  else storage.economyV1[0].phase="undone";
+  await undoPrep(batch,clearEncounter,checkClear);
+  expect(game.actors.get(chest.id)).toBeUndefined();
+});
+it("P16R1 filters linked followers from encounter pack candidates before loading documents",async()=>{
+  fixture();
+  const pack={collection:"test.npcs",visible:true,documentName:"Actor",testUserPermission:()=>true,
+    getIndex:async({fields})=>[{_id:id(90),type:"npc",name:"Linked",system:{creature:{challengeRating:1},
+      ...(fields.includes("system.masterLink.master") && {masterLink:{master:id(4)}})}}]};
+  game.packs.set(pack.collection,pack);
+  expect((await menuData()).npcs.some(r=>r.name==="Linked")).toBe(false);
+});
 it("commits NPCs and loot before party and activation, then removes only owned handles",async()=>{
   const {draft,target,old,original,order,music}=fixture(),api=tools(await menuData());
   await api.generate(api.preview(draft));

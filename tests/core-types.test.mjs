@@ -1,5 +1,6 @@
 import {afterEach,expect,it,vi} from "vitest";
-import {animal,emptyHazard} from "../src/core/types";
+import {animal,emptyHazard,masterSchema} from "../src/core/types";
+import * as forms from "../src/core/forms";
 import {animalStats,wolf} from "../src/character/companion";
 import {stature} from "../src/character/stature";
 import {estimate} from "../src/core/calculator";
@@ -9,6 +10,15 @@ import {sizes} from "../src/rules/size";
 
 afterEach(()=>vi.unstubAllGlobals());
 const options={kind:"mechanical",level:3,multiple:false,rounds:1,extraCR:0,materials:25,fees:10};
+it("P16R1 prices a cantrip at half a spell level without changing its CR",()=>{
+  expect(estimate({...emptyHazard,reset:"none",cl:1},{...options,kind:"device",level:0,materials:0,fees:0})).toMatchObject({cr:1,price:25,dc:25});
+});
+it("P16R1 preserves official and localized familiar skill keys, without executable fragments",()=>{
+  const ranks={"perform:string instruments":3,"profession:stable master":4,"craft:古代 陶器":2};
+  expect(masterSchema.shape.ranks.parse(ranks)).toEqual(ranks);
+  for (const key of ["constructor","__proto__","craft:<script>","craft:a.b","craft:\n"])
+    expect(masterSchema.shape.ranks.safeParse({[key]:2}).success).toBe(false);
+});
 it("uses the CRB mechanical thresholds and never prices a nonpositive rating",()=>{
   expect(estimate({...emptyHazard,save:"none"},options).price).toBeNull();
   expect(estimate({...emptyHazard,perception:25,disable:26,dc:30,count:3,reset:"auto"},options))
@@ -40,6 +50,8 @@ it.each([[4,"small","medium",4,6],[7,"medium","large",6,8]])("applies advancemen
 function scene(linked=true) {
   const owner={id:"a",uuid:"Actor.a",type:"npc",img:"icons/a.svg",items:[],system:{activePolymorph:null}};
   const actor=linked?owner:{...owner,uuid:"Scene.x.Token.t.Actor.a",system:{...owner.system},isToken:true};
+  const actorFlags={};
+  actor.getFlag=(_,key)=>actorFlags[key];
   const s={id:"x",tokens:[]},flags={};
   const t={id:"t",parent:s,actorId:"a",actor,actorLink:linked,width:1,height:1,texture:{src:"icons/b.svg"},
     getFlag:(_,key)=>flags[key],toObject:()=>({delta:null})};
@@ -53,16 +65,48 @@ function scene(linked=true) {
     }
     return t;
   });
-  actor.update=vi.fn(async patch=>{actor.img=patch.img;actor.system.activePolymorph=patch["system.==activePolymorph"];return actor});
+  actor.update=vi.fn(async patch=>{
+    if ("img" in patch) actor.img=patch.img;
+    if ("system.==activePolymorph" in patch) actor.system.activePolymorph=patch["system.==activePolymorph"];
+    if(patch["flags.pf1-reborn.==formBackup"])actorFlags.formBackup=patch["flags.pf1-reborn.==formBackup"];
+    if("flags.pf1-reborn.-=formBackup" in patch)delete actorFlags.formBackup;
+    return actor;
+  });
   s.tokens.push(t);s.tokens.get=id=>s.tokens.find(t=>t.id===id);
   const scenes=[s];scenes.active=s;scenes.get=id=>scenes.find(s=>s.id===id);
   const gm={isGM:true,id:"gm",role:4,active:true};
   const c={id:"c",scene:s,active:true,started:true,turn:0,round:1,turns:[{id:"p",token:t,actor}],getFlag:()=>undefined};
   vi.stubGlobal("game",{ready:true,scenes,combats:[c],user:gm,users:new Map([[gm.id,gm]]),settings:{get:()=>gm.id},socket:{connected:true}});
+  game.actors=Object.assign([owner],{get:id=>id===owner.id?owner:undefined});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   return {t,c,flags,owner,actor,scenes};
 }
 const shape={size:"large",portrait:"icons/c.svg",texture:"icons/d.svg",name:"test",source:"gm"};
+it("P16R1 preserves an intact 1.4.18 token-only form before scene cleanup",async()=>{
+  const {t,actor,flags,scenes}=scene();
+  flags.polymorph={scene:"x",token:"t",actor:actor.uuid,linked:true,
+    before:{width:1,height:1,portrait:actor.img,texture:t.texture.src},form:shape};
+  actor.img=shape.portrait;actor.system.activePolymorph=shape;
+  t.texture.src=shape.texture;t.width=t.height=2;
+  await forms.preserveLinkedForm(t);
+  expect(actor.getFlag("pf1-reborn","formBackup")).toEqual(flags.polymorph);
+  scenes.pop();game.combats=[];
+  await forms.restoreDetached(actor);
+  expect(actor.img).toBe("icons/a.svg");
+  expect(actor.system.activePolymorph).toBeNull();
+});
+it("P16R1 restores a linked world actor after the sole token and scene disappear",async()=>{
+  const {t,actor,scenes}=scene();
+  await setPolymorph(t,shape);
+  expect(actor.getFlag("pf1-reborn","formBackup")?.before.portrait).toBe("icons/a.svg");
+  scenes.pop();game.combats=[];
+  actor.img="icons/manual.svg";
+  await expect(forms.restoreDetached(actor)).rejects.toThrow("Conflict");
+  actor.img=shape.portrait;
+  await forms.restoreDetached(actor);
+  expect(actor.img).toBe("icons/a.svg");expect(actor.system.activePolymorph).toBeNull();
+  expect(actor.getFlag("pf1-reborn","formBackup")).toBeUndefined();
+});
 it("maps all nine sizes to physical grid spaces",()=>{
   expect(sizes.map(squares)).toEqual([0.1,0.2,0.5,1,1,2,3,4,6]);
 });

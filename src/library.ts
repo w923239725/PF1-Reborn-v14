@@ -106,7 +106,8 @@ export async function search(query: string, book?: string, level?:number, ranked
       const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
       if (entry?!matchesEntry(entry):external?![external.en.name,external.cn.name,external.contentId].some(matches):!matches(item.name)) continue;
       if (pack.documentName==="Actor" && (!game.user.isGM || !identity)) {
-        if (!game.user.isGM && (item.system?.secret || item.prototypeToken?.hidden || item.system?.bond?.master) || !readable(pack)) continue;
+        if (!game.user.isGM && (item.system?.secret || item.prototypeToken?.hidden || item.system?.bond?.master ||
+            item.system?.masterLink?.master) || !readable(pack)) continue;
         const document=await pack.getDocument(item._id);
         if (!document || !("prototypeToken" in document) || !readable(pack) ||
             !(game.user.isGM?searchable(document):publicTemplate(document))) continue;

@@ -190,3 +190,189 @@ it("uses the GM's v13 actor prototype to export safe online delta provenance wit
   const withoutCore=rows.map(({core,...row})=>row);
   expect((await readImport(await makeZip(older,withoutCore,{}))).rows.every(row=>!row.core)).toBe(true);
 });
+
+it.each(["pf1","pf2e"])("P16R1 H2 marks unknown HD on %s NPCs and on tokens that first acquire negative levels",async source=>{
+  const negativeLevels={temp:1,permanent:0};
+  const drained=actor("Drained","Drained",{attributes:{hp},negativeLevels});
+  const base=actor("Base","Undrained",{attributes:{hp}});
+  const override=token("DrainedToken","Base",{system:{negativeLevels}});
+  const linked=token("LinkedToken","Base",override.delta,true);
+  const t=await readImport(database(source,[drained,base],{"data/scenes.db":encode(scene([override,linked]))}));
+  const {mapped}=await findings(t);
+  expect(mapped("Drained")).toMatchObject({type:"npc",system:{creature:{level:0},negativeLevels}});
+  expect(mapped("Undrained").system.creature?.level).not.toBe(0);
+  expect(mapped("DrainedToken").delta.system).toMatchObject({creature:{level:0},negativeLevels});
+  expect(mapped("LinkedToken").delta).toBeUndefined();
+});
+
+it.each(["npc","character"])("P16R1 H2 keeps verified class HD on a manual %s and its drained token",async type=>{
+  const negativeLevels={temp:1,permanent:0};
+  const hd={_id:"RacialHD",name:"Racial HD",type:"class",system:{level:4,hp:24}};
+  const base=actor("Known","Known HD",{attributes:{hp},negativeLevels},{type,items:[hd]});
+  const mark=token("KnownToken","Known",{system:{negativeLevels:{temp:2}}});
+  const t=await readImport(database("pf1",[base],{"data/scenes.db":encode(scene([mark]))}));
+  const {mapped}=await findings(t);
+  const system=mapped("Known HD").system,delta=mapped("KnownToken").delta.system;
+  expect(system.creature?.level??system.battle?.level).toBe(4);
+  expect(delta).toMatchObject({negativeLevels:{temp:2,permanent:0}});
+  expect(delta.creature?.level??delta.battle?.level??system.creature?.level??system.battle?.level).toBe(4);
+});
+it("P16R1 marks unknown HD on fixed PCs and independent drained tokens",async()=>{
+  const negativeLevels={temp:1,permanent:0};
+  const docs=[actor("PC","PC",{attributes:{hp},negativeLevels},{type:"character"}),
+    actor("Base","Base",{attributes:{hp}},{type:"character"})];
+  const override=token("Independent","Base",{system:{negativeLevels}});
+  const {mapped}=await findings(await readImport(database("pf1",docs,{"data/scenes.db":encode(scene([override]))})));
+  expect(mapped("PC").system.creature?.level).toBe(0);
+  expect(mapped("Independent").delta.system.creature?.level).toBe(0);
+});
+it("P16R1 fills blank SR from defense text and flags conflicting explicit SR",async()=>{
+  const docs=[{formula:"",total:0},{formula:"15",total:15}].map((sr,i)=>actor(`SR${i}`,`SR${i}`,
+    {attributes:{hp,sr},traits:{defenses:"DR 5/magic; SR 18"}}));
+  const {mapped,plan}=await findings(await readImport(database("pf1",docs)));
+  expect(mapped("SR0").system.battle.sr).toBe(18);
+  expect(mapped("SR1").system.battle.sr).toBe(15);
+  expect(plan("SR1").notes.join(" ")).toMatch(/SR.*冲突/);
+});
+
+const hiddenLoot={
+  _id:"Hidden",type:"loot",name:"P16SecretName",img:"worlds/core-import/P16SecretImage.png",
+  _stats:{compendiumSource:"Compendium.pf1.items.Item.P16SecretLink"},
+  system:{quantity:2,weight:1,description:{value:"P16SecretText @UUID[Item.P16SecretBodyLink]"}}
+};
+const hiddenPile=items=>actor("Pile","Test pile",{},{
+  flags:{"item-piles":{data:{enabled:true,type:"pile"}}},items
+});
+const visibleLoot={_id:"Visible",name:"Visible gear",type:"loot",system:{quantity:2,weight:1,identified:true}};
+function expectHiddenShell(row,uuid) {
+  expect(row).toMatchObject({uuid,kind:"Item",unidentified:true,links:[]});
+  expect(row.name).toMatch(/未鉴定|未辨识|未识别|unidentified/i);
+  expect(row.body).toBeUndefined();
+  expect(row.img).toBeUndefined();
+  expect(row.notes.join(" ")).toMatch(/未鉴定|未辨识|未识别|unidentified/i);
+  expect(JSON.stringify(row)).not.toMatch(/P16Secret|sealed/i);
+}
+
+it.each([
+  ["PF1 identified:false","pf1",{identified:false},{}],
+  ["Item Piles unidentified flag","pf1",{},{"item-piles":{item:{identified:false}}}],
+  ["PF2e unidentified status","pf2e",{identification:{status:"unidentified",unidentified:{name:"P16SecretAlias"}}},{}]
+])("P16R1 M2 redacts offline loot (%s) and keeps its shell out of mapped inventory",async(_label,source,identification,flags)=>{
+  const item={...hiddenLoot,flags,system:{...hiddenLoot.system,...identification}};
+  const t=await readImport(database(source,[hiddenPile([item,visibleLoot])],{[hiddenLoot.img]:new Uint8Array([1,2,3])}));
+  const {plans,plan,mapped}=await findings(t);
+  const hidden=plans.find(p=>p.row.uuid==="Actor.Pile.Item.Hidden");
+  expectHiddenShell(hidden.row,"Actor.Pile.Item.Hidden");
+  expect(hidden.type).toBe("Archive");
+  expect(t.manifest.media.map(m=>m.path)).not.toContain(hiddenLoot.img);
+  expect(plan("Visible gear").type).toBe("Item");
+  if (source==="pf1") expect(mapped("Visible gear")).toMatchObject({type:"gear",system:{quantity:2}});
+});
+
+it("P16R1 M2 redacts an online PF1 unidentified item before collecting text, references or media",async()=>{
+  vi.stubGlobal("Hooks",{on:()=>{}});
+  vi.stubGlobal("document",{createElement:()=>({
+    set innerHTML(text) {this.content={textContent:text,querySelectorAll:()=>[]};}
+  })});
+  const {snapshot}=await import("../src/exchange/exporter");
+  const raw={...hiddenLoot,system:{...hiddenLoot.system,identified:false}};
+  const liveItem={...raw,uuid:"Actor.Pile.Item.Hidden",documentName:"Item",toObject:()=>raw};
+  const pile=hiddenPile([raw]);
+  const paths=new Set();
+  const rows=snapshot({...pile,uuid:"Actor.Pile",documentName:"Actor",items:[liveItem],toObject:()=>pile},"actors",paths);
+  const t=await readImport(await makeZip(transferHeader,rows,{}));
+  const {plans}=await findings(t);
+  const hidden=plans.find(p=>p.row.uuid===liveItem.uuid);
+  expectHiddenShell(hidden.row,liveItem.uuid);
+  expect(hidden.type).toBe("Archive");
+  expect(paths.size).toBe(0);
+  const older={...transferHeader,exporter:"1.4.18"};
+  await expect(makeZip(older,rows,{})).rejects.toThrow("Invalid unidentified item");
+  const prior=await readImport(await makeZip(older,rows.filter(r=>!r.unidentified),{}));
+  expect(prior.rows[0].core).toEqual({kind:"loot"});
+
+  const gm={id:"gm",isGM:true,active:true};
+  vi.stubGlobal("game",{user:gm,users:new Map([[gm.id,gm]]),settings:{get:()=>gm.id},socket:{connected:true}});
+  vi.stubGlobal("foundry",{utils:{fromUuid:async()=>null}});
+  const create=vi.fn();
+  vi.stubGlobal("CONFIG",{Item:{documentClass:{create}},JournalEntry:{documentClass:{create}}});
+  const {prepare,migrate}=await import("../src/exchange/importer");
+  const prepared=await prepare(t,new Map([["Actor.Pile",{action:"skip"}]]),new Map());
+  const result=await migrate(t,prepared,{secret:"archive-test",limit:10,stop:()=>false,progress:()=>{},media:false});
+  expect(prepared.links.has(liveItem.uuid)).toBe(false);
+  expect(result.entries.find(e=>e.source===liveItem.uuid)).toMatchObject({status:"review"});
+  expect(result.created).toBe(0);
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("P16R1 M7 combines DR-only native arrays, empty trait fields and per-energy text facets",async()=>{
+  const nativeDR={amount:5,requires:["magic"],match:"all"};
+  const doc=actor("Guards","Layered defenses",{
+    attributes:{hp,resistances:[{type:"cold",value:7}]},
+    defenseArray:{dr:[nativeDR],conceal:20},
+    traits:{eres:{value:[]},di:{value:[]},defenses:"Immune cold; Resist fire 5; Vulnerability to fire"},
+    immunities:[{type:"acid"}]
+  });
+  const t=await readImport(database("pf1",[doc]));
+  expect(t.rows[0].core.defenseArray).toMatchObject({conceal:20,dr:[nativeDR],energy:expect.arrayContaining([
+    {type:"acid",resistance:0,immune:true,vulnerable:false},
+    {type:"cold",resistance:7,immune:true,vulnerable:false},
+    {type:"fire",resistance:5,immune:false,vulnerable:true}
+  ])});
+});
+
+it("P16R1 M7 warns on conflicting resistance without taking the stronger value or losing other facets",async()=>{
+  const doc=actor("Conflict","Defense conflict",{attributes:{hp},traits:{dr:"5/magic",
+    eres:{value:{fire:12}},defenses:"Resist fire 4, cold 6; Immune fire"}});
+  const t=await readImport(database("pf1",[doc]));
+  const row=t.rows[0],{dr,energy}=row.core.defenseArray;
+  expect(dr).toEqual([{amount:5,requires:["magic"],match:"all"}]);
+  expect(energy).toEqual(expect.arrayContaining([
+    expect.objectContaining({type:"cold",resistance:6}),expect.objectContaining({type:"fire",immune:true})
+  ]));
+  expect(energy.find(e=>e.type==="fire").resistance).toBeLessThanOrEqual(4);
+  const {mapped}=await findings(t);
+  expect(mapped("Defense conflict").system.energy?.fire?.resistance??0).toBeLessThanOrEqual(4);
+  expect(row.notes.join(" ")).toMatch(/冲突|不一致|conflict|disagree/i);
+});
+
+it("P16R1 M8 prefers verified SR totals online and offline and flags a literal disagreement",async()=>{
+  vi.stubGlobal("Hooks",{on:()=>{}});
+  const {snapshot}=await import("../src/exchange/exporter");
+  const stored=actor("Resistant","SR check",{attributes:{hp,sr:{formula:"17",total:19}}});
+  const formula="@attributes.hd.total + 8";
+  const expression=actor("Expression","Expression",{attributes:{hp,sr:{formula,total:22}}});
+  const offline=await readImport(database("pf1",[stored,expression]));
+  const live={...stored.system,attributes:{hp,sr:{formula:"17",total:23}}};
+  const online={...stored,uuid:"Actor.Resistant",documentName:"Actor",system:live,toObject:()=>stored};
+  const onlineExpression={...expression,uuid:"Actor.Expression",documentName:"Actor",toObject:()=>expression};
+  const rows=[online,onlineExpression].flatMap(doc=>snapshot(doc,"actors",new Set()));
+  const current=await readImport(await makeZip(transferHeader,rows,{}));
+  for (const [t,sr] of [[offline,19],[current,23]]) {
+    const row=t.rows.find(r=>r.name==="SR check");
+    expect(row.core.sr).toBe(sr);
+    if (row.actor.offline) expect(row.actor.offline.sr).toBe(sr);
+    expect(row.notes.join(" ")).toMatch(/SR.*(?:不一致|不同|冲突|差异|disagree|mismatch)/i);
+    expect((await findings(t)).mapped("SR check").system.battle.sr).toBe(sr);
+    const opaque=t.rows.find(r=>r.name==="Expression");
+    expect(opaque.core.sr).toBe(22);
+    expect(JSON.stringify(opaque)).not.toContain(formula);
+  }
+});
+
+it("P16R1 M9 imports explicitly current trait text and structured legacy injuries but not attack recipes",async()=>{
+  const recipe="Adder venom (Fort DC 16, onset 1 minute, frequency every minute, effect 1 Con damage, cure 2 consecutive saves)";
+  const base=actor("Exposed","Exposed",{attributes:{hp},afflictions:[poison],
+    traits:{poison:recipe,disease:`Disease: ${disease}\nCurrent disease: ${disease.replace("Ash fever","Bog fever")}`}});
+  const legacy=actor("LegacyPoison","Legacy poison",{attributes:{hp},poison});
+  const clean=actor("Clean","Clean",{attributes:{hp}});
+  const mark=token("RecipeOnly","Clean",{system:{traits:{poison:{...poison,name:"Passive venom"}}}});
+  const t=await readImport(database("pf1",[base,legacy,clean],{"data/scenes.db":encode(scene([mark]))}));
+  const {mapped,plan}=await findings(t);
+  expect(mapped("Exposed").system.survival.afflictions.map(a=>a.name).sort()).toEqual(["Bog fever","Glass nettle"]);
+  expect(mapped("Legacy poison").system.survival.afflictions).toEqual([expect.objectContaining(poison)]);
+  expect(plan("Exposed").notes.join(" ")).toMatch(/毒病|affliction/i);
+  expect(plan("RecipeOnly").row.core?.afflictions).toBeUndefined();
+  expect(mapped("RecipeOnly").delta).toBeUndefined();
+  expect(plan("RecipeOnly").notes.join(" ")).toMatch(/毒病|affliction/i);
+});

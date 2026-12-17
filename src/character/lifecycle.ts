@@ -8,7 +8,7 @@ import type { Actor } from "./actor";
 import { animalStats, companionHP } from "./companion";
 import { aligned, canCross, mapStamp } from "../lab/space";
 import { approval } from "../governance/changes";
-import { deriveLink, syncFollower } from "../core/followers";
+import { deriveLink, occupied, syncFollower } from "../core/followers";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -25,6 +25,7 @@ export function due(s:Summon,time:number,combat?:foundry.documents.Combat) {
 
 export async function bind(master:Actor) {
   requireDirector();
+  if (occupied(master)) throw new LabError("Blocked");
   const expected = stamp(master);
   const data=await input(t("companion"),`<p>${esc(master.name)}</p><select name="growth">
     <option value="7">${t("wolf")} · 7</option><option value="4">${cn()?"小型猫科":"Small cat"} · 4</option></select>`);
@@ -32,6 +33,7 @@ export async function bind(master:Actor) {
   await turnWrite(async()=>{
     requireDirector();
     guard(master,expected);
+    if (occupied(master)) throw new LabError("Blocked");
     const existing = [...game.actors].find(a=>a.system.bond?.master===master.id ||
       a.system.masterLink?.kind==="companion" && a.system.masterLink.master===master.id);
     if (existing) { await existing.sheet.render({force:true}); return; }
@@ -184,7 +186,7 @@ async function synchronize(pet:Actor) {
     if (!old || pet.type!=="npc" || pet.system.build) return;
     const master = game.actors.get(old.master);
     const rank = master?.system.build ? character(master).companion : 0;
-    if ([...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor===pet || p.actor===master))) return;
+    if (occupied(pet,master)) return;
     if (!rank) {
       if (!old.suspended) {
         checkGM();

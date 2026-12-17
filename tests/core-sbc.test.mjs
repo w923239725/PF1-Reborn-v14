@@ -55,6 +55,14 @@ const proven={
   sr:19,negativeLevels:{temp:1,permanent:2}
 };
 const reviewForm=b=>({name:b.name,...b.source,review:true});
+it("P16R1 distinguishes two checks per day from a two-day interval",()=>{
+  const parse=f=>parseCoreText(`Active Disease: Bog fever (Fort DC 15; onset 1 day; frequency ${f}; effect 3 hp damage; cure 1 save)`);
+  expect(parse("every 2 days").core.afflictions[0].interval).toBe(2);
+  expect(parse("1/day").core.afflictions[0].interval).toBe(1);
+  const twice=parse("2/day");
+  expect(twice.core.afflictions).toBeUndefined();
+  expect(twice.notes.join(" ")).toMatch(/手裁/);
+});
 afterEach(()=>vi.unstubAllGlobals());
 
 it.each([[en,"Briar venom","Bog fever"],[cn,"荆棘毒","沼泽热"]])("parses equivalent declared core mechanics: %s", (raw,poison,disease)=>{
