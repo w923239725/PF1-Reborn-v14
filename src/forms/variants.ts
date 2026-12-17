@@ -100,5 +100,6 @@ export function variantFor(base:RecordData,use:Summon) {
     r.spellLike.push({ref:"irresistible-dance",frequency:"day",uses:1,cl:8,dc:21});
     variant.arrows={pool:r.abilities.cha,dc:15,minutes:5,damage:0};
   } else throw Error("Unsupported required summon variant");
+  r.speeds=Object.fromEntries(Object.entries(r.speed).filter(([k])=>["fly","swim","climb","burrow"].includes(k)));
   return {record:r,variant};
 }

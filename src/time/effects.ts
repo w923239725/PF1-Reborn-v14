@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { conditions } from "../rules/encounter";
 import { byId, allSpells as spells } from "../spells/catalog";
-import { rounds } from "../spells/schema";
-import { scale, type Bonus } from "../spells/engine";
+import { rounds, scale } from "../spells/schema";
+import type { Bonus } from "../spells/engine";
 import { energyTypes } from "../rules/mitigation";
 
 const timer=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),end:z.int(),level:z.int().min(1).max(20),
@@ -28,12 +28,17 @@ export function timers(a:foundry.documents.Actor) {
     !conditions.some(k=>k===v.key):!timedSpells.some(s=>s.id===v.key))) throw new RangeError("timer");
   return values;
 }
+// Membership, not the clock, is authoritative until the GM settles expiry.
 export function visibleTimers(a:foundry.documents.Actor) {
   try {return timers(a);}
   catch {
     console.warn("Reborn | Invalid timed effects ignored",a.uuid);
     return [];
   }
+}
+export function timerLabel(row:Timed,seconds:string) {
+  const left=Math.ceil(row.end-game.time.worldTime);
+  return left>0?`${left} ${seconds}`:game.i18n.localize("Reborn.Time.awaiting");
 }
 export function timerBonuses(v:Timed):Bonus[] {
   if (v.kind!=="spell") return [];

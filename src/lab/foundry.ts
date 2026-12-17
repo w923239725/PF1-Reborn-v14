@@ -22,7 +22,7 @@ import { guards } from "../defense/guards";
 import { activeTurn } from "./turn";
 import { start, finish, signature, costFor } from "./battle";
 import { interrupt } from "./clock";
-import { change } from "./battle-ledger";
+import { hitChange } from "./battle-ledger";
 import { events } from "./battle-state";
 import { publishAttack } from "./attack";
 import { confirm } from "../spells/display";
@@ -272,7 +272,8 @@ async function reviewLocked(message: LabMessage) {
         damage:result.mixed && result.override===null?result.mixed.packets:[{type:result.damageType??"physical",amount:result.loss}]}};
       if (!result.hit && result.die===1) missed(e.results[recipient.id]);
       e.uses=result.uses;
-      if (result.loss) e.changes.push(change(recipient,remaining(live.state,result.loss)));
+      if (result.loss || result.minimumNonlethal)
+        e.changes.push(hitChange(recipient,remaining(live.state,result.loss),Number(result.minimumNonlethal)));
       await finish(turn,before,e,window?costFor(turn,origin,e,"standard"):undefined);
       await publishAttack(e,origin.token.name,recipient.token.name,result);
       return true;

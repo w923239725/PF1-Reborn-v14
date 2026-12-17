@@ -14,6 +14,7 @@ import { defaultLoadout, loadout } from "../src/rules/loadout";
 import { body } from "../src/rules/size";
 import { emptyPolicy } from "../src/governance/policy";
 import { slot } from "../src/spells/books";
+import { advance, plan, tick } from "../src/time/panel";
 
 const find=key=>examples.find(c=>c.contentId===key);
 const id=n=>String(n).padStart(16,"0");
@@ -55,6 +56,20 @@ it("augments derived STR, CON, Fort, HP, attack and applies HD thresholds withou
   expect(dog).toEqual(before);
 });
 
+it("merges intrinsic defenses without duplicating DR or passing the creature's feats to shape users",()=>{
+  const wolf=find("wolf"),c={...wolf,hd:5,sr:17,criticalImmune:true,speeds:{swim:20},
+    attacks:[{...wolf.attacks[0],ability:"dex"}],
+    defenseArray:{...find("lemure").defenseArray,dr:[{amount:8,requires:["evil"],match:"any"}]}};
+  const result=summonStats(c,false,"celestial");
+  expect(result.creature).toMatchObject({creatureType:"animal",traits:[]});
+  expect(result.loadout).toMatchObject({criticalImmune:true,profiles:[{ability:"dex",trip:true,bonus:3,flat:1}]});
+  expect(result.battle.sr).toBe(17);expect(result.summary).toContain("swim 20");
+  expect(result.defenseArray.dr).toEqual(c.defenseArray.dr);
+  expect(result.defenseArray.energy.map(e=>e.type).sort()).toEqual(["acid","cold","electricity","fire"]);
+  expect(result.defenseArray.energy.find(e=>e.type==="fire").immune).toBe(true);
+  const [bite]=shapeFor(c,"beast",1).attacks;
+  expect(bite.trip).toBeUndefined();expect(bite.ability).toBeUndefined();
+});
 it("melds physical gear without replacing BAB, hit points, ranks, mental scores or permanent equipment",()=>{
   const build={version:1,flexible:"wis",race:"human",scores:{str:12,dex:12,con:12,int:12,wis:12,cha:12},
     steps:[{job:"druid",die:7,ranks:{perception:1},choice:"animal",variants:[],feats:[]}]};
@@ -215,7 +230,7 @@ it.each(["health","turn"])("P16.5A-R1 blocks player dismissal on invalid %s but 
   await expect(execute(r,f.user)).rejects.toThrow();
   expect(f.row.spent).toHaveLength(1);
   await execute(r,game.user);
-  expect(f.row.spent).toHaveLength(0);
+  expect(f.row.spent).toHaveLength(1);
 });
 function undoFixture(f) {
   const key=id(70),event={id:key,formBatch:true,phase:"done",gm:game.user.id,kind:"cast",source:id(71),changes:[],targets:[],
@@ -365,7 +380,7 @@ it("rechecks scene, authorization and P10 before rolling, even after a valid pre
   expect(f.roll).not.toHaveBeenCalled();
   expect(f.row.spent).toEqual([]);
 });
-it("places under one reservation, rejects repeated indices and refunds only its own slot",async()=>{
+it("places under one reservation, rejects repeated indices and retains the slot at expiry",async()=>{
   const f=fixture(),first=await execute(f.action,f.user);
   expect(first).toMatchObject({count:3,placed:1});
   const more={...f.action,cell:{x:700,y:500},next:{id:first.id,index:1}};
@@ -382,8 +397,53 @@ it("places under one reservation, rejects repeated indices and refunds only its 
   expect(expired(b)).toBe(true);
   await clearBatch(rows,b);
   expect(issuedSummon(live)).toBe(false);
-  expect([f.tokens.size,f.actors.size,f.row.spent.length]).toEqual([1,1,0]);
+  expect([f.tokens.size,f.actors.size,f.row.spent.length]).toEqual([1,1,1]);
   expect(await batches()).toEqual([]);
+});
+it.each(["skip","natural","death","end","undo"])("keeps summon cleanup and refunds independent: %s",async mode=>{
+  const f=fixture(),hooks={},first=await execute(f.action,f.user);
+  game.ready=true;game.world={id:"world"};
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{hooks[name]=fn}});
+  vi.stubGlobal("localStorage",{getItem:()=>null,setItem:vi.fn()});
+  const get=game.settings.get;
+  game.settings.get=(s,k)=>k==="summons"?[]:get(s,k);
+  game.time.advance=async(n,options)=>{game.time.worldTime+=n;tick(game.time.worldTime,n,options);hooks.updateWorldTime()};
+  const at=async(to,summons)=>advance(await plan(game.time.worldTime,to,{effects:false,summons,rest:[],craft:false}));
+  const counts=async()=>[f.tokens.size,f.actors.size,f.row.spent.length,(await batches()).length];
+  initExpiry();
+  vi.useFakeTimers();
+  try {
+    const [b]=await batches();
+    if(mode==="skip"){
+      await at(60,false);hooks.ready();hooks.updateCombat();
+      await vi.advanceTimersByTimeAsync(500);
+      await game.time.advance(1);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await counts()).toEqual([2,2,1,1]);
+      await at(62,true);
+    }else if(mode==="natural")await game.time.advance(60);
+    else if(mode==="death"){f.tokens.delete(b.tokens[0]);hooks.deleteToken();}
+    else {
+      b.combat=id(85);b.round=6;
+      await save([b]);
+      if(mode==="undo")await reverseBatch(first.id,b.combat);
+      else hooks.deleteCombat();
+    }
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await counts()).toEqual([1,1,mode==="undo"?0:1,0]);
+  } finally {vi.useRealTimers();}
+});
+it.each(["active","pending","assistant"])("protects a seconds batch in the clock planner: %s",async mode=>{
+  const f=fixture();
+  await execute(f.action,f.user);
+  const [b]=await batches(),get=game.settings.get;
+  game.settings.get=(s,k)=>k==="summons"?[]:get(s,k);
+  if(mode==="assistant") game.user.role=3;
+  else game.combats.push({started:true,turns:[{token:f.tokens.get(b.tokens[0])}],
+    getFlag:(_,k)=>k==="events"&&mode==="pending"?[{phase:"applying"}]:undefined});
+  const preview=await plan(0,60,{effects:false,summons:true,craft:false,rest:[]});
+  expect(preview.batches).toEqual([]);expect(preview.blocked).toBe(mode==="assistant"?0:1);
+  expect(f.tokens.size).toBe(2);expect(f.row.spent).toHaveLength(1);
 });
 it("compensates a refused first placement and never deletes a foreign replacement",async()=>{
   const f=fixture(),create=f.scene.createEmbeddedDocuments;

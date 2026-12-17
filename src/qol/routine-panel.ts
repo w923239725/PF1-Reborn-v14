@@ -2,7 +2,7 @@ import { designated } from "../character/actor";
 import { LabError, type Failure } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
 import { energyTypes } from "../rules/mitigation";
-import { roster, runRoutine, undoRoutine } from "./routine";
+import { roster, routineCasterIssue, RoutineCasterError, runRoutine, undoRoutine } from "./routine";
 import { routine, type Cast, type Choice, type Roster, type Routine } from "./routine-model";
 
 type Entry = Partial<Omit<Cast, "targets">> & Pick<Cast, "targets">;
@@ -229,6 +229,8 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
     li.dataset.routineEntry = String(index);
     const box = el("fieldset");
     box.append(el("legend", say(`施法 ${index + 1}`, `Cast ${index + 1}`)));
+    const issue = rosterRead && entry.caster && routineCasterIssue(entry.caster);
+    if (issue) box.append(part(el("p", issue), "warning"));
     const fields = part(el("div"), "fields");
     const presentSources = sources.filter(source => caster?.choices.some(choice => choice.cast.source === source));
     const options = caster?.choices.filter(choice => choice.cast.source === entry.source) ?? [];
@@ -411,7 +413,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
         Uncertain: say("结果未确认，请核对记录后再重试。", "The outcome is uncertain. Check the records before retrying."),
         Unavailable: say("操作或负责审批的 GM 当前不可用。", "The action or approving GM is currently unavailable.")
       };
-      const reason = error instanceof LabError ? reasons[error.code] : undefined;
+      const reason = error instanceof RoutineCasterError ? error.detail : error instanceof LabError ? reasons[error.code] : undefined;
       if (!signal.aborted) message(reason ?? say("操作失败，请检查当前状态。", "The action failed. Check the current state."), true);
     } finally {
       session.busy = false;

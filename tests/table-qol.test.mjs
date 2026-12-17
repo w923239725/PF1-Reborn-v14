@@ -24,6 +24,7 @@ import { plan, advance } from "../src/time/panel";
 import { energyTypes } from "../src/rules/mitigation";
 import { tradable } from "../src/economy/trade";
 import { emptyPolicy } from "../src/governance/policy";
+import { initialSurvival } from "../src/depth/rules";
 
 const id=n=>String(n).padStart(16,"0"),copy=structuredClone,scope="pf1-reborn";
 const collection=values=>Object.assign(values,{get:id=>values.find(v=>v.id===id)});
@@ -60,7 +61,8 @@ function fixture(){
     const a={...common,id:id(n),name:`Hero ${n}`,uuid:`Actor.${id(n)}`,type:"character",items:collection([]),
       system:{build:{version:1,race:"human",flexible:"int",scores:{str:12,dex:14,con:12,int:18,wis:12,cha:16},
         steps:Array.from({length:5},()=>({job:"wizard",die:6,ranks:{spellcraft:1},feats:[],choice:"",variants:[]}))},
-        hp:{value:5,max:10,temp:0},wallet:{gp:1,pp:0,sp:0,cp:0},defenses:{},attack:{base:1},magic:{},damage:{count:1,faces:6,flat:0},
+        hp:{value:5,max:10,temp:0},nonlethal:0,survival:copy(initialSurvival),
+        wallet:{gp:1,pp:0,sp:0,cp:0},defenses:{},attack:{base:1},magic:{},damage:{count:1,faces:6,flat:0},
         extensions:{pools:{},tracks:{}},timed:{entries:[]},battle:{level:5},loadout:copy(defaultLoadout),
         energy:Object.fromEntries(energyTypes.map(k=>[k,{resistance:0,immune:false}])),
         spellSlots:{"wizard-1":{capacity:2,known:["mage-armor","shield"],prepared:["mage-armor","mage-armor"],spent:[]}}},
@@ -121,6 +123,59 @@ it("does not double count queued resources, tolerate hidden targets, or apply a 
   values.governance=emptyPolicy();game.time.worldTime++;
   await expect(settleRoutine(queue,draft.revision)).rejects.toThrow("Conflict");
   expect(state()).toEqual(initial);expect(await ledger()).toHaveLength(0);
+});
+const unsuitableForm={source:"wild:wolf",size:"medium"};
+it.each([
+  ["dead",a=>{a.system.hp.value=-12}],
+  ["unconscious",a=>{a.system.nonlethal=6}],
+  ["cannot cast in the current form",a=>{a.system.activePolymorph=unsuitableForm}]
+])("rejects a caster who becomes %s after preview and identifies the row",async(reason,change)=>{
+  const {caster,ally,queue,state}=fixture();
+  queue.entries.unshift({...queue.entries[0],caster:ally.id,targets:[ally.id]});
+  const {revision}=planRoutine(queue),before=state();
+  change(caster);
+  expect(()=>planRoutine(queue)).toThrow("Blocked");
+  await expect(settleRoutine(queue,revision)).rejects.toMatchObject({code:"Blocked",row:2,
+    detail:expect.stringMatching(`^Row 2: .*${reason}`)});
+  expect(state()).toEqual(before);
+  expect(ally.system.spellSlots["wizard-1"].spent).toEqual([]);
+  expect(await ledger()).toHaveLength(0);
+});
+it("allows humanoid form and respects the requester's access to Natural Spell at approval",async()=>{
+  const {caster,gm,pc,Item,queue,state}=fixture();
+  caster.system.activePolymorph={source:"alter:human",size:"medium",
+    mechanics:{meld:false,str:0,dex:0,con:0,armor:0,speed:30,senses:[],attacks:[]}};
+  const {revision}=planRoutine(queue,pc);
+  const msg={id:id(50),author:pc,isContentVisible:true,whisper:[gm.id,pc.id],getFlag:()=>({queue,revision})};
+  game.messages.set(msg.id,msg);
+  const feat=new Item({type:"feat",name:"Natural Spell",system:{contentId:"naturalSpell"}});
+  feat.testUserPermission=user=>user===gm;
+  caster.items.push(feat);
+  caster.system.activePolymorph=unsuitableForm;
+  expect(planRoutine(queue,gm).revision).toBe(revision);
+  await expect(settleRoutine(queue,revision,msg)).rejects.toMatchObject({row:1,
+    detail:"Row 1: Caster cannot cast in the current form"});
+  expect(state()).toEqual([0,3,3,0,0]);
+  feat.testUserPermission=()=>true;
+  await settleRoutine(queue,revision,msg);
+  expect(state()).toEqual([2,2,2,2,2]);
+});
+it.each([0,1,2,3])("vetoes and refunds a routine when a caster is barred after ledger cursor %d",async cursor=>{
+  const {caster,queue,state,doc}=fixture();
+  const save=doc.update,before=state(),{revision}=planRoutine(queue);
+  let debits;
+  doc.update=async patch=>{
+    const saved=await save(patch),row=Object.values(patch)[0].at(-1);
+    if (row?.phase==="applying" && row.cursor===cursor) {
+      debits=state();
+      caster.system.activePolymorph=unsuitableForm;
+    }
+    return saved;
+  };
+  await expect(settleRoutine(queue,revision)).rejects.toMatchObject({row:1,code:"Blocked"});
+  expect(debits).toEqual([cursor>=1?2:0,cursor>=2?2:3,cursor>=3?2:3,0,0]);
+  expect(state()).toEqual(before);
+  expect((await ledger())[0].phase).toBe("undone");
 });
 it("compensates all prior debits when one target vetoes the timer write",async()=>{
   const {ally,queue,state}=fixture();

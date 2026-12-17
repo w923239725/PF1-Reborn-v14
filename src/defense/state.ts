@@ -10,10 +10,12 @@ import { stacked, type Context } from "../spells/engine";
 import { guards } from "./guards";
 import { visibleTimers } from "../time/effects";
 import type { TargetSlot } from "./model";
+import { roles } from "../forms/statblock";
 
 export function tags(p:Participant) {
   const s=p.actor.system,c=s.creature;
-  return [...new Set([c?.creatureType,...(c?.traits??[]),...(s.magic?.undead?["undead"]:[])]
+  const traits=(c?.traits??[]).filter(t=>!roles.some(role=>t===role) && !/^(companion|familiar)-/.test(t));
+  return [...new Set([c?.creatureType,...traits,...(s.magic?.undead?["undead"]:[])]
     .flatMap(v=>typeof v==="string" && v.trim()?[v.trim().toLowerCase()]:[]))];
 }
 export function images(c:Combat,p:Participant) {
@@ -82,7 +84,7 @@ export function sight(c:Combat,p:Participant) {
   const grants=liveGrants(c,p.id);
   const trueSight=settings.trueSight || grants.some(g=>g.spell==="true-seeing");
   const seeInvisible=trueSight || settings.seeInvisible || grants.some(g=>g.spell==="see-invisibility") ||
-    visibleTimers(p.actor).some(t=>t.kind==="spell" && t.key==="see-invisibility" && t.end>game.time.worldTime);
+    visibleTimers(p.actor).some(t=>t.kind==="spell" && t.key==="see-invisibility");
   return {trueSight,seeInvisible};
 }
 export function obscurity(c:Combat,from:Participant,to:Participant,blind:boolean) {

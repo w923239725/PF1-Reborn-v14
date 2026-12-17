@@ -102,7 +102,8 @@ export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | unde
   const rank = tier as Tier;
   const speed=c.speed || (c.category==="plant"?5:Math.min(movement?.swim??0,rank*30));
   const build = ([str, dex, con, armor]: Mods, senses: string[], attacks = c.attacks, meld = true) =>
-    ({str, dex, con, armor, speed, senses, attacks: attacks.map(attack => ({...attack})), meld,
+    // The assumed body's attacks do not grant its feats or special attacks.
+    ({str, dex, con, armor, speed, senses, attacks: attacks.map(({ability,trip,...attack}) => attack), meld,
       shape:c.shape??(c.category==="animal"?"long" as const:"tall" as const),
       ...(c.category==="plant" && c.size==="medium" && {conType:"enhancement" as const})});
 

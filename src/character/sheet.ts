@@ -4,7 +4,7 @@ import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
 import { character, cn, designated, guard, invalidateHealth, label as t, protectedPath, stamp, write } from "./actor";
 import { vitalPatch } from "../depth/rules";
-import { healthState, lifeLabel, restVitals } from "../depth/health";
+import { healthState, lifeLabel, restVitals, requireSafeParty } from "../depth/health";
 import type { Actor } from "./actor";
 import { dailyReset } from "./daily";
 import { drainedLevels } from "./stature";
@@ -91,7 +91,7 @@ export async function wallet(a:Actor) {
 
 async function rest(a:Actor) {
   requireDirector();
-  if (healthState(a)==="dead") throw new LabError("Blocked");
+  requireSafeParty([a],game.time.worldTime+28800);
   const expected = stamp(a);
   const s = a.system;
   const time = Math.floor(game.time.worldTime);
@@ -104,6 +104,7 @@ async function rest(a:Actor) {
     requireDirector();
     guard(a,expected);
     if (Math.floor(game.time.worldTime)!==time) throw new LabError("Conflict");
+    requireSafeParty([a],game.time.worldTime+28800);
     if (!await a.update({...restPatch(a,time,reset.hp),...invalidateHealth}) || !restored(a,time,hp)) throw new LabError("Uncertain");
     rested(a);
   });

@@ -23,7 +23,7 @@
       "hd": 2, "cr": 1, "hp": 13, "ac": 14, "touch": 12, "flat": 12,
       "fort": 5, "ref": 5, "will": 1, "bab": 1, "str": 13, "dex": 15, "con": 15, "speed": 50,
       "senses": ["low-light vision", "scent"],
-      "attacks": [{ "name": "bite", "count": 1, "faces": 6, "type": "piercing", "number": 1, "secondary": false }],
+      "attacks": [{ "name": "bite", "count": 1, "faces": 6, "type": "piercing", "number": 1, "secondary": false, "trip": true, "ability": "str" }],
       "monster": 2, "ally": 2, "template": true, "subtypes": []
     },
     {
@@ -42,7 +42,7 @@
       "fort": 5, "ref": 2, "will": 1, "bab": 2, "str": 15, "dex": 13, "con": 14, "speed": 30,
       "senses": ["darkvision 60 ft"],
       "attacks": [{ "name": "claw", "count": 1, "faces": 4, "type": "bludgeoning", "number": 2, "secondary": false }],
-      "ally": 3, "aquatic": true, "subtypes": []
+      "ally": 3, "aquatic": true, "subtypes": [], "speeds":{"swim":20}
     },
     {
       "contentId": "lemure", "name": "Lemure", "cn": "劣魔", "category": "outsider", "size": "medium",
@@ -51,7 +51,12 @@
       "fort": 4, "ref": 3, "will": 0, "bab": 2, "str": 11, "dex": 10, "con": 12, "speed": 20,
       "senses": ["darkvision 60 ft", "see in darkness"],
       "attacks": [{ "name": "claw", "count": 1, "faces": 4, "type": "slashing", "number": 2, "secondary": false }],
-      "monster": 2, "subtypes": ["evil", "lawful"]
+      "monster": 2, "subtypes": ["evil", "lawful"],
+      "defenseArray": {"dr":[{"amount":5,"requires":["good","silver"],"match":"any"}],
+        "energy":[{"type":"fire","resistance":0,"immune":true,"vulnerable":false},
+          {"type":"acid","resistance":10,"immune":false,"vulnerable":false},
+          {"type":"cold","resistance":10,"immune":false,"vulnerable":false}],
+        "conceal":0,"trueSight":false,"seeInvisible":false}
     },
     {
       "contentId": "small-earth-elemental", "name": "Small Earth Elemental", "cn": "小型土元素",
@@ -60,7 +65,7 @@
       "fort": 4, "ref": -1, "will": 3, "bab": 2, "str": 16, "dex": 8, "con": 13, "speed": 20,
       "senses": ["darkvision 60 ft", "tremorsense 60 ft"],
       "attacks": [{ "name": "slam", "count": 1, "faces": 6, "type": "bludgeoning", "number": 1, "secondary": false }],
-      "monster": 2, "ally": 2, "subtypes": ["earth"]
+      "monster": 2, "ally": 2, "subtypes": ["earth"], "speeds":{"burrow":20}, "criticalImmune":true
     }
   ]
 }

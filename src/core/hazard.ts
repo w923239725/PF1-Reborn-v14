@@ -1,6 +1,8 @@
 import { cn, designated, guard, stamp, type Actor } from "../character/actor";
 import { energyPacket, guards } from "../defense/guards";
 import { die, modifiers, savingThrow } from "../depth/service";
+import { snapshot as vitals } from "../depth/rules";
+import { sealDeath } from "../depth/health";
 import { commitInTurn, ensureSettled, ledger, undo, type Impact } from "../economy/ledger";
 import { decision } from "../governance/policy";
 import { report, requireDirector, scope } from "../lab/authority";
@@ -126,8 +128,12 @@ async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,region?:LabReg
     if (loss) e.changes.push(change(p,next));
     await finish(turn,snapshot,e);
   } else {
-    const before:Impact={hp:hp.value,temp:hp.temp,stable:s.survival.stable};
-    const after:Impact={hp:next.value,temp:next.temp,stable:loss>hp.temp?false:before.stable};
+    const priorVitals=vitals(recipient),nextVitals=structuredClone(priorVitals);
+    nextVitals.hp=next.value;
+    sealDeath(recipient,priorVitals,nextVitals);
+    const before:Impact={hp:hp.value,temp:hp.temp,stable:s.survival.stable,...(s.survival.dead && {dead:true})};
+    const after:Impact={hp:next.value,temp:next.temp,stable:loss>hp.temp?false:before.stable,
+      ...(nextVitals.survival.dead && {dead:true})};
     const delta=t.actorLink?null:t.delta.toObject().system?.hp;
     await commitInTurn("hazard",undefined,()=>{
       check();

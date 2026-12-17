@@ -14,7 +14,7 @@ export type Treatment=
   | {kind:"adjust";target:"hp"|"nonlethal"|"bleed"|"temp"|"permanent"|Ability;amount:number;drain:boolean;dc:number}
   | {kind:"afflict";entry:AfflictionInput}
   | {kind:"save"|"remove";id:string}
-  | {kind:"stabilize"|"bleed"|"negativeSave"|"restorePermanent"}
+  | {kind:"stabilize"|"bleed"|"negativeSave"|"restorePermanent"|"revive"}
   | {kind:"lesser"|"restore";ability:Ability}
   | {kind:"profile";languages:string;senses:string;diehard:boolean};
 export interface DepthView {

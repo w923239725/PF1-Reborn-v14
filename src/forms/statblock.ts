@@ -6,6 +6,7 @@ const key=z.string().regex(/^[a-z][a-zA-Z0-9-]{0,55}$/);
 const keys=z.array(key).max(32);
 const score=z.int().min(1).max(99);
 const feet=z.int().min(0).max(300);
+const movement=z.strictObject({climb:feet.optional(),swim:feet.optional(),fly:feet.optional(),burrow:feet.optional()});
 const tier=z.int().min(1).max(9);
 const size=z.enum(["diminutive","tiny","small","medium","large","huge","gargantuan"]);
 const energy=z.enum(["acid","cold","electricity","fire","sonic"]);
@@ -22,8 +23,9 @@ const action=z.strictObject({
   hits:z.array(bonus).min(1).max(6),effects:keys,damage:z.array(damage).max(6),
   reach:feet.optional(),enhancement:z.int().min(1).max(5).optional(),
   property:z.enum(["flaming","holy","frost","mwk","disrupting"]).optional(),
-  threshold:z.int().min(2).max(20).optional(),multiplier:z.int().min(2).max(4).optional()
-});
+  threshold:z.int().min(2).max(20).optional(),multiplier:z.int().min(2).max(4).optional(),
+  trip:z.boolean().optional(),ability:z.enum(["str","dex"]).optional()
+}).refine(a=>a.natural || (a.trip===undefined && a.ability===undefined),"Only natural attacks may specify trip or ability");
 const choice=z.strictObject({contentId:canonical,count:score,chance:z.int().min(1).max(100),
   faces:z.literal([2,3,4,6]).optional(),sameType:z.literal(true).optional()});
 const sla=z.strictObject({
@@ -45,11 +47,12 @@ export const statblock=z.strictObject({
   abilities:z.strictObject({str:score.nullable(),dex:score,con:score,int:score.nullable(),wis:score,cha:score}),
   bab:n.max(50),cmb:bonus,cmd:n,deflectionVsEvil:bonus.optional(),
   maneuvers:z.strictObject({tripDefense:n.optional(),grapple:bonus.optional(),attachedGrapple:bonus.optional(),tripImmune:z.literal(true).optional()}),
-  speed:z.strictObject({land:feet.optional(),climb:feet.optional(),swim:feet.optional(),fly:feet.optional(),burrow:feet.optional(),
+  speed:z.strictObject({land:feet.optional(),...movement.shape,
     armoredLand:feet.optional(),armoredSwim:feet.optional(),jet:feet.optional(),maneuverability:z.enum(["perfect","good","average","poor","clumsy"]).optional()}),
+  speeds:movement.optional(),
   senses:z.array(z.strictObject({type:key,feet:feet.optional()})).max(8),
   defenseArray:z.strictObject({dr:z.array(dr).max(12),energy:z.array(resistance).max(10),conceal:z.literal([0,20,50]),trueSight:z.boolean(),seeInvisible:z.boolean()}),
-  immunities:keys,sr:score.nullable(),
+  immunities:keys,sr:score.nullable(),criticalImmune:z.boolean().optional(),
   attacks:z.array(z.strictObject({mode:z.enum(["melee","ranged"]),actions:z.array(action).min(1).max(6)})).max(4),
   skills:z.array(z.strictObject({ref:key,bonus,condition:key.optional(),conditionalBonus:bonus.optional()})).max(40),
   feats:z.array(z.strictObject({ref:key,focus:key.optional()})).max(32),

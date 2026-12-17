@@ -74,6 +74,10 @@ const hash=text=>createHash("sha256").update(text).digest("hex");
 const canonical=value=>Array.isArray(value)?value.map(canonical):value && typeof value==="object"?
   Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
 export const dataHash=value=>hash(JSON.stringify(canonical(value)));
+const auxiliarySpeeds=["fly","swim","climb","burrow"];
+// Keep the previously accepted mechanics independently pinned when publishing annotations.
+const originalRecord=({speeds,criticalImmune,attacks,...record})=>({...record,
+  attacks:attacks.map(({actions,...group})=>({...group,actions:actions.map(({trip,ability,...action})=>action)}))});
 function scan(value) {
   if (typeof value==="string" && value.length) checkText(value,"bestiary");
   else if (value && typeof value==="object") for (const v of Object.values(value)) scan(v);
@@ -92,7 +96,7 @@ export function verifyCore({creatures,links,hashes,notices}) {
     assert(new Set(map[k].map(dataHash)).size===map[k].length,`duplicate ${k}`);
   }
   assert(roles.reduce((n,k)=>n+map[k].length,0)===359,"expected 359 uses");
-  const totals=[0,0,0,0];
+  const totals=[0,0,0,0],originalHashes={};
   const templates=roster.map(record=>{
     const id=record.contentId,book=id.split("--")[0],volume=Number(book.at(-1));
     assert(record.sourceBook.id===book && record.sourceBook.en===`Bestiary ${volume}` &&
@@ -100,6 +104,13 @@ export function verifyCore({creatures,links,hashes,notices}) {
     totals[volume-1]++;
     assert(record.spellLike.every(s=>!s.choices || s.choices.every(c=>ids.has(c.contentId))),`dangling ability ${id}`);
     assert(dataHash(record)===hashes[id],`mechanical digest mismatch ${id}`);
+    originalHashes[id]=dataHash(originalRecord(record));
+    const speeds=Object.fromEntries(auxiliarySpeeds.filter(k=>Object.hasOwn(record.speed,k)).map(k=>[k,record.speed[k]]));
+    assert(dataHash(record.speeds??{})===dataHash(speeds),`movement annotation mismatch ${id}`);
+    const immune=record.immunities.includes("elemental-traits") || record.subtypes.includes("elemental");
+    assert((record.criticalImmune??false)===immune,`critical immunity annotation mismatch ${id}`);
+    assert(record.attacks.every(g=>g.actions.every(a=>(a.trip??false)===(a.natural && a.effects.includes("trip")))),
+      `trip annotation mismatch ${id}`);
     const registration=map.registration.find(r=>r.contentId===id);
     const uses=Object.fromEntries(roles.map(k=>[k,map[k].filter(row=>row.contentId===id)]));
     return coreTemplate.parse({version:1,record,registration,uses});
@@ -112,7 +123,8 @@ export function verifyCore({creatures,links,hashes,notices}) {
     });
   }
   assert([...map.summonMonster,...map.summonNaturesAlly].filter(r=>r.requiresVariant).length===25,"expected 25 variants");
-  assert(dataHash(hashes)==="cab825c2beb73316f07f7290abd7cd617cc788c4a737b355dc806ec8d25d43d4","baseline changed");
+  assert(dataHash(originalHashes)==="cab825c2beb73316f07f7290abd7cd617cc788c4a737b355dc806ec8d25d43d4","original mechanical baseline changed");
+  assert(dataHash(hashes)==="2de8ca271cd145dd6c8828e646ed73e93e2e6b27bb3d57c2a4cdccde3c1e0429","annotated baseline changed");
   assert(dataHash(links)==="53582b00c785f3b45958f5e2518c0350f8bb545ce8ec12b42f7c18d41c975edd","mapping baseline changed");
   assert(hash(notices)==="b480765faa487482e7902726c8ddf3b919593c78295551d7216879b89f15244c","section15 changed");
   const entries=templates.map(({registration,record,uses})=>{

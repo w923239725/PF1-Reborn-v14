@@ -100,6 +100,18 @@ export function binding(spell: CatalogRow, book: Book) {
   return match;
 }
 
+export function scale(v: Scale, cl: number) {
+  if (!Number.isInteger(cl) || cl < 1 || cl > 20) throw new RangeError("Caster level");
+  if (typeof v === "number") return v;
+  if ("steps" in v) {
+    const step = v.steps.filter(([level]) => cl >= level).at(-1);
+    if (!step) throw new RangeError("Missing level");
+    return step[1];
+  }
+  const value = (v.base ?? 0) + Math.floor((cl + (v.offset ?? 0)) / v.per) * (v.factor ?? 1);
+  return Math.max(v.min ?? 0, Math.min(value, v.cap));
+}
+
 export function rounds(duration: Duration, cl: number) {
   if (typeof duration === "number") return duration;
   if (duration === "manual" || duration === "concentration") return null;

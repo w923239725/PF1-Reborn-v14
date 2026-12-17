@@ -2,14 +2,17 @@ import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { confirm, esc, input } from "../spells/display";
-import { character, inventory, label as t, stamp, write } from "./actor";
+import { character, cn, inventory, label as t, stamp, write } from "./actor";
 import type { Actor } from "./actor";
 import { abilities, planLevel, allowance, choiceList, derive, dice, featSlots, jobs,
   races, replacements, totals } from "./rules";
 import type { Build, Job, Level, Overrides, Scores } from "./rules";
 import { skills } from "./skills";
 import { growthLabel, skillLabel } from "../content/view";
-import { companionHP } from "./companion";
+import { followerPreview, occupied } from "../core/followers";
+import { profile } from "../depth/health";
+import { snapshot } from "../depth/rules";
+import { drainedLevels } from "./stature";
 import type { Ruling } from "./house";
 import { sourceRules } from "./house";
 import { emptyBag } from "./rules";
@@ -264,6 +267,30 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
     ()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps),options);
 }
 
+function projectSystem(a:Actor,changes:Partial<Actor["system"]>):Actor {
+  // Read projected fields without mutating the Foundry document or its source.
+  const system=new Proxy(Object.create(a.system) as Actor["system"],{get(_,key) {
+    return Object.hasOwn(changes,key)?Reflect.get(changes,key):Reflect.get(a.system,key,a.system);
+  }});
+  return new Proxy(Object.create(a) as Actor,{get(_,key) {
+    if (key==="system") return system;
+    const value=Reflect.get(a,key,a);
+    return typeof value==="function"?value.bind(a):value;
+  }});
+}
+
+function hpNotice(a:Actor,after:Actor) {
+  const before=snapshot(a), next=snapshot(after);
+  const initial=profile(a,before).status,final=profile(after,next).status;
+  const warnings:string[]=[];
+  if (initial!=="dead") {
+    if (before.hp>0 && next.hp<=0 || before.hp===0 && next.hp<0)
+      warnings.push(cn()?"警告：达到或跌破 0 HP":"Warning: reaches or drops below 0 HP");
+    if (final==="dead") warnings.push(cn()?"警告：达到死亡线":"Warning: reaches the death threshold");
+  }
+  return `${a.name} · HP ${before.hp} → ${next.hp}${warnings.map(w=>` · ${w}`).join("")}`;
+}
+
 export async function revert(actor:Actor) {
   checkGM();
   const b = actor.system.build;
@@ -272,16 +299,28 @@ export async function revert(actor:Actor) {
   if (!b || b.steps.length<2 || !saved || actor.system.hp.value!==saved.after ||
       saved.daily!==dailyState(actor)) throw new LabError("Conflict");
   const before = stamp(actor);
-  const steps = b.steps.slice(0,-1);
-  const rank = derive({...b,steps}).companion;
-  const pets = [...game.actors].filter(a=>a.system.bond?.master===actor.id);
+  const steps=b.steps.slice(0,-1),next={...b,steps};
+  const followers=()=>[...game.actors].filter(a=>a.type==="npc" && !a.isToken && !a.system.build &&
+    (a.system.masterLink??a.system.bond)?.master===actor.id);
+  const pets=followers();
   const prior = pets.map(p=>stamp(p));
-  const notice = pets.map(p=>`${p.name} · HP ${p.system.hp.value} → ${rank ?
-    p.system.hp.value+companionHP(rank,p.system.rulings)-p.system.hp.max : t("suspended")}`).join("\n");
-  if (!await confirm(t("revert"),`${summary({...b,steps},actor)}\n${notice}`)) return;
+  const notice=()=>{
+    const future=projectSystem(actor,{build:next,hp:{...actor.system.hp,value:saved.hp}});
+    const max=Math.max(1,character(future).values.hp-5*drainedLevels(actor));
+    return [hpNotice(actor,future),...pets.map(p=>{
+      const {value,masterLink,bond,suspended}=followerPreview(p,future,max);
+      const preview=projectSystem(p,{masterLink,bond,hp:{...p.system.hp,value}});
+      return hpNotice(p,preview)+(suspended?` · ${t("suspended")}`:"")+
+        (occupied(p,actor)?(cn()?" · 战斗结束后同步":" · Sync deferred until after combat"):"");
+    })].join("\n");
+  };
+  const expectedNotice=notice();
+  if (!await confirm(t("revert"),`${summary(next,actor)}\n${expectedNotice}`)) return;
   let approvals:typeof saved.approvals;
   await write(actor,before,()=>{
-    if (pets.some((p,i)=>stamp(p)!==prior[i])) throw new LabError("Conflict");
+    const live=followers();
+    if (live.length!==pets.length || live.some((p,i)=>p!==pets[i] || stamp(p)!==prior[i]) ||
+        notice()!==expectedNotice) throw new LabError("Conflict");
     const patch:Record<string,unknown>={"system.build.steps":steps,"system.hp.value":saved.hp};
     if (!saved.grantRef || saved.approvals===undefined) return patch;
     // Approval flags are not part of stamp(). Read them only after acquiring the writer lock.

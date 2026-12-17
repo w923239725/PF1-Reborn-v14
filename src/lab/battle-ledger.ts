@@ -14,7 +14,8 @@ import { reservation, updateSlot } from "../spells/resources";
 import { checkUse, debitItem } from "../spells/consumable";
 import { ensureSettled, equal } from "../economy/ledger";
 import { changeHP, snapshot, vitalPatch, type Vitals } from "../depth/rules";
-import { profile } from "../depth/health";
+import { healthState, profile, sealDeath } from "../depth/health";
+import { timers } from "../time/effects";
 import { orderPatch, sequence } from "./sequence";
 import { projected, readyForPrivate, secure } from "./private-events";
 import { activeStances, recordedHold, veil } from "./relations";
@@ -42,6 +43,16 @@ export function careChange(p:Participant,after:Vitals):Change {
   const delta=change(p,{value:after.hp,temp:p.actor.system.hp.temp});
   delta.care={before:snapshot(p.actor),after};
   return delta;
+}
+export function hitChange(p:Participant,after:{value:number;temp:number},nonlethal:number) {
+  const d=change(p,after);
+  if (nonlethal) {
+    const before=snapshot(p.actor),next=structuredClone(before);
+    changeHP(next,d.hp);
+    next.nonlethal+=nonlethal;
+    d.care={before,after:next};
+  }
+  return d;
 }
 
 function guard(c: Combat) {
@@ -98,6 +109,7 @@ function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
   if (undo && e.phase !== "done" && (mark === "undone" || mark == null)) return;
   if (undo ? mark !== "done" || head !== e.id : mark != null) throw new LabError("Conflict");
   if (d.care && !equal(snapshot(p.actor),undo?d.care.after:d.care.before)) throw new LabError("Conflict");
+  if (d.timers && !equal(timers(p.actor),undo?d.timers.after:d.timers.before)) throw new LabError("Conflict");
   const hp = p.actor.system.hp;
   const value = hp.value + (undo ? -d.hp : d.hp);
   const temp = hp.temp + (undo ? -d.temp : d.temp);
@@ -121,6 +133,7 @@ function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
     delete fields["system.hp.value"];
     Object.assign(patch,fields);
   }
+  if (d.timers) patch["system.timed.entries"]=undo?d.timers.before:d.timers.after;
   if (d.hp) patch[`system.hp.${restoreHP ? "-=value" : "value"}`] = restoreHP ? null : value;
   if (d.temp) patch[`system.hp.${restoreTemp ? "-=temp" : "temp"}`] = restoreTemp ? null : temp;
   return { p, patch, value, temp, status };
@@ -134,6 +147,7 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
   const live = subject(c, d, undo);
   if (!saved || live.token!==p.token || live.actor.system.hp.value !== value || live.actor.system.hp.temp !== temp ||
       (d.care && !equal(snapshot(live.actor),undo?d.care.before:d.care.after)) ||
+      (d.timers && !equal(timers(live.actor),undo?d.timers.before:d.timers.after)) ||
       marker(live, e.id) !== status || (live.actor.getFlag(scope, "m1Head") ?? null) !== (undo ? d.previous??null : e.id)) {
     throw new LabError("Uncertain");
   }
@@ -152,12 +166,34 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const slot = reservation(c, event, false);
   chargeState(c,event,false);
   checkUse(c,event,false);
+  if (cost?.state.entries.at(-1)?.kind==="standard") {
+    const source=member(c,event.source),a=source.actor;
+    const own=event.changes.find(d=>d.id===source.id);
+    if (a.system.hp.value===0 && healthState(a)==="disabled" && (own?.hp??0)<=0) {
+      const d=own??change(source,a.system.hp);
+      d.hp--;
+      if (d.care) changeHP(d.care.after,-1);
+      if (!own) event.changes.push(d);
+      event.summary+="\n0 HP · −1 HP";
+    }
+  }
+  const incoming=new Map<string,number>();
+  for (const grant of event.magic?.grants??[]) {
+    const levels=stacked(grant.bonuses,"negativeLevels");
+    if (levels>0) incoming.set(grant.subject,(incoming.get(grant.subject)??0)+levels);
+  }
+  for (const [id,levels] of incoming) {
+    if (event.changes.some(d=>d.id===id)) continue;
+    const p=member(c,id);
+    if (profile(p.actor,snapshot(p.actor),levels).status==="dead") event.changes.push(change(p,p.actor.system.hp));
+  }
   if (new Set(event.changes.map(d => d.uuid)).size !== event.changes.length) throw new LabError("Manual");
   for (const d of event.changes) {
     const a=member(c,d.id).actor;
-    if (!d.care && a.system.survival && (d.hp>0 || d.hp<0 && a.system.survival.stable)) {
-      const prior=snapshot(a),next=structuredClone(prior);
-      changeHP(next,d.hp);
+    if (a.system.survival && (d.hp || incoming.has(d.id) || d.care)) {
+      const prior=d.care?.before??snapshot(a),next=d.care?.after??structuredClone(prior);
+      if (!d.care) changeHP(next,d.hp);
+      if (!d.care || d.hp<0 || incoming.has(d.id)) sealDeath(a,prior,next,incoming.get(d.id));
       if (prior.nonlethal!==next.nonlethal || !equal(prior.survival,next.survival)) d.care={before:prior,after:next};
     }
     if (d.care) requireDirector();
@@ -177,11 +213,6 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const incapacitated=[event.effect,...(event.magic?.grants??[])]
     .flatMap(g=>g && ["prone","stunned","unconscious"].includes(("kind" in g?g.kind:g.condition)??"")?[g.subject]:[]);
   // The derived combat cache still describes the state before this event.
-  const incoming=new Map<string,number>();
-  for (const grant of event.magic?.grants??[]) {
-    const levels=stacked(grant.bonuses,"negativeLevels");
-    if (levels>0) incoming.set(grant.subject,(incoming.get(grant.subject)??0)+levels);
-  }
   for (const [id,levels] of incoming) {
     const actor=member(c,id).actor;
     const after=event.changes.find(d=>d.id===id)?.care?.after??snapshot(actor);

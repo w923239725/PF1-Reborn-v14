@@ -202,10 +202,11 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const size=actual.attack;
   const enc = load(score.str,actual,bag);
   enc.armor=Math.max(enc.armor,worn.armor);
-  const dex = Math.min(enc.cap,mod(score.dex))-damagePenalty(bag,"dex");
+  const dexPenalty=damagePenalty(bag,"dex");
+  const dex = Math.min(enc.cap,mod(score.dex))-dexPenalty;
   const monk = levels.monk && !replaced("monk","acBonus") && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
   const dodge = Number(taken.includes("dodge"));
-  const flat = 10+size+Math.min(0,dex)+monk+worn.deflection;
+  const flat = 10+size+Math.min(0,mod(score.dex))-dexPenalty+monk+worn.deflection;
   const touch = 10+size+dex+monk+dodge+worn.deflection;
   const armor = enc.armor+enc.shield+worn.naturalEnhancement+(bag.form?.armor??0);
   const naturalSpeed = bag.form?.speed??(small || race==="dwarf" ? 20 : 30);

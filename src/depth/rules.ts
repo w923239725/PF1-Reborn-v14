@@ -2,6 +2,7 @@ import { z } from "zod";
 import { abilities } from "../character/keys";
 import type { Ability, Scores } from "../character/rules";
 import { LabError } from "../lab/settlement";
+import { visibleTimers } from "../time/effects";
 import type { Affliction, Treatment } from "./contract";
 
 export const day=86400;
@@ -17,6 +18,7 @@ export const affliction=z.strictObject({
 });
 const afflictionRow=affliction.extend({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),next:z.int(),successes:small,combat:z.string()});
 const survival=z.strictObject({
+  dead:z.literal(true).optional(),
   stable:z.boolean(),bleed:small,diehard:z.boolean(),lastCheck:z.string(),lastBleed:z.string(),
   saves:z.array(z.strictObject({at:z.int(),dc})).max(999),restored:z.int().nullable(),
   afflictions:z.array(afflictionRow).max(32),languages:safeText(120),senses:safeText(120),
@@ -37,7 +39,7 @@ export const treatment=z.discriminatedUnion("kind",[
     amount:z.int().min(-999).max(999).refine(n=>n!==0),drain:z.boolean(),dc}),
   z.strictObject({kind:z.literal("afflict"),entry:affliction}),
   z.strictObject({kind:z.enum(["save","remove"]),id:z.string().regex(/^[a-zA-Z0-9]{16}$/)}),
-  z.strictObject({kind:z.enum(["stabilize","bleed","negativeSave","restorePermanent"])}),
+  z.strictObject({kind:z.enum(["stabilize","bleed","negativeSave","restorePermanent","revive"])}),
   z.strictObject({kind:z.enum(["lesser","restore"]),ability:z.enum(abilities)}),
   z.strictObject({kind:z.literal("profile"),languages:safeText(120),senses:safeText(120),diehard:z.boolean()})
 ]);
@@ -53,7 +55,7 @@ export function vitalPatch(v:Vitals):Record<string,unknown> {
 }
 export function warded(a:Actor) {
   const s=a.system,w=s.survival?.ward,now=typeof game==="undefined"?0:game.time?.worldTime??0;
-  if (s.timed?.entries?.some(t=>t.kind==="spell" && t.key==="death-ward" && t.end>now)) return true;
+  if (visibleTimers(a).some(t=>t.kind==="spell" && t.key==="death-ward")) return true;
   if (!w || w.end<=now || !game.combat?.active || !game.combat.started || game.combat.id!==w.combat || game.combat.round>=w.round) return false;
   if (!w.event) return true; // Legacy wards predate the event link.
   const c=game.combat,log=c.getFlag("pf1-reborn","events");
@@ -65,9 +67,9 @@ export const levelCount=(s:Partial<Injuries>)=>(s.negativeLevels?.temp??0)+(s.ne
 export const levelPenalty=(a:Actor)=>levelCount(a.system) && !warded(a)?levelCount(a.system):0;
 export const damagePenalty=(s:Partial<Injuries>,k:Ability)=>Math.floor((s.abilityDamage?.[k]??0)/2);
 export function state(v:Vitals,con:number|null,hd:number,diehard:boolean,base:Partial<Scores>={}) {
-  if (con!==null && (con<=v.abilityDamage.con || v.hp<=-con) || hd>0 && levelCount(v)>=hd) return "dead";
+  if (v.survival.dead || con!==null && (con<=v.abilityDamage.con || v.hp<=-con) || hd>0 && levelCount(v)>=hd) return "dead";
   const helpless=abilities.some(k=>k!=="con" && base[k]!=null && v.abilityDamage[k]+v.abilityDrain[k]>=base[k]);
-  if (v.hp<0) return diehard && !helpless?"diehard":v.survival.stable?"stable":"dying";
+  if (v.hp<0) return diehard && v.nonlethal>0?"unconscious":diehard && !helpless?"diehard":v.survival.stable?"stable":"dying";
   if (helpless) return "unconscious";
   if (v.nonlethal>v.hp) return "unconscious";
   return v.hp===0 || v.nonlethal===v.hp?"disabled":"well";
@@ -110,7 +112,7 @@ export function restore(v:Vitals,kind:"restore"|"restorePermanent"|"lesser",abil
 }
 export function requiresLife(action:Treatment) {
   return action.kind==="adjust"?action.target==="hp" && action.amount>0:
-    action.kind!=="profile" && action.kind!=="remove";
+    action.kind!=="profile" && action.kind!=="remove" && action.kind!=="revive";
 }
 export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
   max:number;ward:boolean;canBleed:boolean;canStabilize:boolean;passed?:boolean;amount?:number;
@@ -120,6 +122,12 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
   const reject=()=>new LabError("Blocked");
   if (options.dead && requiresLife(action)) throw reject();
   switch(action.kind) {
+    case "revive":
+      if (!options.dead) throw reject();
+      delete s.dead;
+      v.hp=Math.max(1,v.hp);
+      s.stable=false;
+      break;
     case "profile": Object.assign(s,{languages:action.languages,senses:action.senses,diehard:action.diehard});break;
     case "adjust": {
       const {target,amount}=action;
@@ -148,7 +156,7 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
     case "bleed":
       if (!options.canBleed || !t.turn || !s.bleed || s.lastBleed===t.turn) throw reject();
       s.lastBleed=t.turn;changeHP(v,-s.bleed);
-      if (v.hp<0 && options.con!=null && v.hp> -options.con && !options.diehard && s.lastCheck!==t.turn) {
+      if (before.hp<0 && !before.survival.stable && options.con!=null && v.hp> -options.con && !options.diehard && s.lastCheck!==t.turn) {
         s.lastCheck=t.turn;
         changeHP(v,-1);
       }

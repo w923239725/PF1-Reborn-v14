@@ -1,7 +1,7 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
 import { drainedLevels } from "../character/stature";
-import { healthState, lifeLabel, restVitals } from "../depth/health";
+import { healthState, lifeLabel, restVitals, requireSafeParty } from "../depth/health";
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
@@ -14,7 +14,8 @@ import { conditions } from "../rules/encounter";
 import { button, confirm, esc, input, text, tr } from "../spells/display";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { energyTypes } from "../rules/mitigation";
-import { durationSeconds, timers, timedSpells, visibleTimers, type Timed } from "./effects";
+import { durationSeconds, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
+import { settleSummons, timedSummons } from "../forms/batches";
 import { jumps, workPlan } from "./plan";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.Time.${k}`);
@@ -104,10 +105,16 @@ export async function plan(from:number,to:number,selection:Selection) {
   }):[];
   const due=selection.summons?expiringSummons(to):[];
   const summons=due.filter(eligible);
-  const blocked=due.length-summons.length;
-  const rests=selection.rest.map(id=>{
+  const {ready:batches,blocked:protectedBatches}=selection.summons?await timedSummons(to):{ready:[],blocked:0};
+  const blocked=due.length-summons.length+protectedBatches;
+  const selected=selection.rest.map(id=>{
     const a=game.actors.get(id);
     if (!a || a.isToken || !a.system.build || a.type!=="character") throw new LabError("Invalid");
+    return a;
+  });
+  requireSafeParty(selected.filter(a=>a.system.survival && (a.system.lastRest===null || to-a.system.lastRest>=86400)),to);
+  const rests=selected.map(a=>{
+    const id=a.id;
     const s=a.system;
     const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
     const natural=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions,drainedLevels(a)).hp;
@@ -130,7 +137,7 @@ export async function plan(from:number,to:number,selection:Selection) {
     guard(a,stamp(a));
   }
   const last=log.filter(e=>e.phase!=="undone").at(-1);
-  return {from,to,selection,effects,summons,blocked,rests,work,revision:[log.length,last?.id,last?.phase]};
+  return {from,to,selection,effects,summons,batches,blocked,rests,work,revision:[log.length,last?.id,last?.phase]};
 }
 type Plan=Awaited<ReturnType<typeof plan>>;
 function describe(p:Plan) {
@@ -139,6 +146,7 @@ function describe(p:Plan) {
     ...(["effects","summons","craft"] as const).map(k=>`${p.selection[k]?"✓":"—"} ${t(k)}`),
     ...p.effects.map(e=>`${e.name}: ${e.expired.map(title).join(", ")}`),
     ...(names.length?[`${t("summons")}: ${names.join(", ")}`]:[]),
+    ...p.batches.map(b=>`${t("summons")}: ${game.actors.get(b.template!)?.name??b.id} × ${b.tokens.length}`),
     ...(p.blocked?[`${t("protected")}: ${p.blocked}`]:[]),
     ...p.work.map(w=>`${game.actors.get(w.actor)?.name} · ${w.name}: +${w.days.length*8}h${w.stop?` · ${t(w.stop)}`:""}`),
     ...p.rests.map(r=>`${t("rest")} · ${r.name}: ${r.tooSoon?t("early"):`HP ${r.before} → ${r.hp}, ${t("slots")} ${r.spent}`}`)
@@ -192,6 +200,7 @@ export async function advance(p:Plan) {
       }
       for (const e of p.effects) {await expireEffects([e]);count++;verify();}
       for (const s of p.summons) {await expireSeconds([s]);count++;verify();}
+      if (p.batches.length) {await settleSummons(p.batches);count+=p.batches.length;verify();}
       for (const w of p.work) for (const day of w.days) {
         await commitInTurn("craft",undefined,log=>{
           verify();
@@ -212,21 +221,29 @@ export async function advance(p:Plan) {
   });
 }
 let scheduled:ReturnType<typeof setTimeout>;
+let interval:{from:number;to:number}|undefined;
 export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
   if (!designated() || !game.ready || !game.socket.connected) return;
   clearTimeout(scheduled);
-  if (advancing || options?.rebornClock || !(delta>0) || !Number.isFinite(time) || time<0) return;
+  if (advancing || options?.rebornClock || !(delta>0) || !Number.isFinite(time) || time<0) {
+    interval=undefined;
+    return;
+  }
+  // Only deadlines actually crossed by native time belong to this tick.
+  const from=interval?.to===time-delta?interval.from:time-delta;
+  const window=interval={from,to:time};
   const run=()=>{
-    if (!designated() || !game.ready || !game.socket.connected || advancing || game.time.worldTime!==time) return;
+    if (interval!==window || !designated() || !game.ready || !game.socket.connected || advancing || game.time.worldTime!==time) return;
     const effects=actors().flatMap(a=>{
-      const expired=visibleTimers(a).filter(r=>r.end<=time);
+      const expired=visibleTimers(a).filter(r=>r.end>from && r.end<=time);
       return expired.length?[{actor:a.id,name:a.name,expired}]:[];
     });
-    const summons=expiringSummons(time).filter(eligible);
-    if (!effects.length && !summons.length) return;
+    const summons=expiringSummons(time).filter(s=>s.expiry.mode==="seconds" && s.expiry.time>from && eligible(s));
     let acquired=false;
     void turnWrite(async()=>{
       acquired=true;
+      if (interval!==window) return;
+      interval=undefined;
       const done:string[]=[];
       for (const e of effects) {
         if (game.time.worldTime!==time) break;
@@ -237,6 +254,14 @@ export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
         if (game.time.worldTime!==time) break;
         try {await expireSeconds([s]);done.push(`${t("summons")}: ${s.token}`);}
         catch (error) {report(error);}
+      }
+      if (game.time.worldTime===time) {
+        const {ready:due}=await timedSummons(time,from);
+        for (const b of due) {
+          if (game.time.worldTime!==time) break;
+          try {await settleSummons([b]);done.push(`${t("summons")}: ${b.id}`);}
+          catch (error) {report(error);}
+        }
       }
       if (done.length) localStorage.setItem(auditKey(),JSON.stringify([...history().slice(-49),
         `${new Date().toISOString()} · ${time}s · ${done.join("; ")}`]));
@@ -283,7 +308,7 @@ export function initClock() {
     if (designated()) button(root,"timer",()=>timerMenu(a));
     for (const r of visibleTimers(a)) {
       const item=html.ownerDocument.createElement("small");
-      item.textContent=`${title(r)} · CL ${r.level} · ${t("until")} ${r.end}s`;
+      item.textContent=`${title(r)} · CL ${r.level} · ${timerLabel(r,"s")}`;
       root.append(item);
     }
   });

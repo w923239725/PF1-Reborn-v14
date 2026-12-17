@@ -14,7 +14,7 @@ import { byId } from "../spells/catalog";
 import { confirm, text } from "../spells/display";
 import { liveGrants } from "../spells/effects";
 import { searchable } from "../library";
-import { visibleTimers } from "../time/effects";
+import { timerLabel, visibleTimers } from "../time/effects";
 import type { RangePreview } from "./gestures";
 
 export const label=(key:string)=>game.i18n.localize(`Reborn.Dock.${key}`);
@@ -73,9 +73,7 @@ export function badges({actor,token,gm}:Focus) {
       add(itemView(item).name,label("rule"));
   }
   for (const timer of visibleTimers(actor)) {
-    const left=timer.end-game.time.worldTime;
-    if (left>0) add(timer.kind==="condition"?battle(timer.key):spellName(timer.key),label("timed"),
-      `${Math.ceil(left)} ${label("seconds")}`);
+    add(timer.kind==="condition"?battle(timer.key):spellName(timer.key),label("timed"),timerLabel(timer,label("seconds")));
   }
   const c=game.combat,id=c?.turns.find(p=>p.token===token && !p.hidden)?.id;
   if (c?.active && c.started && id) {

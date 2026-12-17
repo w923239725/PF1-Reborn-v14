@@ -139,6 +139,28 @@ it("resolves both summon lists by tier and all 69 explicit shapes without invent
   expect(red.map(c=>[c.size,shapeFor(c,"dragon",3).armor])).toEqual([["medium",4],["large",6],["huge",8]]);
 });
 
+it("projects creature type and only statblock subtypes for all 239 summon mappings",()=>{
+  const summons=choices.filter(c=>c.entry.mode==="monster" || c.entry.mode==="ally");
+  expect(summons.filter(c=>c.entry.mode==="monster")).toHaveLength(122);
+  expect(summons.filter(c=>c.entry.mode==="ally")).toHaveLength(117);
+  for (const c of summons) {
+    const {record,mode,level,variant}=c.entry;
+    const label=`${mode} ${level}: ${record.name}${variant?` (${variant.key})`:""}`;
+    const creature=summonStats(c,false).creature;
+    expect(creature,label).toMatchObject({creatureType:record.creatureType,traits:expect.any(Array)});
+    expect([...creature.traits].sort(),label).toEqual([...new Set(record.subtypes)].sort());
+  }
+});
+
+it("ships confirmed trip, attack ability, movement and critical immunity annotations",()=>{
+  const record=name=>input.creatures.find(c=>c.name===name);
+  expect(record("Cheetah").attacks[0].actions[0]).toMatchObject({kind:"bite",trip:true,ability:"dex"});
+  expect(record("Wolf").attacks[0].actions[0]).toMatchObject({kind:"bite",trip:true,ability:"str"});
+  expect(record("Satyr").attacks[0].actions.find(a=>a.kind==="horn").ability).toBeUndefined();
+  expect(record("Small Air Elemental")).toMatchObject({criticalImmune:true,speeds:{fly:100}});
+  expect(record("Shadow Demon").criticalImmune).toBeUndefined();
+});
+
 it("applies all 25 variant rows to isolated data before augment and alignment templates",()=>{
   const variants=choices.filter(c=>c.entry.variant);
   expect(variants).toHaveLength(25);
@@ -180,6 +202,8 @@ it("applies all 25 variant rows to isolated data before augment and alignment te
 
 it.each([
   ["unregistered field",v=>v.creatures[0].attacks[0].actions[0].script="invalid"],
+  ["unsupported natural attack ability",v=>v.creatures[0].attacks[0].actions[0].ability="con"],
+  ["natural annotation on a manufactured attack",v=>v.creatures[2].attacks[0].actions[0].ability="str"],
   ["unknown artwork",v=>v.creatures[0].img="other.svg"],
   ["lore",v=>v.creatures[0].name="n".repeat(100)],
   ["PI",v=>v.creatures[0].name="Gola\u0072ion"],
@@ -193,6 +217,18 @@ it.each([
   const v=structuredClone(input);
   mutate(v);
   expect(()=>verifyCore(v)).toThrow();
+});
+
+it.each([
+  ["movement annotation",r=>r.speeds={fly:30}],
+  ["critical immunity annotation",r=>r.criticalImmune=true],
+  ["trip annotation",r=>r.attacks[0].actions[0].trip=true],
+  ["original mechanical baseline",r=>r.ac++]
+])("rejects drift in the %s even if the record digest is recomputed",(reason,mutate)=>{
+  const v=structuredClone(input),record=v.creatures[0];
+  mutate(record);
+  v.hashes[record.contentId]=dataHash(record);
+  expect(()=>verifyCore(v)).toThrow(reason);
 });
 
 it("filters by document, book and active overlay; restores the underlying identity on unload",async()=>{

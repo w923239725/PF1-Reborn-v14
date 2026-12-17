@@ -11,6 +11,7 @@ import { approval } from "../governance/changes";
 import { visibleSource } from "../governance/registry";
 import { decision } from "../governance/policy";
 import { deriveLink, occupied, syncFollower } from "../core/followers";
+import { healthState } from "../depth/health";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -198,11 +199,14 @@ async function synchronize(pet:Actor) {
       return;
     }
     if (rank===old.rank && !old.suspended) return;
-    const value = pet.system.hp.value+companionHP(rank,pet.system.rulings)-companionHP(old.rank,pet.system.rulings);
+    const dead=healthState(pet)==="dead";
+    const value = dead?pet.system.hp.value:pet.system.hp.value+companionHP(rank,pet.system.rulings)-companionHP(old.rank,pet.system.rulings);
     checkGM();
     if (!await pet.update({"system.bond.rank":rank,"system.hp.value":value,...invalidateHealth,
+      ...(dead && {"system.survival.dead":true}),
       ...(old.suspended && {"system.bond.-=suspended":null})}) ||
-        pet.system.bond?.suspended || pet.system.bond?.rank!==rank || pet.system.hp.value!==value) throw new LabError("Uncertain");
+        pet.system.bond?.suspended || pet.system.bond?.rank!==rank || pet.system.hp.value!==value ||
+        dead && !pet.system.survival.dead) throw new LabError("Uncertain");
 }
 
 let timer:ReturnType<typeof setTimeout>;

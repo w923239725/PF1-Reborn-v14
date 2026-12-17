@@ -153,7 +153,7 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
   const adjustedAmount=facts.guard && facts.guard.type!=="physical"?energyAmount(beforeMitigation,facts.guard):beforeMitigation;
   const exposed = mixed || facts.guard?.immune || damage !== null ? adjustedAmount : consume(uses,facts.barrier,adjustedAmount);
   const net = mixed?.total??(facts.guard ? mitigate(exposed, {...facts.guard,vulnerable:false}, touch) : exposed);
-  const minimumNonlethal = minimum && (mixed?mixed.physical===0 && mixed.total===0 &&
+  const minimumNonlethal = damage===null && minimum && (mixed?mixed.physical===0 && mixed.total===0 &&
     (mixed.bypass || facts.components?.dr===0 && !mixed.checks?.some(r=>!r.bypass && r.amount)):net>0);
   const automatic = mixed?net:minimum?0:net;
   const override = damagingHit ? damage : null;

@@ -19,9 +19,33 @@ export function profile(a:Actor,v:Vitals,additionalDrain=0) {
 export function healthState(a:Actor) {
   const s=a.system;
   if (!s.hp || !s.survival) return s.hp?.value<0?"dying":"well";
+  if (s.survival.dead) return "dead";
   if (s.hp.value>0 && s.nonlethal<s.hp.value && !levelCount(s) && !drainedLevels(a) &&
       !abilities.some(k=>s.abilityDamage?.[k] || s.abilityDrain?.[k] || s.npcScores?.[k]===0)) return "well";
   return profile(a,snapshot(a)).status;
+}
+export function sealDeath(a:Actor,before:Vitals,after:Vitals,incoming=0) {
+  if (before.survival.dead || profile(a,after,incoming).status==="dead" || profile(a,before).status==="dead")
+    after.survival.dead=true;
+}
+export function restRisk(a:Actor,until:number) {
+  const v=snapshot(a),s=v.survival,now=game.time.worldTime,life=profile(a,v).status;
+  if (life==="dead" || life==="dying" || v.hp<0 && !s.stable && life!=="diehard") return {at:now,reason:lifeLabel(life)};
+  if (s.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
+  return [...s.saves.map(r=>({at:r.at,reason:cn()?"负向等级豁免":"Negative level save"})),
+    ...s.afflictions.filter(r=>r.unit!=="round").map(r=>({at:r.next,reason:r.name}))]
+    .filter(r=>r.at<=until).sort((a,b)=>a.at-b.at)[0];
+}
+export function requireSafeParty(actors:Actor[],until:number) {
+  const [first]=actors.flatMap(a=>{
+    const risk=restRisk(a,until);
+    return risk?[{a,risk}]:[];
+  }).sort((a,b)=>a.risk.at-b.risk.at);
+  if (!first) return;
+  const {a,risk}=first;
+  const note=cn()?"请取消勾选该角色，或先分段处理再休息":"Exclude this character or resolve the incident before resting";
+  if (typeof ui!=="undefined") ui.notifications.warn(foundry.utils.escapeHTML(`${a.name} · ${risk.at}s · ${risk.reason} · ${note}`));
+  throw new LabError("Blocked");
 }
 
 export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,drained:number) {
@@ -61,10 +85,11 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
   const target=after.hp+delta+5*removedDrain;
   after.hp=delta<0?Math.min(max,target):target<=max?target:Math.max(Math.min(before.hp,target),max);
   if (delta<0 || after.hp>=0) after.survival.stable=false;
+  return max;
 }
 export function restVitals(a:Actor,hp:number,care=false) {
   const before=snapshot(a),stats=profile(a,before);
-  if (stats.status==="dead") throw new LabError("Blocked");
+  requireSafeParty([a],game.time.worldTime);
   const after=structuredClone(before);
   recover(after,hp,stats.hd,care);
   syncCon(a,before,after);

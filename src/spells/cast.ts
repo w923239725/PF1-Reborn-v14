@@ -14,6 +14,7 @@ import { checkGM } from "../lab/authority";
 import { costFor, finish, signature, start } from "../lab/battle";
 import { careChange, change } from "../lab/battle-ledger";
 import { abilities } from "../character/keys";
+import { timers } from "../time/effects";
 import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
 import { healingCap, healthState, lifeLabel, syncCon } from "../depth/health";
@@ -432,7 +433,6 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const loss = afterTemporary(uses,pools(grants,"temp"),hp.temp,total);
     const after = remaining({hp:hp.value,temp:hp.temp,target:p.actor.uuid,head:null,inherited:false,tempInherited:false},loss);
     after.value += out.healing - drain;
-    if (out.healing) notes.push(`+${out.healing}`);
     if (data.recovery && !out.resisted) {
       const before=snapshot(p.actor),v=structuredClone(before),now=Math.floor(game.time.worldTime);
       let removedDrain=0;
@@ -451,12 +451,31 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       syncCon(p.actor,before,v,removedDrain);
       e.changes.push(careChange(p,v));
       notes.push(`${data.recovery} · HP ${hp.value} → ${v.hp}`);
+    } else if (out.cleanse && r.kind==="auto" && r.healing) {
+      const a=p.actor,before=snapshot(a),v=structuredClone(before);
+      const current=timers(a),kept=current.filter(t=>t.kind!=="condition" || !["blind","sickened","stunned"].includes(t.key));
+      const damage=abilities.filter(k=>v.abilityDamage[k]);
+      for (const key of damage) v.abilityDamage[key]=0;
+      v.survival.afflictions=[];
+      const restoredMax=syncCon(a,before,v)??max;
+      applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),restoredMax);
+      after.value=v.hp;
+      out.healing=v.hp-before.hp;
+      if (damage.length || before.survival.afflictions.length || kept.length!==current.length || before.nonlethal || before.survival.bleed) {
+        const d=careChange(p,v);
+        if (kept.length!==current.length) d.timers={before:current,after:kept};
+        e.changes.push(d);
+      } else if (after.value!==hp.value) e.changes.push(change(p,after));
+      const cleared=`${damage.join(", ")||"—"} · ${before.survival.afflictions.length} · ${current.length-kept.length}`;
+      notes.push(cn()?`清除（属性伤害 / 毒病 / 异常计时）：${cleared}；保留属性吸取、负向等级；未建模异常待裁。`:
+        `Cleared (ability damage / afflictions / condition timers): ${cleared}; retained drain and negative levels; other conditions need review.`);
     } else if (r.kind==="auto" && r.healing && !out.resisted && out.hit!==false &&
         !(r.undead && stats.magic.undead) && stats.survival && (stats.nonlethal || stats.survival.bleed)) {
       const v=snapshot(p.actor);
       applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),max);
       e.changes.push(careChange(p,v));
     } else if (after.value !== hp.value || after.temp !== hp.temp) e.changes.push(change(p,after));
+    if (out.healing) notes.push(`+${out.healing}`);
     if (r.kind === "auto") {
       if (out.grant) notes.push(counters.length ? tr("counter") :
         out.grant.bonuses.map(b => `${b.stat} ${b.value}${b.energy ? ` (${b.energy})` : ""}`).join(", "));

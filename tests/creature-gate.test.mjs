@@ -13,6 +13,7 @@ const row = (contentId = "marsh-cat") => ({
 });
 const pack = (...creatures) => ({ version: 1, section15: [...requiredSection15], creatures });
 const check = data => validateCreaturePacks([{ source: "sample.json", data }]);
+const defense = () => ({ dr: [], energy: [], conceal: 0, trueSight: false, seeInvisible: false });
 
 describe("public creature JSON gate", () => {
   it("P16.5A-R1 checks the distributed notice itself, not just the pack's assertion",()=>{
@@ -31,6 +32,12 @@ describe("public creature JSON gate", () => {
     ])).toBe(3);
   });
 
+  it("accepts optional movement, defenses and natural attack annotations", () => {
+    const entry = { ...row(), defenseArray: defense(), sr: 8, criticalImmune: true, speeds: { climb: 20 } };
+    Object.assign(entry.attacks[0], { trip: true, ability: "dex" });
+    expect(check(pack(entry))).toBe(1);
+  });
+
   it.each([
     ["extra package metadata", data => { data.notes = "metadata"; }],
     ["wrong version", data => { data.version = "1"; }],
@@ -41,7 +48,14 @@ describe("public creature JSON gate", () => {
     ["long label", data => { data.creatures[0].name = "a".repeat(61); }],
     ["blank label", data => { data.creatures[0].cn = "  "; }],
     ["too many senses", data => { data.creatures[0].senses = Array(9).fill("scent"); }],
-    ["unsafe numeric value", data => { data.creatures[0].speed = 301; }]
+    ["unsafe numeric value", data => { data.creatures[0].speed = 301; }],
+    ["unknown movement mode", data => { data.creatures[0].speeds = { land: 30 }; }],
+    ["out-of-range flight speed", data => { data.creatures[0].speeds = { fly: 301 }; }],
+    ["invalid spell resistance", data => { data.creatures[0].sr = -1; }],
+    ["invalid critical immunity flag", data => { data.creatures[0].criticalImmune = "true"; }],
+    ["extra defense data", data => { data.creatures[0].defenseArray = { ...defense(), note: "extra" }; }],
+    ["invalid trip flag", data => { data.creatures[0].attacks[0].trip = "true"; }],
+    ["unsupported attack ability", data => { data.creatures[0].attacks[0].ability = "con"; }]
   ])("rejects %s", (_, mutate) => {
     const data = pack(row());
     mutate(data);

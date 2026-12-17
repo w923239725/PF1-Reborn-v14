@@ -36,7 +36,7 @@ export type Step = {actor:string} & (
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
 );
-export type Impact={hp:number;temp:number;stable:boolean};
+export type Impact={hp:number;temp:number;stable:boolean;dead?:true};
 export type Identification={request:string;user:string;day:number;die:number;total:number};
 export interface Entry {
   purpose?:"routine"|"identify"|"depth"|"camp"|"hazard";
@@ -46,7 +46,7 @@ export interface Entry {
   version?:1;
   phase:"applying"|"done"|"undoing"|"undone";cursor:number;
 }
-export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"> & {deal?:Deal};
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"> & {deal?:Deal;validateStep?:()=>void};
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
@@ -204,7 +204,7 @@ function matches(s:Step,after:boolean) {
           (own?.value===undefined)!==(s.inheritHP && (!after || s.before.hp===s.after.hp)) ||
           (own?.temp===undefined)!==(s.inheritTemp && (!after || s.before.temp===s.after.temp))) return false;
     }
-    return equal({hp:hp.value,temp:hp.temp,stable:survival.stable},after?s.after:s.before);
+    return equal({hp:hp.value,temp:hp.temp,stable:survival.stable,...(survival.dead && {dead:true})},after?s.after:s.before);
   }
   if (s.kind==="clock") {
     if (game.time.worldTime!==(after?s.after:s.before)) return false;
@@ -287,6 +287,7 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     const {token,actor:recipient}=impactToken(s),v=reverse?s.before:s.after;
     const patch:Record<string,unknown>={...mark,[`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null};
     if (s.before.stable!==s.after.stable) patch["system.survival.stable"]=v.stable;
+    if (s.before.dead!==s.after.dead) patch[v.dead?"system.survival.dead":"system.survival.-=dead"]=v.dead??null;
     for (const field of ["value","temp"] as const) {
       const k=field==="value"?"hp":"temp";
       if (s.before[k]===s.after[k]) continue;
@@ -571,7 +572,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     if (interrupted(log)) throw new LabError("Pending");
     if (request && log.some(e=>e.request===request)) throw new LabError("Duplicate");
     checkGM(); assertNative(domain);
-    const {deal,...draft}=build(log);
+    const {deal,validateStep,...draft}=build(log);
     const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
@@ -600,10 +601,12 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     try {
       for (const [index] of e.steps.entries()) {
         assertNative(domain);
+        validateStep?.();
         await apply(e,index,false);
         e.cursor++;
         await persist(doc,log);
       }
+      validateStep?.();
       for (const s of e.steps) verify(s,true);
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {

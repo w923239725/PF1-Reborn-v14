@@ -3,7 +3,7 @@ import { LabError } from "../lab/settlement";
 import { defaultLoadout, type Loadout, type Scheme } from "../rules/loadout";
 import type { Creature, FormData, Options, Alignment } from "./contract";
 import { printedProfiles, recordSummary, strengthGain, summonProfile } from "./bestiary";
-import type { DefenseArray } from "../defense/model";
+import { arraySchema, emptyDefense, type DefenseArray } from "../defense/model";
 
 export function quantity(tier:number,rank:number) {
   if (!Number.isInteger(rank) || !Number.isInteger(tier) || rank<1 || rank>tier || tier>9) return;
@@ -28,13 +28,13 @@ export function smiteHint(template:Template,zh=false) {
   return template==="celestial"?(zh?"破邪斩 1 次/日":"Smite evil 1/day"):(zh?"破善斩 1 次/日":"Smite good 1/day");
 }
 const naturalId=(index:number)=>`naturalAttack${String(index).padStart(3,"0")}`;
-export function naturalProfiles(attacks:FormData["attacks"],str:number,base?:number):Scheme[] {
+export function naturalProfiles(attacks:FormData["attacks"],str:number,base?:number,dex=str):Scheme[] {
   const count=attacks.reduce((n,p)=>n+p.number,0);
   return attacks.map((p,index)=>{
     const secondary=count>1 && p.secondary;
-    const bonus=(base===undefined?0:base+str)-(secondary?5:0);
+    const bonus=(base===undefined?0:base+(p.ability==="dex"?dex:str))-(secondary?5:0);
     return {id:naturalId(index),name:p.name,
-      count:p.count,faces:p.faces,type:p.type,style:secondary?"secondary":"natural",ability:"str",
+      count:p.count,faces:p.faces,type:p.type,style:secondary?"secondary":"natural",ability:p.ability??"str",...(p.trip && {trip:true}),
       flat:str<0?str:Math.floor(str*(count===1?1.5:secondary?0.5:1)),bonus,
       threshold:20,multiplier:2,reach:5,minimum:5,range:0,enhancement:0,tags:[],parts:[],
       routine:Array<number>(p.number).fill(0),group:"natural"};
@@ -57,14 +57,19 @@ export function summonStats(c:Creature,augment:boolean,template?:Template,baseCa
   const str=c.str+(augment?4:0),con=c.con+(augment?4:0),hp=c.hp+(augment?2*c.hd:0);
   const size=sizeStats(sizes.indexOf(c.size)).attack;
   const power=Math.floor((str-10)/2),dex=Math.floor((c.dex-10)/2);
-  const profiles=record?printedProfiles(record,augment):naturalProfiles(c.attacks,power,c.bab+size);
+  const profiles=record?printedProfiles(record,augment):naturalProfiles(c.attacks,power,c.bab+size,dex);
   const resistance=c.hd<5?5:c.hd<11?10:15;
   const types=template==="celestial"?["cold","acid","electricity"]:template?["cold","fire"]:[];
   const sr=template?Math.floor(c.cr)+5+Number(c.hd>=5):0;
   const senses=[...new Set([...c.senses,...(template?["darkvision 60 ft"]:[])])];
   const maneuver=c.bab+(sizes.indexOf(c.size)<=2?dex:power)-size;
-  const defenseArray:DefenseArray=record?structuredClone(record.defenseArray):{dr:[],energy:[],conceal:0,trueSight:false,seeInvisible:false};
-  if (template && c.hd>=5) defenseArray.dr.push({amount:resistance-5,requires:[template==="celestial"?"evil":"good"],match:"any"});
+  const defenseArray:DefenseArray=structuredClone(record?.defenseArray??c.defenseArray??emptyDefense);
+  if (template && c.hd>=5) {
+    const bypass=template==="celestial"?"evil":"good";
+    const prior=defenseArray.dr.find(d=>d.requires.length===1 && d.requires[0]===bypass);
+    if (prior) prior.amount=Math.max(prior.amount,resistance-5);
+    else defenseArray.dr.push({amount:resistance-5,requires:[bypass],match:"any"});
+  }
   for (const type of types) {
     const prior=defenseArray.energy.find(v=>v.type===type);
     if (prior) prior.resistance=Math.max(prior.resistance,resistance);
@@ -72,15 +77,21 @@ export function summonStats(c:Creature,augment:boolean,template?:Template,baseCa
       defenseArray.energy.push({type,resistance,immune:false,vulnerable:false});
   }
   const cmbUp=augment && record && sizes.indexOf(c.size)>2?strengthGain(record,"agileManeuvers"):0;
-  return {npcScores:record?{...(record.abilities.str!==null && {str}),dex:c.dex,con,
+  if (template) arraySchema.parse(defenseArray);
+  const creatureType=record?.creatureType??(c.category==="giant"?"humanoid":c.category==="elemental"?"outsider":c.category.replace("-"," "));
+  const traits=record?.subtypes??[...new Set([...c.subtypes,...(["giant","elemental"].includes(c.category)?[c.category]:[])])];
+  const movement=record?[]:Object.entries(c.speeds??{}).map(([k,n])=>`${k} ${n} ft`);
+  return {creature:{contentId:c.contentId,level:c.hd,challengeRating:c.cr,creatureType,traits:[...traits],
+      ...(record && {sourceBook:record.sourceBook,sourcePack:"pf1-reborn-creatures-core"})},
+    npcScores:record?{...(record.abilities.str!==null && {str}),dex:c.dex,con,
       ...(record.abilities.int!==null && {int:record.abilities.int}),wis:record.abilities.wis,cha:record.abilities.cha}:{str,dex:c.dex,con},
     hp:{max:hp,value:hp},ac:c.ac,initiative:record?.initiative??dex,speed:c.speed,
     stature:{base:c.size,shape:c.shape??(c.category==="animal"?"long":"tall")},
-    summary:[...senses,...(template?[smiteHint(template)]:[]),...(record?[recordSummary(record,entry?.variant)]:[])].join(", "),
-    loadout:{...defaultLoadout,profiles,active:profiles[0]?.id??"",bab:c.bab},
+    summary:[...senses,...movement,...(template?[smiteHint(template)]:[]),...(record?[recordSummary(record,entry?.variant)]:[])].join(", "),
+    loadout:{...defaultLoadout,profiles,active:profiles[0]?.id??"",bab:c.bab,criticalImmune:record?.criticalImmune??c.criticalImmune??false},
     attack:{base:profiles[0]?.bonus??0,cmb:record?record.cmb+cmbUp:maneuver},
     defenses:{touch:c.touch,flat:c.flat,...(record && {flatTouch:record.flatTouch}),
       maneuver:record?record.cmd+Number(augment && record.abilities.str!==null)*2:10+c.bab+power-size+dex},
-    battle:{fort:c.fort+(augment?2:0),ref:c.ref,will:c.will,sr:Math.max(sr,record?.sr??0),level:Math.min(c.hd,20),threatens:!!profiles.length},
+    battle:{fort:c.fort+(augment?2:0),ref:c.ref,will:c.will,sr:Math.max(sr,record?.sr??c.sr??0),level:Math.min(c.hd,20),threatens:!!profiles.length},
     ...(record && !profiles.length && {damage:{count:0}}),defenseArray};
 }

@@ -31,6 +31,7 @@ export type Command = "strike" | "series" | "rush" | "aoo" | "immediate" | "puls
 
 export interface Change {
   care?:{before:Vitals;after:Vitals};
+  timers?:{before:import("../time/effects").Timed[];after:import("../time/effects").Timed[]};
   previous?:string;
   id: string;
   uuid: string;

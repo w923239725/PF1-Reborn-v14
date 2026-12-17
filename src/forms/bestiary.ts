@@ -26,12 +26,14 @@ export function baseCreature(r:RecordData,contentId:string) {
     const d=v.damage[0];
     if (!v.natural || !d?.dice || d.energy) return [];
     return [{name:label(v.kind),type:physical(v.kind),count:d.dice,faces:d.faces,number:v.count,
-      secondary:secondary.has(v.kind) && g.actions.length>1}];
+      secondary:secondary.has(v.kind) && g.actions.length>1,...((v.trip??v.effects.includes("trip")) && {trip:true}),
+      ...(v.ability && {ability:v.ability})}];
   }));
   const senses=r.senses.map(s=>`${s.type==="low-light-vision"?"low-light vision":label(s.type)}${s.feet?` ${s.feet} ft`:""}`);
   return creature.parse({contentId,name:r.name,cn:r.name,img:icon(r.category),size:r.size,category:r.category,shape:shape(r),
     str:a.str??1,dex:a.dex,con:a.con,hd:r.hd,cr:r.cr,hp:r.hp,bab:r.bab,ac:r.ac,touch:r.touch,flat:r.flat,
     fort:r.saves.fort,ref:r.saves.ref,will:r.saves.will,speed:r.speed.land??0,senses,attacks,
+    defenseArray:r.defenseArray,sr:r.sr??0,criticalImmune:r.criticalImmune??false,speeds:r.speeds??{},
     aquatic:r.subtypes.includes("aquatic") && !r.special.includes("amphibious") ||
       (!r.speed.land && !r.speed.fly && !r.speed.burrow && !!r.speed.swim),
     subtypes:r.subtypes.filter(s=>subtypes.includes(s))});
@@ -126,7 +128,7 @@ export function printedProfiles(r:RecordData,augment:boolean) {
       flat:d.flat+(boost?damage(str+4)-damage(str):0)-enhance,threshold:a.threshold??20,multiplier:a.multiplier??2,
       reach:5,minimum:5,range:0,enhancement:enhance,tags:[],group:`routine${group}`,routine,
       parts:extra.flatMap(p=>p.energy && p.dice && p.faces?[{type:p.energy,count:p.dice,faces:p.faces,flat:p.flat}]:[]),
-      ...(a.effects.includes("trip") && {trip:true})});
+      ...((a.trip??a.effects.includes("trip")) && {trip:true})});
   }
   return profiles;
 }

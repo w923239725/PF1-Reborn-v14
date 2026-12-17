@@ -22,7 +22,7 @@ import {
   pending, statuses, tactics, turnState, undoCandidate
 } from "./battle-state";
 import type { Command, Event, Participant } from "./battle-state";
-import { change, closeManually, commit, reverse } from "./battle-ledger";
+import { hitChange, closeManually, commit, reverse } from "./battle-ledger";
 import { LabError, remaining } from "./settlement";
 import { activeTurn, requireTurn, turnWrite } from "./turn";
 import type { ActiveTurn } from "./turn";
@@ -265,7 +265,8 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
   event.results = { [target.id]: { hit: result.hit, critical: !!result.confirmation?.hit,
     damage:result.mixed && result.override===null?result.mixed.packets:[{ type: result.damageType ?? "physical", amount: result.loss }] } };
   if (!result.hit && result.die===1) missed(event.results[target.id]);
-  if (result.loss) event.changes.push(change(target, remaining(targetState(target), result.loss)));
+  if (result.loss || result.minimumNonlethal)
+    event.changes.push(hitChange(target,remaining(targetState(target),result.loss),Number(result.minimumNonlethal)));
   event.summary = `${describe(source)} → ${describe(target)}\n` +
     [...breakdown(result).children].map(el => el.textContent).join("\n");
   await finish(turn, expected, event, cost);

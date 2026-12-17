@@ -2,9 +2,10 @@ import { heal, validDie } from "../rules/encounter";
 import type { Condition } from "../rules/encounter";
 import { energyTypes, mitigate } from "../rules/mitigation";
 import type { EnergyType } from "../rules/mitigation";
-import { rounds } from "./schema";
+import { rounds, scale } from "./schema";
+export { scale };
 import { stacksBySource } from "../providers";
-import type { Assisted, Modifier, Scale, SpellDefinition, Stat } from "./schema";
+import type { Assisted, Modifier, SpellDefinition, Stat } from "./schema";
 
 export interface SpellInput {
   penetrationBonus?:number;
@@ -28,18 +29,6 @@ export interface Outcome {
   subject: string; hit?: boolean; resisted?: boolean; saved?: boolean;
   damage: { type: string; amount: number }[];
   healing: number; grant?: Grant; cleanse?: boolean; counter?: string;
-}
-
-export function scale(v: Scale, cl: number) {
-  if (!Number.isInteger(cl) || cl < 1 || cl > 20) throw new RangeError("Caster level");
-  if (typeof v === "number") return v;
-  if ("steps" in v) {
-    const step = v.steps.filter(([level]) => cl >= level).at(-1);
-    if (!step) throw new RangeError("Missing level");
-    return step[1];
-  }
-  const value = (v.base ?? 0) + Math.floor((cl + (v.offset ?? 0)) / v.per) * (v.factor ?? 1);
-  return Math.max(v.min ?? 0, Math.min(value, v.cap));
 }
 
 export function assistedFormula(roll:NonNullable<Assisted["roll"]>,cl:number) {

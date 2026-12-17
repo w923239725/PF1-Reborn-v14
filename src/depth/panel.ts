@@ -5,7 +5,7 @@ import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
 import type { AfflictionInput, DepthView, Save, Treatment } from "./contract";
-import { fight, treat, undoDepth, view } from "./service";
+import { fight, reviveHint, treat, undoDepth, view } from "./service";
 
 type Adjust = Extract<Treatment, { kind: "adjust" }>;
 type Action = Treatment | { kind: "undo" };
@@ -329,7 +329,7 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
         dcField.hidden = key !== "temp" && key !== "permanent";
         const deadHP = shown.dead && key === "hp";
         amount.max = deadHP ? "-1" : "999";
-        hint.textContent = deadHP ? say("角色已死亡，普通治疗无效。请撤回误操作或由 GM 裁决复活。", "Dead: ordinary healing is unavailable. Undo an error or ask the GM about revival.")
+        hint.textContent = deadHP ? say("角色已死亡，普通治疗无效。请撤回误操作或使用显式复活。", "Dead: ordinary healing is unavailable. Undo an error or use Explicit revival.")
           : key === "hp" ? say("正值增加生命，负值扣除生命。", "Positive restores HP; negative reduces HP.")
           : say("正值增加影响，负值减少影响。", "Positive adds to the effect; negative reduces it.");
       };
@@ -434,6 +434,11 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       part("actions", edit("adjust", say("调整伤情", "Adjust injuries")),
         doAction({ kind: "stabilize" }, say("本轮稳定检定", "Stabilization check"), !shown.canStabilize),
         doAction({ kind: "bleed" }, say("结算本轮流血", "Resolve bleed this round"), !shown.canBleed)));
+    if (shown.dead) {
+      const hint = el("p", reviveHint());
+      hint.className = "depth-muted";
+      health.append(part("actions", doAction({ kind: "revive" }, say("显式复活", "Explicit revival"))), hint);
+    }
     const conditions = group(say("属性影响与负向等级", "Ability effects and negative levels"),
       stats(...abilities.map((ability): [string, string] => [abilityName(ability),
         say(`损伤 ${shown.damage[ability]} · 吸取 ${shown.drain[ability]}`, `Damage ${shown.damage[ability]} · Drain ${shown.drain[ability]}`)]),

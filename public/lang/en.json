@@ -53,6 +53,7 @@
       "passage":"Stairs, portals and terrain","stairs":"Set stairs or portal","difficult":"Mark difficult terrain","clearRegion":"Remove system markers","return":"Undo or recover last crossing","noPassage":"No crossing to undo.","auto":"Automatic (otherwise the designated GM confirms)","arrived":"Arrived","passageHint":"Select a native Region in the active scene. Use a landing outside the trigger. Cross-scene moves require a linked non-combat token and public scenes. They do not switch the table’s view.","pixel":"Enter the scene pixel coordinates of the top left of the destination cell. Elevation uses the level base."
     },
     "Time":{
+      "awaiting":"Due, awaiting GM settlement",
       "auditError":"Clock audit unavailable or malformed. Check storage and current time before continuing.",
       "title":"Advance world time","jump0":"+1 round (6 s)","jump1":"+1 minute","jump2":"+10 minutes","jump3":"+1 hour","jump4":"+8 hours","jump5":"+1 day","set":"Set time / rewind","absolute":"Absolute world seconds (from 0)",
       "independent":"Initiative does not advance. Only checked tasks run. At most one rest per hero. Crafting stops before a spell debit or check.","rewind":"Rewind changes the clock only. No effects restored, refunds, history changes or linked updates.",

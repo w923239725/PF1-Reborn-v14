@@ -5,6 +5,7 @@ import { applyAppearance } from "../sdk/skin";
 import type { CampChoice, PartyRow } from "./contract";
 import { callParty, camp, party, undoCamp } from "./party";
 import { openDepth } from "./panel";
+import { oneShotRollHint } from "./service";
 
 type Session = { close: () => void; focus?: () => void };
 type Pick = "call" | "camp";
@@ -435,8 +436,12 @@ function mount(
       const ids = targets("call");
       if (!ids) return;
       result.replaceChildren();
-      const summary = await callParty(ids, key, difficulty, secret);
-      if (guard()) result.append(el("h3", say("点名汇总（仅 GM 本地）", "Roll summary (GM local only)")), el("pre", summary));
+      let omittedOneShot = false;
+      const summary = await callParty(ids, key, difficulty, secret, () => { omittedOneShot = true; });
+      if (!guard()) return;
+      result.append(el("h3", say("点名汇总（仅 GM 本地）", "Roll summary (GM local only)")));
+      if (omittedOneShot) result.append(mark(el("p", oneShotRollHint()), "roll-warning"));
+      result.append(el("pre", summary));
     }, say("点名未获确认，请核对后再试。", "Roll call was not confirmed. Check before trying again."));
   }, { signal });
   rest.addEventListener("click", () => {

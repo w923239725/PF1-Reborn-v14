@@ -10,13 +10,19 @@ import { digest } from "../lab/stamp";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { penalty } from "../rules/encounter";
 import { confirm } from "../spells/display";
-import { bonuses, passiveBonuses, passiveConditions, saveBonus } from "../spells/effects";
+import { bonuses, liveGrants, passiveBonuses, passiveConditions, pool, saveBonus } from "../spells/effects";
 import { stacked } from "../spells/engine";
 import type { DepthView, Save, Treatment } from "./contract";
-import { healingCap, lifeLabel, profile, syncCon } from "./health";
+import { healingCap, lifeLabel, profile, sealDeath, syncCon } from "./health";
 import { applyTreatment, due, levelPenalty, requiresLife, snapshot, treatment, warded, type Clock } from "./rules";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
+export const oneShotRollHint=()=>say(
+  "本次不计入神导术等一次性加值。若要使用这些加值，请改走可记录消耗的单人结算。",
+  "This roll omits one-use bonuses such as Guidance. To use them, resolve the roll individually in a workflow that records their use.");
+export const reviveHint=()=>say(
+  "显式复活解除死亡标志，生命至少恢复至 1。请先处理致死的属性伤害和负向等级。",
+  "Clear the death flag and restore at least 1 HP. If the underlying cause remains, resolve it first.");
 export function fight(a:Actor) {
   const c=game.combat;
   if (!c?.active || !c.started) return;
@@ -45,15 +51,33 @@ export function view(actor:Actor):DepthView {
     afflictions:s.afflictions.map(row=>({...row,due:!dead && due(row,t)})),
     revision:digest([actor.uuid,stamp(actor),t,game.combat?.turn])};
 }
-export function modifiers(a:Actor) {
+function rollModifiers(a:Actor,readOnly:boolean) {
   const current=fight(a);
-  const list=current?bonuses(current.c,current.p):passiveBonuses(a);
+  const raw=current?bonuses(current.c,current.p):passiveBonuses(a);
+  // Guidance is the consumable roll modifier; absorb and temp are damage pools, not roll modifiers.
+  const omittedOneShot=readOnly && raw.some(b=>b.stat==="guidance" && b.value>0);
+  const list=readOnly?raw.filter(b=>b.stat!=="guidance"):raw;
   const conditions=current?statuses(current.c,current.p.id):passiveConditions(a);
   function save(key:Save) {
     const base=a.system.battle[key];
     return base==null?null:base+saveBonus(list,key)+penalty(conditions);
   }
+  return {list,conditions,save,omittedOneShot};
+}
+export function modifiers(a:Actor) {
+  const {list,conditions,save}=rollModifiers(a,false);
   return {list,conditions,save};
+}
+export function readOnlyModifiers(a:Actor):ReturnType<typeof modifiers> & {omittedOneShot:boolean} {
+  requireDirector();
+  return rollModifiers(a,true);
+}
+export function rollSource(a:Actor) {
+  const preview=readOnlyModifiers(a);
+  const turn=preview.omittedOneShot && activeTurn(),current=turn && fight(a);
+  const source=current && pool(liveGrants(current.c,current.p.id),"guidance");
+  if (!current || !source) return {ctx:preview};
+  return {ctx:{...modifiers(a),omittedOneShot:false},use:{...source,amount:1},participant:current.p.id};
 }
 export async function die(faces=20) {
   requireDirector();
@@ -80,26 +104,35 @@ export async function treat(v:DepthView,input:Treatment) {
   requireDirector();
   const action=treatment.parse(input),a=v.actor;
   verify(v);
+  if (action.kind==="revive" && !v.dead) throw new LabError("Blocked");
+  const guidanceApplies=action.kind==="negativeSave" || action.kind==="save";
+  const shownOmission=guidanceApplies && rollSource(a).ctx.omittedOneShot;
   const title=say("伤情与恢复","Injuries and recovery");
-  const note=action.kind==="bleed"?say("流血后仍濒死且本轮尚未稳定检定时，自动失败并额外损失 1 点生命。","If still dying after bleeding, an outstanding stabilization check fails automatically for 1 more HP."):
+  const note=action.kind==="revive"?reviveHint():
+    action.kind==="bleed"?say("回合开始时已濒死且尚未稳定检定时，自动失败并额外损失 1 点生命。","If already dying at turn start, an outstanding stabilization check fails automatically for 1 more HP."):
     action.kind==="restorePermanent"?say("核实 1,000 gp 材料及每周限制","Verify 1,000 gp components and the weekly limit"):
     action.kind==="restore" || action.kind==="lesser"?say("仅结算恢复；请先核对施法、法术位与材料。","Recovery only; verify casting, slots and components first."):
     say("按面板选择结算，可从最近一笔撤销。","Apply selected change. Undo is available for the latest entry.");
-  if (!await confirm(title,`${a.name} · ${v.state}\n${note}`)) return;
+  if (!await confirm(title,`${a.name} · ${v.state}\n${note}${shownOmission?`\n${oneShotRollHint()}`:""}`)) return;
   await turnWrite(async()=>{
     await ensureSettled();verify(v);
     const before=snapshot(a),t=clock(a),stats=profile(a,before),live=view(a);
-    if (live.dead && requiresLife(action)) throw new LabError("Blocked");
+    if (action.kind==="revive"?!live.dead:live.dead && requiresLife(action)) throw new LabError("Blocked");
     const current=fight(a),turn=current && activeTurn();
     if (current && !turn || !current && [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===a))) throw new LabError("Manual");
     const expected=turn && signature(turn);
+    const source=guidanceApplies?rollSource(a):undefined;
     let passed:boolean|undefined,amount:number|undefined,detail="";
     if (action.kind==="stabilize" || action.kind==="negativeSave" || action.kind==="save") {
       const row=action.kind==="save"?live.afflictions.find(r=>r.id===action.id):undefined;
       const stabilize=action.kind==="stabilize";
       if (stabilize && !live.canStabilize || action.kind==="save" && !row?.due ||
           action.kind==="negativeSave" && (live.negativeDue===null || live.negativeDue>t.now)) throw new LabError("Blocked");
-      const {save,list,conditions}=modifiers(a);
+      const {save,list,conditions,omittedOneShot}=source?.ctx??readOnlyModifiers(a);
+      if (guidanceApplies && omittedOneShot && !shownOmission) {
+        ui.notifications.warn(oneShotRollHint());
+        throw new LabError("Conflict");
+      }
       const modifier=stabilize?(stats.modifier??0)-levelPenalty(a)-stacked(list,"negativeLevels")+penalty(conditions):save(row?.save??"fort");
       if (modifier===null) throw new LabError("MissingSave");
       const dc=stabilize?10-before.hp:row?.dc??live.dc;
@@ -113,10 +146,13 @@ export async function treat(v:DepthView,input:Treatment) {
     const max=action.kind==="adjust" && action.target==="hp" && action.amount>0?healingCap(a):a.system.hp.max;
     const after=applyTreatment(before,action,t,{...live,max,passed,amount});
     syncCon(a,before,after);
+    if (action.kind!=="revive") sealDeath(a,before,after);
+    else if (profile(a,after).status==="dead") throw new LabError("Blocked");
     if (equal(before,after)) throw new LabError("Blocked");
     const summary=`${a.name} · ${title} · ${detail} · HP ${before.hp} → ${after.hp} · ${lifeLabel(profile(a,after).status)}`;
     if (current && turn && expected) {
       const e=start(turn,current.p,[current.p],"ruling");
+      if (source?.use) e.uses=[source.use];
       e.changes=[careChange(current.p,after)];e.summary=summary;
       await finish(turn,expected,e);
     } else await commitInTurn("depth",undefined,()=>{

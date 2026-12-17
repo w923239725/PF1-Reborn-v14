@@ -60,6 +60,33 @@ export function expired(b:Batch) {
   if (!c?.started) return true;
   return reached(c,{round:b.round,anchor:b.anchor,turn:b.turn??0});
 }
+// Only the world clock settles second-based summons. Reloads and unrelated
+// document hooks must not turn an intentionally skipped deadline into a deletion.
+function canSettle(b:Batch) {
+  const scene=game.scenes.get(b.scene);
+  return !!scene && !b.placing && ![...game.combats].some(c=>
+    c.turns.some(p=>p.token?.parent===scene && b.tokens.includes(p.token.id)));
+}
+export async function timedSummons(to:number,from=-Infinity) {
+  const role=game.user.role??game.data?.users.find(u=>u._id===game.user.id)?.role;
+  if (role==null || role!==CONST.USER_ROLES.GAMEMASTER) return {ready:[],blocked:0};
+  const due=(await batches()).filter(b=>b.phase==="active" && b.template && !b.combat && b.time>from && b.time<=to);
+  const ready=due.filter(canSettle);
+  if (ready.length) await ensureSettled();
+  for (const b of ready) removals(b);
+  return {ready,blocked:due.length-ready.length};
+}
+export async function settleSummons(expected:Batch[]) {
+  if (!expected.length) return;
+  const rows=await batches();
+  for (const prior of expected) {
+    const b=rows.find(r=>r.id===prior.id);
+    if (!b) continue;
+    if (!b.template || b.combat || b.phase!=="active" || !expired(b) || !canSettle(b) ||
+        JSON.stringify(b)!==JSON.stringify(prior)) throw new LabError("Conflict");
+    await clearBatch(rows,b,false,true);
+  }
+}
 export async function charge(a:Actor,b:Batch,reverse:boolean) {
   requireDirector();
   if (game.actors.get(b.actor)!==a) throw new LabError("Conflict");
@@ -121,9 +148,10 @@ function removals(b:Batch) {
     [...game.combats].some(c=>pending(c) && !reversing(c,b) && c.turns.some(p=>p.token && tokens.includes(p.token)))) throw new LabError("Conflict");
   return {scene,tokens,template};
 }
-export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
+export async function clearBatch(rows:Batch[],b:Batch,undo=false,clock=false) {
   requireDirector();
   await ensureSettled();
+  if (clock && !canSettle(b)) throw new LabError("Conflict");
   if (b.placing) await cancelPlacement(rows,b);
   if (b.phase==="refunded") return;
   const released=b.phase==="released";
@@ -133,6 +161,11 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
   await save(rows);
   const a=game.actors.get(b.actor);
   if (b.template && !released) {
+    if (clock && !canSettle(b)) {
+      b.phase="active";
+      await save(rows);
+      throw new LabError("Conflict");
+    }
     const {scene,tokens}=removals(b);
     if (scene && tokens.length) {
       requireDirector();
@@ -156,10 +189,10 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
     }
   }
   if (!a && reverse && currentEvent(b)) throw new LabError("Conflict");
-  if (a && (b.template || reverse)) await charge(a,b,true);
+  if (a && reverse) await charge(a,b,true);
   // Keep the resource receipt across voluntary reversion, and across a failed final combat write.
   if (currentEvent(b)) {
-    b.phase=b.template || reverse?"refunded":"released";
+    b.phase=reverse?"refunded":"released";
     b.tokens=[];
     delete b.template;
     await save(rows);
@@ -201,7 +234,7 @@ export function initExpiry() {
         await save(rows);
       }
       const scene=game.scenes.get(b.scene);
-      if (b.phase==="active" && !expired(b) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
+      if (b.phase==="active" && (b.template && !b.combat || !expired(b)) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
           (b.template?b.tokens.some(key=>scene?.tokens.get(key)):scene?.tokens.get(b.origin)?.actorId===b.actor)) continue;
       try {await clearBatch(rows,b);} catch (error) {report(error);}
     }

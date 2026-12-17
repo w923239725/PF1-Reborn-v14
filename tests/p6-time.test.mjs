@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { workPlan } from "../src/time/plan";
 import { advance, plan, tick } from "../src/time/panel";
 import { turnWrite } from "../src/lab/turn";
-import { timedBonuses } from "../src/time/effects";
+import { timedBonuses, timerLabel } from "../src/time/effects";
+import { warded } from "../src/depth/rules";
+import { sight } from "../src/defense/state";
 import { defenseModifier } from "../src/spells/profile";
 import * as actor from "../src/character/actor";
 
@@ -64,6 +66,19 @@ it("keeps unchecked timers through midnight and rewinds without resurrecting a s
   expect(caster.system.timed.entries.map(t=>t.key)).toEqual(["shaken"]);
   expect(JSON.parse([...store.values()][0])).toHaveLength(3);
   expect(time.worldTime).toBe(0);
+});
+it("settles heroism, ward and sight from the same list instead of the wall clock",async()=>{
+  const {caster,time}=fixture();
+  caster.system.timed.entries=["heroism","death-ward","see-invisibility"].map((key,i)=>({
+    id:`T00000000000000${i}`,key,kind:"spell",level:5,end:day}));
+  const p={actor:caster,id:"caster",token:{}},combat={turns:[p],getFlag:()=>[],round:1,turn:0};
+  const state=()=>[timedBonuses(caster).length,warded(caster),sight(combat,p).seeInvisible];
+  await advance(await plan(time.worldTime,day,none));
+  expect(state()).toEqual([3,true,true]);
+  expect(timerLabel(caster.system.timed.entries[1],"s")).toBe("Reborn.Time.awaiting");
+  await advance(await plan(day,day-1,none));expect(state()).toEqual([3,true,true]);
+  await advance(await plan(day-1,day,{...none,effects:true}));
+  await advance(await plan(day,day-1,none));expect(state()).toEqual([0,false,false]);
 });
 it("does not change the clock after a stale preview, role change or unavailable audit storage",async()=>{
   const {gm,caster,time}=fixture();

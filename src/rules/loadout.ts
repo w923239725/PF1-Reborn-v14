@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { fxPreset } from "../qol/fx";
-import { energyTypes } from "./mitigation";
-import { sizes } from "./size";
+import { fxPreset } from "../qol/fx.ts";
+import { energyTypes } from "./mitigation.ts";
+import { sizes } from "./size.ts";
 
 export const physicalTypes=["bludgeoning","piercing","slashing"] as const;
 export const materials=["magic","silver","coldIron","adamantine","good","evil","lawful","chaotic"] as const;

@@ -11,7 +11,7 @@ import { confirm } from "../spells/display";
 import { battleSignal, localDice } from "../lifecycle";
 import { attackFacts, breakdown } from "./attack";
 import { costFor, signature, start } from "./battle";
-import { change } from "./battle-ledger";
+import { hitChange } from "./battle-ledger";
 import { disabled, events, statuses, tactics, type Event, type Participant } from "./battle-state";
 import { attackDefense, trackHit } from "../defense/resolution";
 import { say, submit, type Edit, type Line } from "./cards";
@@ -116,8 +116,9 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
     }
   }
   const changes=[...balances.values()].flatMap(h=>{
-    const d=change(h.p,h);
-    return d.hp || d.temp?[d]:[];
+    const nonlethal=hits.get(h.p.id)!.filter(r=>r.minimumNonlethal).length;
+    const d=hitChange(h.p,h,nonlethal);
+    return d.hp || d.temp || nonlethal?[d]:[];
   });
   const results=Object.fromEntries([...hits].map(([id,group])=>[id,{
     hit:group.some(r=>r.hit),critical:group.some(r=>r.confirmation?.hit),

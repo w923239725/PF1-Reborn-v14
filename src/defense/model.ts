@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { bypasses } from "../rules/loadout";
-import { energyTypes } from "../rules/mitigation";
+import { bypasses } from "../rules/loadout.ts";
+import { energyTypes } from "../rules/mitigation.ts";
 import type { Actor } from "../character/actor";
 
 const amount=z.int().min(0).max(10000);

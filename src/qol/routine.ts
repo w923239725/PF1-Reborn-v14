@@ -1,6 +1,8 @@
 import { activeRules, character, cn, designated } from "../character/actor";
 import { ruleBonuses } from "../character/house";
 import { casting } from "../character/daily";
+import { healthState } from "../depth/health";
+import { canCastInForm } from "../forms/catalog";
 import { checkGM, scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
@@ -21,12 +23,34 @@ const request=z.strictObject({queue:routine,revision:z.string().regex(/^[a-f0-9]
 const allowed=(a:Actor,user:LabUser)=>a.type==="character" && !a.isToken && !!a.system.build && a.visible &&
   game.actors.get(a.id)===a && disclosed(a,user) &&
   ![...game.combats].some(c=>c.started && c.turns.some(t=>t.actor?.id===a.id));
+function ownedCaster(id:string,user:LabUser) {
+  const a=game.actors.get(id);
+  return a && allowed(a,user) && a.testUserPermission(user,"OWNER")?a:undefined;
+}
+function castingIssue(a:Actor,user:LabUser) {
+  const state=healthState(a);
+  if (state==="dead") return say("施法者已死亡","Caster is dead");
+  if (state==="unconscious" || state==="dying" || state==="stable")
+    return say("施法者失去意识","Caster is unconscious");
+  if (!canCastInForm(a,user)) return say("当前形态无法施法","Caster cannot cast in the current form");
+}
+export function routineCasterIssue(id:string,user=game.user) {
+  const a=ownedCaster(id,user);
+  return a && castingIssue(a,user);
+}
+export class RoutineCasterError extends LabError {
+  constructor(readonly row:number,readonly reason:string) { super("Blocked"); }
+  get detail() {return say(`第 ${this.row} 行：${this.reason}`,`Row ${this.row}: ${this.reason}`);}
+}
 const personal=(s:typeof timedSpells[number])=>s.rule.kind==="auto" && s.rule.target==="self" ||
   ["heightened-awareness","see-invisibility"].includes(s.id);
-function source(entry:Omit<Cast,"targets"|"energy">,user:LabUser,check:ReturnType<typeof decision>) {
-  const a=game.actors.get(entry.caster);
+function source(entry:Omit<Cast,"targets"|"energy">,user:LabUser,check:ReturnType<typeof decision>,row?:number) {
+  const a=ownedCaster(entry.caster,user);
   const spell=timedSpells.find(s=>s.id===entry.spell);
-  if (!a || !allowed(a,user) || !a.testUserPermission(user,"OWNER") || !spell ||
+  if (!a) throw blocked();
+  const issue=castingIssue(a,user);
+  if (issue) throw row===undefined?blocked():new RoutineCasterError(row,issue);
+  if (!spell ||
       [entry.spell,`class-${entry.book}`].some(contentId=>check({contentId}).availability!=="allowed")) throw blocked();
   const hero=character(a),binding=spell.bindings.find(b=>b.book===entry.book);
   if (!binding || !hero.levels[entry.book]) throw blocked();
@@ -89,8 +113,8 @@ export function planRoutine(input:Routine,user:LabUser=game.user) {
   const charges=new Map<string,Extract<Step,{kind:"spell"|"item"}>>();
   const effects=new Map<string,Extract<Step,{kind:"timed"}>>();
   const facts:unknown[]=[queue,now],lines:string[]=[];
-  for (const entry of queue.entries) {
-    const {a,spell,cl,level,key,slot,item}=source(entry,user,check);
+  for (const [index,entry] of queue.entries.entries()) {
+    const {a,spell,cl,level,key,slot,item}=source(entry,user,check,index+1);
     if (personal(spell) && (entry.targets.length!==1 || entry.targets[0]!==a.id) ||
         (spell.id==="resist-energy")!==!!entry.energy || !Number.isInteger(cl) || cl<1 || cl>20) throw blocked();
     const duration=durationSeconds(spell,cl);
@@ -151,10 +175,19 @@ function authenticate(m:LabMessage) {
 }
 export async function settleRoutine(value:Routine,revision:string,m?:LabMessage) {
   await commit("routine",m?.id,()=>{
-    const current=m?authenticate(m):{user:game.user,queue:value,revision};
-    const plan=planRoutine(current.queue,current.user);
-    if (plan.revision!==revision || current.revision!==revision) throw new LabError("Conflict");
-    return {steps:plan.steps,summary:`${title()} · ${plan.queue.name}\n${plan.summary}`};
+    const live=m?authenticate(m):{user:game.user,queue:value,revision};
+    const plan=planRoutine(live.queue,live.user);
+    if (plan.revision!==revision || live.revision!==revision) throw new LabError("Conflict");
+    const casters=new Map<string,number>();
+    for (const [index,{caster}] of plan.queue.entries.entries()) if (!casters.has(caster)) casters.set(caster,index+1);
+    const validateStep=()=>{
+      for (const [caster,row] of casters) {
+        const a=game.users.get(live.user.id)===live.user && ownedCaster(caster,live.user);
+        const issue=a?castingIssue(a,live.user):say("施法者已不可用","Caster unavailable");
+        if (issue) throw new RoutineCasterError(row,issue);
+      }
+    };
+    return {steps:plan.steps,summary:`${title()} · ${plan.queue.name}\n${plan.summary}`,validateStep};
   });
   ui.notifications.info(title()+" ✓");
 }
@@ -186,10 +219,15 @@ export function initRoutine(open:()=>Promise<void>) {
     if (!designated() || m.blind || !m.isContentVisible || !m.whisper.includes(game.user.id) ||
         !m.getFlag(scope,"routine") || html.querySelector("[data-reborn=routineApprove]")) return;
     button(html,"routineApprove",async()=>{
-      const {queue,revision,user}=authenticate(m);
-      const plan=planRoutine(queue,user);
-      if (revision!==plan.revision) throw new LabError("Conflict");
-      if (await confirm(title(),`${user.name} · ${queue.name}\n${plan.summary}`)) await settleRoutine(queue,revision,m);
+      try {
+        const {queue,revision,user}=authenticate(m);
+        const plan=planRoutine(queue,user);
+        if (revision!==plan.revision) throw new LabError("Conflict");
+        if (await confirm(title(),`${user.name} · ${queue.name}\n${plan.summary}`)) await settleRoutine(queue,revision,m);
+      } catch (error) {
+        if (!(error instanceof RoutineCasterError)) throw error;
+        ui.notifications.error(error.detail);
+      }
     });
     html.lastElementChild!.textContent=say("核对早操","Review buffs");
   });

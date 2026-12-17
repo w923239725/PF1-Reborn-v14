@@ -9,16 +9,18 @@ import { publicParticipant, readyForPrivate } from "../lab/private-events";
 import { veil } from "../lab/relations";
 import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
-import { turnWrite } from "../lab/turn";
+import { activeTurn, turnWrite } from "../lab/turn";
+import { member } from "../lab/battle-state";
+import { finish, signature, start } from "../lab/battle";
 import { skillModifier } from "../spells/cast";
 import { confirm, esc } from "../spells/display";
 import { defenseModifier } from "../spells/profile";
 import { timers } from "../time/effects";
 import type { CampChoice, PartyRow, Save } from "./contract";
-import { healthState } from "./health";
+import { healthState, requireSafeParty } from "./health";
 import { image, restedImage } from "./receipt";
 import { day } from "./rules";
-import { die, dueLabels, modifiers, savingThrow, say, view } from "./service";
+import { die, dueLabels, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
 
 function canShare(a:Actor) {
   if (a.system.secret || a.prototypeToken?.hidden || (a.ownership?.default??0)<2 ||
@@ -27,7 +29,7 @@ function canShare(a:Actor) {
   return ![...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===a &&
     (!publicParticipant(p) || !readyForPrivate(c) || veil(c,p.id))));
 }
-function skill(a:Actor,key:string,context=modifiers(a)) {
+function skill(a:Actor,key:string,context=readOnlyModifiers(a)) {
   if (!a.system.build) return null;
   const s=character(a).ranks.find(r=>r.id===key);
   return !s || s.trained && !s.rank?null:s.total+skillModifier(s,context.list,context.conditions);
@@ -38,7 +40,7 @@ function eligible(a:Actor) {
 export function party():PartyRow[] {
   checkGM();
   return [...game.actors].filter(eligible).map(actor=>{
-    const s=actor.system,d=s.build && character(actor),v=view(actor),ctx=modifiers(actor);
+    const s=actor.system,d=s.build && character(actor),v=view(actor),ctx=readOnlyModifiers(actor);
     const race=s.build && catalogById.get(`race-${s.build.race}`);
     const senses=race?.type==="race"?race.senses.map(k=>k==="lowLight"?say("昏暗视觉","Low-light vision"):say("黑暗视觉 60 尺","Darkvision 60 ft")).join(", "):"";
     return {actor,name:actor.name,hp:`${s.hp.value}/${s.hp.max}`,state:v.state,
@@ -61,20 +63,22 @@ function members(ids:string[]) {
   });
 }
 const saves:Save[]=["fort","ref","will"];
-export async function callParty(ids:string[],key:string,dc:number|null,blind:boolean) {
+export async function callParty(ids:string[],key:string,dc:number|null,blind:boolean,onOmitted?:()=>void) {
   checkGM();
   const save=saves.find(s=>s===key),entry=skills.find(s=>s.id===key);
   if ((!save && !entry) || typeof blind!=="boolean" || dc!==null && (!Number.isSafeInteger(dc) || dc<1 || dc>99)) throw new LabError("Invalid");
   const title=entry?say(entry.cn,entry.en):game.i18n.localize(`Reborn.Battle.${key}`);
   const prepare=()=>members(ids).map(row=>{
     if (!blind && !row.public) throw new LabError("Blocked");
-    const bonus=save?row.saves[save]:skill(row.actor,key);
+    const {ctx,use,participant}=rollSource(row.actor);
+    const bonus=save?ctx.save(save):skill(row.actor,key,ctx);
     const shown=blind?row.name:[...game.scenes.active?.tokens??[]].find(t=>t.actor===row.actor)?.name??row.name;
-    return {id:row.actor.id,name:shown,bonus};
+    return {id:row.actor.id,name:shown,bonus,omitted:ctx.omittedOneShot,...(bonus!==null && use && {use,participant})};
   });
   let result="";
   await turnWrite(async()=>{
     const rows=prepare(),lines=[`${title}${dc===null?"":` · DC ${dc}`}`];
+    const turn=activeTurn(),expected=turn && signature(turn);
     for (const r of rows) {
       if (r.bonus===null) {lines.push(`${r.name} · ${say("需手裁","Manual")}`);continue;}
       const face=await die(),total=face+r.bonus;
@@ -82,6 +86,15 @@ export async function callParty(ids:string[],key:string,dc:number|null,blind:boo
       lines.push(`${r.name} · ${total}${success===null?"":success?" ✓":" ✗"}`);
     }
     if (digest(rows)!==digest(prepare())) throw new LabError("Conflict");
+    const used=rows.flatMap(r=>r.use && r.participant?[{use:r.use,id:r.participant}]:[]);
+    if (used.length) {
+      if (!turn || !expected) throw new LabError("Conflict");
+      const targets=used.map(r=>member(turn.combat,r.id));
+      const e=start(turn,targets[0],targets,"ruling");
+      e.private=true;e.uses=used.map(r=>r.use);e.summary=title;
+      await finish(turn,expected,e);
+    }
+    if (rows.some(r=>r.omitted)) onOmitted?.();
     result=lines.join("\n");
     const safe=(line:string)=>esc(line).replaceAll("[","&#91;").replaceAll("@","&#64;");
     if (!blind && !await foundry.documents.ChatMessage.create({content:`<section class="reborn-party-check">${lines.map(safe).join("<br>")}</section>`,
@@ -99,7 +112,9 @@ export function campPlan(choice:CampChoice) {
   if (!Number.isFinite(from) || from<0 || to>1e12) throw new LabError("InvalidNumber");
   const steps:Step[]=[],facts:string[]=[];
   const lines=[say("扎营 8 小时","Camp 8 hours"),`${say("守夜","Watch")}: ${choice.watch||say("请安排守夜","Assign watches")}`];
-  for (const row of members(choice.ids)) {
+  const selected=members(choice.ids);
+  requireSafeParty(selected.map(row=>row.actor),to);
+  for (const row of selected) {
     const a=row.actor,s=a.system;
     if (!row.canCamp) throw new LabError("Blocked");
     const before=image(a,true),hero=character(a);
