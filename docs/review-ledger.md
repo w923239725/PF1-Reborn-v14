@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.18** | **P16A-CoreTypes** | v1 底层封板上篇（4 项地基一次封死）：原生 `hazard`（陷阱/危害：GM 私账密封防剧透、快搓 CR/造价公式、一键绑定 Region 自动/半自动双模触发与战内外双撤回）与 `loot`（独立战利品箱：钱袋/物品栏/一键平分赃，P11 遭遇改产 `loot` 并 100% 兼容 `npc+venue`）、`activePolymorph` 形态覆写与 Fine–Colossal Token 占格/立绘原子还原原语（联调变巨/缩小术）、`masterLink` 随从通用框架（动物伙伴 4/7 级成长、魔宠半血/技能级数同步、坐骑/幻灵进化点槽、玩家申请 + GM 复验双方所有权审批、兼容 `bond`）、一次性收口 SBC 与在线/离线/跨系统迁移（多 DR/五能量/SR/折磨/负向等级、`item-piles`→`loot`、陷阱→`hazard`） | 74 文件 / 2,719 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 待审核 |
+| **v1.4.18** | **P16A-CoreTypes** | v1 底层封板上篇（4 项地基一次封死）：原生 `hazard`（陷阱/危害：GM 私账密封防剧透、快搓 CR/造价公式、一键绑定 Region 自动/半自动双模触发与战内外双撤回）与 `loot`（独立战利品箱：钱袋/物品栏/一键平分赃，P11 遭遇改产 `loot` 并 100% 兼容 `npc+venue`）、`activePolymorph` 形态覆写与 Fine–Colossal Token 占格/立绘原子还原原语（联调变巨/缩小术）、`masterLink` 随从通用框架（动物伙伴 4/7 级成长、魔宠半血/技能级数同步、坐骑/幻灵进化点槽、玩家申请 + GM 复验双方所有权审批、兼容 `bond`）、一次性收口 SBC 与在线/离线/跨系统迁移（多 DR/五能量/SR/折磨/负向等级、`item-piles`→`loot`、陷阱→`hazard`） | 74 文件 / 2,719 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
 | **v1.4.17** | **P15.9-CombatDefenses 复审补丁** | 闭环 `v1.4.16` 复审唯一阻断项 `P15.9-R2-H1`（`relevant()` 在剥离操作符前显式匹配整块替换/删除 `==system`/`-=system` 覆盖 `Actor`/`ActorDelta`/`Token.delta` 三路径防绕过防御与治理守卫）及 `P15.9-R2-L1`～`L3`（显式 `defenseArray: null` 拒收、战外 0 伤害隐藏旧 DR 突破条件、同会话 `reverse()` 核验非链接棋子实例连续性）（新增 5 项回归） | 71 文件 / 2,683 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 已验收封板 |
 | **v1.4.16** | **P15.9-CombatDefenses 返工** | 闭环 `v1.4.15` 审查指出的全部 `P15.9-H1`（`preUpdateToken`/`preUpdateActorDelta` 完整差量投影与空 `system` 继承守卫）、`P15.9-M1`～`P15.9-M9`（攻击法术/原创能力进攻目标加值与首击撤销、通用战斗写链非链接棋子实例校验、自然 1 不碎像、破敌强校验非空方案、宿敌与 *Instant Enemy* 取高、类法术 CL 扣战斗负向等级、自目标不掷 SR、手填新旧 DR 统一有效强化判定、免费摔绊双骰同锁 `authorityDie`）及 `P15.9-L1`～`L5`（新增 38 项回归及 14.360 双端真机复验） | 71 文件 / 2,678 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
@@ -73,7 +73,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.18 · P16A-CoreTypes（原生 hazard/loot + 变形占格原语 + masterLink + SBC/迁移收口）
+### [已审 · 需返工] v1.4.18 · P16A-CoreTypes（原生 hazard/loot + 变形占格原语 + masterLink + SBC/迁移收口）
 - **交付版本**：`v1.4.18`（基于 `a2dcc58`；请用 `git diff a2dcc58..HEAD` 核验）
 - **交付范围**：
   1. **原生 `hazard` 与 `loot` 角色类型**：`system.json` + `models.ts` + 专属卡面 + P10 治理与 `searchCatalog()` 扩展；`hazard` 完整配置密封于 `world.rebornledger` 玩家端零泄露、快搓公式试算 CR/造价、一键绑定地图 `Region` 自动/聊天确认双模触发并接入战内外撤回账本；`loot` 独立钱袋/物品栏/一键平均分赃，`P11` 随机遭遇改产原生 `loot` 并保持清场撤回，100% 兼容既有 `npc+venue` 宝箱与 P4/P14 虚拟商店；
@@ -84,7 +84,43 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 74 个测试文件、**2,719 项全部通过**（较 `a2dcc58` 新增 36 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三 ZIP `unzip -tq`）全绿；Foundry 14.360 无头 Chromium 中文 GM + 英文 PC 三主题隔离验收通过（均 `finally browser.close()`，未新建侧栏）；Gemini 4 Neon 独立复核提出 6 项并全部修正复验放行。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 4 High / 9 Medium / 5 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `a2dcc58..f04d583`（81 文件，+3,377 / -242 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（74 文件 / 2,719 项，+36 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行核验仲裁。
+  - **已确认通过的核心维度**：原生 `hazard`/`loot` 数据模型与 `world.rebornledger` 密封存储、P10 法术源阻断、Region 中心入区触发、快搓主体公式、战内撤回、`loot` 整数 `cp` 分赃与 `npc+venue` / P4 / P14 虚拟商店兼容；Fine–Colossal 9 档占格与变巨/缩小术正常路径联动；`masterLink` 玩家申请 + GM 实时复验双方所有权审批与既有 `bond` 兼容；`public/core-actor.css` 零外链作用域隔离、零 XSS；未触碰 `P16B`/`README`/`ROADMAP`/`MODDING.md`，`1.4.18` 全清单一致且 `resource/` 零跟踪。
+  - **High（4 项，阻断封板）**：
+    - **`P16A-H1`（`src/governance/guards.ts:215-254`、`src/character/actor.ts:112-125`）**：`Token` / `ActorDelta` / `prototypeToken` 路径存在 3 处安全守卫缺口：① `preCreateToken`/`preUpdateToken`/`preUpdateActorDelta` 未校验 `origin.type`/`actor.type` 为 `"hazard"` 或 `"loot"`，具 `TOKEN_CREATE` 权限的助理 GM 可创建带明文 `delta.system.hazard` + `secret: false` + `hidden: false` 的危害棋子或篡改 `loot.venue`；② `guards.ts:218` 正则未匹配 `"-=flags"`、`{ "==flags": {} }`、`"flags.-=pf1-reborn"`、`{ "flags.==pf1-reborn": {} }`，降级助理 `labGM` 可整块删除形态复原凭据；③ `preCreateToken` 未扫 `token.toObject().flags` 且 `protectedPath()` 未覆盖 `prototypeToken.flags.pf1-reborn.*`，普通玩家可向己方 PC 注入伪造 `bodyReceipt` 旗标阻断 GM 拖放或污染新棋子。
+      - **整改要求**：在 `preCreateToken`/`preUpdateToken`/`preUpdateActorDelta` 补齐 `hazard`（`requireDirector()` + `userId` + 禁非空 delta/`secret !== true`/`hazard != null`/非隐藏）与 `loot`（`venue === "loot"`）守卫；对 `creating` 同时检查 `token.toObject()` 与 `data` 并覆盖整块 `flags` / `flags.pf1-reborn` 删改；在 `actor.ts` `protectedPath()` 拦截 `prototypeToken.flags.pf1-reborn.*` 及 `prototypeToken` 整块覆盖；补齐权限回归测试。
+    - **`P16A-H2`（`src/exchange/mapping.ts:219-250`、`src/models.ts:95`、`src/depth/health.ts:13-16`）**：Exchange 迁移带负向等级的无 HD 手填 NPC 时未写 `creature.level = 0`（而 `sbc/conversion.ts:101-103` 已规避），导致 `profile()` 回退 `battle.level = 1`，角色刚导入即因 `negativeLevels >= 1` 被误判为 `dead`（满血亦然）。
+      - **整改要求**：统一两套导入器对未知 HD 的处理（无可靠 HD 时显式置 `creature.level = 0`，不得用默认 `battle.level = 1` 判死），覆盖在线、离线与非链接棋子差异，补回归测试。
+    - **`P16A-H3`（`src/core/forms.ts:101-178, 203-231`、`src/prep/generate.ts:84-93, 128-137`）**：链接角色执行手动变形后，原立绘、占格与图符前图 `polymorph` 仅保存在唯一棋子 `flags` 上；删除该棋子或 P11 遭遇清场后，世界角色永久残留新立绘与 `activePolymorph`，恢复凭据随棋子丢失且无法复原。
+      - **整改要求**：将链接角色的变形前图同步持久化至独立于棋子的安全存储（如角色或受限记录）并在棋子删除/遭遇清场前检出未恢复形态，支持在重拖棋子或原角色上完成可验证复原，补回归测试。
+    - **`P16A-H4`（`src/prep/generate.ts:46-50, 101-106`、`src/economy/ledger.ts:128-131, 603-617`、`src/economy/trade.ts:72-90`）**：P11 遭遇清场仅校验宝箱新增物品 ID，未校验 `wallet` 变化（GM/玩家新存入的货币随箱静默删除），亦未校验经济账本是否存在引用该 `loot` 箱的未结清分赃记录（删箱后 P4 `undo` 因找不到来源 Actor 永久无法撤回）。
+      - **整改要求**：记录生成宝箱初始钱包与物品快照，清场前核验钱包/库存变化与关联未撤回 P4 账本引用，有变动或引用时拒绝盲删并提示先撤回或保留宝箱，补回归测试。
+  - **Medium（9 项，阻断封板）**：
+    - **`P16A-M1`（`src/core/types.ts:28`、`src/core/followers.ts:27, 74`、`src/character/companion.ts:9-17`）**：`masterSchema.shape.ranks` 仅允许 `/^[a-zA-Z0-9:_-]{1,90}$/`，当主人拥有含空格的官方 CRB 技能分支（如 `perform:string instruments`、`profession:stable master`）或自定义中文分支时，`deriveLink()` 必抛 `ZodError`，中断魔宠绑定与全部后续自动同步。
+      - **整改要求**：在 `deriveLink()` 仅同步基础技能表 ID（与 `familiarSkills()` 对齐）或放宽 `ranks` 键正则至与 `src/content/panel.ts:81` 一致，补含空格及中文分支回归测试。
+    - **`P16A-M2`（`src/exchange/exporter.ts:140-150`、`src/exchange/offline/{fields,convert}.ts`、`src/exchange/mapping.ts:306, 350-369`）**：在线/离线迁移未检测 `item-piles`/`loot` 容器内物品的未鉴定标记（PF1 `identified === false` / PF2e `identification.status === "unidentified"`），静默解封为 `identified: true` 可平分 `gear` 并附明文 `archiveText` 且审计标为 `"automatic"`，开箱或分赃直接剧透并错误平分。
+      - **整改要求**：检测未鉴定标记，禁止转为 `quantity > 0` 的已鉴定可平分物品并剥离明文 `archiveText`，强制标记 `"review"` 引导 GM 用 `maskItem()` 密封入账，补回归测试。
+    - **`P16A-M3`（`src/core/hazard.ts:129-134`、`src/economy/ledger.ts:267-271`）**：战外危害撤回 `Impact` 未记录非链接棋子的 `inheritHP`/`inheritTemp` 状态，撤回时静态写回数值导致永久切断与原型的 HP 继承。
+      - **整改要求**：战外 `Impact` 记录字段继承标记并在撤回核验原型后删除原本不存在的 delta 字段，补单测。
+    - **`P16A-M4`（`src/character/lifecycle.ts:26-44, 181-200`、`src/character/actor.ts:94-98`、`src/core/followers.ts:36-44`）**：旧 `bond` 随从同步与角色卡快捷创建伙伴（`bind()`）仅检查 `pending(c)` 未检查 `c.started`，战斗进行中仍可改写旧 `bond` 随从或新建绑定。
+      - **整改要求**：统一采用 `started || pending` 参战冻结判定覆盖旧 `bond` 同步、快捷 `bind()`、绑定与解绑，补单测。
+    - **`P16A-M5`（`src/core/followers.ts:20-28, 46-55`、`src/core/types.ts:32-35`、`src/models.ts:157-187`）**：主人有效动物伙伴等级 ≤ 0 时，`deriveLink()` 置 `suspended: true` 仍将 `rank` 夹为 `1` 且 `animal()` 照常返回，导致 `writeLink()` 与派生模型强行按 1 级重算并大幅扣减原高等级伙伴血量。
+      - **整改要求**：`suspended === true` 时冻结既有属性与 HP（不按 1 级重算改血），恢复资格后再同步，补零级/负偏移/恢复回归测试。
+    - **`P16A-M6`（`src/sbc/afflictions.ts:16, 66-69`）**：SBC 将次数型频率 `2/day`（每天两次）无警告误解析为 `unit: "day", interval: 2`（每两天一次）。
+      - **整改要求**：仅将 `1/<unit>` 与 `every N <unit>` 映射为间隔 `N`，`N/<unit>`（`N > 1`）拒绝自动导入并输出手裁提示，补单测。
+    - **`P16A-M7`（`src/exchange/core.ts:124-131, 196-229, 241-249`）**：Exchange 混合来源防御中，只要任一结构化字段置 `hasDefense = true`（含仅 DR 或空能量数组），后续文本防御（如 `Resist fire 10` / `DR 10/good`）整块跳过且无警告导致静默丢数据。
+      - **整改要求**：按 DR、五能量及 SR 分别合并，空数组不阻断另一来源补齐，冲突输出明确核对提示，补单测。
+    - **`P16A-M8`（`src/exchange/core.ts:232-239`、`src/exchange/offline/fields.ts:74-76`、`src/exchange/mapping.ts:234-244`）**：`sr = { formula: "15", total: 19 }` 时 `actorCore()` 优先取 `formula = 15` 而离线旧读取优先取 `total = 19`，在线与离线优先级倒置且丢弃实时总值。
+      - **整改要求**：统一优先取可靠实时 `total`，`formula` 与 `total` 不一致时保留核对提示，补单测。
+    - **`P16A-M9`（`src/exchange/core.ts:119-124, 267-281`）**：Exchange 对非当前状态的普通 `traits.poison` / `traits.disease` 自动补 `Active poison:` 前缀，误将其转为“当前已患折磨”。
+      - **整改要求**：仅对明确表示当前生效折磨的来源自动建折磨，普通特性/攻击附毒定义保留参考交 GM 核对，补单测。
+  - **Low（5 项，顺手收口）**：
+    - **`P16A-L1`（`src/core/sheets.ts:239-259`）**：危害「快搓公式」入口补充 `clean()` 校验未保存表单修改。
+    - **`P16A-L2`（`src/core/calculator.ts:11, 25`）**：0 环魔法装置陷阱按 CRB 表 13–5 以 `(level || 0.5)` 计价而非 `0 gp`。
+    - **`P16A-L3`（`src/governance/guards.ts:134, 206`、`src/core/types.ts:37-40`）**：`activePolymorph` 补 `userId !== game.user.id` 校验、创建 `masterLink` 补 `!master.system.bond` 校验、将 `art` 路径白名单下沉至 `formSchema`。
+    - **`P16A-L4`（`src/prep/encounter.ts:41`、`src/content/search.ts:116`）**：合集 `getIndex({ fields })` 补入 `system.masterLink.master`。
+    - **`P16A-L5`（`src/qol/identify.ts:26`）**：`validActor` 排除 `a.type !== "hazard"`。
 
 ---
 
