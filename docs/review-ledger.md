@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.17** | **P15.9-CombatDefenses 复审补丁** | 闭环 `v1.4.16` 复审唯一阻断项 `P15.9-R2-H1`（`relevant()` 在剥离操作符前显式匹配整块替换/删除 `==system`/`-=system` 覆盖 `Actor`/`ActorDelta`/`Token.delta` 三路径防绕过防御与治理守卫）及 `P15.9-R2-L1`～`L3`（显式 `defenseArray: null` 拒收、战外 0 伤害隐藏旧 DR 突破条件、同会话 `reverse()` 核验非链接棋子实例连续性）（新增 5 项回归） | 71 文件 / 2,683 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 待审核 |
+| **v1.4.17** | **P15.9-CombatDefenses 复审补丁** | 闭环 `v1.4.16` 复审唯一阻断项 `P15.9-R2-H1`（`relevant()` 在剥离操作符前显式匹配整块替换/删除 `==system`/`-=system` 覆盖 `Actor`/`ActorDelta`/`Token.delta` 三路径防绕过防御与治理守卫）及 `P15.9-R2-L1`～`L3`（显式 `defenseArray: null` 拒收、战外 0 伤害隐藏旧 DR 突破条件、同会话 `reverse()` 核验非链接棋子实例连续性）（新增 5 项回归） | 71 文件 / 2,683 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 已验收封板 |
 | **v1.4.16** | **P15.9-CombatDefenses 返工** | 闭环 `v1.4.15` 审查指出的全部 `P15.9-H1`（`preUpdateToken`/`preUpdateActorDelta` 完整差量投影与空 `system` 继承守卫）、`P15.9-M1`～`P15.9-M9`（攻击法术/原创能力进攻目标加值与首击撤销、通用战斗写链非链接棋子实例校验、自然 1 不碎像、破敌强校验非空方案、宿敌与 *Instant Enemy* 取高、类法术 CL 扣战斗负向等级、自目标不掷 SR、手填新旧 DR 统一有效强化判定、免费摔绊双骰同锁 `authorityDie`）及 `P15.9-L1`～`L5`（新增 38 项回归及 14.360 双端真机复验） | 71 文件 / 2,678 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 已验收封板 |
@@ -72,7 +72,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.17 · P15.9-CombatDefenses 第二轮复审收口补丁
+### [已验收封板] v1.4.17 · P15.9-CombatDefenses 第二轮复审收口补丁
 - **交付版本**：`v1.4.17`（基于 `13f0922`；请用 `git diff 13f0922..HEAD` 核验）
 - **本轮补丁范围**：
   - `P15.9-R2-H1`（High）：`src/governance/guards.ts` `relevant()` 在剥离操作符前显式匹配 `/^(?:==|-=)system(?:\.|$)/`（覆盖世界 `Actor`、`ActorDelta` 与 `Token` `delta.` 三路径），杜绝非空 `==system`/`-=system` 绕过防御守卫与 P10/P13 治理检查，同时保持普通 HP 更新不受影响；
@@ -82,7 +82,16 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 71 个测试文件、**2,683 项全部通过**（新增 5 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Gemini 4 Neon 独立静态复核 4 项明确放行；Playwright MCP 已 `browser_close` 且未新建侧栏实例。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（正式验收封板）**（`0 Critical / 0 High / 0 Medium`，仅 1 项非阻断极端畸形数据纵深防御 Low 备忘，满足 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `13f0922..87b089c`（18 文件，+126 / -23 行，业务源码严格限定 3 个文件）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（71 文件 / 2,683 项，+5 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。
+  - **双盲审一致确认**：`gpt-6.3-astra` 与 `gemini-4-neon`（均 `xhigh` + `long_context`）并行独立复审均给出 **通过（`0 Critical / 0 High / 0 Medium`）**，并经主审最终 diff 复核闭环：
+    - `P15.9-R2-H1`（`src/governance/guards.ts:162-164`）：`relevant()` 在剥离操作符前显式匹配 `/^(?:==|-=)system(?:\.|$)/`，覆盖 `Actor`、`ActorDelta` 与 `Token.delta` 三路径，普通玩家与被设为 `labGM` 的助理 GM 全部拦截、正式 GM 通过、普通 HP 更新不受影响；
+    - `P15.9-R2-L1`（`src/governance/guards.ts:125-128`）：`checkPresentation()` 区分 `undefined` 与显式 `null`，显式 `defenseArray: null` 直接 fail-closed 拒收，旧卡缺省仍兼容；
+    - `P15.9-R2-L2`（`src/lab/attack.ts:28-29`）：战外 0 物理伤害未突破旧单条 DR 纳入 `restricted`，不向聊天正文泄露 `DR/silver` 条件，指定 GM 本机可读且零 XSS；
+    - `P15.9-R2-L3`（`src/lab/battle-ledger.ts:78-86, 216-219, 256, 293, 313`）：`WeakMap` + `WeakRef` 同会话追踪非链接棋子实例连续性并在撤回/手动关闭后清理，重载回退持久收据校验；
+    - 未触碰 `sbc`/迁移映射/`README`/`ROADMAP`，`1.4.17` 全清单、`RELEASE_NOTES_v1.4.17.md` 与 `contract.ts`（保留 `1.4.16` 兼容）完全一致。
+  - **非阻断 Low 备忘（留待后续顺手处理）**：`P15.9-R3-L1`（仅当通过控制台手工构造 `{bypass:"none", bypassOr:"silver"}` 畸形数据时，`attack.ts:158` 可顺手加 `m.required !== "none"` 门控；所有正常 UI 与 SBC 路径均不产生此状态）。
+  - **阶段签收**：`P15.9-CombatDefenses` 全部 3 项高内聚战斗结算模块及全部审查项（`v1.4.15`～`v1.4.17`）正式验收封板。
 
 ---
 
