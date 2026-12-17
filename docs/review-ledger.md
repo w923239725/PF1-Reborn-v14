@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 待审核 |
+| **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.24** | **P16B-CoreSDK 特批定向补丁** | 按监督会话特批严格限定 2 文件闭环 `P16B-R3-M1`（`actor-locale.ts` 单文档读取 `try/catch` 隔离与单一定时器指数退避、8 次连续 `Conflict` 上限停轮询及新事件恢复）与 `P16B-R3-M2`（`drop.ts` 全扩展类型复制前统一核对显式 `sourcePack` 及全部角色观察者 `readers(a)` 可读性并保护唯一可读 P10 禁用条目的 GM 特批路径）（新增 8 项回归） | 78 文件 / 2,857 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 已验收封板 |
 | **v1.4.23** | **P16B-CoreSDK 复审补丁** | 闭环 `v1.4.22` 复审全部 7 项 `P16B-R2-H1`（已加载索引缺文档的异 ID 替代法术不再抛 `RangeError: spell` 拖垮虚拟货架，`currentEntry()` 校验唯一条目可读性）、`P16B-R2-M1`（核心 ID 法术豁免链式 `shadows` 同名异 ID 遮蔽）、`P16B-R2-M2`（`forgetSealed()` 串行队列与脏标记重试确保批量转密与写锁重叠零漏清）、`P16B-R2-M3`（法术商品首次询价解析商品键预载纯法术替代包触发回退）、`P16B-R2-M4` & `L1`（世界物品拖放已让位/不可读/已删扩展法术统一拦截入书）与 `P16B-R2-L2`（仅导入物品译文时同步复核已有 `actor:` 译文）（新增 10 项回归） | 78 文件 / 2,849 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.22** | **P16B-CoreSDK 返工** | 闭环 `v1.4.21` 审查指出的全部 `P16B-H1`～`H2`（禁止 `replacesPacks` 英文名冒充遮蔽核心法术并分离历史法术 ID 解析与新增候选、贯通配置/自发/造物/货架与单品首次询价让位；`sourceOf()` 显式历史 `sourcePack` 严守原包、省略时按当前权限与策略选活跃胜出者）、`P16B-M1`～`M5`（补齐 `previewLocales`/`ready` 无参 `forgetSealed()`/已开合集窗秘密与失权译文清理、同 ID 核心法术保留原 `tier`/规则/完整 `rank`、已加载索引缺文档回退原包、`grants` 重授 `fastMovement`/`scribeScroll` 贯通速度/前置/制造、战士替换 `bonusFeat` 动态增减专长框并冲突保留）及 `P16B-L1`～`L4`（新增 19 项回归及 14.360 双端真机复验） | 78 文件 / 2,839 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
@@ -80,7 +80,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.25 · P16.5A-FormsAndSummons（召唤与变形工作台 + 原创分类 SVG + validate:creatures）
+### [已审 · 需返工] v1.4.25 · P16.5A-FormsAndSummons（召唤与变形工作台 + 原创分类 SVG + validate:creatures）
 - **交付版本**：`v1.4.25`（基于 `d49cb87`；请用 `git diff d49cb87..HEAD` 核验）
 - **交付范围**：
   1. **统一召唤与变形工作台**：官方可关闭域，支持手动收藏 + 历史频次自动推荐（仅存轻量本地 ID/计数）及毫秒级虚拟搜索；动态读取已启用生物合集、P10 扩展包与 OGL 形态模板，遵循 `replacesPacks` 优先级互斥、P10 书目/Ban List、CL/自然变身解锁、牧师对立阵营禁召、水生提醒与自然施法提示；
@@ -91,7 +91,43 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 生物 / 14 SVG）、`npm test` 82 个测试文件、**2,919 项全部通过**（较 `d49cb87` 新增 62 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立样板与三 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端三主题全场景实机验收通过（临时服/目录与浏览器已清理，原服 `30360` 健康）；Gemini 4 Neon 复核提出的 3 项已修正并复验放行。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 5 High / 8 Medium / 5 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `d49cb87..dd69df8`（71 文件，+3,084 / -46 行）；`npm run validate:content` 通过（1,304 条）、`npm run validate:creatures` 通过（6 生物 / 14 SVG）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（82 文件 / 2,919 项，+62 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行核验仲裁。
+  - **已确认通过的核心维度**：本地收藏/频次隔离与零实体复制/零 XSS；非关联召唤棋子战斗写入放行严格限定于 GM 私账登记的 `issuedSummon(t)`；`1 / 1d3 / 1d4+1`、高等召唤（`roll > 1` 方加 1）、强化召唤与天界/炼狱基础防御数值；首点前取消不扣位；人工改绑保护；14 枚被动几何 SVG 安全零脚本零外链、`validate:creatures` 重复键/深度/体积/PI 主体校验与 6 个 OGL 示范模板基础数值；`public/forms.css` 零外链作用域隔离；未塞入 173 只全量生物包、未触碰 `MODDING.md`/`README`/`ROADMAP`，`1.4.25` 全清单（保留 `1.4.24` 兼容、独立样板 `1.0.0`）一致且 `resource/` 零跟踪。
+  - **High（5 项，阻断封板）**：
+    - **`P16.5A-H1`（`src/character/actor.ts:112-120`、`src/governance/guards.ts:195-200, 236-266`）**：P16.5A 新增 GM 权威旗标（`alignment`、`summonBatchId`、`summon`、`summoner`、`expires`、`formAttack`、`formTemplate`）全数漏入 `protectedPath()` 与 `governance/guards.ts`：① 拥有自身角色 `OWNER` 的玩家或助理 GM 可直接 `actor.setFlag("pf1-reborn", "alignment", ...)` 绕过牧师对立阵营与天界/炼狱模板禁令；② 召唤玩家对临时模板与召唤棋子拥有 `OWNER`，篡改 `summonBatchId` 后导致到期、`dismiss` 与战斗撤销 `removals(b)` 永久 `Conflict` 卡死；③ 玩家可直接写 `formAttack` 绕过 `switchLoadout()` 权限限制。
+      - **整改要求**：将上述 7 个旗标纳入 `protectedPath()` 与 `guards.ts` 正式 GM（`requireDirector()` + `game.user.id === userId`）守卫（对 `execute.ts` 内部建模板/棋子使用受控作用域凭据放行），补权限拦截回归测试。
+    - **`P16.5A-H2`（`src/forms/catalog.ts:46, 118`、`src/governance/registry.ts:108-113, 133-140`，双子代理交叉命中）**：`sources(user)` 与 `abilities(a, user)` 调用 `listed()` / `visibleSource()` 时未透传 `user`，GM 端复核玩家申请时按 `game.user`（GM 视角）判定高优先级 GM 私有 `replacesPacks` 覆写，提前丢弃玩家可读的低优先级原包生物或专长，导致错杀合法玩家请求并侧漏 GM 私有替代包存在。
+      - **整改要求**：为 `listed()` 与 `visibleSource()` 补可选 `user = game.user` 参数并透传至 `currentEntry()`，`catalog.ts:46, 118` 显式传入 `user`，补 GM 私有替代包 vs 玩家可读原包回归测试。
+    - **`P16.5A-H3`（`src/forms/batches.ts:98-136`、`src/lab/battle-ledger.ts:296-319`）**：战斗内 `formBatch` 撤销存在两处事务断口：① `battle-ledger.ts:297` 未将 `e.formBatch` 纳入持久化 `undoing` 阶段，直接先清场返位删凭据，若最终战斗日志提交失败会导致实体与资源已恢复而战斗事件与行动预算卡死；② 战斗中变形后若先点主动「恢复原形」（删批次凭据，保留消耗），再点战斗撤销时 `reverseBatch()` 找不到批次静默返回，战斗事件被标 `undone` 恢复行动预算却漏退法术位/自然变身次数。
+      - **整改要求**：将 `e.formBatch` 纳入 `battle-ledger.ts` 的持久化 `undoing` 状态机（幂等补偿 + 冷重载可恢复），并分离形态实体生命周期与资源撤销收据（确保先恢复原形后再撤战斗仍正确退位，或在缺少凭据时拒绝静默标 `undone`），补回归测试。
+    - **`P16.5A-H4`（`src/forms/execute.ts:136-158, 173-179`，双子代理交叉命中）**：多只召唤后续逐点落放（`previous` 分支）缺少持久化待确认与补偿：第 2+ 枚棋子 `createEmbeddedDocuments` 实际落盘后若校验或 `validate()` 抛错，`catch` 仅在 `!token` 时退栈，导致地图残留多余未信任棋子且批次索引已推进。
+      - **整改要求**：在 `previous` 分支 `catch` 中对已创建且仍满足 `ownedToken(b, token)` 的本次新建棋子执行补偿删除并回退 `b.tokens` 保存，补第 2 只落放失败补偿回归测试。
+    - **`P16.5A-H5`（`src/forms/catalog.ts:61-66`、`src/spells/cast.ts:75-96, 545-596`）**：常规施法链（`cast.ts` `options()`/`resolve()`）未统一执行变形/自然施法资格检查——无「自然施法」专长的德鲁伊进入野性变身后，工作台禁召但常规施法菜单仍可施放全部其他法术；同时工作台误将保留装备与施法能力的人形 `alter-self` 一并按不可施法拦截。
+      - **整改要求**：抽取统一形态施法资格函数（区分野性变身无自然施法、其他非人形变形与人形 `alter-self`），在工作台、常规施法菜单与 `resolve()` 统一拦截，补回归测试。
+  - **Medium（8 项，阻断封板）**：
+    - **`P16.5A-M1`（`src/forms/catalog.ts:111-131`，双子代理交叉命中）**：`sources(user)` 仅在 `row.prototypeToken?.hidden === undefined` 时回查真实文档——索引含显式 `hidden: false` 但文档级 `ownership: { default: 0 }` 时跳过 `doc.testUserPermission(user, "OBSERVER")` 泄露无权生物；索引缺失 `secret`/`venue`/`creature`/`formTemplate` 时提前跳过；回查后未以真实 `doc` 的 `formTemplate` 与 `system.creature` 为准。
+      - **整改要求**：对候选条目统一回查真实 `doc`（区分明确不符与索引缺字段），校验 `doc.visible && doc.testUserPermission(user, "OBSERVER")` 并以真实 `doc` 字段解析，补回归测试。
+    - **`P16.5A-M2`（`src/forms/execute.ts:34-46`、`src/lab/space.ts:53-77`）**：`legal()` 仅查移动墙体 `canCross()`（忽略仅挡视线墙体 `move: 0, sight: 20` 允许穿幻墙/帷幕落放），且 `w > 1` 占格未校验占格内部相邻子格间的实体墙穿插（可将大型/超大型生物嵌在实墙两侧）。
+      - **整改要求**：`legal()` 同时检查移动与视线双墙体，并对 `w > 1` 校验占格内部所有相邻子格之间无移动墙体阻隔，补纯视线墙与实墙横切 `2×2` 回归测试。
+    - **`P16.5A-M3`（`src/forms/shapes.ts:43-65, 105-121`、`src/forms/execute.ts:80, 160`）**：`Elemental Body II–IV` 与 `Form of the Dragon II–III` 按施法环级授予超大型高额属性/天生护甲/攻击骰，却沿用模板原较小 `c.size`（如 `small-earth-elemental` 得超大型 `+8 STR/+4 CON/+6 NA` 却保持 `small` 的 `+1 AC/命中` 与 `1×1` 占格）。
+      - **整改要求**：按目标体型对应阶梯取加值（`elemental[kind][minimum - 1]`、`dragon[minimum - 1]`），或同步更新 `FormData.size` 与占格确保体型与加值严格一致，补回归测试。
+    - **`P16.5A-M4`（`src/forms/execute.ts:36`、`src/lab/space.ts:25-27`、`src/forms/placement.ts:59`，双子代理交叉命中）**：带「自然施法」的德鲁伊处于已支持的 `Huge (3×3)`、`Tiny (0.5)` 或 `Diminutive (0.2)` 变身时，`aligned()` 仅放行 `{1, 2}`、`pickCell()` 要求整数宽度，导致合法自然施法召唤全部被 `Terrain` 拒绝。
+      - **整改要求**：在 `legal()` 与 `pickCell()` 中对 `formSizes` 覆盖的合法施法者占格（`0.2 / 0.5 / 1 / 2 / 3`）按 5 尺晶格规范化支持（或统一明确几何支持边界并在选择期拦截），补 `Tiny`/`Huge` 自然施法回归测试。
+    - **`P16.5A-M5`（`src/forms/execute.ts:78-88`）**：`dismiss` 分支未对 `!user.isGM` 校验 `healthState(a)` 与战斗中 `current(t)` 回合归属，导致濒死/昏迷/死亡或敌方回合内的玩家可即时解除变形改 AC/占格或遣返阻路召唤物并退位。
+      - **整改要求**：对玩家 `dismiss` 请求补充 `healthState(a)` 拦截及战斗期 `current(t)` 己方回合校验（保留 GM 随时清理权限），补单测。
+    - **`P16.5A-M6`（`src/character/rules.ts:153-161, 201-208`、`src/forms/shapes.ts:25-30, 89-103`）**：非人形融合未屏蔽普通 `gear`（如护甲护腕）提供的 `worn.armor` 加值；`Plant Shape` 中型 `+2 CON` 为增强加值未与增强腰带同类取高，且无自主移动植物未按规则给予 5 尺移速。
+      - **整改要求**：融合时将 `worn.armor` 归零；`Plant Shape` CON 加值标注增强类型走同类取高并支持无移动植物 5 尺移速，补单测。
+    - **`P16.5A-M7`（`src/character/stature.ts:38-54`、`src/forms/mechanics.ts:51-54`，双子代理交叉命中）**：原位变形未同步四足 `long` / 直立 `tall` 身形，人类德鲁伊变大型原牛（5 尺触及）错误继承 `tall` 获得 10 尺触及；且 `summonStats()` 对 `tiny`/`diminutive` 召唤物 CMB 按力量而非敏捷计算。
+      - **整改要求**：将身形（`long`/`tall`）纳入变形形态与 `stature` 派生统一触及，并修正 `tiny`/`diminutive` 召唤物 CMB 用敏捷调整值，补单测。
+    - **`P16.5A-M8`（`src/forms/execute.ts:86-128, 141-165`）**：异步掷骰与写入前 `preflight()` 未重算 `abilities()`/`evaluate()` 与 `healthState(a)`，异步期间角色资格或生存状态变化仍按旧结果落盘。
+      - **整改要求**：在 `preflight()` 与落盘前重验 `healthState(a)`、`abilities()` 与 `evaluate()`，补单测。
+  - **Low（5 项，顺手收口）**：
+    - **`P16.5A-L1`（`mechanics.ts:47-59`、`catalog.ts:94-100`）**：天界/炼狱模板补充破邪/破善每日 1 次摘要提示；
+    - **`P16.5A-L2`（`mechanics.ts:36-40`）**：人形保留装备时避免天生攻击方案被 `.slice(0, 20)` 静默截断；
+    - **`P16.5A-L3`（`forms/index.ts:135-150`、`execute.ts:81`）**：GM 代玩家释放批次时统一 UI 按钮与操作权限表现；
+    - **`P16.5A-L4`（`forms/catalog.ts:109-125`）**：`sources(user)` 分两趟先完成所有可读 Actor 合集 `getIndex()` 再执行 `replacesPacks` 过滤；
+    - **`P16.5A-L5`（`tools/validate-creatures.mjs:13-23, 51-53, 71-75`）**：增加 `OGL-1.0a.txt` §15 反向完整性断言并对拉丁 PI 专名允许无空格词缀匹配（短缩写保留词边界）。
 
 ---
 
