@@ -43,9 +43,14 @@ it("checks the saved post-attack HP after reload while keeping pre-change attack
   expect(() => undoValue(saved, "gm", { ...applied, hp: 9 })).toThrow("Conflict");
 });
 
-it("does not copy GM-only notes or immunity information into shared receipts",()=>{
-  const attack={loss:2,hit:true,notes:["hidden source"],confirmed:true,criticalImmune:true,uses:[]};
-  expect(plan("request1","gm","pc",initial,initial,attack).attack).toEqual({loss:2,hit:true,uses:[]});
+it("does not copy GM-only notes, resource keys or tactics into shared receipts",()=>{
+  const attack={loss:2,hit:true,notes:["hidden source"],confirmed:true,criticalImmune:true,
+    uses:[{key:"secret:target",amount:1,stat:"temp"}],tactics:{space:"hidden"},mods:{attack:3},concealed:true};
+  const receipt=plan("request1","gm","pc",initial,initial,attack);
+  expect(receipt).not.toHaveProperty("uses");
+  expect(receipt.attack).toEqual({loss:2,hit:true});
+  expect(JSON.stringify(receipt)).not.toMatch(/secret|hidden/);
+  expect(attack.uses[0].key).toBe("secret:target");
   expect(attack.notes).toEqual(["hidden source"]);
 });
 

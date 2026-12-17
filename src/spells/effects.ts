@@ -30,6 +30,8 @@ export interface MagicCast {
 }
 export type LiveGrant = Grant & { key: string };
 
+// Read-only compatibility for debits saved before 1.4.33. Dropping them here
+// would restore already spent pools and allow an out-of-order spell refund.
 export function playerUses(c: Combat) {
   const uses: Use[] = [];
   for (const p of c.turns) {
@@ -37,7 +39,7 @@ export function playerUses(c: Combat) {
     const receipts = p.actor?.getFlag?.("pf1-reborn", "labReceipts");
     if (!receipts || typeof receipts !== "object") continue;
     for (const r of Object.values(receipts)) {
-      if (r?.status !== "undone" && r?.target === p.actor?.uuid && Array.isArray(r.uses)) uses.push(...r.uses);
+      if (r?.status==="applied" && r.target===p.actor?.uuid && Array.isArray(r.uses)) uses.push(...r.uses);
     }
   }
   return uses;

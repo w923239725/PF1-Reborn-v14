@@ -21,6 +21,14 @@ export interface Snapshot {
 
 export type HealthWrite = { value: number; temp: number; nonlethal?: number; dead?: true; stable?:boolean };
 
+// Actor flags replicate to observers. New engine fields must opt into this projection.
+export function sharedAttack({rolled,die,base,morale,markedMorale,generalReason,markedReason,bonus,
+  adjustment,total,hit,mode,confirmation,parts,minimumNonlethal,damageType,beforeMitigation,automatic,override,loss}:
+  Omit<AttackResult,"uses"|"tactics">) {
+  return {rolled,die,base,morale,markedMorale,generalReason,markedReason,bonus,
+    adjustment,total,hit,mode,confirmation,parts,minimumNonlethal,damageType,beforeMitigation,automatic,override,loss};
+}
+
 export interface Receipt {
   id: string;
   gm: string;
@@ -31,9 +39,8 @@ export interface Receipt {
   tempInherited?: boolean;
   inherited: boolean;
   status: "applied" | "undone" | "resolved";
-  attack?: AttackResult;
+  attack?: ReturnType<typeof sharedAttack>;
   packets?:{type:string;amount:number}[];
-  uses?: AttackResult["uses"];
   vitals?: { before: string; after: string; nonlethalInherited?: boolean; stableInherited?:boolean };
 }
 
@@ -91,29 +98,17 @@ export function plan(id: string, gm: string, player: string, preview: Snapshot, 
   const newSeal=sealed && !live.dead;
   if (newSeal && !attack?.hit) throw new LabError("Conflict");
   const after = attack ? attackVitals(live, attack, sealed) : remaining(live, loss);
-  // Actor flags replicate to observers. Keep GM-only sources and immunities off the shared receipt.
-  const shared=attack && {...attack};
-  if (shared) {
-    delete shared.notes;
-    delete shared.imageHit;
-    delete shared.imageRoll;
-    delete shared.smiteHit;
-    delete shared.criticalImmune;
-    delete shared.confirmed;
-    delete shared.grappleCheck;
-    delete shared.mixed;
-  }
   return {
     id, gm, player, target: live.target, inherited: live.inherited, loss,
     absorbed: live.temp - after.temp, tempInherited: live.tempInherited,
-    status: loss || attack?.minimumNonlethal || attack?.uses?.length || newSeal ? "applied" : "resolved",
-    ...(shared && {
-      attack: shared, uses: shared.uses,
+    status: loss || attack?.minimumNonlethal || newSeal ? "applied" : "resolved",
+    ...(attack && {
+      attack: sharedAttack(attack),
       vitals: {
         before: vitalStamp(id, live.target, { value: live.hp, temp: live.temp, nonlethal: live.nonlethal, dead: live.dead, stable:live.stable }),
         after: vitalStamp(id, live.target, after),
         ...(live.stable!==undefined && {stableInherited:live.stableInherited??false}),
-        ...(shared.minimumNonlethal && { nonlethalInherited: live.nonlethalInherited ?? true })
+        ...(attack.minimumNonlethal && { nonlethalInherited: live.nonlethalInherited ?? true })
       }
     })
   };
@@ -126,9 +121,11 @@ export function undoValue(receipt: Receipt, gm: string, live: Snapshot): HealthW
   const proof = receipt.vitals;
   const minimum = proof !== undefined && receipt.attack?.minimumNonlethal === true;
   const sealOnly=!!(proof && receipt.attack?.hit && live.dead && !live.deadInherited && proof.before!==proof.after);
+  // Pre-1.4.33 receipts can still be reversed; never copy their pool keys forward.
+  const legacyUse="uses" in receipt && Array.isArray(receipt.uses) && receipt.uses.length>0;
   if (!live.head || receipt.id !== live.head || receipt.gm !== gm || receipt.target !== live.target ||
       receipt.status !== "applied" || !Number.isSafeInteger(receipt.loss) || receipt.loss < 0 ||
-      (!receipt.loss && !minimum && !receipt.uses?.length && !sealOnly) ||
+      (!receipt.loss && !minimum && !legacyUse && !sealOnly) ||
       (receipt.attack ? ((receipt.loss > 0 || minimum) && !receipt.attack.hit) ||
         receipt.attack.loss !== receipt.loss : receipt.loss !== testLoss) ||
       !Number.isSafeInteger(absorbed) || absorbed < 0 || absorbed > receipt.loss ||

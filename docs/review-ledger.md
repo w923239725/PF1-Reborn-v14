@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.33** | **P16.8A-CoreConsistency 特批定向补丁** | 按监督会话特批严格限定闭环 `P16.8A-R3-H1`（关追踪攻击遇任何战斗池/神导术消耗源在审前与落盘前均转 `Manual` 手裁，共享回执严格白名单剔除 `uses`/`tactics`/私有事件键并整条替换清除旧回执残留）、`P16.8A-R3-M1`～`M3`（非当前行动者未提交防御姿态与擒抱目标均停下手裁、审批期间复核目标生物类型/亚种/亡灵/绑定特征变化拦截 `Conflict`）及 `P16.8A-R3-L1`～`L2`（过期按轮召唤入新遭遇后显式 `dismiss` 报 `Conflict`、零实损补封死分支与 `plan()` `newSeal` 契约一致可达）（新增 14 项回归） | 85 文件 / 3,156 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 待审核 |
 | **v1.4.32** | **P16.8A-CoreConsistency 复审补丁** | 闭环 `v1.4.31` 复审全部 10 项：`P16.8A-R2-H1`（关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及撤回，旧回执无法对称表达的制裁首击与未提交防御姿态明确停下手裁）、`P16.8A-R2-M1`～`M6`（按 `b.round === undefined` 统一区分按秒变形批次并保护脱战跳过/扎营/新遭遇、`drainClock()` 冻结失败窗口 + 有界批处理最多 8 窗口 + 回拨安全重扫、`minimumNonlethal` 清 `m1Head` 并监听 `nonlethal`/`stable`/`dead`、战外/关追踪真实掉血解除稳定并对称撤回、`treat()` 创建事件预设 `e.private = true` 杜绝战报泄露、关追踪豁免与当前行动者倒地解耦）及 `P16.8A-R2-L1`～`L3`（新增 30 项回归） | 85 文件 / 3,142 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.31** | **P16.8A-CoreConsistency 返工** | 闭环 `v1.4.30` 审查指出的全部 `P16.8A-H1`～`H5`（战斗防死结界回归单一真源移除墙钟比较、`castingIssue()` 纳入 `passiveConditions(a)` 昏迷/震慑、`time/panel.ts` 原生推进区间写完出队且单条失败不阻塞后续、战外/关追踪玩家回执持久化并对称撤回 `minimumNonlethal` 与 `survival.dead`、`pf1-reborn-creatures-core` 升至 `1.1.0` 且 `minimum: "1.4.30"`）、`P16.8A-M1`～`M8`（战外按秒变形纳入受控跳过与扎营豁免、`printedProfiles()` 透传 `ability`、`restRisk()` 纳入按轮毒药、NPC/魔宠/伙伴措手不及 AC 保留敏伤罚值、DR 去重与 17 条超限双语阻断、旧 `bond` 按真实伤情差额同步、关追踪确认豁免走私有战斗记录、战内召唤提交前落中间阶段防删战斗误返位）及 `P16.8A-L1`/`L2`/`L4`（新增 45 项回归及 14.360 八组双端真机复验；`L3` 留归 `P16.8B`） | 85 文件 / 3,112 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.30** | **P16.8A-CoreConsistency** | 跨阶段一致性清零上篇（时钟/到期真源 + 召唤不返位原典裁决 + 生物契约扩容与实例类型 + 生死/资格/一次性来源与生存精度闭环）：统一 `time/panel.ts` 跳过/勾选/自然推进与 `effects`/`warded`/`sight`/`hud` 单一到期真源（扎营不清召唤、回拨不复活已结算项）；召唤返位收敛为仅取消/补偿/GM 战斗撤销退位（`AUD-DEC-01`）；扩展 `forms/contract.ts` 可选字段（`trip`/`ability`/`defenseArray`/`sr`/`criticalImmune`/`speeds`）、补全 239 条召唤映射实例 `creatureType`（`F-07`）并同步核心生物包与 `hashes.json`；根治 `F-01`～`F-06`、`G-01` 与 `AUD-BUG-10`（负级致死持久化、死魔宠/死伙伴不随涨血或升级复活、早操双次资格复核、医疗术清属性伤/毒病/失明保留吸取与负级并可撤回、神导术一次消耗不白嫖、0 HP 标准动作 -1 HP、长休/扎营濒死流血途中豁免前置停顿及 4 处精确规则修正） | 85 文件 / 3,067 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
@@ -86,6 +87,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.33 · P16.8A-CoreConsistency 特批极窄定向收口补丁
+- **交付版本**：`v1.4.33`（基于 `9efc22f`；请用 `git diff 9efc22f..HEAD` 核验）
+- **本轮补丁范围（按监督会话特批严格限定闭环 6 项）**：
+  - `P16.8A-R3-H1`（High）：`src/lab/foundry.ts`、`src/lab/settlement.ts`、`src/spells/effects.ts` 关追踪攻击在审前与落盘前遇任意战斗池/神导术消耗源均抛 `LabError("Manual")` 转手裁；共享 `Receipt` 严格白名单剔除 `uses`/`tactics`/私有事件键，旧版已扣池仅保留只读兼容且撤回时整条替换防递归合并残留私有字段；
+  - `P16.8A-R3-M1` & `P16.8A-R3-M2`（Medium）：`src/lab/foundry.ts` 移除 `origin.id === current.id` 限制，对任意攻击者未提交防御姿态及有效擒抱目标（含被擒方与发起方）统一转 `LabError("Manual")` 手裁；
+  - `P16.8A-R3-M3`（Medium）：`src/lab/foundry.ts` 审批前后比对目标生物类型/亚种/亡灵标记与目标绑定，变更即触发 `LabError("Conflict")` 拦截（不重投破敌附加骰、不写入共享回执）；
+  - `P16.8A-R3-L1` & `P16.8A-R3-L2`（Low）：`src/forms/batches.ts` 过期按轮召唤入新遭遇后显式 `dismiss` 抛出 `LabError("Conflict")`（后台扫描仍跳过）；`src/lab/foundry.ts`、`src/lab/settlement.ts` 零实损命中补封死分支与 `plan()` `newSeal` 契约严格一致可达且对称撤回；版本统一 `1.4.33`（兼容 `1.4.32`，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），新增 `RELEASE_NOTES_v1.4.33.md`，未触碰其他业务文件或 `P16.8B`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 85 个测试文件、**3,156 项全部通过**（较 `v1.4.32` 新增 14 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 二次只读复核放行；未启动临时服或浏览器。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [需返工] v1.4.32 · P16.8A-CoreConsistency 第二轮复审收口补丁
 - **交付版本**：`v1.4.32`（基于 `e107754`；请用 `git diff e107754..HEAD` 核验）

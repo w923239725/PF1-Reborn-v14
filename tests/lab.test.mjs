@@ -211,15 +211,106 @@ it("uses shield, offense and prone tactics on the same attack with tracking disa
   expect(lab.actor.system.hp.value).toBe(2);
   expect(lab.actor.system.survival.dead).toBeUndefined();
 });
-it("charges a live absorption pool before energy resistance with tracking off, and restores it on undo",async()=>{
+it("stops before GM approval rather than consuming an absorption pool with tracking off",async()=>{
   const lab=playerAttack({started:true,hp:2,flat:10,energy:"fire"});
   untrackedEffects([{source:"guard",stat:"absorb",type:"untyped",energy:"fire",value:8},
     {source:"resist",stat:"resist",type:"resistance",energy:"fire",value:5}]);
   const left=()=>pool(liveGrants(game.combat,"combatant1"),"absorb","fire")?.amount??0;
-  await lab.approve();expect(lab.error).not.toHaveBeenCalled();
-  expect(lab.actor.system.hp.value).toBe(1);expect(left()).toBe(0);
-  lab.reload();await lab.undo();
+  await lab.approve();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Manual");
+  expect(attackUI.adjudicate).not.toHaveBeenCalled();
+  expect(lab.token.update).not.toHaveBeenCalled();
   expect(lab.actor.system.hp.value).toBe(2);expect(left()).toBe(8);
+});
+it.each(["guidance","temp"])("never writes a shared %s debit on an independent target",async stat=>{
+  const lab=playerAttack({started:true,flat:4});
+  const bonuses=[{source:"private",stat,type:"competence",value:1}];
+  untrackedEffects(stat==="temp"?bonuses:[],stat==="guidance"?bonuses:[]);
+  await lab.approve();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Manual");
+  expect(attackUI.adjudicate).not.toHaveBeenCalled();
+  expect(lab.token.update).not.toHaveBeenCalled();
+  expect(lab.actor.flags[lab.receiptKey]).toBeUndefined();
+});
+it("rejects a consumption source discovered only during resolution",async()=>{
+  const lab=playerAttack({started:true,flat:0});
+  attackUI.adjudicate.mockImplementationOnce(async facts=>{
+    facts.guidance={key:"private-event:origin",amount:1,stat:"guidance"};
+    return {die:facts.die,adjustment:0,damage:null};
+  });
+  await lab.approve();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Manual");
+  expect(lab.token.update).not.toHaveBeenCalled();
+});
+it("replaces a legacy receipt on undo so recursive document merging cannot retain its private keys",async()=>{
+  const lab=playerAttack({flat:0});
+  await lab.approve();
+  const old=lab.actor.flags[lab.receiptKey];
+  old.uses=[{key:"prior-private:target",stat:"temp",amount:1}];
+  old.attack.uses=old.uses;
+  old.attack.tactics={space:"private position"};
+  lab.reload();
+  const update=lab.token.update,field=`delta.flags.pf1-reborn.labReceipts.${lab.id}`;
+  lab.token.update=async changes=>{
+    const values={...changes},replace=field.replace(`.${lab.id}`,`.==${lab.id}`);
+    if (replace in values) {
+      values[field]=values[replace];delete values[replace];
+    } else if(field in values) {
+      const prior=lab.actor.flags[lab.receiptKey],next=values[field];
+      values[field]={...prior,...next,attack:{...prior.attack,...next.attack}};
+    }
+    return update(values);
+  };
+  await lab.undo();expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.actor.flags[lab.receiptKey].status).toBe("undone");
+  expect(JSON.stringify(lab.actor.flags[lab.receiptKey])).not.toMatch(/uses|tactics|prior-private/);
+});
+it.each(["defensive","expertise"])("checks %s on an attacker who is not the current combatant",async key=>{
+  const lab=playerAttack({started:true,flat:5}),c=game.combat;
+  const log=untrackedEffects([]);
+  c.combatant=c.turns[1];c.turn=1;
+  log.push({id:"off-turn",phase:"done",kind:"stance",clock:log[0].clock,source:c.turns[0].id,targets:[],stance:{key,enabled:true}});
+  await lab.approve();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Manual");
+  expect(lab.token.update).not.toHaveBeenCalled();
+});
+it.each(["target","limb"])("does not invalidate a grapple when the recipient is its %s",async role=>{
+  const lab=playerAttack({started:true,flat:12}),[from,to]=game.combat.turns;
+  const log=untrackedEffects([]);
+  const limb=role==="limb";
+  log.push({id:"pair",kind:"grapple",phase:"done",clock:log[0].clock,source:limb?to.id:from.id,
+    targets:[limb?from.id:to.id],limb});
+  await lab.approve();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Manual");
+  expect(attackUI.adjudicate).not.toHaveBeenCalled();
+  expect(lab.token.update).not.toHaveBeenCalled();
+});
+it.each(["creatureType","traits","undead"])("rejects a change to %s during approval without rerolling",async field=>{
+  const lab=playerAttack({started:true,flat:2}),[from,to]=game.combat.turns;
+  const log=untrackedEffects([]);
+  lab.actor.system.creature={creatureType:"outsider",traits:["evil"]};
+  const slot={kind:"favored",enabled:true,attack:2,damage:2,type:field==="traits"?"evil":"outsider",target:""};
+  log.push({id:"mark",phase:"done",kind:"ruling",clock:log[0].clock,source:from.id,targets:[to.id],
+    binding:{owner:from.actor.uuid,recipient:to.actor.uuid,slot}});
+  attackUI.adjudicate.mockImplementationOnce(async facts=>{
+    if(field==="undead")lab.actor.system.magic.undead=true;
+    else lab.actor.system.creature[field]=field==="traits"?[]:"animal";
+    return {die:facts.die,adjustment:0,damage:null};
+  });
+  await lab.approve();
+  expect(attackUI.adjudicate).toHaveBeenCalledOnce();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Conflict");
+  expect(lab.token.update).not.toHaveBeenCalled();
+});
+it("seals an already lethal target on a zero-damage hit and restores only the new seal on undo",async()=>{
+  const lab=playerAttack({hp:-10,flat:0});
+  lab.actor.system.dr=10;
+  await lab.approve();expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.actor.flags[lab.receiptKey]).toMatchObject({loss:0,status:"applied"});
+  expect(lab.actor.system.survival.dead).toBe(true);
+  lab.reload();await lab.undo();
+  expect(lab.actor.system.survival.dead).toBeUndefined();
+  expect(lab.actor.system.hp.value).toBe(-10);
 });
 it.each(["defensive","expertise"])("never charges the hit penalty for an uncommitted %s stance without its AC benefit",async key=>{
   const lab=playerAttack({started:true,flat:5});

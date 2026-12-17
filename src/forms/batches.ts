@@ -93,7 +93,7 @@ export async function settleBatches(expected:Batch[]) {
     if (!b) continue;
     if (b.round!==undefined || b.phase!=="active" || !expired(b) || !canSettle(b) ||
         JSON.stringify(b)!==JSON.stringify(prior)) throw new LabError("Conflict");
-    await clearBatch(rows,b,false,true);
+    await clearBatch(rows,b,false,"clock");
   }
 }
 export async function charge(a:Actor,b:Batch,reverse:boolean) {
@@ -157,11 +157,16 @@ function removals(b:Batch) {
     [...game.combats].some(c=>pending(c) && !reversing(c,b) && c.turns.some(p=>p.token && tokens.includes(p.token)))) throw new LabError("Conflict");
   return {scene,tokens,template};
 }
-export async function clearBatch(rows:Batch[],b:Batch,undo=false,clock=false) {
+export async function clearBatch(rows:Batch[],b:Batch,undo=false,mode:"clock"|"background"|"dismiss"="dismiss") {
   requireDirector();
   await ensureSettled();
+  const clock=mode==="clock";
+  const dismiss=mode==="dismiss" && !undo && b.phase==="active";
   const protectCombat=!undo && (b.phase==="clearing" || b.phase==="active" && b.round!==undefined && expired(b));
-  if (protectCombat && !canResume(b)) return;
+  if (protectCombat && !canResume(b)) {
+    if (dismiss) throw new LabError("Conflict");
+    return;
+  }
   if (clock && (!canSettle(b) || !expired(b))) throw new LabError("Conflict");
   if (b.placing) await cancelPlacement(rows,b);
   if (b.phase==="refunded") return;
@@ -171,8 +176,9 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false,clock=false) {
   b.phase=reverse?"reversing":"clearing";
   await save(rows);
   const a=game.actors.get(b.actor);
-  if (protectCombat && !canResume(b)) return;
-  if (clock && (!canSettle(b) || !expired(b))) {
+  const protectedNow=protectCombat && !canResume(b);
+  if (protectedNow && !dismiss) return;
+  if (protectedNow || clock && (!canSettle(b) || !expired(b))) {
     b.phase="active";
     await save(rows);
     throw new LabError("Conflict");
@@ -252,7 +258,7 @@ export function initExpiry() {
       const scene=game.scenes.get(b.scene);
       if (b.phase==="active" && (b.round===undefined || !expired(b)) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
           (b.template?b.tokens.some(key=>scene?.tokens.get(key)):scene?.tokens.get(b.origin)?.actorId===b.actor)) continue;
-      try {await clearBatch(rows,b);} catch (error) {report(error);}
+      try {await clearBatch(rows,b,false,"background");} catch (error) {report(error);}
     }
   };
   function queue(retry=false) {

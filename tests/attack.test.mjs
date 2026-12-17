@@ -10,7 +10,7 @@ const profile = { count: 1, faces: 8, flat: 3, extraD6: 1, threshold: 19, multip
 const pool = { profile, confirmation: 11, groups: [[2], [5], [3]], extra: [6] };
 const automatic = { die: 19, adjustment: 0, damage: null };
 
-it("spends the barrier before resistance, then temporary HP; a fully absorbed hit can be undone", () => {
+it("spends barriers before resistance and temp HP but never makes a shared receipt for pool-only use undoable", () => {
   const barrier = { key:"ward:target",stat:"absorb",amount:5 };
   const temporary = [{ key:"hope:target",stat:"temp",amount:8 }];
   const guard = { type:"fire",amount:3,immune:false };
@@ -20,7 +20,10 @@ it("spends the barrier before resistance, then temporary HP; a fully absorbed hi
   expect(result.uses).toEqual([barrier,{...temporary[0],amount:3}]);
   const hp = {target:"target",hp:12,temp:2,inherited:true,tempInherited:true,head:null};
   const receipt = plan("fully-absorbed","gm","pc",hp,hp,result);
-  expect(undoValue(receipt,"gm",{...hp,head:receipt.id})).toEqual({value:12,temp:2});
+  expect(receipt.status).toBe("resolved");
+  expect(receipt).not.toHaveProperty("uses");
+  expect(receipt.attack).not.toHaveProperty("uses");
+  expect(()=>undoValue(receipt,"gm",{...hp,head:receipt.id})).toThrow("Conflict");
   expect(resolveAttack({...facts,pool,barrier,temporary,guard:{...guard,immune:true}},automatic).uses).toEqual([]);
 });
 

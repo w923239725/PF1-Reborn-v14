@@ -1,4 +1,4 @@
-import { attackVitals, LabError, plan, remaining, testLoss, undoValue } from "./settlement";
+import { attackVitals, LabError, plan, remaining, sharedAttack, testLoss, undoValue } from "./settlement";
 import { missed, quick } from "../chronicle/record";
 import { checkGM, report, requireDirector, scope, writer } from "./authority";
 import { issuedSummon } from "../forms/batches";
@@ -6,7 +6,7 @@ import { writeHealth } from "./health-write";
 import type { HealthWrite, Receipt, Snapshot } from "./settlement";
 import { adjudicate, attackFacts, breakdown, localReport } from "./attack";
 import { resolveAttack } from "../rules/attack";
-import type { AttackMode } from "../rules/attack";
+import type { AttackFacts, AttackMode } from "../rules/attack";
 import { readMode, rollAttack } from "./rolls";
 import { isDamageType } from "../rules/mitigation";
 import type { DamageType } from "../rules/mitigation";
@@ -16,9 +16,9 @@ import { applyMagic } from "../spells/profile";
 import { mapStamp, rangedAttack, requireLine, spatialLabel } from "./space";
 import { spatialStamp } from "./stamp";
 import { selected } from "../rules/loadout";
-import { activeStances, committedStances, veil } from "./relations";
+import { activeStances, committedStances, recordedHold, veil } from "./relations";
 import { attackDefense, authorityDie, trackHit } from "../defense/resolution";
-import { obscurity } from "../defense/state";
+import { obscurity, smiteDefense, tags, targetBonuses } from "../defense/state";
 import { guards } from "../defense/guards";
 import { activeTurn } from "./turn";
 import { start, finish, signature, costFor } from "./battle";
@@ -129,6 +129,9 @@ function readRequest(message: LabMessage) {
 function receiptFor(actor: foundry.documents.Actor, id: string) {
   return actor.getFlag(scope, `labReceipts.${id}`) as Receipt | undefined;
 }
+function legacyFields(receipt:Receipt|undefined) {
+  return !!receipt && ("uses" in receipt || !!receipt.attack && ("uses" in receipt.attack || "tactics" in receipt.attack));
+}
 
 function tokenReceipt(id:string) {
   for (const scene of game.scenes) {
@@ -176,7 +179,9 @@ async function write(actor: foundry.documents.Actor, receipt: Receipt, before: S
     throw new LabError("Conflict");
   }
   // Remove inherited overrides rather than pinning the prototype's current values.
-  const patch: Record<string, unknown> = { [`${flag}.labReceipts.${receipt.id}`]: receipt };
+  // Recursive flag updates would keep the omitted fields of a pre-1.4.33 receipt.
+  const replace=undo && legacyFields(receiptFor(actor,receipt.id));
+  const patch: Record<string, unknown> = { [`${flag}.labReceipts.${replace?"==":""}${receipt.id}`]: receipt };
   if (!noDamage) {
     patch[`${flag}.labHead`] = head;
     patch[`${flag}.m1Head`] = null;
@@ -188,7 +193,7 @@ async function write(actor: foundry.documents.Actor, receipt: Receipt, before: S
   if (changeStable) patch[`system.survival.${restoreStable?"-=":""}stable`]=restoreStable?null:after.stable;
   const result = await writeHealth(token, actor, patch);
   const current = token.actor;
-  const saved = current && receiptFor(current, receipt.id);
+  const saved = current ? receiptFor(current, receipt.id) : undefined;
   const delta = token.delta.toObject().system;
   if (!result || !current || current.system.hp.value !== after.value || current.system.hp.temp !== after.temp ||
       (current.getFlag(scope, "labHead") ?? null) !== head ||
@@ -199,7 +204,7 @@ async function write(actor: foundry.documents.Actor, receipt: Receipt, before: S
       (changeDead && delta?.survival?.dead !== (restoreDead ? undefined : true)) ||
       (after.stable!==undefined && current.system.survival?.stable!==after.stable) ||
       (changeStable && delta?.survival?.stable!==(restoreStable?undefined:after.stable)) ||
-      saved?.inherited !== receipt.inherited || saved.absorbed !== receipt.absorbed ||
+      legacyFields(saved) || saved?.inherited !== receipt.inherited || saved.absorbed !== receipt.absorbed ||
       saved.tempInherited !== receipt.tempInherited ||
       saved.vitals?.before !== receipt.vitals?.before || saved.vitals?.after !== receipt.vitals?.after ||
       saved.vitals?.nonlethalInherited !== receipt.vitals?.nonlethalInherited ||
@@ -221,13 +226,11 @@ function receiptSignal(token: LabToken, receipt: Receipt) {
     const signal = {
       actionId: receipt.id, contentId: `attack.${receipt.attack?.mode ?? "manual"}`, source,
       targets: [{ token, result: { hit: receipt.attack?.hit, critical: !!receipt.attack?.confirmation?.hit,
-        damage:receipt.packets??(receipt.attack?.mixed && receipt.attack.override===null?receipt.attack.mixed.packets:
-          [{ type: receipt.attack?.damageType ?? "untyped", amount: receipt.loss }]) } }],
+        damage:receipt.packets??[{ type: receipt.attack?.damageType ?? "untyped", amount: receipt.loss }] } }],
       visibility: "whisper" as const, recipients: [receipt.gm, receipt.player], blind: message?.blind ?? true
     };
     quick(token,receipt,source);
     emit(undo ? "actionUndone" : "actionResolved", signal);
-    if (receipt.uses?.length) emit("effectChanged", signal);
   }
 }
 
@@ -262,13 +265,20 @@ function combatRoute(request: ReturnType<typeof readRequest>) {
       veil(combat, origin.id) || veil(combat, recipient.id) || recipient.actor.hasPlayerOwner ||
       recipient.actor.system.bond || recipient.actor.system.masterLink) throw new LabError("Manual");
   const { conceal, mirror } = obscurity(combat, origin, recipient, statuses(combat, origin.id).has("blind"));
-  if (conceal || mirror) throw new LabError("Manual");
-  if (origin.id===current.id) {
-    const earned=committedStances(combat,origin.id);
-    if (activeStances(combat,origin.id).some(k=>!earned.includes(k) &&
-        (k==="defensive" || k==="expertise" && !request.facts?.tactics?.ranged))) throw new LabError("Manual");
-  }
-  return { ...route, privateHit: null, effects:spatialStamp(JSON.stringify(events(combat))) };
+  if (conceal || mirror || recordedHold(combat,recipient.id)) throw new LabError("Manual");
+  const earned=committedStances(combat,origin.id);
+  if (activeStances(combat,origin.id).some(k=>!earned.includes(k) &&
+      (k==="defensive" || k==="expertise" && !request.facts?.tactics?.ranged))) throw new LabError("Manual");
+  // Recheck the inputs to attackDefense without rerolling bane or other dice.
+  const effects=spatialStamp(JSON.stringify([events(combat),origin.actor.uuid,recipient.actor.uuid,
+    tags(origin),tags(recipient),targetBonuses(combat,origin,recipient),smiteDefense(combat,origin,recipient)]));
+  return { ...route, privateHit: null, effects };
+}
+
+function needsPrivatePool(facts:AttackFacts) {
+  return !!facts.guidance || !!facts.barrier || !!facts.temporary?.length ||
+    Object.values(facts.components?.barriers??{}).some(Boolean) ||
+    ("uses" in facts && Array.isArray(facts.uses) && facts.uses.length>0);
 }
 
 async function reviewLocked(message: LabMessage) {
@@ -278,6 +288,7 @@ async function reviewLocked(message: LabMessage) {
   const token = preview.token;
   const route = combatRoute(preview);
   const { privateHit } = route;
+  if (!privateHit && preview.facts && needsPrivatePool(preview.facts)) throw new LabError("Manual");
   const turn=activeTurn();
   if (privateHit && (!turn || turn.combat!==privateHit.combat)) throw new LabError("Manual");
   const before=privateHit && turn && signature(turn);
@@ -318,6 +329,7 @@ async function reviewLocked(message: LabMessage) {
     const live = readRequest(message);
     checkUnused(id);
     const current = combatRoute(live);
+    if (!current.privateHit && live.facts && needsPrivatePool(live.facts)) throw new LabError("Manual");
     if (live.user !== preview.user || live.source !== preview.source || live.token !== token ||
         live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== original ||
         current.combat !== route.combat || current.started !== route.started || current.tracker !== route.tracker ||
@@ -326,6 +338,7 @@ async function reviewLocked(message: LabMessage) {
       throw new LabError("Conflict");
     }
     const result = preview.facts && ruling ? resolveAttack(preview.facts, ruling) : undefined;
+    if (!privateHit && result?.uses.length) throw new LabError("Manual");
     if (privateHit && result && before && turn) {
       const { origin, recipient, window } = privateHit;
       const e=start(turn,origin,[recipient],"strike");
@@ -346,7 +359,7 @@ async function reviewLocked(message: LabMessage) {
       return true;
     }
     let sealed: true | undefined;
-    if (result && result.loss > live.state.temp) {
+    if (result?.hit && !live.state.dead) {
       const prior = vitals(live.actor);
       const next = { ...prior, hp: remaining(live.state, result.loss).value, survival: { ...prior.survival } };
       sealDeath(live.actor, prior, next);
@@ -431,7 +444,10 @@ async function undo(actor: foundry.documents.Actor) {
   const receipt = state.head && receiptFor(actor, state.head);
   if (!receipt || !validId(receipt.player)) throw new LabError("Conflict");
   const after = undoValue(receipt, game.user.id, state);
-  await write(actor, { ...receipt, status: "undone" }, state, after);
+  const reversed:Receipt={...receipt,status:"undone"};
+  if ("uses" in reversed) delete reversed.uses;
+  if (receipt.attack) reversed.attack=sharedAttack(receipt.attack);
+  await write(actor,reversed,state,after);
 }
 
 function addButton(card: Element, label: string, action: () => Promise<void>) {
@@ -462,7 +478,7 @@ function refreshCards(changes: object) {
   const fields = foundry.utils.flattenObject(changes);
   const ids = new Set<string>();
   for (const path of Object.keys(fields)) {
-    const match = /^(?:delta\.)?flags\.pf1-reborn\.labReceipts\.([a-zA-Z0-9]{16})\./.exec(path);
+    const match = /^(?:delta\.)?flags\.pf1-reborn\.labReceipts\.(?:==)?([a-zA-Z0-9]{16})\./.exec(path);
     if (match) ids.add(match[1]);
   }
   if (ids.size && game.user.isGM) for (const card of game.messages.values()) {
@@ -543,7 +559,7 @@ export function initLab() {
     if (saved && saved.attack && actor.token && !actor.token.hidden && !actor.system.secret &&
         saved.target === actor.uuid && saved.player === message.author?.id &&
         (game.user.id === saved.player || game.user.id === saved.gm)) {
-      html.append(breakdown(saved.attack,false,game.user.isGM));
+      html.append(breakdown({...sharedAttack(saved.attack),uses:[]},false,game.user.isGM));
       if (saved.status === "undone") html.append(text("Undone"));
     }
     if (!game.user.isGM || game.settings.get(scope, "labGM") !== game.user.id) return;

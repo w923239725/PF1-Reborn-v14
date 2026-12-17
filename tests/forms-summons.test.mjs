@@ -496,6 +496,30 @@ it("finishes a pending cleanup even when the originating scene has disappeared",
   expect(f.actors.has(b.template)).toBe(false);
   expect(await batches()).toEqual([]);expect(f.row.spent).toHaveLength(1);
 });
+it("rejects explicit dismissal instead of reporting success when another encounter owns the expired token",async()=>{
+  const f=fixture(),first=await execute(f.action,f.user);
+  const [b]=await batches(),token=f.tokens.get(b.tokens[0]);
+  Object.assign(b,{combat:id(75),round:3,turn:0});await save([b]);
+  game.combats=[{id:id(76),started:true,turns:[{token,actor:token.actor}],getFlag:()=>undefined}];
+  const dismiss={kind:"dismiss",scene:f.scene.id,origin:f.t.id,actor:f.actor.id,batch:first.id};
+  await expect(execute(dismiss,game.user)).rejects.toMatchObject({code:"Conflict"});
+  expect(f.tokens.has(token.id)).toBe(true);expect(await batches()).toEqual([b]);
+  expect(f.row.spent).toHaveLength(1);
+});
+it("restores the active receipt if a new encounter takes ownership during explicit dismissal",async()=>{
+  const f=fixture(),first=await execute(f.action,f.user),[b]=await batches();
+  Object.assign(b,{combat:id(75),round:3,turn:0});await save([b]);
+  const token=f.tokens.get(b.tokens[0]),write=ledger.formRecord;
+  vi.spyOn(ledger,"formRecord").mockImplementation(async value=>{
+    const result=await write(value);
+    if(value && JSON.parse(value)[0]?.phase==="clearing")
+      game.combats=[{id:id(76),started:true,turns:[{token,actor:token.actor}],getFlag:()=>undefined}];
+    return result;
+  });
+  await expect(execute({kind:"dismiss",scene:f.scene.id,origin:f.t.id,actor:f.actor.id,batch:first.id},game.user))
+    .rejects.toMatchObject({code:"Conflict"});
+  expect(await batches()).toEqual([b]);expect(f.tokens.get(token.id)).toBe(token);
+});
 it("continues a round expiry in its original encounter, but not while another encounter also owns the token",async()=>{
   const f=fixture();
   await execute(f.action,f.user);
