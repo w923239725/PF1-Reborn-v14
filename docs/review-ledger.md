@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.39** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R5-H1`（将 `Card.offerRefresh` 改为 `stale: boolean`，涵盖 `initialState`/`settleState`/`postState` 三检查点漂移并在 `liveContext()` 锁存 `"changed"`，重算保存成功方清 `stale` 解锁、保存失败不解锁，无 `plan.refresh` 提案仅留手裁/废弃、彻底杜绝直接应用旧事实）（新增 4 项回归） | 89 文件 / 3,304 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
+| **v1.4.39** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R5-H1`（将 `Card.offerRefresh` 改为 `stale: boolean`，涵盖 `initialState`/`settleState`/`postState` 三检查点漂移并在 `liveContext()` 锁存 `"changed"`，重算保存成功方清 `stale` 解锁、保存失败不解锁，无 `plan.refresh` 提案仅留手裁/废弃、彻底杜绝直接应用旧事实）（新增 4 项回归） | 89 文件 / 3,304 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 已验收封板 |
 | **v1.4.38** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R4-M1`（`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))` 防孤立切片抛 `InvalidRoll` 误删活卡或丢进度）与 `P16.8B-R4-M2`（`card.before` 绑定生成 `lines` 时的快照 `now`，校验 `initialState`/`postState`/`state` 均 `"ready"` 方允许 `auto` 自动落账，覆盖 `A→B→A` 往返与保存期漂移）（新增 5 项回归） | 89 文件 / 3,300 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.37** | **P16.8B-MultiplayerAndLocks 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P16.8B-R3-M1`～`M3`（仅对实际近战且近战威胁目标的子击采样夹击依赖、不误冻结 60 尺远程/法术卡，混合/投掷转近战重算同步刷新；涉及魔法提案在 `claim()` 前前置 `ensureSettled()` 且迟到未决保留审核卡、覆盖专注失败直通；`submit()` 在 `claim()` 后仅拦 `"expired"` 遇 `"changed"` 保留原骰与草案供 GM 重算）及 `P16.8B-R3-L1`～`L2`（`switch` 重复切同方案前移拦截、分击 `put()` 后复查 `matchesRecord` 与 `writerEpoch()`）（新增 19 项回归） | 89 文件 / 3,295 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.36** | **P16.8B-MultiplayerAndLocks 复审补丁** | 闭环 `v1.4.35` 双盲复审全部 8 项：`P16.8B-R2-M1`～`M5`（独立于当前选弓样式按实际近战方案计算夹击依赖、`detachDeletedCard()` 校验私账就绪/无未决或预留收据并按实际终态区分已写/手裁/撤回、`cleanArchive()` 同账更新固化终态草案防复活且收据并发消失拒写、`selfTarget` `casterInputs()` 纳入方案/穿戴装备/魔杖充能/卷轴数量、全部意图与资源消耗路径前置校验提前至 `claim()` 前并认领后复核）及 `P16.8B-R2-L1`～`L3`（公开先攻 `veil` 成员允许 `delay`、治疗改判/重算更新明细文案、对齐交接标题）（新增 25 项回归） | 89 文件 / 3,276 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
@@ -94,14 +94,18 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.39 · P16.8B-MultiplayerAndLocks 单文件精准收口补丁
+### [已验收封板] v1.4.39 · P16.8B-MultiplayerAndLocks 单文件精准收口补丁
 - **交付版本**：`v1.4.39`（基于 `acd8f71`；请用 `git diff acd8f71..HEAD` 核验）
 - **本轮补丁范围（按监督会话批准严格限定仅改 `src/lab/cards.ts` 闭环 `P16.8B-R5-H1`）**：
   - `P16.8B-R5-H1`（`src/lab/cards.ts`）：将 `Card.offerRefresh` 改为 `stale: boolean`，在 `submit()` 记录 `initialState`/`settleState`/`postState` 三检查点漂移并在 `liveContext()` 锁存 `"changed"`（统一锁住自动写入、整卡应用、逐击应用与改判）；`recalculate()` 与 `render` 统一收敛至 `state === "changed"`，仅在 `put(card, record)` 保存成功后置 `stale: false` 解锁（保存失败不解锁），无 `plan.refresh` 提案仅留手裁/废弃；版本统一 `1.4.39`（兼容 `1.4.38`，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），新增 `RELEASE_NOTES_v1.4.39.md`，未触碰其他业务文件或 `P17`/`MODDING.md`/`README`/`ROADMAP`。
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 89 个测试文件、**3,304 项全部通过**（较 `v1.4.38` 新增 4 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核确认 `P16.8B-R5-H1` 关闭；未启动临时服或浏览器。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（已验收封板）**（复审基线 `acd8f71..6da9081`，13 文件 +132/-41；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test` 89 文件 / 3,304 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，业务源码严格限定单文件 `src/lab/cards.ts` + `contract.ts`，清单对齐 `1.4.39`（保留 `1.4.38` 导入兼容，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），未触碰 `P17`/`MODDING.md`/`README`/`ROADMAP`，`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（确认 `P16.8B-R5-H1`、三检查点、回归测试与版本范围全部关闭；另对发卡后 `apply()` 内最终 `ensureSettled()` 期间 `A→B→A` 恢复提出 1 项疑虑，经主管核对源码：`submit()` 三检查点均为 A 时 `lines` 本身即基于 A 计算，恢复 A 后 `facts(A) === current(A)` 属正常有效可应用语义、不存在陈旧事实，仲裁不成立）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：**通过**，`0 Critical / 0 High / 0 Medium / 0 Low`）；
+  - **最终分级**：**`0 Critical / 0 High / 0 Medium / 0 Low`**，满足 `0 Critical / 0 High / 0 Medium` 及双模型完整签收门槛，`P16.8B-MultiplayerAndLocks`（暨 `P16.8` 跨阶段一致性清零全阶段）正式验收封板。
 
 ---
 
