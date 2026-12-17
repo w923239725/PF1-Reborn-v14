@@ -8,14 +8,15 @@ import { requireDirector, scope } from "../lab/authority";
 import { costFor, start } from "../lab/battle";
 import { commit } from "../lab/battle-ledger";
 import { disabled, events, member, pending } from "../lab/battle-state";
-import { aligned, canCross } from "../lab/space";
+import { castingFootprint, clearPlacement, levelOf, square } from "../lab/space";
 import { digest } from "../lab/stamp";
 import { LabError } from "../lab/settlement";
 import { activeTurn, requireTurn, turnWrite } from "../lab/turn";
 import { separation } from "../rules/geometry";
 import { abilities, artwork, eligibleOrigin, enabled, evaluate, fingerprint, sources, summoning } from "./catalog";
-import { batches, charge, clearBatch, expired, id, ownedToken, save, trust, wildKey, type Batch } from "./batches";
-import { summonStats, total } from "./mechanics";
+import { batches, cancelPlacement, charge, clearBatch, expired, id, ownedToken, save, wildKey, type Batch } from "./batches";
+import { fitsForm, summonStats, total } from "./mechanics";
+import { issue } from "./authority";
 import type { Point } from "./contract";
 
 const point=z.strictObject({x:z.int(),y:z.int()});
@@ -33,16 +34,15 @@ export const range=(cl:number)=>25+5*Math.floor(cl/2);
 export function legal(origin:LabToken,width:number,feet:number,p:Point,own=false) {
   const scene=origin.parent,size=scene.grid.size,rect=scene.dimensions.sceneRect;
   const w=Math.ceil(width),edge=w*size;
-  if (!aligned(origin) || p.x%size || p.y%size || !rect.contains(p.x,p.y) || !rect.contains(p.x+edge-1,p.y+edge-1) ||
-      !own && separation(origin,{...p,width:w,height:w},size)>feet) return false;
+  const from=castingFootprint(origin);
+  if (!from || !square(scene) || !levelOf(origin) || p.x%size || p.y%size || !rect.contains(p.x,p.y) || !rect.contains(p.x+edge-1,p.y+edge-1) ||
+      !own && separation(from,{...p,width:w,height:w},size)>feet) return false;
   for (const other of scene.tokens) {
     if (other.level!==origin.level || other.elevation!==origin.elevation || own && other===origin ||
         !game.user.isGM && (!other.object?.isVisible || other.hidden)) continue;
     if (other.x<p.x+edge && other.x+other.width*size>p.x && other.y<p.y+edge && other.y+other.height*size>p.y) return false;
   }
-  for (let x=0;x<w;x++) for (let y=0;y<w;y++)
-    if (!canCross(origin,origin,{x:p.x+x*size,y:p.y+y*size})) return false;
-  return true;
+  return clearPlacement(origin,p,w);
 }
 export function position(t:LabToken) {
   const c=game.combat;
@@ -67,6 +67,9 @@ function wildReceipt(a:Actor) {
   const raw=a.toObject().system.extensions as typeof a.system.extensions;
   return {day:a.system.lastRest,before:a.system.extensions.pools[wildKey].spent,existed:Object.hasOwn(raw.pools,wildKey)};
 }
+function conscious(a:Actor) {
+  if (["dead","dying","stable","unconscious"].includes(healthState(a))) throw new LabError("Blocked");
+}
 export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{}) {
   const r=request.parse(input);
   let result:Reply|undefined;
@@ -78,32 +81,38 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
     if (r.kind==="dismiss") {
       const b=rows.find(v=>v.id===r.batch && v.actor===a.id && v.origin===t.id && v.scene===scene.id);
       verify();caster(r,user);
-      if (!b || b.user!==user.id && !user.isGM) throw new LabError("Conflict");
+      if (!b || b.phase!=="active" || b.user!==user.id && !user.isGM) throw new LabError("Conflict");
+      if (!user.isGM) {conscious(a);current(t);}
       await clearBatch(rows,b);
       result={id:b.id,count:0,placed:0};
       return;
     }
     const row=(await sources(user)).find(v=>v.id===r.entry);
     if (!row || row.reason) throw new LabError("Blocked");
-    if (["dead","dying","stable","unconscious"].includes(healthState(a))) throw new LabError("Blocked");
+    conscious(a);
     const policy=JSON.stringify(readPolicy());
-    const powers=abilities(a,user),cast=powers.casts.find(v=>v.id===r.cast);
-    if (!cast || fingerprint(row.c,cast,powers)!==r.key || r.options.augment && !powers.augment) throw new LabError("Blocked");
-    const c=row.c,plan=evaluate(c,cast,powers,r.options),width=squares(c.size);
-    const summon=summoning(cast),cell=r.cell;
+    const c=row.c,width=squares(c.size),cell=r.cell;
     const signature=digest([r.key,r.entry,r.options,r.position]);
     const previous=r.next && rows.find(v=>v.id===r.next?.id);
-    if (r.next && (!previous?.template || previous.phase!=="active" || previous.signature!==signature ||
+    if (r.next && (!previous?.template || previous.placing || previous.phase!=="active" || previous.signature!==signature ||
       previous.scene!==scene.id || previous.actor!==a.id || previous.user!==user.id || previous.origin!==t.id ||
-      previous.tokens.length!==r.next.index || previous.count<=r.next.index || expired(previous) ||
-      !previous.tokens.every(k=>{const token=scene.tokens.get(k);return token && ownedToken(previous,token);}) ||
-      !previous.debit || !a.system.spellSlots[`${cast.book}-${cast.level}`]?.spent.some(s=>s.id===previous.id && s.spell===cast.spell)))
+      previous.tokens.length!==r.next.index || previous.count<=r.next.index))
       throw new LabError("Conflict");
-    if (previous && cast.reason) {
-      // The first placement may have spent the last preparation. Only that debit is exempt.
-      const live=abilities(a,user,previous.id).casts.find(v=>v.id===cast.id);
-      if (!live || evaluate(c,live,powers,r.options).reason) throw new LabError("Blocked");
-    } else if (plan.reason) throw new LabError("Blocked");
+    const qualify=()=>{
+      conscious(a);
+      // Exempt only this batch's original preparation, never another receipt.
+      const powers=abilities(a,user,previous?.id),cast=powers.casts.find(v=>v.id===r.cast);
+      if (!cast || fingerprint(c,cast,powers)!==r.key || r.options.augment && !powers.augment) throw new LabError("Blocked");
+      if (previous && (expired(previous) || !previous.debit ||
+          !previous.tokens.every(k=>{const token=scene.tokens.get(k);return token && ownedToken(previous,token);}) ||
+          !a.system.spellSlots[`${cast.book}-${cast.level}`]?.spent.some(s=>s.id===previous.id && s.spell===cast.spell)))
+        throw new LabError("Conflict");
+      const plan=evaluate(c,cast,powers,r.options);
+      if (plan.reason) throw new LabError("Blocked");
+      if (plan.form && !fitsForm(a.system.loadout,plan.form)) throw new LabError("Blocked");
+      return {cast,powers,plan};
+    };
+    const {cast,powers,plan}=qualify(),summon=summoning(cast);
     if (summon!==!!cell || summon && !plan.formula || !summon && (!plan.form || !a.system.build || a.system.activePolymorph))
       throw new LabError("Invalid");
     const turn=current(t);
@@ -117,6 +126,7 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
     };
     const preflight=()=>{
       validate();
+      qualify();
       if (position(t)!==r.position) throw new LabError("Conflict");
       if (!legal(t,width,range(cast.cl),cell??t,!summon)) throw new LabError("Terrain");
     };
@@ -134,7 +144,8 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
       ...(summon && {template:foundry.utils.randomID()}),
       ...(cast.spell?{debit:{id:key,book:cast.book,level:cast.level,spell:cast.spell}}:!cast.free?{wild:wildReceipt(a)}:{})};
     const tokenId=foundry.utils.randomID();
-    if (summon) b.tokens.push(tokenId);
+    if (previous) b.placing=tokenId;
+    else if (summon) b.tokens.push(tokenId);
     if (!previous) rows.push(b);
     const art=artwork(c);
     const name=[plan.template,c.name].filter(Boolean).join(" ");
@@ -142,24 +153,28 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
     try {
       preflight();
       if (b.template && cell) {
-        const template=previous?game.actors.get(b.template):await foundry.documents.Actor.create({
+        const template=previous?game.actors.get(b.template):await issue({id:b.template,batch:b.id},()=>foundry.documents.Actor.create({
           _id:b.template,name,type:"npc",img:art.portrait,ownership:{default:0,[user.id]:3},
           flags:{[scope]:{summonBatchId:b.id}},prototypeToken:{actorLink:false,texture:{src:art.texture}},
           system:summonStats(c,r.options.augment,plan.template)
-        },{keepId:true});
+        },{keepId:true}));
         if (!template || template.id!==b.template || template.getFlag(scope,"summonBatchId")!==b.id ||
             !template.testUserPermission(user,"OWNER")) throw new LabError("Uncertain");
         const data=await template.getTokenDocument({...cell,width,height:width,actorLink:false,hidden:false,
           name,level:t.level,elevation:t.elevation,disposition:t.disposition,texture:{src:art.texture},
           flags:{[scope]:{summonBatchId:b.id,summon:b.id,summoner:t.id,expires:b.round??b.time}}},{parent:scene});
         preflight();
-        const [token]=await scene.createEmbeddedDocuments("Token",[{...data.toObject(),_id:tokenId}],{keepId:true});
-        if (!token || token.id!==tokenId || !ownedToken(b,token) || token.hidden || !token.actor?.testUserPermission(user,"OWNER"))
+        const [token]=await issue({id:tokenId,batch:b.id,actor:b.template,scene},()=>
+          scene.createEmbeddedDocuments("Token",[{...data.toObject(),_id:tokenId}],{keepId:true}));
+        if (!token || token.id!==tokenId || scene.tokens.get(tokenId)!==token ||
+            !ownedToken(previous?{...b,tokens:[tokenId]}:b,token) || token.hidden || !token.actor?.testUserPermission(user,"OWNER"))
           throw new LabError("Uncertain");
+        qualify();
       } else if (plan.form) {
-        await changeForm(t,{source:`${cast.mode}:${key}`,size:c.size,name:c.name,...art,mechanics:plan.form});
+        await changeForm(t,{source:`${cast.mode}:${key}`,issuer:user.id,size:c.size,name:c.name,...art,mechanics:plan.form});
       }
       validate();
+      conscious(a);
       if (!previous) {
         if (turn) requireTurn(turn.stamp);
         await charge(a,b,false);
@@ -169,12 +184,17 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
         }
         b.phase="active";
         await save(rows);
-      } else trust(b);
+      } else {
+        b.tokens.push(tokenId);
+        delete b.placing;
+        await save(rows);
+      }
       result={id:b.id,count:b.count,placed:b.tokens.length};
     } catch (error) {
       if (previous) {
-        const token=scene.tokens.get(tokenId);
-        if (!token) {b.tokens.pop();await save(rows);}
+        if (b.tokens.at(-1)===tokenId) b.tokens.pop();
+        b.placing=tokenId;
+        await cancelPlacement(rows,b);
       } else if (!turn || !events(turn.combat).some(e=>e.id===key)) await clearBatch(rows,b,true);
       throw error;
     }

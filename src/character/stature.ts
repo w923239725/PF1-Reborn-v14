@@ -48,9 +48,9 @@ function readStature(a:Actor,names?:Map<SizeChange,string>):Body {
     changes.push(change);
     if (names && change.label && game.user?.isGM) names.set(change,change.label);
   }
-  const b=body(base,s.stature?.shape==="long" || (pet && s.stature?.base==="auto")?"long":"tall",
-    s.activePolymorph?changes.filter(change=>change.kind!=="actual"):changes);
   const form=s.activePolymorph?.mechanics;
+  const b=body(base,form?.shape??(s.stature?.shape==="long" || (pet && s.stature?.base==="auto")?"long":"tall"),
+    s.activePolymorph?changes.filter(change=>change.kind!=="actual"):changes);
   if (form) {b.str=form.str;b.dex=form.dex;}
   if (combatChanges.get(a.uuid)===null) b.conflict=true;
   if (!s.build && !pet && (b.current.index<=2)!==(b.original.index<=2) &&

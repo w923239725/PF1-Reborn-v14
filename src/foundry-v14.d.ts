@@ -58,7 +58,7 @@ declare namespace foundry {
       isOwner: boolean;
       hasPlayerOwner: boolean;
       system: {
-        readonly _source:{damage:{flat:number}};
+        readonly _source:{damage:{flat:number};loadout:import("./rules/loadout").Loadout};
         venue:string;
         hazard:import("./core/types").Hazard|null;
         hazardKey:string;

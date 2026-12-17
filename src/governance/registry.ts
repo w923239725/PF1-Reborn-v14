@@ -83,19 +83,20 @@ export function extension(id:string) {
   return selectedEntry(id,decision());
 }
 type Check=ReturnType<typeof decision>;
-export function selectedEntry(id:string,check:Check,user=game.user) {
+type Eligibility=(entry:Extension)=>boolean;
+export function selectedEntry(id:string,check:Check,user=game.user,eligible?:Eligibility) {
   const rows=registered.get(id);
   if (!rows) return;
   const core=catalogById.get(id);
-  return rows.find(r=>readable(r,user) && !check(r).reason &&
+  return rows.find(r=>readable(r,user) && (!eligible || eligible(r)) && !check(r).reason &&
     (!core || r.priority>0 || !!check(core).reason));
 }
-export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user) {
-  if ("pack" in row && !readable(row,user)) return false;
+export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user,eligible?:Eligibility) {
+  if ("pack" in row && (!readable(row,user) || eligible && !eligible(row))) return false;
   const group=registered.get(row.contentId);
   if (group && (group.length>1 || catalogById.has(row.contentId))) {
     const fallback=catalogById.get(row.contentId)??group.find(r=>extensionId(row.contentId)===r.sourcePack);
-    if ((selectedEntry(row.contentId,check,user)??fallback)!==row) return false;
+    if ((selectedEntry(row.contentId,check,user,eligible)??fallback)!==row) return false;
   }
   // A same-ID overlay still represents the core spell, even if a third
   // module targets the overlay by name rather than the core pack.
@@ -103,13 +104,13 @@ export function currentEntry(row:Extension|typeof catalog[number],check:Check,us
   const priority="priority" in row?row.priority:0;
   return !shadows.get(nameKey(row))?.some(other=>other.priority>priority &&
     other.replacesPacks.includes(row.sourcePack) && readable(other,user) && !check(other).reason &&
-    selectedEntry(other.contentId,check,user)===other);
+    selectedEntry(other.contentId,check,user,eligible)===other);
 }
-export function visibleSource(identity:Identity|undefined|null,check:Check) {
+export function visibleSource(identity:Identity|undefined|null,check:Check,user=game.user) {
   if (!identity?.contentId || !identity.sourcePack) return true;
   const row=identity.sourcePack===corePack?catalogById.get(identity.contentId):
     registered.get(identity.contentId)?.find(r=>r.sourcePack===identity.sourcePack);
-  return !row || currentEntry(row,check);
+  return !row || currentEntry(row,check,user);
 }
 export function classEntries(job:string,rank:number) {
   const group=classesById.get(`class-${job}`);
@@ -130,13 +131,13 @@ export function managedPack(pack:string) {
   const live=game.packs?.get?.(pack);
   return installed.has(module) || !!live && managedCollections.has(live) || !!game.modules?.get?.(module)?.flags?.[scope]?.contentPack;
 }
-export function listed(pack:string,docId:string,identity?:Identity,check?:Check) {
+export function listed(pack:string,docId:string,identity?:Identity,check?:Check,user=game.user,eligible?:Eligibility) {
   const row=packEntry(pack,docId);
   if (row) return row.contentId===identity?.contentId && (!identity.sourcePack || identity.sourcePack===row.sourcePack) &&
-    currentEntry(row,check??decision());
+    currentEntry(row,check??decision(),user,eligible);
   if (pack.startsWith(`${scope}.`)) {
     const standard=catalogByDoc.get(docId);
-    if (standard && (shadows.size || registered.has(standard.contentId))) return currentEntry(standard,check??decision());
+    if (standard && (shadows.size || registered.has(standard.contentId))) return currentEntry(standard,check??decision(),user,eligible);
   }
   return !managedPack(pack) && (!identity?.contentId || extensionId(identity.contentId)!==pack.split(".")[0]);
 }
@@ -157,14 +158,14 @@ export function offerSources(id:string) {
   }
   return sources;
 }
-export function sourceOf(input:Identity,check?:Check):Identity {
+export function sourceOf(input:Identity,check?:Check,user?:LabUser):Identity {
   const id=input.contentId;
   const rows=id?registered.get(id):undefined;
   // A stored source is historical evidence. An unqualified spell slot is
   // instead resolved using the caller's policy, not the original namespace.
   const row=id && (input.sourcePack
     ?input.sourcePack===corePack?catalogById.get(id):rows?.find(r=>r.sourcePack===input.sourcePack)
-    :(rows && selectedEntry(id,check??decision()))??catalogById.get(id)??rows?.find(r=>extensionId(id)===r.sourcePack));
+    :(rows && selectedEntry(id,check??decision(),user))??catalogById.get(id)??rows?.find(r=>extensionId(id)===r.sourcePack));
   if (row) return {contentId:row.contentId,sourceBook:row.sourceBook,sourcePack:row.sourcePack,
     ...(row.sourcePage && {sourcePage:row.sourcePage})};
   const book=input.sourceBook && bookSchema.safeParse(input.sourceBook);

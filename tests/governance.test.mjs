@@ -7,6 +7,7 @@ import { additions, actorRefs, itemRefs, restricted, spellRefs } from "../src/go
 import { decision, emptyPolicy, policySchema, readPolicy, savePolicy } from "../src/governance/policy";
 import { extension, registerContentPack, resources } from "../src/governance/registry";
 import { initGuards } from "../src/governance/guards";
+import { protectedPath } from "../src/character/actor";
 import { byId } from "../src/spells/catalog";
 import { available, slot } from "../src/spells/books";
 import { deriveBooks, validateList } from "../src/character/daily";
@@ -350,6 +351,34 @@ it("rejects invalid manual IDs in the actual panel and never writes unsafe reaso
     expect(ui.notifications.error).toHaveBeenCalledOnce();
   } finally {warn.mockRestore();}
 });
+it("P16.5A-R1 protects form authority on actor, prototype, token and synthetic writes",()=>{
+  const {gm,player}=fixture(),hooks={};
+  gm.role=4;
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{hooks[name]=fn;}});
+  vi.stubGlobal("foundry",{utils:{flattenObject:v=>v}});
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    initGuards();
+    for(const key of ["alignment","summonBatchId","summon","summoner","expires","formAttack","formTemplate"]) {
+      const path=`flags.${scope}.${key}`;
+      for(const prefix of ["","prototypeToken.","delta."])expect(protectedPath(prefix+path)).toBe(true);
+      for(const u of [player,{...gm,role:3}]) {
+        game.user=u;
+        for(const [hook,prefix] of [["preUpdateActor",""],["preUpdateActor","prototypeToken."],
+          ["preUpdateToken",""],["preUpdateToken","delta."],["preUpdateActorDelta",""]]) {
+          expect(hooks[hook]({}, {[prefix+path]:true},{},u.id)).toBe(false);
+        }
+      }
+    }
+    game.user=gm;
+    expect(hooks.preUpdateActor({},{"flags.pf1-reborn.alignment":"cg"},{},"p")).toBe(false);
+    expect(hooks.preUpdateActor({},{"flags.pf1-reborn.alignment":"cg"},{},"gm")).toBeUndefined();
+    expect(hooks.preUpdateToken({},{"delta.flags.pf1-reborn.-=expires":null},{},"p")).toBe(false);
+    expect(hooks.preUpdateActor({},{"==prototypeToken.flags.x":true},{},"p")).toBe(false);
+  } finally {warn.mockRestore();}
+});
+
 it("checks creation, item retargeting, spellbooks and existing characters without accepting a player's approval",()=>{
   const {player,gm}=fixture({...emptyPolicy(),bans:[ban("content","haste")]});
   const handlers={};

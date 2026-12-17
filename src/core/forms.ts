@@ -3,7 +3,7 @@ import { cn, designated } from "../character/actor";
 import { stature } from "../character/stature";
 import { equal } from "../economy/ledger";
 import { report, requireDirector, scope } from "../lab/authority";
-import { events, pending, type Combat, type Event } from "../lab/battle-state";
+import { events, pending, undoCandidate, type Combat, type Event } from "../lab/battle-state";
 import { readyForPrivate } from "../lab/private-events";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
@@ -204,10 +204,16 @@ export async function recoverForm(t:LabToken) {
 export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
   await turnWrite(()=>changeForm(t,value));
 }
-export async function changeForm(t:LabToken,value:ActivePolymorph|null) {
+export async function changeForm(t:LabToken,value:ActivePolymorph|null,undo?:{combat?:string;id:string}) {
     const a=live(t),owner=identity(t),prior=t.getFlag(scope,"polymorph");
+    const blocked=(c:Combat)=>{
+      if (!pending(c) || !c.turns.some(p=>p.actor===a)) return false;
+      const e=undoCandidate(c);
+      return !(undo && !value && c.id===undo.combat && e?.id===undo.id && e.formBatch && e.phase==="undoing" &&
+        a.system.activePolymorph?.source.endsWith(`:${undo.id}`));
+    };
     if ((value && t.parent!==game.scenes.active) || read(t) || t.getFlag(scope,pendingKey) || !unique(t) ||
-        [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor===a))) throw conflict();
+        [...game.combats].some(blocked)) throw conflict();
     const current={width:t.width,height:t.height,texture:t.texture.src,portrait:a.img};
     const data=value?backup.parse({...owner,before:current,form:value}):backup.parse(prior);
     const saved=t.actorLink && a.getFlag(scope,backupKey);

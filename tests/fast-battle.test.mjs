@@ -128,6 +128,24 @@ it("opens the condition fields on selection in the native battle form", async ()
   expect(flags.get("events")).toMatchObject([{ kind: "status", effect: { kind: "prone", end: { round: 4 } } }]);
 });
 
+it("P16.5A-R1 enforces wild shape casting in the normal menu, including Natural Spell removal",async()=>{
+  const {source,input}=fixture();
+  const a=source.actor;
+  a.items=[];
+  a.system.activePolymorph={source:"wild:batch",mechanics:{meld:true}};
+  await expect(castMenu(activeTurn(),"manual","shield")).rejects.toThrow();
+  expect(input).not.toHaveBeenCalled();
+  const feat={type:"feat",visible:true,testUserPermission:()=>true,system:{contentId:"naturalSpell"}};
+  a.items.push(feat);
+  input.mockResolvedValueOnce({choice:0}).mockImplementationOnce(async()=>{
+    feat.system.enabled=false;
+    return {cl:5,dc:15};
+  });
+  await expect(castMenu(activeTurn(),"manual","shield")).rejects.toThrow();
+  expect(input).toHaveBeenCalledTimes(2);
+  expect(a.update).not.toHaveBeenCalled();
+});
+
 it("keeps the public cast entry step-by-step and merges native assisted parameters into the spell picker", async () => {
   const { confirm, input, source } = fixture("magic-missile");
   source.actor.system.spellSlots["wizard-1"] = slot(2, ["shield", "magic-missile"], "wizard", 1);

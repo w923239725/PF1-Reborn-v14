@@ -19,8 +19,13 @@ export const requiredSection15 = Object.freeze([
 ]);
 
 const ogl = readFileSync(new URL("../OGL-1.0a.txt", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-const notices = ogl.split("\n15. COPYRIGHT NOTICE\n")[1]?.split(/\n={4,}\n/)[0];
-const allowedSection15 = new Set([...requiredSection15, ...(notices?.split("\n").filter(Boolean) ?? [])]);
+export function validateSection15(text) {
+  const notices = text.split("\n15. COPYRIGHT NOTICE\n")[1]?.split(/\n={4,}\n/)[0]?.split("\n").filter(Boolean) ?? [];
+  if (requiredSection15.some(line => notices.filter(v=>v===line).length!==1))
+    throw new Error("OGL-1.0a.txt: section15 missing or duplicated copyright notice");
+  return new Set(notices);
+}
+const allowedSection15 = validateSection15(ogl);
 
 const packSchema = z.strictObject({
   version: z.literal(1),
@@ -48,9 +53,8 @@ const hanPI = [
   "无冬城", "無冬城", "龙枪", "龍槍", "灰鹰", "灰鷹", "眼魔", "夺心魔", "奪心魔", "灵吸怪",
   "靈吸怪", "移位兽", "移位獸", "吉斯洋基", "吉斯瑟雷", "勾爪怪", "腐肉爬行者"
 ];
-const restrictedLatin = new RegExp(
-  `(?<![a-z0-9])(?:${latinPI.map(term => term.toLowerCase().replaceAll(" ", "").split("").join(" *")).join("|")})(?: *(?:es|s))?(?![a-z0-9])`
-);
+const joinedLatin = latinPI.map(term=>term.toLowerCase().replaceAll(" ","")).filter(term=>term.length>4);
+const shortLatin = /(?<![a-z0-9])(?:w *o *t *c|d *d)(?![a-z0-9])/;
 
 function checkText(value, location) {
   if (value.trim() !== value || !/[\p{L}\p{N}]/u.test(value))
@@ -58,7 +62,7 @@ function checkText(value, location) {
   const folded = value.normalize("NFKD").toLowerCase().replace(/\p{M}|['’]/gu, "");
   const words = folded.replace(/[^\p{L}\p{N}]+/gu, " ");
   const compact = words.replaceAll(" ", "");
-  if (restrictedLatin.test(words) || hanPI.some(term => compact.includes(term)))
+  if (shortLatin.test(words) || joinedLatin.some(term=>compact.includes(term)) || hanPI.some(term => compact.includes(term)))
     throw new Error(`${location}: restricted Product Identity; use a generic public label`);
 }
 

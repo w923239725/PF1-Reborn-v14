@@ -6,7 +6,7 @@ import { classPools, creatureSchema } from "../content/character";
 import { actorLocale } from "../content/actor-locale";
 import { normalize } from "../content/catalog";
 import { decision, readPolicy } from "../governance/policy";
-import { currentEntry, listed, packEntry, visibleSource } from "../governance/registry";
+import { listed, packEntry, visibleSource, type Extension } from "../governance/registry";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
@@ -18,7 +18,7 @@ import type { Book } from "../spells/schema";
 import { alignments, creature, type Cast, type Creature, type Entry, type Menu, type Mode, type Options } from "./contract";
 import { wildKey } from "./batches";
 import { examples, samplePack, sampleRefs } from "./library";
-import { opposed, quantity, templateFor } from "./mechanics";
+import { opposed, quantity, smiteHint, templateFor } from "./mechanics";
 import { shapeFor } from "./shapes";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
@@ -37,14 +37,22 @@ export function family(id:string) {
 }
 export const summoning=(c:Cast)=>c.mode==="monster" || c.mode==="ally";
 export type Offer=Cast & {spell?:string;level:number;book:Book;free?:boolean};
-export function abilities(a:Actor,user:LabUser,reserved?:string) {
-  const check=decision(),d=a.system.build?character(a):undefined;
-  const has=(id:string)=>!check({contentId:id}).reason && (d?.taken.includes(id) || [...a.items].some(i=>{
+function hasFeat(a:Actor,user:LabUser,id:string,check=decision(undefined,undefined,user)) {
+  return !check({contentId:id}).reason && (!!a.system.build?.steps.some(s=>s.feats.includes(id)) || [...a.items??[]].some(i=>{
     const ref=i.system;
     return i.type==="feat" && ref.enabled!==false && i.visible && i.testUserPermission(user,"OBSERVER") &&
       (ref.contentId===id || id==="superiorSummoning" && ref.contentId?.endsWith("--superior-summoning")) &&
-      !check(ref).reason && visibleSource(ref,check);
+      !check(ref).reason && visibleSource(ref,check,user);
   }));
+}
+export function canCastInForm(a:Actor,user=game.user,natural?:boolean) {
+  const active=a.system.activePolymorph;
+  return !active || active.source.startsWith("alter:") && active.mechanics?.meld===false ||
+    active.source.startsWith("wild:") && (natural??hasFeat(a,user,"naturalSpell"));
+}
+export function abilities(a:Actor,user:LabUser,reserved?:string) {
+  const check=decision(undefined,undefined,user),d=a.system.build?character(a):undefined;
+  const has=(id:string)=>hasFeat(a,user,id,check);
   const augment=has("augmentSummoning"),natural=has("naturalSpell"),superior=has("superiorSummoning");
   const alignment=alignments.find(v=>v===a.getFlag(scope,"alignment"));
   const casts:Offer[]=[];
@@ -62,7 +70,7 @@ export function abilities(a:Actor,user:LabUser,reserved?:string) {
         (!d && !["monster","ally"].includes(spec.mode)?say("需要正式角色属性","Requires a built character"):undefined) ||
         (cl<1 || (stats?!stats.unlocked:cl<2*level-1)?say("施法等级不足","Caster level too low"):
         !available(row,book,s)?say("未准备、未知或已用完","Not prepared, unknown or spent"):
-        active && !(active.source.startsWith("wild:") && natural && ["monster","ally"].includes(spec.mode))?
+        active && (!canCastInForm(a,user,natural) || !["monster","ally"].includes(spec.mode))?
           say("先恢复原形或取得自然施法","Restore form or acquire Natural Spell"):undefined);
       casts.push({...spec,book,level,spell:s.id,id:`${book}:${s.id}`,cl,reason,
         label:`${tr(book)} ${level} · ${text(s).name} · CL ${cl}`});
@@ -77,7 +85,7 @@ export function abilities(a:Actor,user:LabUser,reserved?:string) {
     casts.unshift({id:"wild",label:say("自然变身","Wild shape")+` · ${d.levels.druid}`,book:"druid",
       mode:"wild",tier:d.levels.druid,cl:d.levels.druid,level:0,free:pool?.atWill,reason});
   }
-  return {augment,natural,superior,alignment,casts};
+  return {augment,natural,superior,alignment,casts,profiles:a.system.loadout?.profiles?.length??0};
 }
 export type Powers=ReturnType<typeof abilities>;
 export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
@@ -86,6 +94,7 @@ export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
   const form=shapeFor(c,cast.mode,cast.tier);
   const template:ReturnType<typeof templateFor>|undefined=cast.mode==="monster" && c.template?templateFor(p.alignment??"n",opt.template):undefined;
   const reason=cast.reason || (!formula && !form?say("不在该档位或形态范围内","Ineligible tier or form"):
+    form && !form.meld && form.attacks.length+p.profiles>20?say("保留装备后攻击方案超过 20 项","More than 20 attack profiles with retained gear"):
     formula && (cast.book==="cleric" || template) && !p.alignment?say("请 GM 登记阵营","GM must set alignment"):
     template && opt.template!=="auto" && template!==opt.template?say("模板与阵营冲突","Incompatible template"):
     formula && cast.book==="cleric" && p.alignment && opposed(p.alignment,[...c.subtypes,...(template?[template==="celestial"?"good":"evil"]:[])])?
@@ -95,7 +104,7 @@ export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
   const detail=[c.size,form?`STR ${form.str} / DEX ${form.dex} / CON ${form.con} · ${say("天生护甲","Natural AC")} +${form.armor}`:
     `HP ${c.hp+(p.augment && opt.augment?2*c.hd:0)} · AC ${c.ac} · ${formula??"—"} ${template??""}`,
     `${model.speed} ft`,...model.senses,...model.attacks.map(v=>`${v.number}× ${v.name} ${v.count}d${v.faces}`),
-    form?.meld?say("普通武器与护甲融合","Arms and armor meld"):""].filter(Boolean).join(" · ");
+    template?smiteHint(template,cn()):"",form?.meld?say("普通武器与护甲融合","Arms and armor meld"):""].filter(Boolean).join(" · ");
   const warning=c.aquatic?say("仅限适宜水域","Suitable water only"):cast.mode==="wild" && !p.natural?
     say("无自然施法，变身后不能常规施法","No Natural Spell in wild shape"):undefined;
   return {formula,form,template,reason,detail,warning};
@@ -103,37 +112,52 @@ export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
 
 type Source={c:Creature;id:string;local?:string;reason?:string};
 export async function sources(user:LabUser):Promise<Source[]> {
-  const policy=readPolicy(),check=decision(policy);
+  const policy=readPolicy(),check=decision(policy,undefined,user);
   const rows:Source[]=[],shadow=new Set<string>();
+  const readable=(pack:LabPack)=>game.packs.get(pack.collection)===pack && pack.visible &&
+    pack.testUserPermission(game.user,"OBSERVER") && pack.testUserPermission(user,"OBSERVER");
+  const pending=new Map<LabPack,string[]>();
   for (const pack of game.packs) {
-    const readable=()=>game.packs.get(pack.collection)===pack && pack.visible &&
-      pack.testUserPermission(game.user,"OBSERVER") && pack.testUserPermission(user,"OBSERVER");
-    if (pack.documentName!=="Actor" || !readable()) continue;
+    if (pack.documentName!=="Actor" || !readable(pack)) continue;
     const index=await pack.getIndex({fields:["system.creature","system.venue","system.bond.master","system.masterLink.master",
       "system.secret","prototypeToken.hidden",`flags.${scope}.formTemplate`]});
-    if (!readable()) throw new LabError("Conflict");
-    for (const row of index) {
-      const s=row.system;
-      if (row.type!=="npc" || s?.secret!==false || row.prototypeToken?.hidden || s.bond?.master ||
-          s.masterLink?.master || s.venue!=="none" || !listed(pack.collection,row._id,s.creature,check)) continue;
-      const ref=creatureSchema.safeParse(s.creature),source=packEntry(pack.collection,row._id);
-      const data=creature.safeParse(row.flags?.[scope]?.formTemplate);
-      if (!ref.success || !data.success || ref.data.contentId!==data.data.contentId ||
-          !source && (ref.data.sourcePack || !pack.collection.startsWith("world.")) ||
-          source && !currentEntry(source,check,user)) continue;
-      if (row.prototypeToken?.hidden===undefined) {
-        const doc=await pack.getDocument(row._id);
-        if (!doc || !("prototypeToken" in doc) || !readable() || !doc.testUserPermission(user,"OBSERVER") ||
-            doc.type!=="npc" || doc.system.secret!==false || doc.system.bond || doc.system.masterLink || doc.system.venue!=="none" ||
-            !(doc.prototypeToken.hidden===false || doc.prototypeToken.hidden===undefined && doc.prototypeToken.schema?.has("hidden")===false) ||
-            doc.system.creature?.contentId!==data.data.contentId) continue;
-      }
-      const c=data.data;
-      const reason=check(source??ref.data).reason;
-      if (!reason && source && source.priority>0 && source.replacesPacks.includes(samplePack)) shadow.add(normalize(c.name));
-      const label=actorLocale(pack.collection,row._id);
-      rows.push({c,id:`${pack.collection}:${row._id}`,local:label?.displayName??label?.name,reason});
+    pending.set(pack,[...index].filter(row=>!row.type || row.type==="npc").map(row=>row._id));
+  }
+  // An index is a locator, not permission or a complete mechanical template.
+  const documents=new Map<LabPack,Actor[]>();
+  for (const [pack,ids] of pending) {
+    const docs:Actor[]=[];
+    for (const id of ids) {
+      if (!readable(pack)) throw new LabError("Conflict");
+      const doc=await pack.getDocument(id);
+      if (doc && doc.id===id && "prototypeToken" in doc) docs.push(doc);
     }
+    documents.set(pack,docs);
+  }
+  const allowed=new Set<Extension>();
+  const candidates=[];
+  for (const [pack,docs] of documents) {
+    if (!readable(pack)) throw new LabError("Conflict");
+    for (const doc of docs) {
+      const s=doc.system,proto=doc.prototypeToken;
+      if (!doc.visible || !doc.testUserPermission(user,"OBSERVER") || !doc.testUserPermission(game.user,"OBSERVER") ||
+          doc.type!=="npc" || s.secret!==false || s.bond || s.masterLink || s.venue!=="none" ||
+          !(proto.hidden===false || proto.hidden===undefined && proto.schema?.has("hidden")===false)) continue;
+      const ref=creatureSchema.safeParse(s.creature),source=packEntry(pack.collection,doc.id);
+      const data=creature.safeParse(doc.getFlag(scope,"formTemplate"));
+      if (!ref.success || !data.success || ref.data.contentId!==data.data.contentId ||
+          (source?source.type!=="npc" || source.contentId!==ref.data.contentId || ref.data.sourcePack && source.sourcePack!==ref.data.sourcePack:
+            ref.data.sourcePack || !pack.collection.startsWith("world."))) continue;
+      if (source) allowed.add(source);
+      candidates.push({pack:pack.collection,id:doc.id,c:data.data,ref:ref.data,source});
+    }
+  }
+  for (const {pack,id,c,ref,source} of candidates) {
+    if (!listed(pack,id,ref,check,user,e=>allowed.has(e))) continue;
+    const reason=check(source??ref).reason;
+    if (!reason && source && source.priority>0 && source.replacesPacks.includes(samplePack)) shadow.add(normalize(c.name));
+    const label=actorLocale(pack,id);
+    rows.push({c,id:`${pack}:${id}`,local:label?.displayName??label?.name,reason});
   }
   if (JSON.stringify(policy)!==JSON.stringify(readPolicy())) throw new LabError("Conflict");
   for (const [i,c] of examples.entries()) if (!shadow.has(normalize(c.name)))

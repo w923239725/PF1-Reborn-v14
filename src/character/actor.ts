@@ -10,6 +10,7 @@ import { applySpecialties, specialties, traitRules } from "../content/character"
 import { orderedGear } from "../content/crb2/gear";
 import { visibleTimers } from "../time/effects";
 import { levelPenalty } from "../depth/rules";
+import { authorityPath } from "../forms/authority";
 
 export type Actor = foundry.documents.Actor;
 export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
@@ -110,6 +111,7 @@ export async function write(a:Actor,expected:string,patch:Record<string,unknown>
 export const invalidateHealth = {"flags.pf1-reborn.m1Head":null,"flags.pf1-reborn.labHead":null};
 
 export function protectedPath(path:string) {
+  if (authorityPath(path)) return true;
   const parts = path.split(".");
   if (parts[0]==="delta") parts.shift();
   if (parts[0]==="prototypeToken") parts.shift();

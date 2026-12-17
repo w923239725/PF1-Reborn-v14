@@ -20,7 +20,7 @@ import {classPools} from "../src/content/character";
 import {loadGearIndexes,offer} from "../src/economy/shop/catalog";
 import {menuData} from "../src/prep/encounter";
 import {catalogById} from "../src/content/catalog";
-import {sources as formSources} from "../src/forms/catalog";
+import {sources as formSources,abilities} from "../src/forms/catalog";
 import {examples} from "../src/forms/library";
 
 const api={registerContentPack,searchCatalog,registerArtMap,lookupArt};
@@ -68,6 +68,7 @@ it("uses only visible active form templates and restores replaced packs without 
     const row=pack.index.get(entries[0].docId);
     row.system.venue="none";
     row.flags={[scope]:{formTemplate:{...examples.find(c=>c.contentId==="dog"),contentId:entries[0].contentId}}};
+    row.getFlag=(s,k)=>row.flags[s][k];
     return {row,pack,dispose};
   };
   const old=add("oldpack",{priority:1,replacesPacks:["pf1-reborn-forms"]});
@@ -94,6 +95,48 @@ it("uses only visible active form templates and restores replaced packs without 
   policy.disabledPacks.push("pf1-reborn-forms");
   expect(await dogs()).toEqual([]);
   expect(game.actors).toHaveLength(0);
+});
+
+it("P16.5A-R1 reads both indices before checking replacements, then trusts only permitted documents",async()=>{
+  const player={id:"player",isGM:false},order=[];
+  const attach=(name,opts)=>{
+    const {pack,entries}=install(name,[{type:"npc",name:"Wolf",slug:"wolf"}],opts);
+    const row=pack.index.get(entries[0].docId);
+    row.system.venue="none";
+    row.flags={[scope]:{formTemplate:{...examples.find(c=>c.contentId==="wolf"),contentId:entries[0].contentId}}};
+    const doc=structuredClone({...row,testUserPermission:undefined});
+    doc.testUserPermission=()=>true;
+    doc.getFlag=(s,k)=>doc.flags[s][k];
+    pack.getIndex=async()=>{order.push(`index:${name}`);return [row];};
+    pack.getDocument=async()=>{order.push(`doc:${name}`);return doc;};
+    return {pack,row,doc};
+  };
+  const old=attach("wolfbase"),overlay=attach("wolfover",{priority:5,replacesPacks:["wolfbase"]});
+  const wolves=async()=> (await formSources(player)).filter(v=>v.c.contentId.endsWith("--wolf")).map(v=>v.c.hp);
+  overlay.pack.testUserPermission=u=>u!==player;
+  old.doc.flags[scope].formTemplate.hp=21;
+  expect(await wolves()).toEqual([21]);
+  old.doc.testUserPermission=u=>u!==player;
+  expect(await wolves()).toEqual([]);
+  old.doc.testUserPermission=()=>true;
+  delete old.row.system;delete old.row.flags;
+  expect(await wolves()).toEqual([21]);
+  overlay.pack.testUserPermission=()=>true;
+  order.length=0;
+  expect(await wolves()).toEqual([13]);
+  expect(order.slice(0,2)).toEqual(["index:wolfbase","index:wolfover"]);
+  overlay.doc.testUserPermission=u=>u!==player;
+  expect(await wolves()).toEqual([21]);
+});
+it("P16.5A-R1 uses the requester, not the reviewing GM, for feat shadowing",()=>{
+  const player={id:"player",isGM:false},feat={type:"feat",slug:"superior-summoning",name:"Superior Summoning"};
+  const base=install("featbase",[feat]);
+  const next=install("featnext",[feat],{priority:20,replacesPacks:["featbase"]});
+  next.pack.testUserPermission=u=>u!==player;
+  const actor={getFlag:()=>undefined,system:{spellSlots:{}},items:[{type:"feat",visible:true,testUserPermission:()=>true,
+    system:{sourcePack:"featbase",contentId:base.entries[0].contentId}}]};
+  expect(abilities(actor,player).superior).toBe(true);
+  expect(abilities(actor,game.user).superior).toBe(false);
 });
 
 it("resolves overlapping NPC names only for explicitly replaced packs, restores on bans, visibility loss and unload",async()=>{

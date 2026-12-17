@@ -159,6 +159,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       !abilities.every(k=>Number.isInteger(scores[k]) && scores[k]>=1 && scores[k]<=50)) throw new RangeError("scores");
   const changes = raceMods[race] ?? {[flexible]:2};
   const worn=wornBonuses(bag.gear);
+  if (bag.form?.meld) worn.armor=0;
   const score = {...scores};
   const baseScore = {...scores};
   const mods = {...scores};
@@ -172,7 +173,8 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
     if (k==="con") {
       hpCon=mod(Math.max(0,score.con-(bag.abilityDrain?.con??0)))-damagePenalty(bag,"con");
-      if (bag.form) score.con=Math.max(1,score.con+bag.form.con);
+      if (bag.form) score.con=Math.max(1,score.con+(bag.form.conType==="enhancement"?
+        Math.max(0,bag.form.con-worn.con):bag.form.con));
     }
     baseScore[k]=score[k];
     score[k]=Math.max(0,baseScore[k]-(bag.abilityDrain?.[k]??0));

@@ -1,4 +1,5 @@
 import { separation } from "../rules/geometry";
+import { castingFootprint } from "../lab/space";
 import { applyAppearance } from "../sdk/skin";
 import type { Point } from "./contract";
 
@@ -53,12 +54,10 @@ export async function pickCell(
   const level = board.level?.id;
   const footprint = width * size;
   const sceneRight = sceneX + scene.width, sceneBottom = sceneY + scene.height;
-  const from = { x: origin.x, y: origin.y, width: origin.width, height: origin.height };
-  if (!win || type !== CONST.GRID_TYPES.SQUARE || distance !== 5 || units && !/^(?:ft\.?|feet|foot|英尺)$/i.test(units.trim()) ||
+  const from = castingFootprint(origin);
+  if (!from || !win || type !== CONST.GRID_TYPES.SQUARE || distance !== 5 || units && !/^(?:ft\.?|feet|foot|英尺)$/i.test(units.trim()) ||
       !Number.isSafeInteger(size) || size < 1 || !Number.isSafeInteger(width) || width < 1 ||
-      !Number.isSafeInteger(from.width) || from.width < 1 || !Number.isSafeInteger(from.height) || from.height < 1 ||
-      !Number.isFinite(range) || range < 0 || ![from.x, from.y, sceneX, sceneY, sceneRight, sceneBottom, footprint].every(Number.isSafeInteger) ||
-      from.x % size || from.y % size) return;
+      !Number.isFinite(range) || range < 0 || ![from.x, from.y, sceneX, sceneY, sceneRight, sceneBottom, footprint].every(Number.isSafeInteger)) return;
   const rows = new Map<number, Set<number>>();
   const gx = from.x / size, gy = from.y / size, span = Math.floor(range / 5);
   const lowerX = Math.max(Math.ceil(sceneX / size), gx - (width - 1) - span);

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { abilities, eligibleOrigin, evaluate, family, fingerprint, sources } from "../src/forms/catalog";
-import { batches, clearBatch, expired, issuedSummon } from "../src/forms/batches";
+import { batches, clearBatch, expired, issuedSummon, save, reverseBatch } from "../src/forms/batches";
+import {reverse} from "../src/lab/battle-ledger";
+import {initWorkbench} from "../src/forms";
 import { execute, legal, position, range } from "../src/forms/execute";
 import { examples } from "../src/forms/library";
 import { formLoadout, opposed, quantity, summonStats, total } from "../src/forms/mechanics";
@@ -94,7 +96,7 @@ function fixture(){
       ({type:"feat",visible:true,testUserPermission:()=>true,system:{contentId}})),
     getFlag:(_,key)=>key==="alignment"?"lg":undefined,testUserPermission:u=>u===gm||u===user,
     update:async patch=>{row.spent=patch["system.spellSlots.cleric-3.spent"];return actor;}});
-  const t=tokens.add({actor,actorId:actor.id,id:id(5),actorLink:true,x:500,y:500,width:1,height:1,level:"one",elevation:0,parent:scene});
+  const t=tokens.add({actor,actorId:actor.id,id:id(5),actorLink:true,x:500,y:500,width:1,height:1,level:"one",elevation:0,parent:scene,getFlag:()=>undefined});
   const roll=vi.fn(async()=>({total:2}));
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4},GRID_TYPES:{SQUARE:1}});
   vi.stubGlobal("foundry",{utils:{randomID:()=>id(++seq)},documents:{Actor:{create:template}},dice:{Roll:class{evaluate=roll;}}});
@@ -116,6 +118,163 @@ it("keeps the original cast path for NPC, unlinked, hidden and secret sources",(
   expect(eligibleOrigin(actor,t)).toBe(false);
   actor.system.secret=false;actor.type="npc";
   expect(eligibleOrigin(actor,t)).toBe(false);
+});
+it("P16.5A-R1 preserves humanoid spellcasting and shows the template smite",()=>{
+  const f=fixture();
+  f.actor.system.activePolymorph={source:"alter:batch",mechanics:{meld:false}};
+  const p=abilities(f.actor,f.user),cast=p.casts.find(c=>c.id===f.action.cast);
+  expect(cast.reason).toBeFalsy();
+  expect(evaluate(find("dog"),cast,p,opts).detail).toMatch(/smite evil.*1\/day/i);
+  expect(summonStats(find("wolf"),false,"fiendish").summary).toMatch(/smite good.*1\/day/i);
+});
+it("P16.5A-R1 checks both line of sight and internal walls across a large footprint",()=>{
+  const {t,scene}=fixture();
+  const wall={move:0,sight:20,c:[600,500,600,600]};
+  scene.walls=new Set([wall]);
+  expect(legal(t,1,30,{x:600,y:500})).toBe(false);
+  // The short wall crosses adjacent cell centers, but misses all four rays from the caster.
+  wall.move=20;wall.sight=0;wall.c=[800,740,800,760];
+  expect(legal(t,2,30,{x:700,y:700})).toBe(false);
+});
+it.each([0.2,0.5,3])("P16.5A-R1 measures range from the occupied cells of a %s-square caster",width=>{
+  const {t}=fixture();
+  t.width=t.height=width;
+  if (width<1) t.x=t.y=550-width*50;
+  const x=width===3?800:600;
+  expect(legal(t,1,5,{x,y:500})).toBe(true);
+  expect(legal(t,1,5,{x:x+100,y:500})).toBe(false);
+});
+it.each(["feat","health"])("P16.5A-R1 rechecks %s after asynchronous rolling",async key=>{
+  const f=fixture();
+  f.roll.mockImplementationOnce(async()=>{
+    if(key==="feat") f.actor.items[0].system.enabled=false;
+    else f.actor.system.hp={value:-1};
+    return {total:2};
+  });
+  await expect(execute(f.action,f.user)).rejects.toThrow();
+  expect([f.tokens.size,f.actors.size,f.row.spent.length]).toEqual([1,1,0]);
+});
+it("P16.5A-R1 compensates only the new token after the second placement loses acknowledgement",async()=>{
+  const f=fixture(),first=await execute(f.action,f.user);
+  const next={...f.action,cell:{x:700,y:500},next:{id:first.id,index:1}};
+  const create=f.scene.createEmbeddedDocuments;
+  f.scene.createEmbeddedDocuments=async(...args)=>{await create(...args);throw Error("late failure");};
+  await expect(execute(next,f.user)).rejects.toThrow("late failure");
+  expect(f.tokens.size).toBe(2);
+  expect((await batches())[0].tokens).toHaveLength(1);
+  f.scene.createEmbeddedDocuments=create;
+  expect((await execute(next,f.user)).placed).toBe(2);
+  expect(f.roll).toHaveBeenCalledOnce();
+});
+it("P16.5A-R1 rolls back an acknowledged second placement when the caster loses eligibility",async()=>{
+  const f=fixture(),first=await execute(f.action,f.user);
+  const create=f.scene.createEmbeddedDocuments;
+  f.scene.createEmbeddedDocuments=async(...args)=>{
+    const created=await create(...args);
+    f.actor.items[1].system.enabled=false;
+    return created;
+  };
+  await expect(execute({...f.action,cell:{x:700,y:500},next:{id:first.id,index:1}},f.user))
+    .rejects.toMatchObject({code:"Blocked"});
+  const [receipt]=await batches();
+  expect(receipt.placing).toBeUndefined();
+  expect(receipt.tokens).toHaveLength(1);
+  expect(f.tokens.size).toBe(2);
+  expect(issuedSummon(f.tokens.get(receipt.tokens[0]))).toBe(true);
+  expect(f.row.spent).toHaveLength(1);
+});
+it("P16.5A-R1 refuses to restore the action budget if a legacy reversal has no private receipt",async()=>{
+  const f=fixture(),{c,key,flags}=undoFixture(f);
+  await expect(reverse(c,key)).rejects.toMatchObject({code:"Conflict"});
+  expect(flags.budget.entries).toHaveLength(1);
+  expect(f.row.spent).toHaveLength(1);
+});
+it.each(["health","turn"])("P16.5A-R1 blocks player dismissal on invalid %s but lets the GM clean up",async key=>{
+  const f=fixture(),first=await execute(f.action,f.user);
+  const r={kind:"dismiss",scene:f.scene.id,origin:f.t.id,actor:f.actor.id,batch:first.id};
+  if (key==="turn") game.combat={scene:f.scene,started:true,active:true,getFlag:()=>undefined};
+  else f.actor.system.hp={value:-1};
+  await expect(execute(r,f.user)).rejects.toThrow();
+  expect(f.row.spent).toHaveLength(1);
+  await execute(r,game.user);
+  expect(f.row.spent).toHaveLength(0);
+});
+function undoFixture(f) {
+  const key=id(70),event={id:key,formBatch:true,phase:"done",gm:game.user.id,kind:"cast",source:id(71),changes:[],targets:[],
+    cost:{key:"budget",revision:1,before:{revision:0,entries:[]},after:[{kind:"standard"}]}};
+  const flags={events:[event],budget:{revision:1,entries:event.cost.after}};
+  const c={id:id(72),active:true,started:true,turns:[],getFlag:(_,k)=>flags[k],
+    update:async data=>{for(const [k,v] of Object.entries(data))flags[k.slice(17)]=v;return c;}};
+  game.combat=c;game.combats=[c];game.messages=new Map();
+  const row={id:key,actor:f.actor.id,scene:f.scene.id,origin:f.t.id,user:f.user.id,combat:c.id,phase:"active",
+    time:600,count:1,signature:"sig",tokens:[],debit:{id:key,spell:"summon-monster-3",book:"cleric",level:3}};
+  f.row.spent=[{id:key,spell:row.debit.spell}];
+  return {row,c,key,flags};
+}
+it("P16.5A-R1 restores the exact debit on combat undo after manual reversion",async()=>{
+  const f=fixture(),{row,c,key}=undoFixture(f);
+  await save([row]);
+  await clearBatch([row],row);
+  expect(f.row.spent).toHaveLength(1);
+  await reverseBatch(key,c.id);
+  expect(f.row.spent).toHaveLength(0);
+});
+it("P16.5A-R1 retains a wild shape use until reversal, including a repeated recovery",async()=>{
+  const f=fixture(),{row,c,key}=undoFixture(f);
+  delete row.debit;
+  row.wild={day:10,before:1,existed:true};
+  const pool={max:3,spent:2};
+  f.actor.system.lastRest=10;
+  f.actor.system.extensions={pools:{"crb-wild-shape":pool}};
+  f.actor.update=vi.fn(async patch=>{
+    pool.spent=patch["system.extensions.pools.crb-wild-shape.spent"];
+    return f.actor;
+  });
+  await save([row]);await clearBatch([row],row);
+  expect(pool.spent).toBe(2);
+  await reverseBatch(key,c.id);await reverseBatch(key,c.id);
+  expect(f.actor.update).toHaveBeenCalledOnce();
+  expect(pool.spent).toBe(1);
+});
+it("P16.5A-R1 persists undoing before cleanup and recovers after an interrupted final log write",async()=>{
+  const f=fixture(),{row,c,key,flags}=undoFixture(f);
+  await save([row]);
+  const update=c.update;
+  c.update=async data=>{
+    if(data["flags.pf1-reborn.events"][0].phase==="undone")throw Error("interrupted");
+    return update(data);
+  };
+  await expect(reverse(c,key)).rejects.toThrow("interrupted");
+  expect(flags.events[0].phase).toBe("undoing");
+  expect(f.row.spent).toHaveLength(0);
+  c.update=update;
+  await reverse(c,key);
+  expect(flags.events[0].phase).toBe("undone");
+  expect(flags.budget.entries).toEqual([]);
+});
+it("P16.5A-R1 resumes only paired whisper cleanup after GM reload without replaying actions",async()=>{
+  const f=fixture(),hooks=[];
+  vi.stubGlobal("Hooks",{on:(event,fn)=>{if(event==="ready")hooks.push(fn);}});
+  game.ready=true;
+  game.messages=new Map();
+  function message(n,author,field,value) {
+    const m={id:id(n),author,isContentVisible:true,whisper:[game.user.id,f.user.id],
+      getFlag:(_,k)=>field===k?value:undefined,delete:vi.fn(async()=>game.messages.delete(id(n)))};
+    game.messages.set(m.id,m);
+    return m;
+  }
+  const nonce=id(451);
+  const request=message(201,f.user,"formRequest",{nonce,action:f.action});
+  const reply=message(202,game.user,"formResult",{nonce,result:{id:id(301),count:2,placed:1}});
+  const orphan=message(203,f.user,"formRequest",{nonce:id(452),action:f.action});
+  vi.useFakeTimers();
+  try {
+    initWorkbench();
+    for(const fn of hooks)fn();
+    await vi.advanceTimersByTimeAsync(6500);
+    expect(request.delete).toHaveBeenCalledOnce();expect(reply.delete).toHaveBeenCalledOnce();
+    expect(orphan.delete).not.toHaveBeenCalled();expect(f.roll).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();}
 });
 it("rechecks scene, authorization and P10 before rolling, even after a valid preview",async()=>{
   const f=fixture();

@@ -1,5 +1,5 @@
 import { battleSignal, localDice } from "../lifecycle";
-import { eligibleOrigin, enabled as workbenchEnabled, family } from "../forms/catalog";
+import { canCastInForm, eligibleOrigin, enabled as workbenchEnabled, family } from "../forms/catalog";
 import { workbench } from "../forms";
 import { cardMode } from "../chronicle/record";
 import { liveInput } from "../flow";
@@ -75,7 +75,7 @@ interface Selection {
 function options(turn: ActiveTurn,onlySpell?:string):Selection[] {
   const candidates=new Set(liveSpells());
   const pool=onlySpell?allSpells.filter(s=>s.id===onlySpell):allSpells;
-  return participants(turn.combat).flatMap(source => pool.flatMap(spell => {
+  return participants(turn.combat).filter(p=>canCastInForm(p.actor)).flatMap(source => pool.flatMap(spell => {
     if (onlySpell && source.actor!==turn.actor) return [];
     if (source.id !== turn.combat.combatant?.id && spell.rule.action !== "immediate") return [];
     return spell.bindings.flatMap(({book,level}) => {
@@ -182,6 +182,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   const device=selection.device;
   if (r.kind==="auto" && r.body && data.room!==true) throw new LabError("Manual");
   const innate=selection.innate;
+  if (!innate && !device && !canCastInForm(source.actor)) throw new LabError("Blocked");
   const linked=innate && technique.parse(innate.system.technique);
   const automated=!device && !!resolution() && (r.kind==="auto" || r.kind==="assist" && !!r.onFailedSave);
   const cl = number(device?.use.cl??data.cl,20,1);

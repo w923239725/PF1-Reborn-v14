@@ -12,12 +12,41 @@ import { id, initExpiry } from "./batches";
 import { execute, legal, position, range, request, type Reply, type Request } from "./execute";
 import { chooseCreature, rememberChoice } from "./panel";
 import { pickCell } from "./placement";
+import { fitsForm } from "./mechanics";
 
 const response=z.strictObject({nonce:id,result:z.strictObject({id,count:z.int().min(0).max(6),placed:z.int().min(0).max(6)}).optional()});
 const envelope=z.strictObject({nonce:id,action:request});
 const waiting=new Map<string,(value?:Reply)=>void>();
 const seen=new WeakSet<LabMessage>();
 const changes=new EventTarget();
+function retire(message:LabMessage,sent:LabMessage) {
+  // v14 posts the client notification after rendering the whisper.
+  setTimeout(()=>{
+    if (!designated() || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
+    for (const m of [message,sent]) if (game.messages.get(m.id)===m) void m.delete().catch(report);
+  },6000);
+}
+function retireInterrupted() {
+  if (!designated() || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
+  const requests=new Map<string,LabMessage>();
+  for (const m of game.messages.values()) {
+    if (m.blind || !m.author || !m.isContentVisible || m.whisper.length!==2 || !m.whisper.includes(game.user.id)) continue;
+    if (!m.author.isGM && m.whisper.includes(m.author.id)) {
+      const raw=m.getFlag(scope,"formRequest");
+      if (!raw) continue;
+      const parsed=envelope.safeParse(raw);
+      if (parsed.success) requests.set(`${m.author.id}:${parsed.data.nonce}`,m);
+    } else if (m.author===game.user) {
+      const raw=m.getFlag(scope,"formResult");
+      if (!raw) continue;
+      const parsed=response.safeParse(raw);
+      if (!parsed.success) continue;
+      const key=`${m.whisper.find(v=>v!==game.user.id)}:${parsed.data.nonce}`;
+      const original=requests.get(key);
+      if (original) {retire(original,m);requests.delete(key);}
+    }
+  }
+}
 async function receive(message:LabMessage,sender:string) {
   const user=message.author;
   if (!user || sender!==user.id || message.blind || !message.isContentVisible || !message.whisper.includes(game.user.id) ||
@@ -47,11 +76,7 @@ async function receive(message:LabMessage,sender:string) {
     flags:{[scope]:{formResult:{nonce,...(result && {result})}}},
     content:result?`${say("已处理","Resolved")} · ${result.placed}/${result.count}`:say("未执行，请核对资格与位置","Not applied; check eligibility and placement")});
   if (!sent) throw new LabError("Uncertain");
-  // v14 posts the client notification after rendering the whisper.
-  setTimeout(()=>{
-    if (!designated()) return;
-    for (const m of [message,sent]) if (game.messages.get(m.id)===m) void m.delete().catch(report);
-  },6000);
+  retire(message,sent);
 }
 async function submit(action:Request) {
   if (designated()) return execute(action,game.user);
@@ -133,7 +158,13 @@ function controls(a:Actor,bar:HTMLElement) {
     if (designated()) add("formAlignment",`${say("召唤阵营","Alignment")} · ${String(a.getFlag(scope,"alignment")??"—").toUpperCase()}`,()=>alignment(a));
   }
   const form=a.system.activePolymorph;
-  if (form?.mechanics) {
+  if (form?.mechanics && !form.mechanics.meld && !fitsForm(a.system._source.loadout,form.mechanics)) {
+    const note=bar.ownerDocument.createElement("strong");
+    note.textContent=say("攻击方案过多或编号冲突，天生攻击暂不可用。请由 GM 恢复原形并整理方案。",
+      "Too many or conflicting profiles. Natural attacks unavailable until the GM restores the form and edits the loadout.");
+    bar.append(note);
+  }
+  if (form?.mechanics && (designated() || form.issuer===game.user.id)) {
     const b=form.source.split(":").at(-1)!;
     const text=[form.name,...form.mechanics.senses,...form.mechanics.attacks.map(v=>v.name),
       form.mechanics.meld?say("武器与护甲融合","Arms and armor melded"):""].filter(Boolean).join(" · ");
@@ -154,6 +185,7 @@ function controls(a:Actor,bar:HTMLElement) {
 }
 export function initWorkbench() {
   initExpiry();
+  Hooks.on("ready",retireInterrupted);
   for (const name of ["createSetting","updateSetting","deleteSetting"] as const)
     Hooks.on(name,s=>{
       if ([`${scope}.governance`,`${scope}.formsSummons`,`${scope}.labGM`].includes(s.key)) changes.dispatchEvent(new Event("policy"));

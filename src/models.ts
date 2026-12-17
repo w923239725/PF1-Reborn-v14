@@ -10,7 +10,7 @@ import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
 import { manualMax } from "./depth/health";
 import { sealHazard } from "./core/hazard-store";
-import { formLoadout } from "./forms/mechanics";
+import { fitsForm, formLoadout } from "./forms/mechanics";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
@@ -133,7 +133,8 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const body=stature(actor);
     const drain=5*drainedLevels(actor);
     const form=s.activePolymorph?.mechanics;
-    if (form && s.build) {
+    // Pre-1.4.26 humanoid saves may already have too many profiles. Keep them restorable.
+    if (form && s.build && fitsForm(raw.loadout,form)) {
       const base=raw.loadout;
       s.loadout=formLoadout(base,form,0,actor.getFlag("pf1-reborn","formAttack"));
       const str=character(actor,body).mods.str;

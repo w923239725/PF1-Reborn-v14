@@ -198,7 +198,7 @@ it("keeps favorites and recommendation counts local, bounded, and joined only to
   }
 });
 
-function placement() {
+function placement({ caster = {}, footprint = 2 } = {}) {
   const env = environment();
   const view = env.doc.createElement("canvas");
   env.doc.body.append(view);
@@ -226,9 +226,9 @@ function placement() {
     app: { canvas: view, renderer: { events: { mapPositionToPoint: (point, x, y) => Object.assign(point, {x: x * 2, y: y * 2}) } } },
     stage: { toLocal: point => ({ x: point.x - 20, y: point.y - 40 }) } };
   vi.stubGlobal("canvas", canvas);
-  const origin = { parent: scene, x: 200, y: 200, width: 1, height: 1, level: "ground", object: { isVisible: true } };
+  const origin = { parent: scene, x: 200, y: 200, width: 1, height: 1, level: "ground", object: { isVisible: true }, ...caster };
   const legal = vi.fn(({x, y}) => !(x === 300 && y === 200));
-  const done = pickCell(origin, 5, 2, legal, "<pick one>");
+  const done = pickCell(origin, 5, footprint, legal, "<pick one>");
   const element = name => env.doc.body.querySelector(`[data-forms-placement${name ? `-${name}` : ""}]`);
   const pointer = (type, x, y, button = 0) => event(env.win, type, { clientX: x, clientY: y, button, pointerId: 1,
     isPrimary: true, composedPath: () => [view, env.doc.body, env.win] });
@@ -252,6 +252,32 @@ it("highlights legal anchor cells for the full footprint and swallows input whil
   expect(f.graphics[0].destroy).toHaveBeenCalledOnce();
   expect(f.element()).toBeUndefined();
   expect(f.click(175, 175).some(e => e.defaultPrevented)).toBe(false);
+});
+
+it("allows a Huge caster to reach the next square from its occupied edge",async()=>{
+  const f=placement({caster:{width:3,height:3},footprint:1});
+  expect(f.graphics[0].rectangles.map(([x,y])=>[x-2,y-2])).toContainEqual([100,300]);
+  f.click(75,175);
+  await expect(f.done).resolves.toEqual({x:100,y:300});
+});
+it.each([
+  { size: 0.5, start: 280 },
+  { size: 0.2, start: 295 }
+])("measures placement range from the center cell of a $size × $size caster", async ({ size, start }) => {
+  const f = placement({ caster: { x: start, y: start, width: size, height: size }, footprint: 1 });
+  const highlighted = f.graphics[0].rectangles.map(([x, y]) => [x - 2, y - 2]);
+  // Both centers lie in the cell at (300, 300), not the anchor cell.
+  expect(highlighted).toContainEqual([400, 300]);
+  expect(highlighted).not.toContainEqual([100, 300]);
+  expect(highlighted).not.toContainEqual([300, 200]);
+  expect(f.legal).toHaveBeenCalledWith({ x: 300, y: 200 });
+
+  for (const [x, y] of [[75, 175], [175, 125]]) {
+    expect(f.click(x, y).every(e => e.defaultPrevented)).toBe(true);
+    expect(f.element("status").textContent).toContain("cannot be used");
+  }
+  expect(f.click(225, 175).every(e => e.defaultPrevented)).toBe(true);
+  await expect(f.done).resolves.toEqual({ x: 400, y: 300 });
 });
 
 it.each(["escape", "right click", "cancel button", "canvasTearDown", "canvasReady"])("cleans up on %s", async method => {

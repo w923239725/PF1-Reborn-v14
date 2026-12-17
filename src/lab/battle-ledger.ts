@@ -296,7 +296,7 @@ export async function reverse(c: Combat, expectedId: string) {
   const resize=bodySubjects(e,log);
   const remaining=log.filter(row=>row.id!==e.id);
   preflightForms(c,remaining,resize);
-  if (e.changes.length || e.magic || e.trap || resize.size) {
+  if (e.changes.length || e.magic || e.trap || e.formBatch || resize.size) {
     if (e.phase !== "undoing") await store(c,log.map(row=>row.id===e.id?{...row,phase:"undoing"}:row));
     for (const d of e.changes) {
       verifyTokens("Pending");
@@ -311,9 +311,9 @@ export async function reverse(c: Combat, expectedId: string) {
     verifyTokens("Pending");
     if (e.trap && trapActor(e.trap).system.hazardKey===e.trap.after) await changeTrap(e.trap,true);
     if (resize.size) await reconcileForms(c,remaining,resize);
+    if (e.formBatch) await reverseBatch(e.id,c.id);
   }
   const undone:Event={...e,phase:"undone"};
-  if (e.formBatch) await reverseBatch(e.id,c.id);
   await store(c, log.map(row=>row.id===e.id?undone:row), cost && {
     key: cost.key, state: { ...cost.before, revision: (live?.revision??cost.revision)+1 }
   },undone);

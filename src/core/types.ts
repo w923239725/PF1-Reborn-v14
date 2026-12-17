@@ -46,7 +46,7 @@ export const art=z.string().max(2048).regex(/^(?!\/|.*(?:\.\.|:|\\|[<>\p{C}]))[^
 export const formSchema=z.strictObject({
   size:z.enum(sizes),portrait:art.optional(),texture:art.optional(),
   name:z.string().trim().max(80),source:z.string().max(128),
-  mechanics:formData.optional()
+  mechanics:formData.optional(),issuer:z.string().regex(/^[a-zA-Z0-9]{16}$/).optional()
 });
 export type ActivePolymorph=z.infer<typeof formSchema>;
 

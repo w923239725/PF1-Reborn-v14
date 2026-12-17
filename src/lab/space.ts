@@ -27,6 +27,15 @@ export function aligned(t:LabToken) {
   return square(t.parent) && !!levelOf(t) && [t.width,t.height].every(n=>n===1 || n===2) &&
     t.x%size===0 && t.y%size===0;
 }
+// Sub-square bodies occupy the cell containing their centre for spell range.
+export function castingFootprint(t:LabToken) {
+  const size=t.parent.grid.size,w=t.width;
+  if (![0.2,0.5,1,2,3].includes(w) || t.height!==w || !Number.isFinite(size) || size<=0 ||
+      ![t.x,t.y].every(Number.isFinite)) return;
+  if (w>=1) return t.x%size || t.y%size?undefined:{x:t.x,y:t.y,width:w,height:w};
+  const anchor=(n:number)=>Math.floor(n/size+w/2)*size;
+  return {x:anchor(t.x),y:anchor(t.y),width:1,height:1};
+}
 function applies(levels:Set<string>|undefined,id:string) {
   return !levels?.size || levels.has(id);
 }
@@ -54,7 +63,7 @@ export function difficult(t:LabToken,p:Point) {
   }
   return hard;
 }
-function barriers(t:LabToken,move:boolean) {
+function barriers(t:LabToken,move:boolean|"placement") {
   const id=levelOf(t);
   if (!id) return null;
   const result:Segment[]=[];
@@ -66,9 +75,22 @@ function barriers(t:LabToken,move:boolean) {
     if (w.dir || ![0,20].includes(w.move) || ![0,20].includes(w.sight) ||
         w.c.length!==4 || !w.c.every(Number.isFinite)) return null;
     if (!move && w.move!==w.sight) return null;
-    if (move?w.move:w.sight) result.push(w.c);
+    if (move==="placement"?w.move || w.sight:move?w.move:w.sight) result.push(w.c);
   }
   return result;
+}
+export function clearPlacement(origin:LabToken,p:Point,w:number) {
+  const walls=barriers(origin,"placement"),size=origin.parent.grid.size;
+  if (!walls) return false;
+  if (!walls.length) return true;
+  const from={x:origin.x+origin.width*size/2,y:origin.y+origin.height*size/2};
+  const center=(x:number,y:number)=>({x:p.x+(x+0.5)*size,y:p.y+(y+0.5)*size});
+  for (let x=0;x<w;x++) for (let y=0;y<w;y++) {
+    const cell=center(x,y);
+    if (crossing(from,cell,walls) || x && crossing(center(x-1,y),cell,walls) ||
+        y && crossing(center(x,y-1),cell,walls)) return false;
+  }
+  return true;
 }
 export function canCross(t:LabToken,a:Point,b:Point) {
   const walls=barriers(t,true),s=t.parent.grid.size;

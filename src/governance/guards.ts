@@ -14,6 +14,7 @@ import { loadout } from "../rules/loadout";
 import { arraySchema, emptyDefense } from "../defense/model";
 import { formSchema, masterSchema } from "../core/types";
 import { deriveLink, internalLink } from "../core/followers";
+import { guardFormFlags } from "../forms/authority";
 
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
@@ -233,6 +234,8 @@ export function initGuards() {
       const snapshot=creating?actor.toObject():undefined;
       const fields=Object.keys(foundry.utils.flattenObject(data));
       if (snapshot) fields.push(...Object.keys(foundry.utils.flattenObject(snapshot)));
+      if (!creating && Reflect.get(data,"prototypeToken")===null) fields.push("==prototypeToken");
+      guardFormFlags(fields,userId,creating?actor:undefined);
       if (fields.some(k=>/^prototypeToken\.flags\.pf1-reborn\.(?:formPending|polymorph|bodyReceipt|formBackup)(?:\.|$)/.test(k.replace(/(?:==|-=)/g,""))))
         throw Error("Cannot store form receipts on a prototype");
       if (formFlags(fields,creating)) {
@@ -268,6 +271,8 @@ export function initGuards() {
       const hazard=token.actor?.type==="hazard" || token.baseActor?.type==="hazard";
       const fields=Object.keys(foundry.utils.flattenObject(data));
       if (creating) fields.push(...Object.keys(foundry.utils.flattenObject(token.toObject())));
+      if (!creating && Reflect.get(data,"delta")===null) fields.push("==delta");
+      guardFormFlags(fields,userId,creating?token:undefined);
       if (formFlags(fields,creating)) {
         if (creating || userId!==game.user.id) throw Error("Cannot transfer a form receipt");
         requireDirector();
@@ -303,6 +308,7 @@ export function initGuards() {
     }));
   }
   Hooks.on("preUpdateActorDelta",(doc,changes,options,userId)=>safeguard(()=>{
+    guardFormFlags(Object.keys(foundry.utils.flattenObject(changes)),userId);
     const actor=doc.syntheticActor;
     if (actor?.type!=="hazard" && doc.parent?.baseActor?.type!=="hazard" && !relevant(changes)) return;
     if (!actor) return false;

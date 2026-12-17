@@ -28,11 +28,11 @@ export function savePolicy(next:Policy,expected:Policy) {
   });
 }
 export type Status=Identity & {availability:"allowed"|"book_disabled"|"banned";reason:string;missingSource?:boolean};
-export function decision(policy=readPolicy(),zh=typeof game!=="undefined" && game.i18n?.lang==="cn") {
+export function decision(policy=readPolicy(),zh=typeof game!=="undefined" && game.i18n?.lang==="cn",user?:LabUser) {
   const bans=new Map(policy.bans.map(b=>[`${b.kind}:${b.id}`,b.reason]));
   const books=new Set(policy.disabledBooks),packs=new Set(policy.disabledPacks);
   const check=(ref:Identity):Status=>{
-    const info=sourceOf(ref,check);
+    const info=sourceOf(ref,check,user);
     const {contentId:id,sourceBook:book,sourcePack:pack}=info;
     const missing=!!(pack && (!mounted(pack) || id && (extensionId(id) || ref.sourcePack) && !ownsEntry(pack,id)));
     const ban=(id?bans.get(`content:${id}`):undefined)??(pack?bans.get(`pack:${pack}`):undefined)??

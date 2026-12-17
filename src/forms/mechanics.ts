@@ -1,4 +1,5 @@
 import { sizeStats, sizes } from "../rules/size";
+import { LabError } from "../lab/settlement";
 import { defaultLoadout, type Loadout, type Scheme } from "../rules/loadout";
 import type { Creature, FormData, Options, Alignment } from "./contract";
 
@@ -21,21 +22,30 @@ export function templateFor(alignment:Alignment,option:Options["template"]):"cel
   return option==="fiendish"?"fiendish":"celestial";
 }
 export type Template=ReturnType<typeof templateFor>;
+export function smiteHint(template:Template,zh=false) {
+  return template==="celestial"?(zh?"破邪斩 1 次/日":"Smite evil 1/day"):(zh?"破善斩 1 次/日":"Smite good 1/day");
+}
+const naturalId=(index:number)=>`naturalAttack${String(index).padStart(3,"0")}`;
 export function naturalProfiles(attacks:FormData["attacks"],str:number,base?:number):Scheme[] {
   const count=attacks.reduce((n,p)=>n+p.number,0);
   return attacks.map((p,index)=>{
     const secondary=count>1 && p.secondary;
     const bonus=(base===undefined?0:base+str)-(secondary?5:0);
-    return {id:`naturalAttack${String(index).padStart(3,"0")}`,name:p.name,
+    return {id:naturalId(index),name:p.name,
       count:p.count,faces:p.faces,type:p.type,style:secondary?"secondary":"natural",ability:"str",
       flat:str<0?str:Math.floor(str*(count===1?1.5:secondary?0.5:1)),bonus,
       threshold:20,multiplier:2,reach:5,minimum:5,range:0,enhancement:0,tags:[],parts:[],
       routine:Array<number>(p.number).fill(0),group:"natural"};
   });
 }
+export function fitsForm(raw:Loadout,data:FormData) {
+  return data.meld || raw.profiles.length+data.attacks.length<=20 &&
+    !raw.profiles.some(p=>data.attacks.some((_,i)=>p.id===naturalId(i)));
+}
 export function formLoadout(raw:Loadout,data:FormData,str:number,choice:unknown):Loadout {
+  if (!fitsForm(raw,data)) throw new LabError("Blocked");
   const natural=naturalProfiles(data.attacks,str);
-  const profiles=data.meld?natural:[...raw.profiles,...natural.filter(p=>!raw.profiles.some(r=>r.id===p.id))].slice(0,20);
+  const profiles=data.meld?natural:[...raw.profiles,...natural];
   const active=profiles.find(p=>p.id===choice)?.id??(data.meld?profiles[0]?.id??"":raw.active);
   return {...raw,active,profiles};
 }
@@ -48,11 +58,12 @@ export function summonStats(c:Creature,augment:boolean,template?:Template) {
   const types=template==="celestial"?["cold","acid","electricity"]:template?["cold","fire"]:[];
   const sr=template?Math.floor(c.cr)+5+Number(c.hd>=5):0;
   const senses=[...new Set([...c.senses,...(template?["darkvision 60 ft"]:[])])];
-  const maneuver=c.bab+power-size;
+  const maneuver=c.bab+(sizes.indexOf(c.size)<=2?dex:power)-size;
   return {npcScores:{str,dex:c.dex,con},hp:{max:hp,value:hp},ac:c.ac,initiative:dex,speed:c.speed,
-    stature:{base:c.size,shape:c.category==="animal"?"long":"tall"},summary:senses.join(", "),
+    stature:{base:c.size,shape:c.shape??(c.category==="animal"?"long":"tall")},
+    summary:[...senses,...(template?[smiteHint(template)]:[])].join(", "),
     loadout:{...defaultLoadout,profiles,active:profiles[0]?.id??"",bab:c.bab},
-    attack:{base:profiles[0]?.bonus??0,cmb:maneuver},defenses:{touch:c.touch,flat:c.flat,maneuver:10+maneuver+dex},
+    attack:{base:profiles[0]?.bonus??0,cmb:maneuver},defenses:{touch:c.touch,flat:c.flat,maneuver:10+c.bab+power-size+dex},
     battle:{fort:c.fort+(augment?2:0),ref:c.ref,will:c.will,sr,level:Math.min(c.hd,20),threatens:!!profiles.length},
     defenseArray:{conceal:0,trueSight:false,seeInvisible:false,
       dr:template && c.hd>=5?[{amount:resistance-5,requires:[template==="celestial"?"evil":"good"],match:"any"}]:[],

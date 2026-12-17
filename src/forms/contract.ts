@@ -11,11 +11,13 @@ export const natural=z.strictObject({
   number:z.int().min(1).max(6).default(1),secondary:z.boolean().default(false)
 });
 export const formData=z.strictObject({
+  shape:z.enum(["long","tall"]).optional(),conType:z.literal("enhancement").optional(),
   str:bonus,dex:bonus,con:bonus,armor:z.int().min(0).max(30),speed:z.int().min(0).max(300),
   senses:z.array(short).max(8),attacks:z.array(natural).max(8),meld:z.boolean()
 });
 const tier=z.int().min(1).max(9);
 export const creature=z.strictObject({
+  shape:z.enum(["long","tall"]).optional(),
   contentId:z.string().regex(/^[a-z][a-z0-9-]{1,94}$/).refine(v=>!(v in Object.prototype)),
   name:short,cn:short,category:z.enum(categories),size:z.enum(formSizes),img:z.string().max(128),
   hd:z.int().min(1).max(30),cr:z.number().min(0).max(30),hp:z.int().min(1).max(9999),ac:score,touch:score,flat:score,

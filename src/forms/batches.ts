@@ -3,7 +3,7 @@ import { type Actor, designated } from "../character/actor";
 import { changeForm, recoverForm, restoreDetached } from "../core/forms";
 import { ensureSettled, formRecord } from "../economy/ledger";
 import { report, requireDirector, scope } from "../lab/authority";
-import { events, pending } from "../lab/battle-state";
+import { events, pending, undoCandidate, type Combat } from "../lab/battle-state";
 import { reached } from "../lab/clock";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
@@ -13,7 +13,8 @@ import { classes } from "../spells/schema";
 export const id=z.string().regex(/^[a-zA-Z0-9]{16}$/);
 export const wildKey="crb-wild-shape";
 const batch=z.strictObject({
-  id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","active","clearing","reversing"]),
+  id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","active","clearing","reversing","released","refunded"]),
+  placing:id.optional(),
   combat:id.optional(),anchor:id.optional(),round:z.int().optional(),turn:z.int().optional(),time:z.number(),
   debit:z.strictObject({id,book:z.enum(classes),level:z.int().min(1).max(9),spell:z.string()}).optional(),
   wild:z.strictObject({day:z.number().nullable(),before:z.int().nonnegative(),existed:z.boolean()}).optional(),
@@ -86,24 +87,51 @@ export function ownedToken(b:Batch,t:LabToken) {
   return t.parent.id===b.scene && b.tokens.includes(t.id) && t.actorId===b.template && !t.actorLink &&
     t.getFlag(scope,"summonBatchId")===b.id;
 }
+// The next cell is reserved before creation, but is not a trusted member until acknowledged.
+export async function cancelPlacement(rows:Batch[],b:Batch) {
+  const key=b.placing;
+  if (!key) return;
+  requireDirector();
+  const scene=game.scenes.get(b.scene),t=scene?.tokens.get(key);
+  if (scene && t) {
+    if (!ownedToken({...b,tokens:[key]},t) || b.tokens.includes(key)) throw new LabError("Conflict");
+    await scene.deleteEmbeddedDocuments("Token",[key]);
+    if (scene.tokens.get(key)) throw new LabError("Uncertain");
+  }
+  delete b.placing;
+  await save(rows);
+}
+function currentEvent(b:Batch) {
+  const combat=b.combat && [...game.combats].find(c=>c.id===b.combat);
+  if (!combat || !combat.started) return;
+  const event=undoCandidate(combat);
+  return event?.id===b.id && event.formBatch?event:undefined;
+}
+function reversing(c:Combat,b:Batch) {
+  const event=undoCandidate(c);
+  return c.id===b.combat && event?.id===b.id && event.formBatch && event.phase==="undoing";
+}
 function removals(b:Batch) {
   const scene=game.scenes.get(b.scene);
   const tokens=b.tokens.flatMap(key=>scene?.tokens.get(key)??[]);
   const template=b.template && game.actors.get(b.template);
   if (tokens.some(t=>!ownedToken(b,t)) || template && (template.type!=="npc" || template.getFlag(scope,"summonBatchId")!==b.id ||
     [...game.scenes].some(s=>[...s.tokens].some(t=>t.actorId===b.template && !ownedToken(b,t)))) ||
-    [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.token && tokens.includes(p.token)))) throw new LabError("Conflict");
+    [...game.combats].some(c=>pending(c) && !reversing(c,b) && c.turns.some(p=>p.token && tokens.includes(p.token)))) throw new LabError("Conflict");
   return {scene,tokens,template};
 }
 export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
   requireDirector();
   await ensureSettled();
+  if (b.placing) await cancelPlacement(rows,b);
+  if (b.phase==="refunded") return;
+  const released=b.phase==="released";
   const reverse=undo || b.phase==="building" || b.phase==="reversing";
-  if (b.template) removals(b);
+  if (b.template && !released) removals(b);
   b.phase=reverse?"reversing":"clearing";
   await save(rows);
   const a=game.actors.get(b.actor);
-  if (b.template) {
+  if (b.template && !released) {
     const {scene,tokens}=removals(b);
     if (scene && tokens.length) {
       requireDirector();
@@ -117,29 +145,49 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
       await template.delete();
       if (game.actors.get(template.id)) throw new LabError("Uncertain");
     }
-  } else if (a) {
+  } else if (!released && a) {
     const t=game.scenes.get(b.scene)?.tokens.get(b.origin);
     if (t?.actor===a && t.getFlag(scope,"formPending")) await recoverForm(t);
     if (a.system.activePolymorph?.source.split(":").at(-1)===b.id) {
-      if (t?.actor===a && t.actorLink) await changeForm(t,null);
+      if (t?.actor===a && t.actorLink) await changeForm(t,null,reverse?b:undefined);
       else await restoreDetached(a);
       if (a.system.activePolymorph) throw new LabError("Uncertain");
     }
   }
+  if (!a && reverse && currentEvent(b)) throw new LabError("Conflict");
   if (a && (b.template || reverse)) await charge(a,b,true);
+  // Keep the resource receipt across voluntary reversion, and across a failed final combat write.
+  if (currentEvent(b)) {
+    b.phase=b.template || reverse?"refunded":"released";
+    b.tokens=[];
+    delete b.template;
+    await save(rows);
+    return;
+  }
   const rest=rows.filter(r=>r.id!==b.id);
   await save(rest);
   rows.splice(rows.indexOf(b),1);
 }
 export async function reverseBatch(event:string,combat:string) {
   const rows=await batches(),b=rows.find(row=>row.id===event && row.combat===combat);
-  if (b) await clearBatch(rows,b,true);
+  if (!b) throw new LabError("Conflict");
+  await clearBatch(rows,b,true);
 }
 export function initExpiry() {
   let timer:ReturnType<typeof setTimeout>,tries=0;
   const run=async()=>{
     const rows=await batches();
     for (const b of [...rows]) {
+      if (b.phase==="released" || b.phase==="refunded") {
+        if (!currentEvent(b)) {
+          rows.splice(rows.indexOf(b),1);
+          await save(rows);
+        }
+        continue;
+      }
+      if (b.placing) {
+        try {await cancelPlacement(rows,b);} catch (error) {report(error);continue;}
+      }
       if (b.phase==="building" && b.combat) {
         const combat=[...game.combats].find(c=>c.id===b.combat);
         if (combat && events(combat).some(e=>e.id===b.id && e.formBatch && e.phase==="done")) {

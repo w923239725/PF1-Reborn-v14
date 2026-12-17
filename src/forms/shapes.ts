@@ -41,7 +41,7 @@ const wild: Partial<Record<Category, {
 
 const elements = ["air", "earth", "fire", "water"] as const;
 const elementalSizes: SizeLadder<Tier> = {small: 1, medium: 2, large: 3, huge: 4};
-// Elemental Body and Form of the Dragon use the cast tier for benefits and size for eligibility.
+// Higher tiers unlock additional sizes; the chosen body determines the benefits.
 const elemental: Record<typeof elements[number], readonly Mods[]> = {
   air: [[0, 2, 0, 2], [0, 4, 0, 3], [2, 4, 0, 4], [4, 6, 0, 4]],
   earth: [[2, 0, 0, 4], [4, 0, 0, 5], [6, -2, 2, 6], [8, -2, 4, 6]],
@@ -90,7 +90,7 @@ function selectSenses(senses: readonly string[], limits: SenseLimits): string[] 
 export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | undefined {
   if (!Number.isInteger(tier) || tier < 1) return;
   // Speed is land speed. Aquatic or landless forms need a manual movement ruling.
-  if (c.aquatic || !c.speed) return;
+  if (c.aquatic || !c.speed && c.category!=="plant") return;
   if (mode === "wild") {
     if (tier > 20) return;
     const rule = wild[c.category];
@@ -100,19 +100,21 @@ export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | unde
   if (tier > 4) return;
   const rank = tier as Tier;
   const build = ([str, dex, con, armor]: Mods, senses: string[], attacks = c.attacks, meld = true) =>
-    ({str, dex, con, armor, speed: c.speed, senses, attacks: attacks.map(attack => ({...attack})), meld});
+    ({str, dex, con, armor, speed: c.speed || 5, senses, attacks: attacks.map(attack => ({...attack})), meld,
+      shape:c.shape??(c.category==="animal"?"long" as const:"tall" as const),
+      ...(c.category==="plant" && c.size==="medium" && {conType:"enhancement" as const})});
 
   if (mode === "elemental") {
     const minimum = elementalSizes[c.size];
     if (c.category !== "elemental" || !minimum || rank < minimum) return;
     // An elemental subtype alone also matches non-core forms such as lightning elementals.
     const kind = elements.find(e => c.name.toLowerCase() === `${c.size} ${e} elemental` && c.subtypes.includes(e));
-    return kind ? build(elemental[kind][rank - 1], ["darkvision 60 ft"]) : undefined;
+    return kind ? build(elemental[kind][minimum - 1], ["darkvision 60 ft"]) : undefined;
   }
   if (mode === "dragon") {
     const minimum = dragonSizes[c.size];
     if (c.category !== "dragon" || !minimum || rank < minimum || rank > 3 || !coreDragon.test(c.name)) return;
-    const {mods, senses, dice} = dragon[rank - 1];
+    const {mods, senses, dice} = dragon[minimum - 1];
     const attacks = dice.map(([count, faces], i) => {
       const [name, type, number, secondary] = dragonAttackTypes[i];
       return {name, type, number, secondary, count, faces};

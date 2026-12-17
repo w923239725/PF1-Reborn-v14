@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as gate from "../tools/validate-creatures.mjs";
 import {
   parseCreatureJson, requiredSection15, validateCreatureIcons, validateCreaturePacks, validateCreatureSvg
 } from "../tools/validate-creatures.mjs";
@@ -14,6 +15,13 @@ const pack = (...creatures) => ({ version: 1, section15: [...requiredSection15],
 const check = data => validateCreaturePacks([{ source: "sample.json", data }]);
 
 describe("public creature JSON gate", () => {
+  it("P16.5A-R1 checks the distributed notice itself, not just the pack's assertion",()=>{
+    expect(()=>gate.validateSection15(`\n15. COPYRIGHT NOTICE\n${requiredSection15.slice(1).join("\n")}\n`)).toThrow(/section15/);
+  });
+  it("P16.5A-R1 detects Latin PI inside joined labels without matching short abbreviations inside ordinary words",()=>{
+    expect(()=>check(pack({...row(),name:"ElderMindFlayerSpawn"}))).toThrow(/Identity/);
+    expect(check(pack({...row(),name:"Adder"}))).toBe(1);
+  });
   it("accepts generic bilingual mechanics, defaults, and distinct IDs across two packs", () => {
     const first = pack(row(), row("rock-cat"));
     const second = pack({ ...row("highland-cat"), name: "Highland Cat", cn: "高原猫" });
