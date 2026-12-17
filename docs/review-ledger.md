@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.16** | **P15.9-CombatDefenses 返工** | 闭环 `v1.4.15` 审查指出的全部 `P15.9-H1`（`preUpdateToken`/`preUpdateActorDelta` 完整差量投影与空 `system` 继承守卫）、`P15.9-M1`～`P15.9-M9`（攻击法术/原创能力进攻目标加值与首击撤销、通用战斗写链非链接棋子实例校验、自然 1 不碎像、破敌强校验非空方案、宿敌与 *Instant Enemy* 取高、类法术 CL 扣战斗负向等级、自目标不掷 SR、手填新旧 DR 统一有效强化判定、免费摔绊双骰同锁 `authorityDie`）及 `P15.9-L1`～`L5`（新增 38 项回归及 14.360 双端真机复验） | 71 文件 / 2,678 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 待审核 |
+| **v1.4.16** | **P15.9-CombatDefenses 返工** | 闭环 `v1.4.15` 审查指出的全部 `P15.9-H1`（`preUpdateToken`/`preUpdateActorDelta` 完整差量投影与空 `system` 继承守卫）、`P15.9-M1`～`P15.9-M9`（攻击法术/原创能力进攻目标加值与首击撤销、通用战斗写链非链接棋子实例校验、自然 1 不碎像、破敌强校验非空方案、宿敌与 *Instant Enemy* 取高、类法术 CL 扣战斗负向等级、自目标不掷 SR、手填新旧 DR 统一有效强化判定、免费摔绊双骰同锁 `authorityDie`）及 `P15.9-L1`～`L5`（新增 38 项回归及 14.360 双端真机复验） | 71 文件 / 2,678 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 已验收封板 |
 | **v1.4.13** | **P15.8-TableDepth 特批定向补丁** | 严格限定闭环 `v1.4.12` 仅余 3 处纯数值封顶边界 `P15.8-R3-M1`（单卡与时间面板 `dailyReset()` 扣除战斗负向等级）、`P15.8-R3-M2`（正负值 `when==="wounded"` 房规统一对齐无伤上限且 CON 恢复绝不倒扣血）与 `P15.8-R3-M3`（`syncCon()` 在解除后 `afterDrain` 与前后较少 `baseLevels` 基准下计算 CON 差值）（新增 13 项回归） | 70 文件 / 2,602 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
@@ -71,7 +71,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.16 · P15.9-CombatDefenses 独立审查收口补丁
+### [已审 · 需返工] v1.4.16 · P15.9-CombatDefenses 独立审查收口补丁
 - **交付版本**：`v1.4.16`（基于 `8d67adc`；请用 `git diff 8d67adc..HEAD` 核验）
 - **本轮补丁范围**：
   - `P15.9-H1`（High）+ Gemini 空差量复核补强：`governance/guards.ts` `preUpdateToken` 与 `preUpdateActorDelta` 基于原型与完整差量操作符重算真实 `beforeImage`/`afterImage` 守卫 `defenseArray`（含 `actorLink: true`、删差量/删防御及 `ActorDelta.system: null` 继承边界），普通玩家与助理 GM 全部拦截、正式 GM 正常生效；
@@ -88,7 +88,16 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 71 个测试文件、**2,678 项全部通过**（新增 38 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与隔离双端真机复验：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离双端实测助理/普通玩家四路改防与空值写入全拒、正式 GM 移除覆盖 `50%→20%`、冰冻射线制裁 `3+5+5` 与非链接 HP `50→37→50`（原型未变）、无方案破敌禁用及隐藏唯一目标后可清槽；Gemini 4 Neon 复核与复查明确放行。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 0 Medium / 3 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `8d67adc..1563ea9`（50 文件，+585 / -111 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（71 文件 / 2,678 项，+38 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行复核仲裁。
+  - **已确认彻底闭环**：`P15.9-M1`～`P15.9-M9`、`P15.9-L1`～`L3`、`L5`、`P15.9-H1` 主体投影路径（`actorLink`、`-=` 删差量/删防御、空 `system: null` 继承）、防返工边界（未触碰 `sbc`/迁移字段/`README`/`ROADMAP`）、`1.4.16` 全清单一致（保留 `1.4.15` 兼容）与 `resource/` 零跟踪。
+  - **High（1 项，双子代理独立交叉实锤，阻断封板）**：
+    - **`P15.9-R2-H1`（`src/governance/guards.ts:155-156, 175, 208`）**：`relevant()` 在匹配 `system$` 前执行 `.replace(/(?:==|-=)/g, "")` 剥离操作符，导致携带非空子键的整块替换或删除（如 `{ "==system": { hp: { value: 8 } } }`、`{ "==system.hp.value": 8 }`、`{ "-=system": { hp: 1 } }`）经 `flattenObject` 展平剥离后变成 `"system.hp.value"` 而返回 `false`，直接命中 `if (!relevant(...)) return;` 提前放行，使被设为 `labGM` 的助理 GM 或 `ActorDelta` 写路径彻底绕过 `preUpdateActor` / `preUpdateActorDelta` 的 `requireDirector()` 防御守卫与同入口 P10/P13 治理检查（`projectImage` 本身已正确处理 `==system` 语义，仅缺入口放行过滤）。
+      - **整改要求**：在 `relevant()` 剥离操作符前显式匹配 `/^(?:==|-=)system(?:\.|$)/.test(k)`，并在 `tests/prereq-audit.test.mjs` 补齐 `preUpdateActor` 与 `preUpdateActorDelta` 对非空 `==system` / `-=system`（覆盖普通玩家、被设为 `labGM` 的助理 GM、指定正式 GM）的回归测试。
+  - **Low（3 项，顺手一并收口）**：
+    - **`P15.9-R2-L1`（`src/governance/guards.ts:126`）**：`checkPresentation()` 区分 `undefined` 与显式 `null`（`raw === undefined ? emptyDefense : raw`），使显式 `defenseArray: null` 直接 fail-closed 被 `arraySchema.parse()` 拦截而非静默兜底。
+    - **`P15.9-R2-L2`（`src/lab/attack.ts:28, 165`）**：战外 0 物理伤害未突破旧单条 DR 时，`restricted` 纳入旧 DR 敏感条件存在性（如 `result.mixed.required && result.mixed.required !== "none"`），杜绝 `DR/silver −0` 泄露到聊天正文。
+    - **`P15.9-R2-L3`（`src/lab/battle-ledger.ts:77-85, 246-276`）**：在同会话内记录 `commit()` 时非链接棋子的原始实例引用，于 `reverse()` 校验实例连续性，防止在提交后、撤回前被同 ID 替换且克隆原 `m1Writes`/`m1Head` 旗标的替身绕过撤回拦截。
 
 ---
 
