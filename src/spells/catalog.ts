@@ -9,13 +9,14 @@ export const spells = [pilot, automatic, assisted, reference].flatMap(batch => d
 export const allSpells=[...spells,...sizeSpells.map(checkedDefinition),...supplements.map(checkedDefinition)];
 // Core rules never become manual spells. Only optional, non-core IDs are
 // resolved through the live directory, including while a spellbook is open.
-const optional=new Map<string,()=>SpellDefinition|undefined>();
+type Candidates=()=>((id:string)=>boolean);
+const optional=new Map<string,{resolve:()=>SpellDefinition|undefined;candidates:Candidates}>();
 const coreSize=allSpells.length;
 class SpellIndex extends Map<string,SpellDefinition> {
   override get(id:string) {
-    const resolve=optional.get(id);
-    if (!resolve) return super.get(id);
-    const current=resolve();
+    const entry=optional.get(id);
+    if (!entry) return super.get(id);
+    const current=entry.resolve();
     if (current!==super.get(id)) this.refresh(id,current);
     return current;
   }
@@ -38,12 +39,15 @@ export const byId = new SpellIndex(allSpells.map(s => [s.id, s]));
 export const byDoc = new Map(allSpells.map(s => [s.docId, s]));
 if (spells.length !== baseline.length || byId.size !== availableSpells.length || byDoc.size!==byId.size)
   throw new Error("Incomplete spell catalog");
-export function optionalSpell(id:string,resolve?:()=>SpellDefinition|undefined) {
-  if (resolve) optional.set(id,resolve);
+export function optionalSpell(id:string,resolve:(()=>SpellDefinition|undefined)|undefined,candidates:Candidates) {
+  if (resolve) optional.set(id,{resolve,candidates});
   else optional.delete(id);
   byId.refresh(id,resolve?.());
 }
 export function liveSpells() {
+  const first=optional.values().next().value;
+  if (!first) return allSpells;
+  const candidate=first.candidates();
   for (const id of optional.keys()) byId.get(id);
-  return allSpells;
+  return allSpells.filter(s=>!optional.has(s.id) || candidate(s.id));
 }

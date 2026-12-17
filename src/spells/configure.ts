@@ -85,8 +85,16 @@ export async function configure(actor: foundry.documents.Actor) {
   const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);
   if (spellHistory({[key]:row}).some(r=>r.contentId && extensionId(r.contentId) && !byId.has(r.contentId)))
     return ui.notifications.warn(cn()?"来源模块未安装，本环仅保留原记录。":"Source module not installed; this level is read-only.");
+  const offered=new Set(list.map(s=>s.id));
+  const priorKnown=row.known?.filter(id=>!offered.has(id))??[];
+  const priorPrepared=row.prepared.filter(id=>!offered.has(id));
+  const priorSpecial=row.special && !offered.has(row.special)?row.special:"";
+  const retained=priorKnown.length || priorPrepared.length || priorSpecial?
+    `<p>${cn()?"已让位的旧法术保留在原槽位，不在此处新增。":"Superseded spells remain in their original slots and cannot be added here."}</p>`:"";
   const attrs=fieldAttributes();
   async function authorize(next:Slot,save:(options:Approval)=>Promise<void>) {
+    const current=liveSpells().filter(s=>s.bindings.some(b=>b.book===book && b.level===level));
+    if (current.length!==list.length || current.some((s,i)=>s!==list[i])) throw new Error("Conflict");
     const changes=additions(spellRefs({[key]:row}),spellRefs({[key]:next}));
     const options=await approval(changes);
     if (!options) return;
@@ -102,10 +110,10 @@ export async function configure(actor: foundry.documents.Actor) {
     const learns = free || book==="wizard";
     const known = row.known ?? [];
     const form = await input(`${tr(book)} · ${level}`,
-      `<strong>CL ${rule.cl} · DC ${rule.dc} · ${label(rule.ability)} · ${tr("capacity")} ${rule.capacity}
+      `${retained}<strong>CL ${rule.cl} · DC ${rule.dc} · ${label(rule.ability)} · ${tr("capacity")} ${rule.capacity}
        · ${tr("spent")} ${level ? row.spent.length : 0}</strong>
        <p>${free ? `${label("known")} ≤ ${rule.limit}` : label("prepare")}</p>`+
-      (rule.restricted ? `<label>${label("restricted")}<select name="special"><option value="">—</option>`+
+      (rule.restricted && !priorSpecial ? `<label>${label("restricted")}<select name="special"><option value="">—</option>`+
         list.map(s=>`<option value="${s.id}" ${attrs(s.id,true)} ${s.id===row.special?"selected":""}>${esc(text(s).name)}</option>`).join("")+
         `</select></label>` : "")+
       list.map(s=>`<label ${attrs(s.id)}>${esc(text(s).name)}
@@ -114,13 +122,13 @@ export async function configure(actor: foundry.documents.Actor) {
         </label>`).join("")+variantFields(entries,rule.capacity),game.user.isGM ? tr("save") : tr("close"));
     if (!form || !game.user.isGM) return;
     if (level && row.spent.length) return ui.notifications.warn(label("restFirst"));
-    const learned = list.filter(s=>learns && form[`learn${s.docId}`]===true).map(s=>s.id);
-    const prepared = free ? [] : list.flatMap(s=>{
+    const learned = priorKnown.concat(list.filter(s=>learns && form[`learn${s.docId}`]===true).map(s=>s.id));
+    const prepared = free ? [] : priorPrepared.concat(list.flatMap(s=>{
       const count = Number(form[`n${s.docId}`]);
       if (!Number.isInteger(count) || count<0 || count>rule.capacity) throw new Error("Invalid preparation");
       return Array<string>(count).fill(s.id);
-    });
-    const special = rule.restricted && form.special ? String(form.special) : "";
+    }));
+    const special = priorSpecial || (rule.restricted && form.special ? String(form.special) : "");
     let metamagic: Preparation[] | undefined;
     try {
       validateList(book,level,rule.capacity,rule.limit,learned,prepared,"review");
@@ -140,7 +148,7 @@ export async function configure(actor: foundry.documents.Actor) {
     return;
   }
   const data = await input(`${tr(book)} · ${level}`,
-    `<p>${tr(free ? "spontaneous" : "prepare")} · ${tr("spent")} ${level ? row.spent.length : 0}</p>
+    `${retained}<p>${tr(free ? "spontaneous" : "prepare")} · ${tr("spent")} ${level ? row.spent.length : 0}</p>
     <label>${tr("capacity")}<input name="capacity" type="number" min="0" max="99" required value="${row.capacity}"></label>` +
     (free && list.length ? `<p>${cn() ? "勾选已知法术以明确书目；未设置书目时，普通施法不受书目限制，但不能超魔。" :
       "Check known spells to set an explicit list. Without a list, ordinary casting remains unrestricted but metamagic is unavailable."}</p>` : "") +
@@ -156,13 +164,13 @@ export async function configure(actor: foundry.documents.Actor) {
   if (!data || !game.user.isGM) return;
   checkGM();
   if (level && row.spent.length && (!data.reset || !await confirm(tr("reset"),tr("resetHint")))) return;
-  const prepared = free ? [] : list.flatMap(s => {
+  const prepared = free ? [] : priorPrepared.concat(list.flatMap(s => {
     const count = Number(data[s.id]);
     if (!Number.isInteger(count) || count < 0 || count > 99) throw new Error("Invalid preparation");
     return Array<string>(count).fill(s.id);
-  });
+  }));
   const capacity = Number(data.capacity);
-  const learned = free ? list.filter(s => data[`learn${s.docId}`] === true).map(s => s.id) : [];
+  const learned = free ? priorKnown.concat(list.filter(s => data[`learn${s.docId}`] === true).map(s => s.id)) : [];
   let next: Slot;
   try {
     next = {...row,...slot(capacity,prepared,book,level,preparations(data,entries,capacity,row)),

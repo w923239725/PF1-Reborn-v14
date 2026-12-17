@@ -33,6 +33,7 @@ const managedCollections=new WeakSet<LabPack>();
 const classesById=new Map<string,Set<Extension>>();
 const shadows=new Map<string,Extension[]>();
 const nameKey=(row:{type:string;en:{name:string}})=>`${row.type}:${normalize(row.en.name)}`;
+const coreSpells=new Map(catalog.filter(e=>e.type==="spell").map(e=>[nameKey(e),e.contentId]));
 const order=(a:Extension,b:Extension)=>b.priority-a.priority || (a.sourcePack<b.sourcePack?-1:1);
 const reserved=new Set(catalog.map(r=>r.contentId.toLowerCase()));
 const reservedDocs=new Set([...catalog.flatMap(e=>[e.docId,...e.legacyIds]),...sizeBuffs.map(b=>b.id)]);
@@ -70,6 +71,7 @@ function readable(row:Extension,user:LabUser) {
   const p=game.packs.get(`${row.sourcePack}.${row.pack}`);
   if (!active(row) || !p?.visible || !p.testUserPermission(game.user,"OBSERVER") || !p.testUserPermission(user,"OBSERVER")) return false;
   const record=p.index?.get(row.docId);
+  if (!record && p.indexed) return false;
   if (record && (record.type && record.type!==row.type || record.system?.identified===false)) return false;
   return true;
 }
@@ -86,13 +88,14 @@ export function selectedEntry(id:string,check:Check,user=game.user) {
   const core=catalogById.get(id);
   const winner=rows.find(r=>readable(r,user) && !check(r).reason &&
     (!core || r.priority>0 || !!check(core).reason));
-  return winner??(!core?rows.find(r=>active(r) && extensionId(id)===r.sourcePack):undefined);
+  return winner;
 }
 export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user) {
   if ("pack" in row && !active(row)) return false;
   const group=registered.get(row.contentId);
   if (group && (group.length>1 || catalogById.has(row.contentId))) {
-    if ((selectedEntry(row.contentId,check,user)??catalogById.get(row.contentId))!==row) return false;
+    const fallback=catalogById.get(row.contentId)??group.find(r=>extensionId(row.contentId)===r.sourcePack);
+    if ((selectedEntry(row.contentId,check,user)??fallback)!==row) return false;
   }
   if (!shadows.size) return true;
   const priority="priority" in row?row.priority:0;
@@ -137,15 +140,18 @@ export function listed(pack:string,docId:string,identity?:Identity,check?:Check)
 export function resources() {
   return [...catalog,...documents.values()];
 }
-export function sourceOf(input:Identity):Identity {
+export function sourceOf(input:Identity,check?:Check):Identity {
   const id=input.contentId;
   const rows=id?registered.get(id):undefined;
-  const row=id && (rows?.find(r=>r.sourcePack===input.sourcePack)??catalogById.get(id)??
-    rows?.find(r=>extensionId(id)===r.sourcePack)??rows?.[0]);
+  // A stored source is historical evidence. An unqualified spell slot is
+  // instead resolved using the caller's policy, not the original namespace.
+  const row=id && (input.sourcePack
+    ?input.sourcePack===corePack?catalogById.get(id):rows?.find(r=>r.sourcePack===input.sourcePack)
+    :(rows && selectedEntry(id,check??decision()))??catalogById.get(id)??rows?.find(r=>extensionId(id)===r.sourcePack));
   if (row) return {contentId:row.contentId,sourceBook:row.sourceBook,sourcePack:row.sourcePack,
     ...(row.sourcePage && {sourcePage:row.sourcePage})};
   const book=input.sourceBook && bookSchema.safeParse(input.sourceBook);
-  const sourcePack=(id && extensionId(id)) || input.sourcePack;
+  const sourcePack=input.sourcePack || (id && extensionId(id));
   return {...(id && resourceId.safeParse(id).success && {contentId:id}),
     ...(book && book.success && {sourceBook:book.data}),
     ...(sourcePack && sourceId.safeParse(sourcePack).success && {sourcePack}),
@@ -171,6 +177,13 @@ function resolveSpell(id:string) {
   const row=rows.length===1 && extensionId(id)===rows[0].sourcePack?rows[0]:selectedEntry(id,decision());
   return row && readable(row,game.user)?byDoc.get(row.docId):undefined;
 }
+function spellCandidates() {
+  const check=decision();
+  return (id:string)=>{
+    const row=selectedEntry(id,check);
+    return !!row && currentEntry(row,check);
+  };
+}
 
 export function registerContentPack(value:unknown) {
   dataOnly(value);
@@ -191,11 +204,13 @@ export function registerContentPack(value:unknown) {
     const standard=catalogById.get(id),ownerId=extensionId(id);
     const override=priority>0 && (standard || ownerId && (replacesPacks.includes(ownerId) || game.modules.get(ownerId)?.active));
     const spec=entry.archetype??entry.classOption;
+    const coreSpell=coreSpells.get(nameKey(entry));
+    if (coreSpell && coreSpell!==id && replacesPacks.includes(corePack)) throw Error("Core spell replacement requires its canonical ID");
     if (!pack || pack.documentName!==family || !override && (ownerId!==sourcePack || reserved.has(id.toLowerCase())) ||
         standard && (entry.type!==standard.type || standard.type==="spell" && JSON.stringify(bindings)!==JSON.stringify(standard.bindings.map(({book,level})=>({book,level})))) ||
         registered.get(id)?.some(other=>other.type!==entry.type || entry.type==="spell" && JSON.stringify(other.bindings)!==JSON.stringify(bindings)) ||
         spec && (entry.archetype && entry.classOption || !["class","feat"].includes(entry.type) || ownerId!==sourcePack ||
-          spec.grants.some(g=>entry.archetype?.replaces.includes(g.id))) ||
+          spec.grants.some(g=>g.id===id || entry.archetype?.replaces.includes(g.id))) ||
         ids.has(id) || docs.has(docId) || reservedDocs.has(docId) ||
         documents.has(`${pack.collection}.${docId}`) || (entry.type==="spell")!==!!bindings ||
         bindings && (new Set(bindings.map(b=>b.book)).size!==bindings.length || bindings.some(b=>
@@ -222,13 +237,15 @@ export function registerContentPack(value:unknown) {
     if (job) classesById.set(job,(classesById.get(job)??new Set()).add(r));
     documents.set(`${sourcePack}.${r.pack}.${r.docId}`,r);
     if (r.type==="spell" && r.bindings) {
+      const base=catalogById.get(r.contentId);
+      const original=base && byDoc.get(base.docId);
       const s:SpellDefinition=lock({id:r.contentId,docId:r.docId,name:r.en.name,cn:r.cn.name,legacyName:r.en.name,
-        legacyId:"",source:r.sourceBook.en,tier:"L4",bindings:r.bindings,
-        rule:{kind:"manual",duration:"manual",action:"standard",en:r.en.description,zh:r.cn.description}});
+        legacyId:"",source:r.sourceBook.en,tier:original?.tier??"L4",bindings:structuredClone(original?.bindings??r.bindings),
+        rule:original?structuredClone(original.rule):{kind:"manual",duration:"manual",action:"standard",en:r.en.description,zh:r.cn.description}});
       byDoc.set(s.docId,s);
       if (!catalogById.has(r.contentId)) {
         const id=r.contentId;
-        optionalSpell(id,()=>resolveSpell(id));
+        optionalSpell(id,()=>resolveSpell(id),spellCandidates);
       }
     }
   }
@@ -257,7 +274,7 @@ export function registerContentPack(value:unknown) {
       byDoc.delete(r.docId);
       if (!catalogById.has(r.contentId)) {
         const id=r.contentId;
-        optionalSpell(id,remaining.length?()=>resolveSpell(id):undefined);
+        optionalSpell(id,remaining.length?()=>resolveSpell(id):undefined,spellCandidates);
       }
     }
     changes.dispatchEvent(new Event("change"));

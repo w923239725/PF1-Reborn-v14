@@ -63,7 +63,8 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
   const rank = b.steps.filter(s=>s.job===job).length+1;
   const slots = featSlots(b,job);
   const choice = choiceList(job,rank);
-  const count = slots.general+Number(slots.fighter);
+  const bonus=job==="fighter" && (rank===1 || rank%2===0);
+  const count = slots.general+Number(bonus);
   return `<b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b>
     ${next===1 ? "" : `<label>${t("die")}${numeric("die",dice[job]/2+1,1,dice[job])}</label>`}
     ${next%4===0 ? select("boost",abilities) : ""}
@@ -76,8 +77,9 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
     ${job==="wizard" && rank===1 ? `<label><input type="checkbox" name="specialist">${t("specialist")}</label>` : ""}
     ${job==="druid" && rank===1 ? Object.keys(replacements).map(k=>
       `<label><input type="checkbox" name="${k}">${t(k)}</label>`).join("") : ""}
-    <p>${t("featAllowance")} ${slots.general} · ${t("fighterBonus")} ${Number(slots.fighter)}</p>
-    ${Array.from({length:count},(_,i)=>select(`feat${i}`,feats,true)).join("")}
+    <p>${t("featAllowance")} ${slots.general} · ${t("fighterBonus")} <span data-fighter-count>${Number(slots.fighter)}</span></p>
+    ${Array.from({length:slots.general},(_,i)=>select(`feat${i}`,feats,true)).join("")}
+    ${bonus && (slots.fighter || options.length)?`<div data-fighter-feat>${select(`feat${slots.general}`,feats,true)}</div>`:""}
     ${choice.includes("combatTrick") ? select("bonusFeat",feats,true) : ""}
     <details><summary>${t("ranks")} · ${allowance(b,job)} ${t("rankHint")}
     ${next%4===0 ? ` · ${t("int")} +1: ${allowance(b,job,"int")}` : ""}</summary>
@@ -110,11 +112,24 @@ function choicesFrom(value:unknown,rows:Extension[]) {
   return {specializations:choices.map(selection)};
 }
 function preview(root:HTMLElement,b:Build,job:Job,options:Extension[],actor?:Actor) {
+  const bonus=root.querySelector<HTMLElement>("[data-fighter-feat]");
+  const slot=bonus?.querySelector<HTMLSelectElement>("select");
   const current=()=>{
     const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
     const boost=abilities.find(key=>key===field("boost"));
-    const step:Level={job,die:dice[job],choice:field("choice")??"",boost,
-      ...choicesFrom(field("specializations"),options),
+    const paths=choicesFrom(field("specializations"),options);
+    if (bonus && slot) {
+      const {fighter}=featSlots(b,job,paths.specializations);
+      bonus.hidden=slot.disabled=!fighter;
+      if (fighter) {
+        if (!slot.parentElement) bonus.querySelector("label")!.append(slot);
+      } else {
+        slot.value="";
+        slot.remove();
+      }
+      root.querySelector("[data-fighter-count]")!.textContent=String(Number(fighter));
+    }
+    const step:Level={job,die:dice[job],choice:field("choice")??"",boost,...paths,
       specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
       variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
       ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
@@ -160,7 +175,7 @@ function preview(root:HTMLElement,b:Build,job:Job,options:Extension[],actor?:Act
     picked.replaceChildren(...options.filter(r=>selected.has(r.contentId)).map(r=>button(r,true)));
     list.replaceChildren(...rows.slice(page*size,page*size+size).map(r=>button(r,false)));
     prev.disabled=!page;next.disabled=(page+1)*size>=rows.length;
-    root.querySelector("[data-class-count]")!.textContent=` ${page+1} / ${Math.max(1,Math.ceil(rows.length/size))} `;
+    root.querySelector("[data-class-count]")!.textContent=` ${page+1} / ${Math.max(1,Math.ceil(rows.length/size))} · ${rows.length} ${game.i18n.lang==="cn"?"项":"results"} `;
   };
   prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
   query.oninput=()=>{page=0;draw();};

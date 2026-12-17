@@ -73,8 +73,10 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
       if (hit.pack) hit.name=t.name;
       hit.description??=t.description;
       if (external.bindings) {
-        hit.tier="L4";
-        hit.bindings=external.bindings.filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
+        const standard=catalogById.get(external.contentId);
+        const spell=standard?.type==="spell"?standard:undefined;
+        hit.tier=spell?.tier??"L4";
+        hit.bindings=(spell?.bindings??external.bindings).filter(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level));
         if (!hit.bindings.length) return;
         if (new Set(hit.bindings.map(b=>b.level)).size===1) hit.level=hit.bindings[0].level;
       }

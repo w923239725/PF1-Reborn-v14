@@ -112,4 +112,6 @@ export function initPanels() {
     render(root,context);
   });
   Hooks.on("closeApplicationV2",app=>{mounts.delete(app);});
+  for (const event of ["createSetting","updateSetting","deleteSetting"] as const)
+    Hooks.on(event,({key})=>{if (key==="core.moduleConfiguration") redraw();});
 }

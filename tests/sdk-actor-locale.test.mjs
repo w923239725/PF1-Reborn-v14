@@ -48,6 +48,33 @@ async function preview(sources, value = {}, pick) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each(["private","trusted","secret","item"])("P16BR1 purges stored %s translations in preview and on cold start",async mode=>{
+  const {state,pack,wolf,howl,set}=setup();
+  const actor=actorKey("wolf"),item=actorKey("wolf","howl");
+  state.locales={cn:{[actor]:{name:"Wolf"},[item]:{name:"Howl"},haste:{name:"Fast"}}};
+  if(mode==="private")pack.ownership.PLAYER="NONE";
+  if(mode==="trusted")pack.ownership.TRUSTED="LIMITED";
+  if(mode==="secret")wolf.system.secret=true;
+  if(mode==="item")howl.testUserPermission=()=>false;
+  const expected={cn:{...(mode==="item"&&{[actor]:{name:"Wolf"}}),haste:{name:"Fast"}}};
+  expect((await preview([],state.locales)).next).toEqual(expected);
+  const hooks=new Map();
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
+  initActorLocales();hooks.get("ready")();
+  await vi.waitFor(()=>expect(set).toHaveBeenCalledWith("pf1-reborn","locales",expected));
+});
+it.each(["createUser","updateUser"])("P16BR1 rechecks current users on %s and removes stale embedded text",async hook=>{
+  const {state,howl,set}=setup();
+  state.locales={cn:{[actorKey("wolf","howl")]:{name:"Howl"}}};
+  howl.testUserPermission=u=>u.isGM;
+  const hooks=new Map();
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
+  initActorLocales();
+  game.users.set("p",{id:"p",isGM:false});
+  hooks.get(hook)();
+  await vi.waitFor(()=>expect(set).toHaveBeenCalledWith("pf1-reborn","locales",{}));
+});
+
 it.each(["private","secret","hidden","hazard","masterLink","bond"])("excludes %s Actor data from shared translations even for a GM",async mode=>{
   const {pack,wolf}=setup();
   if(mode==="private")pack.ownership.PLAYER="NONE";
@@ -194,7 +221,7 @@ it("removes a rendered literal translation as soon as the live embedded item is 
   hooks.get("updateSetting")({ key: "pf1-reborn.locales" });
 });
 
-it("localizes native compendium labels without altering index records and restores them on language changes", async () => {
+it("P16BR1 localizes native compendium labels and restores them on language and privacy changes", async () => {
   const { pack, state, wolf } = setup();
   state.locales = { cn: { [actorKey(wolf.id)]: { name: "恐狼" } } };
   const hooks = new Map();
@@ -210,6 +237,10 @@ it("localizes native compendium labels without altering index records and restor
   expect(wolf.name).toBe("Dire Wolf");
   state.contentLanguage = "en";
   hooks.get("updateSetting")({ key: "pf1-reborn.contentLanguage" });
+  expect(text.data).toBe("Dire Wolf");
+  state.contentLanguage="cn";hooks.get("updateSetting")({key:"pf1-reborn.contentLanguage"});
+  await vi.waitFor(()=>expect(text.data).toBe("恐狼"));
+  wolf.system.secret=true;hooks.get("updateActor")(wolf);
   expect(text.data).toBe("Dire Wolf");
   hooks.get("closeApplicationV2")(app);
 });

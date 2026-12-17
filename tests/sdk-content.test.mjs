@@ -2,13 +2,17 @@ import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {registerContentPack} from "../src/governance/registry";
 import {searchCatalog} from "../src/content/search";
 import {registerArtMap,lookupArt,initPanels,registerPanel} from "../src/sdk/display";
-import {classEntries,listed} from "../src/governance/registry";
+import {classEntries,listed,sourceOf} from "../src/governance/registry";
+import {restricted,spellRefs} from "../src/governance/changes";
+import {corePack} from "../src/governance/sources";
+import {qualification} from "../src/economy/crafting";
+import {search} from "../src/library";
 import {decision,emptyPolicy} from "../src/governance/policy";
 import {selection} from "../src/character/specialization";
-import {derive,planLevel} from "../src/character/rules";
+import {derive,planLevel,featSlots} from "../src/character/rules";
 import {facts} from "../src/prereq/check";
 import {requirement,selections,title} from "../src/prereq/context";
-import {allSpells,byId} from "../src/spells/catalog";
+import {allSpells,byId,byDoc,liveSpells} from "../src/spells/catalog";
 import {audit} from "../src/prereq/audit";
 import {classPools} from "../src/content/character";
 import {offer} from "../src/economy/shop/catalog";
@@ -27,7 +31,7 @@ beforeEach(()=>{
   const packs=[],actors=[];
   packs.get=k=>packs.find(p=>p.collection===k);
   actors.get=k=>actors.find(a=>a.id===k);
-  vi.stubGlobal("game",{ready:true,packs,actors,items:[],modules:new Map(),scenes:[],folders:[],playlists:[],combats:[],
+  vi.stubGlobal("game",{ready:true,time:{worldTime:0},packs,actors,items:[],modules:new Map(),scenes:[],folders:[],playlists:[],combats:[],
     user:gm,users:new Map([[gm.id,gm]]),socket:{connected:true},i18n:{lang:"en",localize:k=>k},
     settings:{settings:new Map([[`${scope}.governance`,{}]]),get:(_,k)=>({labGM:"gm",governance:policy,gmPrep:true})[k]}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
@@ -129,7 +133,85 @@ it.each([true,false])("resolves exact external IDs independent of registration o
   policy.disabledPacks=[];higher.dispose();
   expect(await names()).toEqual(["Original"]);
 });
-it("isolates invalid panel callbacks and exposes only a frozen, document-free context",()=>{
+it("P16BR1 rejects a namesake manual spell replacing core magic without the canonical ID",()=>{
+  const fire=byId.get("fireball");
+  expect(()=>install("alias",[{slug:"fireball",type:"spell",name:"  FIREBALL ",bindings:[{book:"wizard",level:1}]}],
+    {priority:10,replacesPacks:[corePack]})).toThrow();
+  expect(byId.has("alias--fireball")).toBe(false);
+  expect(listed(`${scope}.spells`,fire.docId)).toBe(true);
+});
+it("P16BR1 preserves core rules, ranks and automation on same-ID spell overlays",async()=>{
+  const base=byId.get("fireball");
+  const {entries}=install("alt",[{contentId:base.id,type:"spell",name:"Fireball",
+    bindings:base.bindings.map(({book,level})=>({book,level}))}],{priority:4,replacesPacks:[corePack]});
+  const other=byDoc.get(entries[0].docId);
+  expect(other.rule).toEqual(base.rule);
+  expect(other.bindings).toEqual(base.bindings);
+  expect(await searchCatalog("Fireball",{book:"sorcerer",source:"pack"})).toMatchObject([
+    {tier:base.tier,bindings:[{level:3,rank:8}],sourcePack:"alt"}]);
+  expect(await search("Fireball","sorcerer",3,true)).toMatchObject([{rank:8}]);
+});
+it("P16BR1 separates historical IDs from selectable spell and crafting candidates",()=>{
+  const row={type:"spell",slug:"mist",name:"Mist",bindings:[{book:"sorcerer",level:1}]};
+  install("base",[row]);const higher=install("other",[row],{priority:3,replacesPacks:["base"]});
+  const ids=()=>liveSpells().filter(s=>s.name==="Mist").map(s=>s.id);
+  expect(ids()).toEqual(["other--mist"]);
+  expect(byId.get("base--mist").name).toBe("Mist");
+  expect(offer("scroll:sorcerer:base--mist",game.user,decision())).toBeUndefined();
+  higher.dispose();expect(ids()).toEqual(["base--mist"]);
+});
+it("P16BR1 resolves omitted sources by live policy, never relabels explicit historical sources",()=>{
+  const id="base--mist",row={contentId:id,name:"Mist",type:"spell",bindings:[{book:"wizard",level:1}]};
+  const base=install("base",[row]);
+  const higher=install("other",[row],{priority:3,replacesPacks:["base"]});
+  const refs=spellRefs({"wizard-1":{known:[id],prepared:[id]}});
+  const alt={...emptyPolicy(),disabledPacks:["other"]};
+  expect(sourceOf({contentId:id}).sourcePack).toBe("other");
+  expect(decision(alt)({contentId:id}).sourcePack).toBe("base");
+  policy.disabledPacks=["base"];
+  expect(restricted(refs)).toEqual([]);
+  base.dispose();
+  expect(restricted(refs)).toEqual([]);
+  expect(decision()({contentId:id,sourcePack:"base"})).toMatchObject({sourcePack:"base",missingSource:true});
+  higher.dispose();
+  expect(decision()({contentId:id,sourcePack:"other"})).toMatchObject({sourcePack:"other",missingSource:true});
+});
+it("P16BR1 falls back when a loaded replacement index loses its document",async()=>{
+  const id="base--bag",row={contentId:id,name:"Bag",type:"gear"};
+  install("base",[row]);const higher=install("other",[{...row,name:"New bag"}],{priority:3});
+  higher.pack.indexed=true;
+  expect(offer(id,game.user,decision()).name).toBe("New bag");
+  higher.pack.index.clear();
+  expect(offer(id,game.user,decision())?.name).toBe("Bag");
+  expect((await searchCatalog("Bag",{source:"pack"})).map(r=>r.sourcePack)).toEqual(["base"]);
+});
+it("P16BR1 regrants modeled movement and feat qualifications at the declared class rank",()=>{
+  const classId="class-barbarian";
+  install("paths",[{slug:"slow",name:"Slow",archetype:{classId,replaces:["fastMovement"]}},
+    {slug:"gift",name:"Gift",classOption:{classId,pool:"power",levels:[1],grants:[
+      {level:2,id:"fastMovement"},{level:2,id:"scribeScroll"}]}}]);
+  const first=planLevel(hero,{...level,specializations:classEntries("barbarian",1).map(selection)});
+  const second=planLevel(first,level);
+  expect(derive(first).values.speed).toBe(30);
+  expect(derive(second).values.speed).toBe(40);
+  expect(facts(second,derive(second)).feats.has("scribeScroll")).toBe(true);
+  const a={system:{build:second,spellSlots:{},wallet:{gp:0,pp:0,sp:0,cp:0},magic:{}},items:[]};
+  expect(qualification(a,{recipe:{book:"wizard",spell:"shield"}}).feats).toContain("scribeScroll");
+});
+it("P16BR1 drops the fighter bonus slot for this and later levels, not general feats",()=>{
+  const job="fighter";
+  install("paths",[{slug:"alt",name:"Alternate",archetype:{classId:"class-fighter",replaces:["bonusFeat"]}}]);
+  const specializations=classEntries(job,1).map(selection);
+  expect(featSlots(hero,job,specializations)).toEqual({general:2,fighter:false});
+  const next=planLevel(hero,{...level,job,die:10,specializations});
+  expect(featSlots(next,job)).toEqual({general:0,fighter:false});
+  expect(()=>planLevel(next,{...level,job,die:6,feats:["dodge"]})).toThrow("feats");
+});
+it("P16BR1 rejects a specialization granting itself",()=>{
+  expect(()=>install("paths",[{slug:"alt",name:"Alt",classOption:{classId:"class-fighter",pool:"test",levels:[1],
+    grants:[{level:1,id:"paths--alt"}]}}])).toThrow();
+});
+it("P16BR1 isolates invalid panel callbacks and removes a disabled module from an open card",()=>{
   const hooks=new Map();
   vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
   vi.spyOn(console,"warn").mockImplementation(()=>{});
@@ -150,6 +232,12 @@ it("isolates invalid panel callbacks and exposes only a frozen, document-free co
   hooks.get("renderCreatureSheet")(app,{querySelector:()=>root});
   expect(render.mock.calls[0][0]).toEqual({type:"npc",language:"en"});
   expect(Object.isFrozen(render.mock.calls[0][0])).toBe(true);
+  expect(lines).toEqual(["Title: Detail"]);
+  game.modules.get(moduleId).active=false;
+  hooks.get("updateSetting")({key:"core.moduleConfiguration"});
+  expect(mounted).toBeNull();
+  game.modules.get(moduleId).active=true;
+  hooks.get("updateSetting")({key:"core.moduleConfiguration"});
   expect(lines).toEqual(["Title: Detail"]);
   off();expect(mounted).toBeNull();
   hooks.get("closeApplicationV2")(app);

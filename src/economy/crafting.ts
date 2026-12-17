@@ -1,4 +1,5 @@
 import { character } from "../character/actor";
+import { featLevel } from "../character/craft-feats";
 import type { Actor } from "../character/actor";
 import { LabError } from "../lab/settlement";
 import { available, slotKey, spendSlot } from "../spells/books";
@@ -33,6 +34,7 @@ export function qualification(a:Actor,d:Design) {
   const bookLevel=hero?casting(hero,r.book,0).cl:level;
   const feats=[...(hero?.taken??[]),...[...a.items].filter(i=>i.type==="feat" && i.system.enabled!==false).map(i=>i.system.contentId??"")];
   if (hero?.levels.wizard && !hero.replaced?.includes("wizard:scribeScroll")) feats.push("scribeScroll");
+  if (hero) for (const id of hero.features) if (Object.hasOwn(featLevel,id) && !feats.includes(id)) feats.push(id);
   return {level,bookLevel,feats,spellReady:!!spellSlot(a,r) || d.start>Math.floor(game.time.worldTime/86400),
     eligibleTarget:d.eligibleTarget,masterwork:d.masterwork};
 }

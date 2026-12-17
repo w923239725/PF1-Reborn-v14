@@ -241,6 +241,7 @@ declare const CONFIG: {
 interface LabSheet { element?:HTMLElement; render(options: {force: true}): Promise<unknown> }
 interface LabPack {
   ownership?:Record<string,string>;
+  indexed?:boolean;
   index?:{has(id:string):boolean;get(id:string):{type?:string;system?:import("./governance/sources").Identity & Partial<import("./character/rules").Gear> & {creature?:import("./governance/sources").Identity}}|undefined};
   collection: string;
   visible: boolean;
@@ -463,7 +464,7 @@ declare const Hooks: {
   on(event:"updateCombat",callback:(combat:foundry.documents.Combat,changes:object)=>void):void;
   on(event: "renderSpellSheet", callback: (sheet: foundry.applications.sheets.ItemSheetV2, html: HTMLElement) => void): void;
   on(event: "createWall" | "updateWall" | "deleteWall" | "updateScene" | "updateLevel" | "updateRegion" | "deleteRegion" | "updateCombat" | "canvasReady" | "ready" |
-    "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteScene" | "deleteActor" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
+    "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteScene" | "deleteActor" | "createUser" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
   on(event:"createSetting"|"updateSetting"|"deleteSetting",callback:(setting:{key:string})=>void):void;
   on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
   on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|

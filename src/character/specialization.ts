@@ -21,7 +21,7 @@ export function selection({contentId,sourcePack,archetype,classOption}:Selection
 // features must not depend on client module loading or a later policy edit.
 export function specialize(steps:Level[],levels:Record<Job,number>,legacy:readonly string[]) {
   const removed=new Set(legacy.map(id=>`druid:${id}`)),added:string[]=[];
-  const ids=new Set<string>(),ranks=new Map<Job,number>();
+  const ids=new Set<string>(),ranks=new Map<Job,number>(),granted=new Set<string>();
   for (const step of steps) {
     const job=step.job,rank=(ranks.get(job)??0)+1,pools=new Set<string>();
     ranks.set(job,rank);
@@ -38,8 +38,14 @@ export function specialize(steps:Level[],levels:Record<Job,number>,legacy:readon
         if (removed.has(key)) throw new RangeError("conflict");
         removed.add(key);
       }
-      added.push(contentId,...data.grants.filter(g=>g.level<=levels[job]).map(g=>g.id));
+      added.push(contentId);
+      for (const grant of data.grants) if (grant.level<=levels[job]) {
+        granted.add(`${job}:${grant.id}`);
+        added.push(grant.id);
+      }
     }
   }
-  return {removed,added};
+  // Resolve grants after every claim so selection order cannot mask conflicts.
+  for (const key of granted) removed.delete(key);
+  return {removed,added:[...new Set(added)]};
 }

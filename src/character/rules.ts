@@ -184,8 +184,9 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     variants.flatMap(k=>k==="menhir" || k==="natureFang"?replacements[k].flatMap(c=>c.remove):[])):undefined;
   const replaced=(job:Job,id:string)=>!!changeset?.removed.has(`${job}:${id}`);
   const features = [...druid.filter(id=>!replaced("druid",id)),
-    ...steps.flatMap(s=>s.choice && !replaced(s.job,s.choice)?[s.choice]:[]),...changeset?.added??[]];
+    ...steps.flatMap(s=>s.choice && !replaced(s.job,s.choice)?[s.choice]:[])];
   if (steps.some(s=>s.specialist) && !replaced("wizard","specialist")) features.push("specialist");
+  for (const id of changeset?.added??[]) if (!features.includes(id)) features.push(id);
   const taken = [...new Set([...steps.flatMap(s=>s.feats),...(bag.feats??[])])];
   const small = race==="halfling" || race==="gnome";
   const actual=bag.body?.current??sizeStats(small?3:4);
@@ -258,11 +259,14 @@ export function allowance(build:Build,job:Job,boost?:Ability) {
   return earned(job,now)+Number(build.race==="human")+retroactive;
 }
 
-export function featSlots(build:Build,job:Job) {
+export function featSlots(build:Build,job:Job,selected:Level["specializations"]=[]) {
   const next = build.steps.length+1;
   const rank = build.steps.filter(s=>s.job===job).length+1;
+  const paths=job==="fighter"?[...build.steps.flatMap(s=>s.job===job?s.specializations??[]:[]),...selected]:[];
+  const replaced=paths.some(s=>s.archetype?.replaces.includes("bonusFeat")) &&
+    !paths.some(s=>(s.archetype??s.classOption)?.grants.some(g=>g.id==="bonusFeat" && g.level<=rank));
   return {general:next%2+Number(next===1 && build.race==="human"),
-    fighter:job==="fighter" && (rank===1 || rank%2===0)};
+    fighter:job==="fighter" && !replaced && (rank===1 || rank%2===0)};
 }
 
 export function planLevel(build:Build,step:Level):Build {
@@ -270,7 +274,7 @@ export function planLevel(build:Build,step:Level):Build {
   const rank = before.levels[step.job]+1;
   const next = before.level+1;
   const choices = choiceList(step.job,rank);
-  const slots = featSlots(build,step.job);
+  const slots = featSlots(build,step.job,step.specializations);
   if (!jobs.includes(step.job) || next>20 || !Number.isInteger(step.die) || step.die<1 || step.die>dice[step.job] ||
       (step.specialist && (step.job!=="wizard" || rank!==1)) ||
       (next===1 && step.die!==dice[step.job]) || (step.variants.length && (step.job!=="druid" || rank!==1)) ||
@@ -283,7 +287,7 @@ export function planLevel(build:Build,step:Level):Build {
       d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost)) {
     throw new RangeError("ranks");
   }
-  const bonus = Number(slots.fighter && !d.replaced?.includes("fighter:bonusFeat"))+
+  const bonus = Number(slots.fighter)+
     Number(step.choice==="combatTrick" && d.features.includes("combatTrick"));
   if (step.feats.length>slots.general+bonus || step.feats.filter(f=>coreFeats.get(f)?.category!=="combat").length>slots.general ||
       step.feats.some(f=>!coreFeats.has(f)) || new Set([...before.taken,...step.feats]).size!==before.taken.length+step.feats.length) {

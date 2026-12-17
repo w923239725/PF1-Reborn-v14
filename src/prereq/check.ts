@@ -1,4 +1,5 @@
 import { classes } from "../spells/schema";
+import { featLevel } from "../character/craft-feats";
 import type { Build, Derived } from "../character/rules";
 import type { Prerequisites } from "./schema";
 
@@ -18,6 +19,9 @@ export function facts(build:Build,d:Derived,extra:Iterable<string>=[]) {
   if (has("bard","bardicPerformance")) features.add("bardicPerformance");
   if (has("barbarian","rage")) features.add("rage");
   if (has("wizard","scribeScroll")) feats.add("scribeScroll");
+  for (const id of [...Object.keys(featLevel),"endurance","eschewMaterials",
+    "shieldProficiency","towerShieldProficiency","improvedUnarmedStrike","stunningFist","weaponFinesse"])
+    if (features.has(id)) feats.add(id);
   if (has("ranger","endurance",3)) feats.add("endurance");
   if (has("ranger","woodlandStride",7)) features.add("woodlandStride");
   if (has("sorcerer","eschewMaterials")) feats.add("eschewMaterials");

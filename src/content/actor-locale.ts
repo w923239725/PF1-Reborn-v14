@@ -12,6 +12,7 @@ export function readableActorPack(pack?: LabPack): pack is LabPack {
   return typeof game !== "undefined" && !!game.user && !!pack && pack.documentName === "Actor" &&
     actorPackKey(pack.collection) && pack.visible && pack.testUserPermission(game.user, "OBSERVER") &&
     ["OBSERVER","OWNER"].includes(pack.ownership?.PLAYER??"") &&
+    ["OBSERVER","OWNER"].includes(pack.ownership?.TRUSTED??pack.ownership?.PLAYER??"") &&
     [...game.users.values()].every(user=>user.isGM || pack.testUserPermission(user,"OBSERVER"));
 }
 
@@ -28,7 +29,7 @@ export function readableLocaleActor(actor: Actor) {
 
 export async function getLocaleActor(pack: LabPack, id: string): Promise<Actor | undefined> {
   if (!readableActorPack(pack)) return;
-  const doc = await pack.getDocument(id).catch(() => undefined);
+  const doc = await pack.getDocument(id);
   if (doc && "prototypeToken" in doc && doc.id === id && readableActorPack(pack) && readableLocaleActor(doc) &&
       (packOf(doc) ?? pack.collection) === pack.collection) return doc;
 }
@@ -51,6 +52,16 @@ export function readableLocaleItem(actor: Actor, item: Item): boolean {
   return !sealedLocaleItem(item) && item.parent === actor && actor.items.get(item.id) === item &&
     item.visible && item.testUserPermission(game.user, "OBSERVER") &&
     [...game.users.values()].every(user=>user.isGM || item.testUserPermission(user,"OBSERVER"));
+}
+
+// An absent module can return in another session. An installed but private
+// document must not leave a readable copy in the shared world setting.
+export function localeAccess(pack:LabPack|undefined,actor:Actor|undefined,itemId?:string) {
+  if (!pack || game.packs.get(pack.collection)!==pack) return;
+  if (!readableActorPack(pack) || !actor || !readableLocaleActor(actor)) return "sealed";
+  if (!itemId) return "visible";
+  const item=actor.items.get(itemId);
+  return item && readableLocaleItem(actor,item)?"visible":"sealed";
 }
 
 let observeSettings = false;
@@ -93,12 +104,12 @@ export function embeddedLocale(item: Item, code = language()): LocaleText | unde
   if (key) return textFor(code)?.(key);
 }
 
-const views = new Map<object, { root: HTMLElement; refresh: () => void; document?: Actor | Item }>();
+const views = new Map<object, { root: HTMLElement; refresh: () => void; document?: Actor | Item; collection?:string }>();
 const passes = new WeakMap<HTMLElement, object>();
 
-function remember(app: object, root: HTMLElement, refresh: () => void, document?: Actor | Item) {
+function remember(app: object, root: HTMLElement, refresh: () => void, document?: Actor | Item, collection?:string) {
   for (const [view, value] of views) if (!value.root.isConnected) views.delete(view);
-  views.set(app, { root, refresh, document });
+  views.set(app, { root, refresh, document, collection });
   refresh();
 }
 
@@ -205,24 +216,31 @@ function itemCard(item: Item, root: HTMLElement) {
   card.prepend(box);
 }
 
-function forgetSealed(actor?: Actor) {
+async function cleanLocales(actor?: Actor) {
   const collection = actor && packOf(actor);
   if (actor && !collection) return;
   if (!game.user.isGM || game.settings?.get(localeScope, "labGM") !== game.user.id) return;
+  const entries=game.settings.get(localeScope,"locales");
+  const docs=new Map<string,Actor|undefined>();
+  const keys=new Set(Object.values(entries).flatMap(rows=>Object.keys(rows)));
+  for (const key of keys) {
+    const target=actorLocaleTarget(key);
+    if (!target || actor && (target.pack!==collection || target.id!==actor.id)) continue;
+    const pack=game.packs.get(target.pack);
+    if (!pack) continue;
+    const id=actorLocaleKey(target.pack,target.id)!;
+    if (docs.has(id)) continue;
+    docs.set(id,actor??await getLocaleActor(pack,target.id));
+  }
+  if (!docs.size) return;
   const remove=(key:string)=>{
     const target=actorLocaleTarget(key);
     if (!target) return false;
-    const pack=game.packs.get(target.pack);
-    if (!actor) return !!pack && !readableActorPack(pack);
-    if (target.pack!==collection || target.id!==actor.id) return false;
-    if (!readableActorPack(pack) || !readableLocaleActor(actor)) return true;
-    if (!target.item) return false;
-    const item=actor.items.get(target.item);
-    return !item || !readableLocaleItem(actor,item);
+    const id=actorLocaleKey(target.pack,target.id)!;
+    return docs.has(id) && localeAccess(game.packs.get(target.pack),docs.get(id),target.item)==="sealed";
   };
-  const entries=game.settings.get(localeScope,"locales");
-  if (!Object.values(entries).some(rows=>Object.keys(rows).some(remove))) return;
-  void turnWrite(async () => {
+  if (![...keys].some(remove)) return;
+  await turnWrite(async () => {
     checkGM();
     const value = game.settings.get(localeScope, "locales");
     if (!validLocales(value)) throw Error("Invalid locales");
@@ -238,7 +256,10 @@ function forgetSealed(actor?: Actor) {
     if (!validLocales(saved) || Object.values(saved).some(rows => Object.keys(rows).some(key => sealed.has(key))))
       throw new Error("Sealed locale cleanup was not saved");
     refreshActorLocales();
-  }).catch(() => console.warn("PF1 Reborn | Could not remove sealed Actor translations"));
+  });
+}
+function forgetSealed(actor?:Actor) {
+  void cleanLocales(actor).catch(error=>console.warn("PF1 Reborn | Could not remove sealed Actor translations",error));
 }
 
 export function initActorLocales() {
@@ -251,7 +272,9 @@ export function initActorLocales() {
   });
   Hooks.on("renderCompendium", (app, html) => {
     if (actorPackKey(app.collection.collection) && app.collection.documentName === "Actor")
-      remember(app, html, () => { void localizeCompendium(app.collection, html); });
+      remember(app, html, () => {
+        void localizeCompendium(app.collection, html).catch(error=>console.warn("PF1 Reborn | Cannot refresh Actor translations",error));
+      },undefined,app.collection.collection);
   });
   const renderActor = (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => {
     if (packOf(sheet.actor)) remember(sheet, html, () => actorCard(sheet.actor, html), sheet.actor);
@@ -265,7 +288,7 @@ export function initActorLocales() {
     if (!packOf(actor)) return;
     for (const [app, view] of views) {
       const doc = view.document;
-      if (!doc || doc !== actor && (!("parent" in doc) || doc.parent !== actor)) continue;
+      if (view.collection!==packOf(actor) && (!doc || doc !== actor && (!("parent" in doc) || doc.parent !== actor))) continue;
       if (view.root.isConnected) view.refresh();
       else views.delete(app);
     }
@@ -281,5 +304,8 @@ export function initActorLocales() {
     if (key === `${localeScope}.locales` || key === `${localeScope}.contentLanguage`) refreshActorLocales();
     if (key === "core.compendiumConfiguration") {refreshActorLocales();forgetSealed();}
   });
-  Hooks.on("ready",()=>forgetSealed());
+  for (const hook of ["ready","createUser","updateUser"] as const) Hooks.on(hook,()=>{
+    refreshActorLocales();
+    forgetSealed();
+  });
 }

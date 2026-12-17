@@ -31,10 +31,10 @@ export type Status=Identity & {availability:"allowed"|"book_disabled"|"banned";r
 export function decision(policy=readPolicy(),zh=typeof game!=="undefined" && game.i18n?.lang==="cn") {
   const bans=new Map(policy.bans.map(b=>[`${b.kind}:${b.id}`,b.reason]));
   const books=new Set(policy.disabledBooks),packs=new Set(policy.disabledPacks);
-  return (ref:Identity):Status=>{
-    const info=sourceOf(ref);
+  const check=(ref:Identity):Status=>{
+    const info=sourceOf(ref,check);
     const {contentId:id,sourceBook:book,sourcePack:pack}=info;
-    const missing=!!(pack && (!mounted(pack) || id && extensionId(id) && !ownsEntry(pack,id)));
+    const missing=!!(pack && (!mounted(pack) || id && (extensionId(id) || ref.sourcePack) && !ownsEntry(pack,id)));
     const ban=(id?bans.get(`content:${id}`):undefined)??(pack?bans.get(`pack:${pack}`):undefined)??
       (book?bans.get(`book:${book.id}`):undefined);
     const name=book && (zh?book.cn:book.en);
@@ -47,4 +47,5 @@ export function decision(policy=readPolicy(),zh=typeof game!=="undefined" && gam
     return {...info,availability:ban!==undefined?"banned":reasons.length?"book_disabled":"allowed",
       reason:reasons.join(" · "),...(missing && {missingSource:true})};
   };
+  return check;
 }

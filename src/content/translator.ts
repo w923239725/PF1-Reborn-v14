@@ -6,7 +6,7 @@ import { equal } from "../economy/ledger";
 import { babeleIdentityFields, babeleMatcher, safeBabeleIdentity } from "../legacy/babele";
 import { esc } from "../spells/display";
 import {
-  getLocaleActor, readableActorPack, readableLocaleActor, readableLocaleItem, refreshActorLocales, sealedLocaleItem
+  getLocaleActor, localeAccess, readableActorPack, refreshActorLocales
 } from "./actor-locale";
 import { catalog, nameHash, normalize, publicName, type Entry } from "./catalog";
 import {
@@ -174,13 +174,9 @@ export async function prepareActorLocales(sources: readonly Source[], current: L
   const targetState = (key: string) => {
     const target = actorLocaleTarget(key);
     const pack = target && packs.get(target.pack);
-    if (!target || !readableActorPack(pack) || game.packs?.get(target.pack) !== pack) return;
+    if (!target || !pack) return;
     const actor = documents.get(actorLocaleKey(target.pack, target.id)!);
-    if (!actor || !readableLocaleActor(actor)) return;
-    if (target.item === undefined) return "visible";
-    const item = actor.items.get(target.item);
-    if (item && sealedLocaleItem(item)) return "sealed";
-    if (item && readableLocaleItem(actor, item)) return "visible";
+    return localeAccess(pack,actor,target.item);
   };
   const admit = (code: string, key: string, value: Record<string, unknown>, at: string) => {
     if (targetState(key) === "visible") rows.push({ code, id: key, value, source: at });
