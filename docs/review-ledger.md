@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.44** | **P17B-GrowthSearchAndCombatPolish** | KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导 + `Ctrl+Space` 可拖拽全局检索与一键入书 + 标题栏整页多语言原文热切 + 大体型长柄冲锋夹击与桌面高频联动打磨：三档 XP 曲线（AoN 表 3–1/12–2）按出席名册均分与原子撤回、KM 式四步向导（FCB、每 4 级加点、`sticky` 技能点条、草稿跨步保留）、攻击方案「随属性推导 / 手填总值」（`A04` 主手/双手 1.5×/副手 0.5×/复合弓/天生攻击自动联动、手填不双加并提示待核）；`Ctrl+Space` 全局检索（5–30 条跨世界同步、中英混搜与全半角归一、严格 `J-02` 分派不伪装免费复制）、`library.ts` 预选本职与原生拖拽/一键入书、窗口标题栏 `[切换][弹出][关闭]` 整页原文热切（保留双语标题、纯视图零写库）；多格矩形夹击与大体型/长柄冲锋借机双模结算含免费摔绊（`AUD-BUG-06`）、靠墙四向寻锚点放大变形退回原格（`AUD-BUG-11`）、P13 智力吸取预算修正/超额专长/已读与豁免分离（`AUD-BUG-12`/`X-02`）、伙伴早操与自动继承 `OWNER`/旧 P3 召唤折叠（`AUD-BUG-13`/`15`）、非致命满额溢真伤 vs 再生、有限次数折磨、同名召唤批次短码与跨图通道抵达可见危害单次触发（`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`） | 101 文件 / 3,482 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | 待审核 |
+| **v1.4.44** | **P17B-GrowthSearchAndCombatPolish** | KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导 + `Ctrl+Space` 可拖拽全局检索与一键入书 + 标题栏整页多语言原文热切 + 大体型长柄冲锋夹击与桌面高频联动打磨：三档 XP 曲线（AoN 表 3–1/12–2）按出席名册均分与原子撤回、KM 式四步向导（FCB、每 4 级加点、`sticky` 技能点条、草稿跨步保留）、攻击方案「随属性推导 / 手填总值」（`A04` 主手/双手 1.5×/副手 0.5×/复合弓/天生攻击自动联动、手填不双加并提示待核）；`Ctrl+Space` 全局检索（5–30 条跨世界同步、中英混搜与全半角归一、严格 `J-02` 分派不伪装免费复制）、`library.ts` 预选本职与原生拖拽/一键入书、窗口标题栏 `[切换][弹出][关闭]` 整页原文热切（保留双语标题、纯视图零写库）；多格矩形夹击与大体型/长柄冲锋借机双模结算含免费摔绊（`AUD-BUG-06`）、靠墙四向寻锚点放大变形退回原格（`AUD-BUG-11`）、P13 智力吸取预算修正/超额专长/已读与豁免分离（`AUD-BUG-12`/`X-02`）、伙伴早操与自动继承 `OWNER`/旧 P3 召唤折叠（`AUD-BUG-13`/`15`）、非致命满额溢真伤 vs 再生、有限次数折磨、同名召唤批次短码与跨图通道抵达可见危害单次触发（`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`） | 101 文件 / 3,482 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.43** | **P17A-QuartermasterAndActionBars 特批定向补丁** | 按监督会话特批严格限定闭环 `P17A-R3-M1`（`drafts.ts`/`compact.ts` 导出 `syncNPCDraft` 同步非草稿 HP/临时 HP `baseline`/`source` 并收紧 `bindNative()` 同 `root` 守卫杜绝未重绘陈旧 DOM 覆盖远端）、`P17A-R3-M2`（`ledger.ts` 撤回含 `packDrops` 流水强检目标为现役 `roster().vault` 拦截跨库 `Blocked`）及 `P17A-R3-L1`～`L3`（`readableLoad()` 改用 `disclosed(vault, u)` 并获批于 `src/quarter/index.ts` 净增 10 行接入公库棋子/场景/参战者 `refreshLoads()` 缓存联动、`deliverReversal()` 标记写盘独立异常提示、同格慢拖放 ABA 单格修订号）（新增 11 项回归） | 95 文件 / 3,414 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 已验收封板 |
 | **v1.4.42** | **P17A-QuartermasterAndActionBars 复审补丁** | 闭环 `v1.4.41` 双盲复审全部 9 项：`P17A-R2-H1`～`H2`（保留全部 `dropped(a).actors` 参与重量锁定仅放行显式 `recover` 与 `Off` 杜绝失联/暂停卸包提前解锁；解耦可见重量与权威规则负重、禁止分配对承载人所有者不可读物品且失权后两端衍生规则恒等且零泄露）、`P17A-R2-M1`～`M5`（`clearEmptyLoads()` 仅针对现役公库并接入 `domain === "craft"` 解决换库清扫与造物取消退款冲突、NPC 紧凑卡切完整表单重建草稿基线并保留关窗/冲突保护、旧式宝箱扫库跳过零充能等 `!tradable` 物品同时保留未鉴定密封件、非公库宝箱分账遇 `roster.version` 并发冲突自动 `undoInTurn` 补偿）及 `P17A-R2-L1`～`L2`（撤回回执发送失败幂等补发、区分结构性重置代次支持独立格并发慢拖放）（新增 12 项回归） | 95 文件 / 3,403 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.41** | **P17A-QuartermasterAndActionBars 返工** | 闭环 `v1.4.40` 双盲审查全部 14 项：`P17A-H1`～`H4`（按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁、`Off` 档不阻断经济操作与正式 GM 回收失联/删除/暂停卸包行囊、按局部差量合并分摊保留不可见队友归属且玩家侧过滤 `!readableItem(i)`、`drafts.ts` 改回原值必检远端冲突且仅推进已回读确认字段支持可空数字字段）、`P17A-M1`～`M5`（旧式 `venue` 宝箱扫库跳过非装备/已装备/预留项、常驻品撤回发关联私密回执并优先于旧成交回执支持跨 GM 撤回、点名/扎营/分账确认与提交绑定 `roster().version`、整袋四币转运解耦单商品定价上限、动作条异步拖放核对布局代次防覆盖恢复默认）及 `P17A-L1`～`L5`（新增 32 项回归及 14.360 双端/冷重载真机复验） | 95 文件 / 3,391 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
@@ -99,7 +99,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.44 · P17B-GrowthSearchAndCombatPolish（KM 向导/XP/随属性方案 + 全局检索/原文热切 + 大体型冲锋夹击与桌面打磨）
+### [需返工] v1.4.44 · P17B-GrowthSearchAndCombatPolish（KM 向导/XP/随属性方案 + 全局检索/原文热切 + 大体型冲锋夹击与桌面打磨）
 - **交付版本**：`v1.4.44`（基于 `761bf3a`；请用 `git diff 761bf3a..HEAD` 核验）
 - **交付范围**：
   1. **KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导（`N03`/`A04`/`A17`/`A18`）**：世界级里程碑/XP 双模式与快/中/慢三档曲线（AoN 表 3–1/12–2）、按 CR 均分出席名册与原子撤回/编年史；重构 `wizard.ts` 为左固定概要 + 右四步（HP/FCB/4 级加点、`sticky` 紧凑双列技能表、专长/子选项、新环法术）且跨步保草稿；攻击方案支持「随属性推导 / 手填总值」（STR 17→18 联动主手/双手 1.5×/副手 0.5×/复合弓/天生攻击，手填不双加并提示待核，撤级完整复原）；
@@ -109,7 +109,28 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 101 个测试文件、**3,482 项全部通过**（较 `761bf3a` 新增 68 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端 12 组全场景回放通过（临时服/浏览器/目录已清）；两路 Gemini 4 Neon 独立复核问题均已修复。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（审查基线 `761bf3a..955cac9`，106 文件 +5,634/-674；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test` 101 文件 / 3,482 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，清单对齐 `1.4.44`、`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 2 High / 6 Medium / 2 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 3 Medium / 4 Low）；
+    - 经主管逐条核验源码仲裁，共确认 **`0 Critical / 2 High / 6 Medium / 5 Low`**，未达 `0 Critical / 0 High / 0 Medium` 封板门槛。
+  - **已确认通过的高危板块**：AoN 三档 XP 曲线/CR 奖励表与均分撤回/编年史隔离、KM 四步向导与撤级防护、标题栏整页原文热切零写库零 XSS 与 CSS 作用域、玩家检索权限与 `J-02` 分派不伪装免费复制、`AUD-BUG-06` 多格夹击与大体型/长柄冲锋借机双模、`AUD-BUG-11` 靠墙四向寻锚点与原格复原、`AUD-BUG-12`/`X-02` P13 智力吸取与已读/豁免分离、`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`（非致命溢出/再生、有限折磨、同名召唤短码、通道单次触发危害、操作权标注与 L2 能力清单）以及防返工/版本边界均通过。
+  - **High（2 项，须封板前闭环）**：
+    1. **`P17B-H1`（双盲独立重合命中：动态分包后 `tools/pack.mjs` 仅扫描 29 字节 `main.mjs` 存根，`checkPublicData` 发布合规门禁对 8 个真实业务 chunk 静默失效）**：`tools/pack.mjs:9`、`vite.config.mjs:8`、`src/library.ts:172,178,183`、`src/content/quick-actions.ts:285,294,344` — 新增动态导入使 `vite build` 拆出 9 个文件，`dist/pf1-reborn/main.mjs` 仅为 29 字节入口存根，~3.8 MB 业务逻辑落在另外 8 个 JS chunk；`tools/pack.mjs:9` 仍只读 `main.mjs` 传入 `checkPublicData()`。请遍历扫描 `dist/pf1-reborn/` 下全部 `.js`/`.mjs` 产物并验证相对导入目标存在（或在 `vite.config.mjs` 开启 `inlineDynamicImports: true` 恢复单文件产物）。
+    2. **`P17B-H2`（熊之坚韧 `bears-endurance` 只增加 `hp.max` 上限，未同步当前 `hp.value`，违反 PF1 原典体质加值增减生命规则）**：`src/character/rules.ts:204-208, 252`、`src/economy/ledger.ts:447-452`、`src/time/panel.ts:183-193` — 5 HD 角色当前生命 `15/30` 施加熊之坚韧（`+4 CON` → 上限 `+10`）后仅写 `system.timed.entries` 变成 `15/40`（应为 `25/40`）；期间治疗至满血后再到期/撤销未同步扣除当前 HP 亦会导致当前 HP 超上限或未正确归零。请在计时器施加、撤销与到期结算时统一按实得 CON 上限差值同步当前 `hp.value` 并纳入可逆账本（涵盖装备取高、残血、负向等级及随从场景）。
+  - **Medium（6 项，均须封板前闭环）**：
+    1. **`P17B-M1`（「一键加书 / 拖入法术区」放行神术准备职业写入 `known`，且显式职业筛选失效时被静默改选到兼职另一职业）**：`src/character/drop.ts:269`、`src/content/quick-actions.ts:239-258` — ① `drop.ts:269` 的 `(pick || b.book === "wizard" || spontaneous(b.book))` 与 `quick-actions.ts:244` 允许牧师/德鲁伊/圣武士/游侠写入 `known`（下次日常配置备法会被 `configure.ts:127` 静默清空）；② 用户显式选择 `context.book`（如术士三环未解锁）时，`bindings.length === 1` 回退会静默改写入兼职的法师法术书。请固定要求 `b.book === "wizard" || spontaneous(b.book)`，且显式指定职业/环级时严格匹配失败直接提示，不自动跨职改选。
+    2. **`P17B-M2`（随从 `OWNER` 继承仅在新建 `bind()` 时生效，换主人、解绑、绑定已有 NPC 或主人撤权时不同步 `ownership`）**：`src/core/followers.ts:21-24, 96-123`、`src/character/lifecycle.ts:56` — `writeLink()` 与 `syncFollower()` 完全不更新 `ownership`，导致换主/解绑/撤权后原玩家在 Foundry 原生层仍保留 `OWNER (3)` 权限，新主人或绑已有 NPC 的主人却无 `OWNER`。请在 `writeLink()` 与 `syncFollower()` 中同步收敛非 GM `ownership`（解绑重置 `{default: 0}`，绑定/换主对齐 `followerOwnership(master)`）。
+    3. **`P17B-M3`（持久天生攻击方案无 `routine` 时错误继承 BAB 迭代攻击，且唯一天生攻击遗漏 1.5× 力量伤害）**：`src/character/loadout.ts:212-218`、`src/lab/volley.ts:31-39`、`src/rules/loadout.ts:36-39` — ① `volley.ts:35` 对无 `routine` 的 `natural`/`secondary` 方案回退 `battle.strikes`，BAB ≥ +6 时错误产生 `0 / -5` 迭代攻击（PF1 天生攻击不随 BAB 获迭代次数）；② `strengthDamage()` 对唯一天生攻击只乘 ×1（与 `forms/mechanics.ts:31-40` 的 ×1.5 不一致）。请将无 `routine` 的天生攻击默认固定为单次 `[0]`，并支持显式「唯一天生攻击（×1.5 STR）」倍率字段。
+    4. **`P17B-M4`（复合弓随属性推导在力量不足评级时遗漏命中 `-2` 惩罚）**：`src/rules/loadout.ts:36-39`、`src/character/rules.ts:253-258` — `STR 14 (+2)` 使用 `compositeCap: 4` 的复合弓时伤害按 `+2` 计算，但未对命中扣除力量不足评级的 `-2` 惩罚（区分普通弓与评级 0 复合弓）。
+    5. **`P17B-M5`（法师升级向导新增新环法术无免费数量约束，可一次无限免费加入法术书）**：`src/character/growth-spells.ts:29-51, 77-82` — 仅校验了自发施法职业 `limit`，未按 PF1 规则区分法师每级 2 项免费法术（1 级 `3 + INT mod` 个 1 环）与额外抄录/GM 特批。
+    6. **`P17B-M6`（`Ctrl+Space` 快搜先按遍历顺序截断 `limit * 2` 再排序，导致世界或靠后合集的精确匹配被遗漏）**：`src/content/search.ts:193, 204-205`、`src/content/quick.ts:361, 389-392` — `limit = 5` 时合集前 10 条子串命中即提前 `break`，导致后续世界/合集中的完全精确同名条目根本无法进入排序。请将精确/前缀/模糊分级桶前移至收集阶段，确保精确匹配绝不被截断。
+  - **Low（5 项，建议顺手收敛）**：
+    1. **`P17B-L1`**：`src/character/wizard.ts:476-477` `saveLevel()` 计算升级后 HP 增量未像 `revert()` 第 520 行扣减 `5 * drainedLevels(actor)`。
+    2. **`P17B-L2`**：`src/character/wizard.ts:94, 321-339` 每 4 级属性加点隐藏域默认预选 `"str"`，应初始留空强制显式选择。
+    3. **`P17B-L3`**：`src/depth/party-invites.ts:100-102, 126-138` 公开点名玩家自投未限定仅承认最早一条合法回执，多标签重复提交时 GM 端可出现多按钮。
+    4. **`P17B-L4`**：`src/qol/routine.ts:48` 早操目标对随从强制要求调用者为主人 `OWNER`，可确认是否保持保守边界或放宽至出席队友施法者。
+    5. **`P17B-L5`（双审重合）**：`docs/p17b-growth-search-polish-acceptance.md:3` 文案“未改审查账本”与同提交新增 `docs/review-ledger.md` 记录不符，顺手修正。
 
 ---
 
