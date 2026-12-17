@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.35** | **P16.8B-MultiplayerAndLocks 返工** | 闭环 `v1.4.34` 双盲审查全部 16 项：`P16.8B-H1`～`H6`（无活动视野回退同层几何视线与 `delay` 独立公开先攻判定、多目标重复分配全力攻击去重、精准指纹纳入第三方夹击/擒抱/`worldTime` 计时与 `selfTarget` 独立资格快照、模态交互移出 `turnWrite` 且取消不占位、治疗重算复核 `undead` 与最新伤病快照、手动结案/删卡解绑不再死锁归档）、`P16.8B-M1`～`M5`（`chargeState`/`reservation` 放行 `issuedSummon`、`owner()` 校验随从主人 `OWNER` 与 `!suspended`、油腻术等 `assist` 改判失败清 `magic.end`、被挤出 20 场战报保留 `finalPhase` 映射、危害索引读失败有限退避与事件唤醒重建）及 `P16.8B-L1`～`L5`（另修同值治疗重算空更新误报；新增 41 项回归及 14.360 八组双端真机复验） | 89 文件 / 3,251 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
+| **v1.4.35** | **P16.8B-MultiplayerAndLocks 返工** | 闭环 `v1.4.34` 双盲审查全部 16 项：`P16.8B-H1`～`H6`（无活动视野回退同层几何视线与 `delay` 独立公开先攻判定、多目标重复分配全力攻击去重、精准指纹纳入第三方夹击/擒抱/`worldTime` 计时与 `selfTarget` 独立资格快照、模态交互移出 `turnWrite` 且取消不占位、治疗重算复核 `undead` 与最新伤病快照、手动结案/删卡解绑不再死锁归档）、`P16.8B-M1`～`M5`（`chargeState`/`reservation` 放行 `issuedSummon`、`owner()` 校验随从主人 `OWNER` 与 `!suspended`、油腻术等 `assist` 改判失败清 `magic.end`、被挤出 20 场战报保留 `finalPhase` 映射、危害索引读失败有限退避与事件唤醒重建）及 `P16.8B-L1`～`L5`（另修同值治疗重算空更新误报；新增 41 项回归及 14.360 八组双端真机复验） | 89 文件 / 3,251 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.34** | **P16.8B-MultiplayerAndLocks** | 跨阶段一致性清零下篇（多人战斗自治 + 聊天卡抗微移与治疗改判 + 跨模块死锁解除与首跑 `B05` 五轮对账）：玩家 HUD/角色卡意图自治通道（切武器/姿态/单打含关联 Boss/全力/施法/特技/资源池/延迟预备/结束回合，严守 GM 单写锁与单审批）、开放关联 Boss 与 `masterLink` 伙伴/`issuedSummon` 召唤物攻击、世界×个人自动化降级上限；聊天卡精准指纹抗旁观者微移与 `combatPrivate` 草案持久化、治疗法术绿字预览与改判防反扣血、共享原骰事实改判与全力换目标及超时查账；拆分 `containerId`/`appraiserId` 解除未鉴定跨人/宝箱死锁与密封转交、变形跨图保留与仅活动场景冲突校验、召唤物踩陷阱与 50 异图零账本读场景内存索引、限次奇物与商贸货转手保真、GM 交接/20 场归档/编年史跨设备去噪与生产除“测试”字样；完成 `B05` 固定五轮手算对账（91→91→79→71→66） | 87 文件 / 3,210 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.33** | **P16.8A-CoreConsistency 特批定向补丁** | 按监督会话特批严格限定闭环 `P16.8A-R3-H1`（关追踪攻击遇任何战斗池/神导术消耗源在审前与落盘前均转 `Manual` 手裁，共享回执严格白名单剔除 `uses`/`tactics`/私有事件键并整条替换清除旧回执残留）、`P16.8A-R3-M1`～`M3`（非当前行动者未提交防御姿态与擒抱目标均停下手裁、审批期间复核目标生物类型/亚种/亡灵/绑定特征变化拦截 `Conflict`）及 `P16.8A-R3-L1`～`L2`（过期按轮召唤入新遭遇后显式 `dismiss` 报 `Conflict`、零实损补封死分支与 `plan()` `newSeal` 契约一致可达）（新增 14 项回归） | 85 文件 / 3,156 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 已验收封板 |
 | **v1.4.32** | **P16.8A-CoreConsistency 复审补丁** | 闭环 `v1.4.31` 复审全部 10 项：`P16.8A-R2-H1`（关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及撤回，旧回执无法对称表达的制裁首击与未提交防御姿态明确停下手裁）、`P16.8A-R2-M1`～`M6`（按 `b.round === undefined` 统一区分按秒变形批次并保护脱战跳过/扎营/新遭遇、`drainClock()` 冻结失败窗口 + 有界批处理最多 8 窗口 + 回拨安全重扫、`minimumNonlethal` 清 `m1Head` 并监听 `nonlethal`/`stable`/`dead`、战外/关追踪真实掉血解除稳定并对称撤回、`treat()` 创建事件预设 `e.private = true` 杜绝战报泄露、关追踪豁免与当前行动者倒地解耦）及 `P16.8A-R2-L1`～`L3`（新增 30 项回归） | 85 文件 / 3,142 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
@@ -90,7 +90,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.35 · P16.8B-MultiplayerAndLocks 第一轮双盲审查收口补丁
+### [需返工] v1.4.35 · P16.8B-MultiplayerAndLocks 第一轮双盲审查收口补丁
 - **交付版本**：`v1.4.35`（基于 `c4db8d1`；请用 `git diff c4db8d1..HEAD` 核验）
 - **本轮返工范围（闭环 `v1.4.34` 双盲审查全部 6 High + 5 Medium + 5 Low 及实机发现同值治疗空更新误报）**：
   - `P16.8B-H1`～`H6`：开视野地图 GM 未选中时回退同层几何视线并保留 GM 复核、`delay` 独立按公开先攻顺序判定；多目标重复分配全力攻击（如 `[A, B, A, B]`）去重比对参与者并保留逐击目标序列；精准指纹纳入第三方夹击、第三方擒抱与相关对象 `worldTime` 计时变化，`selfTarget` 单独校验施法资格/位置/槽位/CL/DC；破隐/专注/姿态特批模态弹窗移出全局 `turnWrite` 锁且取消不占位支持再批；治疗卡重算复核 `undead` 变更（转手裁）并按当前伤病快照重建不覆盖挂卡期新增异常（另修同值草案空更新跳过、真拒写仍报错）；手工结案与删消息解绑不再阻塞 20 场归档，离线孤立草案支持正式 GM 核对显式处置；
@@ -99,7 +99,21 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 89 个测试文件、**3,251 项全部通过**（较 `v1.4.34` 新增 41 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端 8 组全场景回放通过（临时服/浏览器/目录已清）；Gemini 4 Neon 独立只读复核 16 项及追加修复未见残留问题。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `c4db8d1..13cac33`，42 文件 +1,510/-361；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=2 npm test` 89 文件 / 3,251 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，清单对齐 `1.4.35`、`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 1 High / 3 Medium / 2 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 1 Medium / 2 Low）；
+    - 经主管逐条核验源码仲裁，确认 `v1.4.34` 的 `H1`、`H2`、`H5`、`M1`～`M5`、`L1`～`L5`、同值草案空更新修复及版本/防返工边界均已闭环；仅在 `H3`/`H4`/`H6` 返工实现中残留 **`0 Critical / 0 High / 5 Medium / 3 Low`**，未达 `0 Critical / 0 High / 0 Medium` 封板门槛，建议下一轮小补丁一次性清零封板。
+  - **Medium（5 项，均须封板前闭环）**：
+    1. **`P16.8B-R2-M1`（`H3` 夹击指纹按当前激活武器而非逐击实际方案计算）**：`src/lab/card-snapshot.ts:76-83`、`src/lab/battle-state.ts:197-208`、`src/lab/volley.ts:175-195` — `flanking(c, from, to)` 依赖 `canFlank(c, from)` 中 `selected(from.actor)?.style !== "bow"`；当角色当前方案为弓而 `volley()` 使用近战方案（混合套路或指定非当前近战方案）时，指纹中夹击恒为 `false`，第三方夹击盟友移开后仍判 `"ready"` 盲写过时 `+2` 夹击。请在 `card-snapshot.ts` 中独立于当前 `selected()` 的弓样式直接记录第三方对 `(from, to)` 的可夹击盟友贡献（或按实际逐击方案计算夹击依赖）。
+    2. **`P16.8B-R2-M2`（`H6` 删除待审聊天消息自动解绑草案未校验 `pending(c)` / `applying` / `undoing` 与未落终态私有收据）**：`src/lab/cards.ts:141-172`（对比 `:598-604` 与 `archives.ts:104-137`） — 结算卡处于 `applying`/`undoing` 中断期间若 GM 删除该聊天消息，`detachDeletedCard()` 未校验活战斗未结写入/撤回即直接将草案置为 `"discarded"`，导致 `handoffCombat()` 漏报待处置草案且分击卡撤回恢复后余击被静默丢弃。请在该路径同步校验 `readyForPrivate(c)`、`!projectedLog(c).some(unresolved)` 与无未落终态收据，否则仅 `cards.delete(message.id)` 解除内存活卡、保留 `"review"` 交由 `handoffCombat()`/`closeArchiveDraft()` 显式结案。
+    3. **`P16.8B-R2-M3`（`H6` `cleanArchive()` 清理事件收据后，已靠终态事件结案但仍留 `state: "review"` 的草案在 `handoffCombat()` 中复活）**：`src/lab/archives.ts:83-101, 227-280`、`src/lab/card-record.ts:84-96` — 卡片事件已 `done` 或经 `closeManually()` 结案时，若草案仍保留 `state: "review"` 且 `record.first === 0`，清理事件收据（`pruneCombatPrivate`）后 `related` 为空，`progress(r, [])` 回退使用 `record.first`，使已结案卡片重新显示为待处理未结草案。请在 `cleanArchive()` 删收据前（或 `closeManually()` 时）将已由终态事件证明结束的 `review` 草案持久化为明确终态（保留原骰与审计信息），并补测清理后再次 `handoffCombat()`。
+    4. **`P16.8B-R2-M4`（`H3` `selfTarget` 的 `casterInputs()` 遗漏消耗品魔杖/卷轴余量与激活装备状态）**：`src/lab/card-snapshot.ts:30-49, 60-66` — `casterInputs()` 仅纳入带 `system.technique` 的物品，对自目标施放魔杖/卷轴法术（`system.product?.recipe`）或切换激活武器/装备状态未纳入 `sourceImage`，导致消耗/丢弃对应卷轴/魔杖或切换激活装备后 `compare()` 返 `"changed"` 而非 `"expired"`。请将角色激活方案及带 `product`/已穿戴机械物品的关键快照纳入 `casterInputs()`（仍排除无关背包整理）。
+    5. **`P16.8B-R2-M5`（`H4` `spendResource()` 及部分意图路径在确定性业务前置校验前执行 `claim()`）**：`src/content/panel.ts:47-55`、`src/lab/intents.ts:137-194` — `spendResource()` 在 `turnWrite` 内先 `await ensureSettled()` 与 `await claim()`，随后才做 `guard(a, expected)`、`roundKey(a) !== round` 与余量检查；若并发变更触发确定性拒写，原请求凭据已被永久占位。请将确定性前置校验提前至 `claim()` 之前，并在 `claim()` 后复核一次。
+  - **Low（3 项，建议顺手收敛）**：
+    1. **`P16.8B-R2-L1`**：`src/lab/intents.ts:60-65, 120` `publicMember()` 包含 `unseen()` 检查，导致玩家对公开先攻表中处于 `veil` 状态的成员发起 `delay` 时在 GM 端被静默拦截（无核准按钮）；将 `unseen()` 下移至 `targetsFor()` 即可。
+    2. **`P16.8B-R2-L2`**：`src/spells/cast.ts:534, 561-565`、`src/lab/outcomes.ts:73, 99-113` 治疗卡重算或 GM 改判治疗量后，摘要与 HP 变化反映新值但 `row.detail` 仍复用初始治疗量文案。
+    3. **`P16.8B-R2-L3`**：`src/lab/archives.ts:401, 467-482` 交接区标题仍写「交接检查（只读）」，实际已含可持久化处置草案按钮，建议改为「交接检查与待审处置」。
 
 ---
 
