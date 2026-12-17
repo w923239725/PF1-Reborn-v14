@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.45** | **P17B-GrowthSearchAndCombatPolish 返工** | 闭环 `v1.4.44` 双盲审查全部 13 项：`P17B-H1`～`H2`（新增 `tools/public-bundle.mjs` 递归扫描全部 9 个分包 JS/MJS 与静态/动态引用合法性；熊之坚韧按受装备/GM 覆写/负级影响后的有效上限差额同步增减当前 `hp.value`、计时与生命同笔写入可逆撤回且旧计时只收上限）、`P17B-M1`～`M6`（仅法师与自发职业写入 `known` 且显式 `book` 不可用不换书、换主/解绑/绑已有 NPC/撤权全链路同步随从原生 `ownership`、天生攻击不吃 BAB 迭代且唯一主攻 1.5× 力量、复合弓力不足扣 `-2` 命中、法师 1 级免费戏法+`3+INT` 与每级跨环 2 项免费约束且不受临时智力干扰、快搜分精确/前缀/子串三档不因先满截断后置精确项）及 `P17B-L1`～`L5`（新增 58 项回归及 14.360 六组双端真机复验） | 104 文件 / 3,540 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | 待审核 |
 | **v1.4.44** | **P17B-GrowthSearchAndCombatPolish** | KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导 + `Ctrl+Space` 可拖拽全局检索与一键入书 + 标题栏整页多语言原文热切 + 大体型长柄冲锋夹击与桌面高频联动打磨：三档 XP 曲线（AoN 表 3–1/12–2）按出席名册均分与原子撤回、KM 式四步向导（FCB、每 4 级加点、`sticky` 技能点条、草稿跨步保留）、攻击方案「随属性推导 / 手填总值」（`A04` 主手/双手 1.5×/副手 0.5×/复合弓/天生攻击自动联动、手填不双加并提示待核）；`Ctrl+Space` 全局检索（5–30 条跨世界同步、中英混搜与全半角归一、严格 `J-02` 分派不伪装免费复制）、`library.ts` 预选本职与原生拖拽/一键入书、窗口标题栏 `[切换][弹出][关闭]` 整页原文热切（保留双语标题、纯视图零写库）；多格矩形夹击与大体型/长柄冲锋借机双模结算含免费摔绊（`AUD-BUG-06`）、靠墙四向寻锚点放大变形退回原格（`AUD-BUG-11`）、P13 智力吸取预算修正/超额专长/已读与豁免分离（`AUD-BUG-12`/`X-02`）、伙伴早操与自动继承 `OWNER`/旧 P3 召唤折叠（`AUD-BUG-13`/`15`）、非致命满额溢真伤 vs 再生、有限次数折磨、同名召唤批次短码与跨图通道抵达可见危害单次触发（`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`） | 101 文件 / 3,482 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.43** | **P17A-QuartermasterAndActionBars 特批定向补丁** | 按监督会话特批严格限定闭环 `P17A-R3-M1`（`drafts.ts`/`compact.ts` 导出 `syncNPCDraft` 同步非草稿 HP/临时 HP `baseline`/`source` 并收紧 `bindNative()` 同 `root` 守卫杜绝未重绘陈旧 DOM 覆盖远端）、`P17A-R3-M2`（`ledger.ts` 撤回含 `packDrops` 流水强检目标为现役 `roster().vault` 拦截跨库 `Blocked`）及 `P17A-R3-L1`～`L3`（`readableLoad()` 改用 `disclosed(vault, u)` 并获批于 `src/quarter/index.ts` 净增 10 行接入公库棋子/场景/参战者 `refreshLoads()` 缓存联动、`deliverReversal()` 标记写盘独立异常提示、同格慢拖放 ABA 单格修订号）（新增 11 项回归） | 95 文件 / 3,414 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 已验收封板 |
 | **v1.4.42** | **P17A-QuartermasterAndActionBars 复审补丁** | 闭环 `v1.4.41` 双盲复审全部 9 项：`P17A-R2-H1`～`H2`（保留全部 `dropped(a).actors` 参与重量锁定仅放行显式 `recover` 与 `Off` 杜绝失联/暂停卸包提前解锁；解耦可见重量与权威规则负重、禁止分配对承载人所有者不可读物品且失权后两端衍生规则恒等且零泄露）、`P17A-R2-M1`～`M5`（`clearEmptyLoads()` 仅针对现役公库并接入 `domain === "craft"` 解决换库清扫与造物取消退款冲突、NPC 紧凑卡切完整表单重建草稿基线并保留关窗/冲突保护、旧式宝箱扫库跳过零充能等 `!tradable` 物品同时保留未鉴定密封件、非公库宝箱分账遇 `roster.version` 并发冲突自动 `undoInTurn` 补偿）及 `P17A-R2-L1`～`L2`（撤回回执发送失败幂等补发、区分结构性重置代次支持独立格并发慢拖放）（新增 12 项回归） | 95 文件 / 3,403 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
@@ -98,6 +99,19 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.45 · P17B-GrowthSearchAndCombatPolish 第一轮双盲审查收口补丁
+- **交付版本**：`v1.4.45`（基于 `3f732b8`；请用 `git diff 3f732b8..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.4.44` 双盲审查全部 2 High + 6 Medium + 5 Low 及复核补充 2 边界）**：
+  - `P17B-H1` & `P17B-H2`（High）：新增 `tools/public-bundle.mjs` 并在 `tools/pack.mjs` 递归扫描 `dist/pf1-reborn/` 全部 9 个 JS/MJS 分包及其静态/动态导入与再导出合法性；熊之坚韧按受装备/GM 覆写/负级影响后的有效上限差额在施加、到期与撤回时同步增减当前 `hp.value`（计时与生命同笔写入可逆撤回，保留后续伤害/治疗且不抵消非致命伤，旧计时仅收回上限）；
+  - `P17B-M1`～`M6`（Medium）：仅法师与自发职业写入 `known`（神术准备职业提示直接预备，显式指定职业/环级失配绝不静默换书）；随从绑定已有 NPC、换主、解绑、主人权限变化/删除及重连全链路同步原生 `ownership`（兼容旧 `bond`，战斗中先撤失权）；无明确次数天生攻击不吃 BAB 迭代，唯一天生主攻 1.5× 正力量加值（不干扰备选方案），复合弓力不足评级扣 `-2` 命中；法师 1 级自动加入获准核心戏法 + 首环 `3 + 永久 INT mod` 免费上限、此后每级跨可施环级合计 2 项免费（不受临时智力干扰）；`Ctrl+Space` 快搜按精确/前缀/子串三档取前项杜绝后置精确匹配被早期截断；
+  - `P17B-L1`～`L5`（Low）：`saveLevel()`/预览/撤级统一扣除 `5 * drainedLevels(actor)`；4 级属性加点初始留空须显式选择；公开点名仅允许核准同一邀请最早合法回执；随从早操按申请玩家对主人 `OWNER` 复核；校正验收首段文案；版本统一 `1.4.45`（兼容 `1.4.44`，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），新增 `RELEASE_NOTES_v1.4.45.md`，未触碰 `P17C`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 104 个测试文件、**3,540 项全部通过**（较 `v1.4.44` 新增 58 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 及 9 个产物脚本与 ZIP 逐字节核对全绿；Foundry 14.360 无头双端 6 组真机回放通过（临时服/浏览器/目录已清）；两路 Gemini 4 Neon 只读复核补充 2 处已修复并复验。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [需返工] v1.4.44 · P17B-GrowthSearchAndCombatPolish（KM 向导/XP/随属性方案 + 全局检索/原文热切 + 大体型冲锋夹击与桌面打磨）
 - **交付版本**：`v1.4.44`（基于 `761bf3a`；请用 `git diff 761bf3a..HEAD` 核验）

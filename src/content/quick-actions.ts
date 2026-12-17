@@ -1,4 +1,4 @@
-import { addDropTemplate, dropTarget, dropTemplate } from "../character/drop";
+import { addDropTemplate, dailyPreparationNotice, dropTarget, dropTemplate, noBookNotice, writesKnown } from "../character/drop";
 import { character, designated, type Actor } from "../character/actor";
 import { casting } from "../character/daily";
 import { searchCatalog, itemTypes, type CatalogHit } from "./search";
@@ -243,11 +243,17 @@ export async function acquireQuick(hit:QuickHit,mode:"book"|"card",context:Quick
   if (!item || !dropTemplate(item) || row.stock || row.unidentified || quickBlocked(row) && !designated()) throw deny();
   if (mode==="card") return addDropTemplate(a,row.uuid,{mode});
   if (row.type!=="spell") throw deny();
-  const bindings=learnable(a,row);
+  const matching=learnable(a,row).filter(b=>(context.book===undefined || b.book===context.book) &&
+    (context.level===undefined || b.level===context.level));
+  const bindings=matching.filter(b=>writesKnown(b.book));
+  if (!bindings.length) {
+    if (matching.length) return ui.notifications.info(dailyPreparationNotice());
+    if (context.book!==undefined || context.level!==undefined) return ui.notifications.info(noBookNotice(true));
+    throw new LabError("NoSlots");
+  }
   const preferred=context.book??currentQuickBook(a);
-  let selected=bindings.find(b=>b.book===preferred && (context.level===undefined || context.level===b.level));
-  if (!selected && bindings.length===1) selected=bindings[0];
-  if (!selected && bindings.length) {
+  let selected=bindings.length===1?bindings[0]:bindings.find(b=>b.book===preferred);
+  if (!selected) {
     const pick=await input(quickSay("选择法术书与环级","Select spellbook and circle"),
       `<select name="binding" required>${bindings.map((b,i)=>`<option value="${i}">${esc(tr(b.book))} · ${b.level}</option>`).join("")}</select>`);
     if (!pick) return;

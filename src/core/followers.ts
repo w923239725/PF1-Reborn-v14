@@ -18,9 +18,60 @@ const name=(k:MasterLink["kind"])=>cn()?({companion:"动物伙伴",familiar:"魔
 type Choice=Pick<MasterLink,"kind"|"master"|"offset"|"growth"|"evolutionPoints">;
 const conflict=()=>new LabError("Conflict");
 const validMaster=(a:Actor)=>a.type==="character" && !a.isToken && !a.system.masterLink && !a.system.bond && a.isOwner && searchable(a);
-export function followerOwnership(master:Actor) {
-  const owners=[...game.users.values()].filter(u=>!u.isGM && master.testUserPermission(u,"OWNER"));
-  return {...Object.fromEntries(owners.map(u=>[u.id,3])),default:0};
+const boundFollowers=new WeakSet<Actor>();
+const followerWrites=new WeakMap<Actor,Promise<void>>();
+const writing=new WeakMap<Actor,MasterLink|null>();
+export function followerOwnership(master?:Actor):Record<string,number> {
+  const ownership:Record<string,number>={default:0};
+  if (master) for (const u of game.users.values())
+    if (!u.isGM && master.testUserPermission(u,"OWNER")) ownership[u.id]=3;
+  return ownership;
+}
+function ownershipChange(pet:Actor,master?:Actor,revokeOnly=false) {
+  const current=pet.ownership??{default:0},next=followerOwnership(master);
+  const entries=Object.entries(current);
+  for (const [id,level] of entries)
+    if (id!=="default" && typeof level==="number" && game.users.get(id)?.isGM) next[id]=level;
+  if (revokeOnly) {
+    const losesOwner=(current.default??0)>=3 || entries.some(([id,level])=>
+      id!=="default" && typeof level==="number" && level>=3 && next[id]!==3 && !game.users.get(id)?.isGM);
+    if (!losesOwner) return;
+    for (const u of game.users.values())
+      if (!u.isGM && next[u.id]===3 && !pet.testUserPermission(u,"OWNER")) delete next[u.id];
+  }
+  return equal(next,current)?undefined:next;
+}
+const validFollower=(pet:Actor)=>pet.type==="npc" && !pet.isToken && !pet.system.build &&
+  pet.system.venue==="none" && game.actors.get(pet.id)===pet;
+function linkedMaster(id:string) {
+  const master=game.actors.get(id);
+  return master && validMaster(master)?master:undefined;
+}
+async function updateFollower(pet:Actor,write:()=>Promise<void>) {
+  if (followerWrites.has(pet)) throw conflict();
+  let finish!:()=>void;
+  followerWrites.set(pet,new Promise<void>(resolve=>{finish=resolve;}));
+  try { await write(); }
+  finally {followerWrites.delete(pet);finish();}
+}
+export async function syncFollowerOwnership(pet:Actor,revokeOnly=false) {
+  const inFlight=followerWrites.get(pet);
+  if (revokeOnly && inFlight) {
+    await inFlight;
+    return syncFollowerOwnership(pet,true);
+  }
+  const link=pet.system.masterLink??pet.system.bond;
+  if (!validFollower(pet) || !link && !boundFollowers.has(pet)) return;
+  if (link) boundFollowers.add(pet);
+  const master=link?linkedMaster(link.master):undefined;
+  const next=ownershipChange(pet,master,revokeOnly || occupied(pet,master));
+  if (next) {
+    requireDirector();
+    await updateFollower(pet,async()=>{
+      if (!await pet.update({"==ownership":next}) || !equal(pet.ownership,next)) throw new LabError("Uncertain");
+    });
+  }
+  if (!link && !pet.system.masterLink && !pet.system.bond) boundFollowers.delete(pet);
 }
 export function deriveLink(master:Actor,choice:Choice,max=master.system.hp.max):MasterLink {
   const hero=master.system.build?character(master):undefined;
@@ -33,7 +84,6 @@ export function deriveLink(master:Actor,choice:Choice,max=master.system.hp.max):
     ranks:familiar?Object.fromEntries((hero?.ranks??[]).filter(r=>r.rank>0).map(r=>[r.id,r.rank])):{},
     evolutionPoints:choice.kind==="eidolon"?choice.evolutionPoints:0});
 }
-const writing=new WeakMap<Actor,MasterLink|null>();
 export function internalLink(a:Actor,next:MasterLink|null|undefined,userId:string) {
   if (!writing.has(a) || userId!==game.user.id || !equal(next,writing.get(a))) return false;
   requireDirector();
@@ -45,8 +95,8 @@ export function occupied(pet:Actor,master?:Actor) {
 }
 function mayBind(pet:Actor,master?:Actor) {
   requireDirector();
-  if (!pet.isOwner || pet.type!=="npc" || pet.isToken || pet.system.venue!=="none" || pet.system.build || pet.system.bond ||
-      game.actors.get(pet.id)!==pet || master && (!validMaster(master) || game.actors.get(master.id)!==master) ||
+  if (!pet.isOwner || !validFollower(pet) || pet.system.bond ||
+      master && (!validMaster(master) || game.actors.get(master.id)!==master) ||
       occupied(pet,master)) throw new LabError("Blocked");
 }
 function freezeCompanion(pet:Actor,next:MasterLink) {
@@ -93,17 +143,24 @@ export function followerPreview(pet:Actor,master:Actor,max:number) {
   const {value}=legacyCompanionVitals(pet,rank);
   return {value,masterLink,bond:rank?{master:bond.master,rank}:{...bond,suspended:true},suspended:!rank};
 }
-async function writeLink(pet:Actor,next:MasterLink|null) {
+async function writeLink(pet:Actor,next:MasterLink|null,master?:Actor) {
   const hp=linkedHP(pet,next);
+  const ownership=ownershipChange(pet,master);
   const patch:Record<string,unknown>={"system.==masterLink":next};
+  if (ownership) patch["==ownership"]=ownership;
   if (healthState(pet)==="dead") patch["system.survival.dead"]=true;
   if (hp!==pet.system.hp.value) Object.assign(patch,{"system.hp.value":hp},invalidateHealth);
-  writing.set(pet,next);
-  try {
-    if (!await pet.update(patch) ||
-        !equal(pet.system.masterLink,next) || pet.system.hp.value!==hp ||
-        patch["system.survival.dead"] && !pet.system.survival.dead) throw new LabError("Uncertain");
-  } finally {writing.delete(pet);}
+  await updateFollower(pet,async()=>{
+    writing.set(pet,next);
+    try {
+      if (!await pet.update(patch) ||
+          !equal(pet.system.masterLink,next) || pet.system.hp.value!==hp ||
+          ownership && !equal(pet.ownership,ownership) ||
+          patch["system.survival.dead"] && !pet.system.survival.dead) throw new LabError("Uncertain");
+      if (next) boundFollowers.add(pet);
+      else boundFollowers.delete(pet);
+    } finally {writing.delete(pet);}
+  });
 }
 export async function setMaster(pet:Actor,expected:string,choice:Choice|null,request?:LabMessage) {
   requireDirector();
@@ -112,18 +169,19 @@ export async function setMaster(pet:Actor,expected:string,choice:Choice|null,req
     if (stamp(pet)!==expected || choice && !master) throw conflict();
     mayBind(pet,master);
     if (request) verifyRequest(request,pet,master);
-    await writeLink(pet,master && choice?freezeCompanion(pet,deriveLink(master,choice)):null);
+    await writeLink(pet,master && choice?freezeCompanion(pet,deriveLink(master,choice)):null,master);
   });
 }
 export async function syncFollower(pet:Actor) {
-  if (!pet.system.masterLink) return;
+  if (!pet.system.masterLink) return syncFollowerOwnership(pet);
+  if (!validFollower(pet) || pet.system.bond) return;
+  const master=linkedMaster(pet.system.masterLink.master);
+  if (occupied(pet,master)) return syncFollowerOwnership(pet,true);
   const prior=masterSchema.parse(pet.system.masterLink);
-  const master=game.actors.get(prior.master);
-  if (occupied(pet,master)) return;
   const next=syncedLink(pet,prior,master);
-  if (equal(next,prior)) return;
-  mayBind(pet,master && validMaster(master)?master:undefined);
-  await writeLink(pet,next);
+  if (equal(next,prior)) return syncFollowerOwnership(pet);
+  mayBind(pet,master);
+  await writeLink(pet,next,master);
 }
 function verifyRequest(m:LabMessage,pet:Actor,master?:Actor) {
   requireDirector();

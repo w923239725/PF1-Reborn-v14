@@ -243,15 +243,23 @@ function protectsUndo(a:Actor, raw:Data) {
     undo.daily===JSON.stringify([raw.spellSlots,raw.lastRest,raw.extensions,raw.rulings]);
 }
 
+export const writesKnown=(book:Book)=>book==="wizard" || spontaneous(book);
+export const dailyPreparationNotice=()=>say("该职业在日常法术配置中预备，无需加入已知法术。",
+  "This class prepares spells in daily spell setup; no known spells need to be added.");
+export const noBookNotice=(explicit:boolean)=>explicit?
+  say("指定的职业或环级没有可用法术书。","No eligible class spellbook matches the selected class or circle."):
+  say("没有可用的职业法术书。","No eligible class spellbook.");
+
 function bookPlan(a:Actor,s:SpellDefinition|undefined,hero?:Derived,pick?:{book?:Book;level?:number}):BookPlan {
   if (s && extensionId(s.id) && verifySpell(s.id,readers(a))!==s) throw blocked();
   const reference = pick?say("未修改法术书","Spellbook unchanged"):say("仅保留法术参考","Kept as a spell reference");
-  const bindings = s && hero ? s.bindings.filter(b=>(pick || b.book==="wizard" || spontaneous(b.book)) &&
-    (!pick?.book || b.book===pick.book) && (pick?.level===undefined || b.level===pick.level) &&
+  const usable = s && hero ? s.bindings.filter(b=>
+    (pick?.book===undefined || b.book===pick.book) && (pick?.level===undefined || b.level===pick.level) &&
     casting(hero,b.book,b.level).unlocked) : [];
+  const bindings = usable.filter(b=>writesKnown(b.book));
   if (!s || !hero || bindings.length!==1) return {notice:`${reference} · ${bindings.length>1
     ? say("多个职业可用，请手动选择法术书","Multiple eligible classes; choose the book manually")
-    : say("没有唯一可用的职业法术书","No eligible class spellbook")}`};
+    : usable.length ? dailyPreparationNotice() : noBookNotice(pick?.book!==undefined || pick?.level!==undefined)}`};
   const {book,level} = bindings[0];
   const key = slotKey(book,level);
   const row = a.system.spellSlots[key];
@@ -423,7 +431,11 @@ export function initDrops() {
       if (busy.has(a.uuid)) return;
       const bookZone=(event.target as Element|null)?.closest?.("[data-dashboard-panel=spell],[data-quick-book]");
       const circle=bookZone?.querySelector<HTMLSelectElement>("[data-dashboard-circle]")?.selectedOptions[0];
-      const [book,level]=circle?Object.keys(a.system.spellSlots).sort((x,y)=>x.localeCompare(y))[Number(circle.value)]?.split("-")??[]:[];
+      const [book,level]=circle?.value?Object.keys(a.system.spellSlots).sort((x,y)=>x.localeCompare(y))[Number(circle.value)]?.split("-")??[]:[];
+      if (circle && (!isBook(book) || !/^[0-9]$/.test(level??""))) {
+        ui.notifications.info(noBookNotice(true));
+        return;
+      }
       const intent:DropIntent=bookZone?{mode:"book",...(isBook(book) && {book,level:Number(level)})}:
         {mode:typeof data.pf1Quick==="string"?"card":"auto"};
       void addDropTemplate(a,data.uuid,intent).catch(error=>{

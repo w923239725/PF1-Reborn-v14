@@ -146,6 +146,37 @@ it("rechecks the player's master permission after staging the batch and does not
   expect(readLog().at(-1)).toMatchObject({phase:"undone"});
 });
 
+it.each(["masterLink","bond"])("uses the requesting player, not the reviewing GM, for %s targets",async link=>{
+  const {gm,caster,owner,actor,settings,request,message,doc,readLog}=fixture();
+  const master=actor(id(21)),follower=actor(id(22),"npc",{[link]:{master:master.id,rank:5}});
+  settings.partyRoster.members=[master.id];
+  const queue=request(follower),{revision}=planRoutine(queue,owner);
+  const m=message(queue,revision);
+  master.permissions.set(owner.id,2);
+  game.user=owner;
+  expect(roster().targets.map(a=>a.id)).not.toContain(follower.id);
+  expect(()=>planRoutine(queue)).toThrow("Blocked");
+  game.user=gm;
+  expect(roster().targets.map(a=>a.id)).toContain(follower.id);
+  await expect(settleRoutine(queue,revision,m)).rejects.toMatchObject({code:"Blocked"});
+  expect(readLog()).toEqual([]);
+
+  master.permissions.set(owner.id,3);
+  const update=doc.update;
+  doc.update=async data=>{
+    const saved=await update(data);
+    if (readLog().at(-1)?.phase==="applying") {
+      master.permissions.set(owner.id,2);
+      owner.isGM=true;
+    }
+    return saved;
+  };
+  await expect(settleRoutine(queue,revision,m)).rejects.toMatchObject({code:"Blocked"});
+  expect(caster.system.spellSlots["wizard-1"].spent).toEqual([]);
+  expect(follower.system.timed.entries).toEqual([]);
+  expect(readLog().at(-1)).toMatchObject({phase:"undone"});
+});
+
 it("uses the highest enhancement for all six abilities and restores derivation when the timers are removed",()=>{
   const {caster}=fixture();
   const belt={kind:"gear",contentId:"magic-belt-of-mighty-constitution-6",

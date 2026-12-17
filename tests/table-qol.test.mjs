@@ -62,6 +62,8 @@ function fixture(){
         else (this.flags??={})[k]=copy(value);
       }
       if(data["system.timed.entries"])this.system.timed.entries=copy(data["system.timed.entries"]);
+      if("system.hp.value" in data)this.system.hp.value=data["system.hp.value"];
+      for(const key of ["dead","stable"])if(`system.survival.${key}` in data)this.system.survival[key]=data[`system.survival.${key}`];
       if(data["system.wallet"])this.system.wallet=copy(data["system.wallet"]);
       for(const k of Object.keys(data))if(k.startsWith("system.spellSlots."))this.system.spellSlots[k.split(".")[2]].spent=copy(data[k]);
       return this;
@@ -573,6 +575,87 @@ it("preflights all targets, charges each source once per cast, expires by CL and
   await advance(await plan(100,300,{rest:[],effects:true,summons:false,craft:false}));
   expect(state()).toEqual([2,2,2,1,1]);expect(character(ally).score.str).toBe(12);
   await undoRoutine();expect(state()).toEqual(prior);
+});
+function bearBuff() {
+  const {ally,caster}=fixture();
+  const spell="bears-endurance";
+  caster.system.spellSlots["wizard-2"]={capacity:1,known:[spell],prepared:[spell],spent:[]};
+  ally.system.build.scores.con=10;
+  ally.system.hp={value:15,max:30,temp:2};ally.system.nonlethal=4;
+  const queue={name:"CON",entries:[{caster:caster.id,book:"wizard",spell,source:"slot",targets:[ally.id]}]};
+  return {ally,caster,cast:()=>settleRoutine(queue,planRoutine(queue).revision),
+    expire:()=>plan(100,400,{rest:[],effects:true,summons:false,craft:false}).then(advance),
+    state:()=>[ally.system.hp.value,character(ally).values.hp,ally.system.hp.temp,ally.system.nonlethal]};
+}
+it("applies only the effective CON HP increase and preserves subsequent damage on routine reversal",async()=>{
+  const {ally,cast,state,caster}=bearBuff();
+  await cast();expect(state()).toEqual([25,40,2,4]);
+  ally.system.hp.value-=8;
+  await undoRoutine();expect(state()).toEqual([7,30,2,4]);
+  expect(caster.system.spellSlots["wizard-2"].spent).toEqual([]);
+});
+it("uses the net increase above a worn belt and preserves the negative-level deduction",async()=>{
+  const {ally,cast,state}=bearBuff();
+  await ally.createEmbeddedDocuments("Item",[{name:"Belt",type:"gear",system:{
+    contentId:"magic-belt-of-mighty-constitution-2",carried:true,equipped:true}}]);
+  ally.system.negativeLevels={temp:1,permanent:0};
+  expect(state()).toEqual([15,30,2,4]);
+  await cast();expect(state()).toEqual([20,35,2,4]);
+  await undoRoutine();expect(state()).toEqual([15,30,2,4]);
+});
+it("credits animal HD rather than master level and removes only the gain on undo",async()=>{
+  const {caster,ally,actor,values}=fixture();
+  ally.hasPlayerOwner=true;ally.system.venue="none";
+  const pet=actor(52);
+  pet.type="npc";pet.system.build=null;pet.system.bond={master:ally.id,rank:7};
+  pet.system.venue="none";pet.system.hp.value=8;
+  game.actors.push(pet);
+  values.partyRoster={members:[ally.id,caster.id],stewards:[],vault:"",version:1};
+  const spell="bears-endurance";
+  caster.system.spellSlots["wizard-2"]={capacity:1,known:[spell],prepared:[spell],spent:[]};
+  const queue={name:"Companion",entries:[{caster:caster.id,book:"wizard",spell,source:"slot",targets:[pet.id]}]};
+  await settleRoutine(queue,planRoutine(queue).revision);
+  expect(pet.system.hp.value).toBe(20);
+  pet.system.hp.value-=3;await undoRoutine();
+  expect(pet.system.hp.value).toBe(5);
+});
+it("expires Bear's Endurance after healing, and never subtracts twice on later undo",async()=>{
+  const {ally,cast,state,expire}=bearBuff();
+  await cast();
+  ally.system.hp.value=40;
+  await expire();expect(state()).toEqual([30,30,2,4]);
+  await undoRoutine();expect(state()).toEqual([30,30,2,4]);
+});
+it("removing the last CON boost uses the new death threshold, not the boosted one",async()=>{
+  const {ally,cast,state,expire}=bearBuff();
+  await cast();ally.system.hp.value=-1;ally.system.survival.stable=true;
+  await expire();expect(state()).toEqual([-11,30,2,4]);
+  expect(ally.system.survival).toMatchObject({dead:true,stable:false});
+});
+it("never gains extra HP from a second copy or a fixed GM maximum",async()=>{
+  const {ally,cast,state,expire}=bearBuff();
+  ally.system.rulings={values:{hp:30}};
+  await cast();expect(state()).toEqual([15,30,2,4]);await expire();expect(state()).toEqual([15,30,2,4]);
+  const next=bearBuff();
+  await next.cast();
+  next.ally.system.timed.entries.push({...next.ally.system.timed.entries[0],id:id(77),end:125});
+  await advance(await plan(100,125,{rest:[],effects:true,summons:false,craft:false}));
+  expect(next.state()).toEqual([25,40,2,4]);
+  await advance(await plan(125,400,{rest:[],effects:true,summons:false,craft:false}));
+  expect(next.state()).toEqual([15,30,2,4]);
+});
+it.each([[15,15],[40,30]])("does not debit unawarded HP for an old 1.4.44 timer at %i HP",async(value,expected)=>{
+  const {ally,state,expire}=bearBuff();
+  ally.system.timed.entries=[{kind:"spell",id:id(77),key:"bears-endurance",level:1,end:125}];
+  ally.system.hp.value=value;
+  await expire();expect(state()).toEqual([expected,30,2,4]);
+});
+it("restores stability on immediate undo when CON lifted a stable character above zero",async()=>{
+  const {ally,cast}=bearBuff();
+  ally.system.hp.value=-3;ally.system.survival.stable=true;
+  await cast();expect(ally.system.hp.value).toBe(7);expect(ally.system.survival.stable).toBe(false);
+  await undoRoutine();
+  expect(ally.system.hp.value).toBe(-3);expect(ally.system.survival.stable).toBe(true);
 });
 it("does not double count queued resources, tolerate hidden targets, or apply a stale preview",async()=>{
   const {caster,ally,queue,state,pc,values}=fixture();

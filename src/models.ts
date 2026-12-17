@@ -4,7 +4,7 @@ import { character } from "./character/actor";
 import { drainedLevels, prepareProfile, stature } from "./character/stature";
 import { deriveBooks } from "./character/daily";
 import { animal, animalStats, companionHP } from "./character/companion";
-import { defaultLoadout, selected, strengthDamage } from "./rules/loadout";
+import { defaultLoadout, selected, solePrimary, strengthDamage } from "./rules/loadout";
 import { derivedPools } from "./content/character";
 import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
@@ -171,7 +171,8 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const loss=(k:keyof typeof zeros)=>damagePenalty(s,k)-delta(s.npcScores?.[k],boosts[k]-(s.abilityDrain?.[k]??0));
     const shifted=(k:"str"|"dex")=>delta(s.npcScores?.[k],body[k]+boosts[k]-(s.abilityDrain?.[k]??0))-damagePenalty(s,k);
     const str=shifted("str"),dex=shifted("dex");
-    const flat=(n:number)=>strengthDamage(scheme?.style??"main",n,scheme?.compositeCap);
+    const sole=!!scheme?.strengthDamage && solePrimary(scheme,s.loadout.profiles);
+    const flat=(n:number)=>strengthDamage(scheme?.style??"main",n,scheme?.compositeCap,sole);
     if (!s.build && (raw??s).extensions) {
       const base=(raw??s).extensions;
       s.extensions={...base,pools:derivedPools(actor,base.pools)};

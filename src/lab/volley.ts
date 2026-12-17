@@ -34,7 +34,8 @@ export function routine(source:Participant,id:string,full:boolean,extra:boolean)
   if (id && !scheme) throw new LabError("Invalid");
   if (!full) return [{scheme,offset:0}];
   const profiles=scheme?.group?bag.profiles.filter(s=>s.group===scheme.group):[scheme];
-  const strikes:Strike[]=profiles.flatMap(s=>(s?.routine??Array.from({length:source.actor.system.battle.strikes},(_,i)=>-5*i))
+  const strikes:Strike[]=profiles.flatMap(s=>(s?.routine??(s?.style==="natural" || s?.style==="secondary"?[0]:
+    Array.from({length:source.actor.system.battle.strikes},(_,i)=>-5*i)))
     .map(offset=>({scheme:s,offset})));
   if (extra) strikes.splice(1,0,{scheme,offset:0,extra:true});
   if (!strikes.length || strikes.length>24) throw new LabError("Manual");

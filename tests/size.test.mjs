@@ -32,7 +32,34 @@ async function sizeActor(options={}) {
   return {actor,prepare};
 }
 
-it.each([["main",3,4],["twoHanded",4,6],["offHand",1,2],["natural",3,4],["secondary",1,2],["bow",3,4]])(
+it("counts natural attacks, not equipped weapon alternatives, for the lone primary multiplier",async()=>{
+  const {actor,prepare}=await sizeActor({scheme:{style:"natural",ability:"str",flat:0,strengthDamage:true}});
+  Object.assign(actor.system,{build:human,hp:{value:11,max:11},wallet:emptyBag().wallet,spellSlots:{}});
+  const profiles=actor.system.loadout.profiles;
+  const read=()=>{prepare();return actor.system.damage.flat};
+  profiles.push({...profiles[0],id:"otherAttack00001",style:"main"});
+  expect(read()).toBe(4);
+  profiles[1].style="secondary";expect(read()).toBe(3);
+  profiles[0].soleNatural=true;expect(read()).toBe(4);
+  profiles[0].group=profiles[1].group="sameRoutine";expect(read()).toBe(3);
+  profiles.pop();profiles[0].routine=[0,0];expect(read()).toBe(3);
+  delete profiles[0].routine;profiles[0].soleNatural=false;expect(read()).toBe(3);
+  profiles[0].soleNatural=true;expect(read()).toBe(4);
+});
+it("applies the composite bow rating to attack and caps only positive damage",async()=>{
+  const {actor,prepare}=await sizeActor({scheme:{style:"bow",ability:"dex",range:100,bonus:0,flat:0,strengthDamage:true,compositeCap:4}});
+  Object.assign(actor.system,{build:structuredClone(human),hp:{value:11,max:11},wallet:emptyBag().wallet,spellSlots:{}});
+  const read=str=>{actor.system.build.scores.str=str;prepare();return [actor.system.attack.base,actor.system.damage.flat]};
+  expect(read(14)).toEqual([1,2]);
+  expect(read(18)).toEqual([3,4]);
+  expect(read(22)).toEqual([3,4]);
+  const p=actor.system.loadout.profiles[0];
+  p.compositeCap=0;expect(read(8)).toEqual([3,-1]);
+  p.composite=true;expect(read(8)).toEqual([1,-1]);
+  delete p.composite;delete p.strengthDamage;delete p.compositeCap;p.flat=7;
+  expect(read(8)).toEqual([3,7]);
+});
+it.each([["main",3,4],["twoHanded",4,6],["offHand",1,2],["natural",4,6],["secondary",1,2],["bow",3,4]])(
   "derives %s damage on permanent advancement and reversal without compounding",async(style,before,after)=>{
     const {actor,prepare}=await sizeActor({scheme:{style,flat:0,strengthDamage:true,enhancement:1,
       ...(style==="bow"?{range:100,compositeCap:4}:{})}});

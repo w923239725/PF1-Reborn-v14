@@ -1,10 +1,10 @@
-import { character, cn, inventory, type Actor } from "../character/actor";
+import { character, cn, inventory, invalidateHealth, type Actor } from "../character/actor";
 import { animal, animalStats, companionHP } from "../character/companion";
 import { recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
-import { timedAbilityBoosts } from "../time/effects";
+import { timedAbilityBoosts, timerBoosts, timers, type Timed } from "../time/effects";
 import { afflictionStatus, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
 export function profile(a:Actor,v:Vitals,additionalDrain=0) {
@@ -67,25 +67,28 @@ export function healingCap(a:Actor) {
   return a.system.build?recoveryMax(character(a),drainedLevels(a)):a.system.hp.max;
 }
 
-// Compare the actual capped maxima, not HD × modifier: every class die has
-// its own one-HP floor and a GM override can fix the maximum altogether.
+// Compare capped maxima, not HD × modifier: each class die has a one-HP floor.
+function limits(a:Actor,v:Vitals,combat:number,boosts:ReturnType<typeof timerBoosts>) {
+  const s=a.system;
+  if (s.build) {
+    const hero=derive(s.build,{...inventory(a),boosts,abilityDamage:v.abilityDamage,abilityDrain:v.abilityDrain,
+      negativeLevels:v.negativeLevels},s.rulings?.values);
+    return {max:recoveryMax(hero,combat),con:hero.score.con};
+  }
+  const link=animal(s);
+  if (link) {
+    const pet=animalStats(link,stature(a),v,levelCount(v),boosts);
+    return {max:Math.max(1,companionHP(link.rank,s.rulings,pet.values.hp)-5*combat),con:pet.score.con};
+  }
+  const base=a.toObject().system;
+  return {max:manualMax(base,v,combat,boosts.con),
+    con:base.npcScores?.con==null?null:Math.max(0,base.npcScores.con+boosts.con-v.abilityDrain.con)};
+}
 export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
   const changed=before.abilityDamage.con!==after.abilityDamage.con || before.abilityDrain.con!==after.abilityDrain.con;
   if (!changed && !removedDrain && levelCount(after)>=levelCount(before)) return;
-  const s=a.system,bag=s.build && inventory(a),afterDrain=Math.max(0,drainedLevels(a)-removedDrain);
-  const maximum=(v:Vitals,combat:number)=>{
-    if (s.build && bag) {
-      const hero=derive(s.build,{...bag,abilityDamage:v.abilityDamage,abilityDrain:v.abilityDrain,
-        negativeLevels:v.negativeLevels},s.rulings?.values);
-      return recoveryMax(hero,combat);
-    }
-    const link=animal(s);
-    if (link) {
-      const pet=animalStats(link,stature(a),v,levelCount(v),timedAbilityBoosts(a));
-      return Math.max(1,companionHP(link.rank,s.rulings,pet.values.hp)-5*combat);
-    }
-    return manualMax(a.toObject().system,v,combat,timedAbilityBoosts(a).con);
-  };
+  const boosts=timedAbilityBoosts(a),afterDrain=Math.max(0,drainedLevels(a)-removedDrain);
+  const maximum=(v:Vitals,combat:number)=>limits(a,v,combat,boosts).max;
   // Isolate CON from both kinds of drain before applying the final HP floor.
   const zero={temp:0,permanent:0};
   const delta=changed?maximum({...after,negativeLevels:zero},0)-maximum({...before,negativeLevels:zero},0):0;
@@ -94,6 +97,33 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
   after.hp=delta<0?Math.min(max,target):target<=max?target:Math.max(Math.min(before.hp,target),max);
   if (delta<0 || after.hp>=0) after.survival.stable=false;
   return max;
+}
+
+// A timer removal is not a restore of old HP: wounds and healing since application must survive.
+export function syncTimerCon(a:Actor,v:Vitals,entries:readonly Timed[]) {
+  const from=timedAbilityBoosts(a),to=timerBoosts(entries);
+  if (from.con===to.con) return;
+  const combat=drainedLevels(a),before=limits(a,v,combat,from),after=limits(a,v,combat,to);
+  const dead=profile(a,v).status==="dead";
+  const shift=from.con && !timers(a).some(t=>t.conHP)?Math.min(0,after.max-v.hp):after.max-before.max;
+  if (dead && to.con>from.con) throw new LabError("Blocked");
+  if (shift && (!dead || shift<0)) {
+    v.hp=Math.min(after.max,v.hp+shift);
+    if (shift<0 || v.hp>=0) v.survival.stable=false;
+  }
+  if (dead || after.con!==null && (after.con<=v.abilityDamage.con || v.hp<=-after.con)) v.survival.dead=true;
+}
+
+export function timerUpdate(a:Actor,entries:Timed[],restoreStableHP?:number) {
+  const patch:Record<string,unknown>={"system.timed.entries":entries};
+  if (timerBoosts(entries).con===timedAbilityBoosts(a).con) return {patch,verified:()=>true};
+  const next=snapshot(a);
+  syncTimerCon(a,next,entries);
+  if (next.hp===restoreStableHP && next.hp<0 && !next.survival.dead) next.survival.stable=true;
+  Object.assign(patch,invalidateHealth,{"system.hp.value":next.hp,"system.survival.stable":next.survival.stable});
+  if (next.survival.dead) patch["system.survival.dead"]=true;
+  return {patch,verified:(current:Actor)=>current.system.hp.value===next.hp &&
+    current.system.survival.stable===next.survival.stable && current.system.survival.dead===next.survival.dead};
 }
 export function restVitals(a:Actor,hp:number,care=false) {
   const before=snapshot(a),stats=profile(a,before);

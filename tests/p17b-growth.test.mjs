@@ -5,12 +5,13 @@ import { allowance, derive, planLevel, rankBudget } from "../src/character/rules
 import { revert, wizard } from "../src/character/wizard";
 import { initialSurvival } from "../src/depth/rules";
 import { byId, liveSpells } from "../src/spells/catalog";
+import { drainedLevels, replaceCombatSizes } from "../src/character/stature";
 
 const step=(job,die,extra={})=>({job,die,ranks:{},feats:[],choice:"",variants:[],...extra});
 const build=(...steps)=>({version:1,race:"human",flexible:"str",
   scores:{str:11,dex:12,con:12,int:14,wis:12,cha:14},steps});
 const emptyRow={known:[],prepared:[],spent:[]};
-afterEach(()=>vi.unstubAllGlobals());
+afterEach(()=>{replaceCombatSizes(new Map());vi.unstubAllGlobals();});
 
 it("keeps past favored bonuses when multiclassing but grants the current level only one reward",()=>{
   const first=planLevel(build(),step("fighter",10,{fcb:"hp"}));
@@ -26,13 +27,13 @@ it("keeps past favored bonuses when multiclassing but grants the current level o
   expect(()=>planLevel(third,step("barbarian",7,{boost:"dex",fcb:"skill"}))).toThrow("step");
 });
 
-it("queues exactly new spell-level bindings, without mutating prepared, spent or historical rows",()=>{
+it("queues legal wizard circles without mutating prepared, spent or historical rows",()=>{
   const first=step("wizard",6,{choice:"familiar"});
   const middle=step("wizard",4);
   const before=derive(build(first,middle)), after=derive(build(first,middle,step("wizard",4)));
   const low={...emptyRow,known:["magic-missile"],prepared:["magic-missile"],spent:[{id:"old",spell:"magic-missile"}]};
   const books={"wizard-1":low};
-  expect(newRings(before,after,books).map(row=>row.key)).toEqual(["wizard-2"]);
+  expect(newRings(before,after,books).map(row=>row.key)).toEqual(["wizard-0","wizard-1","wizard-2"]);
   const invisibility=byId.get("invisibility");
   const result=planBooks(before,after,books,[{key:"wizard-2",spell:invisibility}]);
   expect(result.book).toEqual({"wizard-1":low,"wizard-2":{known:["invisibility"]}});
@@ -42,6 +43,9 @@ it("queues exactly new spell-level bindings, without mutating prepared, spent or
     {key:"wizard-2",spell:{...invisibility}},{key:"wizard-2",spell:byId.get("magic-missile")}]) {
     expect(()=>planBooks(before,after,books,[offer])).toThrow("Conflict");
   }
+  const lower=planBooks(before,after,books,[{key:"wizard-1",spell:byId.get("shield")}]);
+  expect(lower.book["wizard-1"]).toEqual({...low,known:["magic-missile","shield"]});
+  expect(books["wizard-1"]).toEqual(low);
 });
 
 it("uses the current spontaneous known limit, not the number of daily slots",()=>{
@@ -70,15 +74,23 @@ function fixture(initial,books={}) {
   vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s.replaceAll("<","&lt;").replaceAll(">","&gt;")},
     applications:{api:{DialogV2:{confirm,input}}}});
   vi.stubGlobal("ui",{notifications:{warn:vi.fn()}});
-  actor.system.hp.max=character(actor).values.hp;
+  const refreshMax=()=>{actor.system.hp.max=Math.max(1,character(actor).values.hp-5*drainedLevels(actor));};
+  refreshMax();
   actor.update=vi.fn(async patch=>{
     actor.system.build.steps=structuredClone(patch["system.build.steps"]);
     actor.system.hp.value=patch["system.hp.value"];
-    if ("system.==spellSlots" in patch) actor.system.spellSlots=structuredClone(patch["system.==spellSlots"]);
-    actor.system.hp.max=character(actor).values.hp;
+    for (const [path,value] of Object.entries(patch)) {
+      if (path==="system.==spellSlots") actor.system.spellSlots=structuredClone(value);
+      if (!path.startsWith("system.spellSlots.")) continue;
+      const [key,field]=path.split(".").slice(2);
+      if (key.startsWith("-=")) delete actor.system.spellSlots[key.slice(2)];
+      else if (field==="-=known") delete actor.system.spellSlots[key].known;
+      else (actor.system.spellSlots[key]??={}).known=structuredClone(value);
+    }
+    refreshMax();
     return actor;
   });
-  return {actor,input,confirm,gm};
+  return {actor,input,confirm,gm,refreshMax};
 }
 
 it("restores the original book in the same revert patch and refuses to overwrite a subsequent edit",async()=>{
@@ -99,7 +111,11 @@ it("restores the original book in the same revert patch and refuses to overwrite
   sys.spellSlots=structuredClone(after);
   await revert(actor);
   expect(actor.update).toHaveBeenCalledOnce();
-  expect(actor.update.mock.calls[0][0]).toMatchObject({"system.==spellSlots":before,"system.hp.value":6});
+  const patch=actor.update.mock.calls[0][0];
+  expect(patch["system.hp.value"]).toBe(6);
+  // Accept the older whole-book patch and the targeted deletion used by the current writer.
+  if ("system.==spellSlots" in patch) expect(patch["system.==spellSlots"]).toEqual(before);
+  else expect(patch["system.spellSlots.-=wizard-2"]).toBeNull();
   expect(sys.spellSlots).toEqual(before);
   expect(sys.build.steps).toHaveLength(2);
 });
@@ -134,4 +150,53 @@ it("names an old manual attack scheme as escaped text during strength-increase r
   expect(content).toContain("Sword &lt;old&gt;");
   expect(content).not.toContain("Sword <old>");
   expect(actor.update).not.toHaveBeenCalled();
+});
+
+it.each([[1,7,14,20],[4,1,5,5]])("levels up and reverts with %i active combat negative levels",async(count,hp,expected,max)=>{
+  const {actor,input,refreshMax}=fixture(build(step("fighter",10),step("fighter",6)));
+  replaceCombatSizes(new Map(),new Map([[actor.uuid,count]]));
+  actor.system.hp.value=hp;refreshMax();
+  input.mockResolvedValueOnce({job:"fighter"}).mockResolvedValueOnce({die:6});
+  await wizard(actor);
+  expect(actor.system.hp.value).toBe(expected);
+  expect(actor.system.hp.max).toBe(max);
+  await revert(actor);
+  expect(actor.system.hp.value).toBe(hp);
+  expect(actor.system.build.steps).toHaveLength(2);
+});
+
+it("starts the fourth-level ability control blank and does not save without a choice",async()=>{
+  const {actor,input,confirm}=fixture(build(step("fighter",10),step("fighter",6),step("fighter",6)));
+  input.mockResolvedValueOnce({job:"fighter"}).mockResolvedValueOnce({die:6});
+  await wizard(actor);
+  expect(input.mock.calls[1][0].content).toContain('name="boost" value=""');
+  expect(confirm).not.toHaveBeenCalled();
+  expect(actor.update).not.toHaveBeenCalled();
+  expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("choose one permanent ability increase with +"));
+});
+
+it("adds first wizard cantrips on saving even with an empty draft, and reverts the book atomically",async()=>{
+  const {actor,input}=fixture(build(step("fighter",10)));
+  input.mockResolvedValueOnce({job:"wizard"}).mockResolvedValueOnce({die:4,choice:"familiar"});
+  await wizard(actor);
+  expect(actor.system.spellSlots["wizard-0"].known).toContain("light");
+  expect(actor.system.spellSlots["wizard-0"]).not.toHaveProperty("prepared");
+  await revert(actor);
+  expect(actor.system.spellSlots).toEqual({});
+});
+
+it("does not save first-level cantrips after a source ban changes the reviewed book",async()=>{
+  const {actor,input,confirm}=fixture(build(step("fighter",10)));
+  const policy={disabledPacks:[],disabledBooks:[],bans:[]};
+  const get=game.settings.get;
+  game.settings.settings=new Map([["pf1-reborn.governance",{}]]);
+  game.settings.get=(scope,key)=>key==="governance"?policy:get(scope,key);
+  input.mockResolvedValueOnce({job:"wizard"}).mockResolvedValueOnce({die:4,choice:"familiar"});
+  confirm.mockImplementationOnce(async()=>{
+    policy.bans.push({kind:"content",id:"light",reason:"Campaign rule"});
+    return true;
+  });
+  await expect(wizard(actor)).rejects.toThrow("Conflict");
+  expect(actor.update).not.toHaveBeenCalled();
+  expect(actor.system.spellSlots).toEqual({});
 });

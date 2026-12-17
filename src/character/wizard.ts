@@ -28,8 +28,8 @@ import { selection } from "./specialization";
 import { filterChoices, filterControl } from "../prereq/selector";
 import { admit } from "../prereq/admission";
 import { admissions } from "../prereq/records";
-import { fields, openGrowth, refreshSkills, refreshSummary, say, skillsForm, stage } from "./growth";
-import { planBooks, rawBooks, spellPicker, type Learn } from "./growth-spells";
+import { advancementMax, fields, openGrowth, refreshSkills, refreshSummary, say, skillsForm, stage } from "./growth";
+import { planBooks, rawBooks, spellPicker, WizardScribingLimit, type Learn } from "./growth-spells";
 import type { Books } from "../spells/books";
 import { manualReview } from "./loadout";
 
@@ -65,6 +65,8 @@ function pick<T extends string>(list:readonly T[],v:unknown) {
 }
 
 const fcbKinds=["hp","skill","variant"] as const;
+const boostHint=()=>say("请返回生命值与属性步骤，用「+」选择一项永久属性加值。",
+  "Return to HP & abilities and choose one permanent ability increase with +.");
 function levelForm(b:Build,job:Job,options:Extension[]) {
   const next = b.steps.length+1;
   const rank = b.steps.filter(s=>s.job===job).length+1;
@@ -91,7 +93,7 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
         `No favored class bonus for this multiclass level. Already chosen: ${favored.map(t).join(", ")}.`)}</p>
     <label data-growth-note hidden>${say("变体备注（不自动应用规则）","Variant note (no automatic effects)")}
       <input name="fcbNote" maxlength="200"></label>
-    ${next%4===0 ? `<div class="growth-boost"><span>${t("boost")}</span><input type="hidden" name="boost" value="${abilities[0]}">
+    ${next%4===0 ? `<div class="growth-boost"><span>${t("boost")} · ${say("用「+」选一项","Choose one with +")}</span><input type="hidden" name="boost" value="">
       <div class="growth-abilities" data-growth-abilities>${abilities.map(key=>
         `<div><span>${t(key)}</span><strong data-growth-score="${key}"></strong>
           <button type="button" data-growth-minus="${key}" aria-label="${t(key)} −">−</button>
@@ -324,8 +326,10 @@ function bindHealth(root:HTMLElement,job:Job) {
   const refresh=()=>{
     note.hidden=fcb.value!=="variant";
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-plus],[data-growth-minus]")) {
-      button.disabled=boost?.value===(button.dataset.growthPlus??button.dataset.growthMinus)?!!button.dataset.growthPlus:
-        !!button.dataset.growthMinus;
+      const isPlus=button.dataset.growthPlus!==undefined;
+      const selected=boost?.value===(button.dataset.growthPlus??button.dataset.growthMinus);
+      button.disabled=isPlus?selected:!selected;
+      if (isPlus) button.setAttribute("aria-pressed",String(selected));
     }
   };
   for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-plus],[data-growth-minus]")) {
@@ -352,7 +356,10 @@ export async function wizard(actor?:Actor) {
     if (!first) return;
     const who=identity(first,prior,actor), {build,job}=who, options=classOptions(build,job);
     const form=await liveInput(title,levelForm(build,job,options).replaceAll(/(<section data-growth-stage="\d") hidden/g,"$1"),
-      tr("next"),root=>preview(root,()=>build,job,options,actor));
+      tr("next"),root=>{
+        preview(root,()=>build,job,options,actor);
+        if ((build.steps.length+1)%4===0) bindHealth(root,job);
+      });
     if (form) await submit(who,form,options);
     return;
   }
@@ -394,7 +401,7 @@ export async function wizard(actor?:Actor) {
       const {step,pendingDie}=previewStep(draft.node,build,job,draft.options);
       try {
         const {before,after,con}=forecast(build,{...build,steps:[...build.steps,step]},actor);
-        const cap=refreshSummary(left,build,step,before,after,con,pendingDie);
+        const cap=refreshSummary(left,build,step,before,after,con,pendingDie,actor?drainedLevels(actor):0);
         refreshSkills(draft.node,cap);
         if (page===4) draft.spells.refresh(before,after,force);
       } catch (error) {
@@ -432,8 +439,7 @@ export async function wizard(actor?:Actor) {
         return false;
       }
       if ((who.build.steps.length+1)%4===0 && !form.boost) {
-        message(say("请返回生命值与属性步骤，用「+」选择一项永久属性加值。",
-          "Return to HP & abilities and choose one permanent ability increase with +."));
+        message(boostHint());
         return false;
       }
       for (const field of draft.node.querySelectorAll<HTMLInputElement>("[data-growth-skill] input")) {
@@ -451,6 +457,10 @@ export async function wizard(actor?:Actor) {
 async function submitLevel(title:string,{name,job,build}:ReturnType<typeof identity>,form:Record<string,unknown>,
   options:Extension[],picked:Learn[],actor?:Actor,expected?:string) {
   checkGM();
+  if ((build.steps.length+1)%4===0 && !form.boost) {
+    ui.notifications.warn(boostHint());
+    return false;
+  }
   const step=levelStep(build,job,form,options);
   let next:Build;
   const books=rawBooks(actor);
@@ -459,29 +469,48 @@ async function submitLevel(title:string,{name,job,build}:ReturnType<typeof ident
     return planBooks(before,after,books,picked);
   };
   let spellPlan:ReturnType<typeof plan>;
-  try {next=planLevel(build,step);spellPlan=picked.length?plan():undefined;}
+  try {next=planLevel(build,step);spellPlan=plan();}
   catch (error) {
-    if (error instanceof RangeError) {ui.notifications.warn(t(error.message));return false;}
+    if (error instanceof RangeError) {
+      ui.notifications.warn(error instanceof WizardScribingLimit?error.message:t(error.message));return false;
+    }
     throw error;
   }
   const worldRules=JSON.stringify(startingBag().rules);
   const policy=await approval([...buildRefs({...next,steps:[step]}).filter(r=>!actor || r.use!=="race"),...(spellPlan?.refs??[])]);
   if (!policy) return false;
+  const learned=spellPlan?.learned??[];
   const review=actor?manualReview(actor,build,next):[];
   const detail=[name,summary(next,actor),
     step.fcbNote && `${say("手裁变体","GM-adjudicated variant")}: ${step.fcbNote}`,
-    picked.length && `${say("加入法术书","Add to spellbooks")}: ${picked.map(p=>`${text(p.spell).name} (${p.key})`).join(" · ")}`,
+    learned.length && `${say("加入法术书","Add to spellbooks")}: ${learned.map(p=>`${text(p.spell).name} (${p.key})`).join(" · ")}`,
     review.length && `${say("力量修正值跨档；这些手填旧方案需要人工复核","Strength modifier changed; review these manual attack schemes")}: ${review.join(" · ")}`];
   if (!await confirm(title,detail.filter(Boolean).join("\n"))) return false;
   let saved=false;
-  await admit(actor,[...selections(next),...picked.map(p=>p.spell.id)],projected(next,actor),async permit=>{
+  await admit(actor,[...selections(next),...learned.map(p=>p.spell.id)],projected(next,actor),async permit=>{
     const options={...policy,...permit};
     await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,()=>{
-      if (spellPlan && JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan.book)) throw new LabError("Conflict");
+      if (JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan?.book)) throw new LabError("Conflict");
     });
     saved=true;
   });
   return saved;
+}
+
+function bookPatch(before:Books,after:Books) {
+  const patch:Record<string,unknown>={};
+  for (const key of new Set([...Object.keys(before),...Object.keys(after)])) {
+    const row=after[key];
+    if (!row) {
+      patch[`system.spellSlots.-=${key}`]=null;
+    } else {
+      // Growth only changes known spells; retain exact snapshot restoration for older undo entries.
+      if (JSON.stringify({...before[key],known:row.known})!==JSON.stringify(row)) return {"system.==spellSlots":after};
+      if (JSON.stringify(before[key]?.known)!==JSON.stringify(row.known))
+        patch[`system.spellSlots.${key}.${row.known===undefined?"-=known":"known"}`]=row.known??null;
+    }
+  }
+  return patch;
 }
 
 async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefined,name:string,
@@ -505,16 +534,18 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
     });
     return;
   }
-  const hp = actor.system.hp.value;
-  const after = hp+derive(next,inventory(actor),actor.system.rulings?.values).values.hp-actor.system.hp.max;
   await write(actor,before,()=>{
     validateBooks();
+    const hp=actor.system.hp.value;
+    const cap=advancementMax(derive(next,inventory(actor),actor.system.rulings?.values),drainedLevels(actor));
+    const after=hp+cap-actor.system.hp.max;
     const prior=actor.getFlag(scope,"prereqApproval");
+    const bookBefore=book===undefined?undefined:rawBooks(actor);
     next.steps.at(-1)!.undo = {hp,after,daily:dailyState(actor,book),approvals:prior==null?null:admissions.parse(prior),
-      ...(bookAfter!==undefined && {bookBefore:rawBooks(actor),bookAfter}),
+      ...(bookBefore && {bookBefore,bookAfter}),
       ...(options.rebornPrereq && {grantRef:options.rebornPrereq})};
-    return {"system.build.steps":next.steps,"system.hp.value":after,...(book && {"system.==spellSlots":book})};
-  },()=>actor.system.hp.value===after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps) &&
+    return {"system.build.steps":next.steps,"system.hp.value":after,...(book && bookBefore && bookPatch(bookBefore,book))};
+  },()=>actor.system.hp.value===next.steps.at(-1)?.undo?.after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps) &&
       (bookAfter===undefined || JSON.stringify(rawBooks(actor))===bookAfter),options);
 }
 
@@ -558,7 +589,7 @@ export async function revert(actor:Actor) {
   const prior = pets.map(p=>stamp(p));
   const notice=()=>{
     const future=projectSystem(actor,{build:next,hp:{...actor.system.hp,value:saved.hp}});
-    const max=Math.max(1,character(future).values.hp-5*drainedLevels(actor));
+    const max=advancementMax(character(future),drainedLevels(actor));
     return [hpNotice(actor,future),...pets.map(p=>{
       const {value,masterLink,bond,suspended}=followerPreview(p,future,max);
       const preview=projectSystem(p,{masterLink,bond,hp:{...p.system.hp,value}});
@@ -575,7 +606,7 @@ export async function revert(actor:Actor) {
     if (live.length!==pets.length || live.some((p,i)=>p!==pets[i] || stamp(p)!==prior[i]) ||
         notice()!==expectedNotice) throw new LabError("Conflict");
     const patch:Record<string,unknown>={"system.build.steps":steps,"system.hp.value":saved.hp};
-    if (saved.bookBefore!==undefined) patch["system.==spellSlots"]=saved.bookBefore;
+    if (saved.bookBefore!==undefined) Object.assign(patch,bookPatch(rawBooks(actor),saved.bookBefore));
     if (!saved.grantRef || saved.approvals===undefined) return patch;
     // Approval flags are not part of stamp(). Read them only after acquiring the writer lock.
     const current=admissions.parse(actor.getFlag(scope,"prereqApproval")??{});

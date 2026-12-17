@@ -19,7 +19,7 @@ import { attends, pc as partyPC } from "../quarter/state";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { device } from "../spells/consumable";
 import { button, confirm, esc, text } from "../spells/display";
-import { durationSeconds, routineManualTarget, timedSpells, timers, timerAbilityBonus, timerBonuses, type Timed } from "../time/effects";
+import { durationSeconds, linkConHP, routineManualTarget, timedSpells, timers, timerAbilityBonus, timerBonuses, type Timed } from "../time/effects";
 import { actorLabels, routine, type Cast, type Choice, type Roster, type Routine } from "./routine-model";
 import { z } from "zod";
 
@@ -32,9 +32,10 @@ const outOfCombat=(a:Actor,user:LabUser)=>!a.isToken && a.visible && game.actors
   (!a.system.venue || a.system.venue==="none") && disclosed(a,user) && !occupied(a);
 const unlinked=(a:Actor)=>!a.system.masterLink && !a.system.bond;
 const builtPC=(a:Actor)=>a.type==="character" && !!a.system.build && unlinked(a);
+const owns=(a:Actor,user:LabUser)=>game.users.get(user.id)===user && a.testUserPermission(user,"OWNER");
 function ownedCaster(id:string,user:LabUser) {
   const a=game.actors.get(id);
-  return a && builtPC(a) && outOfCombat(a,user) && a.testUserPermission(user,"OWNER")?a:undefined;
+  return a && builtPC(a) && outOfCombat(a,user) && owns(a,user)?a:undefined;
 }
 function target(a:Actor,user:LabUser,check:ReturnType<typeof decision>) {
   if (a.type==="character" && unlinked(a)) {
@@ -45,7 +46,7 @@ function target(a:Actor,user:LabUser,check:ReturnType<typeof decision>) {
   const link=a.system.masterLink??a.system.bond;
   if (!link || link.suspended || !Number.isInteger(link.rank) || link.rank<1 || link.rank>20) return;
   const master=game.actors.get(link.master);
-  if (!partyPC(master) || !attends(master) || !master.testUserPermission(user,"OWNER") ||
+  if (!partyPC(master) || !attends(master) || !owns(master,user) ||
       !outOfCombat(a,user) || !master.visible || !visibleSource(a.system.creature,check,user)) return;
   return {a,proof:[a.name,a.type,link,master.id]};
 }
@@ -101,12 +102,13 @@ function source(entry:Omit<Cast,"targets"|"energy">,user:LabUser,check:ReturnTyp
 }
 export function roster():Roster {
   const user=game.user,check=decision(undefined,undefined,user);
+  if (game.users.get(user.id)!==user) return {casters:[],targets:[]};
   const list=[...game.actors].filter(a=>target(a,user,check) && healthState(a)!=="dead");
   const names=actorLabels(list);
   const targets=list.map(a=>({id:a.id,name:names.get(a.id)!}));
   const exclusions=new Map([...livingOnly,"air-walk"].map(spell=>
     [spell,list.filter(a=>!spellAllowsTarget(a,spell)).map(a=>a.id)] as const));
-  const casters=list.filter(a=>builtPC(a) && a.testUserPermission(user,"OWNER")).map(a=>{
+  const casters=list.filter(a=>ownedCaster(a.id,user)).map(a=>{
     const choices:Choice[]=[];
     const add=(cast:Choice["cast"])=>{
       try {
@@ -213,7 +215,7 @@ function routinePlan(input:Routine,user:LabUser) {
       facts.push([allowed.proof,live,bonuses]);
       if (!targetReads.has(targetId)) targetReads.set(targetId,{proof:digest([allowed.proof,live]),spells:new Set()});
       targetReads.get(targetId)!.spells.add(spell.id);
-      step.after.push(timer);effects.set(targetId,step);
+      step.after.push(linkConHP(timer,prior));effects.set(targetId,step);
       const cost=item?`${entry.source} · ${item.name} −1`:`${entry.book} ${level} · ${level?"−1":say("戏法","Cantrip")}`;
       lines.push(`${names.get(a.id)??a.name} → ${names.get(to.id)} · ${text(spell).name} ${entry.energy??""} · ${cost} · CL ${cl} · ${duration}s`+
         (routineManualTarget(spell.id)?say(" · 仅计时，效果由 GM 裁定"," · Timer only; GM adjudication"):"")+
@@ -255,8 +257,9 @@ export async function settleRoutine(value:Routine,revision:string,m?:LabMessage)
     const casters=new Map<string,number>();
     for (const [index,{caster}] of plan.queue.entries.entries()) if (!casters.has(caster)) casters.set(caster,index+1);
     const validateStep=()=>{
+      if (m && authenticate(m).user!==live.user) throw blocked();
       for (const [caster,row] of casters) {
-        const a=game.users.get(live.user.id)===live.user && ownedCaster(caster,live.user);
+        const a=ownedCaster(caster,live.user);
         const issue=a?castingIssue(a,live.user):say("施法者已不可用","Caster unavailable");
         if (issue) throw new RoutineCasterError(row,issue);
       }

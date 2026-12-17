@@ -18,7 +18,7 @@ import { confirm, esc } from "../spells/display";
 import { defenseModifier } from "../spells/profile";
 import { timers } from "../time/effects";
 import type { CampChoice, PartyRow, Save } from "./contract";
-import { healthState, requireSafeParty } from "./health";
+import { healthState, requireSafeParty, syncTimerCon } from "./health";
 import { image, restedImage } from "./receipt";
 import { day } from "./rules";
 import { die, dueLabels, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
@@ -147,6 +147,7 @@ export function campPlan(choice:CampChoice) {
     if (!a.isOwner || a.system.venue==="market") throw new LabError("Blocked");
     const before=image(a,true),after=structuredClone(before);
     after.daily!.timed=after.daily!.timed.filter(e=>e.end>to);
+    syncTimerCon(a,after.vitals,after.daily!.timed);
     steps.push({kind:"care",actor:a.id,before,after});
     lines.push(`${a.name} · ${say("仅移除到期效果","Expired timers only")}`);
   }

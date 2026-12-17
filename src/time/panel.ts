@@ -1,7 +1,7 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
 import { drainedLevels } from "../character/stature";
-import { healthState, lifeLabel, restVitals, requireSafeParty } from "../depth/health";
+import { healthState, lifeLabel, restVitals, requireSafeParty, timerUpdate } from "../depth/health";
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
@@ -14,7 +14,7 @@ import { conditions } from "../rules/encounter";
 import { button, confirm, esc, input, text, tr } from "../spells/display";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { energyTypes } from "../rules/mitigation";
-import { durationSeconds, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
+import { durationSeconds, linkConHP, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
 import { issuedSummon, settleBatches, timedBatches } from "../forms/batches";
 import { writeHealth } from "../lab/health-write";
 import { pending } from "../lab/battle-state";
@@ -73,18 +73,18 @@ async function timerMenu(a:Actor) {
       !Number.isSafeInteger(seconds) || seconds<=0 || seconds>31536000 || current.length>=100)) throw new LabError("InvalidNumber");
   const row:Timed=removed??{id:foundry.utils.randomID(),end:Math.floor(now)+seconds,kind:spell?"spell":"condition",
     key:spell?.id??condition!,level,...(spell?.id==="resist-energy" && {energy})};
-  const entries=removed?current.filter(v=>v.id!==removed.id):[...current,row];
+  const entries=removed?current.filter(v=>v.id!==removed.id):[...current,linkConHP(row,current)];
   const action=removed?t("remove"):cast?`${t("cast")} ${tr(cast.book)} ${cast.level}`:t("received");
   if (!await confirm(t("timer"),`${a.name} · ${action} · ${title(row)} · CL ${row.level} → ${row.end}s`)) return;
   await turnWrite(async()=>{
     if (cast?.level) await ensureSettled();
     guard(a,prior);
     if (game.time.worldTime!==now) throw new LabError("Conflict");
-    const patch:Record<string,unknown>={"system.timed.entries":entries};
+    const {patch,verified}=timerUpdate(a,entries);
     if (cast && cast.level) {
       patch[`system.spellSlots.${cast.key}.spent`]=spendSlot(cast.row,{id:row.id,book:cast.book,level:cast.level,spell:cast.spell.id}).spent;
     }
-    if (!await a.update(patch) || !equal(timers(a),entries) ||
+    if (!await a.update(patch) || !equal(timers(a),entries) || !verified(a) ||
         (cast && cast.level && !a.system.spellSlots[cast.key]?.spent.some(s=>s.id===row.id))) throw new LabError("Uncertain");
   });
 }
@@ -187,10 +187,12 @@ async function expireEffects(items:Plan["effects"]) {
     if (e.expired.some(r=>r.end>game.time.worldTime || !live.some(v=>equal(v,r)))) throw new LabError("Conflict");
     const entries=live.filter(r=>!e.expired.some(v=>v.id===r.id));
     if (e.ward && (e.ward.end>game.time.worldTime || !equal(a.system.survival.ward,e.ward))) throw new LabError("Conflict");
-    const patch={...(e.expired.length && {"system.timed.entries":entries}),...(e.ward && {"system.survival.ward":null})};
+    const update=e.expired.length?timerUpdate(a,entries):undefined;
+    const patch={...update?.patch,...(e.ward && {"system.survival.ward":null})};
     const saved=a.isToken && a.token?await writeHealth(a.token,a,patch):await a.update(patch);
     const current=effectActor(e);
-    if (!saved || !equal(timers(current),entries) || e.ward && current.system.survival.ward!==null) throw new LabError("Uncertain");
+    if (!saved || !equal(timers(current),entries) || update && !update.verified(current) ||
+        e.ward && current.system.survival.ward!==null) throw new LabError("Uncertain");
   }
 }
 export async function advance(p:Plan) {

@@ -16,6 +16,7 @@ import { needsReversal, notifyReversal, type MarketReceipt } from "./shop/receip
 import { economy, type Deal } from "../chronicle/record";
 import { timers, type Timed } from "../time/effects";
 import { carePatch, image, type Care } from "../depth/receipt";
+import { timerUpdate } from "../depth/health";
 import { changeTrap, trapActor, type TrapStep } from "../core/hazard-store";
 import { writeHealth } from "../lab/health-write";
 import { inventoryUses, physicalUses, requireWholeGear, type PhysicalUses } from "../lab/capacity";
@@ -40,7 +41,7 @@ export type Step = {actor:string} & (
   {kind:"wallet";before:Wallet;after:Wallet} |
   {kind:"packing";before:string|null;after:string} |
   {kind:"packDrops";before:string|null;after:string} |
-  {kind:"timed";before:[];after:Timed[]} |
+  {kind:"timed";before:[];after:Timed[];stableHP?:number} |
   {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
@@ -449,7 +450,9 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     const ids=new Set(s.after.map(t=>t.id));
     const entries=reverse?current.filter(t=>!ids.has(t.id)):current.concat(s.after);
     if (entries.length>100) throw fail();
-    saved=await actor.update({...mark,"system.timed.entries":entries});
+    const update=timerUpdate(actor,entries,reverse?s.stableHP:undefined);
+    saved=await actor.update({...mark,...update.patch});
+    if (!update.verified(actor)) throw new LabError("Uncertain");
   }
   else if (s.kind==="stock") {
     const path=`flags.${scope}.virtualSold.${s.key}`,value=reverse?s.before:s.after;
@@ -835,7 +838,13 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       if (restricted(additions(prior?itemRefs(prior.system):[],itemRefs(s.after.system))).length)
         throw new LabError("Blocked");
     }
-    for (const s of e.steps) verify(s,false);
+    for (const s of e.steps) {
+      verify(s,false);
+      if (s.kind==="timed" && s.after.some(t=>t.conHP)) {
+        const {hp,survival}=account(s.actor).system;
+        if (hp.value<0 && survival.stable) s.stableHP=hp.value;
+      }
+    }
     log.push(e);
     await persist(doc,log);
     if (!e.steps.length) {economy(e,deal);return;}

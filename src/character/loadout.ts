@@ -4,7 +4,7 @@ import { checkGM } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { fxFields, parseFxFields } from "../qol/fx-panel";
-import { attackScheme, attributes, bypasses, defaultLoadout, loadout, materials, physicalTypes, strengthDamage, styles } from "../rules/loadout";
+import { attackScheme, attributes, bowPenalty, bypasses, defaultLoadout, loadout, materials, physicalTypes, solePrimary, strengthDamage, styles } from "../rules/loadout";
 import type { Loadout, Scheme } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
 import { labels, sizes } from "../rules/size";
@@ -191,9 +191,14 @@ async function editScheme(actor:Actor,old?:Scheme) {
     ${actor.system.build?field(text("伤害计算","Damage"),select("damageMode",
       option("manual",text("手填总值（含力量）","Manual total (includes STR)"),p.strengthDamage?"str":"manual")+
       option("str",text("随属性推导（另加力量）","Derive from STR"),p.strengthDamage?"str":"manual")))+
-      numberField("compositeCap",text("复合弓力量上限（普通弓 0）","Composite STR cap (ordinary bow 0)"),p.compositeCap??0,0,99)+
-      hint(text("推导：主手/主要天生 ×1，双手 ×1.5，副手/次要天生 ×0.5；正数向下取整，负值全计。弓受上限约束。",
-        "Derived: main/primary ×1, two-handed ×1.5, off-hand/secondary ×0.5. Round down bonuses, count full penalties. Bow bonuses are capped.")):""}
+      field(text("主要天生攻击","Primary natural attack"),select("soleNatural",
+        option("auto",text("按方案数量判断","Count natural attacks"),String(p.soleNatural??"auto"))+
+        option("true",text("唯一天生攻击（单次 ×1.5）","Sole attack (single ×1.5)"),String(p.soleNatural))+
+        option("false",text("另有天生攻击（×1）","Other natural attacks (×1)"),String(p.soleNatural))))+
+      numberField("compositeCap",text("复合弓力量评级（普通弓填 0）","Composite rating (ordinary bow 0)"),p.compositeCap??0,0,99)+
+      field(text("评级为 0 时仍是复合弓","Composite even at rating 0"),`<input type="checkbox" name="composite"${p.composite?" checked":""}>`)+
+      hint(text("主手 ×1，双手 ×1.5，副手/次要天生 ×0.5。复合弓力量加值不超过评级，力量不足命中 −2。负值全计。",
+        "Main ×1, two-handed ×1.5, off-hand/secondary ×0.5. Composite STR bonus is capped at rating; below rating: −2 attack. Count full penalties.")):""}
     ${numberField("flat",text("固定伤害（推导时只填额外值）","Flat damage (only extras if derived)"),p.flat,-999,999)}
     ${hint(text("不含增强与战斗开关。切换为推导时请先减去原已计入的力量。",
       "Exclude enhancement and toggles. Remove any included STR before switching to derived damage."))}
@@ -212,7 +217,8 @@ async function editScheme(actor:Actor,old?:Scheme) {
   const parsed = attackScheme.safeParse({
     id:old?.id ?? foundry.utils.randomID(),name:data.name,style:data.style,ability:data.ability,
     ...(actor.system.build && data.damageMode==="str" && {strengthDamage:true,
-      ...(data.style==="bow" && {compositeCap:integer(data.compositeCap,0,99)})}),
+      ...(data.style==="bow" && {compositeCap:integer(data.compositeCap,0,99),...(data.composite===true && {composite:true})}),
+      ...(data.style==="natural" && (data.soleNatural==="true" || data.soleNatural==="false") && {soleNatural:data.soleNatural==="true"})}),
     ...(old?.routine && {routine:old.routine}),...(old?.group && {group:old.group}),
     ...(binding && {fxPreset:binding}),
     bonus:integer(data.bonus,-999,999),type:data.type,enhancement:integer(data.enhancement,0,5),
@@ -293,7 +299,9 @@ export function initLoadouts():void {
     const build=actor.system.build;
     if (build && active?.strengthDamage) {
       const mod=character(actor).mods.str;
-      status.textContent+=` · ${text("固定","Flat")} ${active.flat} + STR (${mod}) → ${strengthDamage(active.style,mod,active.compositeCap)} + ${text("增强","Enhancement")} ${active.enhancement} = ${actor.system.damage.flat}`;
+      const sole=solePrimary(active,actor.system.loadout.profiles);
+      status.textContent+=` · ${text("固定","Flat")} ${active.flat} + STR (${mod}${sole?" ×1.5":""}) → ${strengthDamage(active.style,mod,active.compositeCap,sole)} + ${text("增强","Enhancement")} ${active.enhancement} = ${actor.system.damage.flat}`;
+      if (bowPenalty(active,mod)) status.textContent+=text(" · 低于复合弓评级，命中 −2"," · Below composite rating: −2 attack");
     }
     if (build?.steps.at(-1)?.boost==="str") {
       const names=manualReview(actor,{...build,steps:build.steps.slice(0,-1)},build);

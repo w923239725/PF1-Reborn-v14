@@ -1,6 +1,5 @@
 import { actorTypes, itemTypes, searchCatalog, type CatalogFilters } from "./search";
 import { publicName } from "./catalog";
-import { searchKey } from "./view";
 import { isBook, classes, type Book } from "../spells/schema";
 import { tr } from "../spells/display";
 import { report, scope } from "../lab/authority";
@@ -358,7 +357,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
         draw([],say("请选择环级后查看本环热门。","Select a circle to see its favorites."));
         return;
       }
-      const args:CatalogFilters={limit:library?1000:market?limit:limit*2,
+      const args:CatalogFilters={limit:library?1000:limit,
         ...(spellFilter?{type:"spell",book:ctx.book,level:levels}:filter.kind?{type:filter.kind}:{}),
         source:filter.source==="market"?"world":filter.source||undefined};
       let found:readonly QuickHit[];
@@ -366,7 +365,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
       else {
         const [catalog,virtual]=await Promise.all([
           searchCatalog(filter.q,args,{signal:controller.signal,inventory:!library,stockOnly:market,
-            labels:true,ranked:library && filter.mode!=="all"}),
+            labels:true,ranked:library && filter.mode!=="all",rankNames:!library && !market}),
           market?marketMatches(filter.q,acting,limit,controller.signal):[]
         ]);
         found=market?[...catalog,...virtual]:catalog;
@@ -386,10 +385,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
         showPage(page,keep);
         return;
       }
-      const query=searchKey(filter.q);
-      const score=(r:QuickHit)=>query && [r.name,rowName(r),r.contentId??""].some(v=>searchKey(v)===query)?0:
-        query && [r.name,rowName(r)].some(v=>searchKey(v).startsWith(query))?1:2;
-      const visible=(market?qualifiedRows:[...qualifiedRows].sort((a,b)=>score(a)-score(b))).slice(0,limit);
+      const visible=qualifiedRows.slice(0,limit);
       const summary=visible.length?say(`预选 ${visible.length} 条`,`${visible.length} results`):
         market && !acting?say("选择购货角色以显示虚拟商店。","Choose a buyer to include virtual shops."):
           say("无匹配条目","No matching results");

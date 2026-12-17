@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Actor } from "../character/actor";
-import { requireDirector, scope, writer, writerEpoch } from "../lab/authority";
+import { report, requireDirector, scope, writer, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { checkRoster, id, roster } from "../quarter/state";
@@ -94,24 +94,53 @@ export async function inviteParty(ids:string[],key:string,dc:number|null,version
   return ids.length;
 }
 
-export function receiptFace(roll:foundry.dice.Roll) {
+export function receiptFace(roll:foundry.dice.Roll|undefined) {
+  if (!roll || roll.formula!=="1d20") throw new LabError("InvalidRoll");
+  let evaluated=false;
+  try { evaluated=roll.toJSON().evaluated===true; }
+  catch { throw new LabError("InvalidRoll"); }
   const die=roll.dice?.[0],face=roll.total;
-  if (roll.formula!=="1d20" || !roll.toJSON().evaluated || roll.dice?.length!==1 || die?.faces!==20 ||
+  if (!evaluated || roll.dice?.length!==1 || die?.faces!==20 ||
       die.values?.length!==1 || die.values[0]!==face || !Number.isSafeInteger(face) || face<1 || face>20)
     throw new LabError("InvalidRoll");
   return face;
 }
-function alreadySent(m:LabMessage,gm:LabUser,owner:LabUser) {
-  return [...game.messages.values()].some(doc=>envelope(doc,owner,[gm.id,owner.id],1) &&
-    reply.safeParse(doc.getFlag(scope,replyFlag)).data?.invitation===m.id);
+
+const replyTo=(m:LabMessage)=>reply.safeParse(m.getFlag(scope,replyFlag)).data?.invitation;
+function messageTime(m:LabMessage) {
+  // Prefer Foundry's creation metadata over the message's editable display timestamp.
+  const time=(m as LabMessage & {_stats?:{createdTime?:number|null}})._stats?.createdTime??m.timestamp;
+  return typeof time==="number" && Number.isSafeInteger(time) && time>0?time:undefined;
 }
+function receiptRoll(m:LabMessage,invitation:LabMessage,gm:LabUser,owner:LabUser) {
+  if (!envelope(m,owner,[gm.id,owner.id],1)) throw blocked();
+  const sent=messageTime(m),issued=messageTime(invitation);
+  if (sent!==undefined && issued!==undefined && sent<issued) throw blocked();
+  return receiptFace(m.rolls[0]);
+}
+function firstReceipt(invitation:LabMessage,gm:LabUser,owner:LabUser) {
+  let first:LabMessage|undefined,time=Infinity;
+  for (const m of game.messages.values()) {
+    if (replyTo(m)!==invitation.id) continue;
+    const at=messageTime(m)??Infinity;
+    if (first && (at>time || at===time && m.id>=first.id)) continue;
+    try { receiptRoll(m,invitation,gm,owner); }
+    catch (error) {
+      if (!(error instanceof LabError)) throw error;
+      continue;
+    }
+    first=m;time=at;
+  }
+  return first;
+}
+
 const sending=new Set<string>();
 export async function rollPartyInvite(m:LabMessage) {
   const check=()=>{
     const live=readInvite(m);
     if (game.user!==live.owner || !live.a.testUserPermission(game.user,"OWNER")) throw blocked();
     pending(m);
-    if (alreadySent(m,live.gm,live.owner)) throw new LabError("Duplicate");
+    if (firstReceipt(m,live.gm,live.owner)) throw new LabError("Duplicate");
     return live;
   };
   if (sending.has(m.id)) throw new LabError("Duplicate");
@@ -132,26 +161,30 @@ export async function rollPartyInvite(m:LabMessage) {
 
 function readReceipt(m:LabMessage) {
   requireDirector();
-  const parsed=reply.safeParse(m.getFlag(scope,replyFlag));
-  const invitation=parsed.success && game.messages.get(parsed.data.invitation);
+  const ref=replyTo(m),invitation=ref && game.messages.get(ref);
   if (!invitation) throw blocked();
   const {data,a,owner,gm,check}=readInvite(invitation);
-  if (!envelope(m,owner,[gm.id,owner.id],1)) throw blocked();
-  const face=receiptFace(m.rolls[0]);
+  const face=receiptRoll(m,invitation,gm,owner);
   const bonus=check.bonus(a,readOnlyModifiers(a));
   if (bonus===null || !Number.isSafeInteger(bonus)) throw new LabError("Manual");
-  return {invitation,data,face,bonus,title:check.title,name:partyPublicName(a),save:!!check.save,dc:privateDC(data,gm)};
+  return {invitation,gm,owner,result:{data,face,bonus,title:check.title,name:partyPublicName(a),save:!!check.save,dc:privateDC(data,gm)}};
+}
+function approvableReceipt(m:LabMessage) {
+  const live=readReceipt(m);
+  pending(live.invitation);
+  if (firstReceipt(live.invitation,live.gm,live.owner)!==m) throw new LabError("Duplicate");
+  return live;
 }
 export async function settlePartyReceipt(m:LabMessage) {
   await turnWrite(async()=>{
-    const {invitation,...result}=readReceipt(m);
-    pending(invitation);
+    const {invitation,result}=approvableReceipt(m);
     // Persist the claim on the GM-authored invitation, not on the player's receipt.
     const doc:MutableMessage=invitation;
     if (!doc.update || !await doc.update({[`flags.${scope}.${claimFlag}`]:m.id}) ||
         doc.getFlag(scope,claimFlag)!==m.id) throw new LabError("Uncertain");
-    const {invitation:live,...current}=readReceipt(m);
-    if (live!==doc || live.getFlag(scope,claimFlag)!==m.id || JSON.stringify(current)!==JSON.stringify(result))
+    const {invitation:live,gm,owner,result:current}=readReceipt(m);
+    if (live!==doc || live.getFlag(scope,claimFlag)!==m.id || JSON.stringify(current)!==JSON.stringify(result) ||
+        firstReceipt(live,gm,owner)!==m)
       throw new LabError("Conflict");
     const {title,name,face,bonus,dc,save}=result,total=face+bonus;
     const line=`${title} · ${name} · ${total}`;
@@ -167,6 +200,25 @@ export async function settlePartyReceipt(m:LabMessage) {
 }
 
 export function initPartyInvites() {
+  const references=new WeakMap<LabMessage,string>();
+  const remember=(m:LabMessage)=>{
+    const ref=replyTo(m)??(m.getFlag(scope,inviteFlag)!=null?m.id:undefined);
+    if (ref) references.set(m,ref);
+    else references.delete(m);
+    return ref;
+  };
+  const refresh=(m:LabMessage)=>{
+    const previous=references.get(m),current=remember(m);
+    if (!game.ready || !ui.chat || !previous && !current) return;
+    const refs=new Set([previous,current].filter((ref):ref is string=>!!ref));
+    for (const doc of game.messages.values()) {
+      const ref=game.user.isGM?replyTo(doc):doc.id;
+      if (doc!==m && ref && refs.has(ref) && doc.isContentVisible) void ui.chat.updateMessage(doc).catch(report);
+    }
+  };
+  Hooks.on("createChatMessage",refresh);
+  Hooks.on("deleteChatMessage",refresh);
+  (Hooks as typeof Hooks & {on(event:"updateChatMessage",callback:(m:LabMessage)=>void):void}).on("updateChatMessage",refresh);
   Hooks.on("renderChatMessageHTML",(m,html)=>{
     const add=(action:string,label:string,work:()=>Promise<unknown>)=>{
       button(html,action,work,true);
@@ -175,17 +227,17 @@ export function initPartyInvites() {
       control.textContent=label;
     };
     html.querySelectorAll("[data-party-chat-action]").forEach(node=>node.remove());
+    remember(m);
     try {
       if (!game.user.isGM && m.getFlag(scope,inviteFlag)) {
         const {owner,gm}=readInvite(m);
         pending(m);
-        if (game.user===owner && !alreadySent(m,gm,owner)) add("self-roll",say("自行掷骰并提交", "Roll and submit"),async()=>{
+        if (game.user===owner && !firstReceipt(m,gm,owner)) add("self-roll",say("自行掷骰并提交", "Roll and submit"),async()=>{
           await rollPartyInvite(m);
           await ui.chat.updateMessage(m);
         });
       } else if (game.user.isGM && m.getFlag(scope,replyFlag)) {
-        const {invitation,name,title,face,bonus}=readReceipt(m);
-        pending(invitation);
+        const {result:{name,title,face,bonus}}=approvableReceipt(m);
         add("approve-receipt",`${say("核准并公开总值", "Approve and publish total")} · ${name} · ${title} · ${face+bonus}`,async()=>{
           await settlePartyReceipt(m);
           await ui.chat.updateMessage(m);

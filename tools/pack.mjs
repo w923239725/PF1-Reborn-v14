@@ -1,12 +1,14 @@
 import { compilePack } from "@foundryvtt/foundryvtt-cli";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sizeBuffs, sizeSpells } from "../src/spells/size.ts";
+import { checkPublicBundle } from "./public-bundle.mjs";
 import { checkPublicData, validated } from "./validate-content.mjs";
 
+const output="dist/pf1-reborn";
 const sizeIds=new Set(sizeSpells.map(s=>s.docId));
-checkPublicData(await readFile("dist/pf1-reborn/main.mjs","utf8"));
+await checkPublicBundle(output);
 const packs={content:[],spells:[],sizes:[]};
 for (const item of await validated()) {
   const pack=item.type!=="spell"?"content":sizeIds.has(item._id)?"sizes":"spells";
@@ -17,7 +19,7 @@ for (const b of sizeBuffs) packs.sizes.push({_id:b.id,name:b.name+" · Buff",typ
   system:{contentId:"",summary:b.name,sizeChange:b.change,enabled:false}});
 const source = await mkdtemp(join(tmpdir(), "reborn-spells-"));
 try {
-  await mkdir("dist/pf1-reborn/packs", { recursive: true });
+  await mkdir(join(output,"packs"), { recursive: true });
   for (const [pack,items] of Object.entries(packs)) {
     const folder=join(source,pack);
     await mkdir(folder);
@@ -26,7 +28,7 @@ try {
       await writeFile(join(folder,`${item._id}.json`),JSON.stringify({...item,_key:`!items!${item._id}`,
         img:pack==="sizes"?"icons/svg/upgrade.svg":"icons/svg/book.svg",effects:[],flags:{},folder:null,sort:0}),{flag:"wx"});
     }
-    await compilePack(folder,`dist/pf1-reborn/packs/${pack}`);
+    await compilePack(folder,join(output,"packs",pack));
   }
 } finally {
   await rm(source, { recursive: true });

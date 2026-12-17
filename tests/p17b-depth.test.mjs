@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { afflictionStatus, applyTreatment, initialSurvival, resolveNonlethalDamage, snapshot, zeros } from "../src/depth/rules";
 import { expiredLabels, treat, undoDepth, view } from "../src/depth/service";
 import { restRisk } from "../src/depth/health";
-import { inviteParty, rollPartyInvite, settlePartyReceipt } from "../src/depth/party-invites";
+import { initPartyInvites, inviteParty, rollPartyInvite, settlePartyReceipt } from "../src/depth/party-invites";
 
 const scope="pf1-reborn", id=n=>String(n).padStart(16,"0");
 const clock={now:100,combat:"fight",round:3,turn:""};
@@ -121,6 +121,89 @@ it("whispers a real self-roll to the online owner and accepts just one GM-approv
   expect(a.update).not.toHaveBeenCalled();
 });
 
+function receiptData(invitation,gm,owner,roll) {
+  return {whisper:[gm.id,owner.id],rolls:[roll],flags:{[scope]:{partySelfReply:{invitation:invitation.id}}}};
+}
+
+function partyChat() {
+  const hooks={},shown=new Map();
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{hooks[name]=fn;}});
+  initPartyInvites();
+  const render=message=>{
+    const children=[];
+    const root={ownerDocument:{createElement:()=>({dataset:{},addEventListener(){}})},
+      querySelectorAll:()=>[],append:el=>children.push(el),get lastElementChild(){return children.at(-1);}};
+    hooks.renderChatMessageHTML(message,root);
+    const actions=children.map(el=>el.dataset.partyChatAction);
+    shown.set(message.id,actions);
+    return actions;
+  };
+  ui.chat={updateMessage:async message=>{render(message);}};
+  return Object.assign(render,{shown,receive:message=>hooks.createChatMessage?.(message)});
+}
+
+it("skips invalid earlier receipts, offers approval only for the first valid one, and preserves the claim on reload",async()=>{
+  const {a,gm,owner,visitor,create}=fixture();
+  await inviteParty([a.id],"fort",null);
+  const [invitation]=game.messages.values();
+  const roll=await new foundry.dice.Roll("1d20").evaluate();
+  game.user=visitor;
+  const forged=await create(receiptData(invitation,gm,owner,roll));
+  game.user=owner;
+  const badRoll=Object.assign(new foundry.dice.Roll("1d20"),{total:20,dice:[{faces:20,values:[14]}]});
+  const bad=await create(receiptData(invitation,gm,owner,badRoll));
+  const predates=await create(receiptData(invitation,gm,owner,roll));
+  predates.timestamp=predates._stats.createdTime=invitation._stats.createdTime-1;
+  const render=partyChat();
+  expect(render(invitation)).toEqual(["self-roll"]);
+  const first=await rollPartyInvite(invitation);
+  const laterRoll=Object.assign(new foundry.dice.Roll("1d20"),{total:19,dice:[{faces:20,values:[19]}]});
+  const later=await create(receiptData(invitation,gm,owner,laterRoll));
+  later.timestamp=first.timestamp-1;
+  game.user=gm;
+  game.messages.delete(first.id);
+  expect(render(later)).toEqual(["approve-receipt"]);
+  game.messages.set(first.id,first);
+  render.receive(first);
+  expect(render.shown.get(later.id)).toEqual([]);
+  game.messages=new Map([...game.messages].reverse());
+  for (const m of [forged,bad,predates,later]) expect(render(m)).toEqual([]);
+  expect(render(first)).toEqual(["approve-receipt"]);
+  await expect(settlePartyReceipt(later)).rejects.toThrow("Duplicate");
+  expect(invitation.getFlag(scope,"partySelfClaim")).toBeUndefined();
+  await settlePartyReceipt(first);
+
+  game.messages=new Map([...game.messages].map(([key,m])=>[key,{...m,flags:structuredClone(m.flags)}]));
+  const reloadedFirst=game.messages.get(first.id),reloadedLater=game.messages.get(later.id);
+  expect(render(reloadedFirst)).toEqual([]);
+  expect(render(reloadedLater)).toEqual([]);
+  await expect(settlePartyReceipt(reloadedFirst)).rejects.toThrow("Duplicate");
+  await expect(settlePartyReceipt(reloadedLater)).rejects.toThrow("Duplicate");
+  const publicPosts=create.mock.calls.map(([data])=>data).filter(data=>!data.whisper.length);
+  expect(publicPosts).toHaveLength(1);
+  expect(publicPosts[0].content).toContain("Public hero · 18");
+});
+
+it("does not publish if an earlier valid receipt becomes visible during the GM's claim write",async()=>{
+  const {a,gm,owner,create}=fixture();
+  await inviteParty([a.id],"fort",null);
+  const [invitation]=game.messages.values();
+  game.user=owner;
+  const earlier=await create(receiptData(invitation,gm,owner,await new foundry.dice.Roll("1d20").evaluate()));
+  game.messages.delete(earlier.id);
+  const current=await rollPartyInvite(invitation);
+  game.user=gm;
+  const update=invitation.update.getMockImplementation();
+  invitation.update.mockImplementationOnce(async patch=>{
+    const doc=await update.call(invitation,patch);
+    game.messages.set(earlier.id,earlier);
+    return doc;
+  });
+
+  await expect(settlePartyReceipt(current)).rejects.toThrow("Conflict");
+  expect(create.mock.calls.every(([data])=>data.whisper.length)).toBe(true);
+});
+
 it("revalidates roster, visibility, ownership, the reply document and the underlying d20 on GM approval",async()=>{
   const {a,gm,owner,visitor,settings,create}=fixture();
   await inviteParty([a.id],"fort",null);
@@ -194,7 +277,9 @@ function fixture() {
     scenes:{},combats:[],socket:{connected:true},messages:new Map(),packs:new Map([["world.rebornledger",pack]]),
     modules:new Map(),settings:{get:(_,key)=>settings[key]},i18n:{lang:"en",localize:key=>key},time:{worldTime:100}});
   const create=vi.fn(async data=>{
-    const m={...doc(),...data,id:id(serial++),author:game.user,blind:false,isContentVisible:true};
+    const timestamp=serial;
+    const m={...doc(),...data,id:id(serial++),author:game.user,blind:false,isContentVisible:true,timestamp,
+      _stats:{createdTime:timestamp}};
     game.messages.set(m.id,m);
     return m;
   });

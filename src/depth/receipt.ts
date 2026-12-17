@@ -3,7 +3,7 @@ import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { timers } from "../time/effects";
 import { snapshot, vitalPatch, type Vitals } from "./rules";
-import { restVitals } from "./health";
+import { restVitals, syncTimerCon } from "./health";
 
 function daily(a:Actor) {
   const raw=a.toObject().system;
@@ -21,6 +21,7 @@ export function restedImage(a:Actor,before:Care,end:number,hp:number,care:boolea
   resources.last=end;
   resources.usage=null;
   resources.timed=resources.timed.filter(t=>t.end>end);
+  syncTimerCon(a,copy.vitals,resources.timed);
   for (const slot of Object.values(resources.slots)) if (slot.spent?.length) slot.spent=[];
   for (const pool of Object.values(resources.pools)) if (pool.refresh==="rest") pool.spent=0;
   return copy;

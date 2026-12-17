@@ -172,6 +172,15 @@ it("gates free trips on the hit, applies concealment to a separate check and acc
   expect(r.changes).toHaveLength(0);
   expect(run({}).lines[1].success).toBe(false);
 });
+it.each(["natural","secondary"])("does not turn one %s attack into BAB iteratives",style=>{
+  const {p}=lab();
+  const scheme={id:"n".repeat(16),name:"Bite",style,ability:"str",bonus:0,count:1,faces:6,
+    flat:0,threshold:20,multiplier:2,reach:5,minimum:5,range:0,type:"piercing",enhancement:0,tags:[],parts:[]};
+  p.actor.system.loadout={active:scheme.id,bab:11,bypass:"none",profiles:[scheme]};
+  p.actor.system.battle={strikes:3};
+  expect(routine(p,scheme.id,true,false).map(s=>s.offset)).toEqual([0]);
+  expect(routine(p,scheme.id,true,true).map(s=>s.offset)).toEqual([0,0]);
+});
 it("keeps natural attack groups separate from iteratives and consumes temporary HP once across all hits",()=>{
   const {p}=lab();
   const scheme={id:"a".repeat(16),name:"Claw",style:"natural",ability:"manual",bonus:8,count:1,faces:6,

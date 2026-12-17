@@ -59,7 +59,9 @@ export function refreshSkills(root:HTMLElement,cap:number) {
   budget.dataset.state=left<0 || invalid?"bad":"ok";
 }
 
-export function refreshSummary(root:HTMLElement,build:Build,step:Level,before:Derived,after:Derived,con:number,pendingDie=false) {
+export const advancementMax=(hero:Derived,combatDrain:number)=>Math.max(1,hero.values.hp-5*combatDrain);
+
+export function refreshSummary(root:HTMLElement,build:Build,step:Level,before:Derived,after:Derived,con:number,pendingDie=false,combatDrain=0) {
   const signed=(n:number)=>`${n>=0?"+":""}${n}`;
   const rank=after.levels[step.job], total=after.level;
   const feats=featSlots(build,step.job,step.specializations);
@@ -71,6 +73,7 @@ export function refreshSummary(root:HTMLElement,build:Build,step:Level,before:De
   const reference=entry?.type==="class"?entry.features.find(f=>f.level===rank):undefined;
   const variants=[...build.steps,step].some(s=>s.job===step.job && (s.variants.length || s.specializations?.length));
   const diceTotal=Math.max(1,step.die+con)+Number(step.fcb==="hp");
+  const max=advancementMax(after,combatDrain), oldMax=build.steps.length?advancementMax(before,combatDrain):0;
   root.innerHTML=`<h3>${say("实时升级概要","Live advancement")}</h3>
     <strong>${esc(t(step.job))} ${rank} · ${say("角色等级","Character level")} ${total}</strong>
     <dl>${["bab","fort","ref","will"].map(k=>{
@@ -78,7 +81,7 @@ export function refreshSummary(root:HTMLElement,build:Build,step:Level,before:De
       return `<div><dt>${esc(k==="bab"?say("基础攻击加值","Base attack bonus"):t(k))}</dt><dd>${signed(after.values[key]-before.values[key])} → ${after.values[key]}</dd></div>`;
     }).join("")}
     <div><dt>${say("生命骰 + 体质","Hit die + Con")}</dt><dd>d${dice[step.job]} ${pendingDie?"(?)":`(${step.die})`} ${signed(con)}${step.fcb==="hp"?" + 1 FCB":""}${pendingDie?"":` → ${diceTotal}`}</dd></div>
-    <div><dt>${say("最大生命值","Max HP")}</dt><dd>${pendingDie?say("待填骰值","Awaiting die"):`${signed(after.values.hp-(build.steps.length?before.values.hp:0))} → ${after.values.hp}`}</dd></div>
+    <div><dt>${say("最大生命值","Max HP")}</dt><dd>${pendingDie?say("待填骰值","Awaiting die"):`${signed(max-oldMax)} → ${max}`}</dd></div>
     <div><dt>${say("专长名额","Feat slots")}</dt><dd>${feats.general} + ${bonus} ${say("战斗","combat")}</dd></div>
     <div><dt>${say("技能点","Skill points")}</dt><dd>${Object.values(step.ranks).reduce((a,b)=>a+b,0)} / ${points}</dd></div></dl>
     <h4>${say("本级职业特性","Class features gained")}</h4>

@@ -10,7 +10,7 @@ import { aligned, canCross, mapStamp } from "../lab/space";
 import { approval } from "../governance/changes";
 import { visibleSource } from "../governance/registry";
 import { decision } from "../governance/policy";
-import { deriveLink, followerOwnership, legacyCompanionVitals, occupied, syncFollower } from "../core/followers";
+import { deriveLink, followerOwnership, legacyCompanionVitals, occupied, syncFollower, syncFollowerOwnership } from "../core/followers";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -51,7 +51,11 @@ export async function bind(master:Actor) {
     if (!kind || !kinds.includes(kind)) throw new LabError("Blocked");
     const existing = [...game.actors].find(a=>kind==="companion" && a.system.bond?.master===master.id ||
       a.system.masterLink?.kind===kind && a.system.masterLink.master===master.id);
-    if (existing) { await existing.sheet.render({force:true}); return; }
+    if (existing) {
+      await syncFollowerOwnership(existing);
+      await existing.sheet.render({force:true});
+      return;
+    }
     const growth=kind==="companion"?Number(data.growth):7;
     if (growth!==4 && growth!==7) throw new LabError("Blocked");
     const link=deriveLink(master,{master:master.id,kind,offset:0,growth,evolutionPoints:0});
@@ -160,8 +164,9 @@ export async function expireSeconds(expected:Summon[]) {
   }
 }
 
+const canReconcile=()=>designated() && game.ready && game.socket.connected;
 async function reconcile() {
-  if (!designated() || !game.ready || !game.socket.connected) return;
+  if (!canReconcile()) return;
   checkGM();
   const rows = registry();
   const remaining:Summon[] = [];
@@ -194,12 +199,16 @@ async function reconcile() {
   }
   for (const pet of game.actors) {
     try { await synchronize(pet); }
-    catch (error) { report(error); }
+    catch (error) {
+      if (error instanceof LabError && error.code==="Conflict") schedule();
+      else report(error);
+    }
   }
 }
 
 async function synchronize(pet:Actor) {
     if (pet.system.masterLink) return syncFollower(pet);
+    await syncFollowerOwnership(pet);
     const old = pet.system.bond;
     if (!old || pet.type!=="npc" || pet.system.build) return;
     const master = game.actors.get(old.master);
@@ -223,6 +232,7 @@ async function synchronize(pet:Actor) {
 }
 
 let timer:ReturnType<typeof setTimeout>;
+let revoking=false,revocationsPending=false;
 function schedule() {
   if (!designated()) return;
   clearTimeout(timer);
@@ -232,11 +242,54 @@ function schedule() {
   }),80);
 }
 
+function refreshOwnership() {
+  schedule();
+  if (!canReconcile()) return;
+  revocationsPending=true;
+  if (!revoking) void revokeOwnership();
+}
+
+async function revokeOwnership() {
+  // Restrict native access now; combat and ledger locks still govern growth and rebinding.
+  revoking=true;
+  try {
+    do {
+      revocationsPending=false;
+      await Promise.all([...game.actors].map(async pet=>{
+        try { await syncFollowerOwnership(pet,true); }
+        catch (error) {
+          if (error instanceof LabError && error.code==="Conflict") schedule();
+          else report(error);
+        }
+      }));
+    } while (revocationsPending && canReconcile());
+  } finally {revoking=false;}
+}
+
+function changesAccess(changes:object) {
+  const paths=(data:object)=>Object.keys(data).map(k=>k.replace(/(?:==|-=)/g,""));
+  const link=/^(?:masterLink|bond)(?:\.|$)/;
+  if ("==system" in changes || "-=system" in changes ||
+      paths(changes).some(key=>/^ownership(?:\.|$)/.test(key) || key.startsWith("system.") && link.test(key.slice(7)))) return true;
+  const system=Reflect.get(changes,"system");
+  return !!system && typeof system==="object" && paths(system).some(key=>link.test(key));
+}
+
 export function initDaily() {
   game.settings.register(scope,"summons",{scope:"world",config:false,type:Array,default:[]});
-  for (const event of ["ready","updateCombat","deleteCombat","deleteToken","deleteActor","updateUser","deleteCombatant"] as const) {
+  for (const event of ["updateCombat","deleteCombat","deleteToken","deleteCombatant"] as const) {
     Hooks.on(event,schedule);
   }
-  Hooks.on("updateActor",()=>schedule());
-  Hooks.on("updateSetting",setting=>{ if (setting.key===`${scope}.labGM`) schedule(); });
+  for (const event of ["ready","createUser","updateUser","deleteUser"] as const)
+    Hooks.on(event,refreshOwnership);
+  Hooks.on("createActor",refreshOwnership);
+  Hooks.on("deleteActor",refreshOwnership);
+  Hooks.on("userConnected",refreshOwnership);
+  const socket=game.socket as typeof game.socket & {on?(event:"connect",callback:()=>void):void};
+  socket.on?.("connect",refreshOwnership);
+  Hooks.on("updateActor",(_,changes)=>{
+    if (changes && changesAccess(changes)) refreshOwnership();
+    else schedule();
+  });
+  Hooks.on("updateSetting",setting=>{ if (setting.key===`${scope}.labGM`) refreshOwnership(); });
 }

@@ -870,6 +870,17 @@ it("camps for eight hours, expires timers, refreshes daily resources and restore
   await undoCamp();expect(game.time.worldTime).toBe(100);expect([a.system,b.system]).toEqual(before);
   expect(a.getFlag(scope,"classUsage")).toEqual({daily:[{day:null}]});
 });
+it("removes CON HP once for resting and non-resting members, and restores both with camp undo",async()=>{
+  const {a,b,choice}=fixture();
+  for(const actor of [a,b]){
+    actor.system.hp.value=24;
+    actor.system.timed.entries=[{id:id(93),key:"bears-endurance",kind:"spell",level:5,end:120,conHP:true}];
+  }
+  const before=copy([a.system,b.system]);
+  await camp({...choice,ids:[a.id],care:false});
+  expect([a.system.hp.value,b.system.hp.value]).toEqual([19,14]);
+  await undoCamp();expect([a.system,b.system]).toEqual(before);
+});
 it("compensates interrupted camp and rejects a stale plan, external clock edits or a non-private ledger",async()=>{
   const {a,b,confirm,choice,pack}=fixture();
   confirm.mockImplementationOnce(async()=>{a.system.hp.value--;return true});

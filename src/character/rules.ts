@@ -8,6 +8,7 @@ import second from "../content/crb1/feats-b.json";
 import { ruleValue, stats } from "./house";
 import type { Body } from "../rules/size";
 import { sizeStats } from "../rules/size";
+import { bowPenalty } from "../rules/loadout.ts";
 import type { Ruling, Source } from "./house";
 import { paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
 import { damagePenalty, levelCount, type Injuries } from "../depth/rules";
@@ -255,7 +256,8 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     cmb:bab+(actual.index<=2?mods.dex:mods.str)-size,cmd:10+bab+mods.str+mods.dex-size+dodge+monk+worn.deflection,
     fort:save("fort","con","greatFortitude"),ref:save("ref","dex","lightningReflexes"),will:save("will","wis","ironWill"),
     initiative:mods.dex+(taken.includes("improvedInitiative")?4:0),speed,
-    attack:(ability==="manual"?size-(bag.body?.original.attack??size):bab+mods[ability]+size)+(bag.scheme?.bonus??0)+(bag.enhancement ?? 0)};
+    attack:(ability==="manual"?size-(bag.body?.original.attack??size):bab+mods[ability]+size)+(bag.scheme?.bonus??0)+
+      (bag.enhancement??0)+bowPenalty(bag.scheme,mods.str)};
   const defaults:Partial<Record<typeof totals[number],Ability>> = {
     attack:ability==="manual"?undefined:ability,initiative:"dex",fort:"con",ref:"dex",will:"wis",cmb:actual.index<=2?"dex":"str"
   };

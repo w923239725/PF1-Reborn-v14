@@ -7,9 +7,16 @@ import { energyTypes } from "../rules/mitigation";
 import type { Ability, Scores } from "../character/rules";
 
 const timer=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),end:z.int(),level:z.int().min(1).max(20),
-  kind:z.enum(["spell","condition"]),key:z.string().max(96),energy:z.enum(energyTypes).optional()})
+  kind:z.enum(["spell","condition"]),key:z.string().max(96),energy:z.enum(energyTypes).optional(),conHP:z.literal(true).optional()})
+  .refine(v=>!v.conHP || v.kind==="spell" && v.key==="bears-endurance")
   .refine(v=>(v.key==="resist-energy")===(v.energy!==undefined));
 export type Timed=z.infer<typeof timer>;
+// A pre-1.4.45 timer raised only the cap. Overlapping casts share the original credit.
+export function linkConHP(row:Timed,prior:readonly Timed[]):Timed {
+  if (row.kind!=="spell" || row.key!=="bears-endurance") return row;
+  const existing=prior.find(t=>t.kind==="spell" && t.key===row.key);
+  return !existing || existing.conHP?{...row,conHP:true}:row;
+}
 const abilitySpells=new Map<string,Ability>([
   ["bulls-strength","str"],["cats-grace","dex"],["bears-endurance","con"],
   ["foxs-cunning","int"],["owls-wisdom","wis"],["eagles-splendor","cha"]
@@ -19,9 +26,11 @@ export function timerAbilityBonus(v:Timed) {
   return ability?{ability,value:4}:undefined;
 }
 export function timedAbilityBoosts(a:foundry.documents.Actor):Scores {
+  return timerBoosts(a.system.timed?.entries?.length?visibleTimers(a):[]);
+}
+export function timerBoosts(entries:readonly Timed[]):Scores {
   const boosts:Scores={str:0,dex:0,con:0,int:0,wis:0,cha:0};
-  if (!a.system.timed?.entries?.length) return boosts;
-  for (const timer of visibleTimers(a)) {
+  for (const timer of entries) {
     const b=timerAbilityBonus(timer);
     if (b) boosts[b.ability]=Math.max(boosts[b.ability],b.value);
   }

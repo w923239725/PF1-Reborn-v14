@@ -62,13 +62,62 @@ it("keeps the selected profession's circle before other circles and the popular 
   expect([quickLimit(1),quickLimit(18),quickLimit(100)]).toEqual([5,18,30]);
 });
 
+it("ranks all visible sources before the quick limit without changing SDK traversal order",async()=>{
+  const pack=(collection,rows,allowed=true)=>({
+    collection,documentName:"Item",visible:true,testUserPermission:()=>allowed,getIndex:async()=>rows
+  });
+  const row=(_id,name,system)=>({_id,name,type:"gear",system});
+  const prefix=row("prefix","Prism Fragments");
+  const early=Array.from({length:12},(_,i)=>row(`early${i}`,`Broken Prism ${i}`));
+  const late=row("late","Prism");
+  const {player}=fixture({packs:collection([
+    pack("world.early",[...early,prefix,row("sealed","Prism",{identified:false})]),
+    pack("world.private",[row("unreadable","Prism")],false),
+    pack("world.late",[late])
+  ])});
+  game.user=player;
+  const gear=(id,name,system={},extra={})=>item(system,{id,uuid:`Item.${id}`,name,...extra});
+  const holder={id:"holder",uuid:"Actor.holder",type:"loot",name:"Display case",visible:true,
+    system:{},items:[],testUserPermission:()=>true};
+  holder.items=[gear("stock","Prism",{}, {parent:holder,uuid:`${holder.uuid}.Item.stock`})];
+  const scene={id:"scene",tokens:collection([]),testUserPermission:()=>true};
+  scene.tokens.push({id:"token",name:"Prism",actor:holder,actorId:holder.id,parent:scene,object:{isVisible:true}},
+    {id:"hidden",name:"Prism",actor:holder,actorId:holder.id,parent:scene,object:{isVisible:false}});
+  game.scenes=Object.assign(collection([scene]),{active:scene});
+  game.actors=collection([holder]);
+  game.items=[gear("secret","Prism",{identified:false,unidentifiedName:"Cloudy glass"}),
+    gear("no-observer","Prism",{}, {testUserPermission:()=>false}),gear("world","Prism")];
+
+  const filters={limit:5};
+  const hits=await searchCatalog("Prism",filters,{labels:true,inventory:true,rankNames:true});
+  expect(hits.map(({id,source,parentId})=>[id,source,parentId])).toEqual([
+    ["late","pack",undefined],["world","world",undefined],["stock","world","holder"],["token","token",undefined],
+    ["prefix","pack",undefined]
+  ]);
+  expect((await searchCatalog("Prism",filters)).map(h=>h.id)).toEqual(early.slice(0,5).map(r=>r._id));
+});
+
+it.each(["ＰＥＲＣＥＰＴＩＯＮ","察觉","察觉（Perception）","知覚"])(
+  "prefers an exact skill name or locale alias for %s to an earlier partial match",async query=>{
+    const skill=catalogById.get("skill-perception");
+    const rows=Array.from({length:11},(_,i)=>({_id:`partial${i}`,name:`Greater ${query} ${i}`,type:"skill"}));
+    const pack=(collection,rows)=>({collection,documentName:"Item",visible:true,testUserPermission:()=>true,getIndex:async()=>rows});
+    const locales={ja:{[skill.contentId]:{name:"知覚",displayName:"知覚・試験"}}};
+    fixture({settings:{get:(_,key)=>({contentLanguage:"ja",locales})[key]},packs:collection([
+      pack("world.skills",rows),pack("pf1-reborn.content",[{_id:skill.docId,name:skill.en.name,type:"skill"}])
+    ])});
+    const hits=await searchCatalog(query,{type:"skill",limit:5},{labels:true,rankNames:true});
+    expect(hits).toHaveLength(5);
+    expect(hits[0]).toMatchObject({contentId:skill.contentId,name:"知覚・試験",label:"察觉 (Perception)"});
+  });
+
 it("rechecks a revoked pack and suppresses a hidden identity before search, actions, and chat",async()=>{
   const hidden=item({identified:false,unidentifiedName:"Cloudy glass",contentId:"gear-backpack",
     price:12345,product:{recipe:{spell:"fireball"}}});
   const pack=spellPack("fireball");
   fixture({items:[hidden],packs:collection([pack])});
-  expect(await searchCatalog("Hidden Flames",{source:"world"},{labels:true})).toEqual([]);
-  const [row]=await searchCatalog("Cloudy glass",{source:"world"},{labels:true});
+  expect(await searchCatalog("Hidden Flames",{source:"world"},{labels:true,rankNames:true})).toEqual([]);
+  const [row]=await searchCatalog("Cloudy glass",{source:"world"},{labels:true,rankNames:true});
   expect(row).toMatchObject({name:"Cloudy glass",unidentified:true});
   expect(JSON.stringify(row)).not.toMatch(/Hidden Flames|Private lore|gear-backpack|12345|fireball/);
   expect(dropTemplate(hidden)).toBe(false);
@@ -96,6 +145,21 @@ it("keeps hazard authority separate from visible loot and finds a late NPC witho
   expect(pack.getDocument).toHaveBeenCalledExactlyOnceWith(rows[172]._id);
   game.user=gm;
   expect(await searchCatalog("",{type:"hazard",source:"world"})).toMatchObject([{name:"Clockwork trap"}]);
+});
+
+it("does not stop hydrating matching pack actors before a late exact match",async()=>{
+  const partials=Array.from({length:8},(_,i)=>({_id:`partial${i}`,type:"npc",name:`Spotted Moth ${i}`}));
+  const rows=[...partials,{_id:"unrelated",type:"npc",name:"Butterfly"},{_id:"exact",type:"npc",name:"Moth"}];
+  const pack={collection:"world.bestiary",documentName:"Actor",visible:true,testUserPermission:()=>true,
+    getIndex:async()=>rows,getDocument:vi.fn(async id=>({
+      id,uuid:`Compendium.world.bestiary.Actor.${id}`,type:"npc",name:rows.find(row=>row._id===id).name,
+      visible:true,testUserPermission:()=>true,prototypeToken:{hidden:false},items:[],system:{secret:false}
+    }))};
+  const {player}=fixture({packs:collection([pack])});
+  game.user=player;
+  const hits=await searchCatalog("Moth",{limit:5},{labels:true,rankNames:true});
+  expect(hits.map(h=>h.id)).toEqual(["exact",...partials.slice(0,4).map(r=>r._id)]);
+  expect(pack.getDocument).not.toHaveBeenCalledWith("unrelated");
 });
 
 it("encodes a shelf entry or actor as a routing-only drag, not a copyable native Item",()=>{
