@@ -424,6 +424,20 @@ async function approve(f) {
   return { message, apply };
 }
 
+it("shows only the final capped healing in the current detail, preserving the original preview separately",async()=>{
+  const f=fixture("chat");
+  f.item.system.technique={template:"sla",spell:"cure-light-wounds",cl:3,uses:2};
+  f.target.actor.system.hp.value=10;
+  await useTechnique(f.source.actor,f.item.id);
+  const m=f.messages.values().next().value;
+  const edit=control(f.rendered.get(m.id),"adjust").click();
+  await f.answer({healing:13,reason:"GM"});
+  await edit;
+  const card=JSON.parse(f.vault.getFlag(scope,`combatPrivate.card_${f.combat.id}_${m.id}`));
+  expect(card.original[0].healing).toBe(4);
+  expect(card.lines[0].detail).toContain("+10 HP");
+  expect(card.lines[0].detail).not.toContain("+4");
+});
 it("keeps prone from a corrected Grease save until cleared instead of expiring with the spell",async()=>{
   const f=fixture("chat");
   f.item.system.technique={template:"sla",spell:"grease",cl:3,save:"ref",dc:12,uses:2};

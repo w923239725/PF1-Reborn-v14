@@ -198,14 +198,19 @@ export function canFlank(c: Combat, p: Participant) {
   return !!p.actor.system.battle?.threatens && !grapple(c,p.id) && selected(p.actor)?.style!=="bow" && !disabled(c, p) && !statuses(c, p.id).has("blind");
 }
 
-export function flanking(c: Combat, from: Participant, to: Participant) {
+// The strike can use a different weapon from the active loadout. The supporting ally is independent of it.
+export function flankSupport(c: Combat, from: Participant, to: Participant) {
   const scene=from.token.parent;
   const ordinary=(t:LabToken)=>t.width===1 && t.height===1;
   return from.token.disposition*to.token.disposition===-1 && ordinary(from.token) && ordinary(to.token) &&
-    !!scene.grid && !!scene.walls && canFlank(c,from) && threat(from.token,to.token) &&
+    !!scene.grid && !!scene.walls &&
     participants(c).some(p=>p.id!==from.id && p.token.disposition===from.token.disposition &&
       ordinary(p.token) && opposed(from.token,to.token,p.token,scene.grid.size) &&
       threat(p.token,to.token) && canFlank(c,p));
+}
+
+export function flanking(c:Combat,from:Participant,to:Participant) {
+  return flankSupport(c,from,to) && canFlank(c,from) && threat(from.token,to.token);
 }
 
 export function slots(c: Combat, p: Participant) {

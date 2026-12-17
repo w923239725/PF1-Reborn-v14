@@ -163,10 +163,7 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
   }
   await turnWrite(async()=>{
     checkGM();
-    if (turn.intent) {
-      if (signature(requireTurn(turn.stamp))!==expected) throw new LabError("StaleTurn");
-      await turn.intent.claim();
-    }
+    turn.intent?.verify();
     if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
         JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
     const cl=t.cl-levelPenalty(actor)-(warded(actor)?0:drainedLevels(actor));

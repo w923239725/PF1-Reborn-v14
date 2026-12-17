@@ -10,7 +10,7 @@ import { bonuses, liveGrants } from "../spells/effects";
 import { classes } from "../spells/schema";
 import { visibleTimers } from "../time/effects";
 import { scope, writerEpoch } from "./authority";
-import { disabled, events, flanking, statuses, type Combat, type Participant } from "./battle-state";
+import { disabled, events, flankSupport, statuses, type Combat, type Participant } from "./battle-state";
 import { activeHold } from "./relations";
 import { mapStamp } from "./space";
 import { digest } from "./stamp";
@@ -32,19 +32,21 @@ function casterInputs(c:Combat,p:Participant) {
   const hero=s.build ? character(a) : undefined;
   const formal=hero && classes.filter(book=>hero.levels[book]>0)
     .map(book=>[book,hero.levels[book],hero.mods[castingAbility[book]]]);
-  const techniques=Array.from(a.items??[]).flatMap(i=>{
+  const items=Array.from(a.items??[]).flatMap(i=>{
     const config=i.system.technique;
-    if (!config) return [];
-    const ability=config.ability;
+    const gear=i.type==="gear" && (i.system.product?.recipe || i.system.equipped || i.system.carried && i.system.house?.entries.length);
+    if (!config && !gear) return [];
+    const ability=config?.ability;
     const score=ability && (hero?.mods[ability]??[s.npcScores?.[ability],s.abilityDamage?.[ability],s.abilityDrain?.[ability]]);
-    return [[itemImage(i),score,a.getFlag?.(scope,`techniqueUses.${i.id}`),i.getFlag?.(scope,"techniqueUses")]];
+    return [[itemImage(i),score,a.getFlag?.(scope,`techniqueUses.${i.id}`),i.getFlag?.(scope,"techniqueUses"),
+      gear && [i.system.quantity,i.system.product?.charges,i.system.equipped,i.getFlag?.(scope,"itemUse"),i.getFlag?.(scope,"financeStep")]]];
   });
   return [healthState(a),disabled(c,p),canCastInForm(a),[...statuses(c,p.id)].sort(),
     s.spellSlots,s.battle?.slots,s.battle?.level,s.battle?.dc,formal,
     levelPenalty(a),warded(a)?0:drainedLevels(a),penetrationBonus(a),
     s.attack,s.magic?.enhancement,s.magic?.favored,a.getFlag?.(scope,"attackMark"),
     bonuses(c,p).filter(b=>["attack","guidance","negativeLevels","staggered"].includes(b.stat)),
-    techniques,techniques.length?s.lastRest:undefined];
+    s.loadout,items,items.length?s.lastRest:undefined];
 }
 
 function subject(c:Combat,id:string,p:LabCombatant|undefined,log:ReturnType<typeof events>,selfSource:boolean) {
@@ -77,7 +79,7 @@ export function snapshot(turn:ActiveTurn,{source,targets,request}:Subjects) {
   const subjects=ids.map(id=>c.turns.find(p=>p.id===id));
   const refs=ids.map((id,i)=>subject(c,id,subjects[i],log,i===0 && selfTarget));
   const from=subjects[0];
-  const flanks=subjects.slice(1).map(to=>participant(from) && participant(to) && flanking(c,from,to));
+  const flanks=subjects.slice(1).map(to=>participant(from) && participant(to) && flankSupport(c,from,to));
   const selection=digest(ids);
   return {boundary:head,rules,refs,selection,selfTarget,
     fingerprint:digest([head,rules,selection,refs.map(p=>p.image),flanks])};

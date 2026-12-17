@@ -178,12 +178,13 @@ it.each(["manual","assisted","auto"])("respects personal %s when the world permi
 it("rechecks the original player authorization immediately before any mechanical write",async()=>{
   const {controls,turn}=fixture("auto");
   let authorized=true;
-  turn.intent={id:"playerIntent",verify:vi.fn(()=>{
+  turn.intent={id:"playerIntent",claim:vi.fn(async()=>{}),verify:vi.fn(()=>{
     if (!authorized) throw new Error("Permission revoked");
   })};
   await submit(turn,signature(turn),{title:"Private",size:1,requireApproval:true,request:turn.intent.id,
     build:()=>({event:{source:"p",targets:["p"]},lines:[{target:"p",label:"Attack",detail:"Original d20: 13",damage:3}]})});
   expect(turn.intent.verify).toHaveBeenCalled();
+  expect(turn.intent.claim).toHaveBeenCalledOnce();
   expect(finish).not.toHaveBeenCalled();
   authorized=false;
   const log=vi.spyOn(console,"error").mockImplementation(()=>{});
@@ -272,6 +273,43 @@ it("retains a partial audit when the live plan is lost, and can hand off the rem
   expect(await pendingCards(combat.id)).toBe(0);
   expect(finish).toHaveBeenCalledOnce();
 });
+it.each(["applying","undoing","private not loaded","unprojected receipt"])("keeps deleted drafts for review during %s",async state=>{
+  const {combat,hooks,propose}=fixture("chat",{combatId:"abcdefghijklmnop",messageId:()=>"qrstuvwxyzABCDEF"});
+  game.ready=true;
+  game.combats=[combat];
+  await propose();
+  const [message]=game.messages.values(),before=privateCards.get(combat.id)[message.id];
+  const event={id:"E".repeat(16),private:state==="private not loaded",phase:state==="private not loaded"?"done":state};
+  if(state==="unprojected receipt") {
+    const ledger=await import("../src/economy/ledger");
+    const read=ledger.combatPrivate;
+    vi.spyOn(ledger,"combatPrivate").mockImplementation(async()=>({...await read(),
+      [combat.id+event.id]:JSON.stringify({...event,private:true,phase:"done",card:{id:message.id,first:0,count:1,total:1}})}));
+  } else combat.getFlag=(_,k)=>k==="events"?[event]:undefined;
+  try {
+    game.messages.delete(message.id);
+    hooks.deleteChatMessage(message);
+    await new Promise(resolve=>setImmediate(resolve));
+    expect(privateCards.get(combat.id)[message.id]).toBe(before);
+    ui.chat.updateMessage=vi.fn(async()=>{});
+    hooks.updateSetting({key:"pf1-reborn.settlement"});
+    expect(ui.chat.updateMessage).not.toHaveBeenCalledWith(message);
+  } finally {vi.restoreAllMocks();}
+});
+it.each([["done","closed",1],["manual","manual",0],["undone","closed",0]])(
+  "preserves the %s outcome on deletion after a failed cursor update",async(phase,state,first)=>{
+    const {combat,hooks,propose}=fixture("chat",{combatId:"abcdefghijklmnop",messageId:()=>"qrstuvwxyzABCDEF"});
+    game.ready=true;
+    game.combats=[combat];
+    await propose();
+    const [message]=game.messages.values();
+    const event={id:"E".repeat(16),phase,card:{id:message.id,first:0,count:1,total:1}};
+    combat.getFlag=(_,key)=>key==="events"?[event]:undefined;
+    game.messages.delete(message.id);
+    hooks.deleteChatMessage(message);
+    await new Promise(resolve=>setImmediate(resolve));
+    expect(JSON.parse(privateCards.get(combat.id)[message.id])).toMatchObject({state,first});
+  });
 it.each([false,true])("detaches a deleted settlement draft without dropping its audit (cold reload: %s)",async cold=>{
   const {combat,hooks,propose}=fixture("chat",{combatId:"abcdefghijklmnop",messageId:()=>"qrstuvwxyzABCDEF"});
   game.ready=true;

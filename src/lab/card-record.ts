@@ -95,3 +95,9 @@ export function progress(record:CardRecord,log:CardEvent[]) {
   const remaining=Array.from(rows, (v,i)=>v===undefined && i>=record.first?i:-1).filter(i=>i>=0);
   return {written,uncertain,unresolved,unknown,remaining,rows};
 }
+
+export function terminalRecord(record:CardRecord,audit:ReturnType<typeof progress>):CardRecord {
+  if (audit.unresolved || audit.unknown) throw new LabError("Pending");
+  const state=audit.rows.includes("manual")?"manual":audit.remaining.length?"discarded":"closed";
+  return {...record,first:audit.written,state};
+}

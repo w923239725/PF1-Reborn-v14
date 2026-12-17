@@ -167,6 +167,11 @@ export function costFor(turn: ActiveTurn, source: Participant, event: Event, kin
 
 export async function finish(turn: ActiveTurn, expected: string, event: Event, cost?: { key: string; state: Turn }) {
   verify(turn, expected);
+  // Card-backed actions claimed the request when publishing the preview, including split hits.
+  if (turn.intent && !event.card) {
+    await turn.intent.claim();
+    verify(turn,expected);
+  }
   await commit(turn, event, cost);
   ui.notifications.info(`${tr(event.kind)} · ${tr("done")}`);
 }

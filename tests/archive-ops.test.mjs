@@ -3,7 +3,7 @@ import {archiveExport,archiveInventory,cleanArchive,closeArchiveDraft,handoffCom
 import {closeManually} from "../src/lab/battle-ledger";
 import {projected,receiptEvent,secure} from "../src/lab/private-events";
 import {digest} from "../src/lab/stamp";
-import {saveCardRecord} from "../src/economy/ledger";
+import {pruneCombatPrivate,saveCardRecord} from "../src/economy/ledger";
 
 const {pendingCards}=vi.hoisted(()=>({pendingCards:vi.fn()}));
 vi.mock("../src/lab/cards",async importOriginal=>({...await importOriginal(),pendingCards}));
@@ -83,6 +83,8 @@ it("trusts the committed event when saving the draft cursor failed, even after a
   end(c);
   expect(await archiveInventory()).toMatchObject([{blocked:false,verified:true}]);
   await cleanArchive(c.id,(await archiveExport(c.id)).token);
+  expect(await handoffCombat()).toEqual([]);
+  expect(JSON.parse(receives[`card_${c.id}_${id(88)}`])).toMatchObject({state:"closed",first:1});
 });
 
 it("distinguishes committed, reversed and uncertain split hits from the remaining strike",async()=>{
@@ -115,6 +117,8 @@ it.each(["applying","undoing"])("blocks a real %s event until closeManually, the
   end(c);
   expect(await archiveInventory()).toMatchObject([{blocked:false,verified:true,
     report:{events:[{id:e.id,phase:"manual",summary:e.summary}]}}]);
+  await cleanArchive(c.id,(await archiveExport(c.id)).token);
+  expect(await handoffCombat()).toEqual([]);
   expect(JSON.parse(receives[key])).toMatchObject({original:before.original,lines:before.lines});
 });
 
@@ -228,6 +232,12 @@ it("rejects a stale export, a changed writer epoch, and a prune that leaves rece
   expect(pruned()).toEqual([]);
   book.update.mockResolvedValueOnce(book);
   await expect(cleanArchive(c.id,(await archiveExport(c.id)).token)).rejects.toThrow("Uncertain");
+});
+
+it("does not accept missing receipts at the final journal update",async()=>{
+  const {book}=fixture();
+  await expect(pruneCombatPrivate(id(1),new Map(),[{id:id(120),raw:JSON.stringify(event(120))}])).rejects.toThrow("Conflict");
+  expect(book.update).not.toHaveBeenCalled();
 });
 
 it("checks original ownership and distinguishes private reservations, missing writes, and undone target writes",async()=>{

@@ -3,7 +3,7 @@ import { chronicleReview } from "../chronicle/service";
 import { cardRecords, combatPrivate, ledger, opsRecord, pruneCombatPrivate } from "../economy/ledger";
 import { requireDirector, report, scope, writerEpoch } from "./authority";
 import type { Combat, Event } from "./battle-state";
-import { cardRecordKeys, progress, readRecord, type CardEvent } from "./card-record";
+import { cardRecordKeys, progress, readRecord, terminalRecord, type CardEvent } from "./card-record";
 import { closeCardDraft, pendingCards } from "./cards";
 import { privateReceiptSnapshot, projectedLog, receiptEvent } from "./private-events";
 import { LabError } from "./settlement";
@@ -142,8 +142,10 @@ export async function closeArchiveDraft(combatId:string,messageId:string,token:s
 async function noOpenCards(combatId:string,guard:()=>string) {
   const {state}=await archiveRecord(guard);
   const receipts=forCombat(await privateReceiptSnapshot(),combatId);
-  if ((await checkCards(combatId,guard,cardEvents(combatId,receipts,state))).open) throw new LabError("Pending");
+  const log=cardEvents(combatId,receipts,state);
+  if ((await checkCards(combatId,guard,log)).open) throw new LabError("Pending");
   guard();
+  return log;
 }
 const liveCombat=(combatId:string)=>[...game.combats].find(c=>c.id===combatId) ??
   (game.combat?.id===combatId?game.combat:undefined);
@@ -235,9 +237,20 @@ export async function cleanArchive(combatId:string,exportToken:string) {
     if (!snap.verified || snap.token!==exportToken) throw new LabError("Conflict");
     const latest=await exportSnapshot(combatId,guard);
     if (!latest.verified || latest.token!==exportToken) throw new LabError("Conflict");
-    await noOpenCards(combatId,guard);
+    const log=await noOpenCards(combatId,guard);
+    const records=await cardRecords(combatId);
+    const finalized=new Map<string,{before:string;after:string}>();
+    for (const [id,raw] of Object.entries(records)) {
+      const record=readRecord(raw);
+      if (!record) throw new LabError("Uncertain");
+      if (record.state!=="review") continue;
+      const audit=progress(record,log.filter(e=>e.card?.id===id));
+      if (audit.remaining.length) throw new LabError("Pending");
+      finalized.set(id,{before:raw,after:JSON.stringify(terminalRecord(record,audit))});
+    }
+    guard();
     cleanupGuard(combatId);
-    await pruneCombatPrivate(combatId);
+    await pruneCombatPrivate(combatId,finalized,latest.receipts);
     guard();
     if (forCombat(await privateReceiptSnapshot(),combatId).length) throw new LabError("Uncertain");
     guard();
@@ -398,7 +411,7 @@ function mount(root:HTMLElement,signal:AbortSignal,check:()=>boolean,authorize:(
   }
   async function refresh() {
     inventory.replaceChildren(el("h3",say("最近 20 场战报与私有收据","Last 20 reports and private receipts")));
-    inspection.replaceChildren(el("h3",say("交接检查（只读）","Handoff inspection (read only)")));
+    inspection.replaceChildren(el("h3",say("交接检查与待审处置","Handoff and pending review")));
     try {
       const entries=await archiveInventory();
       if (!check()) return;

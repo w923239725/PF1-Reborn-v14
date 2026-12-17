@@ -4,6 +4,7 @@ import { compare, snapshot } from "../src/lab/card-snapshot";
 import { activeHold } from "../src/lab/relations";
 import { activeTurn } from "../src/lab/turn";
 import { initialSurvival } from "../src/depth/rules";
+import { attackScheme, defaultLoadout } from "../src/rules/loadout";
 
 afterEach(()=>vi.unstubAllGlobals());
 
@@ -67,6 +68,36 @@ it("H3 notices when a flanking ally becomes unable to threaten without moving",(
   expect(compare(before,stamp([a.id]))).toBe("changed");
 });
 
+it("tracks melee flank support even when the live source has a bow selected",()=>{
+  const {source,a,add,stamp,combat}=fixture();
+  const ally=add("ally",200,0,1);
+  const bow=attackScheme.parse({id:"B".repeat(16),name:"Bow",style:"bow",ability:"dex",bonus:0,count:1,faces:6,
+    flat:0,threshold:20,multiplier:3,reach:5,minimum:5,range:80,type:"piercing",enhancement:0,tags:[],parts:[]});
+  const melee={...bow,id:"M".repeat(16),style:"main",ability:"str",range:0};
+  source.actor.system.loadout={...defaultLoadout,active:bow.id,profiles:[bow,melee]};
+  const from={...source,actor:{...source.actor,system:{...source.actor.system,loadout:{...source.actor.system.loadout,active:melee.id}}}};
+  expect(tactics(combat,source,a,50).flank).toBe(false);
+  expect(tactics(combat,from,a,50).flank).toBe(true);
+  const initial=stamp([a.id]);
+  ally.token.x=500;
+  expect(tactics(combat,from,a,50).flank).toBe(false);
+  expect(compare(initial,stamp([a.id]))).toBe("changed");
+});
+
+it.each([
+  ["wand charges",{product:{recipe:{kind:"wand"},charges:3}},i=>i.system.product.charges--],
+  ["scroll count",{product:{recipe:{kind:"scroll"}},quantity:2},i=>i.system.quantity--],
+  ["equipped gear",{equipped:true,carried:true,defense:1},i=>i.system.defense++],
+  ["equipping",{equipped:false,carried:true,defense:1},i=>i.system.equipped=true],
+  ["active loadout",{},(_,s)=>{s.loadout={active:"other"}}]
+])("expires self-target casts when %s changes",(_name,system,change)=>{
+  const {source,stamp}=fixture();
+  const item={id:"gear",type:"gear",system};
+  source.actor.items.push(item);
+  const before=stamp([source.id]);
+  change(item,source.actor.system);
+  expect(compare(before,stamp([source.id]))).toBe("expired");
+});
 it("H3 detects a third-party grappler breaking a hold, not movement that preserves it",()=>{
   const {a,combat,add,log,stamp}=fixture();
   const grappler=add("grappler",200,0,-1);

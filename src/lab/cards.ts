@@ -7,9 +7,9 @@ import { checkGM, report, requireDirector, scope, writerEpoch } from "./authorit
 import { finish, signature } from "./battle";
 import { reverse } from "./battle-ledger";
 import { events, member, pending, undoCandidate, type Combat, type Event } from "./battle-state";
-import { cachedRecord, cardRecordKeys, loadRecords, persist, persistRecord, progress, readRecord, resetRecords, type CardRecord } from "./card-record";
+import { cachedRecord, cardRecordKeys, loadRecords, persist, persistRecord, progress, readRecord, resetRecords, terminalRecord, type CardRecord } from "./card-record";
 import { boundary, compare, snapshot, type CardSnapshot, type Subjects } from "./card-snapshot";
-import { readyForPrivate } from "./private-events";
+import { projectedLog, readyForPrivate } from "./private-events";
 import { LabError } from "./settlement";
 import { activeTurn, requireTurn, turnWrite, type ActiveTurn } from "./turn";
 import type { Turn } from "../rules/turn";
@@ -138,6 +138,18 @@ export async function closeCardDraft(combatId:string,id:string,record:CardRecord
   await persistRecord(combatId,id,{...record,state},c);
 }
 
+function canDetach(combatId:string,c:Combat|undefined,store:Record<string,string>) {
+  if (c && !readyForPrivate(c)) return false;
+  const log=c?projectedLog(c):[];
+  const settled=new Set<string>();
+  for (const event of log) {
+    if (!["done","undone","manual"].includes(event.phase)) return false;
+    if (event.private) settled.add(combatId+event.id);
+  }
+  // A receipt is reserved before its combat projection. Its own phase is not proof of completion.
+  return Object.keys(store).every(key=>!key.startsWith(combatId) || !/^[A-Za-z0-9]{32}$/.test(key) || settled.has(key));
+}
+
 async function detachDeletedCard(message:LabMessage,nonce:string,gm:string,epoch:string) {
   const guard=()=>{
     requireDirector();
@@ -160,7 +172,9 @@ async function detachDeletedCard(message:LabMessage,nonce:string,gm:string,epoch
         if (match?.record.state!=="review") return;
         const {combatId,record}=match;
         const c=game.combat?.id===combatId?game.combat:[...game.combats].find(c=>c.id===combatId);
-        await closeCardDraft(combatId,message.id,record,"discarded",c);
+        if (!canDetach(combatId,c,store)) return;
+        const audit=progress(record,c?cardLog(c,message.id):[]);
+        await persistRecord(combatId,message.id,terminalRecord(record,audit),c);
         guard();
       });
       return;
@@ -247,6 +261,11 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
     targets:[...(event.targets??new Set(lines.map(r=>r.target)))],request};
   const now=snapshot(live,subjects), before=typeof expected==="string"?now:expected, epoch=writerEpoch();
   if (compare(before,now)==="expired") throw new LabError("StaleTurn");
+  // Only a complete, validated proposal may consume the request. The turn writer is still held.
+  if (turn.intent) {
+    await turn.intent.claim();
+    if (compare(now,snapshot(requireTurn(turn.stamp),subjects))!=="ready") throw new LabError("StaleTurn");
+  }
   const record:CardRecord={version:1,nonce:foundry.utils.randomID(),gm:game.user.id,epoch,boundary:before.boundary,
     title:plan.title,state:"review",first:0,original:lines,lines,request};
   const message=await foundry.documents.ChatMessage.create({
@@ -611,6 +630,7 @@ export function initCards() {
     type:String,default:"chat",choices:{chat:"Reborn.Turn.chatResolve",auto:"Reborn.Turn.autoResolve"}});
   Hooks.on("renderChatMessageHTML",render);
   Hooks.on("deleteChatMessage",message=>{
+    if (cards.get(message.id)?.message===message) cards.delete(message.id);
     if (!game.ready || !designated() || !game.socket.connected || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
     const nonce=message.getFlag(scope,"settlement"),gm=message.author?.id;
     if (typeof nonce==="string" && gm) void detachDeletedCard(message,nonce,gm,writerEpoch()).catch(report);

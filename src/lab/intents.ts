@@ -59,14 +59,14 @@ function owner(p:Participant,user:LabUser,authority:boolean) {
 }
 function publicMember(turn:ActiveTurn,id:string) {
   const p=member(turn.combat,id);
-  if (!publicParticipant(p) || p.defeated || p.token.parent.tokens.get(p.token.id)!==p.token ||
-      game.user.isGM && unseen(turn.combat,id,turn.combat.combatant!.id)) throw new LabError("Blocked");
+  if (!publicParticipant(p) || p.defeated || p.token.parent.tokens.get(p.token.id)!==p.token) throw new LabError("Blocked");
   return p;
 }
 function targetsFor(turn:ActiveTurn,ids:string[]) {
   return ids.map(id=>{
     const target=publicMember(turn,id);
-    if (!target.token.object || !game.user.isGM && !target.token.object.isVisible) throw new LabError("Blocked");
+    if (!target.token.object || !game.user.isGM && !target.token.object.isVisible ||
+        game.user.isGM && unseen(turn.combat,id,turn.combat.combatant!.id)) throw new LabError("Blocked");
     if (target.token!==turn.token && game.user.isGM && turn.token.parent.tokenVision) {
       const vision=turn.token.object?.vision,pos=target.token.object.center;
       if (vision?.active ? !pos || !vision.fov?.contains(pos.x,pos.y) :
@@ -162,10 +162,13 @@ async function resolveIntent(m:LabMessage) {
   const {claim}=turn.intent;
   switch(choice.kind) {
     case "switch":return turnWrite(async()=>{
-      await claim();
       const bag=loadout.parse(a.system.loadout);
       if (!bag.profiles.some(v=>v.id===choice.scheme)) throw new LabError("Invalid");
-      const field=a.system.activePolymorph?.mechanics?`flags.${scope}.formAttack`:"system.loadout.active";
+      const before=JSON.stringify(a.system.loadout);
+      const formed=!!a.system.activePolymorph?.mechanics;
+      await claim();
+      if (JSON.stringify(a.system.loadout)!==before || formed!==!!a.system.activePolymorph?.mechanics) throw new LabError("Conflict");
+      const field=formed?`flags.${scope}.formAttack`:"system.loadout.active";
       if (!await writeHealth(source.token,a,{[field]:choice.scheme}) || source.token.actor?.system.loadout.active!==choice.scheme)
         throw new LabError("Uncertain");
     });
@@ -178,8 +181,6 @@ async function resolveIntent(m:LabMessage) {
       if (reveal && !await confirm(say("破隐","Reveal"),game.i18n.localize("Reborn.Battle.breakAttack"))) return;
       return turnWrite(async()=>{
         if (choice.scheme!==a.system.loadout.active || signature(requireTurn(turn.stamp))!==before) throw new LabError("StaleTurn");
-        await claim();
-        if (signature(turn)!==before) throw new LabError("StaleTurn");
         return volley(turn,source,targets,choice.scheme,choice.kind==="full",approval,reveal);
       });
     }
@@ -187,10 +188,18 @@ async function resolveIntent(m:LabMessage) {
     case "spell":return castRequested(turn,choice,targets,approval);
     case "pool":{
       const pool=classPools(a,a.system.build?character(a):undefined).find(p=>p.key===choice.key);
-      if (!pool || !a.items.get(pool.itemId)?.testUserPermission(m.author!,"OBSERVER")) throw new LabError("Blocked");
+      if (!pool) throw new LabError("Blocked");
+      const verifyPool=()=>{
+        if (!a.items.get(pool.itemId)?.testUserPermission(m.author!,"OBSERVER")) throw new LabError("Blocked");
+      };
+      verifyPool();
       const control=poolControls(a,pool);
       if (!control?.spend) throw new LabError("Blocked");
-      return spendResource(a,pool.key,false,stamp(a),control.round,control.step,claim);
+      return spendResource(a,pool.key,false,stamp(a),control.round,control.step,async()=>{
+        verifyPool();
+        await claim();
+        verifyPool();
+      });
     }
     case "delay":case "ready":return initiative(turn,choice.kind,choice);
     case "end":return turnWrite(async()=>{

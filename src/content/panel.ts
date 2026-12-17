@@ -47,38 +47,47 @@ export function poolControls(a:Actor,p:ReturnType<typeof classPools>[number]) {
 export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a),amount=1,claim?:()=>Promise<void>) {
   await turnWrite(async()=>{
     await ensureSettled();
-    if (claim) await claim();
-    guard(a,expected);
-    if (roundKey(a)!==round) throw new LabError("StaleTurn");
-    const d=a.system.build?character(a):undefined;
-    const info=classPools(a,d).find(p=>p.key===key);
-    const p=a.system.extensions.pools[key];
-    if (!info?.available || info.atWill || !p || !Number.isSafeInteger(p.spent) || p.spent<0) throw new LabError("Invalid");
-    const log=usage(a,key),current=log.at(-1),day=a.system.lastRest;
-    const raw=a.toObject().system.extensions as typeof a.system.extensions;
-    const address=`flags.${scope}.classUsage.${key}`;
-    const slot=`system.extensions.pools.${key}`;
-    const patch:Record<string,unknown>={};
-    if (undo) {
-      if (!current || current.day!==day || current.gm!==game.user.id || current.item!==info.itemId ||
-          current.after!==p.spent || current.before+(current.amount??1)!==current.after || current.round!==round) throw new LabError("Conflict");
-      if (current.existed) patch[`${slot}.spent`]=current.before;
-      else patch[`system.extensions.pools.-=${key}`]=null;
-      log.pop();
-    } else {
-      if (!Number.isSafeInteger(amount) || amount<1 || amount>p.max-p.spent || info.oncePerRound && amount!==1 ||
-          (info.unit==="foot" && amount%5!==0) || (round && info.oncePerRound && log.some(r=>r.round===round)))
-        throw new LabError("Blocked");
-      const existed=Object.hasOwn(raw.pools,key);
-      log.push({gm:game.user.id,day,round,item:info.itemId,existed,before:p.spent,after:p.spent+amount,amount});
-      if (existed) patch[`${slot}.spent`]=p.spent+amount;
-      else patch[slot]={refresh:"rest",max:0,spent:p.spent+amount};
+    const plan=()=>resourcePatch(a,key,undo,expected,round,amount);
+    const debit=plan();
+    if (claim) {
+      await claim();
+      if (!equal(debit,plan())) throw new LabError("Conflict");
     }
-    patch[address]=log.length?log:null;
-    const after=undo?current!.before:p.spent+amount;
-    if (!await a.update(patch) || a.system.extensions.pools[key]?.spent!==after ||
-        !equal(usage(a,key),log)) throw new LabError("Uncertain");
+    if (!await a.update(debit.patch) || a.system.extensions.pools[key]?.spent!==debit.after ||
+        !equal(usage(a,key),debit.log)) throw new LabError("Uncertain");
   });
+}
+
+function resourcePatch(a:Actor,key:string,undo:boolean,expected:string,round:string,amount:number) {
+  guard(a,expected);
+  if (roundKey(a)!==round) throw new LabError("StaleTurn");
+  const d=a.system.build?character(a):undefined;
+  const info=classPools(a,d).find(p=>p.key===key);
+  const p=a.system.extensions.pools[key];
+  if (!info?.available || info.atWill || !p || !Number.isSafeInteger(p.spent) || p.spent<0) throw new LabError("Invalid");
+  const log=usage(a,key),current=log.at(-1),day=a.system.lastRest;
+  const raw=a.toObject().system.extensions as typeof a.system.extensions;
+  const address=`flags.${scope}.classUsage.${key}`;
+  const slot=`system.extensions.pools.${key}`;
+  const patch:Record<string,unknown>={};
+  if (undo) {
+    if (!current || current.day!==day || current.gm!==game.user.id || current.item!==info.itemId ||
+        current.after!==p.spent || current.before+(current.amount??1)!==current.after || current.round!==round) throw new LabError("Conflict");
+    if (current.existed) patch[`${slot}.spent`]=current.before;
+    else patch[`system.extensions.pools.-=${key}`]=null;
+    log.pop();
+  } else {
+    if (!Number.isSafeInteger(amount) || amount<1 || amount>p.max-p.spent || info.oncePerRound && amount!==1 ||
+        (info.unit==="foot" && amount%5!==0) || (round && info.oncePerRound && log.some(r=>r.round===round)))
+      throw new LabError("Blocked");
+    const existed=Object.hasOwn(raw.pools,key);
+    log.push({gm:game.user.id,day,round,item:info.itemId,existed,before:p.spent,after:p.spent+amount,amount});
+    if (existed) patch[`${slot}.spent`]=p.spent+amount;
+    else patch[slot]={refresh:"rest",max:0,spent:p.spent+amount};
+  }
+  patch[address]=log.length?log:null;
+  const after=undo?current!.before:p.spent+amount;
+  return {patch,after,log};
 }
 
 export async function configurePaths(a:Actor,item:foundry.documents.Item,e:ClassEntry) {

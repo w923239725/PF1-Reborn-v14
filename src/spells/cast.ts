@@ -142,8 +142,6 @@ export async function castRequested(turn:ActiveTurn,choice:SpellIntent,targets:P
   if (focusResult==="cancel") return;
   return turnWrite(async()=>{
     check();
-    await turn.intent?.claim();
-    check();
     await resolve(turn,{...selection,focusResult,requireApproval:approval},data,expected);
   });
 }
@@ -531,7 +529,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),max);
       e.changes.push(careChange(p,v));
     } else if (after.value !== hp.value || after.temp !== hp.temp) e.changes.push(change(p,after));
-    if (out.healing) notes.push(`+${out.healing}`);
+    if (out.healing && !automated) notes.push(`+${out.healing}`);
     if (r.kind === "auto") {
       if (out.grant) notes.push(counters.length ? tr("counter") :
         out.grant.bonuses.map(b => `${b.stat} ${b.value}${b.energy ? ` (${b.energy})` : ""}`).join(", "));

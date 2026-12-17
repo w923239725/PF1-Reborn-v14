@@ -126,7 +126,7 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
   return {target:id,label:`${p.token.name} · ${status}${edit.damage!==undefined || edit.healing!==undefined || edit.saved!==undefined || omit?" · GM":""}`,damage,success,effect,
     ...(healing && {healing:result.healing??0}),...(row.replaySave && {saved:result.saved,canChangeSave:true}),
     ...(edit.reason && {reason:edit.reason}),
-    detail:`${detail}\nHP ${hp.value} → ${hp.value+(d?.hp??0)} · ${say("临时","Temp")} ${hp.temp} → ${hp.temp+(d?.temp??0)}`};
+    detail:`${detail}${healing?` · +${result.healing??0} HP`:""}\nHP ${hp.value} → ${hp.value+(d?.hp??0)} · ${say("临时","Temp")} ${hp.temp} → ${hp.temp+(d?.temp??0)}`};
 }
 
 export function submitEffects(turn:ActiveTurn,expected:Parameters<typeof submit>[1],title:string,base:Event,cost:Proposal["cost"],rows:TargetRoll[],

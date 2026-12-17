@@ -64,6 +64,24 @@ async function fixture(pet=false) {
   return {actor,source,combat,spend,spent,messages};
 }
 
+it.each(["stale actor","new round","empty pool","already used this round"])("does not claim a rejected resource request: %s",async why=>{
+  const {actor,combat,source,spend}=await fixture();
+  const claim=vi.fn(async()=>{});
+  if(why==="empty pool")actor.system.extensions.pools[key].spent=actor.system.extensions.pools[key].max;
+  if(why==="already used this round")await spend();
+  const proof=stamp(actor);
+  if(why==="stale actor")source.system.hp.value--;
+  if(why==="new round")combat.round++;
+  await expect(spendResource(actor,key,false,proof,"encounter:1",1,claim)).rejects.toThrow();
+  expect(claim).not.toHaveBeenCalled();
+});
+it("rechecks resources after the asynchronous claim without touching the actor on conflict",async()=>{
+  const {actor,combat,spent}=await fixture();
+  const claim=vi.fn(async()=>{combat.round++});
+  await expect(spendResource(actor,key,false,stamp(actor),"encounter:1",1,claim)).rejects.toThrow("StaleTurn");
+  expect(claim).toHaveBeenCalledOnce();
+  expect(spent()).toBe(0);
+});
 it("isolates a malformed class receipt and keeps readable resource units localized",async()=>{
   const {actor,source,combat}=await fixture();
   foundry.documents.Combat=class{};

@@ -613,13 +613,27 @@ export async function saveCardRecord(combatId:string,messageId:string,value:stri
   // New target facts can yield identical preview text. Foundry returns no document for an empty diff.
   if (!matches()) await writeBook(doc,{[`flags.${scope}.combatPrivate.${value===null?"-=":""}${key}`]:value},matches);
 }
-export async function pruneCombatPrivate(combatId:string) {
+export async function pruneCombatPrivate(combatId:string,finalized:ReadonlyMap<string,{before:string;after:string}>,
+                                         expected:readonly {id:string;raw:string}[]) {
   const doc=await combatStore(combatId);
-  if (!doc) return;
-  const keys=Object.keys(doc.getFlag(scope,"combatPrivate")??{})
+  if (!doc) throw new LabError("Uncertain");
+  const current=doc.getFlag(scope,"combatPrivate")??{};
+  const keys=Object.keys(current)
     .filter(k=>k.startsWith(combatId) && recordId.test(k.slice(16)));
-  if (keys.length) await writeBook(doc,Object.fromEntries(keys.map(k=>[`flags.${scope}.combatPrivate.-=${k}`,null])),
-    ()=>keys.every(k=>doc.getFlag(scope,"combatPrivate")?.[k]===undefined));
+  if (!keys.length || keys.length!==expected.length || expected.some(r=>current[combatId+r.id]!==r.raw))
+    throw new LabError("Conflict");
+  // Commit terminal cursors and remove the supporting receipts in the same journal update.
+  const patch:Record<string,unknown>=Object.fromEntries(keys.map(k=>[`flags.${scope}.combatPrivate.-=${k}`,null]));
+  for (const [id,{before,after}] of finalized) {
+    const key=`card_${combatId}_${id}`;
+    if (!recordId.test(id) || current[key]!==before) throw new LabError("Conflict");
+    patch[`flags.${scope}.combatPrivate.${key}`]=after;
+  }
+  await writeBook(doc,patch,()=>{
+    const saved=doc.getFlag(scope,"combatPrivate")??{};
+    return keys.every(k=>saved[k]===undefined) &&
+      [...finalized].every(([id,r])=>saved[`card_${combatId}_${id}`]===r.after);
+  });
 }
 export function jobs(log:Entry[]) {
   const list=new Map<string,Job>();
