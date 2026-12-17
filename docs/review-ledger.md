@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.20** | **P16A-CoreTypes 复审补丁** | 闭环 `v1.4.19` 复审全部 6 项 `P16A-R2-H1`（更新路径拦截无操作符精确键 `flags`/`flags.pf1-reborn` 及整块删除防助理 `labGM` 清除形态凭据）、`P16A-R2-M1`（非链接独立棋子按自身 HD 计算 `drainedLevel`）、`P16A-R2-M2`（统一 5 类空白 SR 槽允许单一防御文本补全）、`P16A-R2-M3`（P11 新箱逐堆记录 `{id, quantity}` 阻止堆叠增数静默删除、兼容旧 `string[]`）、`P16A-R2-L1`（危害棋子补 `ownership` 校验并拒非空 delta）与 `P16A-R2-L2`（独立棋子防御阵列按 DR 与五能量逐项互补合并）（新增 16 项回归） | 74 文件 / 2,771 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 待审核 |
+| **v1.4.20** | **P16A-CoreTypes 复审补丁** | 闭环 `v1.4.19` 复审全部 6 项 `P16A-R2-H1`（更新路径拦截无操作符精确键 `flags`/`flags.pf1-reborn` 及整块删除防助理 `labGM` 清除形态凭据）、`P16A-R2-M1`（非链接独立棋子按自身 HD 计算 `drainedLevel`）、`P16A-R2-M2`（统一 5 类空白 SR 槽允许单一防御文本补全）、`P16A-R2-M3`（P11 新箱逐堆记录 `{id, quantity}` 阻止堆叠增数静默删除、兼容旧 `string[]`）、`P16A-R2-L1`（危害棋子补 `ownership` 校验并拒非空 delta）与 `P16A-R2-L2`（独立棋子防御阵列按 DR 与五能量逐项互补合并）（新增 16 项回归） | 74 文件 / 2,771 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 已验收封板 |
 | **v1.4.19** | **P16A-CoreTypes 返工** | 闭环 `v1.4.18` 审查指出的全部 `P16A-H1`～`H4`（`Token`/`ActorDelta`/`prototypeToken` 危害/宝箱与整块 `flags` 守卫、Exchange 未知 HD 负向等级防误判死、链接角色变形前图独立持久备份与删棋/清场恢复、P11 清场前核验宝箱钱包/关联未撤回 P4 账本）、`P16A-M1`～`M9`（魔宠含空格/中文技能分支、未鉴定物品防剧透隔离占位、战外危害撤回保留非链接原型继承、旧 `bond` 参战锁、低级动物伙伴暂停派生、SBC 拒 `N/unit` 次数型频率、Exchange 混合防御/SR 逐项互补与冲突提示、普通毒病特性不误转折磨）及 `P16A-L1`～`L5`（新增 36 项回归及 14.360 三端真机复验） | 74 文件 / 2,755 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
 | **v1.4.18** | **P16A-CoreTypes** | v1 底层封板上篇（4 项地基一次封死）：原生 `hazard`（陷阱/危害：GM 私账密封防剧透、快搓 CR/造价公式、一键绑定 Region 自动/半自动双模触发与战内外双撤回）与 `loot`（独立战利品箱：钱袋/物品栏/一键平分赃，P11 遭遇改产 `loot` 并 100% 兼容 `npc+venue`）、`activePolymorph` 形态覆写与 Fine–Colossal Token 占格/立绘原子还原原语（联调变巨/缩小术）、`masterLink` 随从通用框架（动物伙伴 4/7 级成长、魔宠半血/技能级数同步、坐骑/幻灵进化点槽、玩家申请 + GM 复验双方所有权审批、兼容 `bond`）、一次性收口 SBC 与在线/离线/跨系统迁移（多 DR/五能量/SR/折磨/负向等级、`item-piles`→`loot`、陷阱→`hazard`） | 74 文件 / 2,719 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
 | **v1.4.17** | **P15.9-CombatDefenses 复审补丁** | 闭环 `v1.4.16` 复审唯一阻断项 `P15.9-R2-H1`（`relevant()` 在剥离操作符前显式匹配整块替换/删除 `==system`/`-=system` 覆盖 `Actor`/`ActorDelta`/`Token.delta` 三路径防绕过防御与治理守卫）及 `P15.9-R2-L1`～`L3`（显式 `defenseArray: null` 拒收、战外 0 伤害隐藏旧 DR 突破条件、同会话 `reverse()` 核验非链接棋子实例连续性）（新增 5 项回归） | 71 文件 / 2,683 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 已验收封板 |
@@ -75,7 +75,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.20 · P16A-CoreTypes 第二轮复审收口补丁
+### [已验收封板] v1.4.20 · P16A-CoreTypes 第二轮复审收口补丁
 - **交付版本**：`v1.4.20`（基于 `326eaa7`；请用 `git diff 326eaa7..HEAD` 核验）
 - **本轮补丁范围（闭环 `v1.4.19` 复审全部 6 项）**：
   - `P16A-R2-H1`（High）：`src/governance/guards.ts` 在更新路径（`!creating`）拦截无操作符精确键 `flags`/`flags.pf1-reborn` 及整块替换/删除，杜绝被设为 `labGM` 的助理 GM 清空 `Actor`/`Token` 形态凭据，同时保留创建期默认空 `flags: {}`；
@@ -86,7 +86,18 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 74 个测试文件、**2,771 项全部通过**（较 `v1.4.19` 新增 16 项），`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq` 及逐字节成员比对）全绿；Gemini 4 Neon 独立只读复核 6 项及版本兼容明确放行；未启动浏览器或临时测试服，原服 30360 健康。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（正式验收封板）**（`0 Critical / 0 High / 0 Medium`，仅 1 项非阻断极端双字段三值 SR 文本 Low 备忘，满足 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `326eaa7..9641a78`（20 文件，+261 / -58 行，业务源码限定 5 个文件）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（74 文件 / 2,771 项，+16 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。
+  - **双盲审与主审源码核验闭环**：`gpt-6.3-astra` 与 `gemini-4-neon`（均 `xhigh` + `long_context`）并行独立复审确认以下全部核心项已彻底闭环：
+    - `P16A-R2-H1`（`src/governance/guards.ts:177-182, 214-224, 247-256`）：更新路径（`!creating`）全面拦截无操作符精确键 `flags`/`flags.pf1-reborn` 与整块 `==`/`-=` 替换删除，普通玩家与被设为 `labGM` 的助理 GM 全部拒收，正式 GM 放行，创建期默认空 `flags: {}` 与第三方模块 `flags` 写入不受影响；
+    - `P16A-R2-M1`（`src/exchange/mapping.ts:457-463, 491-514`）：非链接独立棋子按自身 `r.actor` 计算 `drainedLevel`（覆盖原型 1 HD vs 独立棋子 4 HD、继承负向等级与删职业回退 `level: 0`）；
+    - `P16A-R2-M2`（`src/exchange/core.ts:275-301`）：统一 5 类空白 SR 槽（`""`/`{}`/`{formula:""}`/`{formula:"",total:0}`/`null`）不误报公式失败并允许单一防御文本 SR 补全，明确结构值冲突与双字段冲突正常提示；
+    - `P16A-R2-M3`（`src/prep/generate.ts:47-54, 198-206`、`src/prep/store.ts:33`）：P11 新箱逐堆记录 `{ id, quantity }` 防止堆叠增数静默删除，完整兼容旧 `string[]` 批次；
+    - `P16A-R2-L1`（`src/governance/guards.ts:183-198`）：`specialToken()` 为危害棋子补齐 `sealedOwnership()` 校验并拒绝非空 `delta`（含链接隐藏差量），不影响正式 GM 正常拖放；
+    - `P16A-R2-L2`（`src/exchange/core.ts:368-407`）：`tokenCore()` 对独立棋子防御阵列按 DR 与五能量逐项互补合并；
+    - 防返工边界（未触碰 `P16B`/`README`/`ROADMAP`/`MODDING.md`）与 `1.4.20` 全清单（保留 `1.4.19` 兼容、独立样板 `1.0.0`）完全一致。
+  - **非阻断 Low 备忘（留待后续顺手优化）**：`P16A-R3-L1`（`src/exchange/core.ts:288-298`）仅当同一旧卡的空白 `sr` 同时在 `traits.defenses` 写同段冲突多值 `"SR 15; SR 18"` 且又在另一防御文本字段 `attributes.defenses` 写第三个值 `"SR 22"` 时，因前者归入 `defenseIssue()`（仍提示 GM 人工核对）而未独立置 `srConflict`，会暂填 `22`；后续可顺手按 `parsed.notes` 单独传递 SR 未决标志。
+  - **阶段签收**：`P16A-CoreTypes` 全部 4 项底层核心地基及全部审查项（`v1.4.18`～`v1.4.20`）正式验收封板。
 
 ---
 
