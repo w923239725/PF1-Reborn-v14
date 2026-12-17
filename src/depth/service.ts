@@ -118,7 +118,7 @@ export async function treat(v:DepthView,input:Treatment) {
     await ensureSettled();verify(v);
     const before=snapshot(a),t=clock(a),stats=profile(a,before),live=view(a);
     if (action.kind==="revive"?!live.dead:live.dead && requiresLife(action)) throw new LabError("Blocked");
-    const current=fight(a),turn=current && activeTurn(guidanceApplies);
+    const current=fight(a),turn=current && activeTurn(guidanceApplies?current.p.id:undefined);
     if (current && !turn || !current && [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===a))) throw new LabError("Manual");
     const expected=turn && signature(turn);
     const source=guidanceApplies?rollSource(a):undefined;
@@ -149,6 +149,7 @@ export async function treat(v:DepthView,input:Treatment) {
     const summary=`${a.name} · ${title} · ${detail} · HP ${before.hp} → ${after.hp} · ${lifeLabel(profile(a,after).status)}`;
     if (current && turn && expected) {
       const e=start(turn,current.p,[current.p],"ruling");
+      e.private=true;
       if (source?.use) e.uses=[source.use];
       e.changes=[careChange(current.p,after)];e.summary=summary;
       await finish(turn,expected,e);

@@ -249,7 +249,8 @@ export async function advance(p:Plan) {
   });
 }
 let scheduled:ReturnType<typeof setTimeout>|undefined;
-const intervals:{from:number;to:number}[]=[];
+const intervals:{from:number;to:number;attempt?:number}[]=[];
+let generation=0;
 let draining=false;
 async function settleWindow(window:typeof intervals[number]) {
   const {from,to}=window;
@@ -286,32 +287,46 @@ async function drainClock() {
   try {
     await turnWrite(async()=>{
       acquired=draining=true;
-      for (let i=0;i<intervals.length;) {
-        const window=intervals[i];
+      // Freeze the work list, not the clock. A rewind may remove or replace
+      // any entry while a document write is awaiting acknowledgement.
+      const batch=intervals.filter(w=>w.attempt!==generation).slice(0,8);
+      for (const window of batch) {
+        if (!intervals.includes(window)) continue;
+        window.attempt=generation;
         window.to=Math.min(window.to,game.time.worldTime);
         const to=window.to;
         const settled=to<=window.from || await settleWindow(window);
-        if (intervals[i]!==window || window.to!==to) continue;
-        // Retry refused sources on the next tick, without starving other windows.
-        if (settled) intervals.splice(i,1);
-        else i++;
+        const i=intervals.indexOf(window);
+        if (i<0 || window.to!==to) continue;
+        intervals.splice(i,1);
+        // A stream of new ticks cannot let the same failed windows monopolize the next batch.
+        if (!settled) intervals.push(window);
       }
     });
   } catch(error) {
     if (!acquired && error instanceof LabError && error.code==="Conflict") scheduled=setTimeout(drainClock,100);
     else report(error);
-  } finally {draining=false;}
+  } finally {
+    draining=false;
+    if (acquired && intervals.some(w=>w.attempt!==generation)) scheduled=setTimeout(drainClock,1);
+  }
 }
 export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
   if (!designated() || !game.ready || !game.socket.connected) return;
   if (!Number.isFinite(time) || time<0 || !Number.isFinite(delta)) return;
   // Do not merge into an in-flight window or bridge a panel/camp jump.
   if (delta<0) {
-    for (const w of intervals) w.to=Math.min(w.to,time);
-    for (let i=intervals.length-1;i>=0;i--) if (intervals[i].from>=intervals[i].to) intervals.splice(i,1);
+    for (let i=intervals.length-1;i>=0;i--) {
+      const w=intervals[i];
+      if (w.to<=time) continue;
+      w.to=time;
+      if (w.from>=time) intervals.splice(i,1);
+      else intervals[i]={from:w.from,to:time,...(w.attempt!==undefined && {attempt:-1})};
+    }
   } else if (!options?.rebornClock && delta>0) {
+    generation++;
     const last=intervals.at(-1);
-    if (last?.to===time-delta && !draining) last.to=time;
+    if (last?.to===time-delta && last.attempt===undefined) last.to=time;
     else intervals.push({from:time-delta,to:time});
   }
   if (!draining && intervals.length && scheduled===undefined) scheduled=setTimeout(drainClock,80);

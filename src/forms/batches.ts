@@ -55,22 +55,26 @@ export async function save(rows:Batch[]) {
   for (const b of rows) trust(b);
 }
 export function expired(b:Batch) {
-  if (!b.combat || b.round===undefined) return game.time.worldTime>=b.time;
+  if (b.round===undefined) return game.time.worldTime>=b.time;
   const c=[...game.combats].find(v=>v.id===b.combat);
   if (!c?.started) return true;
   return reached(c,{round:b.round,anchor:b.anchor,turn:b.turn??0});
 }
-// Only the world clock settles out-of-combat batches. Reloads and unrelated
-// document hooks must not turn an intentionally skipped deadline into a deletion.
+function canResume(b:Batch) {
+  const expiredOwner=b.round!==undefined && expired(b)?b.combat:undefined;
+  return !b.placing && ![...game.combats].some(c=>(!expiredOwner || c.id!==expiredOwner) &&
+    c.turns.some(p=>b.template
+      ? (p.token?.parent.id??p.sceneId)===b.scene && b.tokens.includes(p.token?.id??p.tokenId??"")
+      : (p.actor?.id??p.actorId)===b.actor));
+}
+// A combat ID records where the cast was made, not how its duration is measured.
 function canSettle(b:Batch) {
-  const scene=game.scenes.get(b.scene);
-  return !!scene && !b.placing && ![...game.combats].some(c=>
-    c.turns.some(p=>b.template?p.token?.parent===scene && b.tokens.includes(p.token.id):p.actor?.id===b.actor));
+  return !!game.scenes.get(b.scene) && canResume(b);
 }
 export async function timedBatches(to:number,from:number,selection:{summons:boolean;effects:boolean}) {
   const role=game.user.role??game.data?.users.find(u=>u._id===game.user.id)?.role;
   if (role==null || role!==CONST.USER_ROLES.GAMEMASTER) return {ready:[],blocked:0};
-  const due=(await batches()).filter(b=>b.phase==="active" && !b.combat && (b.template?selection.summons:selection.effects)
+  const due=(await batches()).filter(b=>b.phase==="active" && b.round===undefined && (b.template?selection.summons:selection.effects)
     && b.time>from && b.time<=to);
   const ready=due.filter(canSettle);
   // A planned jump must be preflighted as a whole. A native tick has already
@@ -87,7 +91,7 @@ export async function settleBatches(expected:Batch[]) {
   for (const prior of expected) {
     const b=rows.find(r=>r.id===prior.id);
     if (!b) continue;
-    if (b.combat || b.phase!=="active" || !expired(b) || !canSettle(b) ||
+    if (b.round!==undefined || b.phase!=="active" || !expired(b) || !canSettle(b) ||
         JSON.stringify(b)!==JSON.stringify(prior)) throw new LabError("Conflict");
     await clearBatch(rows,b,false,true);
   }
@@ -156,7 +160,9 @@ function removals(b:Batch) {
 export async function clearBatch(rows:Batch[],b:Batch,undo=false,clock=false) {
   requireDirector();
   await ensureSettled();
-  if (clock && !canSettle(b)) throw new LabError("Conflict");
+  const protectCombat=!undo && (b.phase==="clearing" || b.phase==="active" && b.round!==undefined && expired(b));
+  if (protectCombat && !canResume(b)) return;
+  if (clock && (!canSettle(b) || !expired(b))) throw new LabError("Conflict");
   if (b.placing) await cancelPlacement(rows,b);
   if (b.phase==="refunded") return;
   const released=b.phase==="released";
@@ -165,7 +171,8 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false,clock=false) {
   b.phase=reverse?"reversing":"clearing";
   await save(rows);
   const a=game.actors.get(b.actor);
-  if (clock && !canSettle(b)) {
+  if (protectCombat && !canResume(b)) return;
+  if (clock && (!canSettle(b) || !expired(b))) {
     b.phase="active";
     await save(rows);
     throw new LabError("Conflict");
@@ -243,7 +250,7 @@ export function initExpiry() {
         else b.phase="building";
       }
       const scene=game.scenes.get(b.scene);
-      if (b.phase==="active" && (!b.combat || !expired(b)) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
+      if (b.phase==="active" && (b.round===undefined || !expired(b)) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
           (b.template?b.tokens.some(key=>scene?.tokens.get(key)):scene?.tokens.get(b.origin)?.actorId===b.actor)) continue;
       try {await clearBatch(rows,b);} catch (error) {report(error);}
     }

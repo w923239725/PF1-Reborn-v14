@@ -16,7 +16,7 @@ import { applyMagic } from "../spells/profile";
 import { mapStamp, rangedAttack, requireLine, spatialLabel } from "./space";
 import { spatialStamp } from "./stamp";
 import { selected } from "../rules/loadout";
-import { veil } from "./relations";
+import { activeStances, committedStances, veil } from "./relations";
 import { attackDefense, authorityDie, trackHit } from "../defense/resolution";
 import { obscurity } from "../defense/state";
 import { guards } from "../defense/guards";
@@ -54,7 +54,8 @@ function snapshot(actor: foundry.documents.Actor, forUndo = false): Snapshot {
     target: actor.uuid, hp: value, temp, head: head ?? null,
     inherited: delta?.hp?.value === undefined, tempInherited: delta?.hp?.temp === undefined,
     nonlethal, nonlethalInherited: delta?.nonlethal === undefined,
-    dead: survival?.dead, deadInherited: delta?.survival?.dead === undefined
+    dead: survival?.dead, deadInherited: delta?.survival?.dead === undefined,
+    stable:survival?.stable, stableInherited:delta?.survival?.stable===undefined
   };
 }
 
@@ -110,7 +111,7 @@ function readRequest(message: LabMessage) {
     facts.space=spatialLabel(origin,token);
     if (cover) facts.ac+=4;
   }
-  if (facts && combat?.started && combat.getFlag(scope, "turnTracker")) {
+  if (facts && combat?.started) {
     const roster = participants(combat);
     const attackers = roster.filter(p => p.actor === source);
     const target = roster.find(p => p.token === token);
@@ -159,38 +160,50 @@ async function write(actor: foundry.documents.Actor, receipt: Receipt, before: S
   const changeHP = receipt.loss > absorbed;
   const changeNonlethal = after.nonlethal !== undefined && before.nonlethal !== after.nonlethal;
   const changeDead = !!receipt.vitals && before.dead !== after.dead;
+  const changeStable=after.stable!==undefined && before.stable!==after.stable;
   const restoreHP = undo && changeHP && receipt.inherited;
   const restoreTemp = undo && absorbed > 0 && receipt.tempInherited;
   const restoreNonlethal = undo && changeNonlethal && receipt.vitals?.nonlethalInherited;
   const restoreDead = undo && changeDead;
-  if (changeNonlethal || changeDead) requireDirector();
+  const restoreStable=undo && changeStable && receipt.vitals?.stableInherited;
+  if (changeNonlethal || changeDead || changeStable) requireDirector();
   if ((restoreHP && token.baseActor?.system.hp.value !== after.value) ||
       (restoreTemp && token.baseActor?.system.hp.temp !== after.temp) ||
       (restoreNonlethal && (!token.baseActor || (token.baseActor.system.nonlethal ?? 0) !== after.nonlethal)) ||
+      (undo && changeStable && before.stableInherited) ||
+      (restoreStable && token.baseActor?.system.survival?.stable!==after.stable) ||
       (restoreDead && (before.deadInherited || !token.baseActor || token.baseActor.system.survival?.dead !== undefined))) {
     throw new LabError("Conflict");
   }
   // Remove inherited overrides rather than pinning the prototype's current values.
   const patch: Record<string, unknown> = { [`${flag}.labReceipts.${receipt.id}`]: receipt };
-  if (!noDamage) patch[`${flag}.labHead`] = head;
+  if (!noDamage) {
+    patch[`${flag}.labHead`] = head;
+    patch[`${flag}.m1Head`] = null;
+  }
   if (changeHP) patch[`system.hp.${restoreHP ? "-=value" : "value"}`] = restoreHP ? null : after.value;
   if (absorbed) patch[`system.hp.${restoreTemp ? "-=temp" : "temp"}`] = restoreTemp ? null : after.temp;
   if (changeNonlethal) patch[`system.${restoreNonlethal ? "-=" : ""}nonlethal`] = restoreNonlethal ? null : after.nonlethal;
   if (changeDead) patch[`system.survival.${restoreDead ? "-=dead" : "dead"}`] = restoreDead ? null : true;
+  if (changeStable) patch[`system.survival.${restoreStable?"-=":""}stable`]=restoreStable?null:after.stable;
   const result = await writeHealth(token, actor, patch);
   const current = token.actor;
   const saved = current && receiptFor(current, receipt.id);
   const delta = token.delta.toObject().system;
   if (!result || !current || current.system.hp.value !== after.value || current.system.hp.temp !== after.temp ||
       (current.getFlag(scope, "labHead") ?? null) !== head ||
+      (!noDamage && current.getFlag(scope,"m1Head")!=null) ||
       (restoreHP && delta?.hp?.value !== undefined) || (restoreTemp && delta?.hp?.temp !== undefined) ||
       (receipt.vitals && ((current.system.nonlethal ?? 0) !== after.nonlethal || current.system.survival?.dead !== after.dead)) ||
       (changeNonlethal && delta?.nonlethal !== (restoreNonlethal ? undefined : after.nonlethal)) ||
       (changeDead && delta?.survival?.dead !== (restoreDead ? undefined : true)) ||
+      (after.stable!==undefined && current.system.survival?.stable!==after.stable) ||
+      (changeStable && delta?.survival?.stable!==(restoreStable?undefined:after.stable)) ||
       saved?.inherited !== receipt.inherited || saved.absorbed !== receipt.absorbed ||
       saved.tempInherited !== receipt.tempInherited ||
       saved.vitals?.before !== receipt.vitals?.before || saved.vitals?.after !== receipt.vitals?.after ||
       saved.vitals?.nonlethalInherited !== receipt.vitals?.nonlethalInherited ||
+      saved.vitals?.stableInherited!==receipt.vitals?.stableInherited ||
       saved?.status !== receipt.status || saved.id !== receipt.id || saved.target !== receipt.target ||
       saved.loss !== receipt.loss || saved.player !== receipt.player || saved.gm !== receipt.gm) {
     throw new LabError("Uncertain");
@@ -250,7 +263,12 @@ function combatRoute(request: ReturnType<typeof readRequest>) {
       recipient.actor.system.bond || recipient.actor.system.masterLink) throw new LabError("Manual");
   const { conceal, mirror } = obscurity(combat, origin, recipient, statuses(combat, origin.id).has("blind"));
   if (conceal || mirror) throw new LabError("Manual");
-  return { ...route, privateHit: null };
+  if (origin.id===current.id) {
+    const earned=committedStances(combat,origin.id);
+    if (activeStances(combat,origin.id).some(k=>!earned.includes(k) &&
+        (k==="defensive" || k==="expertise" && !request.facts?.tactics?.ranged))) throw new LabError("Manual");
+  }
+  return { ...route, privateHit: null, effects:spatialStamp(JSON.stringify(events(combat))) };
 }
 
 async function reviewLocked(message: LabMessage) {
@@ -264,12 +282,14 @@ async function reviewLocked(message: LabMessage) {
   if (privateHit && (!turn || turn.combat!==privateHit.combat)) throw new LabError("Manual");
   const before=privateHit && turn && signature(turn);
   const original=JSON.stringify(preview.facts);
-  if (privateHit && preview.facts) {
-    if (preview.facts.mode!=="maneuver") {
+  if (route.combat && route.origin && route.recipient && preview.facts) {
+    if (privateHit && preview.facts.mode!=="maneuver") {
       if (!preview.facts.tactics) throw new LabError("Manual");
       preview.facts.percentile=preview.facts.tactics.percentile=await authorityDie(100);
     }
-    await attackDefense(privateHit.combat,privateHit.origin,privateHit.recipient,preview.facts);
+    await attackDefense(route.combat,route.origin,route.recipient,preview.facts);
+    // A shared token receipt cannot record the private first-hit marker.
+    if (!privateHit && preview.facts.firstSmite) throw new LabError("Manual");
   } else if (preview.facts && guards(preview.actor).conceal) throw new LabError("Manual");
   notify(() => declaration(message,preview.source,token,preview.facts?.mode,preview.user.id,game.user.id));
   const ruling = preview.facts && await adjudicate(preview.facts, preview.state, {
@@ -301,7 +321,8 @@ async function reviewLocked(message: LabMessage) {
     if (live.user !== preview.user || live.source !== preview.source || live.token !== token ||
         live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== original ||
         current.combat !== route.combat || current.started !== route.started || current.tracker !== route.tracker ||
-        current.origin !== route.origin || current.recipient !== route.recipient) {
+        current.origin !== route.origin || current.recipient !== route.recipient ||
+        ("effects" in route && (!("effects" in current) || current.effects!==route.effects))) {
       throw new LabError("Conflict");
     }
     const result = preview.facts && ruling ? resolveAttack(preview.facts, ruling) : undefined;
@@ -549,11 +570,12 @@ export function initLab() {
     html.append(button);
   });
 
+  const healthField=/^system\.(?:(?:==|-=)?nonlethal|(?:==|-=)survival(?:\..*)?|survival\.(?:==|-=)?(?:dead|stable)|hp\.(?:==|-=)?(?:value|temp))$/;
   Hooks.on("preUpdateActor", (actor, changes) => {
     if (!actor.getFlag(scope, "labHead") && !actor.getFlag(scope, "m1Head")) return;
     const fields = foundry.utils.flattenObject(changes);
-    const changed = (["value", "temp"] as const).some(k =>
-      `system.hp.${k}` in fields && fields[`system.hp.${k}`] !== actor.system.hp[k]);
+    const changed = Object.keys(fields).some(k=>healthField.test(k) &&
+      !(k==="system.hp.value" && fields[k]===actor.system.hp.value || k==="system.hp.temp" && fields[k]===actor.system.hp.temp));
     if (changed && actor.getFlag(scope, "m1Head") && !(`${flag}.m1Head` in fields)) {
       foundry.utils.setProperty(changes, `${flag}.m1Head`, null);
     }
@@ -564,9 +586,7 @@ export function initLab() {
   Hooks.on("preUpdateToken", (token, changes) => {
     if (token.actorLink || !token.actor) return;
     const fields = foundry.utils.flattenObject(changes);
-    if ("delta.system.hp.==value" in fields || "delta.system.hp.==temp" in fields ||
-        "delta.system.hp.value" in fields || "delta.system.hp.-=value" in fields ||
-        "delta.system.hp.temp" in fields || "delta.system.hp.-=temp" in fields ||
+    if (Object.keys(fields).some(k=>k.startsWith("delta.") && healthField.test(k.slice(6))) ||
         "actorId" in fields || "actorLink" in fields) {
       for (const key of ["labHead", "m1Head"]) {
         if (token.actor.getFlag(scope, key) && !(`delta.${flag}.${key}` in fields)) {

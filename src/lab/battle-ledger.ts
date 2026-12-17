@@ -207,7 +207,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     requireDirector();
     if (cost || event.cost || event.kind!=="ruling" || event.magic || event.trap || event.technique ||
         event.uses?.length || event.changes.length!==1 || !event.changes[0].care ||
-        event.changes[0].id!==event.source) throw new LabError("Blocked");
+        event.changes[0].id!==event.source || event.source!==turn.untrackedSave || !event.private) throw new LabError("Blocked");
   }
   requireTurn(turn.stamp,turn.untrackedSave);
   if (pending(c) || events(c).some(e => e.id === event.id)) throw new LabError("Pending");

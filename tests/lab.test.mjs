@@ -5,6 +5,7 @@ import { spatialStamp } from "../src/lab/stamp";
 import { mapStamp } from "../src/lab/space";
 import { emptyDefense } from "../src/defense/model";
 import { initialSurvival } from "../src/depth/rules";
+import { liveGrants, pool } from "../src/spells/effects";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,12 +75,13 @@ function setup() {
   return { hooks, actor, token, source, render, confirm, announcements, error };
 }
 
-function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = false } = {}) {
+function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = false,stable=false,energy="physical" } = {}) {
   const { hooks, actor: originalActor, token: originalToken, source, error } = setup();
   const { parent: scene } = originalToken;
   const origin = scene.tokens[1];
   const baseSystem = {
-    hp: { value: hp, temp }, nonlethal: 2, survival: structuredClone(initialSurvival),
+    hp: { value: hp, temp }, nonlethal: 2, survival: {...structuredClone(initialSurvival),stable},
+    magic:{armor:0,shield:0},energy:{fire:{resistance:0,immune:false}},
     ac: 12, npcScores: { con: 10 }, battle: { level: 2 }, dr: 0
   };
   const baseActor = { id: originalActor.id, type: "npc", system: baseSystem };
@@ -89,6 +91,7 @@ function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = f
   Object.assign(source, {
     uuid: `Actor.${source.id}`, isOwner: true, getFlag: () => undefined,
     system: {
+      hp:{value:15,temp:0,max:15},battle:{threatens:false},magic:{bow:false,enhancement:0},
       attack: { base: 5, morale: 0, markedMorale: 0 },
       damage: { count: 1, faces: 6, flat, extraD6: 0, threshold: 20, multiplier: 2 }
     }
@@ -100,7 +103,8 @@ function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = f
     game.combats = [game.combat];
   }
   function load(overrides = {}, flags = {}) {
-    const actor = { ...originalActor, flags, getFlag: (_, key) => flags[key] };
+    const actor = { ...originalActor, flags, getFlag: (_, key) => key==="labReceipts"?
+      Object.fromEntries(Object.entries(flags).filter(([k])=>k.startsWith("labReceipts."))):flags[key] };
     const reset = () => {
       actor.system = {
         ...baseSystem, ...overrides,
@@ -169,7 +173,7 @@ function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = f
     async approve() {
       game.user = pc;
       pc.targets = new Set([{ document: target.token, isVisible: true }]);
-      await request(source, "normal", "physical");
+      await request(source, "normal", energy);
       game.user = gm;
       await reviewButton().click();
     },
@@ -188,6 +192,105 @@ function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = f
   };
 }
 
+function untrackedEffects(bonuses,offense=[],condition){
+  const c=game.combat,[from,to]=c.turns;
+  const grant=(subject,bonuses,condition)=>({caster:from.id,subject,spell:"test",rounds:null,bonuses,condition});
+  const events=[{id:"ward",source:from.id,clock:{round:1,turn:0},phase:"done",kind:"cast",targets:[to.id],
+    magic:{grants:[grant(to.id,bonuses),grant(from.id,offense,condition)]}}];
+  c.getFlag=(_,key)=>key==="events"?events:undefined;
+  return events;
+}
+it("uses shield, offense and prone tactics on the same attack with tracking disabled",async()=>{
+  const lab=playerAttack({started:true,hp:2,flat:10});
+  lab.actor.system.ac=15;
+  untrackedEffects([{source:"shield",stat:"ac",type:"shield",value:4}],
+    [{source:"bless",stat:"attack",type:"morale",value:1}],"prone");
+  await lab.approve();
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(attackUI.adjudicate.mock.calls[0][0]).toMatchObject({ac:19,morale:1,tactics:{sourceProne:true}});
+  expect(lab.actor.system.hp.value).toBe(2);
+  expect(lab.actor.system.survival.dead).toBeUndefined();
+});
+it("charges a live absorption pool before energy resistance with tracking off, and restores it on undo",async()=>{
+  const lab=playerAttack({started:true,hp:2,flat:10,energy:"fire"});
+  untrackedEffects([{source:"guard",stat:"absorb",type:"untyped",energy:"fire",value:8},
+    {source:"resist",stat:"resist",type:"resistance",energy:"fire",value:5}]);
+  const left=()=>pool(liveGrants(game.combat,"combatant1"),"absorb","fire")?.amount??0;
+  await lab.approve();expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.actor.system.hp.value).toBe(1);expect(left()).toBe(0);
+  lab.reload();await lab.undo();
+  expect(lab.actor.system.hp.value).toBe(2);expect(left()).toBe(8);
+});
+it.each(["defensive","expertise"])("never charges the hit penalty for an uncommitted %s stance without its AC benefit",async key=>{
+  const lab=playerAttack({started:true,flat:5});
+  const log=untrackedEffects([]);
+  log.push({id:"defend",phase:"done",kind:"stance",clock:log[0].clock,source:game.combat.turns[0].id,targets:[],
+    stance:{key,enabled:true}});
+  await lab.approve();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Manual");
+  expect(lab.token.update).not.toHaveBeenCalled();
+});
+it("rejects an untracked approval if a target binding changed while the GM was deciding",async()=>{
+  const lab=playerAttack({started:true,flat:2});
+  const [from,to]=game.combat.turns;
+  const log=untrackedEffects([]);
+  const slot={kind:"favored",enabled:true,attack:2,damage:2,type:"",target:to.id};
+  log.push({id:"mark",phase:"done",kind:"ruling",clock:log[0].clock,source:from.id,targets:[to.id],
+    binding:{owner:from.actor.uuid,recipient:to.actor.uuid,slot}});
+  let adjusted;
+  attackUI.adjudicate.mockImplementationOnce(async facts=>{
+    adjusted=[facts.base,facts.pool.profile.flat];
+    slot.enabled=false;
+    return {die:facts.die,adjustment:0,damage:null};
+  });
+  await lab.approve();
+  expect(adjusted).toEqual([7,4]);
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Conflict");
+  expect(lab.token.update).not.toHaveBeenCalled();
+});
+it("keeps stability through temp-only damage and restores a local stability override after a real hit",async()=>{
+  for(const temp of [4,0]){
+    const lab=playerAttack({hp:-1,temp,flat:0});
+    await lab.token.update({"delta.system.survival.stable":true});
+    await lab.approve();expect(lab.error).not.toHaveBeenCalled();
+    expect(lab.actor.system.survival.stable).toBe(temp===4);
+    lab.reload();await lab.undo();
+    expect(lab.token.delta.toObject().system.survival.stable).toBe(true);
+    expect(lab.actor.system.hp).toMatchObject({value:-1,temp});
+  }
+});
+it("invalidates an older combat receipt even for a zero-loss minimum hit",async()=>{
+  const lab=playerAttack();lab.actor.flags.m1Head="old";
+  await lab.approve();
+  expect(lab.actor.flags.m1Head).toBeNull();expect(lab.actor.flags.labHead).toBe(lab.id);
+});
+it.each(["system.nonlethal","system.survival.dead","system.survival.-=dead","system.==survival.stable"])(
+  "revokes both heads when %s changes on either update path",key=>{
+    const {hooks,token,actor}=setup();
+    Object.assign(actor.flags,{m1Head:"combat",labHead:"lab"});
+    actor.system.survival={stable:true,...(key.includes("-=")&&{dead:true})};
+    const patch={[key]:key.endsWith("stable")?false:key.includes("-=")?null:key==="system.nonlethal"?1:true};
+    const delta={[`delta.${key}`]:patch[key]};
+    hooks.preUpdateActor(actor,patch);hooks.preUpdateToken(token,delta);
+    for(const field of ["m1Head","labHead"]){
+      expect(patch[`flags.pf1-reborn.${field}`]).toBeNull();
+      expect(delta[`delta.flags.pf1-reborn.${field}`]).toBeNull();
+    }
+  });
+it.each([false,true])("real HP damage ends stability on a negative HP NPC and undo restores inheritance (started %s)",async started=>{
+  const lab=playerAttack({started,hp:-1,temp:1,flat:0,stable:true});
+  await lab.approve();expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.actor.system).toMatchObject({hp:{value:-4,temp:0},survival:{stable:false}});
+  lab.reload();await lab.undo();
+  expect(lab.actor.system).toMatchObject({hp:{value:-1,temp:1},survival:{stable:true}});
+  expect(lab.token.delta.toObject().system.survival?.stable).toBeUndefined();
+});
+it("does not restore stability over an intervening treatment after reload",async()=>{
+  const lab=playerAttack({hp:-1,flat:0,stable:true});
+  await lab.approve();await lab.token.update({"delta.system.survival.stable":true});
+  lab.reload();await lab.undo();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Conflict");expect(lab.token.update).not.toHaveBeenCalled();
+});
 it.each([false, true])("persists and reverses a player's minimum nonlethal hit (started combat: %s)", async started => {
   const lab = playerAttack({ started, temp: 2 });
   await lab.approve();

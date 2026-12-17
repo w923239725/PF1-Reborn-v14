@@ -45,7 +45,7 @@ export function profileFor(actor: foundry.documents.Actor, target?: LabToken) {
     if (origins.length!==1) throw new LabError("Manual");
     return profile(rangedAttack(origins[0],target,scheme));
   };
-  if (!c?.started || !target || !c.getFlag("pf1-reborn", "turnTracker")) return base();
+  if (!c?.started || !target) return base();
   const origins=participants(c).filter(p=>p.actor===actor);
   if (!origins.length) return base();
   if (origins.length!==1) throw new LabError("Manual");

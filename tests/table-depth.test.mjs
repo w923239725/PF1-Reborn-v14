@@ -383,6 +383,33 @@ it.each(["npc","familiar","companion"])("P16.8A M4 keeps DEX damage in flat and 
   const dex=kind==="companion"?16:20;
   expect(prepare(3,dex-8)).toEqual(shift(kind==="companion"?5:7,2));
 });
+it("floors Dexterity once after combined enlargement and drain, retaining the damage penalty",async()=>{
+  const {b}=fixture();
+  Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  const {CreatureData}=await import("../src/models");
+  b.type="npc";
+  const raw={...copy(b.system),build:null,npcScores:{dex:12,con:12},damage:{count:1,faces:6,flat:1},
+    defenses:{touch:11,flat:10,flatTouch:10},attack:{base:4,cmb:5},ac:11};
+  raw.abilityDrain.dex=12;raw.abilityDamage.dex=2;
+  b.system=copy(raw);
+  b.items.push({type:"buff",system:{enabled:true,sizeChange:{kind:"actual",steps:1,person:true}}});
+  CreatureData.prototype.prepareDerivedData.call({parent:b,_source:raw});
+  expect(b.system).toMatchObject({ac:3,defenses:{touch:3,flat:3,flatTouch:3}});
+});
+it.each([[-1,12],[1,14]])("floors STR after combining drain with size %i",async(steps,drain)=>{
+  const {b}=fixture();
+  Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  const {CreatureData}=await import("../src/models");
+  b.type="npc";
+  const raw={...copy(b.system),build:null,npcScores:{str:12,dex:12,con:12},damage:{count:1,faces:6,flat:1},
+    defenses:{touch:11,flat:10,flatTouch:10},attack:{base:4,cmb:5},ac:11};
+  raw.abilityDrain.str=drain;
+  b.system=copy(raw);
+  b.items.push({type:"buff",system:{enabled:true,sizeChange:{kind:"actual",steps,person:true}}});
+  CreatureData.prototype.prepareDerivedData.call({parent:b,_source:raw});
+  expect(b.system.attack).toMatchObject({base:4-6-steps,cmb:5-6+steps});
+  expect(b.system.damage.flat).toBe(-5);
+});
 it("suppresses existing combat drain only during the originating ward and never revives it in a different fight",()=>{
   const {start,c,turns,a}=fixture();start();
   const p=turns[0];

@@ -129,6 +129,57 @@ it("recomputes a clipped native interval when a rewind lands during the first ac
   time.worldTime=day+10;tick(time.worldTime,11);await vi.advanceTimersByTimeAsync(1000);
   expect(other.system.timed.entries.map(t=>t.key)).toEqual(["shaken"]);
 });
+it("clips a pending window to live time even when a rewind hook was missed",async()=>{
+  vi.useFakeTimers();
+  const {caster,time}=fixture();
+  time.worldTime=day+10;tick(time.worldTime,11);
+  game.socket.connected=false;time.worldTime=day;tick(day,-10);game.socket.connected=true;
+  await vi.advanceTimersByTimeAsync(200);
+  expect(caster.system.timed.entries.map(t=>t.key)).toEqual(["shaken"]);
+});
+it.each(["retry","rewind","clipped"])("does not strand a fresh deadline behind a failed native window: %s",async mode=>{
+  vi.useFakeTimers();
+  const {caster,time}=fixture(),save=caster.update;
+  vi.stubGlobal("ui",{notifications:{error:vi.fn()}});
+  const logged=vi.spyOn(console,"error").mockImplementation(()=>{});
+  let reset=false;
+  caster.update=async patch=>{
+    const entries=patch["system.timed.entries"];
+    if(!reset&&!entries.some(t=>t.key==="heroism"))return undefined;
+    if(!reset&&mode==="rewind"){
+      reset=true;
+      time.worldTime=day-1;tick(time.worldTime,-12);
+      time.worldTime=day;tick(day,1);
+    }
+    return save.call(caster,patch);
+  };
+  try {
+    time.worldTime=mode==="clipped"?day+2:day;tick(time.worldTime,time.worldTime-day+1);await vi.advanceTimersByTimeAsync(150);
+    if(mode==="clipped"){time.worldTime--;tick(time.worldTime,-1)}
+    if(mode==="rewind"){time.worldTime++;tick(time.worldTime,1,{rebornClock:true})}
+    time.worldTime+=10;tick(time.worldTime,10);await vi.advanceTimersByTimeAsync(1000);
+    expect(caster.system.timed.entries.map(t=>t.key)).toEqual(mode==="rewind"?[]:["heroism"]);
+  }finally{
+    time.worldTime=0;tick(0,-day-11);await vi.advanceTimersByTimeAsync(200);logged.mockRestore();
+  }
+});
+it("yields the writer between bounded batches even when every expiry triggers more native time",async()=>{
+  vi.useFakeTimers();
+  const {caster,time}=fixture(),save=caster.update;
+  caster.system.timed.entries=Array.from({length:32},(_,i)=>({id:String(i).padStart(16,"0"),kind:"spell",level:2,key:"heroism",end:day+i}));
+  let count=0;
+  caster.update=async patch=>{
+    await save.call(caster,patch);
+    if(++count<32){time.worldTime++;tick(time.worldTime,1)}
+    return caster;
+  };
+  time.worldTime=day;tick(day,1);
+  await vi.advanceTimersByTimeAsync(80);
+  const first=count;
+  await turnWrite(async()=>{});
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(count).toBe(32);expect(first).toBeGreaterThan(0);expect(first).toBeLessThan(32);
+});
 it("keeps unchecked timers through midnight and rewinds without resurrecting a settled source",async()=>{
   const {caster,time,store}=fixture();
   await advance(await plan(time.worldTime,day,none));

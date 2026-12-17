@@ -160,7 +160,8 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const oldStr=s.npcScores?.str,oldDex=s.npcScores?.dex;
     const delta=(n:number|undefined,amount:number)=>n==null?Math.trunc(amount/2):mod(Math.max(0,n+amount))-mod(n);
     const loss=(k:keyof typeof zeros)=>damagePenalty(s,k)-delta(s.npcScores?.[k],-(s.abilityDrain?.[k]??0));
-    const str=delta(oldStr,body.str)-loss("str"),dex=delta(oldDex,body.dex)-loss("dex");
+    const shifted=(k:"str"|"dex")=>delta(s.npcScores?.[k],body[k]-(s.abilityDrain?.[k]??0))-damagePenalty(s,k);
+    const str=shifted("str"),dex=shifted("dex");
     const factor=scheme?.style==="twoHanded"?1.5:(scheme?.style==="offHand" || scheme?.style==="secondary")?0.5:1;
     const flat=(n:number)=>n<0?n:Math.floor(n*factor);
     if (!s.build && (raw??s).extensions) {

@@ -464,9 +464,10 @@ it("settles only the GM-issued player summon's ward and skips an untrusted playe
   await advance(p);
   expect(actor.system.survival.ward).toBeNull();expect(other.actor.system.survival.ward).toEqual(ward);
 });
-it("retains an out-of-combat form through a skipped clock or camp until effects are selected",async()=>{
+it.each([false,true])("retains a seconds form through a skipped clock or camp until effects are selected (cast in combat: %s)",async inCombat=>{
   const f=fixture(),{row}=undoFixture(f),hooks={};
-  delete row.combat;game.combat=null;game.combats=[];game.ready=true;
+  if(!inCombat)delete row.combat;
+  game.combat=null;game.combats=[];game.ready=true;
   await save([row]);
   vi.stubGlobal("Hooks",{on:(k,fn)=>{hooks[k]=fn}});
   vi.useFakeTimers();
@@ -475,11 +476,56 @@ it("retains an out-of-combat form through a skipped clock or camp until effects 
     hooks.updateWorldTime(28800,28800,{rebornClock:true,campMarker:"camp"});hooks.ready();
     await vi.advanceTimersByTimeAsync(500);
     expect(await batches()).toEqual([row]);
+    game.combats=[{id:id(902),turns:[{actor:f.actor,token:f.t}],getFlag:()=>undefined}];
+    expect(await plan(28800,28801,{effects:true,summons:false,rest:[],craft:false})).toMatchObject({batches:[],blocked:1});
+    game.combats=[];
     const selected=await plan(28800,28801,{effects:true,summons:false,rest:[],craft:false});
     expect(selected.batches).toEqual([row]);
     game.world={id:"test"};game.time.advance=async n=>game.time.worldTime+=n;
     vi.stubGlobal("localStorage",{getItem:()=>null,setItem:vi.fn()});
     await advance(selected);expect(await batches()).toEqual([]);expect(f.row.spent).toHaveLength(1);
+  }finally{vi.useRealTimers()}
+});
+it("finishes a pending cleanup even when the originating scene has disappeared",async()=>{
+  const f=fixture();
+  await execute(f.action,f.user);
+  const rows=await batches(),b=rows[0];
+  b.phase="clearing";await save(rows);
+  game.scenes.delete(f.scene.id);
+  await clearBatch(rows,b);
+  expect(f.actors.has(b.template)).toBe(false);
+  expect(await batches()).toEqual([]);expect(f.row.spent).toHaveLength(1);
+});
+it("continues a round expiry in its original encounter, but not while another encounter also owns the token",async()=>{
+  const f=fixture();
+  await execute(f.action,f.user);
+  const rows=await batches(),b=rows[0],token=f.tokens.get(b.tokens[0]);
+  Object.assign(b,{phase:"clearing",round:3,combat:id(75),turn:0});
+  await save(rows);
+  const original={id:b.combat,started:true,round:3,turn:0,turns:[{token,actor:token.actor}],getFlag:()=>undefined};
+  game.combats=[original,{...original,id:id(76)}];
+  await clearBatch(rows,b);expect(f.tokens.has(token.id)).toBe(true);
+  game.combats=[original];
+  await clearBatch(rows,b);
+  expect(f.tokens.has(token.id)).toBe(false);
+  expect(await batches()).toEqual([]);expect(f.row.spent).toHaveLength(1);
+});
+it.each(["seconds","rounds"])("rechecks new combat protection when resuming a partially cleared %s batch",async duration=>{
+  const f=fixture(),hooks={};
+  await execute(f.action,f.user);
+  const [b]=await batches();b.phase="clearing";
+  if(duration==="rounds")Object.assign(b,{combat:id(75),round:5});
+  await save([b]);
+  const token=f.tokens.get(b.tokens[0]);
+  game.combats=[{id:id(77),started:true,turns:[{token,actor:token.actor}],getFlag:()=>undefined}];
+  game.ready=true;vi.stubGlobal("Hooks",{on:(k,fn)=>{hooks[k]=fn}});
+  vi.useFakeTimers();
+  try{
+    initExpiry();hooks.ready();await vi.advanceTimersByTimeAsync(500);
+    expect(f.tokens.get(token.id)).toBe(token);expect((await batches())[0].phase).toBe("clearing");
+    game.combats=[];hooks.deleteCombat();await vi.advanceTimersByTimeAsync(500);
+    expect(f.tokens.has(token.id)).toBe(false);expect(await batches()).toEqual([]);
+    expect(f.row.spent).toHaveLength(1);
   }finally{vi.useRealTimers()}
 });
 it("does not refund a committed placement after active storage fails and combat disappears",async()=>{

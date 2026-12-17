@@ -23,6 +23,13 @@ it("plans an undoable receipt for the minimum nonlethal hit even with zero HP lo
   });
 });
 
+it("does not classify a new death seal without HP loss as a no-op",()=>{
+  const result={...strike(0),loss:0,uses:[]};
+  const saved=plan("seal","gm","pc",initial,initial,result,true);
+  expect(saved.status).toBe("applied");
+  const after=undoValue(saved,"gm",{...initial,head:"seal",dead:true,deadInherited:false});
+  expect(after.dead).toBeUndefined();expect(after.value).toBe(initial.hp);
+});
 it("checks the saved post-attack HP after reload while keeping pre-change attack receipts undoable", () => {
   const attack = strike(-2);
   const legacy = {

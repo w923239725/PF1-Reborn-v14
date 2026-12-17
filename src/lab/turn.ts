@@ -17,7 +17,7 @@ export const turnText = (key: string) => game.i18n.localize(`Reborn.Turn.${key}`
 export const turnWrite = singleWriter();
 
 export interface ActiveTurn {
-  untrackedSave?:true;
+  untrackedSave?:string;
   combat: foundry.documents.Combat;
   token: LabToken;
   actor: foundry.documents.Actor;
@@ -27,12 +27,12 @@ export interface ActiveTurn {
   state: Turn;
 }
 
-export function activeTurn(allowSave=false): ActiveTurn | null {
+export function activeTurn(saveSubject?:string): ActiveTurn | null {
   const combat = game.combat;
-  const current = combat?.combatant;
-  const token = current?.token;
   const enabled = combat?.getFlag(scope, "turnTracker");
-  if (!combat?.started || !combat.active || !enabled && !(allowSave && game.user.isGM) || !current || current.defeated || !readyForPrivate(combat) ||
+  const current = enabled?combat?.combatant:combat?.turns.find(p=>p.id===saveSubject);
+  const token = current?.token;
+  if (!combat?.started || !combat.active || !enabled && !(saveSubject && game.user.isGM) || !current || current.defeated || !readyForPrivate(combat) ||
       !token?.actor || token.actor.type==="hazard" || token.actor.type==="loot" || token.parent !== game.scenes.active ||
       (!game.user.isGM && (token.hidden || current.hidden || !token.actor.isOwner))) return null;
   const key = turnKey(combat,current.id);
@@ -45,11 +45,11 @@ export function activeTurn(allowSave=false): ActiveTurn | null {
   }
   const identity = `${combat.id}:${enabled}:${key}:${token.id}:${token.actor.id}:${token.level??""}:${token.elevation}:${combat.getFlag(scope,"orderRevision")??""}`;
   const stamp = `${identity}:${state.revision}`;
-  return { combat, token, actor: token.actor, key, identity, stamp, state, ...(!enabled && {untrackedSave:true as const}) };
+  return { combat, token, actor: token.actor, key, identity, stamp, state, ...(!enabled && {untrackedSave:current.id}) };
 }
 
-export function requireTurn(stamp: string,allowSave=false): ActiveTurn {
-  const turn = activeTurn(allowSave);
+export function requireTurn(stamp: string,saveSubject?:string): ActiveTurn {
+  const turn = activeTurn(saveSubject);
   if (!turn || turn.stamp !== stamp) throw new LabError("StaleTurn");
   return turn;
 }

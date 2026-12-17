@@ -10,6 +10,8 @@ import { activeTurn } from "../src/lab/turn";
 import { snapshot } from "../src/depth/rules";
 import { defaultLoadout } from "../src/rules/loadout";
 import { liveGrants, pool } from "../src/spells/effects";
+import * as chronicle from "../src/chronicle/service";
+import { select } from "../src/chronicle/export";
 
 const scope="pf1-reborn",id=n=>String(n).padStart(16,"0");
 afterEach(()=>vi.unstubAllGlobals());
@@ -143,6 +145,33 @@ it.each(["save","negativeSave"])("treatment %s debits and restores Guidance with
   expect(pool(liveGrants(c,p.id),"guidance")?.amount).toBe(1);
 });
 
+it("keeps the death of a visible NPC from a private GM treatment out of player exports",async()=>{
+  const {a,c}=fixture(),rows=[];
+  a.type="npc";a.hasPlayerOwner=false;
+  Object.assign(c.scene,{active:true,navigation:true,testUserPermission:()=>true});
+  vi.spyOn(chronicle,"recording").mockReturnValue(true);
+  vi.spyOn(chronicle,"capture").mockImplementation((kind,source)=>rows.push(...source()));
+  try {
+    await treat(view(a),{kind:"adjust",target:"hp",amount:-23,drain:false,dc:10});
+    expect(rows.some(r=>r.text==="Dead")).toBe(true);
+    expect(select(rows,{},false)).toEqual([]);
+  }finally{vi.restoreAllMocks()}
+});
+it("can resolve and undo the other participant's save when the current actor is defeated and tracking is off",async()=>{
+  const {a,p,c,clock,confirm}=fixture();
+  delete c.flags[scope].turnTracker;
+  const fallen={...p,id:id(22),defeated:true,actor:null,token:null};
+  clock.round=1;
+  c.turns.unshift(fallen);c.combatant=fallen;
+  expect(pool(liveGrants(c,p.id),"guidance").amount).toBe(1);
+  a.system.negativeLevels.temp=1;a.system.survival.saves=[{at:100,dc:15}];
+  await treat(view(a),{kind:"negativeSave"});
+  expect(confirm.mock.calls[0][0].content).toMatch(/omits one-use/i);
+  expect(a.system.negativeLevels).toEqual({temp:0,permanent:1});
+  expect(pool(liveGrants(c,p.id),"guidance").amount).toBe(1);
+  expect(activeTurn()).toBeNull();
+  await undoDepth(a);expect(a.system.negativeLevels).toEqual({temp:1,permanent:0});
+});
 it("lets a GM cancel a read-only save at the omission warning before rolling",async()=>{
   const {a,c,confirm,roll}=fixture();
   delete c.flags[scope].turnTracker;
