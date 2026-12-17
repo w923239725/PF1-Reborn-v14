@@ -41,7 +41,7 @@ export function focus():Focus|null {
   for (const token of turn?[turn.token]:scene.tokens) {
     if (!turn && !token.object?.controlled) continue;
     const actor=token.actor;
-    if (!actor || token.parent!==scene || scene.tokens.get(token.id)!==token ||
+    if (!actor || actor.type==="loot" || actor.type==="hazard" || token.parent!==scene || scene.tokens.get(token.id)!==token ||
         token.hidden || !token.object?.isVisible || !actor.isOwner || !actor.testUserPermission(user,"OWNER") ||
         !searchable(actor) || (turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden))) continue;
     const base=game.actors.get(token.actorId);

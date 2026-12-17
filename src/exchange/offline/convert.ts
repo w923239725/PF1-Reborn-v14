@@ -6,6 +6,7 @@ import { sceneData, tokenPlacement } from "./scene";
 import { legacyLinks, textResult, type Generation } from "./generations";
 import { prototypeVisual, texture } from "../visual";
 import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
+import { actorCore, isSpecialActor, tokenCore } from "../core";
 
 const group:Record<DocumentType,Data["group"]>={
   Actor:"actors",Item:"items",Scene:"scenes",JournalEntry:"journals",RollTable:"tables",
@@ -64,6 +65,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
         notes.push("宏已隔离，不携带命令");break;
       case "Actor": {
         row.img=mediaPath(doc.img);
+        row.core=actorCore(doc,source.sourceSystem,notes);
         const proto=dict(doc.prototypeToken??doc.token);
         const prototype=doc.prototypeToken || doc.token?prototypeVisual(proto,mediaPath):undefined;
         const details=dict(s.details);
@@ -73,7 +75,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
           row.foreign={system:source.sourceSystem,prototype,size:referenceValue(dict(s.traits).size??s.size??dict(s.attributes).size),
             level:referenceValue(details.level??s.level),cr:referenceValue(details.cr??s.cr??details.challengeRating),
             summary:(row.body??"").slice(0,1000)};
-          notes.push("异系统生物：仅保留参考资料，不转换战斗数值");
+          notes.push("异系统角色：仅保留参考资料与已确认的核心字段，不转换一般战斗数值");
         } else {
           row.actor=actorData(doc,notes);
           if (prototype) {
@@ -134,16 +136,24 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
           }
         }
         if (row.token.actor) links.push(row.token.actor);
-        if (cross) break;
         const changed=Object.keys(system(change)).length || list(change.items).length;
         if (!actor) {
-          notes.push("原型缺失，需在修复台关联，未猜测角色");
+          if (!cross) notes.push("原型缺失，需在修复台关联，未猜测角色");
           if (!linked && (changed || list(change.effects).length)) notes.push("独立差异未恢复，人工关联后需核对");
         } else if (!linked && changed) {
-          row.token.hpFields=tokenHealthFields(change);
-          row.actor=actorData(tokenActor(actor,change,notes),notes,{base:actor,change});
+          if (isSpecialActor(actor)) notes.push("战利品容器和危害的棋子不恢复独立角色差异");
+          else {
+            const merged=tokenActor(actor,cross?{system:system(change)}:change,notes);
+            row.core=tokenCore(actor,merged,source.sourceSystem,notes);
+            if (!cross) {
+              row.token.hpFields=tokenHealthFields(change);
+              row.actor=actorData(merged,notes,{base:actor,change});
+            }
+          }
         }
-        else if (!linked && list(change.effects).length) notes.push("独立效果需手工核对");
+        if (!linked && list(change.effects).length) notes.push("独立效果需手工核对");
+        if (!linked && (cross && list(change.items).length || Object.keys(dict(change.flags)).length))
+          notes.push("独立物品或模块设置不作为核心差异导入，需手工核对");
         break;
       }
       case "JournalEntry": {

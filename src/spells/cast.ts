@@ -5,6 +5,7 @@ import { evidence, levelOf, regionContains, requireLine, spatialLabel } from "..
 import type { Flow } from "../flow";
 import { character, cn, label as heroLabel } from "../character/actor";
 import { skills } from "../character/skills";
+import { familiarSkills } from "../character/companion";
 import { skillLabel, skillLabels, visibleRanks } from "../content/view";
 import { casting } from "../character/daily";
 import { checkGM } from "../lab/authority";
@@ -636,7 +637,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
   if (selected && matches.length!==1) throw new LabError("Manual");
   const data = selected?{actor:matches[0].id,kind:`auto:${selected.id}`,against:"",base:0}:await input(tr("check"),`<select name="actor">${options}</select>
     <select name="kind">${Object.keys(checks).map(k => `<option value="${k}">${tr(k)}</option>`).join("")}
-      ${roster.some(p=>p.actor.system.build) ? skills.map(s=>`<option value="auto:${s.id}">${heroLabel("autoSkill")} · ${esc(skillLabel(s))}</option>`).join("") : ""}
+      ${roster.some(p=>p.actor.system.build || p.actor.system.masterLink?.kind==="familiar") ? skills.map(s=>`<option value="auto:${s.id}">${heroLabel("autoSkill")} · ${esc(skillLabel(s))}</option>`).join("") : ""}
       ${roster.flatMap(p=>{
         if (!p.actor.system.build) return [];
         const name=skillLabels(p.actor);
@@ -650,7 +651,8 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
   const target = roster.find(x => x.id === data.against);
   if (!p) throw new LabError("Invalid");
   if (stature(p.actor).conflict) throw new LabError("Manual");
-  const skill = p.actor.system.build ? character(p.actor).ranks.find(s=>`auto:${s.id}`===data.kind || `branch:${p.id}:${s.id}`===data.kind) : undefined;
+  const skill = (p.actor.system.build?character(p.actor).ranks:familiarSkills(p.actor.system))
+    .find(s=>`auto:${s.id}`===data.kind || `branch:${p.id}:${s.id}`===data.kind);
   const kind = skill ? skillKind(skill) : String(data.kind);
   if (!Object.hasOwn(checks,kind) || (skill?.trained && !skill.rank)) throw new LabError("Manual");
   const list = bonuses(c,p,target);

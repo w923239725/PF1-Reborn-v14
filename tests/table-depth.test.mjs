@@ -22,6 +22,12 @@ import { replaceCombatSizes } from "../src/character/stature";
 import { wolf } from "../src/character/companion";
 import { emptyPolicy } from "../src/governance/policy";
 import { defaultLoadout } from "../src/rules/loadout";
+import { emptyHazard } from "../src/core/types";
+import { initHazards,readHazard,triggerHazard,undoHazard } from "../src/core/hazard";
+import { saveSecret } from "../src/core/hazard-store";
+import { deriveLink,setMaster,syncFollower } from "../src/core/followers";
+import { familiarSkills } from "../src/character/companion";
+import { stamp } from "../src/character/actor";
 
 const scope="pf1-reborn",copy=structuredClone,id=n=>String(n).padStart(16,"0");
 afterEach(async()=>{await new Promise(resolve=>setTimeout(resolve,0));replaceCombatSizes(new Map());vi.unstubAllGlobals();vi.restoreAllMocks()});
@@ -91,6 +97,118 @@ const adjust=(target,amount,drain=false)=>({kind:"adjust",target,amount,drain,dc
 const affliction=(unit="day")=>({kind:"afflict",entry:{kind:"disease",name:"Fever",interval:1,unit,onset:1,save:"fort",dc:15,cures:2,target:"str",amount:2}});
 const clock={now:100,combat:"fight",round:2,turn:"2:0"};
 const opts={max:35,canStabilize:true,canBleed:true,ward:false};
+async function trapFixture(combat=false) {
+  const f=fixture(),{a,c,actors,turns,gm,b}=f;
+  a.system.dr=0;
+  const t=turns[0].token;
+  t.actorId=a.id;t.object.document=t;
+  c.scene.tokens.get=k=>c.scene.tokens.find(t=>t.id===k);
+  game.scenes.get=k=>k===c.scene.id?c.scene:undefined;
+  gm.targets=new Set([t.object]);
+  const h={...b,id:id(45),uuid:`Actor.${id(45)}`,hasPlayerOwner:false,type:"hazard",
+    system:{secret:true,hazardKey:await saveSecret({...emptyHazard,dc:25,half:true,count:0,flat:8})}};
+  actors.push(h);
+  if(combat)f.start();
+  return {...f,h};
+}
+it.each([false,true])("records a trap save, temp HP and reset state in one reversible operation (combat %s)",async combat=>{
+  const {a,h,rolls,c,create}=await trapFixture(combat);
+  a.system.hp.temp=2;rolls.push(20);
+  const before=h.system.hazardKey;
+  await triggerHazard(h);
+  expect(a.system.hp).toMatchObject({value:7,temp:0});
+  expect((await readHazard(h)).disabled).toBe(true);
+  expect(create).not.toHaveBeenCalled();
+  await expect(triggerHazard(h)).rejects.toThrow("Blocked");
+  if(combat) {
+    const e=events(c).at(-1);
+    expect(e.results[c.turns[0].id].saved).toBe(true);
+    expect(JSON.stringify(c.getFlag(scope,"events"))).not.toMatch(/DC 25|hazardKey|trap/);
+    await reverse(c,e.id);
+  } else await undoHazard(h);
+  expect(h.system.hazardKey).toBe(before);
+  expect(a.system.hp).toMatchObject({value:9,temp:2});
+});
+it("compensates the trap state when the target vetoes a world HP update",async()=>{
+  const {a,h,rolls}=await trapFixture();
+  const before=h.system.hazardKey;
+  a.update.mockResolvedValueOnce(undefined);
+  rolls.push(1);
+  await expect(triggerHazard(h)).rejects.toThrow("Uncertain");
+  expect(h.system.hazardKey).toBe(before);
+  expect((await ledger()).at(-1).phase).toBe("undone");
+  expect(a.system.hp.value).toBe(9);
+});
+it("rejects hazard access by assistants and ordinary players before rolling",async()=>{
+  const {gm,pc,h,rolls}=await trapFixture();
+  gm.role=3;
+  for(const user of [gm,pc]) {
+    game.user=user;
+    await expect(readHazard(h)).rejects.toThrow("Unavailable");
+    await expect(triggerHazard(h)).rejects.toThrow("Unavailable");
+  }
+  expect(rolls).toEqual([]);
+});
+it("keeps a crossed region even when the next leg arrives first and ignores a duplicate segment",async()=>{
+  const {gm,c,h,turns,a,rolls}=await trapFixture();
+  const region={id:id(99),levels:new Set(),testPoint:p=>p.x>=100&&p.x<200};
+  c.scene.regions.set(region.id,region);
+  h.system.hazardKey=await saveSecret({...emptyHazard,trigger:"entry",reset:"auto",
+    region:{scene:c.scene.id,id:region.id},count:0,flat:2,save:"none"});
+  const setting=game.settings.get;
+  game.settings.get=(s,k)=>k==="settlement"?"auto":setting(s,k);
+  const handler=vi.spyOn(Hooks,"on");initHazards();
+  const move=handler.mock.calls.find(([name])=>name==="moveToken")[1];
+  const leg=(x,y)=>({id:"walk",origin:{level:"base",x,y:0},destination:{level:"base",x:y,y:0}});
+  const t=turns[0].token;
+  move(t,leg(0,100),{},gm);move(t,leg(0,100),{},gm);move(t,leg(100,200),{},gm);
+  await vi.waitFor(()=>expect(a.system.hp.value).toBe(7));
+  expect(await ledger()).toHaveLength(1);
+  expect(rolls).toEqual([]);
+});
+it("synchronizes half maximum HP and ranks without copying the master's ability score",async()=>{
+  const {a,b,pc,start}=fixture();
+  a.visible=b.visible=true;
+  b.type="npc";b.system.build=null;b.system.npcScores={wis:16};
+  const choice={master:a.id,kind:"familiar",offset:-1,growth:7,evolutionPoints:0};
+  expect(deriveLink(a,choice)).toMatchObject({rank:4,halfHP:17,ranks:{perception:5}});
+  b.system.hp.value=35;
+  await setMaster(b,stamp(b),choice);
+  expect(familiarSkills(b.system)).toContainEqual(expect.objectContaining({id:"perception",rank:5,total:8}));
+  b.system.hp.max=17;b.system.hp.value=15;
+  a.system.hp.max=40;
+  await syncFollower(b);
+  expect(b.system.hp.value).toBe(18);
+  expect(b.system.masterLink.halfHP).toBe(20);
+  expect(deriveLink(a,{...choice,kind:"companion",offset:0})).toMatchObject({suspended:true});
+  start();
+  b.flags[scope].m1Head="prior";
+  a.system.hp.max=70;
+  await syncFollower(b);
+  expect(b.system.masterLink.halfHP).toBe(20);
+  await expect(setMaster(b,stamp(b),null)).rejects.toThrow("Blocked");
+  expect(b.flags[scope].m1Head).toBe("prior");
+  game.combats=[];game.combat=null;
+  game.user=pc;
+  await expect(setMaster(b,stamp(b),{...choice,offset:20})).rejects.toThrow("Unavailable");
+  a.isOwner=false;
+  await expect(setMaster(b,stamp(b),null)).rejects.toThrow("Unavailable");
+});
+it("rechecks the requesting player's rights on both sides at GM approval",async()=>{
+  const {a,b,gm,pc}=fixture();
+  a.visible=b.visible=true;b.type="npc";b.system.build=null;
+  const choice={master:a.id,kind:"eidolon",growth:7,offset:1,evolutionPoints:6};
+  const request={id:"review",author:pc,isContentVisible:true,whisper:[gm.id,pc.id],getFlag:()=>b.id};
+  game.messages.set(request.id,request);
+  a.testUserPermission=u=>u===gm;
+  await expect(setMaster(b,stamp(b),choice,request)).rejects.toThrow("Blocked");
+  a.testUserPermission=()=>true;
+  b.testUserPermission=u=>u===gm;
+  await expect(setMaster(b,stamp(b),choice,request)).rejects.toThrow("Blocked");
+  b.testUserPermission=()=>true;
+  await setMaster(b,stamp(b),choice,request);
+  expect(b.system.masterLink).toMatchObject({kind:"eidolon",evolutionPoints:6,rank:6});
+});
 it("only the designated full GM sees the matrix; blind calls create no chat and public calls recheck every member",async()=>{
   const {gm,pc,create,choice,a}=fixture();
   expect(party()[0]).toMatchObject({hp:"9/35",ac:12,saves:{fort:2,will:5},initiative:2,public:true});

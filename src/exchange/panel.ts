@@ -80,6 +80,9 @@ function gridChoice(p:Plan,i:number) {
 
 function details(p:Plan,i:number,docs:ReturnType<typeof destinations>,matches:Match[]) {
   const r=p.row;
+  if (r.kind==="Actor" && r.core?.kind) return `<small>${r.core.kind==="loot"
+    ?say("新建战利品容器；玩家默认无权","Create loot container; no player access by default")
+    :say("新建禁用的秘密危害；仅手动触发","Create disabled, secret hazard; manual trigger only")}</small>`;
   if (r.foreign) {
     const f=r.foreign;
     const info=[f.system,f.size,f.level && `Level ${f.level}`,f.cr && `CR ${f.cr}`,f.summary.slice(0,250)].filter(Boolean);
@@ -121,7 +124,7 @@ function details(p:Plan,i:number,docs:ReturnType<typeof destinations>,matches:Ma
 async function repair(t:Transfer) {
   const initialPlan=await prepare(t,new Map(),new Map());
   const m=t.manifest,cross=m.importMode==="cross-system-adventure";
-  const matches=cross?await creatureMatches(t.rows.filter(r=>r.foreign && !r.pack).map(r=>r.name)):new Map<string,Match[]>();
+  const matches=cross?await creatureMatches(t.rows.filter(r=>r.foreign && !r.pack && !r.core?.kind).map(r=>r.name)):new Map<string,Match[]>();
   const docs=destinations();
   const rows:string[]=[];
   const grids=new Map<string,GridResult>();

@@ -37,7 +37,16 @@ export function tokenActor(base:Raw,delta:Raw,notes:string[]) {
     else items.set(item._id,merge(items.get(item._id)??{},item));
   }
   if (list(delta.items).length || list(delta.effects).length) notes.push("独立物品与效果差异仅供核对，未改动原型或启用旧效果");
-  return {...base,system:merge(system(base),system(delta)),items:[...items.values()]};
+  const override=system(delta),merged=merge(system(base),override);
+  // A prepared SR total is not evidence for a new formula/value in a token.
+  for (const [s,d] of [[merged,override],[dict(merged.attributes),dict(override.attributes)]]) {
+    const sr=dict(d.sr);
+    if ((Object.hasOwn(sr,"formula") || Object.hasOwn(sr,"value")) && !Object.hasOwn(sr,"total")) {
+      delete dict(s.sr).total;
+      if (Object.hasOwn(sr,"value") && !Object.hasOwn(sr,"formula")) delete dict(s.sr).formula;
+    }
+  }
+  return {...base,system:merged,items:[...items.values()]};
 }
 
 function damage(v:unknown) {
@@ -49,20 +58,22 @@ function damage(v:unknown) {
 }
 function defenses(s:Raw,att:Raw,notes:string[]) {
   const traits=dict(s.traits),reduction=traits.dr??att.dr??s.dr;
-  const dr=bounded(reduction);
+  const dr=Object.keys(dict(reduction)).every(k=>["value","total"].includes(k))?bounded(reduction):null;
   const resist=dict(traits.eres??s.energy??att.energyResistance);
   const values=dict(resist.value??resist);
   const immunity=dict(traits.di).value;
   const energy:NonNullable<LegacyActor["offline"]>["energy"]={};
   for (const k of energyTypes) {
-    const data=values[k]??(k==="electricity"?values.electric:undefined),n=bounded(dict(data).resistance??data);
-    const immune=dict(data).immune===true || Array.isArray(immunity) &&
+    const data=values[k]??(k==="electricity"?values.electric:undefined),entry=dict(data);
+    const plain=Object.keys(entry).every(key=>["resistance","immune","vulnerable","value","total"].includes(key));
+    const n=plain?bounded(entry.resistance??data):null;
+    const immune=plain && entry.immune===true || Array.isArray(immunity) &&
       (immunity.includes(k) || k==="electricity" && immunity.includes("electric"));
     if (n!==null || immune) energy[k]={...(n!==null && {resistance:n}),...(immune && {immune})};
   }
   const resistance=att.sr??s.sr,formula=string(dict(resistance).formula);
-  const stored=bounded(resistance,100);
-  const sr=formula && !stored?int(formula,0,100):stored;
+  const total=int(dict(resistance).total,1,100);
+  const sr=formula?total??int(formula,0,100):bounded(resistance,100);
   if (dr===null || sr===null || Object.keys(energy).length!==energyTypes.length)
     notes.push("DR / SR / 能量防护不全；条件减免、绕过方式、表达式与缺值需核对");
   return {dr,sr,energy};

@@ -10,7 +10,7 @@ const small=z.int().min(0).max(999);
 const positive=z.int().min(1).max(999);
 const dc=z.int().min(1).max(99);
 const safeText=(limit:number)=>z.string().trim().max(limit).regex(/^[^<>\p{C}]*$/u);
-const affliction=z.strictObject({
+export const affliction=z.strictObject({
   kind:z.enum(["poison","disease"]),name:safeText(60).refine(s=>s.length>0),
   onset:small,unit:z.enum(["round","minute","day"]),interval:positive,
   save:z.enum(["fort","ref","will"]),dc,cures:positive,target:z.enum(["hp",...abilities]),amount:positive

@@ -98,6 +98,12 @@ it.each([["guidance",25,"scroll"],["shield-of-faith",100,"potion"]])(
     expect(steps.filter(s=>s.kind==="wallet").map(s=>total(s.after))).toEqual([1,3,3]);
     expect(steps.filter(s=>s.kind==="item").map(s=>s.after.system.quantity)).toEqual([0,1,1]);
     expect(steps.filter(s=>s.kind==="item" && s.before===null).map(s=>s.after.system.product)).toEqual([source,source]);
+    const native=split({...loot,type:"loot"},players).steps;
+    expect(native.filter(s=>s.kind==="wallet").map(s=>total(s.after))).toEqual([1,3,3]);
+    expect(native.filter(s=>s.kind==="item").map(s=>s.after.system.quantity)).toEqual([0,1,1]);
+    expect(()=>split({...loot,type:"loot",system:{...loot.system,venue:"market"}},players)).toThrow("Invalid");
+    item.system.identified=false;
+    expect(split({...loot,type:"loot"},players).steps.every(s=>s.kind==="wallet")).toBe(true);
     expect(item.system.quantity).toBe(2);
   });
 

@@ -49,6 +49,26 @@ function fixture(policy=emptyPolicy()) {
   return {gm,player,packs,settings};
 }
 
+it("limits hazard search to the designated director and keeps loot subject to existing visibility and P10",async()=>{
+  const {gm,player}=fixture({...emptyPolicy(),disabledBooks:["sample"]});
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  gm.role=4;
+  const actor=type=>({id:type,uuid:`Actor.${type}`,name:`QA ${type}`,type,items:[],visible:true,
+    testUserPermission:()=>true,system:{secret:type==="hazard",creature:{sourceBook:manifest.sourceBook},
+      hazard:{perception:87,disable:94},hazardKey:"private"}});
+  game.actors=[actor("hazard"),actor("loot")];
+  const search=type=>searchCatalog("QA",{type,source:"world"});
+  const result=await search("hazard");
+  expect(result).toMatchObject([{type:"hazard",availability:"book_disabled"}]);
+  expect(JSON.stringify(result)).not.toMatch(/private|perception|disable":94/);
+  gm.role=3;
+  expect(await search("hazard")).toEqual([]);
+  game.user=player;
+  expect(await search("hazard")).toEqual([]);
+  expect(await search("loot")).toMatchObject([{type:"loot",availability:"book_disabled"}]);
+  game.actors[1].visible=false;
+  expect(await search("loot")).toEqual([]);
+});
 it("retains bilingual sources through the one native pack projection and separates all 33 non-core spells",()=>{
   const counts={};
   for (const e of catalog) {

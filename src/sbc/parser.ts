@@ -1,32 +1,27 @@
 import { mod } from "../character/rules";
 import type { LegacyActor } from "../exchange/contract";
-import { attackGroups, attackLine } from "./strikes";
+import { attackGroups } from "./strikes";
 import { defenseEntries, uniqueDefenses } from "./defenses";
 import { slaEntries, slaHeader, specialEntries, specialHeader, spellEntries, uniqueSla, type AbilityEntry } from "./abilities";
+import { parseCoreText } from "./core";
+import { attackLine, headers, keyOf, narrative, normalize } from "./text";
+
+export { keyOf, normalize } from "./text";
 
 export const fields=["hp","ac","touch","flat","fort","ref","will","init","speed","bab","cmb","cmd","sr","cl","attack","count","faces","flatDamage","threshold","multiplier"] as const;
 export type Field=typeof fields[number];
 export type Values=Partial<Record<Field,number>>;
 export type Request={kind:"spell"|"feat";name:string};
-export const normalize=(s:string)=>s.normalize("NFKC").replace(/[−﹣‐‑‒–]/g,"-").replace(/\s+/g," ").trim();
-export const keyOf=(s:string)=>normalize(s).toLowerCase();
-const headers:Record<string,RegExp>={
-  defense:/^(?:defen[cs]e\b|防御(?:数据|属性)?(?=$|[\s:])|防御能力:?$)/i,
-  offense:/^(?:offen[cs]e\b|(?:进攻|攻击(?:数据|能力|属性)?)(?=$|[\s:]))/i,
-  stats:/^(?:statistics\b|(?:基础数据|属性数据|数据统计|属性|统计|基本数据)(?=$|[\s:]))/i,
-  other:/^(?:ecology\b|tactics\b|special abilities\b|生态|战术|特殊能力)/i
-};
 const labels:Record<string,string>={
   init:"Init|先攻(?:权)?",hp:"hp|生命值?|生命点数",ac:"AC|防御等级|防御值|护甲等级|护甲值",
   touch:"touch|接触",flat:"flat[- ]footed|措手不及|措手不防",
   fort:"Fort(?:itude)?|强韧",ref:"Ref(?:lex)?|反射",will:"Will|意志",speed:"Speed|移动速度|速度|移速",
   bab:"Base Atk|Base Attack(?: Bonus)?|BAB|基本攻击(?:加值)?|基础攻击(?:加值)?",
-  cmb:"CMB|战技(?:加值|攻击)",cmd:"CMD|战技防御(?:值|等级)?",sr:"SR|法术抗力",cl:"CL|施法者等级",
+  cmb:"CMB|战技(?:加值|攻击)",cmd:"CMD|战技防御(?:值|等级)?",cl:"CL|施法者等级",
   str:"Str|力量",dex:"Dex|敏捷",con:"Con|体质",int:"Int|智力",wis:"Wis|感知",cha:"Cha|魅力"
 };
 const spellHeader=/^(?:(?:[\w ]+ )?spells(?: known| prepared)?\b|spell-like abilities\b|(?:[\u4e00-\u9fff ]{0,12})(?:已知法术|准备法术|法术列表|类法术能力)|法术(?!抗力))\s*:?\s*(.*)/i;
 const spellTier=/^(?:\d+(?:st|nd|rd|th|[环级])?|[零一二三四五六七八九][环级]|constant|at[- ]will|常驻|随意(?:施展)?|每日\d+次|\d+次?\/(?:day|日|天))\s*(?:\([^)]*\))?\s*[-—:]+\s*(.+)/i;
-const narrative=/^(?:(?:combat |other )?gear\b|special attacks\b|base statistics\b|(?:战斗|其他)?装备|特殊攻击|基础数值|基础属性|skills\b|技能|languages\b|语言)/i;
 const reachLabel=/(?:^|[;,、])\s*(?:reach\b|(?:天生|自然)?触及(?:范围)?)/i;
 const continuation=/^(?:(?:or|and)\b|或者|或|以及|及|与|和)/i;
 const sizes=[
@@ -66,6 +61,7 @@ export function parseBlock(raw:string) {
   if (lines.length>300 || lines.some(l=>l.length>1500)) throw new RangeError("lines");
   const title=lines[0].split(/(?:\bCR\b|挑战等级|挑战级别)\s*:?\s*\d/i)[0].trim();
   const name=title.replace(/^(?:名称|name)\s*:\s*/i,"").replace(/[\s([—\-:,|]+$/,"").trim();
+  const {core,notes:coreNotes}=parseCoreText(raw.replace(/^([ \t\r\n]*)[^\r\n]+/,"$1"));
   const source:Values={}, derived:Values={};
   const attributes:LegacyActor["attributes"]={str:null,dex:null,con:null,int:null,wis:null,cha:null};
   const requests:Request[]=[];
@@ -181,6 +177,7 @@ export function parseBlock(raw:string) {
     }
     return {line,section,manual,found};
   });
+  if (core.sr!==undefined) source.sr=core.sr;
   if (requests.length>100) throw new RangeError("references");
   if (strikes.length===1) {
     const {line,row}=strikes[0];
@@ -199,6 +196,11 @@ export function parseBlock(raw:string) {
     for (const group of attacks) {group.profiles=[];group.manual=true;}
   const dice=hd.match(/\((?:\d+\s*HD\s*;\s*)?(\d+)d(\d+)(?:\s*([+-]\s*\d+))?\s*\)/i);
   if (dice && +dice[1]>0 && +dice[2]>1) derived.hp=Math.floor(+dice[1]*(+dice[2]+1)/2)+Number(dice[3]?.replace(/\s/g,"")??0);
+  const printedHD=hd.match(/\((\d+)\s*(?:HD\b|生命骰)\s*(?:[;,)])/i);
+  const rolledHD=dice && +dice[2]>1?Number(dice[1]):undefined;
+  const count=printedHD?Number(printedHD[1]):rolledHD;
+  const hitDice=source.hp!==undefined && count!==undefined && count>0 && count<=30 &&
+    (rolledHD===undefined || rolledHD===count)?count:undefined;
   const {dex,str}=attributes;
   if (dex!==null) derived.init=mod(dex);
   if (size!==undefined && source.bab!==undefined && str!==null) {
@@ -206,7 +208,7 @@ export function parseBlock(raw:string) {
     if (dex!==null) derived.cmd=10+source.bab+mod(str)+mod(dex)-size;
   }
   for (const k of fields) if (repeated.has(k) || derived[k]!==undefined && !validValue(k,derived[k])) delete derived[k];
-  return {name,source,derived,attributes,requests,rows,repeated:[...repeated],attacks,
+  return {name,source,derived,attributes,requests,rows,repeated:[...repeated],attacks,core,coreNotes,hitDice,
     defenses:uniqueDefenses(defenses),abilities:uniqueSla(abilities),slaOnly:requests.map(r=>!ordinary.has(r)),
     defaultReach:reaches.length===0 && reach===5};
 }

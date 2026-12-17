@@ -43,8 +43,7 @@ export function playerUses(c: Combat) {
   return uses;
 }
 
-export function liveGrants(c: Combat, id: string): LiveGrant[] {
-  const raw = openEvents(c);
+export function liveGrants(c: Combat, id: string,raw = openEvents(c)): LiveGrant[] {
   if (!raw?.length) return [];
   const log = raw.filter(e => e.phase==="done" && reached(c,e.clock));
   const cancelled = new Set(log.flatMap(e => e.cancel ?? []));

@@ -7,7 +7,7 @@ import { drawRange, moveTile, orderKey, readOrder, sortRows, writeOrder, type Ra
 import { glyph } from "./icons";
 import { badges, controls, dispatch, economy, focus, label, recheck, type Focus, type Tile } from "./turn";
 
-const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle,.reborn-routine,.reborn-depth,.reborn-party,[data-guard-panel],[data-targets-panel]";
+const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle,.reborn-routine,.reborn-depth,.reborn-party,[data-guard-panel],[data-targets-panel],[data-core-actor]";
 const dialogs="dialog.application:has(> .window-content :is(.reborn-battle,.reborn-route,.reborn-attack,.reborn-legacy,.reborn-shop,.reborn-routine,.pf1-reborn-grid,.pf1-reborn-prep))";
 const cursorTargets=`${surfaces},${dialogs}`;
 const wording=(zh:string,en:string)=>game.i18n.lang==="cn"?zh:en;

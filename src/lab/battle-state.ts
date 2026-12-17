@@ -41,6 +41,7 @@ export interface Change {
 }
 
 export interface Event {
+  trap?:import("../core/hazard-store").TrapStep;
   binding?:{slot:import("../defense/model").TargetSlot;owner:string;recipient:string;scheme:string};
   images?:{count:number;end:Clock;owner:string};
   imageHits?:string[];
@@ -95,7 +96,8 @@ export interface Event {
 }
 
 export function participants(c: Combat): Participant[] {
-  return c.turns.filter((p): p is Participant => Boolean(p.actor && p.token && currentToken(p.token) && p.token.actor === p.actor &&
+  return c.turns.filter((p): p is Participant => Boolean(p.actor && p.actor.type!=="hazard" && p.actor.type!=="loot" &&
+    p.token && currentToken(p.token) && p.token.actor === p.actor &&
     p.token.parent === game.scenes.active && !p.token.hidden && !p.hidden));
 }
 
@@ -158,7 +160,7 @@ export function statuses(c: Combat, id: string) {
 }
 
 export function disabled(c: Combat, p: Participant) {
-  return p.defeated || !!p.actor.system.bond?.suspended || incapacitated(statuses(c, p.id)) ||
+  return p.defeated || !!p.actor.system.bond?.suspended || !!p.actor.system.masterLink?.suspended || incapacitated(statuses(c, p.id)) ||
     stacked(bonuses(c, p), "dazed") > 0;
 }
 

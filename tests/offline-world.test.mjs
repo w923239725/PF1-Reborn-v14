@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("1.4.17");
+  expect(t.manifest.exporter).toBe("1.4.18");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
@@ -75,6 +75,7 @@ function oldHeader({sourceSystem,importMode,...head}) {return head;}
 function preVisualRows(rows) {
   return rows.map(({hash,...row})=>{
     const r=structuredClone(row);
+    delete r.core;
     if(r.actor) delete r.actor.prototype;
     if(r.token) delete r.token.texture;
     if(r.scene) for(const key of ["navigation","shiftX","shiftY","textures","foreground","tiles"]) delete r.scene[key];
@@ -134,7 +135,7 @@ it("gates every new visual field by exporter version on both write and read",asy
 });
 it.each(["wallData","lights","actor.offline"])("rejects even a correctly hashed %s field in a legacy source",async field=>{
   const {manifest,rows}=await readImport(trainingZip(9));
-  const {hash,...record}=rows.find(r=>r.kind===(field==="actor.offline"?"Actor":"Scene"));
+  const {hash,core,...record}=rows.find(r=>r.kind===(field==="actor.offline"?"Actor":"Scene"));
   if(record.scene)delete record.scene[field==="lights"?"wallData":"lights"];
   const files=await decodeZip(await makeZip({...manifest,media:[]},[record],{}));
   const head=JSON.parse(new TextDecoder().decode(files["manifest.json"]));

@@ -4,6 +4,8 @@ import type { Change, Combat, Event, Participant } from "./battle-state";
 import { LabError } from "./settlement";
 import { requireTurn } from "./turn";
 import { currentToken, writeHealth } from "./health-write";
+import { changeTrap, trapActor } from "../core/hazard-store";
+import { bodySubjects, preflightForms, reconcileForms } from "../core/forms";
 import { battleSignal } from "../lifecycle";
 import { battle, cardMode, conceal } from "../chronicle/record";
 import { forget } from "../chronicle/service";
@@ -141,6 +143,7 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
 export async function commit(turn: ActiveTurn, event: Event, cost?: { key: string; state: Turn }) {
   const c = turn.combat;
   const verifyTokens=watchTokens(c,event);
+  if (event.trap && (!event.private || trapActor(event.trap).system.hazardKey!==event.trap.before)) throw new LabError("Conflict");
   if (event.magic) await ensureSettled();
   requireTurn(turn.stamp);
   if (pending(c) || events(c).some(e => e.id === event.id)) throw new LabError("Pending");
@@ -209,16 +212,20 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     delete event.publicReaction;
     conceal(event);
   }
+  const resize=bodySubjects(event,log);
+  const completed:Event[]=[...log,{...event,phase:"done"}];
+  preflightForms(c,completed,resize);
   await secure(c,event);
   requireTurn(turn.stamp);
   verifyTokens("Conflict");
-  const phase = event.changes.length || event.magic ? "applying" : "done";
+  const phase = event.changes.length || event.magic || event.trap || resize.size ? "applying" : "done";
   const checks=tokenChecks.get(c)??new Map<string,typeof verifyTokens>();
   checks.set(event.id,verifyTokens);
   tokenChecks.set(c,checks);
   await store(c, [...log, { ...event, phase }], cost);
   if (phase === "applying") {
     verifyTokens("Pending");
+    if (event.trap) await changeTrap(event.trap,false);
     await writeCharge(c,event,false);
     verifyTokens("Pending");
     await debitItem(c,event,false);
@@ -240,7 +247,16 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     checkUse(c,event,false,true);
     if (event.technique) chargeState(c,event,true);
     if (c.round!==event.clock.round || c.turn!==event.clock.turn) throw new LabError("Pending");
-    await store(c, [...log, { ...event, phase: "done" }]);
+    if (resize.size) {
+      try {
+        await reconcileForms(c,completed,resize);
+        verifyTokens("Pending");
+      } catch (error) {
+        await reverse(c,event.id);
+        throw error;
+      }
+    }
+    await store(c,completed);
   }
   battleSignal(c, event, "actionResolved");
   battle(c,event);
@@ -272,7 +288,14 @@ export async function reverse(c: Combat, expectedId: string) {
   chargeState(c,e,true);
   checkUse(c,e,true);
 
-  if (e.changes.length || e.magic) {
+  if (e.trap) {
+    const key=trapActor(e.trap).system.hazardKey;
+    if (key!==e.trap.after && (e.phase==="done" || key!==e.trap.before)) throw new LabError("Conflict");
+  }
+  const resize=bodySubjects(e,log);
+  const remaining=log.filter(row=>row.id!==e.id);
+  preflightForms(c,remaining,resize);
+  if (e.changes.length || e.magic || e.trap || resize.size) {
     if (e.phase !== "undoing") await store(c,log.map(row=>row.id===e.id?{...row,phase:"undoing"}:row));
     for (const d of e.changes) {
       verifyTokens("Pending");
@@ -285,6 +308,8 @@ export async function reverse(c: Combat, expectedId: string) {
     verifyTokens("Pending");
     await writeCharge(c,e,true);
     verifyTokens("Pending");
+    if (e.trap && trapActor(e.trap).system.hazardKey===e.trap.after) await changeTrap(e.trap,true);
+    if (resize.size) await reconcileForms(c,remaining,resize);
   }
   const undone:Event={...e,phase:"undone"};
   await store(c, log.map(row=>row.id===e.id?undone:row), cost && {

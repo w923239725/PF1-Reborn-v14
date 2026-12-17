@@ -26,6 +26,7 @@ declare namespace foundry {
   }
   namespace abstract {
     class TypeDataModel {
+      _preCreate(data:object,options:object,user:LabUser):Promise<boolean|void>;
       prepareDerivedData(): void;
       static defineSchema(): Record<string, data.fields.NumberField | data.fields.SchemaField | data.fields.StringField | data.fields.ObjectField>;
     }
@@ -59,6 +60,10 @@ declare namespace foundry {
       system: {
         readonly _source:{damage:{flat:number}};
         venue:string;
+        hazard:import("./core/types").Hazard|null;
+        hazardKey:string;
+        masterLink:import("./core/types").MasterLink|null;
+        activePolymorph:import("./core/types").ActivePolymorph|null;
         creature?:({challengeRating?:number;creatureType?:string;traits?:string[];level?:number}&import("./governance/sources").Identity)|null;
         loadout:import("./rules/loadout").Loadout;
         spellFx:Record<string,import("./qol/fx").FxPreset>;
@@ -230,7 +235,7 @@ declare namespace foundry {
 declare const CONFIG: {
   Scene:{documentClass:{create(data:object,options:{keepId:true;keepEmbeddedIds:true}):Promise<LabScene|undefined>}};
   Combat: { documentClass: typeof foundry.documents.Combat; initiative: { formula: string } };
-  Actor: { dataModels: Record<"character" | "npc", typeof foundry.abstract.TypeDataModel> };
+  Actor: { dataModels: Record<"character" | "npc" | "hazard" | "loot", typeof foundry.abstract.TypeDataModel> };
   Item: { dataModels: Record<"gear" | "spell" | "feat" | "buff" | "race" | "class" | "trait" | "skill", typeof foundry.abstract.TypeDataModel> };
 };
 interface LabSheet { element?:HTMLElement; render(options: {force: true}): Promise<unknown> }
@@ -326,6 +331,7 @@ interface LabCombatant {
   token: LabToken | null;
 }
 interface LabToken {
+  texture:{src:string};
   updateSource(changes:object):unknown;
   getFlag(scope:string,key:string):unknown;
   level:string;
@@ -469,6 +475,7 @@ declare const Hooks: {
   on(event: "combatTurnChange", callback: (c: foundry.documents.Combat, previous: {round: number; turn: number}, current: {round: number; turn: number}) => void): void;
   once(event: "init", callback: () => void): void;
   on(event: "renderCreatureSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
+  on(event: "renderCoreActorSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
   on(event: "renderChatMessageHTML", callback: (message: LabMessage, html: HTMLElement) => void): void;
   on(event: "renderCombatTracker", callback: (app: { viewed: foundry.documents.Combat | null }, html: HTMLElement) => void): void;
   on(event:"moveToken",callback:(token:LabToken,move:{id:string;method:string;origin:LabPoint;destination:LabPoint;pending:{waypoints:unknown[]}},options:{rebornPassage?:boolean;isUndo?:boolean},user:LabUser)=>void):void;

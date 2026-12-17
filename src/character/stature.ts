@@ -1,5 +1,6 @@
 import { body, labels, resizeDice, sizeChange, sizes, weaponSizing, type Body, type SizeChange } from "../rules/size";
 import { selected } from "../rules/loadout";
+import { animal } from "../core/types";
 import { LabError } from "../lab/settlement";
 import type { DamageProfile } from "../rules/attack";
 
@@ -31,8 +32,10 @@ export function replaceCombatSizes(next:ReadonlyMap<string,CombatSize[]|null>,le
 }
 function readStature(a:Actor,names?:Map<SizeChange,string>):Body {
   const s=a.system;
-  const inferred=s.bond && s.bond.rank>=7?"large":s.build && ["halfling","gnome"].includes(s.build.race)?"small":"medium";
-  const base=sizes.find(k=>k===s.stature?.base)??inferred;
+  const pet=animal(s);
+  const inferred=pet?(pet.growth===4?(pet.rank<4?"small":"medium"):pet.rank>=7?"large":"medium"):
+    s.build && ["halfling","gnome"].includes(s.build.race)?"small":"medium";
+  const base=s.activePolymorph?.size??sizes.find(k=>k===s.stature?.base)??inferred;
   const changes:SizeChange[]=[];
   for (const i of a.items??[]) {
     if (i.type!=="buff" || i.system.enabled===false || !i.system.sizeChange) continue;
@@ -45,9 +48,10 @@ function readStature(a:Actor,names?:Map<SizeChange,string>):Body {
     changes.push(change);
     if (names && change.label && game.user?.isGM) names.set(change,change.label);
   }
-  const b=body(base,s.stature?.shape==="long" || (s.bond && s.stature?.base==="auto")?"long":"tall",changes);
+  const b=body(base,s.stature?.shape==="long" || (pet && s.stature?.base==="auto")?"long":"tall",
+    s.activePolymorph?changes.filter(change=>change.kind!=="actual"):changes);
   if (combatChanges.get(a.uuid)===null) b.conflict=true;
-  if (!s.build && !s.bond && (b.current.index<=2)!==(b.original.index<=2) &&
+  if (!s.build && !pet && (b.current.index<=2)!==(b.original.index<=2) &&
       (s.npcScores?.str==null || s.npcScores?.dex==null)) b.conflict=true;
   return b;
 }
@@ -55,7 +59,7 @@ export function stature(a:Actor):Body {
   return readStature(a);
 }
 export function linkedReach(a:Actor,base:number,b=stature(a)) {
-  if (!b.delta && (!a.system.stature?.base || a.system.stature.base==="auto") && !a.system.bond) return base;
+  if (!b.delta && (!a.system.stature?.base || a.system.stature.base==="auto") && !animal(a.system) && !a.system.activePolymorph) return base;
   if (!b.current.reach) return 0;
   if (base>b.original.reach && b.original.reach>0) return b.delta?b.current.reach*2:base;
   return b.current.reach;

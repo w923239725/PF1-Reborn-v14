@@ -4,6 +4,8 @@ import { collectMedia, normalizeMedia } from "./media";
 import { prototypeVisual, sceneVisual, texture } from "./visual";
 import { mediaPlan, mediaSummary } from "./media-plan";
 import { textResult } from "./offline/generations";
+import { actorCore, isSpecialActor, tokenCore } from "./core";
+import { system as legacySystem, tokenActor, tokenHealthFields } from "./offline/fields";
 
 type Group = typeof groups[number];
 type Dict = Record<string,unknown>;
@@ -21,7 +23,7 @@ interface Pack {
 declare const game:{
   user:{isGM:boolean}; version:string; system:{id:string;version:string}; world:{id:string};
   packs:Iterable<Pack>;modules:Iterable<{id:string;version:string;active:boolean}>;
-  folders:Iterable<LegacyDocument>; actors:Iterable<LegacyDocument>;items:Iterable<LegacyDocument>;
+  folders:Iterable<LegacyDocument>; actors:Iterable<LegacyDocument> & {get?(id:string):LegacyDocument|undefined};items:Iterable<LegacyDocument>;
   scenes:Iterable<LegacyDocument>;journal:Iterable<LegacyDocument>;tables:Iterable<LegacyDocument>;
   playlists:Iterable<LegacyDocument>;messages:Iterable<LegacyDocument>;macros:Iterable<LegacyDocument>;
 };
@@ -67,6 +69,15 @@ function actorSnapshot(doc:LegacyDocument):LegacyActor {
       flat:total(ac.flatFooted),cmd:total(att.cmd),fort:total(saves.fort),ref:total(saves.ref),will:total(saves.will),
       bab:total(att.bab),init:total(att.init),speed:total(record(att.speed).land),slots,
       wealth:pp===null||gp===null||sp===null||cp===null?null:pp*1000+gp*100+sp*10+cp}};
+}
+
+function coreSource(doc:LegacyDocument,raw=doc.toObject()) {
+  const live=record(doc.system),source=legacySystem(raw);
+  const s=Object.keys(source).length?source:live;
+  const attributes=record(s.attributes),sr=record(attributes.sr);
+  const total=int(record(record(live.attributes).sr).total);
+  return {type:doc.type,...raw,system:total!==null && total>0 && Object.keys(sr).length
+    ?{...s,attributes:{...attributes,sr:{...sr,total}}}:s};
 }
 
 const restricted=".secret,.gm-only,.gm-sensitive-data,[data-visibility='gm'],[data-visibility='owner'],[data-visibility='self']";
@@ -121,6 +132,7 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
       row.kind=kind;row.subtype=str(raw.type);break;
     case "Actor":
       row.kind=kind;row.actor=actorSnapshot(doc);row.img=mediaPath(raw.img);
+      row.core=actorCore(coreSource(doc,raw),"pf1",row.notes);
       if (raw.prototypeToken) row.actor.prototype=prototypeVisual(raw.prototypeToken,mediaPath);
       row.body=plain(record(record(system.details).biography).value,media,row.notes);
       for (const item of doc.items??[]) children.push(...snapshot(item,group,media,pack,doc.uuid));
@@ -155,15 +167,34 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
       break;
     }
     case "Token": {
+      const change=record(raw.delta??raw.actorDelta??raw.actorData);
       row.kind=kind;row.img=mediaPath(record(raw.texture).src);
       row.token={actor:raw.actorId?`Actor.${raw.actorId}`:null,linked:raw.actorLink===true,hidden:raw.hidden===true,texture:texture(raw.texture),
         x:Number(raw.x),y:Number(raw.y),width:Number(raw.width),height:Number(raw.height),
-        elevation:Number(raw.elevation),disposition:Number(raw.disposition),changed:Object.keys(record(record(raw.delta).system))};
-      if (doc.actor && !row.token.linked) row.actor=actorSnapshot(doc.actor);
+        elevation:Number(raw.elevation),disposition:Number(raw.disposition),
+        changed:Object.keys(legacySystem(change)).filter(k=>!/^hp\.(?:value|max|temp)$/.test(k))};
+      if (doc.actor && !row.token.linked) {
+        row.actor=actorSnapshot(doc.actor);
+        const base=raw.actorId && typeof game!=="undefined"?game.actors?.get?.(str(raw.actorId)):undefined;
+        if (base) {
+          const source=coreSource(base);
+          if (isSpecialActor(source)) {
+            delete row.actor;
+            if (row.token.changed.length) row.notes.push("战利品容器和危害的棋子不恢复独立角色差异");
+          } else {
+            if (row.token.changed.length)
+              row.core=tokenCore(source,tokenActor(source,{system:legacySystem(change)},row.notes),"pf1",row.notes);
+            // Online records cannot carry the offline hpFields field.
+            if (row.core || actorCore(source,"pf1",[]))
+              row.token.changed.push(...tokenHealthFields(change).map(k=>`hp.${k}`));
+          }
+        } else if (row.token.changed.length) row.notes.push("无可核验原型；未转换独立核心差异");
+      }
       if (row.token.actor) row.links.push(row.token.actor);
-      for (const field of ["items","effects"]) {
-        const values=record(raw.delta)[field];
+      for (const field of ["items","effects","flags"]) {
+        const values=change[field];
         if (Array.isArray(values) && values.length) row.notes.push(`独立 ${field}: ${values.length}（需核对）`);
+        else if (field==="flags" && Object.keys(record(values)).length) row.notes.push("独立模块设置已隔离");
       }
       break;
     }

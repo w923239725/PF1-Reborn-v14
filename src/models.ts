@@ -3,12 +3,13 @@ import { coins, mod, type Derived } from "./character/rules";
 import { character } from "./character/actor";
 import { drainedLevels, prepareProfile, stature } from "./character/stature";
 import { deriveBooks } from "./character/daily";
-import { companionHP, wolf } from "./character/companion";
+import { animal, animalStats, companionHP } from "./character/companion";
 import { defaultLoadout, selected } from "./rules/loadout";
 import { derivedPools } from "./content/character";
 import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
 import { manualMax } from "./depth/health";
+import { sealHazard } from "./core/hazard-store";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
@@ -31,19 +32,38 @@ function bounded(initial: number, min: number, max: number) {
   return new NumberField({ required: true, nullable: false, integer: true, initial, min, max });
 }
 
+const wallet=()=>new SchemaField(Object.fromEntries(coins.map(k=>[k,bounded(0,0,100000000)])));
+const optional=()=>new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null});
+export class LootData extends foundry.abstract.TypeDataModel {
+  static override defineSchema() {
+    return {wallet:wallet(),venue:new foundry.data.fields.StringField({required:true,initial:"loot"}),
+      secret:new foundry.data.fields.BooleanField({initial:false}),creature:optional()};
+  }
+}
+export class HazardData extends foundry.abstract.TypeDataModel {
+  declare parent:foundry.documents.Actor;
+  static override defineSchema() {
+    return {hazard:optional(),hazardKey:new foundry.data.fields.StringField({required:true,initial:""}),
+      secret:new foundry.data.fields.BooleanField({initial:true}),creature:optional()};
+  }
+  override async _preCreate(data:object,options:object,user:LabUser) {
+    if (await super._preCreate(data,options,user)===false) return false;
+    await sealHazard(this.parent);
+  }
+}
 export class CreatureData extends foundry.abstract.TypeDataModel {
   declare parent:foundry.documents.Actor;
   declare _source:Model;
 
   static override defineSchema() {
     const { ObjectField, BooleanField } = foundry.data.fields;
-    const optional = () => new ObjectField({required:true,nullable:true,initial:null});
     const injury=()=>new SchemaField(Object.fromEntries(Object.keys(zeros).map(k=>[k,bounded(0,0,999)])));
     return {
       abilityDamage:injury(),abilityDrain:injury(),nonlethal:bounded(0,0,1000000),
       negativeLevels:new SchemaField({temp:bounded(0,0,999),permanent:bounded(0,0,999)}),
       survival:new ObjectField({required:true,nullable:false,initial:initialSurvival}),
       build:optional(), bond:optional(), rulings:optional(), creature:optional(), house:house(),
+      masterLink:optional(),activePolymorph:optional(),
       summary:new foundry.data.fields.StringField({required:false,initial:""}),
       npcScores:new ObjectField({required:true,nullable:false,initial:{}}),
       stature:new ObjectField({required:true,nullable:false,initial:{base:"auto",shape:"tall"}}),
@@ -53,7 +73,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       timed:new ObjectField({required:true,nullable:false,initial:{entries:[]}}),
       venue:new foundry.data.fields.StringField({required:true,initial:"none"}),
       secret:new BooleanField({initial:false}),
-      wallet:new SchemaField(Object.fromEntries(coins.map(k=>[k,bounded(0,0,100000000)]))),
+      wallet:wallet(),
       extensions:new ObjectField({required:true,nullable:false,initial:{tracks:{},pools:{}}}),
       lastRest:optionalScore(),
       initiative: new NumberField({ required: true, nullable: false, integer: true, initial: 0 }),
@@ -134,7 +154,8 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       const base=(raw??s).extensions;
       s.extensions={...base,pools:derivedPools(actor,base.pools)};
     }
-    if (!s.build && !s.bond) {
+    const pet=animal(s);
+    if (!s.build && !pet) {
       const base=raw??s;
       const neg=levelPenalty(actor);
       if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor));
@@ -158,11 +179,11 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       if (s.damage && s.battle && s.magic) prepareProfile(actor,body,s.magic.bow?0:flat(beforeStr+str)-flat(beforeStr));
       return;
     }
-    const companion = s.bond && wolf(s.bond.rank,body,s,levelPenalty(actor));
+    const companion = pet && animalStats(pet,body,s,levelPenalty(actor));
     const hero = s.build && character(actor,body);
     const values = hero?.values ?? (companion && {...companion.values,...s.rulings?.values});
     if (!values) return;
-    const maximum=companion && s.bond?companionHP(s.bond.rank,s.rulings,companion.values.hp):values.hp;
+    const maximum=companion && pet?companionHP(pet.rank,s.rulings,companion.values.hp):values.hp;
     s.hp.max = Math.max(1,maximum-drain);
     s.ac = values.ac;
     s.speed = values.speed;

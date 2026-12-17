@@ -16,8 +16,10 @@ import { extension, listed, managedPack, packEntry, sourceOf } from "../governan
 const cr=z.number().min(0).max(100);
 const itemTypes=["race","class","trait","skill","feat","gear","spell","buff"] as const;
 const items=new Set<string>(itemTypes);
+const actorTypes=["character","npc","hazard","loot"] as const;
+const actors=new Set<string>(actorTypes);
 const filters=z.strictObject({
-  type:z.enum([...itemTypes,"character","npc"]).optional(),
+  type:z.enum([...itemTypes,...actorTypes]).optional(),
   subtype:z.enum(subtypes).optional(),
   sourceBook:sourceId.optional(),sourcePack:sourceId.optional(),
   book:z.enum(classes).optional(),level:z.int().min(0).max(30).optional(),
@@ -32,6 +34,7 @@ type Hit=Partial<Status> & Partial<Omit<ReturnType<typeof gearFacts>,"category">
   creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[]};
 function monster(a:foundry.documents.Actor) {
   const s=a.system,meta=creatureTags(a);
+  if (a.type==="loot" || a.type==="hazard") return {...sourceOf(meta),challengeRating:meta.challengeRating};
   const items=[...a.items].filter(i=>i.system.identified!==false && i.visible && i.testUserPermission(game.user,"OBSERVER"));
   return {...sourceOf(meta),size:stature(a).current.name,level:s.build?.steps.length??meta.level,
     hasSpells:items.some(i=>i.type==="spell" || !!i.system.technique?.spell) || Object.keys(s.spellSlots??{}).length>0,
@@ -90,7 +93,7 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
       }
     } else if (!normalize(hit.name).includes(q)) return;
     if (f.book && !hit.bindings || f.level!==undefined && f.level!==hit.level) return;
-    if (creature && !["npc","character"].includes(hit.type) ||
+    if (creature && !actors.has(hit.type) ||
         f.hasSpells!==undefined && f.hasSpells!==hit.hasSpells ||
         f.size && normalize(hit.size??"")!==normalize(f.size) ||
         f.creatureType && normalize(hit.creatureType??"")!==normalize(f.creatureType) ||
@@ -108,14 +111,14 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
     if (!readable(pack) || !["Actor","Item"].includes(pack.documentName)) continue;
     if (pack.collection==="pf1-reborn.content" && (f.book || f.type==="spell")) continue;
     if (f.packType && pack.documentName!==f.packType) continue;
-    if ((f.book || f.type && !["npc","character"].includes(f.type)) && pack.documentName!=="Item") continue;
-    if ((creature || f.type==="npc" || f.type==="character") && pack.documentName!=="Actor") continue;
+    if ((f.book || f.type && !actors.has(f.type)) && pack.documentName!=="Item") continue;
+    if ((creature || f.type && actors.has(f.type)) && pack.documentName!=="Actor") continue;
     const index=await pack.getIndex(pack.documentName==="Actor"?
       {fields:["type","system.secret","system.bond.master","prototypeToken.hidden"]}:
       officialPacks.has(pack.collection)?undefined:{fields:["type","system.identified","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]});
     const docs=[];
     if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
-      if (row.type!=="character" && row.type!=="npc") continue;
+      if (!row.type || !actors.has(row.type) || row.type==="hazard" && !user.isGM) continue;
       if (docs.length>=f.limit && !creature && f.level===undefined && !f.sourceBook && !f.sourcePack && !managedPack(pack.collection)) break;
       const external=packEntry(pack.collection,row._id);
       if (!user.isGM && (row.system?.secret || row.prototypeToken?.hidden || row.system?.bond?.master) ||

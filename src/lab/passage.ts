@@ -37,7 +37,8 @@ function movable(token:LabToken,cross:boolean) {
   const a=token.actor;
   return !!a && token.parent.tokens.get(token.id)===token && !token.hidden && !a.system.secret &&
     !a.prototypeToken.hidden && token.actorLink && !a.isToken && token.width===1 && token.height===1 &&
-    aligned(token) && !token.getFlag(scope,"summon") &&
+    aligned(token) && !token.getFlag(scope,"summon") && !token.getFlag(scope,"polymorph") &&
+    !token.getFlag(scope,"formPending") && !token.getFlag(scope,"bodyReceipt") &&
     ![...game.combats].some(c=>[...(c.combatants??c.turns)].some(p=>p.token===token && (cross || p.hidden || pending(c))));
 }
 const competing=(r:LabRegion)=>[...r.behaviors].some(b=>!b.disabled && b.type!=="modifyMovementCost");

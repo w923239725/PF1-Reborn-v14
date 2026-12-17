@@ -9,12 +9,14 @@ import { projectedEnabled } from "../prereq/context";
 import { fxPreset, spellFx } from "../qol/fx";
 import { loadout } from "../rules/loadout";
 import { arraySchema, emptyDefense } from "../defense/model";
+import { formSchema, masterSchema } from "../core/types";
+import { deriveLink, internalLink } from "../core/followers";
 
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
 type Options=Approval & {rebornLedger?:boolean};
 type Row={_id?:string;type?:string;system?:Partial<Item["system"]>};
-type Image={system?:Actor["system"];items?:Row[]};
+type Image={system?:Actor["system"];items?:Row[];ownership?:Record<string,number|undefined>};
 const audit=`flags.${scope}.governanceApproval`;
 function hasReceipts(image:object):boolean {
   const flags=Reflect.get(image,"flags")?.[scope];
@@ -122,7 +124,14 @@ function projectImage(base:Image,changes:object,sparse:boolean,rawDelta?:unknown
   }
   return {...after,items:rows};
 }
-function checkPresentation(image:Image,before:Image,userId:string) {
+function checkPresentation(image:Image,before:Image,userId:string,linkWrite=false) {
+  const link=image.system?.masterLink;
+  if (link) masterSchema.parse(link);
+  if (!linkWrite && JSON.stringify(link??null)!==JSON.stringify(before.system?.masterLink??null))
+    throw Error("Use follower binding");
+  const form=image.system?.activePolymorph;
+  if (form) formSchema.parse(form);
+  if (JSON.stringify(form??null)!==JSON.stringify(before.system?.activePolymorph??null)) requireDirector();
   const read=(raw:unknown)=>arraySchema.parse(raw===undefined?emptyDefense:raw);
   const next=read(image.system?.defenseArray);
   const previous=read(before.system?.defenseArray);
@@ -161,7 +170,7 @@ function authorize(doc:Actor|Item|LabToken,data:object,creating:boolean,options:
 }
 const relevant=(data:object)=>Object.keys(foundry.utils.flattenObject(data))
   .some(k=>/^(?:==|-=)system(?:\.|$)/.test(k) ||
-    /^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature|loadout|spellFx|defenseArray)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
+    /^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature|loadout|spellFx|defenseArray|masterLink|activePolymorph|venue|hazard|hazardKey)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
 export function initGuards() {
   for (const creating of [true,false]) {
     Hooks.on(creating?"preCreateItem":"preUpdateItem",(item,data,options,userId)=>safeguard(()=>{
@@ -178,17 +187,38 @@ export function initGuards() {
         [...(enabled?[enabled]:[]),...changes.flatMap(r=>r.contentId?[r.contentId]:[])],options,userId);
     }));
     Hooks.on(creating?"preCreateActor":"preUpdateActor",(actor,data,options,userId)=>safeguard(()=>{
-      if (!creating && !relevant(data)) return;
+      if (!creating && actor.type!=="hazard" && !relevant(data)) return;
       const current:Image=actor.toObject();
       if (creating) checkCreation(current,data,userId);
       const next=creating?current:projectImage(current,data,false);
-      checkPresentation(next,creating?{}:current,userId);
+      if (actor.type==="loot" && next.system?.venue!=="loot") throw Error("Invalid loot container");
+      if (actor.type==="hazard") {
+        requireDirector();
+        if (game.user.id!==userId || next.system?.hazard!=null || next.system?.secret!==true ||
+            !/^[a-zA-Z0-9]{32}$/.test(next.system.hazardKey) || next.ownership?.default!==0 ||
+            Object.entries(next.ownership).some(([id,level])=>level!==0 && game.users.get(id)?.role!==CONST.USER_ROLES.GAMEMASTER))
+          throw Error("Unsealed hazard");
+      }
+      const link=next.system?.masterLink;
+      if (creating && link) {
+        requireDirector();
+        const master=game.actors.get(link.master);
+        if (actor.type!=="npc" || !master || master.type!=="character" || master.isToken || master.system.masterLink ||
+            next.system?.build || next.system?.bond || next.system?.venue!=="none" ||
+            JSON.stringify(masterSchema.parse(link))!==JSON.stringify(deriveLink(master,link))) throw Error("Invalid follower");
+      }
+      checkPresentation(next,creating?{}:current,userId,creating?!!link:internalLink(actor,link,userId));
       const changes=additions(creating?[]:refs(current),refs(next));
       if (authorize(actor,data,creating,options,userId,changes)===false) return false;
       return incoming(actor,actor,data,creating,options,userId,creating?{}:current,next,changes);
     }));
     Hooks.on(creating?"preCreateToken":"preUpdateToken",(token,data,options,userId)=>safeguard(()=>{
       if (creating && internalPassage(token,userId)) return;
+      const fields=Object.keys(foundry.utils.flattenObject(data));
+      if (fields.some(k=>/^flags\.pf1-reborn\.(?:formPending|polymorph|bodyReceipt)(?:\.|$)/.test(k.replace(/(?:==|-=)/g,"")))) {
+        if (creating || userId!==game.user.id) throw Error("Cannot transfer a form receipt");
+        requireDirector();
+      }
       if (!creating && !Object.keys(data).some(k=>/^(?:==|-=)?(?:actorId|actorLink|delta)(?:\.|$)/.test(k))) return;
       const {delta:stored,flags}=token.toObject();
       const before={actorId:token.actorId,actorLink:token.actorLink,delta:stored,flags};

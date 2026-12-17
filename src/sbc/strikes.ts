@@ -1,37 +1,5 @@
 import { attackScheme, type Scheme } from "../rules/loadout";
-import type { EnergyType } from "../rules/mitigation";
-
-export function splitOutside(text:string,separator:RegExp) {
-  const parts:string[]=[];
-  let start=0,depth=0;
-  for (const match of text.matchAll(new RegExp(`[()]|${separator.source}`,"gi"))) {
-    if (match[0]==="(") depth++;
-    else if (match[0]===")") { if (--depth<0) return []; }
-    else if (!depth) {
-      parts.push(text.slice(start,match.index).trim());
-      start=match.index!+match[0].length;
-    }
-  }
-  return depth?[]:[...parts,text.slice(start).trim()];
-}
-
-const aliases={
-  acid:"acid|强酸|酸蚀|酸",cold:"cold|寒冷|寒冰|冰冷",electricity:"electricity|electric|电击|闪电|雷电|电",
-  fire:"fire|火焰|火",sonic:"sonic|sound|音波|声波"
-} satisfies Record<EnergyType,string>;
-const types={
-  bludgeoning:"bludgeoning|钝击|钝器",piercing:"piercing|穿刺",slashing:"slashing|挥砍|斩击|劈砍"
-} as const;
-const tags={
-  magic:"magic|魔法",silver:"silver|alchemical silver|银|银质|炼银|镀银",coldIron:"cold[- ]?iron|寒铁|冷铁",
-  adamantine:"adamantine|精金",good:"good|善良|善",evil:"evil|邪恶|恶",
-  lawful:"lawful|守序|秩序",chaotic:"chaotic|混乱"
-} as const;
-const exact=<T extends string>(terms:Record<T,string>,name:string)=>
-  (Object.keys(terms) as T[]).find(k=>new RegExp(`^(?:${terms[k]})$`,"i").test(name.trim()));
-export const energyOf=(name:string)=>exact(aliases,name.replace(/伤害$/,""));
-export const physicalOf=(name:string)=>exact(types,name);
-export const tagOf=(name:string)=>exact(tags,name);
+import { attackLine, energyOf, physicalOf, splitOutside, tagOf } from "./text";
 
 const weapons:[RegExp,Scheme["type"],Scheme["style"],number?,boolean?][]=[
   [/^(?:bites?|咬(?:抓|击|噬)?|啮咬)$/i,"piercing","natural",0,true],
@@ -130,7 +98,6 @@ function strike(text:string,ranged:boolean,reach:5|10,id:string,group:string) {
   return {profile:profile.data,physicalLimit:!kind && !!multiple};
 }
 
-export const attackLine=/^(?:melee\b|ranged\b|近战(?:攻击)?|远程(?:攻击)?)/i;
 export function attackGroups(line:string,row:number,reach:5|10|null) {
   const ranged=/^(?:ranged\b|远程)/i.test(line);
   const alternatives=splitOutside(line.replace(attackLine,"").replace(/^\s*:\s*/,""),/(?:[,、;]\s*)?(?:\bor\b|或者|或)/);

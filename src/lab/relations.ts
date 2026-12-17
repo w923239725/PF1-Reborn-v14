@@ -5,7 +5,7 @@ import { character, cn } from "../character/actor";
 import { selected, type Switch } from "../rules/loadout";
 import { stanceValues } from "../rules/stances";
 import type { AttackFacts } from "../rules/attack";
-import { wolf } from "../character/companion";
+import { animal, animalStats } from "../character/companion";
 import { inReach, onPlane } from "./space";
 import { LabError } from "./settlement";
 import { stature } from "../character/stature";
@@ -85,7 +85,8 @@ export function committedStances(c:Combat,id:string) {
 export function stance(c:Combat,p:Participant,touch=false,ranged?:boolean) {
   const actor=p.actor;
   const hero=actor.system.build && character(actor);
-  const bab=hero?.values.bab??(actor.system.bond?wolf(actor.system.bond.rank).values.bab:actor.system.loadout?.bab??0);
+  const pet=animal(actor.system);
+  const bab=hero?.values.bab??(pet?animalStats(pet).values.bab:actor.system.loadout?.bab??0);
   const keys=activeStances(c,p.id);
   const style=ranged?"bow":selected(actor)?.style??(actor.system.magic?.bow?"bow":"main");
   const ranks=hero?.ranks.find(s=>s.id==="acrobatics")?.rank??0;

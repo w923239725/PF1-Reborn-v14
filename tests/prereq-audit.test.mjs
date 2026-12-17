@@ -307,6 +307,19 @@ it.each(["actor","delta","token"])("checks nonempty whole-system changes before 
   expect(apply({"system.defenseArray":null})).toBe(false);
   expect(apply({"system.hp.value":8})).toBeUndefined();
 });
+it("keeps hazard configuration sealed across secret, ownership and whole-system edits",()=>{
+  const {gm,player}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  gm.role=4;player.role=1;
+  const a={type:"hazard",toObject:()=>({system:{secret:true,hazard:null,hazardKey:"a".repeat(32)},ownership:{default:0}})};
+  for(const patch of [{"system.secret":false},{"ownership.default":2},{[`ownership.${player.id}`]:3},
+    {"==ownership":{default:1}},{"==system":{secret:true}},{"system.hazard":{dc:47}}])
+    expect(h.preUpdateActor(a,patch,{},gm.id)).toBe(false);
+  expect(h.preUpdateActor(a,{name:"Changed"},{},gm.id)).toBeUndefined();
+  gm.role=3;
+  expect(h.preUpdateActor(a,{name:"Changed"},{},gm.id)).toBe(false);
+});
 it("keeps inherited defenses and advancement when a sparse delta only edits a name or items",()=>{
   const {actor,gm}=fixture(),h=hooks();
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;

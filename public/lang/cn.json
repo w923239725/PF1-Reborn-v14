@@ -1,6 +1,6 @@
 {
   "TYPES": {
-    "Actor": { "character": "玩家角色", "npc": "非玩家角色" },
+    "Actor": { "character": "玩家角色", "npc": "非玩家角色", "hazard":"陷阱与危害", "loot":"战利品箱" },
     "Item": { "gear": "物品", "spell": "法术", "feat":"专长", "buff":"增益与状态", "race":"种族", "class":"职业", "trait":"背景特征", "skill":"技能与分支" }
   },
   "Reborn": {

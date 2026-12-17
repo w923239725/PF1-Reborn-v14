@@ -1,5 +1,7 @@
 import { digest, validate, type Snapshot } from "../exchange/contract";
 import { mapDocument, planRows } from "../exchange/mapping";
+import { importedStats } from "../core/imported";
+import type { CoreImport } from "../core/types";
 import { attackScheme, defaultLoadout, loadout } from "../rules/loadout";
 import { technique } from "../rules/technique";
 import type { EnergyType } from "../rules/mitigation";
@@ -73,25 +75,48 @@ export async function convert(block:Parsed,source:Awaited<ReturnType<typeof iden
       threshold:v.threshold??20,multiplier:v.multiplier??2})] : [];
   }
   const npcScores=Object.fromEntries(Object.entries(block.attributes).filter(([,n])=>n!==null));
-  const dr=block.defenses.find(e=>e.defense?.kind==="dr")?.defense;
+  const {defenseArray,negativeLevels,afflictions}=block.core;
+  const candidate=block.defenses.find(e=>e.defense?.kind==="dr")?.defense;
+  const reduction=defenseArray?.dr.length===1?defenseArray.dr[0]:undefined;
+  const dr=candidate?.kind==="dr" && reduction?.amount===candidate.amount &&
+    (candidate.bypassOr?reduction.match==="any" && reduction.requires.length===2 &&
+      reduction.requires[0]===candidate.bypass && reduction.requires[1]===candidate.bypassOr
+      :candidate.bypass==="none"?!reduction.requires.length
+      :reduction.requires.length===1 && reduction.requires[0]===candidate.bypass)?candidate:undefined;
   const energy:Partial<Record<EnergyType,{resistance?:number;immune?:boolean}>>={};
   for (const {defense:d} of block.defenses) {
-    if (d?.kind==="resist") (energy[d.type]??={}).resistance=d.amount;
-    if (d?.kind==="immune") (energy[d.type]??={}).immune=true;
+    if (!d || d.kind==="dr") continue;
+    const proven=defenseArray?.energy.find(e=>e.type===d.type);
+    if (d.kind==="resist" && proven?.resistance===d.amount) (energy[d.type]??={}).resistance=d.amount;
+    if (d.kind==="immune" && proven?.immune) (energy[d.type]??={}).immune=true;
   }
+  // Keep the old fields and hash when they already express the reviewed mechanics.
+  const arrayDR=dr?[]:defenseArray?.dr??[];
+  const arrayEnergy=defenseArray?.energy.filter(e=>e.vulnerable || e.resistance!==(energy[e.type]?.resistance??0) ||
+    e.immune!==(energy[e.type]?.immune??false))??[];
+  const core:CoreImport={...(defenseArray && (arrayDR.length || arrayEnergy.length) &&
+    {defenseArray:{...defenseArray,dr:arrayDR,energy:arrayEnergy}}),
+    ...(negativeLevels && {negativeLevels}),...(afflictions && {afflictions})};
+  const added=importedStats(core);
+  const penalty=(negativeLevels?.temp??0)+(negativeLevels?.permanent??0);
+  // With unknown HD, the injury engine must not use caster level (or its default of 1) as the death threshold.
+  const creature=penalty?{level:block.hitDice??0}:undefined;
   const bag=loadout.parse({...defaultLoadout,active:profiles[0]?.id??"",profiles,
     ...(v.bab!==undefined && v.bab>=0 && v.bab<=50 && {bab:v.bab}),
-    ...(dr?.kind==="dr" && {bypass:dr.bypass,...(dr.bypassOr && {bypassOr:dr.bypassOr})})});
+    ...(dr && {bypass:dr.bypass,...(dr.bypassOr && {bypassOr:dr.bypassOr})})});
   // Never copy arbitrary pack effects, flags, descriptions or scripts.
   const items=[...[...selected.values()].map(r=>({type:r.kind,name:r.name,system:{contentId:r.contentId??""}})),
     ...block.abilities.flatMap(({name,value})=>value?[{type:"feat" as const,name,system:{technique:technique.parse(value)}}]:[])];
-  const hash=await digest([source.content,row,v,bag,energy,dr?.kind==="dr"?dr.amount:null,items]);
+  const hash=await digest([source.content,row,v,bag,energy,dr?.amount??null,items,
+    ...(Object.keys(core).length?[core]:[]),...(creature?[creature]:[])]);
   const [plan]=await planRows("sbc",[{...row,hash}],new Map());
   const data=mapDocument(plan,new Map(),new Map());
   const system=data.system as Record<string,unknown>;
   return {...data, _id:plan.id, name, items, flags:{"pf1-reborn":{sbc:{...source,hash:plan.hash,
     printed:block.source,derived:block.derived,values:v,attributes:block.attributes}}},
-    system:{...system,npcScores,loadout:bag,...(dr?.kind==="dr" && {dr:dr.amount}),energy,attack:{base:v.attack??0,cmb:v.cmb??null},
+    system:{...system,...added,npcScores,loadout:bag,...(dr && {dr:dr.amount}),...(creature && {creature}),energy,
+      hp:{value:Math.max(1,v.hp!-5*penalty),max:v.hp!,temp:0},
+      defenses:{touch:stats.touch,flat:stats.flat,maneuver:stats.cmd},attack:{base:v.attack??0,cmb:v.cmb??null},
       damage:{count:v.count??0,faces:v.faces??6,flat:v.flatDamage??0,threshold:v.threshold??20,multiplier:v.multiplier??2},
       battle:{fort:stats.fort,ref:stats.ref,will:stats.will,sr:v.sr??0,level:v.cl??1}}};
 }

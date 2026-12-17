@@ -2,7 +2,7 @@
   "id": "pf1-reborn",
   "title": "PF1 Reborn",
   "description": "Pathfinder 1e native rule system for Foundry VTT v14 — complete Core Rulebook catalog, declarative automation, GM adjudication and undo, native multi-language Babele integration, and dark-gold fantasy UI.",
-  "version": "1.4.17",
+  "version": "1.4.18",
   "authors": [
     {
       "name": "Mr.Joker",
@@ -11,13 +11,13 @@
   ],
   "compatibility": { "minimum": "14", "verified": "14.360", "maximum": "14" },
   "esmodules": ["main.mjs"],
-  "styles": ["sheet.css","compact.css","dashboard.css","fantasy.css","hud.css","governance.css","prep-encounter.css","prep-grid.css","legacy.css","shop.css","chronicle.css","routine.css","fantasy-cursor.css","qol.css","depth.css","party.css","guard.css","targets.css"],
+  "styles": ["sheet.css","compact.css","dashboard.css","fantasy.css","hud.css","governance.css","prep-encounter.css","prep-grid.css","legacy.css","shop.css","chronicle.css","routine.css","fantasy-cursor.css","qol.css","depth.css","party.css","guard.css","targets.css","core-actor.css"],
   "languages": [
     { "lang": "en", "name": "English", "path": "lang/en.json" },
     { "lang": "cn", "name": "中文", "path": "lang/cn.json" }
   ],
   "documentTypes": {
-    "Actor": { "character": {}, "npc": {} },
+    "Actor": { "character": {}, "npc": {}, "hazard": {}, "loot": {} },
     "Item": { "gear": {}, "spell": {}, "feat": {}, "buff": {}, "race": {}, "class": {}, "trait": {}, "skill": {} }
   },
   "packs": [
@@ -29,9 +29,9 @@
   "grid": { "distance": 5, "units": "ft" },
   "license": "LICENSE",
   "readme": "README.md",
-  "changelog": "RELEASE_NOTES_v1.4.17.md",
+  "changelog": "RELEASE_NOTES_v1.4.18.md",
   "url": "https://github.com/w923239725/PF1-Reborn-v14",
   "bugs": "https://github.com/w923239725/PF1-Reborn-v14/issues",
   "manifest": "https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json",
-  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.4.17/pf1-reborn.zip"
+  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.4.18/pf1-reborn.zip"
 }

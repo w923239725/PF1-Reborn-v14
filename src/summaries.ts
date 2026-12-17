@@ -13,7 +13,7 @@ import { isBook } from "./spells/schema";
 import { spontaneous } from "./spells/books";
 import { restrictedUsed } from "./spells/metamagic";
 import { energyTypes } from "./rules/mitigation";
-import { wolf } from "./character/companion";
+import { animal, animalStats, familiarSkills } from "./character/companion";
 import { classPools, creatureTags, definition, specialties, traits } from "./content/character";
 import { itemView } from "./content/view";
 import { gearFacts } from "./content/crb2/gear";
@@ -50,6 +50,7 @@ export function getTokenSummary(sceneId:string,tokenId:string) {
   return summarize(t.actor,t);
 }
 function summarize(a:foundry.documents.Actor,token?:LabToken) {
+  if (a.type==="loot" || a.type==="hazard") throw new LabError("Unavailable");
   const s=a.system,b=stature(a),c=game.combat;
   const candidates=c?.started && c.active?participants(c).filter(p=>p.actor===a && (token?p.token===token:p.token.actorLink)):[];
   if (c && candidates.length && (!readyForPrivate(c) || candidates.length>1)) throw new LabError("Unavailable");
@@ -105,6 +106,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     return {...r,rank:skill?.rank??r.rank,total:skill && (!skill.trained || skill.rank)?skill.total:null};
   });
   const meta=creatureTags(a);
+  const pet=animal(s);
   const result={version:1,id:a.id,type:a.type,name:token?.name??a.name,level:hero?.level??meta.level??null,
     ...status(meta),
     ...(token && {sceneId:token.parent.id,tokenId:token.id,actorLink:token.actorLink,uuid:`Scene.${token.parent.id}.Token.${token.id}`}),
@@ -119,13 +121,13 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     hp:{value:s.hp.value,max:s.hp.max,temp:s.hp.temp},
     ac:{normal:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,flatTouch:s.defenses.flatTouch},
     saves:{fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will},speed:s.speed,initiative:s.initiative,
-    attack:s.attack.base,bab:hero?.values.bab??(s.bond?wolf(s.bond.rank,b).values.bab:bag.bab),cmb:s.attack.cmb,cmd:s.defenses.maneuver,
+    attack:s.attack.base,bab:hero?.values.bab??(pet?animalStats(pet,b).values.bab:bag.bab),cmb:s.attack.cmb,cmd:s.defenses.maneuver,
     ...(game.user.isGM || a.isOwner?{dr:s.dr,bypass:bag.bypass,bypassOr:bag.bypassOr??"none",precisionImmune:!!bag.precisionImmune,criticalImmune:!!bag.criticalImmune,
     sr:s.battle.sr,energy:Object.fromEntries(energyTypes.map(k=>
       [k,{resistance:s.energy[k].resistance,immune:s.energy[k].immune}]))}:{}),
     size:{base:b.original.name,actual:b.current.name,space:b.current.space,reach:s.battle.reach,manual:needsRuling(a)},
     skills:hero?Object.fromEntries(hero.ranks.filter(r=>!r.id.includes(":") || branches.some(b=>b.id===r.id))
-      .map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null},
+      .map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null,...Object.fromEntries(familiarSkills(s).map(r=>[r.id,r.total]))},
     damage:{count:s.damage.count,faces:s.damage.faces,flat:s.damage.flat},
     profiles:bag.profiles.map(v=>({...v,active:v.id===bag.active})),
     conditions:[...effects].sort(),inCombat:!!p,

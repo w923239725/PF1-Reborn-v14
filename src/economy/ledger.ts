@@ -12,6 +12,8 @@ import { sku } from "./shop/config";
 import { economy, type Deal } from "../chronicle/record";
 import { timers, type Timed } from "../time/effects";
 import { carePatch, image, type Care } from "../depth/receipt";
+import { changeTrap, trapActor, type TrapStep } from "../core/hazard-store";
+import { writeHealth } from "../lab/health-write";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>};
@@ -23,6 +25,8 @@ export interface Job {
   properties?:Partial<Gear>;materialImage?:Goods;
 }
 export type Step = {actor:string} & (
+  ({kind:"trap"} & TrapStep) |
+  {kind:"impact";scene:string;token:string;uuid:string;linked:boolean;before:Impact;after:Impact} |
   {kind:"care";before:Care;after:Care} |
   {kind:"clock";before:number;after:number;proof?:{marker:string;revision:string}} |
   {kind:"wallet";before:Wallet;after:Wallet} |
@@ -31,9 +35,10 @@ export type Step = {actor:string} & (
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
 );
+export type Impact={hp:number;temp:number;stable:boolean};
 export type Identification={request:string;user:string;day:number;die:number;total:number};
 export interface Entry {
-  purpose?:"routine"|"identify"|"depth"|"camp";
+  purpose?:"routine"|"identify"|"depth"|"camp"|"hazard";
   mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
   reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
@@ -45,7 +50,7 @@ type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
   getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"):string|null|undefined;
-  getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined;
+  getFlag(scope:string,key:"combatPrivate"|"hazards"):Record<string,string>|undefined;
   update(data:Record<string,unknown>):Promise<unknown>;
 }
 export interface Register {
@@ -107,8 +112,8 @@ export function inventoryBlocked(actor:Actor) {
 }
 const fail=()=>new LabError("Conflict");
 export function assertNative(domain:Domain) {
-  if (domain==="camp" && [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
-  if (domain==="camp" || domain==="depth") return requireDirector();
+  if ((domain==="camp" || domain==="hazard") && [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
+  if (domain==="camp" || domain==="depth" || domain==="hazard") return requireDirector();
   if (domain!=="trade" && domain!=="craft") {checkGM();return;}
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
     !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) throw new LabError("Blocked");
@@ -126,7 +131,7 @@ export function account(id:string) {
   return a;
 }
 export function assertInventory(actor:Actor) {
-  if (actor.system.venue==="market") throw new LabError("Blocked");
+  if (actor.type==="hazard" || actor.system.venue==="market") throw new LabError("Blocked");
 }
 function normalized(system:object) {
   const values:Record<string,unknown>={...system};
@@ -169,8 +174,20 @@ function clockRevision() {
   if (!setting?.id || setting._stats.modifiedTime==null) throw new LabError("Uncertain");
   return `${setting.id}:${setting._stats.modifiedTime}`;
 }
+function impactToken(s:Extract<Step,{kind:"impact"}>) {
+  requireDirector();
+  const token=game.scenes.get(s.scene)?.tokens.get(s.token),actor=token?.actor;
+  if (!token || !actor || actor.uuid!==s.uuid || token.actorId!==s.actor || token.actorLink!==s.linked ||
+      !token.actorLink && actor.hasPlayerOwner || [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===actor))) throw fail();
+  return {token,actor};
+}
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
+  if (s.kind==="trap") return trapActor(s).system.hazardKey===(after?s.after:s.before);
+  if (s.kind==="impact") {
+    const {hp,survival}=impactToken(s).actor.system;
+    return equal({hp:hp.value,temp:hp.temp,stable:survival.stable},after?s.after:s.before);
+  }
   if (s.kind==="clock") {
     if (game.time.worldTime!==(after?s.after:s.before)) return false;
     return s.proof?s.proof.revision===clockRevision():!after;
@@ -219,7 +236,7 @@ function landed(e:Entry,index:number,reverse:boolean) {
   if (s.kind==="clock") return s.proof?.marker===marker(e,index,reverse);
   if (value===null) return true;
   const a=account(s.actor);
-  const owner=s.kind==="item"?a.items.get(s.id):a;
+  const owner=s.kind==="item"?a.items.get(s.id):s.kind==="impact"?impactToken(s).actor:a;
   return owner?.getFlag(scope,"financeStep")===marker(e,index,reverse);
 }
 async function apply(e:Entry,index:number,reverse:boolean) {
@@ -247,7 +264,13 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     s.proof={marker:proof,revision};
     return;
   }
-  if (s.kind==="care") {
+  if (s.kind==="trap") saved=await changeTrap(s,reverse,proof);
+  else if (s.kind==="impact") {
+    const {token,actor:recipient}=impactToken(s),v=reverse?s.before:s.after;
+    saved=await writeHealth(token,recipient,{...mark,"system.hp.value":v.hp,"system.hp.temp":v.temp,
+      "system.survival.stable":v.stable,[`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null});
+  }
+  else if (s.kind==="care") {
     saved=await actor.update({...mark,...carePatch(reverse?s.before:s.after),
       [`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null});
   }
@@ -378,7 +401,7 @@ function records(doc:Book) {
 }
 async function ledgerBook(create:boolean) {
   const doc=await book(create);
-  if (doc?.getFlag(scope,key)?.some(e=>e.purpose==="camp" || e.purpose==="depth")) {
+  if (doc?.getFlag(scope,key)?.some(e=>e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard")) {
     requireDirector();
     await restrictAssistant();
     requireDirector();
@@ -423,6 +446,29 @@ async function restrictedBook(create:boolean) {
   const doc=await book(create);
   if (create) await restrictAssistant();
   return doc;
+}
+export async function hazardRecord(id:string,value?:string) {
+  requireDirector();
+  if (!/^[a-zA-Z0-9]{32}$/.test(id)) throw fail();
+  // A hazard snapshot is immutable. Sheet redraws can coincide with the next
+  // P4 cursor write; reading this key must not replace the mutable ledger.
+  const pack=existing();
+  if (value===undefined && pack?.ownership.ASSISTANT==="NONE" && !uncertain.has(pack)) {
+    const saved=loaded.get(pack)?.getFlag(scope,"hazards")?.[id];
+    if (saved) return saved;
+  }
+  const doc=await restrictedBook(value!==undefined);
+  requireDirector();
+  if (!doc || existing()?.ownership.ASSISTANT!=="NONE") throw fail();
+  const read=()=>doc.getFlag(scope,"hazards")?.[id];
+  if (value!==undefined) {
+    if (read()!==undefined) throw fail();
+    await writeBook(doc,{[`flags.${scope}.hazards.${id}`]:value},()=>read()===value);
+  }
+  requireDirector();
+  const raw=read();
+  if (!raw) throw new LabError("Unavailable");
+  return raw;
 }
 export async function combatPrivate(id?:string,value?:string) {
   const doc=await restrictedBook(id!==undefined);
@@ -500,11 +546,12 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
-    if (e.steps.some(s=>s.kind==="timed" && domain!=="routine" ||
+    if (e.steps.some(s=>(s.kind==="trap" || s.kind==="impact")!==(domain==="hazard") ||
+        s.kind==="timed" && domain!=="routine" ||
         s.kind==="clock" && (domain!=="camp" || s.after-s.before!==28800 || !Number.isFinite(s.before)) ||
         s.kind==="care" && (domain!=="camp" && domain!=="depth" || !!s.before.daily!==!!s.after.daily)) ||
         (e.mask || e.reveal) && domain!=="identify") throw fail();
-    for (const s of e.steps) if (s.kind!=="stock") assertInventory(account(s.actor));
+    for (const s of e.steps) if (s.kind!=="stock" && s.kind!=="trap") assertInventory(account(s.actor));
     for (const s of e.steps) if (s.kind==="item" && s.after) {
       const j=e.job;
       if (domain==="craft" && j?.state==="cancelled" && !j.hours && j.actor===s.actor &&
@@ -532,7 +579,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (domain==="routine" || domain==="camp" || domain==="depth") {
+      if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard") {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);

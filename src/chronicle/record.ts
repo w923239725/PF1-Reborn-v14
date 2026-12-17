@@ -192,6 +192,7 @@ export function rested(a:Actor) {
 export type Deal={shop:string;buyer:string;action:"buy"|"sell"}|"split";
 export function economy(e:Entry,deal?:Deal) {
   if (e.phase==="undone") return forget(`e:${e.id}`);
+  if (e.purpose==="hazard") return;
   if (!recording() || e.phase!=="done") return;
   const ref=`e:${e.id}`;
   if (e.purpose==="camp") {

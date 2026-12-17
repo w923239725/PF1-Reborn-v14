@@ -1,13 +1,14 @@
-import { checkGM, report, scope } from "../lab/authority";
+import { checkGM, report, requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
 import { confirm, esc, input } from "../spells/display";
-import { character, designated, guard, invalidateHealth, label as t, stamp } from "./actor";
+import { character, cn, designated, guard, invalidateHealth, label as t, stamp } from "./actor";
 import type { Actor } from "./actor";
-import { companionHP, wolf } from "./companion";
+import { animalStats, companionHP } from "./companion";
 import { aligned, canCross, mapStamp } from "../lab/space";
 import { approval } from "../governance/changes";
+import { deriveLink, syncFollower } from "../core/followers";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -23,18 +24,24 @@ export function due(s:Summon,time:number,combat?:foundry.documents.Combat) {
 }
 
 export async function bind(master:Actor) {
-  checkGM();
+  requireDirector();
   const expected = stamp(master);
-  if (!await confirm(t("companion"),`${master.name} · ${t("wolf")}`)) return;
+  const data=await input(t("companion"),`<p>${esc(master.name)}</p><select name="growth">
+    <option value="7">${t("wolf")} · 7</option><option value="4">${cn()?"小型猫科":"Small cat"} · 4</option></select>`);
+  if (!data) return;
   await turnWrite(async()=>{
+    requireDirector();
     guard(master,expected);
-    const existing = [...game.actors].find(a=>a.system.bond?.master===master.id);
+    const existing = [...game.actors].find(a=>a.system.bond?.master===master.id ||
+      a.system.masterLink?.kind==="companion" && a.system.masterLink.master===master.id);
     if (existing) { await existing.sheet.render({force:true}); return; }
-    const rank = character(master).companion;
-    const created = await foundry.documents.Actor.create({name:`${master.name} · ${t("wolf")}`,type:"npc",
+    const growth=Number(data.growth);
+    if (!character(master).companion || growth!==4 && growth!==7) throw new LabError("Blocked");
+    const link=deriveLink(master,{master:master.id,kind:"companion",offset:0,growth,evolutionPoints:0});
+    const created = await foundry.documents.Actor.create({name:`${master.name} · ${growth===7?t("wolf"):cn()?"小型猫科":"Small cat"}`,type:"npc",
       prototypeToken:{actorLink:true},ownership:{default:0},
-      system:{bond:{master:master.id,rank},hp:{value:wolf(rank).values.hp}}});
-    if (!created || created.system.bond?.master!==master.id) throw new LabError("Uncertain");
+      system:{masterLink:link,hp:{value:animalStats(link).values.hp}}});
+    if (!created || created.system.masterLink?.master!==master.id) throw new LabError("Uncertain");
     await created.sheet.render({force:true});
   });
 }
@@ -51,7 +58,7 @@ export async function summon(master:Actor) {
   const [origin]=origins;
   const position=()=>JSON.stringify([origin.x,origin.y,origin.level,origin.elevation,mapStamp(scene)]);
   const initial=position();
-  const actors = [...game.actors].filter(a=>a.type==="npc" && !a.hasPlayerOwner && !a.system.bond &&
+  const actors = [...game.actors].filter(a=>a.type==="npc" && !a.hasPlayerOwner && !a.system.bond && !a.system.masterLink &&
     !a.system.secret && !a.prototypeToken.hidden);
   if (!actors.length) return ui.notifications.warn(t("npc"));
   const c = game.combat;
@@ -73,7 +80,7 @@ export async function summon(master:Actor) {
       guard(master,expected);
       if (scene!==game.scenes.active || position()!==initial || origin.actor!==master || origin.hidden || scene.tokens.get(origin.id)!==origin ||
           game.actors.get(template.id)!==template || template.hasPlayerOwner || template.system.secret ||
-          template.system.bond || template.prototypeToken.hidden) throw new LabError("Conflict");
+          template.system.bond || template.system.masterLink || template.prototypeToken.hidden) throw new LabError("Conflict");
       if (data.mode==="rounds" && (!c?.started || c.scene!==scene || game.combat!==c || c.combatant?.id!==anchor ||
           clock[0]!==c.round || clock[1]!==c.turn)) throw new LabError("StaleTurn");
     };
@@ -172,6 +179,7 @@ async function reconcile() {
 }
 
 async function synchronize(pet:Actor) {
+    if (pet.system.masterLink) return syncFollower(pet);
     const old = pet.system.bond;
     if (!old || pet.type!=="npc" || pet.system.build) return;
     const master = game.actors.get(old.master);

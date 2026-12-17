@@ -22,7 +22,8 @@ export function tradable(item:foundry.documents.Item) {
 }
 
 function venue(a:Actor,kind:"shop"|"loot") {
-  if (a.type!=="npc" || a.hasPlayerOwner || a.system.venue!==kind || !disclosed(a,game.user)) throw new LabError("Invalid");
+  if (!(a.type==="npc" || kind==="loot" && a.type==="loot") || a.hasPlayerOwner ||
+      a.system.venue!==kind || !disclosed(a,game.user)) throw new LabError("Invalid");
 }
 function publicOrder(input:Intent,user:LabUser):Order {
   if (!game.settings.get(scope,"economy")) throw new LabError("Blocked");

@@ -11,6 +11,7 @@ import { flow } from "../flow";
 import type { Scheme } from "../rules/loadout";
 import type { AbilityEntry } from "./abilities";
 import { energyTypes } from "../rules/mitigation";
+import { emptyDefense } from "../defense/model";
 import { approval, itemRefs } from "../governance/changes";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.SBC.${k}`);
@@ -61,7 +62,8 @@ function abilityText(e:AbilityEntry) {
   if (a.manual) return `${e.source} → ${words("manual only","仅手裁")} · DC ${a.dc}`;
   return `${e.source} → ${a.spell??a.template}${a.spell?` · CL ${a.cl}`:""}${a.save==="none"?"":` · ${a.save} DC ${a.dc} (${a.check})`} · ${a.uses?`${a.uses}/${words("day","日")}`:words("at will","随意")}`;
 }
-function mechanics(b:Parsed,final?:Awaited<ReturnType<typeof convert>>) {
+type Converted=Awaited<ReturnType<typeof convert>>;
+function mechanics(b:Parsed,final?:Converted) {
   const result:{line:string;warn:boolean}[]=[];
   const of=(line:string,warn=false)=>result.push({line,warn});
   const skipped=words("manual review; not imported","手裁；不导入");
@@ -78,8 +80,37 @@ function mechanics(b:Parsed,final?:Awaited<ReturnType<typeof convert>>) {
   if (b.attacks.some(g=>g.profiles.length)) of(words(
     "The first profile starts selected. OR alternatives are separate groups; unprinted critical values use the stat-block convention (20/×2).",
     "首次选中第一个方案。“或”分成独立组合；未写重击按数据块惯例 20/×2。"));
-  for (const {source,defense:d} of b.defenses) of(`${source} → ${!d?skipped:d.kind==="dr"?`DR ${d.amount}/${d.bypass}${d.bypassOr?` ${words("or","或")} ${d.bypassOr}`:""}`:
-    `${d.type}: ${d.kind==="immune"?words("immune","免疫"):d.amount}`}`,!d);
+  for (const d of b.core.defenseArray?.dr??[]) {
+    const join=d.match==="all"?words(" and "," 且 "):words(" or "," 或 ");
+    of(`DR ${d.amount}/${d.requires.join(join)||"—"}`);
+  }
+  for (const e of b.core.defenseArray?.energy??[]) {
+    const effects=[e.immune?words("immune","免疫"):"",e.vulnerable?words("vulnerable (×1.5)","易伤（×1.5）"):"",
+      e.resistance?`${words("resistance","抗力")} ${e.resistance}`:""].filter(Boolean);
+    of(`${e.type}: ${effects.join(" · ") || `${words("resistance","抗力")} 0`}`);
+  }
+  if (b.core.sr!==undefined) of(`${t("sr")}: ${final?final.system.battle.sr:b.core.sr}`);
+  const levels=b.core.negativeLevels;
+  if (levels) {
+    of(`${words("Negative levels","负向等级")}: ${levels.temp} ${words("temporary","临时")} / ${levels.permanent} ${words("permanent","永久")}`);
+    if (levels.temp || levels.permanent)
+      of(words("Reviewed values are baselines; the character applies negative-level penalties.",
+        "确认值按未受负向等级影响的基线填写，角色会应用减值。"),true);
+    if (levels.temp+levels.permanent>0 && b.hitDice===undefined)
+      of(words("No supported printed hit dice; adjudicate the death threshold manually.",
+        "没有可识别的生命骰数，死亡阈值请手裁。"),true);
+    if (final && levels.temp+levels.permanent>0) of(`${words("Effective starting HP","实际初始生命")}: ${final.system.hp.value}`);
+    if (levels.temp) of(words("No expiry save or DC is inferred for temporary levels.", "临时负向等级不推定到期豁免或难度。"),true);
+  }
+  for (const a of b.core.afflictions??[]) {
+    const kind=a.kind==="poison"?words("Active poison","已患毒素"):words("Active disease","已患疾病");
+    const units={round:words("round","轮"),minute:words("minute","分"),day:words("day","日")};
+    of(`${kind}: ${a.name} · ${a.save} DC ${a.dc} · ${words("onset","潜伏")} ${a.onset} ${units[a.unit]} · `+
+      `${words("every","每")} ${a.interval} ${units[a.unit]} · ${a.target} −${a.amount} · ${words("cure (consecutive saves)","痊愈（连续成功豁免）")} ${a.cures}`);
+    if (a.unit==="round") of(words("Re-register round-based afflictions in their combat to start timing.",
+      "按轮折磨需在所属战斗重新登记才开始计时。"),true);
+  }
+  for (const note of b.coreNotes) of(note,true);
   for (const e of b.abilities) of(abilityText(e),!e.value || !!e.value.manual);
   return result;
 }
@@ -114,7 +145,17 @@ function form(b:Parsed,index:Lookup) {
     ${refs}<label><input type="checkbox" name="review" required>${t("review")}</label></div>`;
 }
 
-function matches(actor:foundry.documents.Actor,data:Awaited<ReturnType<typeof convert>>) {
+function anchored(data:Converted,start:unknown) {
+  const survival=data.system.survival;
+  if (!survival?.afflictions.some(row=>row.unit!=="round")) return data;
+  if (typeof start!=="number" || !Number.isSafeInteger(start)) return;
+  const afflictions=survival.afflictions.map(row=>row.unit==="round"?row:{...row,next:row.next+start});
+  if (afflictions.some(row=>!Number.isSafeInteger(row.next))) return;
+  return {...data,flags:{[scope]:{sbc:{...data.flags[scope].sbc,afflictionStart:start}}},
+    system:{...data.system,survival:{...survival,afflictions}}};
+}
+
+function matches(actor:foundry.documents.Actor,data:Converted) {
   if (actor.id!==data._id || actor.name!==data.name || actor.type!=="npc" ||
       actor.getFlag(scope,"sbc.hash")!==data.flags[scope].sbc.hash) return false;
   const compare=(live:unknown,expected:unknown,exact=false):boolean=>{
@@ -122,7 +163,7 @@ function matches(actor:foundry.documents.Actor,data:Awaited<ReturnType<typeof co
     if (!live || typeof live!=="object" || Array.isArray(live)!==Array.isArray(expected)) return false;
     if ((exact || Array.isArray(expected)) && Object.keys(expected).length!==Object.keys(live).length) return false;
     return Object.entries(expected).every(([key,value])=>compare(Reflect.get(live,key),value,
-      exact || ["loadout","npcScores","technique"].includes(key)));
+      exact || ["loadout","npcScores","technique","creature","defenseArray","negativeLevels","survival"].includes(key)));
   };
   const raw=actor.toObject().system;
   if (!compare(raw,data.system) || raw.build!=null || raw.bond!=null) return false;
@@ -130,16 +171,27 @@ function matches(actor:foundry.documents.Actor,data:Awaited<ReturnType<typeof co
   const s=data.system,p=s.loadout.profiles.find(p=>p.id===s.loadout.active);
   for (const sys of [raw,actor.system]) {
     if ((sys.dr??0)!==(s.dr??0)) return false;
+    if (!compare(sys.defenseArray??emptyDefense,s.defenseArray??emptyDefense,true) ||
+        !compare(sys.negativeLevels??{temp:0,permanent:0},s.negativeLevels??{temp:0,permanent:0},true) ||
+        !s.survival && sys.survival?.afflictions?.length) return false;
     for (const key of energyTypes) {
       const value=sys.energy && typeof sys.energy==="object"?Reflect.get(sys.energy,key):undefined;
       if ((value?.immune??false)!==(s.energy[key]?.immune??false) ||
           (value?.resistance??0)!==(s.energy[key]?.resistance??0)) return false;
     }
   }
-  const derived=p?{...s,attack:{...s.attack,base:p.bonus+p.enhancement},
+  const prepared=p?{...s,attack:{...s.attack,base:p.bonus+p.enhancement},
     battle:{...s.battle,reach:p.reach,minimum:p.minimum},
     damage:{count:p.count,faces:p.faces,flat:p.flat+p.enhancement,threshold:p.threshold,multiplier:p.multiplier,extraD6:0},
     magic:{enhancement:p.enhancement,bow:p.style==="bow",natural:p.style==="natural" || p.style==="secondary"}}:s;
+  const penalty=(s.negativeLevels?.temp??0)+(s.negativeLevels?.permanent??0);
+  const adjust=(value:number|null)=>value===null?null:value-penalty;
+  const initiative=data.flags[scope].sbc.values.init;
+  const derived=penalty?{...prepared,hp:{...s.hp,max:Math.max(1,s.hp.max-5*penalty)},
+    ...(initiative!==undefined && {initiative:initiative-penalty}),
+    attack:{base:prepared.attack.base-penalty,cmb:adjust(s.attack.cmb)},
+    defenses:{...s.defenses,maneuver:adjust(s.defenses.maneuver)},
+    battle:{...prepared.battle,fort:adjust(s.battle.fort),ref:adjust(s.battle.ref),will:adjust(s.battle.will)}}:prepared;
   const items=[...actor.items];
   return compare(actor.system,derived) && items.length===data.items.length &&
     data.items.every(item=>{
@@ -178,7 +230,8 @@ export async function wizard() {
   guard();
   const prior=existing();
   if (prior) {
-    await confirm(t("title"),`${prior.name} · ${t(matches(prior,data)?"duplicate":"conflict")}`);
+    const expected=anchored(data,prior.getFlag(scope,"sbc.afflictionStart"));
+    await confirm(t("title"),`${prior.name} · ${t(expected && matches(prior,expected)?"duplicate":"conflict")}`);
     return;
   }
   const clash=collision();
@@ -195,8 +248,12 @@ export async function wizard() {
     if (JSON.stringify(index)!==JSON.stringify(live)) throw new LabError("Conflict");
     guard();
     if (existing() || collision()!==clash) throw new LabError("Conflict");
-    const actor=await foundry.documents.Actor.create(data,{keepId:true,...permit});
-    if (!actor || actor!==existing() || !matches(actor,data)) throw new LabError("Uncertain");
+    const target=anchored(data,Math.floor(game.time?.worldTime??0));
+    if (!target) throw new LabError("Conflict");
+    const actor=await foundry.documents.Actor.create(target,{keepId:true,...permit});
+    if (!actor || actor!==existing() ||
+        actor.getFlag(scope,"sbc.afflictionStart")!==Reflect.get(target.flags[scope].sbc,"afflictionStart") ||
+        !matches(actor,target)) throw new LabError("Uncertain");
     await actor.sheet.render({force:true});
   });
 }

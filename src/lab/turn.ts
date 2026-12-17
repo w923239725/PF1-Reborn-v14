@@ -32,7 +32,7 @@ export function activeTurn(): ActiveTurn | null {
   const token = current?.token;
   const enabled = combat?.getFlag(scope, "turnTracker");
   if (!combat?.started || !combat.active || !enabled || !current || current.defeated || !readyForPrivate(combat) ||
-      !token?.actor || token.parent !== game.scenes.active ||
+      !token?.actor || token.actor.type==="hazard" || token.actor.type==="loot" || token.parent !== game.scenes.active ||
       (!game.user.isGM && (token.hidden || current.hidden || !token.actor.isOwner))) return null;
   const key = turnKey(combat,current.id);
   let state: Turn;

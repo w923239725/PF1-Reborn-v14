@@ -231,6 +231,7 @@ it("commits NPCs and loot before party and activation, then removes only owned h
   expect(order).toEqual(["npc","npc","chest","region","combat","music","character","party initiative","active"]);
   const [b]=(await readPrep()).batches;
   expect(b.phase).toBe("done");expect(target.tokens.size).toBe(5);
+  expect(game.actors.get(b.chest)).toMatchObject({type:"loot",system:{venue:"loot"}});
   expect(target.tokens.get(b.tokens[0]).actorLink).toBe(false);
   expect(target.tokens.get(b.tokens.at(-1)).actorLink).toBe(true);
   const created=target.tokens.get(b.tokens[0]);

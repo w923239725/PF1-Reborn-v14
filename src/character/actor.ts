@@ -115,10 +115,10 @@ export function protectedPath(path:string) {
   const [root,namespace,key]=parts.map(k=>k.replace(/^(?:==|-=)/,""));
   if (root==="flags" && (parts.length===1 || parts[0]!=="flags" || (namespace==="pf1-reborn" &&
       (parts.length===2 || parts[1]!==namespace ||
-       ["financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood"].includes(key))))) return true;
+       ["bodyReceipt","polymorph","formPending","financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
-  if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
+  if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray","masterLink","activePolymorph","hazard","hazardKey"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
   return parts.length===1 || ["abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));
 }

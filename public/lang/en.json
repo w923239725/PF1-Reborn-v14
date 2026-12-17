@@ -1,6 +1,6 @@
 {
   "TYPES": {
-    "Actor": { "character": "Character", "npc": "NPC" },
+    "Actor": { "character": "Character", "npc": "NPC", "hazard":"Hazard", "loot":"Loot container" },
     "Item": { "gear": "Gear", "spell": "Spell", "feat":"Feat", "buff":"Buff", "race":"Race", "class":"Class", "trait":"Trait", "skill":"Skill & specialty" }
   },
   "Reborn": {

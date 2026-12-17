@@ -116,9 +116,10 @@ async function shopping(a:Actor) {
   await buy(intent(data));
 }
 
+export { deal as transferMenu };
 async function deal(from:Actor) {
   assertNative("trade");checkGM();assertInventory(from);
-  const targets=actors(a=>a!==from && !a.system.bond && a.system.venue!=="market");
+  const targets=actors(a=>a!==from && a.type!=="hazard" && !a.system.bond && !a.system.masterLink && a.system.venue!=="market");
   if (!targets.length) return none();
   const data=await input(t("transfer"),`<p>${esc(money(from))}</p>`+select("stock",rowOptions(from)+option("cash",t("cash")))+
     select("recipient",targets.map(a=>option(a.id,money(a))).join(""))+count("quantity",1,1,1000000)+gp("total"));
@@ -134,7 +135,7 @@ async function deal(from:Actor) {
     integer(data.quantity,1,1000000),copper(data.total)));
 }
 
-async function divide(from:Actor) {
+export async function divide(from:Actor) {
   assertNative("trade");checkGM();
   const party=actors(a=>a.type==="character");
   const html=`<p>${esc(money(from))}\n${esc(items(from).map(itemLabel).join("\n"))}</p>
@@ -276,6 +277,8 @@ async function queue(a:Actor) {
 function detail(e:Draft) {
   return e.steps.map(s=>{
     const name=game.actors.get(s.actor)?.name??s.actor;
+    if (s.kind==="trap") return name;
+    if (s.kind==="impact") return `${name} · HP ${s.before.hp} → ${s.after.hp}`;
     if (s.kind==="clock") return `${s.before}s → ${s.after}s`;
     if (s.kind==="care") return `${name} · HP ${s.before.vitals.hp} → ${s.after.vitals.hp}`;
     if (s.kind==="wallet") return `${name} · ${gold(total(s.before))} → ${gold(total(s.after))}`;

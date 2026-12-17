@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.18** | **P16A-CoreTypes** | v1 底层封板上篇（4 项地基一次封死）：原生 `hazard`（陷阱/危害：GM 私账密封防剧透、快搓 CR/造价公式、一键绑定 Region 自动/半自动双模触发与战内外双撤回）与 `loot`（独立战利品箱：钱袋/物品栏/一键平分赃，P11 遭遇改产 `loot` 并 100% 兼容 `npc+venue`）、`activePolymorph` 形态覆写与 Fine–Colossal Token 占格/立绘原子还原原语（联调变巨/缩小术）、`masterLink` 随从通用框架（动物伙伴 4/7 级成长、魔宠半血/技能级数同步、坐骑/幻灵进化点槽、玩家申请 + GM 复验双方所有权审批、兼容 `bond`）、一次性收口 SBC 与在线/离线/跨系统迁移（多 DR/五能量/SR/折磨/负向等级、`item-piles`→`loot`、陷阱→`hazard`） | 74 文件 / 2,719 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 待审核 |
 | **v1.4.17** | **P15.9-CombatDefenses 复审补丁** | 闭环 `v1.4.16` 复审唯一阻断项 `P15.9-R2-H1`（`relevant()` 在剥离操作符前显式匹配整块替换/删除 `==system`/`-=system` 覆盖 `Actor`/`ActorDelta`/`Token.delta` 三路径防绕过防御与治理守卫）及 `P15.9-R2-L1`～`L3`（显式 `defenseArray: null` 拒收、战外 0 伤害隐藏旧 DR 突破条件、同会话 `reverse()` 核验非链接棋子实例连续性）（新增 5 项回归） | 71 文件 / 2,683 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 已验收封板 |
 | **v1.4.16** | **P15.9-CombatDefenses 返工** | 闭环 `v1.4.15` 审查指出的全部 `P15.9-H1`（`preUpdateToken`/`preUpdateActorDelta` 完整差量投影与空 `system` 继承守卫）、`P15.9-M1`～`P15.9-M9`（攻击法术/原创能力进攻目标加值与首击撤销、通用战斗写链非链接棋子实例校验、自然 1 不碎像、破敌强校验非空方案、宿敌与 *Instant Enemy* 取高、类法术 CL 扣战斗负向等级、自目标不掷 SR、手填新旧 DR 统一有效强化判定、免费摔绊双骰同锁 `authorityDie`）及 `P15.9-L1`～`L5`（新增 38 项回归及 14.360 双端真机复验） | 71 文件 / 2,678 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
@@ -71,6 +72,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.18 · P16A-CoreTypes（原生 hazard/loot + 变形占格原语 + masterLink + SBC/迁移收口）
+- **交付版本**：`v1.4.18`（基于 `a2dcc58`；请用 `git diff a2dcc58..HEAD` 核验）
+- **交付范围**：
+  1. **原生 `hazard` 与 `loot` 角色类型**：`system.json` + `models.ts` + 专属卡面 + P10 治理与 `searchCatalog()` 扩展；`hazard` 完整配置密封于 `world.rebornledger` 玩家端零泄露、快搓公式试算 CR/造价、一键绑定地图 `Region` 自动/聊天确认双模触发并接入战内外撤回账本；`loot` 独立钱袋/物品栏/一键平均分赃，`P11` 随机遭遇改产原生 `loot` 并保持清场撤回，100% 兼容既有 `npc+venue` 宝箱与 P4/P14 虚拟商店；
+  2. **`activePolymorph` 与 Token 占格/立绘原子还原原语**：支持 Fine–Colossal 占格与链接/非链接棋子图像备份复原，联调 *变巨术* / *缩小术* 施法、撤回与到期自动复原，防护跨场景多链接棋子误改图；
+  3. **`masterLink` 随从通用框架**：支持 `companion`/`familiar`/`mount`/`eidolon`，100% 兼容既有 `bond` 存档；含动物伙伴 4/7 级成长蜕变、魔宠主人半血与技能级数同步、幻灵进化点预留槽、玩家申请 + 指定正式 GM 复验双方所有权审批与参战期冻结锁；
+  4. **SBC 与在线/离线/跨系统迁移收口**：补齐多条 DR、五能量抗力/免疫/易伤、SR、毒病折磨、负向等级解析与映射，以及旧版 `flags["item-piles"]` → `loot`、陷阱类条目 → `hazard`（默认停用/手动/未绑定）自动识别转换；
+  5. **防返工边界**：未触碰 `P16B`（`archetype.replaces`/`replacesPacks`/职业子选项池/公开 SDK/Babele 外部 Actor）及 `README`/`ROADMAP`/`MODDING.md`，仅交付 `docs/p16a-core-types-acceptance.md`、`docs/p16a-core-types-deferred-issues.md`、`RELEASE_NOTES_v1.4.18.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 74 个测试文件、**2,719 项全部通过**（较 `a2dcc58` 新增 36 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三 ZIP `unzip -tq`）全绿；Foundry 14.360 无头 Chromium 中文 GM + 英文 PC 三主题隔离验收通过（均 `finally browser.close()`，未新建侧栏）；Gemini 4 Neon 独立复核提出 6 项并全部修正复验放行。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.17 · P15.9-CombatDefenses 第二轮复审收口补丁
 - **交付版本**：`v1.4.17`（基于 `13f0922`；请用 `git diff 13f0922..HEAD` 核验）

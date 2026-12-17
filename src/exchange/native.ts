@@ -6,6 +6,10 @@ import { digest, type Snapshot } from "./contract";
 import { validBab, type Plan, type Target } from "./mapping";
 import type { Sealed } from "./private";
 import { matchActor } from "./matching";
+import type { Vitals } from "../depth/rules";
+import { usableHazard } from "../core/hazard-store";
+import type { Hazard } from "../core/types";
+import { LabError } from "../lab/settlement";
 
 export interface NativeDoc {
   id:string; uuid:string; name:string; documentName:string;
@@ -34,6 +38,7 @@ declare const game:{
   actors:Iterable<foundry.documents.Actor> & {get(id:string):foundry.documents.Actor|undefined};
   packs:{get(key:string):NativePack|undefined};
   users:Iterable<LabUser>;
+  time?:{worldTime:number};
   journal:Iterable<NativeDoc>;
   items:Iterable<NativeDoc>;
   scenes:Iterable<NativeDoc>;
@@ -140,6 +145,22 @@ export async function createNative(p:Plan,data:Target):Promise<Native> {
       flags:{[scope]:{source:p.id,matchedTemplate:actor.uuid}}};
     checkGM();
   }
+  if (p.row.core?.afflictions?.length) {
+    const system=(p.type==="Token"?(data.delta as Target|undefined)?.system:data.system) as Target|undefined;
+    const survival=system?.survival as Vitals["survival"]|undefined;
+    const now=Math.trunc(game.time?.worldTime??0);
+    if (survival?.afflictions && Number.isSafeInteger(now)) survival.afflictions=survival.afflictions.map(a=>
+      a.unit==="round"?a:{...a,next:now+a.next});
+  }
+  const hazard=data.type==="hazard"?(data.system as Target|undefined)?.hazard as Hazard|undefined:undefined;
+  if (hazard?.spell) {
+    try { usableHazard(hazard); }
+    catch (error) {
+      if (!(error instanceof LabError) || error.code!=="Blocked") throw error;
+      hazard.spell="";
+      p.notes.push("危害法术未获本世界治理许可，需 GM 核对");
+    }
+  }
   let saved:NativeDoc|undefined;
   if (p.parent && p.parent.type!=="Folder") {
     const parent=await lookup(p.parent.dest);
@@ -174,7 +195,7 @@ export async function removeIfUntouched(p:Plan,created:Native,original:string) {
 export function actual(doc:Native,plan:Plan):Snapshot|null {
   if (!("getFlag" in doc)) return null;
   const actor=doc.documentName==="Actor" ? game.actors.get(doc.id) : doc.actor;
-  if (!actor || (doc.documentName==="Actor" && actor.uuid!==doc.uuid)) return null;
+  if (!actor || ["loot","hazard"].includes(actor.type) || (doc.documentName==="Actor" && actor.uuid!==doc.uuid)) return null;
   const s=actor.system;
   const d=s.build && character(actor);
   const source=plan.row.actor;

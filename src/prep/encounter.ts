@@ -15,7 +15,7 @@ import { generate } from "./generate";
 type Actor=foundry.documents.Actor;
 const choice=({id,name}:{id:string;name:string})=>({id,name});
 function candidate(actor:Actor,check:ReturnType<typeof decision>,pack?:LabPack):Candidate|undefined {
-  if (actor.type!=="npc" || actor.system.bond || actor.system.venue && actor.system.venue!=="none" ||
+  if (actor.type!=="npc" || actor.system.bond || actor.system.masterLink || actor.system.venue && actor.system.venue!=="none" ||
       !pack && actor.hasPlayerOwner || actor.getFlag(scope,"prepBatch")) return;
   const tags=creatureTags(actor);
   if (actor.system.creature && !equal(tags,actor.system.creature) || check(tags).reason ||

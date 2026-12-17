@@ -25,22 +25,25 @@ const readable = (p?: LabPack) => p?.visible && p.testUserPermission(game.user, 
 // 14.360 omits "hidden" from PrototypeToken. Missing index data alone is not permission.
 export function publicTemplate(a:foundry.documents.Actor) {
   const proto=a.prototypeToken;
-  return a.system.secret===false && !a.system.bond && (proto?.hidden===false ||
+  return a.type!=="hazard" && a.system.secret===false && !a.system.bond && !a.system.masterLink && (proto?.hidden===false ||
     proto?.hidden===undefined && proto?.schema?.has("hidden")===false) && searchable(a);
 }
 
 export function searchable(actor:foundry.documents.Actor,seen=new Set<string>()):boolean {
   if (!actor.visible || !actor.testUserPermission(game.user,"OBSERVER")) return false;
+  if (actor.type==="hazard") return !!game.user.isGM && game.user.role===CONST.USER_ROLES.GAMEMASTER &&
+    game.settings.get(scope,"labGM")===game.user.id;
   if (game.user.isGM) return true;
   return disclosed(actor,game.user,seen);
 }
 
 export function disclosed(actor:foundry.documents.Actor,user:LabUser,seen=new Set<string>()):boolean {
   if (!actor.testUserPermission(user,"OBSERVER")) return false;
-  if (actor.system.secret || actor.prototypeToken?.hidden || seen.has(actor.id)) return false;
+  if (actor.type==="hazard" || actor.system.secret || actor.prototypeToken?.hidden || seen.has(actor.id)) return false;
   seen.add(actor.id);
-  if (actor.system.bond) {
-    const master = game.actors.get(actor.system.bond.master);
+  const link=actor.system.masterLink??actor.system.bond;
+  if (link) {
+    const master = game.actors.get(link.master);
     if (!master || !disclosed(master,user,seen)) return false;
   }
   for (const scene of game.scenes) {
@@ -80,7 +83,7 @@ export async function search(query: string, book?: string, level?:number, ranked
     // v14 Document.getUserLevel delegates compendium ownership to the pack.
     let index;
     try { index = await pack.getIndex(pack.documentName==="Actor" ?
-      {fields:["system.secret","prototypeToken.hidden","system.bond.master","system.creature"]} :
+      {fields:["system.secret","prototypeToken.hidden","system.bond.master","system.masterLink.master","system.creature"]} :
       core || pack.collection===`${scope}.content`?undefined:{fields:["system.identified","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
     catch (error) {
       console.warn("PF1 Reborn | Unavailable index",pack.collection,error);
@@ -89,6 +92,8 @@ export async function search(query: string, book?: string, level?:number, ranked
     }
     if (!readable(pack)) continue;
     for (const item of index) {
+      if (pack.documentName==="Actor" && item.type==="hazard" && (!game.user.isGM ||
+          game.user.role!==CONST.USER_ROLES.GAMEMASTER || game.settings.get(scope,"labGM")!==game.user.id)) continue;
       if (item.system?.identified===false) continue;
       const external=packEntry(pack.collection,item._id);
       let identity=pack.documentName==="Actor"?item.system?.creature:item.system;

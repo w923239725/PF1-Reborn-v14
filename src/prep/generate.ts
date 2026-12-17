@@ -231,10 +231,10 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
     const pcs=party.map(key=>game.actors.get(key)!);
     if (b.chest) {
       verify();
-      const chest=await foundry.documents.Actor.create({_id:b.chest,type:"npc",name:say("遭遇宝箱","Encounter chest"),
+      const chest=await foundry.documents.Actor.create({_id:b.chest,type:"loot",name:say("遭遇宝箱","Encounter chest"),
         ownership:{default:0},system:{venue:"loot",wallet:p.treasure.wallet},prototypeToken:{actorLink:true},
         items:p.treasure.items.map((v,i)=>({...v,_id:b.chestItems![i]})),flags:tag(b)},keep);
-      if (!chest || chest.id!==b.chest || chest.system.venue!=="loot" ||
+      if (!chest || chest.id!==b.chest || chest.type!=="loot" || chest.system.venue!=="loot" ||
           b.chestItems!.some(key=>!chest.items.get(key))) throw new LabError("Uncertain");
       owned(chest,b);npcs.push(chest);
     }

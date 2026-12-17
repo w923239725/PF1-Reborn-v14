@@ -10,7 +10,7 @@ import { dailyReset } from "./daily";
 import { drainedLevels } from "./stature";
 import { abilities, coins, jobs, totals } from "./rules";
 import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
-import { wolf } from "./companion";
+import { animal, animalStats } from "./companion";
 import { bind, summon } from "./lifecycle";
 import { assertInventory, ensureSettled, internalStockWrite, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
 import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visibleRanks } from "../content/view";
@@ -306,7 +306,12 @@ export function initCharacter({deferGrowth=false}={}) {
       }
     }
     if (!a.system.build && designated() && !a.isToken && !card.querySelector("[data-reborn=secret]")) privacy(card,a);
-    if (!a.system.build && !a.system.bond) return;
+    const pet=animal(a.system);
+    if (a.system.masterLink?.kind==="familiar") {
+      const max=card.querySelector<HTMLInputElement>('[name="system.hp.max"]');
+      if (max) {max.disabled=true;max.removeAttribute("name");}
+    }
+    if (!a.system.build && !pet) return;
     const root = html.ownerDocument.createElement("section");
     root.className = "reborn-hero";
     card.prepend(root);
@@ -314,15 +319,15 @@ export function initCharacter({deferGrowth=false}={}) {
       if (deferGrowth && a.type==="character" && !a.system.bond) root.dataset.deferredGrowth="";
       else fillHero(a,root);
     }
-    if (a.system.bond) {
-      const w = wolf(a.system.bond.rank);
-      root.textContent = a.system.bond.suspended ? t("suspended") :
-        `${t("companion")} ${a.system.bond.rank} · HD ${w.hd} · BAB ${w.values.bab} · ${t("str")} ${w.score.str} · ${t("dex")} ${w.score.dex}`;
+    if (pet) {
+      const w = animalStats(pet);
+      root.textContent = pet.suspended ? t("suspended") :
+        `${t("companion")} ${pet.rank} · HD ${w.hd} · BAB ${w.values.bab} · ${t("str")} ${w.score.str} · ${t("dex")} ${w.score.dex}`;
     }
     for (const el of card.querySelectorAll<HTMLInputElement>("[name^='system.']")) {
       if (/^system\.(hp\.max|ac|speed|initiative|attack\.(base|cmb)|defenses\..+|magic\.(armor|shield)|battle\.(level|dc|fort|ref|will|reflexes|opportunities|strikes|threatens))$/.test(el.name) ||
           (el.name==="system.damage.flat" && a.system.damage.flat!==a.system._source.damage.flat) ||
-          (a.system.bond && el.name.startsWith("system.damage."))) {
+          (pet && el.name.startsWith("system.damage."))) {
         el.disabled = true;
         el.removeAttribute("name");
       }

@@ -1,4 +1,8 @@
-import { ClassData, CreatureData, GearData, SpellData, SpecialtyData } from "./models";
+import { ClassData, CreatureData, GearData, HazardData, LootData, SpellData, SpecialtyData } from "./models";
+import { initCoreSheets } from "./core/sheets";
+import { initHazards } from "./core/hazard";
+import { formControl, initForms } from "./core/forms";
+import { followerControl, initFollowers } from "./core/followers";
 import { initLibrary } from "./library";
 import { initRegions } from "./spells/effects";
 import { initLab } from "./lab/foundry";
@@ -75,6 +79,8 @@ class SpellSheet extends GearSheet {
 Hooks.once("init", () => {
   CONFIG.Actor.dataModels.character = CreatureData;
   CONFIG.Actor.dataModels.npc = CreatureData;
+  CONFIG.Actor.dataModels.hazard = HazardData;
+  CONFIG.Actor.dataModels.loot = LootData;
   CONFIG.Item.dataModels.gear = GearData;
   CONFIG.Item.dataModels.spell = SpellData;
   CONFIG.Item.dataModels.feat = SpellData;
@@ -120,10 +126,14 @@ Hooks.once("init", () => {
   initCombat();
   initSizes();
   initMediaPicker();
-  initCompact();
+  initCompact((actor,bar)=>{formControl(actor,bar);followerControl(actor,bar);});
   initDashboard();
   initDepth();
   initDefense();
+  initCoreSheets();
+  initHazards();
+  initForms();
+  initFollowers();
   initContentPanel();
   initImport();
   initDrops();

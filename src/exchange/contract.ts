@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { coreImportSchema } from "../core/types";
 import { decodeZip, encodeZip } from "./zip";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -110,16 +111,17 @@ const datum = z.strictObject({
   pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional(),formatted:z.literal(true).optional()})).optional(),
   results:z.array(z.strictObject({name:text,description:text.optional(),low:integer,high:integer,weight:amount,ref:ref.optional()})).optional(),
   sounds:z.array(z.strictObject({name:title,path:image,volume:z.number().min(0).max(1),repeat:z.boolean()})).optional(),
-  message:z.strictObject({private:z.boolean(),author:str,at:z.int().nonnegative().max(8640000000000000),rolls:z.array(str)}).optional()
+  message:z.strictObject({private:z.boolean(),author:str,at:z.int().nonnegative().max(8640000000000000),rolls:z.array(str)}).optional(),
+  core:coreImportSchema.optional()
 });
 export type Data = z.infer<typeof datum>;
 export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const onlineExporter="1.4.17";
+export const onlineExporter="1.4.18";
 export const offlineExporter=onlineExporter;
-const universalVersions=["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12","1.4.13","1.4.14","1.4.15","1.4.16",onlineExporter] as const;
+const universalVersions=["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12","1.4.13","1.4.14","1.4.15","1.4.16","1.4.17",onlineExporter] as const;
 const visualVersions=["1.2.2","1.2.3","1.2.4",...universalVersions] as const;
 const withHealthFields=["0.21.1","0.21.2",...visualVersions] as const;
 const offlineVersions=["0.21.0",...withHealthFields] as const;
@@ -148,6 +150,8 @@ export type Manifest = z.infer<typeof manifest>;
 export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>};
 export class VisualVersionError extends Error {}
 function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"sourceSystem">,row:Data) {
+  if (row.core && (head.exporter!=="1.4.18" || !["Actor","Token"].includes(row.kind) ||
+      row.core.hazard && row.core.kind!=="hazard")) throw new Error("Unsupported actor data");
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
   const platform=!legacy && universalVersions.some(v=>v===head.exporter);
   if (!platform && row.pages?.some(page=>page.formatted))

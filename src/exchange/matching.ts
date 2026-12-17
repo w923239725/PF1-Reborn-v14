@@ -53,7 +53,7 @@ const readable=(pack:LabPack)=>pack.documentName==="Actor" && pack.visible &&
 
 function allowed(a:Actor,pack?:LabPack) {
   if (a.type!=="npc" || !a.visible || !a.testUserPermission(game.user,"OBSERVER") ||
-      a.system.bond || a.hasPlayerOwner || a.system.venue && a.system.venue!=="none" ||
+      a.system.bond || a.system.masterLink || a.hasPlayerOwner || a.system.venue && a.system.venue!=="none" ||
       a.getFlag(scope,"adventureReference") || a.getFlag(scope,"prepBatch") || a.getFlag(scope,"matchedTemplate")) return false;
   const parsed=creatureSchema.safeParse(a.system.creature??{});
   if (!parsed.success || decision()(parsed.data).availability!=="allowed") return false;

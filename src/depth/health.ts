@@ -1,5 +1,5 @@
 import { character, cn, inventory, type Actor } from "../character/actor";
-import { companionHP, wolf } from "../character/companion";
+import { animal, animalStats, companionHP } from "../character/companion";
 import { recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
@@ -7,7 +7,7 @@ import { LabError } from "../lab/settlement";
 import { damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
 export function profile(a:Actor,v:Vitals,additionalDrain=0) {
-  const s=a.system,hero=s.build?character(a):undefined,companion=s.bond?wolf(s.bond.rank,stature(a)):undefined;
+  const s=a.system,hero=s.build?character(a):undefined,link=animal(s),companion=link?animalStats(link,stature(a)):undefined;
   const base=hero?.baseScore??companion?.score??s.npcScores??{};
   const con=base.con==null?null:Math.max(0,base.con-v.abilityDrain.con);
   const hd=hero?.level??companion?.hd??s.creature?.level??s.battle?.level??0;
@@ -27,7 +27,8 @@ export function healthState(a:Actor) {
 export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,drained:number) {
   const con=base.npcScores?.con,drain=injuries.abilityDrain?.con??0;
   const loss=damagePenalty(injuries,"con")+(con==null?Math.floor(drain/2):mod(con)-mod(Math.max(0,con-drain)));
-  return Math.max(1,base.hp.max-5*(levelCount(injuries)+drained)-loss*(base.creature?.level??base.battle?.level??1));
+  const max=base.masterLink?.kind==="familiar"?base.masterLink.halfHP:base.hp.max;
+  return Math.max(1,max-5*(levelCount(injuries)+drained)-loss*(base.creature?.level??base.battle?.level??1));
 }
 
 export function healingCap(a:Actor) {
@@ -46,9 +47,10 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
         negativeLevels:v.negativeLevels},s.rulings?.values);
       return recoveryMax(hero,combat);
     }
-    if (s.bond) {
-      const pet=wolf(s.bond.rank,stature(a),v);
-      return Math.max(1,companionHP(s.bond.rank,s.rulings,pet.values.hp)-5*combat);
+    const link=animal(s);
+    if (link) {
+      const pet=animalStats(link,stature(a),v);
+      return Math.max(1,companionHP(link.rank,s.rulings,pet.values.hp)-5*combat);
     }
     return manualMax(a.toObject().system,v,combat);
   };

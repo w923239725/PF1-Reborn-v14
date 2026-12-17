@@ -295,7 +295,7 @@ function conditionButtons(panel: HTMLElement, actor: Actor, run?: Run) {
   if (!row.hasChildNodes()) node(row, "span", "", "—");
 }
 
-export function initCompact() {
+export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void) {
   const views = new Map<Sheet, View>();
   const forms = new WeakSet<HTMLFormElement>();
 
@@ -369,6 +369,7 @@ export function initCompact() {
         view.back?.focus();
       });
     }
+    extra?.(actor,toolbar);
     health(panel, view, run);
     const bag = defenses(panel, actor);
     schemes(panel, actor, bag, shortcuts);
