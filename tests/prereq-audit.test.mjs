@@ -285,6 +285,28 @@ it.each(["relink","relink-operator","delete-array","delete-delta","replace-delta
     expect(h.preUpdateActorDelta(doc,{"system.hp.value":8},{},gm.id)).toBeUndefined();
     gm.role=4;expect(run()).toBeUndefined();
   });
+it.each(["actor","delta","token"])("checks nonempty whole-system changes before flattening away operators on %s",route=>{
+  const {actor,gm,player}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const delta={system:{defenseArray:{...emptyDefense,conceal:50}}};
+  const synthetic={toObject:()=>({system:{...actor.system,...delta.system}})};
+  const t={actorId:actor.id,actorLink:false,baseActor:actor,actor:synthetic,toObject:()=>({delta})};
+  const doc={parent:t,syntheticActor:synthetic,toObject:()=>delta};
+  const apply=patch=>{
+    const id=game.user.id;
+    if(route==="actor")return h.preUpdateActor(synthetic,patch,{},id);
+    if(route==="delta")return h.preUpdateActorDelta(doc,patch,{},id);
+    return h.preUpdateToken(t,Object.fromEntries(Object.entries(patch).map(([k,v])=>[`delta.${k}`,v])),{},id);
+  };
+  for(const patch of [{"==system":{hp:{value:8}}},{"==system.hp.value":8},{"-=system":{hp:1}}]){
+    game.user=player;expect(apply(patch)).toBe(false);
+    game.user=gm;gm.role=3;expect(apply(patch)).toBe(false);
+    gm.role=4;expect(apply(patch)).toBeUndefined();
+  }
+  expect(apply({"system.defenseArray":null})).toBe(false);
+  expect(apply({"system.hp.value":8})).toBeUndefined();
+});
 it("keeps inherited defenses and advancement when a sparse delta only edits a name or items",()=>{
   const {actor,gm}=fixture(),h=hooks();
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;

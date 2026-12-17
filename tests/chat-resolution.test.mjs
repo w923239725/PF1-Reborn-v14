@@ -194,6 +194,18 @@ it("adds only a theme hook to the owner-only damage receipt",async()=>{
     content:'<p class="reborn-owner-result">Your target resolved, damage: 4</p>'});
 });
 
+it("keeps an unbypassed legacy requirement local when zero physical damage reaches DR",async()=>{
+  const {create}=fixture();
+  const result=resolveAttack({
+    die:12,base:6,ac:15,morale:0,markedMorale:0,marked:false,
+    pool:{profile:{count:1,faces:6,flat:-3,threshold:20,multiplier:2,extraD6:0},groups:[[3],[4]],confirmation:8,extra:[]},
+    components:{scheme:{name:"Example",parts:[],tags:[]},dr:5,bypass:"silver",enhancement:0,energy:{}}
+  },{die:12,adjustment:0,damage:null});
+  expect(result.mixed).toMatchObject({physical:0,bypass:false,dr:0,required:"silver"});
+  await publishAttack({id:"outside"},"source","target",result);
+  expect(JSON.stringify(create.mock.calls[0])).not.toContain("silver");
+  expect(localReport(await create.mock.results[0].value)).toContain("DR/silver");
+});
 it("keeps a marked attack breakdown private and escapes dynamic text in its saved HTML",async()=>{
   const {create}=fixture();
   const result=resolveAttack({

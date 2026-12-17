@@ -74,12 +74,15 @@ function marker(p: Participant, id: string) {
   return p.actor.getFlag(scope, `m1Writes.${id}`);
 }
 
+// Session-only identity checks supplement the persistent receipts used after reload.
+const tokenChecks=new WeakMap<Combat,Map<string,ReturnType<typeof watchTokens>>>();
 function watchTokens(c:Combat,e:Event) {
   const ids=new Set([e.source,...e.targets,...e.changes.map(d=>d.id)]);
-  const watched=c.turns.flatMap(p=>ids.has(p.id) && p.token && !p.token.actorLink?[{id:p.id,token:p.token}]:[]);
+  const watched=c.turns.flatMap(p=>ids.has(p.id) && p.token && !p.token.actorLink?[{id:p.id,ref:new WeakRef(p.token)}]:[]);
   return (code:"Conflict"|"Pending")=>{
-    for (const {id,token} of watched) {
-      if (!currentToken(token) || c.turns.find(p=>p.id===id)?.token!==token) throw new LabError(code);
+    for (const {id,ref} of watched) {
+      const token=ref.deref();
+      if (!token || token.actorLink || !currentToken(token) || c.turns.find(p=>p.id===id)?.token!==token) throw new LabError(code);
     }
   };
 }
@@ -210,6 +213,9 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   requireTurn(turn.stamp);
   verifyTokens("Conflict");
   const phase = event.changes.length || event.magic ? "applying" : "done";
+  const checks=tokenChecks.get(c)??new Map<string,typeof verifyTokens>();
+  checks.set(event.id,verifyTokens);
+  tokenChecks.set(c,checks);
   await store(c, [...log, { ...event, phase }], cost);
   if (phase === "applying") {
     verifyTokens("Pending");
@@ -247,7 +253,7 @@ export async function reverse(c: Combat, expectedId: string) {
   guard(c);
   const candidate=undoCandidate(c);
   if (!candidate || candidate.id!==expectedId) throw new LabError("Conflict");
-  const verifyTokens=watchTokens(c,candidate);
+  const verifyTokens=tokenChecks.get(c)?.get(expectedId)??watchTokens(c,candidate);
   if (candidate.magic) await ensureSettled();
   guard(c);
   verifyTokens("Conflict");
@@ -284,6 +290,7 @@ export async function reverse(c: Combat, expectedId: string) {
   await store(c, log.map(row=>row.id===e.id?undone:row), cost && {
     key: cost.key, state: { ...cost.before, revision: (live?.revision??cost.revision)+1 }
   },undone);
+  tokenChecks.get(c)?.delete(e.id);
   battleSignal(c, e, "actionUndone");
   forget(`b:${e.id}`);
   for (const message of game.messages?.values()??[]) {
@@ -303,6 +310,7 @@ export async function closeManually(c: Combat, id: string) {
   const last = undoCandidate(c);
   if (!last || last.id !== id || !pending(c)) throw new LabError("Conflict");
   await store(c,log.map(e=>e.id===id?{...e,phase:"manual"}:e));
+  tokenChecks.get(c)?.delete(id);
   const message=last.card && game.messages.get(last.card.id);
   if (message?.isContentVisible) void ui.chat.updateMessage(message).catch(report);
 }

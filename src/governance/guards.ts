@@ -123,9 +123,10 @@ function projectImage(base:Image,changes:object,sparse:boolean,rawDelta?:unknown
   return {...after,items:rows};
 }
 function checkPresentation(image:Image,before:Image,userId:string) {
-  const next=arraySchema.parse(image.system?.defenseArray??emptyDefense);
-  const previous=before.system?.defenseArray??emptyDefense;
-  if (JSON.stringify(next)!==JSON.stringify(arraySchema.parse(previous))) {
+  const read=(raw:unknown)=>arraySchema.parse(raw===undefined?emptyDefense:raw);
+  const next=read(image.system?.defenseArray);
+  const previous=read(before.system?.defenseArray);
+  if (JSON.stringify(next)!==JSON.stringify(previous)) {
     requireDirector();
     if (game.user.id!==userId) throw Error("Mismatched defense writer");
   }
@@ -159,7 +160,8 @@ function authorize(doc:Actor|Item|LabToken,data:object,creating:boolean,options:
   else foundry.utils.setProperty(data,audit,records);
 }
 const relevant=(data:object)=>Object.keys(foundry.utils.flattenObject(data))
-  .some(k=>/^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature|loadout|spellFx|defenseArray)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
+  .some(k=>/^(?:==|-=)system(?:\.|$)/.test(k) ||
+    /^(?:items(?:\.|$)|system$|system\.(?:build|spellSlots|creature|loadout|spellFx|defenseArray)(?:\.|$))/.test(k.replace(/(?:==|-=)/g,"")));
 export function initGuards() {
   for (const creating of [true,false]) {
     Hooks.on(creating?"preCreateItem":"preUpdateItem",(item,data,options,userId)=>safeguard(()=>{

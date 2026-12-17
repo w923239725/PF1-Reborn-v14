@@ -124,6 +124,31 @@ it("does not apply reserved damage to a replacement with the same ID, UUID and H
   expect(pending(c)).toBe(true);
 });
 
+it("refuses undo on a same-ID replacement that copied the synthetic actor and all write receipts",async()=>{
+  const {c,turns}=encounter();
+  const p=turns[1],{token,actor}=p;
+  actor.isToken=true;actor.token=token;token.actorLink=false;
+  token.delta={toObject:()=>({system:actor.system})};
+  token.toObject=()=>({delta:null});
+  const e={id:"copy",phase:"done",kind:"strike",gm:"gm",source:"C0",targets:[p.id],clock:{round:1,turn:0},
+    changes:[change(p,{value:6,temp:3})],summary:"test"};
+  await commit(activeTurn(),e);
+  expect(actor.getFlag("pf1-reborn","m1Head")).toBe(e.id);
+  expect(actor.getFlag("pf1-reborn",`m1Writes.${e.id}`)).toBe("done");
+  const copy={...actor,system:structuredClone(actor.system),update:vi.fn()};
+  p.actor=copy;
+  p.token=copy.token={...token,actor:copy};
+  token.parent.tokens.set(token.id,p.token);
+  const writes=c.update.mock.calls.length;
+  await expect(reverse(c,e.id)).rejects.toThrow("Conflict");
+  expect(copy.update).not.toHaveBeenCalled();
+  expect(c.update).toHaveBeenCalledTimes(writes);
+  expect(events(c)[0].phase).toBe("done");
+  p.token=token;p.actor=actor;token.parent.tokens.set(token.id,token);
+  await reverse(c,e.id);
+  expect(actor.system.hp.value).toBe(10);
+  expect(copy.system.hp.value).toBe(6);
+});
 it("keeps complete v14 source and embedded spell changes in both preview and sheet guards",()=>{
   const {turns}=encounter();
   const actor=turns[0].actor;

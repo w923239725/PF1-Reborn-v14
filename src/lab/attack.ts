@@ -25,7 +25,8 @@ export async function publishAttack(event:Pick<BattleEvent,"id"|"private">,sourc
   const [, ...detail]=[...breakdown(result).children];
   // Foundry may replicate whispered message data. Keep the new defense trace
   // in the restricted event; only its GM renderer can reattach it.
-  const restricted=event.private || !!(result.mixed.checks || result.mixed.energy.length || result.mixed.dr || result.mixed.bypass);
+  const restricted=event.private || !!(result.mixed.checks || result.mixed.energy.length || result.mixed.dr ||
+    result.mixed.bypass || result.mixed.required && result.mixed.required!=="none");
   const rows=restricted?"":detail.map(n=>`<div>${esc(n.textContent??"")}</div>`).join("");
   try {
     const card=await foundry.documents.ChatMessage.create({whisper:[game.user.id],content:restricted?
