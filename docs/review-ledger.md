@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.36** | **P16.8B-MultiplayerAndLocks 复审补丁** | 闭环 `v1.4.35` 双盲复审全部 8 项：`P16.8B-R2-M1`～`M5`（独立于当前选弓样式按实际近战方案计算夹击依赖、`detachDeletedCard()` 校验私账就绪/无未决或预留收据并按实际终态区分已写/手裁/撤回、`cleanArchive()` 同账更新固化终态草案防复活且收据并发消失拒写、`selfTarget` `casterInputs()` 纳入方案/穿戴装备/魔杖充能/卷轴数量、全部意图与资源消耗路径前置校验提前至 `claim()` 前并认领后复核）及 `P16.8B-R2-L1`～`L3`（公开先攻 `veil` 成员允许 `delay`、治疗改判/重算更新明细文案、对齐交接标题）（新增 25 项回归） | 89 文件 / 3,276 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
+| **v1.4.36** | **P16.8B-MultiplayerAndLocks 复审补丁** | 闭环 `v1.4.35` 双盲复审全部 8 项：`P16.8B-R2-M1`～`M5`（独立于当前选弓样式按实际近战方案计算夹击依赖、`detachDeletedCard()` 校验私账就绪/无未决或预留收据并按实际终态区分已写/手裁/撤回、`cleanArchive()` 同账更新固化终态草案防复活且收据并发消失拒写、`selfTarget` `casterInputs()` 纳入方案/穿戴装备/魔杖充能/卷轴数量、全部意图与资源消耗路径前置校验提前至 `claim()` 前并认领后复核）及 `P16.8B-R2-L1`～`L3`（公开先攻 `veil` 成员允许 `delay`、治疗改判/重算更新明细文案、对齐交接标题）（新增 25 项回归） | 89 文件 / 3,276 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.35** | **P16.8B-MultiplayerAndLocks 返工** | 闭环 `v1.4.34` 双盲审查全部 16 项：`P16.8B-H1`～`H6`（无活动视野回退同层几何视线与 `delay` 独立公开先攻判定、多目标重复分配全力攻击去重、精准指纹纳入第三方夹击/擒抱/`worldTime` 计时与 `selfTarget` 独立资格快照、模态交互移出 `turnWrite` 且取消不占位、治疗重算复核 `undead` 与最新伤病快照、手动结案/删卡解绑不再死锁归档）、`P16.8B-M1`～`M5`（`chargeState`/`reservation` 放行 `issuedSummon`、`owner()` 校验随从主人 `OWNER` 与 `!suspended`、油腻术等 `assist` 改判失败清 `magic.end`、被挤出 20 场战报保留 `finalPhase` 映射、危害索引读失败有限退避与事件唤醒重建）及 `P16.8B-L1`～`L5`（另修同值治疗重算空更新误报；新增 41 项回归及 14.360 八组双端真机复验） | 89 文件 / 3,251 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.34** | **P16.8B-MultiplayerAndLocks** | 跨阶段一致性清零下篇（多人战斗自治 + 聊天卡抗微移与治疗改判 + 跨模块死锁解除与首跑 `B05` 五轮对账）：玩家 HUD/角色卡意图自治通道（切武器/姿态/单打含关联 Boss/全力/施法/特技/资源池/延迟预备/结束回合，严守 GM 单写锁与单审批）、开放关联 Boss 与 `masterLink` 伙伴/`issuedSummon` 召唤物攻击、世界×个人自动化降级上限；聊天卡精准指纹抗旁观者微移与 `combatPrivate` 草案持久化、治疗法术绿字预览与改判防反扣血、共享原骰事实改判与全力换目标及超时查账；拆分 `containerId`/`appraiserId` 解除未鉴定跨人/宝箱死锁与密封转交、变形跨图保留与仅活动场景冲突校验、召唤物踩陷阱与 50 异图零账本读场景内存索引、限次奇物与商贸货转手保真、GM 交接/20 场归档/编年史跨设备去噪与生产除“测试”字样；完成 `B05` 固定五轮手算对账（91→91→79→71→66） | 87 文件 / 3,210 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.33** | **P16.8A-CoreConsistency 特批定向补丁** | 按监督会话特批严格限定闭环 `P16.8A-R3-H1`（关追踪攻击遇任何战斗池/神导术消耗源在审前与落盘前均转 `Manual` 手裁，共享回执严格白名单剔除 `uses`/`tactics`/私有事件键并整条替换清除旧回执残留）、`P16.8A-R3-M1`～`M3`（非当前行动者未提交防御姿态与擒抱目标均停下手裁、审批期间复核目标生物类型/亚种/亡灵/绑定特征变化拦截 `Conflict`）及 `P16.8A-R3-L1`～`L2`（过期按轮召唤入新遭遇后显式 `dismiss` 报 `Conflict`、零实损补封死分支与 `plan()` `newSeal` 契约一致可达）（新增 14 项回归） | 85 文件 / 3,156 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 已验收封板 |
@@ -91,7 +91,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.36 · P16.8B-MultiplayerAndLocks 第二轮复审收口补丁
+### [需返工] v1.4.36 · P16.8B-MultiplayerAndLocks 第二轮复审收口补丁
 - **交付版本**：`v1.4.36`（基于 `2bb50f4`；请用 `git diff 2bb50f4..HEAD` 核验）
 - **本轮补丁范围（闭环 `v1.4.35` 双盲复审全部 5 Medium + 3 Low）**：
   - `P16.8B-R2-M1` & `P16.8B-R2-M4`（Medium）：`src/lab/card-snapshot.ts`、`src/lab/battle-state.ts` 按实际近战/弓方案独立计算第三方夹击依赖（激活弓但出近战准确追踪盟友夹击变化）；`selfTarget` `casterInputs()` 纳入激活方案、穿戴机械装备、魔杖充能与卷轴数量变化（变动触发 `"expired"`，普通掉血仍可重算）；
@@ -101,7 +101,18 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 89 个测试文件、**3,276 项全部通过**（较 `v1.4.35` 新增 25 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核补充边界并最终确认关闭；未启动临时服或浏览器。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `2bb50f4..f0ac173`，30 文件 +342/-93；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=2 npm test` 89 文件 / 3,276 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，清单对齐 `1.4.36`、`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 3 Medium / 2 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：通过，指出 0 High / 0 Medium / 1 Low）；
+    - 经主管逐条核验源码仲裁，确认 `P16.8B-R2-M2`（主路径）、`M3`、`M4`、`L1`～`L3` 及防返工/版本边界已全部闭环，仅确认 **`0 Critical / 0 High / 3 Medium / 2 Low`** 极窄残留边界，未达 `0 Critical / 0 High / 0 Medium` 封板门槛，建议以极窄特批定向补丁一次清零封板。
+  - **Medium（3 项，均须封板前闭环）**：
+    1. **`P16.8B-R3-M1`（`M1` 反向过度依赖：`flankSupport()` 移除距离约束且不区分卡片类型，致远程弓击与法术卡被 60 尺外友军站位误冻结）**：`src/lab/battle-state.ts:202-213`、`src/lab/card-snapshot.ts:78-85`、`src/rules/encounter.ts:44-52` — `opposed()` 仅测几何共线不限攻方距离，而 `flankSupport()` 移除了 `threat(from.token, to.token)` 且对所有卡片（含非近战弓击及无需夹击的法术卡）无条件计算。导致 60 尺外法师施放无 `refresh` 的法术卡（如定身/油腻/接触/治疗）时，友军走到目标对侧即翻转 `flankSupport()` 令卡片判 `"changed"` 隐藏应用按钮（违背抗旁观者微移目标）。请限定仅对近战攻击卡片/实际可触发夹击的近战触及目标计算夹击支援指纹。
+    2. **`P16.8B-R3-M2`（`M5` `submit()` 与 `finish()` 对 `event.magic` 在 `ensureSettled()` 之前执行 `claim()`）**：`src/lab/cards.ts:257-285`、`src/lab/battle.ts:168-176`、`src/lab/battle-ledger.ts:205` — 当经济账存在未决事务（`applying`/`undoing`）时，法术/特技意图先写入 `intentReceipts.${m.id}`，随后 `commit()` 的 `ensureSettled()` 确定性抛 `Pending`（自动模式下还会于 `:285` 删除内存活卡留下孤立草案）。请在 `claim()` 前对 `event.magic` 执行 `await ensureSettled()` 并复核回合，与 `spendResource()` 保持一致。
+    3. **`P16.8B-R3-M3`（`M5` `submit()` 在 `claim()` 之后遇目标 `"changed"` 抛 `StaleTurn` 丢弃已认领原骰与草案）**：`src/lab/cards.ts:262-280` — 第 262 行认领前允许 `"changed"`（仅拒 `"expired"`），但第 266 行在 `claim()` 写入防重放收据后遇 `"changed"` 却抛 `StaleTurn`，导致申请已被消费而原骰与草案均丢失。第 266 行改为仅拦截 `=== "expired"`（`:280` 已有 `state === "ready"` 门禁阻止自动落账并展示「保留原骰重算」）。
+  - **Low（2 项，建议顺手一并收敛）**：
+    1. **`P16.8B-R3-L1`（双审重合）**：`src/lab/intents.ts:164-174` `switch` 意图未在 `claim()` 前拦截 `bag.active === choice.scheme` 的重复切换，同值空更新会占位并误报 `Uncertain`（与 `stance` 不对称）。
+    2. **`P16.8B-R3-L2`**：`src/lab/cards.ts:229-241` 分击持久化 `await put(card, updated)` 期间若聊天消息被删，`:241` 重新 `cards.set()` 前未复查 `matchesRecord(message, updated)` 残留内存引用。
 
 ---
 
