@@ -8,6 +8,7 @@ import * as encounter from "../src/rules/encounter";
 import * as loadout from "../src/rules/loadout";
 import * as mitigation from "../src/rules/mitigation";
 import * as technique from "../src/rules/technique";
+import * as drafts from "../src/ux/drafts";
 
 const api = {
   toggleCondition: vi.fn(async (actor, condition) => {
@@ -19,6 +20,7 @@ const api = {
 
 // The integration modules need not exist in this isolated UI checkout.
 const imports = {
+  "../ux/drafts": drafts,
   "../lab/actions": api, "./workbench": api, "../lab/authority": { report: api.report },
   "../lab/battle-state": { pending: c => c.pending, statuses: api.statuses },
   "../lab/health-write": healthWrite, "../lab/settlement": settlement,
@@ -91,7 +93,11 @@ class Element {
       const hit = child.querySelector(selector);
       if (hit) return hit;
     }
-  }
+    }
+    querySelectorAll(selector) {
+      if(!selector.startsWith("input[name]"))return [];
+      return this.childNodes.flatMap(n=>[...(n.tag==="input"&&n.name?[n]:[]),...n.querySelectorAll(selector)]);
+    }
   closest(selector) { return this.matches(selector) ? this : this.parentNode?.closest(selector); }
   setAttribute(key, value) { this.attrs[key] = value; }
   focus() {}
@@ -204,6 +210,27 @@ it("parks the original form, keeps the full-mode draft and save handler, and iso
   expect(open({ ...actor, type: "character" }).form.querySelector(".reborn-compact")).toBeUndefined();
 });
 
+it("protects the restored NPC form after parking it twice, including unsaved close and a remote change",async()=>{
+  const {npc,open}=fixture(),actor=npc();
+  actor.toObject=()=>({system:{hp:{...actor.system.hp}}});
+  const confirm=vi.fn(async()=>false);
+  vi.stubGlobal("foundry",{applications:{api:{DialogV2:{confirm}}}});
+  const original=vi.fn(),submit=vi.fn();
+  const sheet={actor,render:vi.fn(),close:original,_processSubmitData:submit};
+  const view=open(actor,sheet);
+  await view.find("action","show-full").fire("click");
+  view.field.value="19";
+  await view.find("action","show-compact").fire("click");
+  await sheet.close();
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(original).not.toHaveBeenCalled();
+  actor.system.hp.value=8;
+  await view.find("action","show-full").fire("click");
+  await sheet._processSubmitData();
+  expect(submit).not.toHaveBeenCalled();
+  expect(view.card.querySelector(".reborn-ux-conflict")).toBeTruthy();
+  expect(view.field.value).toBe("19");
+});
 it("saves only the edited HP leaf, guards invalid or stale input, and keeps unlinked writes local", async () => {
   const { npc, open, emit } = fixture();
   const linked = npc();

@@ -177,7 +177,7 @@ it("registers the client Object setting once and persists lock/reset without cha
   expect(settings.set.mock.calls.map(args=>args.slice(0,2))).toEqual([["pf1-reborn","actionBars"],["pf1-reborn","actionBars"]]);
 });
 
-it("discards a slow compendium drop after reset even with the same bar ID and empty destination",async()=>{
+it.each(["reset","other cell","import"])("settles a slow compendium drop against the latest layout: %s",async branch=>{
   vi.resetModules();
   let value=defaultBars(),onChange,finish;
   const uuid="Compendium.world.test.Macro.Macro0123456789A";
@@ -198,11 +198,20 @@ it("discards a slow compendium drop after reset even with the same bar ID and em
   vi.stubGlobal("game",{ready:true,i18n:{lang:"en"},world:{id:world},user:{id:user},settings,packs:new Map([["world.test",pack]])});
   const {initBars,resetBars}=await import("../src/hud/bars");
   initBars();
-  const cell=elems.find(e=>e.className==="pf1-ab-cell");
-  cell.dispatchEvent(Object.assign(new Event("drop"),{dataTransfer:{getData:()=>JSON.stringify({type:"Macro",uuid})}}));
+  const cells=elems.filter(e=>e.className==="pf1-ab-cell");
+  const drop=cell=>cell.dispatchEvent(Object.assign(new Event("drop"),{dataTransfer:{getData:()=>JSON.stringify({type:"Macro",uuid})}}));
+  const resolved={documentName:"Macro",uuid,visible:true,canExecute:true,execute:vi.fn(),name:"Late"};
+  drop(cells[0]);
   expect(finish).toBeTypeOf("function");
-  await resetBars();
-  finish({documentName:"Macro",uuid,visible:true,canExecute:true,execute:vi.fn(),name:"Late"});
+  const first=finish;
+  if(branch==="reset")await resetBars();
+  if(branch==="import")await settings.set("pf1-reborn","actionBars",defaultBars());
+  if(branch==="other cell"){
+    drop(cells[1]);finish(resolved);await new Promise(resolve=>setImmediate(resolve));
+    cells[0].isConnected=false;
+  }
+  first(resolved);
   await new Promise(resolve=>setImmediate(resolve));
-  expect(value).toEqual(defaultBars());
+  if(branch==="other cell")expect(value.bars[0].slots.map(s=>s.column)).toEqual([0,1]);
+  else expect(value).toEqual(defaultBars());
 });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { cn, type Actor } from "../character/actor";
 import { account, assertNative, commit, ensureSettled, equal, jobs, ledger, savePackDrops, walletStep, type Draft, type Step } from "../economy/ledger";
 import { basic, cashAmount, cp, gold, total, wallet } from "../economy/pricing";
-import { pay, transfer } from "../economy/trade";
+import { pay, tradable, transfer } from "../economy/trade";
 import { schedule } from "../economy/crafting";
 import { quantity, sku } from "../economy/shop/config";
 import { teamListings, teamQuote } from "../economy/shop/team";
@@ -16,7 +16,7 @@ import { confirm, esc } from "../spells/display";
 import { appearance } from "../qol/appearance";
 import { loadMode, payCoins } from "./load";
 import { assignment, canRecover, carrier, chest, currentPlace, dropped, enabled, id, packing, pc, projectJob, roster, rosterSchema,
-  shares, validateRoster, vaultFor, weights, type Roster } from "./state";
+  readableLoad, shares, validateRoster, vaultFor, weights, type Roster } from "./state";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
 const lot=z.strictObject({actor:id,item:id,quantity});
@@ -140,7 +140,7 @@ function buildPlan(op:Action,user:LabUser,version:number,nonce:string) {
     }
     for (const i of box.items) {
       if (i.type!=="gear" || i.system.equipped || i.system.reserved || !i.system.quantity ||
-          !i.visible || !i.testUserPermission(user,"OBSERVER")) continue;
+          !i.visible || !i.testUserPermission(user,"OBSERVER") || i.system.identified!==false && !tradable(i)) continue;
       move(box,vault,i.id,i.system.quantity);
     }
     deal="split";
@@ -207,7 +207,10 @@ function buildPlan(op:Action,user:LabUser,version:number,nonce:string) {
     quote=digest([down,Object.keys(op.places).map(k=>[k,pack.places[k],available.get(k)])]);
     for (const [key,to] of Object.entries(op.places)) {
       if (!available.has(key)) throw conflict();
-      if (to && to!=="base" && to!=="bag" && !carrier(visible(account(to),user),r)) throw reject();
+      if (to && to!=="base" && to!=="bag") {
+        const recipient=visible(account(to),user);
+        if (!carrier(recipient,r) || !readableLoad(vault,recipient,key)) throw reject();
+      }
       const prev=currentPlace(pack.places[key],r,down.actors);
       if (prev && prev!=="base" && prev!=="bag" && carrier(game.actors.get(prev),r)) visible(account(prev),user);
       if ((prev??null)===to) continue;

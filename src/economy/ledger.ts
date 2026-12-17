@@ -5,14 +5,14 @@ import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
 import { total } from "./pricing";
 import { loadMode, walletAfter } from "../quarter/load";
-import { carrier, chest, dropped, enabled, packing, readPacking, roster, weights } from "../quarter/state";
+import { chest, dropped, enabled, packing, readPacking, roster, weights } from "../quarter/state";
 import type { Recipe, Quote } from "./pricing";
 import type { Wallet, Gear } from "../character/rules";
 import type { Actor } from "../character/actor";
 import type { Slot } from "../spells/books";
 import { additions, itemRefs, restricted } from "../governance/changes";
 import { sku } from "./shop/config";
-import { notifyReversal, type MarketReceipt } from "./shop/receipt";
+import { needsReversal, notifyReversal, type MarketReceipt } from "./shop/receipt";
 import { economy, type Deal } from "../chronicle/record";
 import { timers, type Timed } from "../time/effects";
 import { carePatch, image, type Care } from "../depth/receipt";
@@ -49,6 +49,7 @@ export type Identification={request:string;user:string;day:number;die:number;tot
   ({appraiserActorId:string;containerId:string;itemId:string}|{appraiserActorId?:never;containerId?:never;itemId?:never});
 export interface Entry {
   market?:MarketReceipt;
+  reversalSent?:true;
   purpose?:"routine"|"identify"|"depth"|"camp"|"hazard"|"quarter";
   mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
   reveal?:string;
@@ -313,7 +314,7 @@ function clearEmptyLoads(steps:Step[]) {
   const affected=new Set(steps.filter(s=>s.kind==="wallet" || s.kind==="item").map(s=>s.actor));
   for (const actor of affected) {
     const a=account(actor);
-    if (a.type!=="loot" || typeof a.getFlag?.(scope,"packing")!=="string") continue;
+    if (a.type!=="loot" || typeof a.getFlag?.(scope,"packing")!=="string" || actor!==roster().vault) continue;
     const existing=steps.find(s=>s.actor===actor && s.kind==="packing");
     const before=String(a.getFlag(scope,"packing"));
     const pack=readPacking(existing?.kind==="packing"?existing.after:before);
@@ -331,13 +332,16 @@ function clearEmptyLoads(steps:Step[]) {
     }
   }
 }
-function checkDropped(steps:Step[]) {
+function checkDropped({steps,purpose}:Entry) {
   if (loadMode()==="off") return;
+  // Only the explicit GM recovery pairs the drop marker and its allocations without moving inventory.
+  if (purpose==="quarter" && steps.length===2 && steps[0].kind==="packDrops" &&
+      steps[1].kind==="packing" && steps[0].actor===steps[1].actor) return;
   const affected=new Set(steps.filter(s=>s.kind==="packing" || s.kind==="wallet" || s.kind==="item").map(s=>s.actor));
   for (const actor of affected) {
     const a=account(actor);
     if (a.type!=="loot" || typeof a.getFlag?.(scope,"packDrops")!=="string") continue;
-    const r=roster(),down=new Set(Object.keys(dropped(a).actors).filter(k=>carrier(game.actors.get(k),r)));
+    const down=new Set(Object.keys(dropped(a).actors));
     if (!down.size) continue;
     const change=steps.find(s=>s.actor===actor && s.kind==="packing");
     const x=change?.kind==="packing"?readPacking(change.before).places:packing(a).places;
@@ -791,9 +795,9 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     const {deal,validateStep,...draft}=build(log);
     const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
-    if (domain==="trade" || domain==="quarter") clearEmptyLoads(e.steps);
+    if (domain==="trade" || domain==="quarter" || domain==="craft") clearEmptyLoads(e.steps);
     safeActors(e.steps);
-    checkDropped(e.steps);
+    checkDropped(e);
     if (e.steps.some(s=>(s.kind==="trap" || s.kind==="impact")!==(domain==="hazard") ||
         s.kind==="packDrops" && (domain!=="quarter" || s.actor!==roster().vault) ||
         s.kind==="packing" && (!chest(account(s.actor)) || !(domain==="trade" ||
@@ -830,21 +834,29 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     await persist(doc,log);
     if (!e.steps.length) {economy(e,deal);return;}
     const completed:Entry={...e,phase:"done",cursor:e.steps.length};
+    let splitConflict=false;
+    const validate=()=>{
+      try {validateStep?.();}
+      catch (error) {
+        splitConflict=domain==="trade" && deal==="split" && error instanceof LabError && error.code==="Conflict";
+        throw error;
+      }
+    };
     try {
       for (const [index] of e.steps.entries()) {
         assertNative(domain);
-        validateStep?.();
+        validate();
         await apply(e,index,false);
         e.cursor++;
         await persist(doc,log);
       }
-      validateStep?.();
+      validate();
       for (const s of e.steps) verify(s,true);
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
       if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
-          e.job?.funding || e.steps.some(s=>s.kind==="packing")) {
+          splitConflict || e.job?.funding || e.steps.some(s=>s.kind==="packing")) {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);
@@ -865,6 +877,30 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
 export async function undo(id:string) {
   await turnWrite(()=>undoInTurn(id));
 }
+async function deliverReversal(doc:Book,log:Entry[],entry:Entry) {
+  if (!needsReversal(entry)) return;
+  try {
+    if (!await notifyReversal(entry)) return;
+  } catch (error) {
+    console.warn("PF1 Reborn | Reversal saved; private receipt pending",error);
+    ui.notifications.warn(game.i18n.lang==="cn"?"已撤回，私密回执待补发。请由 GM 查询商店订单。":
+      "Reversed. Check market orders as GM to retry the private receipt.");
+    return;
+  }
+  entry.reversalSent=true;
+  await persist(doc,log);
+}
+export async function retryReversals(rows:Entry[]) {
+  if (!rows.some(needsReversal)) return;
+  await turnWrite(async()=>{
+    checkGM();
+    const doc=await ledgerBook(false);
+    if (!doc) return;
+    const log=records(doc);
+    if (interrupted(log)) return;
+    for (const entry of log) if (needsReversal(entry)) await deliverReversal(doc,log,entry);
+  });
+}
 async function undoInTurn(id:string) {
     const doc=await ledgerBook(false);
     if (!doc) throw fail();
@@ -874,7 +910,7 @@ async function undoInTurn(id:string) {
     const domain=e.purpose??(e.job?"craft":"trade");
     assertNative(domain);
     safeActors(e.steps);
-    if (e.phase==="done") checkDropped(e.steps);
+    if (e.phase==="done") checkDropped(e);
     // At most the operation immediately after the last confirmed cursor
     // could have landed between an update and a disconnect.
     let n=e.cursor;
@@ -895,5 +931,5 @@ async function undoInTurn(id:string) {
     e.phase="undone";
     await persist(doc,log);
     economy(e);
-    await notifyReversal(e);
+    await deliverReversal(doc,log,e);
 }

@@ -204,6 +204,11 @@ it.each(["missing","suspended","off"])("allows GM recovery of a dropped pack whe
   await propose({kind:"pack",actor:pet.id,drop:true});
   if(kind==="missing")game.actors.splice(game.actors.indexOf(pet),1);
   if(kind==="suspended")pet.system.bond.suspended=true;
+  if(kind!=="off"){
+    await expect(propose({kind:"move",lines:[{actor:vault.id,item:key,to:caster.id,quantity:1}]})).rejects.toThrow("Blocked");
+    await expect(commit("trade",undefined,()=>transfer(vault,caster,key,1,0))).rejects.toThrow("Blocked");
+    expect(vault.items.get(key).system.quantity).toBe(1);
+  }
   if(kind==="off"){
     values.loadMode="off";
     await propose({kind:"move",lines:[{actor:vault.id,item:key,to:caster.id,quantity:1}]});
@@ -214,6 +219,75 @@ it.each(["missing","suspended","off"])("allows GM recovery of a dropped pack whe
   expect(packing(vault).places[key]).toBeUndefined();
   expect((await ledger()).at(-1).purpose).toBe("quarter");
   box.type="loot";await configure(roster(),{...roster(),vault:box.id});
+});
+it.each(["wizard","monk"])("keeps GM and player load, speed and defenses identical after permission loss: %s",async job=>{
+  const {vault,caster,add,pc,gm}=team();
+  for(const level of caster.system.build.steps)level.job=job;
+  const hidden=add(vault,"Unknown",{weight:95}),visible=add(vault,"Public",{weight:2});
+  const op={kind:"assign",places:{[hidden.id]:caster.id,[visible.id]:caster.id}};
+  const stats=()=>{const {enc,values}=character(caster);return [burden(caster.id),enc.weight,enc.category,enc.cap,values.speed,values.ac]};
+  await propose(op);
+  expect(stats()).toMatchObject([97,101.02,"heavy",1,20,11]);
+  hidden.testUserPermission=u=>u.isGM;
+  const authoritative=stats();
+  game.user=pc;
+  expect(stats()).toEqual(authoritative);
+  expect(stats()[0]).toBe(2);
+  expect(stats().slice(2)).toEqual(["light",Infinity,job==="monk"?40:30,job==="monk"?14:12]);
+  expect(weights(vault).has(hidden.id)).toBe(false);
+  game.user=gm;
+  await undo((await ledger()).at(-1).id);
+  await expect(propose(op)).rejects.toThrow("Blocked");
+});
+it.each(["move","sweep"])("moves old vault inventory into a replacement without touching retired assignments: %s",async kind=>{
+  const {vault,box,caster,add}=team();
+  const row=add(vault,"Old");
+  await propose({kind:"assign",places:{[row.id]:caster.id}});
+  const old=packing(vault);
+  box.type="loot";await configure(roster(),{...roster(),vault:box.id});
+  await propose(kind==="move"?{kind,lines:[{actor:vault.id,item:row.id,quantity:1,to:box.id}]}:{kind,box:vault.id});
+  expect(packing(vault)).toEqual(old);
+  expect(box.items.map(i=>i.name)).toEqual(["Old"]);
+  await undo((await ledger()).at(-1).id);
+  expect(row.system.quantity).toBe(1);
+});
+it("cleans an old zero-balance coin assignment on a zero-hour refund, restoring the old image on undo",async()=>{
+  const {vault,caster,ally,add}=team();
+  const row=add(vault,"Pack");vault.system.wallet.cp=100;
+  await propose({kind:"assign",places:{[row.id]:caster.id}});
+  await propose({kind:"craft",maker:caster.id,to:ally.id,name:"Token",cl:3,price:200});
+  const job=(await ledger()).at(-1).job;
+  const old=packing(vault);old.places.coins=caster.id;vault.flags.packing=JSON.stringify(old);
+  await propose({kind:"pack",actor:caster.id,drop:true});
+  await commit("craft",undefined,log=>progress(caster,job,log,"cancel"));
+  expect(packing(vault).places).not.toHaveProperty("coins");
+  expect(vault.system.wallet).toEqual({pp:0,gp:1,sp:0,cp:0});
+  await undo((await ledger()).at(-1).id);
+  expect(vault.system.wallet.cp).toBe(0);
+  expect(packing(vault)).toEqual(old);
+});
+it("skips depleted devices but sweeps whole sealed goods and ordinary rows in the same legacy chest",async()=>{
+  const {vault,box,add}=team();
+  const wand=add(box,"Spent",{product:{recipe:{...basic,kind:"wand"},charges:0}});
+  const parcel=add(box,"Private",{quantity:3});await maskItem(parcel,box,"Unknown",16);
+  add(box,"Other");
+  await propose({kind:"sweep",box:box.id});
+  expect(wand.system.quantity).toBe(1);
+  expect(vault.items.map(i=>i.system.quantity)).toEqual([3,1]);
+  expect(sealCustody(await ledger(),parcel.system.seal).step.actor).toBe(vault.id);
+});
+it("automatically rolls back a non-vault payout if attendance changes after debit",async()=>{
+  const {box,caster,ally,values}=team();
+  const write=box.update.bind(box);
+  box.update=vi.fn(async patch=>{
+    const result=await write(patch);
+    if(patch["system.wallet"]?.cp===0)values.partyRoster.version++;
+    return result;
+  });
+  await expect(commit("trade",undefined,()=>split(box,[caster,ally]))).rejects.toThrow("Conflict");
+  expect((await ledger()).at(-1).phase).toBe("undone");
+  expect(box.system.wallet.cp).toBe(2000);
+  expect(allowHandoff()).toBe(true);
 });
 it.each([true,false])("preserves unobservable carriers and excludes hidden weights for a steward=%s",async manage=>{
   const {vault,add,send,caster,ally,pc,gm,values}=team();

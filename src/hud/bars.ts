@@ -41,6 +41,7 @@ const bars=new Map<number,BarView>();
 let initialized=false,launcher:HTMLButtonElement|undefined,panel:HTMLElement|undefined,open=false;
 let rendered="",layout=defaultBars(),observer:ResizeObserver|undefined;
 let layoutGeneration=0;
+let slotWrite:string|undefined;
 let refreshQueued=false,refreshVersion=0,executing=false;
 let dragging:{cell:BarCell;slot:BarSlot;button:HTMLButtonElement}|undefined;
 let pointer:{id:number;cancel:()=>void}|undefined;
@@ -62,14 +63,16 @@ function button(parent:HTMLElement,value:string,fn?:()=>void,title=value) {
   return b;
 }
 
-function change(edit:(state:BarsState)=>boolean):Promise<void> {
+function change(edit:(state:BarsState)=>boolean,slotsOnly=false):Promise<void> {
   if (!game.ready) return Promise.resolve();
   const context=identity();
   const save=saves.then(async()=>{
     if (!game.ready || identity()!==context) return;
     const state=liveState();
     if (!edit(state) || !validBars(state,true)) return;
-    await settings().set(scope,key,state);
+    if (slotsOnly) slotWrite=signature(readBars(state));
+    try {await settings().set(scope,key,state);}
+    finally {slotWrite=undefined;}
     render();
   });
   saves=save.catch(()=>{});
@@ -82,6 +85,7 @@ export function resetBars():Promise<void> {
   return change(state=>{Object.assign(state,defaultBars());return true;});
 }
 const submit=(edit:(state:BarsState)=>boolean)=>void change(edit).catch(report);
+const editSlots=(edit:(state:BarsState)=>boolean)=>void change(edit,true).catch(report);
 
 function clearRing() {
   if (hovering) delete hovering.host.dataset.range;
@@ -277,7 +281,7 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
   const editable=!!editableCell(layout,cell);
   const clear=()=>{
     const prior=signature(v.slot);
-    submit(state=>{
+    editSlots(state=>{
       const target=editableCell(state,cell);
       if (!target || signature(slotAt(target,cell))!==prior) return false;
       putSlot(target,cell);return true;
@@ -342,17 +346,17 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
     event.preventDefault();event.stopPropagation();
     clearDrag();clearHover();
     if (source && data.getData(cellDrag)==="move") {
-      submit(state=>context===identity() && moveSlot(state,source.cell,cell,source.slot,world(),user()));
+      editSlots(state=>context===identity() && moveSlot(state,source.cell,cell,source.slot,world(),user()));
       return;
     }
     const ref=decodeBarDrag(data.getData("text/plain"),world(),user());
     if (!ref) {ui.notifications.warn(unavailable());return;}
     const prior=signature(v.slot),generation=layoutGeneration;
     void resolveBarReference(ref,ref.kind==="item").catch(()=>undefined).then(result=>{
-      if (generation!==layoutGeneration || !host.isConnected) return;
+      if (generation!==layoutGeneration) return;
       if (!result) {ui.notifications.warn(unavailable());return;}
       if (context!==identity()) return;
-      submit(state=>{
+      editSlots(state=>{
         const target=editableCell(state,cell);
         if (!target || generation!==layoutGeneration || context!==identity() || signature(slotAt(target,cell))!==prior) return false;
         putSlot(target,cell,{world:world(),user:user(),ref:result.ref});return true;
@@ -543,7 +547,10 @@ function sheetSources({actor}:foundry.applications.sheets.ActorSheetV2,html:HTML
 export function initBars():void {
   if (initialized) return;
   settings().register(scope,key,{name:"Action bars",scope:"client",type:Object,config:false,default:defaultBars(),
-    onChange:()=>{layoutGeneration++;render();}});
+    onChange:()=>{
+      if (slotWrite!==signature(liveState())) layoutGeneration++;
+      render();
+    }});
   initialized=true;
   Hooks.on("ready",render);
   Hooks.on("renderCreatureSheet",sheetSources);

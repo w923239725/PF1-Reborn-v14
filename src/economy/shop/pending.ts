@@ -4,7 +4,7 @@ import { currentRequest, scope } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { digest } from "../../lab/stamp";
 import { authorizedReversal, marketNumber } from "./receipt";
-import { ledger, type Entry } from "../ledger";
+import { ledger, retryReversals, type Entry } from "../ledger";
 import { gold } from "../pricing";
 import { guaranteed, listing, loadGearIndexes, offer } from "./catalog";
 import { id, marketRevision, order, type Order, type Shop, type Listing } from "./config";
@@ -86,6 +86,7 @@ export async function pendingMarket(shop:string,buyer?:string,query="") {
   if (buyer!==undefined && !viewer.isGM) access(shop,buyer,viewer);
   const key=query.trim().replace(/^#/,"");
   const [log]=await Promise.all([viewer.isGM?ledger():undefined,loadGearIndexes(viewer)]);
+  if (log) await retryReversals(log);
   if (viewer!==game.user) throw new LabError("Conflict");
   marketAccess(shop,viewer);
   return records({shop,buyer},log,!key).filter(r=>!key ||

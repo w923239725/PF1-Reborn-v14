@@ -85,16 +85,21 @@ type NativeDraft = Draft & {
 const native = new WeakMap<Sheet, NativeDraft>();
 const nativeBound = new WeakSet<Sheet>();
 
+export function bindNPCDraft(sheet:foundry.applications.sheets.ActorSheetV2,card:HTMLElement) {
+  bindNative(sheet as unknown as Sheet,sheet.actor,card);
+}
+
 function bindNative(sheet: Sheet, doc: Source, html: HTMLElement) {
+  if (!sheet._processSubmitData || !authorized(sheet, doc)) return;
   const root = html.matches(".reborn-card") ? html : html.querySelector<HTMLElement>(".reborn-card");
-  if (!root || !root.closest("form") || !sheet._processSubmitData || !authorized(sheet, doc)) return;
+  if (!root || !root.closest("form")) return;
   const prior = native.get(sheet);
   if (prior?.root === root && prior.dirty()) return;
   const controls = controlsOf(root), baseline = values(controls), source = dataValues(doc, baseline.keys());
   const live = () => {
     const controlsNow = controlsOf(root);
     for (const [key, el] of controls) {
-      if (!controlsNow.has(key) && root.contains(el)) controlsNow.set(key, el);
+      if (!controlsNow.has(key) && (root.contains(el) || doc.type==="npc" && root.querySelector(".reborn-compact"))) controlsNow.set(key, el);
     }
     return values(controlsNow);
   };

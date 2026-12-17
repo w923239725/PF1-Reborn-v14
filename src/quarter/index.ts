@@ -84,7 +84,9 @@ export function initQuarter() {
   Hooks.on("updateActor",changed);
   Hooks.on("deleteActor",changed);
   for (const key of ["createItem","updateItem","deleteItem"] as const) Hooks.on(key,i=>{if (i.parent) changed(i.parent);});
-  Hooks.on("updateUser",invalidatePanel);
+  Hooks.on("updateUser",refreshLoads);
+  Hooks.on("createUser",refreshLoads);
+  Hooks.on("deleteUser",refreshLoads);
   Hooks.on("userConnected",invalidatePanel);
   Hooks.on("updateToken",invalidatePanel);
   Hooks.on("deleteToken",invalidatePanel);

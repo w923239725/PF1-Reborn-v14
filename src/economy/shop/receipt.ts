@@ -27,8 +27,13 @@ export async function sendMarketReceipt(request:string,receipt:MarketReceipt,clo
   if (!sent) throw new LabError("Uncertain");
 }
 
+export function needsReversal(entry:Entry) {
+  return entry.phase==="undone" && !entry.reversalSent && !!entry.request && !entry.purpose && !entry.job &&
+    (!!entry.market || game.messages?.get(entry.request)?.getFlag(scope,"marketStanding")===true);
+}
 export async function notifyReversal(entry:Entry) {
-  if (!entry.request || entry.purpose || entry.job) return;
+  if (!entry.request || !needsReversal(entry)) return;
+  checkGM();
   let receipt=entry.market;
   if (!receipt) {
     // 1.4.40 did not persist the recipient. Only reuse a matching private order and settlement.
@@ -42,6 +47,14 @@ export async function notifyReversal(entry:Entry) {
       r.getFlag(scope,"marketReceipt")===m.id && r.getFlag(scope,"marketReceiptTerms")===terms)) return;
   }
   if (!game.users.has(receipt.user)) return;
+  // A lost acknowledgement can leave an already delivered receipt in the chat collection.
+  for (const m of game.messages.values()) {
+    if (!m.author?.isGM || !m.isContentVisible || m.blind || m.whisper.length!==2 ||
+        !m.whisper.includes(receipt.user) || !m.whisper.includes(m.author.id) ||
+        m.getFlag(scope,"marketReceipt")!==entry.request || m.getFlag(scope,"marketReversed")!==true ||
+        m.getFlag(scope,"marketReceiptTerms")!==receipt.terms || m.getFlag(scope,"writerEpoch")!==receipt.epoch) continue;
+    if (m.author.id===entry.gm || authorizedReversal(m)) return true;
+  }
   if (entry.gm!==game.user.id) {
     // Record one writer epoch per handoff, never order IDs, amounts or recipients.
     checkGM();
@@ -51,4 +64,5 @@ export async function notifyReversal(entry:Entry) {
     if (writerEpoch()!==epoch || !history().includes(key)) throw new LabError("Uncertain");
   }
   await sendMarketReceipt(entry.request,receipt,true);
+  return true;
 }

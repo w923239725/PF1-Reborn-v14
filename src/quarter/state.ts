@@ -89,14 +89,28 @@ export function canRecover(a:Actor,r:Roster,key:string) {
   return game.settings.get(scope,"loadMode")==="off" || !carrier(game.actors.get(key),r) ||
     !shares(a,r,packing(a).places).loads.get(key);
 }
+const coinWeight=(a:Actor)=>Object.values(a.system.wallet).reduce((sum,count)=>sum+count*2,0);
+const itemWeight=(i:foundry.documents.Item)=>Math.round(i.system.weight*100)*i.system.quantity;
 export function weights(a:Actor,user=game.user) {
   const rows=new Map<string,number>();
   for (const i of a.items) if (i.type==="gear" && i.system.quantity>0 &&
       (user.isGM || i.visible && i.testUserPermission(user,"OBSERVER")))
-    rows.set(i.id,Math.round(i.system.weight*100)*i.system.quantity);
-  const coins=Object.values(a.system.wallet).reduce((n,v)=>n+v,0);
-  if (coins) rows.set("coins",coins*2);
+    rows.set(i.id,itemWeight(i));
+  const coins=coinWeight(a);
+  if (coins) rows.set("coins",coins);
   return rows;
+}
+// Shared mechanics may only use rows readable by the carrier's owners, including a mount's master.
+export function readableLoad(vault:Actor,actor:Actor,key:string) {
+  const item=key==="coins"?undefined:vault.items.get(key);
+  if (key!=="coins" && !item) return false;
+  const link=actor.system.masterLink??actor.system.bond;
+  const master=link && game.actors.get(link.master);
+  for (const u of game.users.values()) {
+    if (u.isGM || !actor.testUserPermission(u,"OWNER") && !master?.testUserPermission(u,"OWNER")) continue;
+    if (!vault.testUserPermission(u,"OBSERVER") || item && !item.testUserPermission(u,"OBSERVER")) return false;
+  }
+  return true;
 }
 export function shares(vault:Actor,r:Roster,places:Allocation,user=game.user) {
   const loads=new Map<string,number>();
@@ -105,7 +119,8 @@ export function shares(vault:Actor,r:Roster,places:Allocation,user=game.user) {
     const dest=places[key];
     if (dest==="bag" || dest==="base") {exempt+=n;continue;}
     total+=n;
-    if (!dest || !carrier(game.actors.get(dest),r)) free+=n;
+    const a=game.actors.get(dest);
+    if (!dest || !carrier(a,r) || !readableLoad(vault,a,key)) free+=n;
     else loads.set(dest,(loads.get(dest)??0)+n);
   }
   return {loads,total,free,exempt};
@@ -113,7 +128,17 @@ export function shares(vault:Actor,r:Roster,places:Allocation,user=game.user) {
 export function burden(actorId:string) {
   if (typeof game==="undefined" || !game.settings?.settings?.has(`${scope}.partyRoster`) ||
       !game.actors || !enabled() || game.settings.get(scope,"loadMode")==="off") return 0;
-  const r=roster(),vault=game.actors.get(r.vault);
-  if (!chest(vault) || vault.type!=="loot" || dropped(vault).actors[actorId]) return 0;
-  return (shares(vault,r,packing(vault).places).loads.get(actorId)??0)/100;
+  const r=roster(),vault=game.actors.get(r.vault),actor=game.actors.get(actorId);
+  if (!chest(vault) || vault.type!=="loot" || !carrier(actor,r) || dropped(vault).actors[actorId]) return 0;
+  const {places}=packing(vault);
+  let n=0;
+  for (const [key,dest] of Object.entries(places)) {
+    if (dest!==actorId || !readableLoad(vault,actor,key)) continue;
+    if (key==="coins") n+=coinWeight(vault);
+    else {
+      const row=vault.items.get(key);
+      if (row?.type==="gear" && row.system.quantity>0) n+=itemWeight(row);
+    }
+  }
+  return n/100;
 }

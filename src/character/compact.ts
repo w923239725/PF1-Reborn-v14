@@ -10,6 +10,7 @@ import type { Loadout, Scheme } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
 import { technique } from "../rules/technique";
 import { workbench } from "./workbench";
+import { bindNPCDraft } from "../ux/drafts";
 
 type Actor = foundry.documents.Actor;
 type Item = foundry.documents.Item;
@@ -319,6 +320,7 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
       if (view.original.hasChildNodes()) {
         syncHealth(view);
         card.prepend(view.original);
+        bindNPCDraft(view.sheet,card);
       }
       showPortrait(view, card);
       const back = button(card, "show-compact", text("紧凑战斗", "Compact combat"), () => {

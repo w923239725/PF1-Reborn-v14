@@ -108,6 +108,21 @@ it("closes a standing order on both clients after reversal despite the original 
   expect([gm,await lookup()]).toEqual(["closed","closed"]);
   expect(await pendingMarket(shop.id,buyer.id)).toEqual([]);
 });
+it.each([false,true])("repairs failed private reversal delivery on GM lookup without sending duplicates, lost ack=%s",async landed=>{
+  const {pc,shop,buyer,send,chat}=fixture(),{message,number}=await send();
+  await approveMarket(message);
+  const create=chat.getMockImplementation();
+  chat.mockImplementationOnce(async data=>{if(landed)await create(data);throw Error("Delivery failed");});
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  await undo((await ledger()).at(-1).id);
+  expect((await ledger()).at(-1).phase).toBe("undone");
+  await pendingMarket(shop.id,buyer.id,number);
+  await pendingMarket(shop.id,buyer.id,number);
+  expect([...game.messages.values()].filter(m=>m.getFlag(scope,"marketReversed"))).toHaveLength(1);
+  game.user=pc;
+  expect((await pendingMarket(shop.id,buyer.id,number))[0].status).toBe("closed");
+  warn.mockRestore();
+});
 it("keeps a cross-GM reversal closed after another handoff and reload",async()=>{
   const {pc,gm,settings,shop,buyer,send}=fixture();
   game.settings.set=async(_,k,v)=>{settings[k]=structuredClone(v)};
