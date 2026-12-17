@@ -5,6 +5,7 @@ import { ensureSettled, formRecord } from "../economy/ledger";
 import { report, requireDirector, scope } from "../lab/authority";
 import { events, pending, undoCandidate, type Combat } from "../lab/battle-state";
 import { reached } from "../lab/clock";
+import { afterPrivateRefresh, readyForPrivate } from "../lab/private-events";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { slotKey, spendSlot } from "../spells/books";
@@ -150,7 +151,7 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
     if (t?.actor===a && t.getFlag(scope,"formPending")) await recoverForm(t);
     if (a.system.activePolymorph?.source.split(":").at(-1)===b.id) {
       if (t?.actor===a && t.actorLink) await changeForm(t,null,reverse?b:undefined);
-      else await restoreDetached(a);
+      else await restoreDetached(a,reverse?b:undefined);
       if (a.system.activePolymorph) throw new LabError("Uncertain");
     }
   }
@@ -175,9 +176,16 @@ export async function reverseBatch(event:string,combat:string) {
 }
 export function initExpiry() {
   let timer:ReturnType<typeof setTimeout>,tries=0;
+  const resume=()=>queue();
   const run=async()=>{
     const rows=await batches();
     for (const b of [...rows]) {
+      const combat=b.combat && [...game.combats].find(c=>c.id===b.combat);
+      // A public projection cannot establish whether a private form committed.
+      if (combat && !readyForPrivate(combat)) {
+        afterPrivateRefresh(resume);
+        continue;
+      }
       if (b.phase==="released" || b.phase==="refunded") {
         if (!currentEvent(b)) {
           rows.splice(rows.indexOf(b),1);
@@ -188,12 +196,9 @@ export function initExpiry() {
       if (b.placing) {
         try {await cancelPlacement(rows,b);} catch (error) {report(error);continue;}
       }
-      if (b.phase==="building" && b.combat) {
-        const combat=[...game.combats].find(c=>c.id===b.combat);
-        if (combat && events(combat).some(e=>e.id===b.id && e.formBatch && e.phase==="done")) {
-          b.phase="active";
-          await save(rows);
-        }
+      if (b.phase==="building" && combat && events(combat).some(e=>e.id===b.id && e.formBatch && e.phase==="done")) {
+        b.phase="active";
+        await save(rows);
       }
       const scene=game.scenes.get(b.scene);
       if (b.phase==="active" && !expired(b) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&

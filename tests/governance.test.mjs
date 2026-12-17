@@ -8,6 +8,7 @@ import { decision, emptyPolicy, policySchema, readPolicy, savePolicy } from "../
 import { extension, registerContentPack, resources } from "../src/governance/registry";
 import { initGuards } from "../src/governance/guards";
 import { protectedPath } from "../src/character/actor";
+import { authorityPath, guardFormFlags, issue } from "../src/forms/authority";
 import { byId } from "../src/spells/catalog";
 import { available, slot } from "../src/spells/books";
 import { deriveBooks, validateList } from "../src/character/daily";
@@ -377,6 +378,60 @@ it("P16.5A-R1 protects form authority on actor, prototype, token and synthetic w
     expect(hooks.preUpdateToken({},{"delta.flags.pf1-reborn.-=expires":null},{},"p")).toBe(false);
     expect(hooks.preUpdateActor({},{"==prototypeToken.flags.x":true},{},"p")).toBe(false);
   } finally {warn.mockRestore();}
+});
+
+it("P16.5A-R2 rejects authority flags present only in creation snapshots and wholesale replacement paths",()=>{
+  const {gm,player}=fixture(),hooks={};
+  gm.role=4;
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.stubGlobal("Hooks",{on:(key,fn)=>{hooks[key]=fn;}});
+  vi.stubGlobal("foundry",{utils:{flattenObject:v=>v}});
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    initGuards();
+    game.user=player;
+    for(const [hook,prefix] of [["preCreateActor",""],["preCreateActor","prototypeToken."],["preCreateToken",""],["preCreateToken","delta."]]) {
+      const doc={toObject:()=>({[`${prefix}flags.${scope}.summoner`]:"owner"})};
+      expect(hooks[hook](doc,{}, {},player.id)).toBe(false);
+    }
+    for(const root of ["","prototypeToken.","delta."]) for(const key of [
+      "flags",`flags.${scope}`,"==flags","-=flags",`flags.==${scope}`,`flags.-=${scope}`]) {
+      const path=root+key;
+      expect(authorityPath(path)).toBe(true);
+      expect(protectedPath(path)).toBe(true);
+      expect(()=>guardFormFlags([path],player.id)).toThrow();
+    }
+    expect(authorityPath("flags.some-module.note")).toBe(false);
+    expect(authorityPath("flags",true)).toBe(false);
+  } finally {warn.mockRestore();}
+});
+it("P16.5A-R2 scopes issue credentials to the exact actor or token and releases them on failure",async()=>{
+  const {gm}=fixture();
+  gm.role=4;
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  const scene={},batch="batch",actor={id:"a",type:"npc",getFlag:()=>batch};
+  const token={id:"t",actorLink:false,parent:scene,actorId:actor.id,getFlag:()=>batch};
+  const check=(doc,user=gm.id)=>guardFormFlags([`flags.${scope}.summonBatchId`],user,doc);
+  const grant={id:actor.id,batch};
+  expect(()=>check(actor)).toThrow("Blocked");
+  await issue(grant,async()=>{
+    check(actor);
+    for(const other of [{...actor,id:"b"},{...actor,type:"character"},{...actor,getFlag:()=>"other"},token])
+      expect(()=>check(other)).toThrow("Blocked");
+    expect(()=>check(actor,"p")).toThrow("Blocked");
+    await expect(issue(grant,async()=>{})).rejects.toThrow("Conflict");
+    check(actor);
+  });
+  expect(()=>check(actor)).toThrow("Blocked");
+  const permit={id:token.id,batch,scene,actor:actor.id};
+  await expect(issue(permit,async()=>{
+    check(token);
+    for(const patch of [{actorLink:true},{parent:{}},{actorId:"other"},{id:"other"}])
+      expect(()=>check({...token,...patch})).toThrow("Blocked");
+    throw Error("cancelled");
+  })).rejects.toThrow("cancelled");
+  expect(()=>check(token)).toThrow("Blocked");
+  await issue(permit,async()=>check(token));
 });
 
 it("checks creation, item retargeting, spellbooks and existing characters without accepting a player's approval",()=>{

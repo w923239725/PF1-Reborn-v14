@@ -7,6 +7,10 @@ import { syncSizes } from "../character/size-panel";
 // Combat flags replicate to everyone. Expose only anonymous state needed by the HUD.
 let cache:Record<string,string>={};
 let loading=false;
+const refreshed=new EventTarget();
+export function afterPrivateRefresh(resume:()=>void) {
+  refreshed.addEventListener("ready",resume,{once:true});
+}
 const authorized=()=>typeof game!=="undefined" && game.user?.isGM && game.settings.get(scope,"labGM")===game.user.id;
 export function publicParticipant(p:LabCombatant|undefined|null) {
   return !!p?.actor && !!p.token && !p.hidden && !p.token.hidden && !p.actor.system.secret && !p.actor.prototypeToken?.hidden;
@@ -82,6 +86,7 @@ export function initPrivateEvents() {
     loading=true;
     try {
       cache=await combatPrivate();
+      refreshed.dispatchEvent(new globalThis.Event("ready"));
       ui.combat?.render();
       if (game.ready) syncSizes();
       restoreCards({});
@@ -93,6 +98,7 @@ export function initPrivateEvents() {
     if (j.id==="RebornLedger0001" && j.pack==="world.rebornledger" && authorized()) {
       const previous=cache;
       cache=j.getFlag(scope,"combatPrivate")??{};
+      refreshed.dispatchEvent(new globalThis.Event("ready"));
       restoreCards(previous);
       ui.combat?.render();
     }

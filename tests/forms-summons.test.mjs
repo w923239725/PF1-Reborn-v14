@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { abilities, eligibleOrigin, evaluate, family, fingerprint, sources } from "../src/forms/catalog";
-import { batches, clearBatch, expired, issuedSummon, save, reverseBatch } from "../src/forms/batches";
+import { batches, clearBatch, expired, initExpiry, issuedSummon, save, reverseBatch } from "../src/forms/batches";
+import { initPrivateEvents, projected, readyForPrivate } from "../src/lab/private-events";
+import * as ledger from "../src/economy/ledger";
 import {reverse} from "../src/lab/battle-ledger";
 import {initWorkbench} from "../src/forms";
 import { execute, legal, position, range } from "../src/forms/execute";
@@ -154,6 +156,22 @@ it.each(["feat","health"])("P16.5A-R1 rechecks %s after asynchronous rolling",as
   await expect(execute(f.action,f.user)).rejects.toThrow();
   expect([f.tokens.size,f.actors.size,f.row.spent.length]).toEqual([1,1,0]);
 });
+it.each(["origin","x","y","width","height","level","elevation"])("P16.5A-R2 compensates a second placement with changed %s",async field=>{
+  const f=fixture(),first=await execute(f.action,f.user),create=f.scene.createEmbeddedDocuments;
+  const [original]=await batches();
+  f.scene.createEmbeddedDocuments=async(...args)=>{
+    const tokens=await create(...args);
+    if (field==="origin") f.t.x+=100;
+    else if (field==="level") tokens[0].level="other";
+    else tokens[0][field]++;
+    return tokens;
+  };
+  await expect(execute({...f.action,cell:{x:700,y:500},next:{id:first.id,index:1}},f.user)).rejects.toThrow();
+  expect(await batches()).toEqual([original]);
+  expect(f.tokens.size).toBe(2);
+  expect(issuedSummon(f.tokens.get(original.tokens[0]))).toBe(true);
+  expect(f.row.spent).toEqual([{id:first.id,spell:"summon-monster-3"}]);
+});
 it("P16.5A-R1 compensates only the new token after the second placement loses acknowledgement",async()=>{
   const f=fixture(),first=await execute(f.action,f.user);
   const next={...f.action,cell:{x:700,y:500},next:{id:first.id,index:1}};
@@ -211,6 +229,66 @@ function undoFixture(f) {
   f.row.spent=[{id:key,spell:row.debit.spell}];
   return {row,c,key,flags};
 }
+it("P16.5A-R2 waits for private combat history before pruning receipts or rolling back a committed cast",async()=>{
+  const f=fixture(),{row,c,flags}=undoFixture(f),hooks=[],cache={};
+  const rows=["released","refunded","building"].map((phase,i)=>{
+    const key=id(400+i),combat=id(500+i);
+    const event={...flags.events[0],id:key,private:true,clock:{round:1,turn:0}};
+    const view=projected(event);
+    expect(view.formBatch).toBeUndefined();
+    cache[combat+key]=JSON.stringify(event);
+    game.combats.push({...c,id:combat,getFlag:(_,k)=>k==="events"?[view]:undefined});
+    return {...row,phase,combat,id:key,debit:{...row.debit,id:key}};
+  });
+  game.combats.shift();
+  game.combat=game.combats[0];
+  game.ready=true;
+  f.row.spent=[rows[0],rows[2]].map(b=>({id:b.id,spell:b.debit.spell}));
+  await save(rows);
+  let release;
+  vi.spyOn(ledger,"combatPrivate").mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{if(name==="ready") hooks.push(fn);}});
+  vi.stubGlobal("ui",{notifications:{error:vi.fn()}});
+  vi.useFakeTimers();
+  try {
+    initPrivateEvents();initExpiry();
+    hooks.forEach(fn=>fn());
+    await vi.advanceTimersByTimeAsync(500);
+    expect(readyForPrivate(game.combat)).toBe(false);
+    const during=await batches();
+    release(cache);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(during).toEqual(rows);
+    expect(readyForPrivate(game.combat)).toBe(true);
+    expect((await batches()).map(b=>b.phase)).toEqual(["released","refunded","active"]);
+    await reverseBatch(rows[0].id,rows[0].combat);
+    await reverseBatch(rows[1].id,rows[1].combat);
+    expect(f.row.spent).toEqual([{id:rows[2].id,spell:rows[2].debit.spell}]);
+  } finally {vi.useRealTimers();}
+});
+it("P16.5A-R2 forwards the undo identity when the linked token has already left the scene",async()=>{
+  const f=fixture(),{row,c,key,flags}=undoFixture(f);
+  const a=f.actor,form={name:"Wolf",size:"medium",portrait:"icons/wolf.svg",source:`beast:${key}`};
+  a.uuid=`Actor.${a.id}`;a.img=form.portrait;a.system.activePolymorph=form;
+  let backup={scene:f.scene.id,token:f.t.id,actor:a.uuid,linked:true,form,
+    before:{width:1,height:1,portrait:"icons/hero.svg",texture:"icons/token.svg"}};
+  a.getFlag=(_,k)=>k==="formBackup"?backup:undefined;
+  const update=a.update;
+  a.update=async patch=>{
+    if (!patch.img) return update(patch);
+    a.img=patch.img;a.system.activePolymorph=patch["system.==activePolymorph"];
+    if ("flags.pf1-reborn.-=formBackup" in patch) backup=undefined;
+    return a;
+  };
+  f.tokens.delete(f.t.id);
+  c.turns=[{id:flags.events[0].source,actor:a,token:null}];
+  await save([row]);
+  await reverse(c,key);
+  expect(a.img).toBe("icons/hero.svg");
+  expect(a.system.activePolymorph).toBeNull();
+  expect(f.row.spent).toHaveLength(0);
+  expect(flags.events[0].phase).toBe("undone");
+});
 it("P16.5A-R1 restores the exact debit on combat undo after manual reversion",async()=>{
   const f=fixture(),{row,c,key}=undoFixture(f);
   await save([row]);

@@ -167,6 +167,8 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
         const [token]=await issue({id:tokenId,batch:b.id,actor:b.template,scene},()=>
           scene.createEmbeddedDocuments("Token",[{...data.toObject(),_id:tokenId}],{keepId:true}));
         if (!token || token.id!==tokenId || scene.tokens.get(tokenId)!==token ||
+            position(t)!==r.position || token.x!==cell.x || token.y!==cell.y || token.width!==width || token.height!==width ||
+            token.level!==t.level || token.elevation!==t.elevation ||
             !ownedToken(previous?{...b,tokens:[tokenId]}:b,token) || token.hidden || !token.actor?.testUserPermission(user,"OWNER"))
           throw new LabError("Uncertain");
         qualify();

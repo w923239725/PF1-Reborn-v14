@@ -82,6 +82,21 @@ function scene(linked=true) {
   return {t,c,flags,owner,actor,scenes};
 }
 const shape={size:"large",portrait:"icons/c.svg",texture:"icons/d.svg",name:"test",source:"gm"};
+it("P16.5A-R2 only exempts the matching form undo when the token has left combat",async()=>{
+  const {actor,c,scenes}=scene();
+  await setPolymorph(scenes[0].tokens[0],{...shape,source:"wild:batch"});
+  scenes.pop();
+  c.turns[0].token=null;
+  const event={id:"batch",phase:"undoing",formBatch:true};
+  c.getFlag=(_,key)=>key==="events"?[event]:undefined;
+  await expect(forms.restoreDetached(actor)).rejects.toThrow("Conflict");
+  await expect(forms.restoreDetached(actor,{combat:"other",id:"batch"})).rejects.toThrow("Conflict");
+  await expect(forms.restoreDetached(actor,{combat:c.id,id:"other"})).rejects.toThrow("Conflict");
+  expect(actor.img).toBe(shape.portrait);
+  await forms.restoreDetached(actor,{combat:c.id,id:"batch"});
+  expect(actor.img).toBe("icons/a.svg");
+  expect(actor.getFlag("pf1-reborn","formBackup")).toBeUndefined();
+});
 it("P16R1 preserves an intact 1.4.18 token-only form before scene cleanup",async()=>{
   const {t,actor,flags,scenes}=scene();
   flags.polymorph={scene:"x",token:"t",actor:actor.uuid,linked:true,

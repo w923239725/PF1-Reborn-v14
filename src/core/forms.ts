@@ -110,11 +110,20 @@ function appearance(data:z.infer<typeof backup>) {
     portrait:art.parse(form.portrait??before.portrait)};
 }
 const backupKey="formBackup";
-function checkPortrait(a:foundry.documents.Actor,data:z.infer<typeof backup>) {
+type FormUndo={combat?:string;id:string};
+function blockedByCombat(a:foundry.documents.Actor,undo?:FormUndo) {
+  return [...game.combats].some(c=>{
+    if (!pending(c) || !c.turns.some(p=>p.actor===a)) return false;
+    const e=undoCandidate(c);
+    return !(undo && c.id===undo.combat && e?.id===undo.id && e.formBatch && e.phase==="undoing" &&
+      a.system.activePolymorph?.source.endsWith(`:${undo.id}`));
+  });
+}
+function checkPortrait(a:foundry.documents.Actor,data:z.infer<typeof backup>,undo?:FormUndo) {
   requireDirector();
   if (a.isToken || game.actors.get(a.id)!==a || !data.linked || data.actor!==a.uuid ||
       !equal(a.system.activePolymorph,data.form) || a.img!==appearance(data).portrait ||
-      [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor===a))) throw conflict();
+      blockedByCombat(a,undo)) throw conflict();
 }
 function checkedForm(t:LabToken) {
   const a=live(t),data=backup.parse(t.getFlag(scope,"polymorph")),saved=a.getFlag(scope,backupKey);
@@ -162,7 +171,7 @@ async function writeActor(t:LabToken,img:string,shape:ActivePolymorph|null,data:
 }
 
 // Called under turnWrite, including after deleting the containing scene.
-export async function restoreDetached(a:foundry.documents.Actor) {
+export async function restoreDetached(a:foundry.documents.Actor,undo?:FormUndo) {
   requireDirector();
   const raw=a.getFlag(scope,backupKey);
   if (!raw) return;
@@ -173,7 +182,7 @@ export async function restoreDetached(a:foundry.documents.Actor) {
     if (!equal(token.getFlag(scope,"polymorph"),data) && !token.getFlag(scope,pendingKey)) throw conflict();
     return;
   }
-  checkPortrait(a,data);
+  checkPortrait(a,data,undo);
   if (!await a.update({img:data.before.portrait,"system.==activePolymorph":null,[`flags.${scope}.-=${backupKey}`]:null,
         ...(a.getFlag(scope,"formAttack")!=null && {[`flags.${scope}.-=formAttack`]:null})}) ||
       game.actors.get(a.id)!==a || a.img!==data.before.portrait || a.system.activePolymorph || a.getFlag(scope,backupKey))
@@ -204,16 +213,10 @@ export async function recoverForm(t:LabToken) {
 export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
   await turnWrite(()=>changeForm(t,value));
 }
-export async function changeForm(t:LabToken,value:ActivePolymorph|null,undo?:{combat?:string;id:string}) {
+export async function changeForm(t:LabToken,value:ActivePolymorph|null,undo?:FormUndo) {
     const a=live(t),owner=identity(t),prior=t.getFlag(scope,"polymorph");
-    const blocked=(c:Combat)=>{
-      if (!pending(c) || !c.turns.some(p=>p.actor===a)) return false;
-      const e=undoCandidate(c);
-      return !(undo && !value && c.id===undo.combat && e?.id===undo.id && e.formBatch && e.phase==="undoing" &&
-        a.system.activePolymorph?.source.endsWith(`:${undo.id}`));
-    };
     if ((value && t.parent!==game.scenes.active) || read(t) || t.getFlag(scope,pendingKey) || !unique(t) ||
-        [...game.combats].some(blocked)) throw conflict();
+        blockedByCombat(a,value?undefined:undo)) throw conflict();
     const current={width:t.width,height:t.height,texture:t.texture.src,portrait:a.img};
     const data=value?backup.parse({...owner,before:current,form:value}):backup.parse(prior);
     const saved=t.actorLink && a.getFlag(scope,backupKey);
