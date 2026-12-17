@@ -48,6 +48,12 @@ import { initDepth } from "./depth";
 import { initDefense } from "./defense";
 import { initActorLocales } from "./content/actor-locale";
 import { initPanels } from "./sdk/display";
+import { initHandoff, initQuarter, lootControls } from "./quarter";
+import { openParty } from "./quarter/panel";
+import { initBars, resetBars, toggleBarsLock } from "./hud/bars";
+import { initDirectories } from "./exchange/directories";
+import { initUX } from "./ux";
+import { report } from "./lab/authority";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -104,6 +110,7 @@ Hooks.once("init", () => {
     label: "Reborn.ItemSheet", types: ["gear"], makeDefault: true
   });
   initLab();
+  initHandoff();
   initPrivateEvents();
   initLoadouts();
   initOptions();
@@ -124,6 +131,7 @@ Hooks.once("init", () => {
   initRoutine(openRoutines);
   initSbc();
   initEconomy();
+  initQuarter();
   initChronicle();
   initRegions();
   initCards();
@@ -132,7 +140,7 @@ Hooks.once("init", () => {
   initArchives();
   initSizes();
   initMediaPicker();
-  initCompact((actor,bar)=>{formControl(actor,bar);followerControl(actor,bar);intentBar(actor,bar);});
+  initCompact((actor,bar)=>{formControl(actor,bar);followerControl(actor,bar);intentBar(actor,bar);lootControls(actor,bar);});
   initDashboard();
   initIntents();
   initDepth();
@@ -151,4 +159,7 @@ Hooks.once("init", () => {
   initHud();
   initActorLocales();
   initPanels();
+  initDirectories();
+  initBars();
+  initUX({openParty:()=>void openParty().catch(report),resetBars,toggleBarsLock});
 });

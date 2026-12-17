@@ -9,6 +9,7 @@ export const chronicleSettings={
 export const switches=[
   ["hudRangeRing","client",true],["fantasyCursor","client",false],
   ["gmPrep","world",true],
+  ["quartermaster","world",true],
   ["formsSummons","world",true],
   ["sbc","world",true],
   ["crafting","world",true],["economy","world",true],["externalTrade","world",false],
@@ -16,6 +17,11 @@ export const switches=[
   ["externalHUD","client",true],["diceBridge","client",false],["portraitBridge","client",true]
 ] as const;
 export const preferences=Object.freeze([
+  Object.freeze({key:"autoTracker",scope:"world",initial:true}),
+  Object.freeze({key:"loadMode",scope:"world",initial:"light"}),
+  Object.freeze({key:"uiScale",scope:"client",initial:"100"}),
+  Object.freeze({key:"highContrast",scope:"client",initial:false}),
+  Object.freeze({key:"glossary",scope:"client",initial:true}),
   Object.freeze({key:"reactionAlert",scope:"client",initial:"highlight"}),
   Object.freeze({key:"prerequisiteMode",scope:"world",initial:prereqModes[0]}),
   Object.freeze({key:"settlement",scope:"world",initial:"chat"}),

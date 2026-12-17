@@ -7,6 +7,7 @@ import { menuData, tools } from "./encounter";
 import { checkClear, clearEncounter } from "./generate";
 import { calibrate, checkGridUndo, restoreGrid } from "./grid";
 import { pairPanel, removeRegions } from "./pair";
+import { closeLootEncounter } from "./retire";
 
 async function gridPicker() {
   guard();
@@ -24,7 +25,7 @@ function undo(b:Batch) {
 }
 async function cleanup() {
   guard();
-  const {batches}=await readPrep();
+  const batches=(await readPrep()).batches.filter(b=>b.phase!=="retiring");
   if (!batches.length) return ui.notifications.info(say("没有待清理批次。","No batches to clear."));
   const labels={pair:say("通道","Passage"),grid:say("网格","Grid"),encounter:say("遭遇","Encounter")};
   const data=await input(say("清场 / 撤销","Clear / undo"),`<select name="batch">${batches.reverse().map(b=>
@@ -45,9 +46,26 @@ async function cleanup() {
   await undo(b);
   ui.notifications.info(say("已撤销。","Reverted."));
 }
+async function closeLootPicker() {
+  guard();
+  const batches=(await readPrep()).batches.filter(b=>b.kind==="encounter" && b.chest &&
+    (b.phase==="done" || b.phase==="retiring")).reverse();
+  if (!batches.length) {
+    ui.notifications.info(say("没有带宝箱的待结案遭遇。","No loot encounters to close."));
+    return;
+  }
+  const data=await input(say("保留收益并结案","Close encounter, keep loot"),
+    `<p>${say("分赃、扫库或清空宝箱后使用；中断的结案在此继续，不走撤销。",
+      "Use after distribution, sweep or emptying the chest. Resume an interrupted closure here, not through Undo.")}</p>`+
+    `<select name="loot">${batches.map(b=>`<option value="${b.chest}">${b.phase==="retiring"?"⚠ ":""}${esc(b.title)} · ${b.id.slice(-5)}</option>`).join("")}</select>`);
+  if (!data) return;
+  const {loot}=data;
+  if (typeof loot!=="string" || !batches.some(b=>b.chest===loot)) throw new LabError("Conflict");
+  await closeLootEncounter(loot);
+}
 async function encounter() {
   const menu=await menuData();
-  await encounterPanel(menu,tools(menu));
+  await encounterPanel(menu,{...tools(menu),retire:closeLootPicker});
 }
 function action(root:HTMLElement,key:string,title:string,run:()=>Promise<unknown>) {
   if (root.querySelector(`[data-prep="${key}"]`)) return;
@@ -77,6 +95,7 @@ export function initPrep() {
     summary.textContent=say("GM 备团百宝箱","GM prep");
     root.append(summary);
     action(root,"encounter",say("随机遭遇","Encounter"),encounter);
+    action(root,"retire",say("保留收益并结案","Close encounter, keep loot"),closeLootPicker);
     action(root,"pair",say("双向楼梯 / 传送门","Paired passage"),pairPanel);
     action(root,"grid",say("网格标定","Align grid"),gridPicker);
     action(root,"undo",say("清场 / 撤销","Clear / undo"),cleanup);

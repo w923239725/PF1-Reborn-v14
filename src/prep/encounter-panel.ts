@@ -367,6 +367,9 @@ function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => bo
     void commit(current.preview);
   });
   const footer = row(el("small", text("仅此按钮会生成。键盘可用空格触发。", "Only this button generates. Press Space to activate it.")), generate);
+  const closeLoot = tools.retire && button("retire-loot", text("保留收益并结案", "Close encounter, keep loot"),
+    () => { void retire(); });
+  if (closeLoot) footer.append(closeLoot);
   main.append(map, encounters);
   side.append(departure, environment, loot, saved);
   root.replaceChildren(summary, body, status, footer);
@@ -498,7 +501,16 @@ function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => bo
     body.disabled = busy;
     generate.disabled = busy || !current?.preview.roster.length;
     reroll.disabled = busy || !current;
+    if (closeLoot) closeLoot.disabled = busy;
     root.setAttribute("aria-busy", String(busy));
+  }
+  async function retire() {
+    if (!authorized() || !tools.retire) return;
+    busy=true;
+    syncBusy();
+    try { await tools.retire(); }
+    catch (error) { if (authorized()) feedback(error); }
+    finally { busy=false;if (authorized()) syncBusy(); }
   }
   async function persist(next: Presets, selection?: string) {
     if (!authorized()) return;
@@ -587,15 +599,17 @@ export async function encounterPanel(menu: Menu, tools: Tools): Promise<void> {
     buttons: [{ action: "cancel", label: text("关闭", "Close"), type: "button" }]
   });
   let open = true;
+  const lifetime = new AbortController();
   let root: HTMLElement | null = null;
   let finish!: () => void;
   const closed = new Promise<void>(resolve => {
     finish = resolve;
-    dialog.addEventListener("close", () => { open = false; finish(); });
+    dialog.addEventListener("close", () => { lifetime.abort(); open = false; finish(); });
   });
   const dismiss = () => {
     if (!open) return;
     open = false;
+    lifetime.abort();
     root?.replaceChildren();
     void dialog.close({ animate: false }).then(finish, finish);
   };
@@ -605,6 +619,7 @@ export async function encounterPanel(menu: Menu, tools: Tools): Promise<void> {
     catch { dismiss(); return false; }
   };
   try {
+    tools.watch?.(dismiss,lifetime.signal);
     await dialog.render({ force: true });
     root = dialog.element?.querySelector<HTMLElement>('[data-encounter="panel"]') ?? null;
     if (authorized()) {

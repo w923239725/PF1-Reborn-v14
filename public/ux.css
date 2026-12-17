@@ -1,0 +1,142 @@
+:root {
+  --reborn-ui-scale: 1;
+}
+
+[data-reborn-ui-zoom] :is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
+  .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+  .reborn-ux-pane, .reborn-ux-settings, [data-core-actor], [data-guard-panel], [data-targets-panel]):not(
+    :is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
+      .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+      .reborn-ux-pane, .reborn-ux-settings, [data-core-actor], [data-guard-panel], [data-targets-panel]) *) {
+  zoom: var(--reborn-ui-scale);
+}
+
+/* Floating elements keep their viewport coordinates and only scale their contents. */
+[data-reborn-ui-zoom] .pf1-reborn-dock { font-size: calc(13px * var(--reborn-ui-scale)); }
+[data-reborn-ui-zoom] .pf1-reborn-dock :is(.pf1-bar button, .pf1-lights button, .pf1-controls button, .pf1-tabs button) {
+  font-size: calc(12px * var(--reborn-ui-scale));
+}
+[data-reborn-ui-zoom] .pf1-reborn-dock :is(.pf1-badges span, .pf1-bar b) { font-size: calc(11px * var(--reborn-ui-scale)); }
+[data-reborn-ui-zoom] .pf1-reborn-dock :is(.pf1-vitals strong, .pf1-tip strong) { font-size: calc(15px * var(--reborn-ui-scale)); }
+[data-reborn-ui-zoom] :is(.pf1-ab-panel, .pf1-ab-launcher) { font-size: calc(1rem * var(--reborn-ui-scale)); }
+
+.reborn-ux-pane { display: grid; gap: .55em; }
+.reborn-ux-pane > label { display: grid; gap: .2em; }
+.reborn-ux-actions, .reborn-ux-settings { display: flex; flex-wrap: wrap; gap: .35em; }
+.reborn-ux-settings button { flex: 1 1 auto; }
+.reborn-ux-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45em;
+  padding: .45em;
+  border: 2px solid currentColor;
+}
+.reborn-ux-glossary {
+  display: none;
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  inline-size: max-content;
+  max-inline-size: min(30rem, calc(100vw - 8px));
+  padding: .4em .65em;
+  color: #fff;
+  background: #1a1b20;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: calc(.875rem * var(--reborn-ui-scale));
+}
+[data-reborn-glossary] .reborn-ux-glossary { display: block; }
+.reborn-tracker-guide-hud {
+  position: fixed;
+  z-index: 39;
+  left: 50%;
+  translate: -50% 0;
+  max-inline-size: calc(100vw - 1rem);
+  padding: .4em;
+  background: var(--color-bg, #181c25);
+  border: 1px solid var(--color-border, #b8a786);
+}
+.reborn-tracker-guide-hud button { font-size: calc(.875rem * var(--reborn-ui-scale)); }
+
+:root[data-reborn-high-contrast] :is(
+    .reborn-quarter, [data-reborn-directory-settings],
+    .reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
+    .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+    .pf1-reborn-dock, .pf1-reborn-actionbar, .pf1-ab-panel, .pf1-ab-launcher,
+    .reborn-ux-pane, .reborn-ux-settings, .reborn-ux-glossary, .reborn-tracker-guide-hud,
+    [data-core-actor], [data-guard-panel], [data-targets-panel]) {
+  --reborn-hc-bg: #111;
+  --reborn-hc-fg: #fff;
+  --reborn-hc-accent: #ffe28a;
+  --reborn-hc-control: #202020;
+  --reborn-hc-pass: #adffba;
+  --reborn-hc-fail: #ffbbbd;
+  --legacy-paper: var(--reborn-hc-bg);
+  --legacy-light: var(--reborn-hc-control);
+  --legacy-wash: var(--reborn-hc-control);
+  --legacy-ink: var(--reborn-hc-fg);
+  --legacy-muted: var(--reborn-hc-fg);
+  --legacy-rule: var(--reborn-hc-fg);
+  --legacy-bronze: var(--reborn-hc-accent);
+  --legacy-ring: var(--reborn-hc-accent);
+  --legacy-red: var(--reborn-hc-fail);
+  --legacy-pass: var(--reborn-hc-pass);
+  --legacy-pass-bg: var(--reborn-hc-control);
+  --legacy-fail-bg: var(--reborn-hc-control);
+  --reborn-f-ink: var(--reborn-hc-fg);
+  --reborn-f-gold: var(--reborn-hc-accent);
+  --reborn-f-line: var(--reborn-hc-fg);
+  --reborn-f-muted: var(--reborn-hc-fg);
+  --gold: var(--reborn-hc-accent);
+  --ink: var(--reborn-hc-fg);
+  --aqua: var(--reborn-hc-accent);
+  --panel: var(--reborn-hc-bg);
+  --tile: var(--reborn-hc-control);
+  --edge: 1px solid var(--reborn-hc-fg);
+  color-scheme: dark;
+  color: var(--reborn-hc-fg) !important;
+  background: var(--reborn-hc-bg) !important;
+  border-color: var(--reborn-hc-fg) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+:root[data-reborn-high-contrast] :is(
+    .reborn-quarter, [data-reborn-directory-settings],
+    .reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
+    .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+    .pf1-reborn-dock, .pf1-reborn-actionbar, .pf1-ab-panel, .reborn-ux-pane, .reborn-ux-settings,
+    .reborn-tracker-guide-hud, [data-core-actor], [data-guard-panel], [data-targets-panel])
+  :is(section, header, fieldset, details, summary, label, small, dt, dd, h2, h3, h4, button, input, select, textarea) {
+  background-color: var(--reborn-hc-control) !important;
+  background-image: none !important;
+  border-color: var(--reborn-hc-fg) !important;
+  color: var(--reborn-hc-fg) !important;
+  text-shadow: none !important;
+}
+
+:root[data-reborn-high-contrast] :is(
+    .reborn-quarter, [data-reborn-directory-settings],
+    .reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
+    .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+    .pf1-reborn-dock, .pf1-reborn-actionbar, .pf1-ab-panel, .reborn-ux-pane, .reborn-ux-settings,
+    .reborn-tracker-guide-hud, [data-core-actor], [data-guard-panel], [data-targets-panel])
+  :is(a, [aria-pressed="true"], [aria-selected="true"]):not(:disabled) {
+  color: var(--reborn-hc-accent) !important;
+}
+:root[data-reborn-high-contrast] :is(.reborn-resolution, .reborn-breakdown) :is(.passed, .reborn-result-success) {
+  color: var(--reborn-hc-pass) !important;
+}
+:root[data-reborn-high-contrast] :is(.reborn-resolution, .reborn-breakdown) :is(.failed, .reborn-result-failure) {
+  color: var(--reborn-hc-fail) !important;
+}
+:root[data-reborn-high-contrast] :is(
+    .reborn-quarter, [data-reborn-directory-settings],
+    .reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
+    .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+    .pf1-reborn-dock, .pf1-reborn-actionbar, .pf1-ab-panel, .reborn-ux-pane, .reborn-ux-settings,
+    .reborn-tracker-guide-hud, [data-core-actor], [data-guard-panel], [data-targets-panel]) :focus-visible {
+  outline: 3px solid var(--reborn-hc-accent) !important;
+  outline-offset: 2px;
+}

@@ -86,6 +86,7 @@
       "thorp":"Thorp","hamlet":"Hamlet","village":"Village","smallTown":"Small town",
       "largeTown":"Large town","smallCity":"Small city","largeCity":"Large city","metropolis":"Metropolis",
       "gmPrep":"GM preparation toolkit",
+      "quartermaster":"Enable quartermaster and attendance roster",
       "formsSummons":"Summoning and transformation workbench",
       "sbc":"Enable GM statblock importer (SBC)",
       "cash":"Coins only (enter amount next)","payment":"Amount to give","forgeRing":"Forge Ring",

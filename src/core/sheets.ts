@@ -12,6 +12,7 @@ import { byId } from "../spells/catalog";
 import { text as spellText } from "../spells/display";
 import { bindRegion, openCalculator, readHazard, saveHazard, triggerHazard, undoHazard } from "./hazard";
 import { saveWallet } from "./loot";
+import { availableBox, retire, sweep, urgent } from "../quarter/panel";
 import { attempt, canAttempt } from "../qol/identify";
 import { hazardSchema, type Hazard } from "./types";
 
@@ -344,6 +345,12 @@ function loot(view:View,mode:Mode) {
       cleanWallet(); return gear(a);
     },{write:true,redraw:true});
     if (mode==="trade") {
+      if (availableBox(a)) {
+        action(view,bar,"urgent",say("急用先拿","Take now"),()=>{cleanWallet();return urgent(a);},{trade:true,redraw:true});
+        action(view,bar,"sweep",say("剩余入库","Sweep to vault"),()=>{cleanWallet();return sweep(a);},{trade:true,redraw:true});
+        if (a.getFlag(scope,"prepBatch")) action(view,bar,"retire",say("保留收益结案","Retire encounter"),
+          ()=>{cleanWallet();return retire(a);},{trade:true,redraw:true});
+      }
       if (lootWallet(a) && disclosed(a,game.user)) action(view,bar,"divide",say("分配战利品","Divide loot"),()=>{
         if (!lootWallet(a) || !disclosed(a,game.user)) throw new LabError("Unavailable");
         cleanWallet(); return divide(a);

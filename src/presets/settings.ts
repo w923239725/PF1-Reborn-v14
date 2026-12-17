@@ -5,7 +5,9 @@ import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { pending } from "../lab/battle-state";
-import { equal } from "../economy/ledger";
+import { ensureSettled, equal } from "../economy/ledger";
+import { portableBars, validBars } from "../hud/bars-state";
+import { validDirectories } from "../exchange/directories";
 import { cursorDefault, preferences, prereqModes, reactionModes, themes } from "../preferences";
 import { validLocales, canonicalLanguage, isActorLocaleKey, type Locales } from "../content/locale";
 import { catalogById, publicName } from "../content/catalog";
@@ -36,6 +38,10 @@ const translations=z.record(z.string().refine(id=>ids.has(id)),z.strictObject({
   name:z.string().trim().min(1).max(256),description:z.string().max(50000).optional()
 }));
 const system=new Map<string,string>(preferences.map(p=>[p.key,p.scope]));
+// Capture consent belongs to the table, including its individual channels, never to a portable preset.
+for (const key of system.keys()) if (key.startsWith("chronicle")) system.delete(key);
+system.set("actionBars","client");
+system.set("mediaDirectories","world");
 const privateText=/(?:\b(?=[A-Za-z0-9]{16}\b)(?=\w*\d)(?=\w*[a-z])[a-z0-9]{16}\b|(?:Actor|Item|Scene|Token|User|JournalEntry|Compendium)\.[a-z0-9_-]+|https?:\/\/|(?:token|api.?key|password|secret)\s*[:=])/i;
 system.set("house","world");
 system.set("governance","world");
@@ -62,6 +68,10 @@ function allowed(r:Setting,local=false) {
   if (!s) return false;
   const v=r.value;
   if (r.module===scope) {
+    if (r.key==="actionBars") return validBars(v,local);
+    if (r.key==="mediaDirectories") return validDirectories(v);
+    if (r.key==="uiScale") return typeof v==="string" && ["90","100","115","130"].includes(v);
+    if (r.key==="loadMode") return v==="off" || v==="light" || v==="strict";
     if (r.key==="governance") return policySchema.safeParse(v).success;
     // Keep unavailable appearance IDs portable; the live appearance resolver supplies the fallback.
     if (r.key==="theme") return themes.some(theme=>theme===v) || extensionSkinId(v);
@@ -102,6 +112,10 @@ export function visibleValue(r:Setting) {
   return JSON.parse(JSON.stringify(r.value,(_,v)=>typeof v==="string"?publicName(v):v)) as Setting["value"];
 }
 function portable(r:Ref,value:unknown) {
+  if (r.module===scope && r.key==="actionBars") {
+    if (!validBars(value,true)) throw new LabError("Invalid");
+    return portableBars(value);
+  }
   if (r.module===scope && r.key==="house") {
     if (!value || typeof value!=="object" || !("entries" in value)) throw new LabError("Invalid");
     return {entries:value.entries};
@@ -171,8 +185,9 @@ export interface Change {before:Setting;after:Setting}
 function unique(rows:Setting[]) {
   if (new Set(rows.map(address)).size!==rows.length) throw new LabError("Conflict");
 }
-function preflight(changes:Change[]) {
+async function preflight(changes:Change[]) {
   unique(changes.map(c=>c.after));
+  if (changes.some(c=>c.after.module===scope && c.after.key==="externalTrade")) await ensureSettled();
   if (changes.some(c=>c.after.module===scope && c.after.key==="house") && [...game.combats].some(pending)) throw new LabError("Pending");
 }
 export function diff(rows:Setting[]) {
@@ -235,7 +250,7 @@ async function put(expected:Setting,target:Setting,local=false) {
 async function restore(s:Snapshot) {
   checkGM();
   const changes=s.changes;
-  preflight(changes);
+  await preflight(changes);
   let unknown=false;
   if (s.state==="applying" && s.cursor<changes.length) {
     const c=changes[s.cursor];
@@ -272,7 +287,7 @@ export async function rollback(expected:Snapshot) {
 export async function apply(changes:Change[]) {
   await turnWrite(async()=>{
     checkGM();
-    preflight(changes);
+    await preflight(changes);
     const prior=saved();
     if (prior && prior.state!=="done") throw new LabError("Pending");
     if (!changes.length || !equal(changes,diff(changes.map(c=>c.after)))) throw new LabError("Conflict");

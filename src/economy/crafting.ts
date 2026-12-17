@@ -6,7 +6,9 @@ import { available, slotKey, spendSlot } from "../spells/books";
 import { casting } from "../character/daily";
 import { byId, liveSpells } from "../spells/catalog";
 import { classes } from "../spells/schema";
-import { addGoods, equal, goods, jobs, quantityStep, sameGoods, walletStep } from "./ledger";
+import { account, addGoods, equal, goods, jobs, quantityStep, sameGoods, walletStep } from "./ledger";
+import { attends, chest, packing, pc, projectJob } from "../quarter/state";
+import { scope } from "../lab/authority";
 import type { Draft, Entry, Job, Step } from "./ledger";
 import { basic, gold, itemDC, price, quote } from "./pricing";
 import type { Recipe } from "./pricing";
@@ -62,20 +64,23 @@ export function estimate(a:Actor,d:Design) {
   const q=quote(d.recipe,qualification(a,d),base);
   return {q,original:item?{id:item.id,goods:goods(item)}:undefined};
 }
-export function schedule(a:Actor,d:Design,id:string):Draft {
+export function schedule(a:Actor,d:Design,id:string,team?:{vault:Actor;recipient:Actor}):Draft {
   if (d.recipe.spell && (decision()({contentId:d.recipe.spell}).reason ||
       !liveSpells().some(s=>s.id===d.recipe.spell))) throw new LabError("Blocked");
   if (!d.name.trim() || !Number.isSafeInteger(d.start) || d.start<0 || d.name.length>100 || d.reason.length>240) throw new LabError("Invalid");
   if (d.properties && (!Number.isFinite(d.properties.weight) || d.properties.weight!<0 || d.properties.weight!>1000000)) throw new LabError("InvalidNumber");
   const {q,original}=estimate(a,d);
   if (q.exceptions.length && !d.reason.trim()) throw new LabError("Blocked");
-  const steps:Step[]=[walletStep(a,-q.cost)];
+  if (team && (original || d.material || !chest(team.vault) || team.vault.type!=="loot" ||
+    !pc(team.recipient) || !attends(team.recipient))) throw new LabError("Blocked");
+  const steps:Step[]=[walletStep(team?.vault??a,-q.cost)];
   if (original) steps.push(quantityStep(a,original.id,-1,id));
   if (d.material) {
     if (!Number.isSafeInteger(d.material.quantity) || d.material.quantity<=0) throw new LabError("Invalid");
     steps.push(quantityStep(a,d.material.id,-d.material.quantity,id));
   }
   const job:Job={id,name:d.name,actor:a.id,state:"queued",recipe:d.recipe,quote:q,start:d.start,hours:0,
+    ...(team && {funding:team.vault.id,recipient:team.recipient.id}),
     ...(d.properties && {properties:d.properties}),...(d.material && {materialImage:goods(a.items.get(d.material.id)!)}),
     reason:d.reason.trim(),day:null,...(original && {original}),...(d.material && {material:d.material})};
   return {job,steps,summary:`${t("schedule")} · ${a.name} · ${d.name} · ${gold(q.cost)} · ${q.hours} h · ${job.reason}`};
@@ -126,7 +131,9 @@ export function progress(a:Actor,prior:Job,log:Entry[],op:Operation,hours=0,chec
   };
   if (op==="cancel") {
     if (!job.hours) {
-      steps.push(walletStep(a,job.quote.cost));
+      const payer=job.funding?account(job.funding):a;
+      if (job.funding && (!chest(payer) || payer.type!=="loot")) throw new LabError("Conflict");
+      steps.push(walletStep(payer,job.quote.cost));
       if (job.original) releaseBase();
       if (job.material) {
         const step=quantityStep(a,job.material.id,job.material.quantity,"",job.id);
@@ -162,7 +169,9 @@ export function progress(a:Actor,prior:Job,log:Entry[],op:Operation,hours=0,chec
       if (!Number.isSafeInteger(check) || check===undefined) throw new LabError("InvalidNumber");
       job.check=check;
       if (check>=job.quote.dc) {
-        const product=output(a,job);
+        const recipient=job.recipient?account(job.recipient):a;
+        if (job.recipient && (!pc(recipient) || !attends(recipient))) throw new LabError("Conflict");
+        const product=output(recipient,job);
         steps.push(product);
         if (product.kind==="item") job.result=product.id;
         job.state="complete";
@@ -174,6 +183,14 @@ export function progress(a:Actor,prior:Job,log:Entry[],op:Operation,hours=0,chec
   } else throw new LabError("Blocked");
   if (job.material && job.hours && ["complete","failed","cancelled"].includes(job.state)) {
     steps.push(quantityStep(a,job.material.id,0,"",job.id));
+  }
+  if (job.funding) {
+    const vault=account(job.funding),before=vault.getFlag(scope,"packing");
+    if (!chest(vault) || vault.type!=="loot" || typeof before!=="string") throw new LabError("Conflict");
+    const pack=packing(vault);
+    if (!pack.work?.[job.id]) throw new LabError("Conflict");
+    projectJob(pack,job);
+    steps.push({kind:"packing",actor:vault.id,before,after:JSON.stringify(pack)});
   }
   return {job,steps,summary:`${t(op)} · ${a.name} · ${job.name} · ${job.hours}/${job.quote.hours} h · ${t(job.state)} `+
     (job.check===undefined?"":`${job.check} / DC ${job.quote.dc}`)};

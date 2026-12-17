@@ -22,6 +22,7 @@ import { wildKey } from "./batches";
 import { examples, samplePack, sampleRefs } from "./library";
 import { opposed, quantity, smiteHint, summonDefenses, templateFor, type Template } from "./mechanics";
 import { shapeFor } from "./shapes";
+import { candidateSnapshot, freshCandidateActor, readableCandidateActor, readableCandidatePack } from "./candidates";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
 export const enabled=()=>game.settings.get(scope,"formsSummons")===true;
@@ -129,57 +130,91 @@ function supportedModes(c:Creature) {
     if (shapeFor(c,mode,tier)) modes.add(mode);
   return modes;
 }
-export async function sources(user:LabUser):Promise<Source[]> {
+const selections=new WeakMap<LabUser,{entry:string;verify?:()=>void}>();
+// The executor already reads sources under the turn writer. Scope the requested
+// row to that invocation, so it can re-read the one original rather than every pack.
+export async function withLiveFormSource<T>(user:LabUser,entry:string,run:(verify:()=>void)=>Promise<T>) {
+  if (selections.has(user)) throw new LabError("Conflict");
+  const selection:{entry:string;verify?:()=>void}={entry};
+  selections.set(user,selection);
+  try {return await run(()=>selection.verify?.());}
+  finally {selections.delete(user);}
+}
+function formCandidate(doc:Actor,pack:LabPack,user:LabUser) {
+  const s=doc.system,proto=doc.prototypeToken;
+  if (!readableCandidateActor(doc,user) || doc.type!=="npc" || s.secret!==false || s.bond || s.masterLink || s.venue!=="none" ||
+      !(proto?.hidden===false || proto?.hidden===undefined && proto?.schema?.has("hidden")===false)) return;
+  const ref=creatureSchema.safeParse(s.creature),source=packEntry(pack.collection,doc.id);
+  if (!ref.success || !ref.data.contentId ||
+      (source?source.type!=="npc" || source.contentId!==ref.data.contentId || ref.data.sourcePack && source.sourcePack!==ref.data.sourcePack:
+        ref.data.sourcePack || !pack.collection.startsWith("world."))) return;
+  const template=readTemplate(doc.getFlag(scope,"formTemplate"),ref.data.contentId);
+  if (template) return {pack:pack.collection,id:doc.id,template,ref:ref.data,source};
+}
+async function formDocuments(pack:LabPack,user:LabUser,ids:string[]) {
+  const docs:Actor[]=[];
+  if (pack.getDocuments && ids.length>1) {
+    const byId=new Map<string,Actor>();
+    for (let offset=0;offset<ids.length;offset+=100) {
+      if (!readableCandidatePack(pack,user)) throw new LabError("Conflict");
+      for (const doc of await pack.getDocuments({_id__in:ids.slice(offset,offset+100)})) byId.set(doc.id,doc);
+    }
+    for (const id of ids) {
+      const doc=byId.get(id);
+      if (doc) docs.push(doc);
+    }
+  } else for (const id of ids) {
+    if (!readableCandidatePack(pack,user)) throw new LabError("Conflict");
+    const doc=await pack.getDocument(id);
+    if (doc && doc.id===id && "prototypeToken" in doc) docs.push(doc);
+  }
+  return docs;
+}
+export async function sourceSnapshot(user:LabUser,entry?:string,freshAll=false) {
   const policy=readPolicy(),check=decision(policy,undefined,user);
   const rows:Source[]=[];
   const disabled=new Set([...policy.disabledPacks,...policy.bans.filter(b=>b.kind==="pack").map(b=>b.id)]);
-  const readable=(pack:LabPack)=>game.packs.get(pack.collection)===pack && pack.visible &&
-    pack.testUserPermission(game.user,"OBSERVER") && pack.testUserPermission(user,"OBSERVER");
-  const pending=new Map<LabPack,string[]>();
-  for (const pack of game.packs) {
-    if (pack.documentName!=="Actor" || !readable(pack)) continue;
-    const index=await pack.getIndex({fields:["type"]});
-    pending.set(pack,[...index].filter(row=>!row.type || row.type==="npc").map(row=>row._id));
+  const snapshot=candidateSnapshot(user,policy);
+  const [collection,key]=entry?.split(":")??[];
+  const original=collection && collection!==samplePack?snapshot.packs.find(p=>p.collection===collection):undefined;
+  if (collection && collection!==samplePack && (!original || !/^[A-Za-z0-9]{16}$/.test(key))) throw new LabError("Blocked");
+  // Populate every readable index before resolving documents or replacements.
+  const locators=new Map<LabPack,string[]>();
+  for (const pack of snapshot.packs) {
+    const read=async()=>[...await pack.getIndex({fields:["type"]})].filter(row=>!row.type || row.type==="npc").map(row=>row._id);
+    locators.set(pack,await (freshAll?read():snapshot.load(pack,"forms-index",read)));
   }
-  // An index is a locator, not permission or a complete mechanical template.
-  const documents=new Map<LabPack,Actor[]>();
-  for (const [pack,ids] of pending) {
-    const docs:Actor[]=[];
-    if (pack.getDocuments && ids.length>1) {
-      const byId=new Map<string,Actor>();
-      for (let offset=0;offset<ids.length;offset+=100) {
-        if (!readable(pack)) throw new LabError("Conflict");
-        for (const doc of await pack.getDocuments({_id__in:ids.slice(offset,offset+100)})) byId.set(doc.id,doc);
-      }
-      for (const id of ids) {
-        const doc=byId.get(id);
-        if (doc) docs.push(doc);
-      }
-    } else for (const id of ids) {
-      if (!readable(pack)) throw new LabError("Conflict");
-      const doc=await pack.getDocument(id);
-      if (doc && doc.id===id && "prototypeToken" in doc) docs.push(doc);
-    }
-    documents.set(pack,docs);
+  snapshot.verify();
+  const documents=new Map<LabPack,{doc:Actor;row:NonNullable<ReturnType<typeof formCandidate>>}[]>();
+  for (const [pack,ids] of locators) {
+    const read=async()=>(await formDocuments(pack,user,ids)).flatMap(doc=>{
+      const row=formCandidate(doc,pack,user);
+      return row?[{doc,row}]:[];
+    });
+    documents.set(pack,await (freshAll?read():snapshot.load(pack,"forms",read)));
   }
+  const live=original && await freshCandidateActor(original,key,user);
+  snapshot.verify();
+  const originalProof=live && original && formCandidate(live,original,user);
+  const signed=originalProof && digest(originalProof);
+  const verify=()=>{
+    snapshot.verify();
+    if (live && original && (!signed || digest(formCandidate(live,original,user)??null)!==signed ||
+        original.index && !original.index.has(live.id))) throw new LabError("Conflict");
+  };
   const allowed=new Set<Extension>();
   const candidates=[];
   for (const [pack,docs] of documents) {
-    if (!readable(pack)) throw new LabError("Conflict");
-    for (const doc of docs) {
-      const s=doc.system,proto=doc.prototypeToken;
-      if (!doc.visible || !doc.testUserPermission(user,"OBSERVER") || !doc.testUserPermission(game.user,"OBSERVER") ||
-          doc.type!=="npc" || s.secret!==false || s.bond || s.masterLink || s.venue!=="none" ||
-          !(proto.hidden===false || proto.hidden===undefined && proto.schema?.has("hidden")===false)) continue;
-      const ref=creatureSchema.safeParse(s.creature),source=packEntry(pack.collection,doc.id);
-      if (!ref.success || !ref.data.contentId ||
-          (source?source.type!=="npc" || source.contentId!==ref.data.contentId || ref.data.sourcePack && source.sourcePack!==ref.data.sourcePack:
-            ref.data.sourcePack || !pack.collection.startsWith("world."))) continue;
-      const template=readTemplate(doc.getFlag(scope,"formTemplate"),ref.data.contentId);
-      if (!template) continue;
-      if (source) allowed.add(source);
-      candidates.push({pack:pack.collection,id:doc.id,template,ref:ref.data,source});
+    for (const {doc,row} of docs) {
+      if (live && pack===original && live.id===doc.id || pack.index && !pack.index.has(doc.id) ||
+          !readableCandidateActor(doc,user)) continue;
+      if (row.source) allowed.add(row.source);
+      candidates.push(row);
     }
+  }
+  if (originalProof) {
+    if (originalProof.source) allowed.add(originalProof.source);
+    candidates.push(originalProof);
   }
   // Follow replacement ancestry before filtering out the intermediate pack.
   const remaining=new Map(examples.map(c=>[normalize(c.name),{modes:supportedModes(c),packs:new Map([[samplePack,0]])}]));
@@ -205,13 +240,20 @@ export async function sources(user:LabUser):Promise<Source[]> {
       rows.push({c,id:`${pack}:${id}${key?`:${key}`:""}`,local:suffix?`${local??c.name} (${suffix})`:local,reason});
     }
   }
-  if (JSON.stringify(policy)!==JSON.stringify(readPolicy())) throw new LabError("Conflict");
   for (const [i,c] of examples.entries()) {
     const {modes,packs}=remaining.get(normalize(c.name))!;
     if (modes.size) rows.push({c,id:`${samplePack}:${c.contentId}`,reason:check(sampleRefs[i]).reason,
       ...(packs.size>1 && {modes})});
   }
-  return rows;
+  snapshot.verify();
+  return {rows,verify};
+}
+export async function sources(user:LabUser):Promise<Source[]> {
+  const selection=selections.get(user);
+  // An unscoped caller has not identified an original to refresh selectively.
+  const result=await sourceSnapshot(user,selection?.entry,!selection);
+  if (selection) selection.verify=result.verify;
+  return result.rows;
 }
 export function artwork(c:Creature) {
   const art=lookupArt({contentId:c.contentId,name:c.name});

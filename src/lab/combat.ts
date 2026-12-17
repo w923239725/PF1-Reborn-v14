@@ -1,6 +1,6 @@
 import { actions, budget, initiativeOrder } from "../rules/turn";
 import type { Action } from "../rules/turn";
-import { checkGM, report, scope } from "./authority";
+import { checkGM, report, requireDirector, scope, writerEpoch } from "./authority";
 import { LabError } from "./settlement";
 import { chooseRoute, routeLabel, travel, validateTravel } from "./movement";
 import {
@@ -22,6 +22,9 @@ import { interrupt } from "./clock";
 import { readyForPrivate } from "./private-events";
 import { actionBar } from "./actions";
 import { searchable } from "../library";
+import { autoTrackerOn, fullGM, say, write } from "../ux/settings";
+import { canAutoTrack } from "../ux/policy";
+import { renderTrackerGuideHud, trackerGuideButton, type TrackerGuide } from "../hud/turn";
 
 class RebornCombat extends foundry.documents.Combat {
   protected override _sortCombatants(a: LabCombatant, b: LabCombatant) {
@@ -111,21 +114,118 @@ export async function declare(turn: ActiveTurn, kind: Action, external=false) {
   else await requestAction(intent);
 }
 
+type Combat = foundry.documents.Combat;
+const trackerFlag = `flags.${scope}.turnTracker`;
+
+async function setTracker(combat: Combat, expected: unknown, enabled: boolean) {
+  requireDirector();
+  if (game.combat !== combat || !combat.active || combat.getFlag(scope, "turnTracker") !== expected ||
+      !readyForPrivate(combat) || pending(combat)) throw new LabError("StaleTurn");
+  const value = enabled ? foundry.utils.randomID() : false;
+  const saved = await combat.update({[trackerFlag]: value});
+  if (!saved || combat.getFlag(scope, "turnTracker") !== value) throw new LabError("Uncertain");
+}
+
+function trackerGuide(combat: Combat | null): TrackerGuide | undefined {
+  const gm = game.settings.get(scope, "labGM");
+  if (!combat?.active || combat !== game.combat || !fullGM() || !game.socket.connected ||
+      gm && gm !== game.user.id || combat.getFlag(scope, "turnTracker") ||
+      !readyForPrivate(combat) || pending(combat)) return;
+  const expected = combat.getFlag(scope, "turnTracker");
+  return {key: JSON.stringify([combat.id, gm, expected]), claim: !gm, run: async () => {
+    if (!gm && !await foundry.applications.api.DialogV2.confirm({
+      window: {title: say("指定战斗裁定 GM", "Assign combat adjudicator")}, rejectClose: false,
+      content: `<p>${say("把本世界的战斗裁定权限指定给自己，并为当前遭遇开启追踪？",
+        "Assign yourself as this world’s combat adjudicator and enable tracking for the current encounter?")}</p>`
+    })) return;
+    await turnWrite(async () => {
+      if (game.combat !== combat || game.settings.get(scope, "labGM") !== gm ||
+          combat.getFlag(scope, "turnTracker") !== expected || !trackerGuide(combat)) throw new LabError("StaleTurn");
+      if (!gm) await write("labGM", game.user.id);
+      await setTracker(combat, expected, true);
+    });
+  }};
+}
+
+function refreshTrackerGuideHud() {
+  if (!game.ready) return;
+  try {
+    const combat = game.combat;
+    renderTrackerGuideHud(combat?.started && game.settings.get(scope, "nativeHUD") ? trackerGuide(combat) : undefined);
+  } catch (error) {
+    renderTrackerGuideHud();
+    report(error);
+  }
+}
+
+function initAutoTracker() {
+  type Start = {round: number; turn: number};
+  type Options = {rebornTrackerStart?: true};
+  const hooks = Hooks as unknown as {
+    on(event: "combatStart", handler: (combat: Combat, start: Start) => void): void;
+    on(event: "preUpdateCombat" | "updateCombat", handler: (combat: Combat, changes: Partial<Start>, options: Options) => void): void;
+  };
+  const starting = new WeakMap<Combat, Start>();
+  hooks.on("combatStart", (combat, start) => {
+    if (!combat.started && start.round === 1) starting.set(combat, {...start});
+  });
+  // combatStart itself only fires on the initiating client. Pass the start marker with the native update.
+  hooks.on("preUpdateCombat", (combat, changes, options) => {
+    const start = starting.get(combat);
+    if (!start) return;
+    starting.delete(combat);
+    if (!combat.started && changes.round === start.round && (changes.turn ?? combat.turn) === start.turn)
+      options.rebornTrackerStart = true;
+  });
+  const handled = new WeakSet<Combat>();
+  const enable = (combat: Combat) => {
+    if (!game.ready || handled.has(combat) || !fullGM() || game.settings.get(scope, "labGM") !== game.user.id ||
+        !game.user.active || !game.socket.connected) return;
+    try {
+      const epoch = writerEpoch();
+      const tracker = combat.getFlag(scope, "turnTracker");
+      if (!canAutoTrack({enabled: autoTrackerOn(), designated: true, active: game.combat === combat && combat.active,
+        started: combat.started, initialRound: combat.round === 1, tracker,
+        ready: readyForPrivate(combat) && !pending(combat)})) return;
+      handled.add(combat);
+      void turnWrite(async () => {
+        if (writerEpoch() !== epoch || !autoTrackerOn() || combat.round !== 1 || !combat.started ||
+            combat.getFlag(scope, "turnTracker") !== undefined) return;
+        await setTracker(combat, undefined, true);
+      }).catch(report);
+    } catch (error) { report(error); }
+  };
+  hooks.on("updateCombat", (combat: Combat, changes: Partial<Start>, options?: Options) => {
+    if (options?.rebornTrackerStart && changes.round === 1) enable(combat);
+  });
+  // The post-update transition also handles clients that do not receive custom operation options.
+  Hooks.on("combatTurnChange", (combat: Combat, prior: {round: number}, next: {round: number}) => {
+    if (prior.round === 0 && next.round === 1) enable(combat);
+  });
+}
+
 function renderTracker(combat: foundry.documents.Combat | null, html: HTMLElement) {
   html.querySelector(".reborn-turn")?.remove();
   if (combat && !readyForPrivate(combat)) return;
   const header = html.querySelector(".combat-tracker-header");
   const gm = game.settings.get(scope, "labGM");
-  const designated = game.user.isGM && gm === game.user.id;
+  const designated = fullGM() && gm === game.user.id;
   if (game.user.isGM) {
     const stamp = designated ? currentStamp() : undefined;
     for (const b of html.ownerDocument.querySelectorAll<HTMLButtonElement>("button[data-reborn-turn][data-turn-stamp]")) {
       b.disabled = b.hasAttribute("aria-busy") || b.dataset.turnStamp !== stamp;
     }
   }
-  if (!header || !gm || !combat || combat !== game.combat || (game.user.isGM && !designated)) return;
+  if (!header || !combat || combat !== game.combat) return;
   const panel = html.ownerDocument.createElement("section");
   panel.className = "reborn-turn";
+  const guide = trackerGuide(combat);
+  if (guide) {
+    trackerGuideButton(panel, guide);
+    header.after(panel);
+    return;
+  }
+  if (!gm || game.user.isGM && !designated) return;
   if (pending(combat)) {
     if (designated) {
       button(panel, "Recover", () => recover(combat));
@@ -135,13 +235,7 @@ function renderTracker(combat: foundry.documents.Combat | null, html: HTMLElemen
   }
   const enabled = combat.getFlag(scope, "turnTracker");
   if (designated) {
-    button(panel, enabled ? "Disable" : "Enable", () => turnWrite(async () => {
-      checkGM();
-      if (game.combat !== combat || combat.getFlag(scope, "turnTracker") !== enabled) throw new LabError("StaleTurn");
-      const value = enabled ? null : foundry.utils.randomID();
-      const saved = await combat.update({ [`flags.${scope}.turnTracker`]: value });
-      if (!saved || combat.getFlag(scope, "turnTracker") !== value) throw new LabError("Uncertain");
-    }));
+    if (enabled) button(panel, "Disable", () => turnWrite(() => setTracker(combat, enabled, false)));
     const tied = combat.turns.some((c, i) => i > 0 && c.initiative !== null &&
       c.initiative === combat.turns[i - 1].initiative &&
       c.actor?.system.initiative === combat.turns[i - 1].actor?.system.initiative);
@@ -231,6 +325,16 @@ function renderTracker(combat: foundry.documents.Combat | null, html: HTMLElemen
 export function initCombat() {
   CONFIG.Combat.initiative.formula = "1d20 + @initiative";
   CONFIG.Combat.documentClass = RebornCombat;
+  initAutoTracker();
+  const guideEvents = ["ready", "canvasReady", "updateCombat", "createCombat", "deleteCombat",
+    "userConnected", "updateUser", "renderHotbar", "collapseSidebar"] as const;
+  const guideHooks = Hooks as unknown as {
+    on(event: typeof guideEvents[number], callback: () => void): void;
+  };
+  for (const event of guideEvents) guideHooks.on(event, refreshTrackerGuideHud);
+  for (const event of ["createSetting", "updateSetting", "deleteSetting"] as const) Hooks.on(event, ({key}) => {
+    if (key === `${scope}.labGM` || key === `${scope}.nativeHUD`) refreshTrackerGuideHud();
+  });
   Hooks.on("moveToken", (token, move) => {
     if (!game.user.isGM || game.settings.get(scope, "labGM") !== game.user.id ||
         !["dragging", "keyboard"].includes(move.method) || move.pending.waypoints.length) return;
@@ -243,6 +347,7 @@ export function initCombat() {
   Hooks.on("renderCombatTracker", (app, html) => {
     try {
       renderTracker(app.viewed, html);
+      refreshTrackerGuideHud();
     } catch (error) {
       report(error);
     }

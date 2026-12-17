@@ -86,6 +86,7 @@
       "thorp":"聚居点","hamlet":"小村落","village":"村庄","smallTown":"小镇",
       "largeTown":"大镇","smallCity":"小城市","largeCity":"大城市","metropolis":"都会",
       "gmPrep":"GM 备团百宝箱",
+      "quartermaster":"启用团队大管家与出席名单",
       "formsSummons":"召唤与变形工作台",
       "sbc":"启用 GM 数据块导入器（SBC）",
       "cash":"仅转钱（下一步填写金额）","payment":"转出金额","forgeRing":"锻造戒指",

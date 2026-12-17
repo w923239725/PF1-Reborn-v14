@@ -5,9 +5,11 @@ import { AmbiguousGear, limitedGear, movedUses, requireWholeGear } from "../lab/
 import { cn } from "../character/actor";
 import { appearance } from "../qol/appearance";
 import { disclosed, searchable } from "../library";
-import { assertInventory, assertNative, account, addGoods, commit, equal, goods, quantityStep, sealRoute, walletStep } from "./ledger";
+import { assertInventory, assertNative, account, addGoods, commit, equal, goods, quantityStep, sealRoute } from "./ledger";
 import type { Draft, Step } from "./ledger";
 import { cp, gold, total } from "./pricing";
+import { payCoins } from "../quarter/load";
+import { attends } from "../quarter/state";
 import type { Actor } from "../character/actor";
 import { confirm, esc } from "../spells/display";
 
@@ -73,7 +75,7 @@ export function transfer(from:Actor,to:Actor,itemId:string,quantity:number,price
   const techniqueUses=movedUses(item,to);
   if (techniqueUses) source.after=null;
   const steps:Step[]=[source];
-  if (price) steps.push(walletStep(to,-price),walletStep(from,price));
+  if (price) steps.push(...pay(to,from,price).steps);
   steps.push(addGoods(to,{...value,...(techniqueUses && {flags:{...value.flags,techniqueUses}}),
     system:{...value.system,quantity,equipped:false,carried:true}}));
   return {steps,summary:`${from.name} → ${to.name} · ${item.name} × ${quantity} · ${gold(price)}`};
@@ -83,16 +85,28 @@ export function pay(from:Actor,to:Actor,amount:number):Draft {
   assertInventory(from);assertInventory(to);
   if (from.id===to.id || !amount) throw new LabError("Invalid");
   cp.parse(amount);
-  return {summary:`${from.name} → ${to.name} · ${gold(amount)}`,steps:[walletStep(from,-amount),walletStep(to,amount)]};
+  const [out,incoming]=payCoins(from.system.wallet,to.system.wallet,amount);
+  return {summary:`${from.name} → ${to.name} · ${gold(amount)}`,steps:[
+    {kind:"wallet",actor:from.id,before:{...from.system.wallet},after:out},
+    {kind:"wallet",actor:to.id,before:{...to.system.wallet},after:incoming}]};
 }
 
 export function split(from:Actor,players:Actor[]):Draft {
   venue(from,"loot");
   if (!players.length || new Set(players.map(p=>p.id)).size!==players.length ||
-      players.some(p=>p.type!=="character" || p===from)) throw new LabError("Invalid");
+      players.some(p=>p.type!=="character" || p===from || !attends(p))) throw new LabError("Invalid");
   const value=total(from.system.wallet);
   const share=Math.floor(value/players.length);
-  const steps:Step[]=share?[walletStep(from,-share*players.length),...players.map(p=>walletStep(p,share))]:[];
+  const steps:Step[]=[];
+  if (share) {
+    let cash={...from.system.wallet};
+    for (const p of players) {
+      const [left,after]=payCoins(cash,p.system.wallet,share);
+      steps.push({kind:"wallet",actor:p.id,before:{...p.system.wallet},after});
+      cash=left;
+    }
+    steps.unshift({kind:"wallet",actor:from.id,before:{...from.system.wallet},after:cash});
+  }
   const lines=[`${from.name} → ${players.map(p=>p.name).join(", ")} · ${t("each")} ${gold(share)} · ${t("remainder")} ${value%players.length} cp`];
   for (const item of from.items) {
     if (item.type!=="gear" || item.system.equipped || item.system.reserved || !item.system.quantity) continue;

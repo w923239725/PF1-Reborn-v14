@@ -17,7 +17,7 @@ import { basic } from "../src/economy/pricing";
 import { getActorSummary } from "../src/summaries";
 import { searchCatalog } from "../src/content/search";
 import { search } from "../src/library";
-import { gearLabel } from "../src/character/sheet";
+import { gearLabel, initCharacter } from "../src/character/sheet";
 import { itemView } from "../src/content/view";
 import { project } from "../src/lifecycle";
 import { timedBonuses, timedSpells } from "../src/time/effects";
@@ -26,6 +26,11 @@ import { energyTypes } from "../src/rules/mitigation";
 import { tradable, transfer } from "../src/economy/trade";
 import { emptyPolicy } from "../src/governance/policy";
 import { initialSurvival } from "../src/depth/rules";
+import { approve as approveTeam, configure, propose } from "../src/quarter/orders";
+import { assets } from "../src/quarter/panel";
+import { attends, burden, packing, roster } from "../src/quarter/state";
+import { progress } from "../src/economy/crafting";
+import { allowHandoff, sealCustody } from "../src/economy/ledger";
 
 const id=n=>String(n).padStart(16,"0"),copy=structuredClone,scope="pf1-reborn";
 const collection=values=>Object.assign(values,{get:id=>values.find(v=>v.id===id)});
@@ -54,6 +59,7 @@ function fixture(){
         else (this.flags??={})[k]=copy(value);
       }
       if(data["system.timed.entries"])this.system.timed.entries=copy(data["system.timed.entries"]);
+      if(data["system.wallet"])this.system.wallet=copy(data["system.wallet"]);
       for(const k of Object.keys(data))if(k.startsWith("system.spellSlots."))this.system.spellSlots[k.split(".")[2]].spent=copy(data[k]);
       return this;
     }
@@ -100,6 +106,175 @@ function fixture(){
     scroll.system.quantity,...actors.map(a=>a.system.timed.entries.length)];
   return {caster,ally,actor,gm,pc,Item,wand,scroll,queue,state,values,chat,doc};
 }
+
+function team() {
+  const f=fixture(),{caster,ally,actor,values,Item,pc,chat}=f;
+  const vault=actor(7),box=actor(8),spare=actor(9);
+  game.actors.push(vault,box,spare);
+  for(const a of [caster,ally,spare])a.hasPlayerOwner=true;
+  for(const a of [vault,box]){
+    a.type=a===box?"npc":"loot";a.system.venue="loot";a.system.build=null;
+    a.system.wallet={pp:0,gp:0,sp:0,cp:a===box?2000:0};
+    a.testUserPermission=(u,k)=>u.isGM||k==="OBSERVER";
+    a.setFlag=async(_,key,value)=>a.update({[`flags.${scope}.${key}`]:value});
+  }
+  ally.testUserPermission=(u,k)=>u.isGM||k==="OBSERVER";
+  const add=(a,name,system={})=>{
+    const i=new Item({name,system});i.parent=a;a.items.push(i);return i;
+  };
+  Object.assign(values,{loadMode:"strict",quartermaster:true,crafting:true,
+    partyRoster:{version:1,vault:vault.id,members:[caster.id,ally.id],stewards:[caster.id]}});
+  game.settings.settings.set(`${scope}.partyRoster`,{});
+  game.settings.set=async(_,key,v)=>values[key]=copy(v);
+  const send=async op=>{
+    game.user=pc;
+    try {
+      await propose(op);
+      const data=chat.mock.lastCall[0];
+      const m={...data,author:pc,id:foundry.utils.randomID(),isContentVisible:true,getFlag:(s,k)=>data.flags[s][k]};
+      game.messages.set(m.id,m);return m;
+    } finally {game.user=f.gm;}
+  };
+  return {...f,vault,box,spare,add,send};
+}
+it("only allows scoped pack updates and requires pickup before reassignment, transfer or undo",async()=>{
+  const {vault,caster,ally,send,add,pc,gm}=team(),hooks={};
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
+  foundry.utils.flattenObject=x=>x;
+  initCharacter();
+  const write=vault.update.bind(vault);
+  vault.update=async patch=>{
+    expect(hooks.preUpdateActor(vault,patch)).toBeUndefined();
+    return write(patch);
+  };
+  for (const u of [pc,{id:id(20),isGM:true,role:3},gm]) {
+    game.user=u;
+    for(const name of ["packing","packDrops","-=packDrops","==packing"])
+      expect(hooks.preUpdateActor(vault,{[`flags.${scope}.${name}`]:"forged"})).toBe(false);
+  }
+  const i=add(vault,"Bulk"),j=add(vault,"Other");
+  const places={[i.id]:caster.id};
+  await propose({kind:"assign",places});
+  const receipt=(await ledger()).at(-1);
+  const pending=await send({kind:"assign",places:{...places,[j.id]:ally.id}});
+  await propose({kind:"pack",actor:caster.id,drop:true});
+  await expect(approveTeam(pending)).rejects.toThrow("Conflict");
+  for(const next of [{},{...places,[j.id]:caster.id}])await expect(propose({kind:"assign",places:next})).rejects.toThrow("Blocked");
+  await expect(propose({kind:"move",lines:[{actor:vault.id,item:i.id,quantity:1,to:ally.id}]})).rejects.toThrow("Blocked");
+  await expect(undo(receipt.id)).rejects.toThrow("Blocked");
+  await propose({kind:"pack",actor:caster.id,drop:false});
+  await undo(receipt.id);
+  expect(burden(caster.id)).toBe(0);
+});
+it("lets a member take a free load after a prior carrier left the roster",async()=>{
+  const {vault,caster,ally,send,add}=team();
+  const i=add(vault,"Old"),j=add(vault,"New");
+  await propose({kind:"assign",places:{[i.id]:ally.id}});
+  await configure(roster(),{...roster(),members:[caster.id],stewards:[]});
+  await approveTeam(await send({kind:"assign",places:{[j.id]:caster.id}}));
+  expect(packing(vault).places).toEqual({[j.id]:caster.id});
+});
+it("sweeps a legacy chest with two seals, coins and ordinary goods, preserves chain of custody and reverses atomically",async()=>{
+  const {vault,box,add,send,caster,spare}=team();
+  expect(attends(spare)).toBe(false);
+  const seals=[];
+  for(const n of [1,2]){
+    const i=add(box,`Secret ${n}`,{price:1234567});
+    await maskItem(i,box,`Parcel ${n}`,19);
+    seals.push(i.system.seal);
+  }
+  add(box,"Rope",{weight:10,price:30});
+  const request=await send({kind:"sweep",box:box.id});
+  expect(JSON.stringify(request)).not.toMatch(/Secret|1234567/);
+  expect(vault.items).toHaveLength(0);
+  await approveTeam(request);
+  const log=await ledger(),entry=log.at(-1);
+  expect(entry.purpose).toBe("quarter");
+  for(const seal of seals)expect(sealCustody(log,seal).step.actor).toBe(vault.id);
+  expect(assets(vault)).toEqual({cash:2000,unknown:true,known:2030,goal:null});
+  expect(new Set(Object.values(packing(vault).origins)).size).toBe(1);
+  expect(entry.summary).toContain(`#${Object.values(packing(vault).origins)[0].slice(-6)}`);
+  const [parcel]=vault.items;
+  await propose({kind:"move",lines:[{actor:vault.id,item:parcel.id,quantity:1,to:caster.id}]});
+  expect(sealCustody(await ledger(),seals[0]).step.actor).toBe(caster.id);
+  await expect(undo(entry.id)).rejects.toThrow("Conflict");
+  await undo((await ledger()).at(-1).id);
+  await undo(entry.id);
+  expect(vault.items).toHaveLength(0);
+  expect(box.system.wallet.cp).toBe(2000);
+  await expect(approveTeam(request)).rejects.toThrow("Duplicate");
+});
+it("binds approvals to attendance, user ownership and a single inventory revision; preserves coin weight and exact denominations",async()=>{
+  const {vault,box,caster,ally,send,values}=team();
+  await propose({kind:"sweep",box:box.id});
+  await propose({kind:"assign",places:{coins:caster.id}});
+  const op={kind:"cash",to:ally.id,amount:1};
+  const a=await send(op),b=await send(op);
+  expect(burden(caster.id)).toBe(40);
+  await approveTeam(a);
+  expect(vault.system.wallet.cp).toBe(1999);
+  expect(burden(caster.id)).toBe(39.98);
+  await expect(approveTeam(b)).rejects.toThrow("Conflict");
+  await undo((await ledger()).at(-1).id);
+  await propose({kind:"exchange",actor:vault.id,coins:{pp:2,gp:0,sp:0,cp:0}});
+  expect(burden(caster.id)).toBe(.04);
+  await undo((await ledger()).at(-1).id);
+  expect(vault.system.wallet.cp).toBe(2000);
+  values.loadMode="light";
+  await propose({kind:"pack",actor:caster.id,drop:true});expect(burden(caster.id)).toBe(0);
+  await propose({kind:"pack",actor:caster.id,drop:false});expect(burden(caster.id)).toBe(40);
+  const c=await send(op);
+  await configure(roster(),{...roster(),stewards:[]});
+  await expect(approveTeam(c)).rejects.toThrow("Conflict");
+  await expect(send(op)).rejects.toThrow("Blocked");
+  await expect(configure({...roster(),version:1},roster())).rejects.toThrow("Conflict");
+});
+it("compensates a failed team delivery without blocking the next handoff",async()=>{
+  const {vault,box,add}=team();add(box,"Rope");
+  vault.createEmbeddedDocuments=vi.fn(async()=>{throw Error("delivery");});
+  await expect(propose({kind:"sweep",box:box.id})).rejects.toThrow("delivery");
+  expect([box.system.wallet.cp,vault.system.wallet.cp,box.items[0].system.quantity]).toEqual([2000,0,1]);
+  expect((await ledger()).at(-1).phase).toBe("undone");
+  expect(allowHandoff()).toBe(true);
+});
+it("rechecks both stewards against the same vault revision and rejects stale applications and non-members",async()=>{
+  const {vault,box,add,send,caster,ally,spare,values,pc}=team();
+  const second={...pc,id:id(27)};
+  game.users.set(second.id,second);
+  caster.testUserPermission=(u,k)=>u.isGM||u===pc||k==="OBSERVER";
+  ally.testUserPermission=(u,k)=>u.isGM||u===second||k==="OBSERVER";
+  values.partyRoster.stewards.push(ally.id);
+  const parcel=add(vault,"Parcel",{weight:10});
+  const op={kind:"move",lines:[{actor:vault.id,item:parcel.id,quantity:1,to:caster.id}]};
+  const first=await send(op),other=await send(op);
+  other.author=second;other.whisper=[game.user.id,second.id];
+  const results=await Promise.allSettled([approveTeam(first),approveTeam(other)]);
+  expect(results.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+  expect(caster.items.filter(i=>i.name==="Parcel")).toHaveLength(1);
+  expect((await ledger()).filter(e=>e.phase==="done")).toHaveLength(1);
+  await expect(send({kind:"cash",amount:1,to:spare.id})).rejects.toThrow("Blocked");
+  const sweep=await send({kind:"sweep",box:box.id});
+  caster.testUserPermission=(u,k)=>u.isGM||k==="OBSERVER";
+  await expect(approveTeam(sweep)).rejects.toThrow("Blocked");
+  values.quartermaster=false;
+  expect(attends(spare)).toBe(false);
+});
+it("funds the commission from the vault, refunds the payer on cancellation and delivers to the selected PC",async()=>{
+  const {vault,caster,ally}=team();
+  vault.system.wallet.gp=1000;
+  await propose({kind:"craft",maker:caster.id,to:ally.id,name:"Beacon",price:100000,cl:3});
+  const log=await ledger(),j=log.at(-1).job;
+  expect(packing(vault).work[j.id]).toMatchObject({maker:caster.id,to:ally.id,saving:50000});
+  expect(vault.system.wallet.gp).toBe(500);
+  expect(progress(caster,j,log,"cancel").steps[0].actor).toBe(vault.id);
+  await commit("craft",undefined,live=>progress(caster,j,live,"work",8,50));
+  expect(ally.items.at(-1).name).toBe("Beacon");
+  expect(packing(vault).work[j.id]).toBeUndefined();
+  await undo((await ledger()).at(-1).id);
+  expect(packing(vault).work[j.id].state).toBe("queued");
+  await undo(log.at(-1).id);
+  expect(ally.items).toHaveLength(0);expect(vault.system.wallet.gp).toBe(1000);
+});
 
 it("counts mixed-language routine storage in UTF-8 bytes rather than JS code units",()=>{
   const near="早".repeat(87381);

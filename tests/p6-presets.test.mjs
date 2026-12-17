@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { apply, collect, decode, diff, encode, rollback, saved } from "../src/presets/settings";
 import { baseline } from "../src/spells/schema";
 import { chronicleSettings } from "../src/preferences";
+import { defaultBars } from "../src/hud/bars-state";
+import { defaultDirectories } from "../src/exchange/directories";
 
 afterEach(()=>vi.unstubAllGlobals());
 const scope="pf1-reborn";
@@ -37,18 +39,45 @@ function fixture(){
     socket:{connected:true},user:gm,users:new Map([[gm.id,gm]])});
   return {values,gm,settings,store,add};
 }
-it("syncs chronicle switches but never history or private content",async()=>{
+it("does not transfer capture consent, even when reading an older preset with all channels enabled",async()=>{
   const {add,values}=fixture();
   for(const [k,v] of Object.entries(chronicleSettings))add(scope,k,Boolean,v);
   add(scope,"chronicleV1",String,"PRIVATE");
   const rows=collect().filter(r=>r.key.startsWith("chronicle"));
-  expect(rows).toHaveLength(9);
-  const raw=encode(rows.map(r=>({...r,value:!r.value})));
-  expect(raw).not.toContain("PRIVATE");
-  await apply(diff(decode(raw).result));
-  expect(values.get(`${scope}.chronicleGM`)).toBe(true);
-  await rollback(saved());
+  expect(rows).toHaveLength(0);
+  const entries=Object.keys(chronicleSettings).map(key=>({module:scope,key,scope:"world",value:true}));
+  expect(decode(JSON.stringify({format:"pf1-reborn.preferences",version:1,entries}))).toMatchObject({result:[],blocked:9});
+  expect(()=>diff(entries)).toThrow("Invalid");
+  expect(values.get(`${scope}.chronicle`)).toBe(false);
   expect(values.get(`${scope}.chronicleGM`)).toBe(false);
+});
+it("round-trips layout only, restores local pins on rollback, and refuses foreign references and unsafe directories",async()=>{
+  const {add,values}=fixture(),layout=defaultBars();
+  layout.bars[0].slots=[{row:0,column:0,world:"first",user:"gm",ref:{kind:"macro",uuid:"Macro.1234567890abcdef"}}];
+  add(scope,"actionBars",Object,layout,"client");
+  add(scope,"loadMode",String,"strict");add(scope,"mediaDirectories",Object,defaultDirectories());
+  add(scope,"partyRoster",Object,{members:["hidden"]});
+  const pack=encode(collect());
+  expect(pack).not.toMatch(/Macro\.|partyRoster|hidden|slots/);
+  const {result}=decode(pack);
+  const bars=result.find(r=>r.key==="actionBars"),dirs=result.find(r=>r.key==="mediaDirectories");
+  expect(()=>diff([{...bars,value:layout}])).toThrow("Invalid");
+  expect(()=>diff([{...dirs,value:{...dirs.value,maps:{source:"data",path:"worlds/secret"}}}])).toThrow("Invalid");
+  bars.value.bars[0].x=0;
+  await apply(diff([bars]));
+  expect(values.get(`${scope}.actionBars`).bars[0]).not.toHaveProperty("slots");
+  await rollback(saved());
+  expect(values.get(`${scope}.actionBars`)).toEqual(layout);
+});
+it("refuses a commerce handoff before any other preset field is changed when there is unfinished work",async()=>{
+  const {add,settings}=fixture();
+  add(scope,"externalTrade",Boolean,false);
+  const pack={documentName:"JournalEntry",metadata:{packageType:"world"},ownership:{PLAYER:"NONE",TRUSTED:"NONE"},
+    testUserPermission:()=>false,getDocument:async()=>({getFlag:()=>[{version:1,phase:"undoing",steps:[]}]})};
+  game.packs=new Map([["world.rebornledger",pack]]);
+  const changes=diff(collect().filter(r=>r.key==="sbc"||r.key==="externalTrade").map(r=>({...r,value:!r.value})));
+  await expect(apply(changes)).rejects.toThrow("Pending");
+  expect(settings.set).not.toHaveBeenCalled();
 });
 it("previews and rolls back portable governance, retains absent book rules and never accepts approval history",async()=>{
   const {add,values}=fixture();

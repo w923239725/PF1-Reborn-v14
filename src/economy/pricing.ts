@@ -7,22 +7,60 @@ import { featLevel } from "../character/craft-feats";
 
 export const denominations = {pp:1000,gp:100,sp:10,cp:1} as const;
 export const cp = z.int().min(0).max(100_000_000_000);
-const coin = z.int().min(0).max(100_000_000);
+const maxCoins=100_000_000;
+const coin = z.int().min(0).max(maxCoins);
 export const wallet = z.strictObject({pp:coin,gp:coin,sp:coin,cp:coin});
+const faces=["pp","gp","sp","cp"] as const;
 export function total(w:Wallet) {
   const {pp,gp,sp,cp}=wallet.parse(w);
   return pp*1000+gp*100+sp*10+cp;
+}
+function mint(sum:number,into:Wallet={pp:0,gp:0,sp:0,cp:0}):Wallet {
+  const out={...into};
+  for (const k of faces) {
+    const n=Math.min(maxCoins-out[k],Math.floor(sum/denominations[k]));
+    out[k]+=n;
+    sum-=n*denominations[k];
+  }
+  if (sum) throw new RangeError("wallet capacity");
+  return out;
 }
 export function exchange(w:Wallet,delta:number):Wallet {
   if (!Number.isSafeInteger(delta)) throw new RangeError("amount");
   if (!delta) return wallet.parse(w);
   const sum=total(w)+delta;
   if (!Number.isSafeInteger(sum) || sum<0) throw new RangeError("funds");
-  const pp=Math.min(100_000_000,Math.floor(sum/1000));
-  const gp=Math.min(100_000_000,Math.floor((sum-pp*1000)/100));
-  const lower=sum-pp*1000-gp*100;
-  const sp=Math.min(100_000_000,Math.floor(lower/10));
-  return wallet.parse({pp,gp,sp,cp:lower-sp*10});
+  return mint(sum);
+}
+function tender(w:Wallet,amount:number):[Wallet,Wallet] {
+  const left=wallet.parse(w),paid:Wallet={pp:0,gp:0,sp:0,cp:0};
+  if (total(left)<amount) throw new RangeError("funds");
+  for (const k of faces) {
+    paid[k]=Math.min(left[k],Math.floor(amount/denominations[k]));
+    left[k]-=paid[k];
+    amount-=paid[k]*denominations[k];
+  }
+  if (!amount) return [left,paid];
+  // Break the smallest remaining coin without collecting smaller coins just to give them back as change.
+  const broken=[...faces].reverse().find(k=>left[k]>0)!;
+  for (const k of faces) if (denominations[k]<denominations[broken]) {
+    amount+=paid[k]*denominations[k];
+    left[k]+=paid[k];
+    paid[k]=0;
+  }
+  left[broken]--;
+  return [mint(denominations[broken]-amount,left),mint(amount,paid)];
+}
+export function physicalExchange(w:Wallet,delta:number):Wallet {
+  if (!Number.isSafeInteger(delta)) throw new RangeError("amount");
+  return delta<0?tender(w,-delta)[0]:mint(delta,wallet.parse(w));
+}
+export function physicalPayment(from:Wallet,to:Wallet,amount:number):[Wallet,Wallet] {
+  if (!Number.isSafeInteger(amount) || amount<0) throw new RangeError("amount");
+  const [left,paid]=tender(from,amount);
+  const received=wallet.parse(to);
+  for (const k of faces) received[k]+=paid[k];
+  return [left,wallet.parse(received)];
 }
 export function copper(input:unknown) {
   const v=String(input).trim();

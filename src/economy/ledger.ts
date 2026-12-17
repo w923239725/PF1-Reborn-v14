@@ -3,7 +3,9 @@ import { issuedSummon } from "../forms/batches";
 import { LabError } from "../lab/settlement";
 import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
-import { exchange, total } from "./pricing";
+import { total } from "./pricing";
+import { walletAfter } from "../quarter/load";
+import { chest, dropped, enabled, packing, readPacking, roster } from "../quarter/state";
 import type { Recipe, Quote } from "./pricing";
 import type { Wallet, Gear } from "../character/rules";
 import type { Actor } from "../character/actor";
@@ -20,6 +22,7 @@ import { inventoryUses, physicalUses, requireWholeGear, type PhysicalUses } from
 export type Product = {recipe:Recipe;charges:number;dc?:number};
 export type Goods = {name:string;img:string;system:Record<string,unknown>;flags?:{tradeGood?:true;techniqueUses?:PhysicalUses}};
 export interface Job {
+  funding?:string;recipient?:string;
   id:string;actor:string;name:string;recipe:Recipe;quote:Quote;reason:string;
   state:"queued"|"working"|"paused"|"complete"|"cancelled"|"failed";
   start:number;hours:number;day:number|null;material?:{id:string;quantity:number};
@@ -33,6 +36,7 @@ export type Step = {actor:string} & (
   {kind:"care";before:Care;after:Care} |
   {kind:"clock";before:number;after:number;proof?:{marker:string;revision:string}} |
   {kind:"wallet";before:Wallet;after:Wallet} |
+  {kind:"packing";before:string|null;after:string} |
   {kind:"timed";before:[];after:Timed[]} |
   {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
@@ -42,7 +46,7 @@ export type Impact={hp:number;temp:number;stable:boolean;dead?:true};
 export type Identification={request:string;user:string;day:number;die:number;total:number} &
   ({appraiserActorId:string;containerId:string;itemId:string}|{appraiserActorId?:never;containerId?:never;itemId?:never});
 export interface Entry {
-  purpose?:"routine"|"identify"|"depth"|"camp"|"hazard";
+  purpose?:"routine"|"identify"|"depth"|"camp"|"hazard"|"quarter";
   mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
   reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
@@ -90,6 +94,25 @@ function beginWrite(pack:Register) {
 }
 let applying:Step|undefined;
 let walletWrite:{actor:Actor;proof:string}|undefined;
+let packWrite:{actor:Actor;path:string;value:string|null;proof?:string}|undefined;
+export function internalPackWrite(actor:Actor,fields:Record<string,unknown>) {
+  const p=packWrite;
+  return !!p && p.actor===actor && fields[p.path]===p.value && fields[`flags.${scope}.financeStep`]===p.proof &&
+    Object.keys(fields).every(k=>!k.startsWith("flags") || k===p.path || k===`flags.${scope}.financeStep`);
+}
+async function writePack(actor:Actor,key:"packing"|"packDrops",value:string|null,proof?:string) {
+  requireDirector();
+  if (packWrite || !chest(actor) || actor.type!=="loot") throw new LabError("Blocked");
+  const path=`flags.${scope}.${key}`;
+  packWrite={actor,path,value,proof};
+  try {
+    return await actor.update({[path]:value,...(proof && {[`flags.${scope}.financeStep`]:proof})});
+  } finally {packWrite=undefined;}
+}
+export function savePackDrops(actor:Actor,value:string) {
+  if (inventoryBlocked(actor)) throw new LabError("Pending");
+  return writePack(actor,"packDrops",value);
+}
 let stockWrite:{actor:Actor;proof:string;path:string;value:number}|undefined;
 export function internalWalletWrite(actor:Actor,proof:unknown) {
   return walletWrite?.actor===actor && walletWrite.proof===proof;
@@ -125,7 +148,12 @@ export function inventoryBlocked(actor:Actor) {
     e.steps.some(s=>s.actor===actor.id));
 }
 const fail=()=>new LabError("Conflict");
-export function assertNative(domain:Domain) {
+export function assertNative(domain:Domain):void {
+  if (domain==="quarter") {
+    requireDirector();
+    if (!enabled()) throw new LabError("Blocked");
+    return assertNative("trade");
+  }
   if ((domain==="camp" || domain==="hazard") && [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
   if (domain==="camp" || domain==="depth" || domain==="hazard") return requireDirector();
   if (domain!=="trade" && domain!=="craft") {checkGM();return;}
@@ -174,7 +202,7 @@ export function sameGoods(a:Goods|null,b:Goods|null) {
 }
 export function walletStep(a:Actor,delta:number):Step {
   const before={...a.system.wallet};
-  return {kind:"wallet",actor:a.id,before,after:exchange(before,delta)};
+  return {kind:"wallet",actor:a.id,before,after:walletAfter(before,delta)};
 }
 export function quantityStep(a:Actor,id:string,delta:number,reserve="",release=""):Extract<Step,{kind:"item"}> {
   const item=a.items.get(id);
@@ -192,7 +220,8 @@ type ItemStep=Extract<Step,{kind:"item"}>;
 export function sealRoute(from:Actor,to:Actor) {
   const loot=(a:Actor)=>(a.type==="loot" || a.type==="npc") && a.system.venue==="loot" && !a.hasPlayerOwner;
   const pc=(a:Actor)=>a.type==="character" && a.system.venue!=="market" && !a.system.bond && !a.system.masterLink;
-  return !from.isToken && !to.isToken && (loot(from) && pc(to) || pc(from) && loot(to));
+  return !from.isToken && !to.isToken && (loot(from) && pc(to) || pc(from) && loot(to) ||
+    loot(from) && loot(to) && to.type==="loot" && enabled() && roster().vault===to.id);
 }
 function sealOf(g:Goods|null) {
   return g?.system.identified===false?g.system.seal:undefined;
@@ -238,6 +267,7 @@ function impactToken(s:Extract<Step,{kind:"impact"}>) {
 }
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
+  if (s.kind==="packing") return (a.getFlag(scope,"packing")??null)===(after?s.after:s.before);
   if (s.kind==="trap") return trapActor(s).system.hazardKey===(after?s.after:s.before);
   if (s.kind==="impact") {
     const {token,actor}=impactToken(s),{hp,survival}=actor.system;
@@ -274,6 +304,19 @@ function verify(s:Step,after:boolean) {
 }
 function stepKey(s:Step) {
   return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:"key" in s?s.key:""}`;
+}
+function checkDropped(steps:Step[]) {
+  for (const s of steps) {
+    if (s.kind!=="packing" && s.kind!=="wallet" && s.kind!=="item") continue;
+    const a=account(s.actor);
+    if (a.type!=="loot" || typeof a.getFlag?.(scope,"packDrops")!=="string") continue;
+    const down=dropped(a).actors;
+    if (!Object.keys(down).length) continue;
+    if (s.kind==="packing") {
+      const x=readPacking(s.before).places,y=readPacking(s.after).places;
+      if (Object.keys({...x,...y}).some(k=>x[k]!==y[k] && (down[x[k]] || down[y[k]]))) throw new LabError("Blocked");
+    } else if (down[packing(a).places[s.kind==="wallet"?"coins":s.id]]) throw new LabError("Blocked");
+  }
 }
 function safeActors(steps:Step[]) {
   if (new Set(steps.map(stepKey)).size!==steps.length) throw fail();
@@ -347,6 +390,7 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     saved=await actor.update({...mark,...carePatch(reverse?s.before:s.after),
       [`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null});
   }
+  else if (s.kind==="packing") saved=await writePack(actor,"packing",reverse?s.before:s.after,proof);
   else if (s.kind==="wallet") {
     walletWrite={actor,proof};
     try { saved=await actor.update({...mark,"system.wallet":reverse?s.before:s.after}); }
@@ -427,9 +471,9 @@ async function book(create:boolean):Promise<Book|undefined> {
     // Only one reconciliation may replace the cached image after a lost acknowledgement.
     beginWrite(pack);
     try {
-      const [fresh]=await pack.getDocuments({_id:bookId});
+      const epoch=writerEpoch(),[fresh]=await pack.getDocuments({_id:bookId});
       checkGM();
-      if (existing()!==pack || (!fresh && loaded.get(pack))) throw new LabError("Uncertain");
+      if (epoch!==writerEpoch() || existing()!==pack || (!fresh && loaded.get(pack))) throw new LabError("Uncertain");
       if (fresh) {
         records(fresh);
         pack.set(bookId,fresh);
@@ -487,7 +531,7 @@ function records(doc:Book) {
 async function ledgerBook(create:boolean) {
   const doc=await book(create);
   const rows=doc?.getFlag(scope,key);
-  const director=rows?.some(e=>e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard");
+  const director=rows?.some(e=>e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard" || e.purpose==="quarter");
   if (director || rows?.some(e=>e.mask)) {
     if (director) requireDirector();
     await restrictAssistant();
@@ -643,6 +687,20 @@ export function jobs(log:Entry[]) {
 export function interrupted(log:Entry[]) {
   return log.some(e=>e.phase==="applying" || e.phase==="undoing");
 }
+// Foundry pre-Setting hooks are synchronous. An unread or uncertain ledger is not evidence of a clean handoff.
+export function allowHandoff() {
+  const pack=existing();
+  if (!pack) return true;
+  if (writing.has(pack) || uncertain.has(pack) || !loaded.has(pack)) return false;
+  const doc=pack.get?.(bookId)??loaded.get(pack);
+  return !doc || !interrupted(records(doc));
+}
+export function invalidateHandoff() {
+  const pack=game.packs.get(collection);
+  if (!pack) return;
+  revisions.set(pack,(revisions.get(pack)??0)+1);
+  uncertain.add(pack);
+}
 export async function ensureSettled() {
   checkGM();
   if (game.packs?.get(collection) && interrupted(await ledger())) throw new LabError("Pending");
@@ -696,7 +754,10 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     safeActors(e.steps);
+    checkDropped(e.steps);
     if (e.steps.some(s=>(s.kind==="trap" || s.kind==="impact")!==(domain==="hazard") ||
+        s.kind==="packing" && (!chest(account(s.actor)) || !(domain==="quarter" && s.actor===roster().vault ||
+          domain==="craft" && e.job?.funding===s.actor)) ||
         s.kind==="timed" && domain!=="routine" ||
         s.kind==="clock" && (domain!=="camp" || s.after-s.before!==28800 || !Number.isFinite(s.before)) ||
         s.kind==="care" && (domain!=="camp" && domain!=="depth" || !!s.before.daily!==!!s.after.daily)) ||
@@ -706,8 +767,8 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       const keys=new Set(e.steps.flatMap(s=>s.kind==="item"
         ?[s.before,s.after].filter(g=>g?.system.identified===false).map(sealOf):[]));
       for (const k of keys) {
-        if (domain!=="trade" || typeof k!=="string" || !/^[a-zA-Z0-9]{16}$/.test(k) ||
-            e.steps.length!==2) throw new LabError("Blocked");
+        if (typeof k!=="string" || !/^[a-zA-Z0-9]{16}$/.test(k) ||
+            domain!=="quarter" && (domain!=="trade" || e.steps.length!==2)) throw new LabError("Blocked");
         const {step}=sealCustody(log,k),next=sealMove(e.steps,k,step);
         if (!sealRoute(account(step.actor),account(next.actor))) throw new LabError("Blocked");
       }
@@ -741,7 +802,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard") {
+      if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" || e.job?.funding) {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);
@@ -771,6 +832,7 @@ async function undoInTurn(id:string) {
     const domain=e.purpose??(e.job?"craft":"trade");
     assertNative(domain);
     safeActors(e.steps);
+    if (e.phase==="done") checkDropped(e.steps);
     // At most the operation immediately after the last confirmed cursor
     // could have landed between an update and a disconnect.
     let n=e.cursor;

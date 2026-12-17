@@ -55,7 +55,10 @@ export interface Extensions {
   pools:Record<string,{max:number;spent:number;refresh:"rest"|"manual"}>;
 }
 export interface Bond { master:string; rank:number; suspended?:boolean }
-export type Inventory = Partial<Injuries> & {form?:import("../forms/contract").FormData;penalty?:number;wallet:Wallet; gear:Gear[]; boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
+export type LoadMode = "off"|"light"|"strict";
+export type LoadBand = "light"|"medium"|"heavy"|"over";
+export type LoadInput = {wallet:Wallet;gear:Gear[];loadMode?:LoadMode;extraWeight?:number;quadruped?:boolean};
+export type Inventory = Partial<Injuries> & LoadInput & {form?:import("../forms/contract").FormData;penalty?:number;boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
 export const emptyBag = ():Inventory => ({wallet:{pp:0,gp:0,sp:0,cp:0},gear:[]});
 export const mod = (score:number) => Math.floor((score-10)/2);
 export const dice:Record<Job,number> = {
@@ -74,22 +77,52 @@ const raceMods:Partial<Record<Race,Partial<Scores>>> = {
   gnome:{con:2,cha:2,str:-2},halfling:{dex:2,cha:2,str:-2}
 };
 
+function racialAbility(build:Build,k:Ability) {
+  const changes=raceMods[build.race]??{[build.flexible]:2};
+  const score=build.scores[k]+(changes[k]??0)+build.steps.filter(s=>s.boost===k).length;
+  if (score<1) throw new RangeError("scores");
+  return score;
+}
+function enhancedAbility(score:number,k:Ability,worn:Scores,bag:Inventory) {
+  const physical=k==="str" || k==="dex";
+  const enhanced=score+Math.max(worn[k],physical?bag.boosts?.[k]??0:0);
+  return physical && bag.body?Math.max(1,enhanced+bag.body[k]):enhanced;
+}
+function meldedGear(bag:Inventory) {
+  return bag.form?.meld?bag.gear.map(g=>["armor","shield","weapon"].includes(g.kind)?{...g,equipped:false}:g):bag.gear;
+}
+function currentSize(build:Build,bag:Inventory) {
+  return bag.body?.current??sizeStats(build.race==="halfling" || build.race==="gnome"?3:4);
+}
+export function buildLoad(build:Build,bag:Inventory) {
+  const gear=meldedGear(bag);
+  const str=enhancedAbility(racialAbility(build,"str"),"str",wornBonuses(gear),bag);
+  return load(Math.max(0,str-(bag.abilityDrain?.str??0)),currentSize(build,bag),{...bag,gear});
+}
+
 const carryScale=[1/8,1/4,1/2,3/4,1,2,4,8,16];
+const quadrupedScale=[1/4,1/2,3/4,1,1.5,3,6,12,24];
+export function loadEffects(category:LoadBand) {
+  return {cap:category==="light"?Infinity:category==="medium"?3:category==="heavy"?1:0,
+    penalty:category==="light"?0:category==="medium"?3:6,slowed:category!=="light"};
+}
 export function load(strength:number, actual:Body["current"], bag:Inventory) {
   const heavy = [0,10,20,30,40,50,60,70,80,90,100,115,130,150,175,200,230,260,300,350,
     400,460,520,600,700,800,920,1040,1200,1400];
   const steps = Math.max(0,Math.floor((strength-20)/10));
   const max = heavy[strength-10*steps];
-  const scale = 4**steps * carryScale[actual.index];
+  const scale = 4**steps * (bag.quadruped?quadrupedScale:carryScale)[actual.index];
   const limits = [Math.floor(max/3)*scale,Math.floor(max*2/3)*scale,max*scale];
   const {wallet:w,gear} = bag;
   const money = w.pp*1000+w.gp*100+w.sp*10+w.cp;
-  const hundredths = coins.reduce((n,k)=>n+w[k]*2,0) + gear.reduce((n,g)=>
+  const extra=bag.loadMode==="off"?0:bag.extraWeight??0;
+  const hundredths = bag.loadMode==="off"?0:coins.reduce((n,k)=>n+w[k]*2,0) + gear.reduce((n,g)=>
     n+(g.carried ? g.quantity*Math.round(g.weight*100) : 0),0);
+  const combined=hundredths+Math.round(extra*100);
+  const weight = combined/100;
   if (!Number.isSafeInteger(money) || !Number.isSafeInteger(hundredths) || hundredths<0 ||
-      !Number.isFinite(max)) throw new RangeError("Invalid load");
-  const weight = hundredths/100;
-  const category = weight<=limits[0] ? "light" : weight<=limits[1] ? "medium" : weight<=limits[2] ? "heavy" : "over";
+      !Number.isSafeInteger(combined) || extra<0 || !Number.isFinite(limits[2])) throw new RangeError("Invalid load");
+  const category:LoadBand = weight<=limits[0]?"light":weight<=limits[1]?"medium":weight<=limits[2]?"heavy":"over";
   const worn = wornGear(gear).filter(g=>g.kind==="armor" || g.kind==="shield");
   function protection(kind:"armor"|"shield") {
     const item=worn.find(g=>g.kind===kind);
@@ -99,12 +132,11 @@ export function load(strength:number, actual:Body["current"], bag:Inventory) {
     return {present:!!item,base:total-permanent,permanent,total};
   }
   const suit=protection("armor"),guard=protection("shield");
-  const cap = Math.min(category==="light" ? Infinity : category==="medium" ? 3 : category==="heavy" ? 1 : 0,
-    ...worn.filter(g=>g.dexCap>=0).map(g=>g.dexCap));
-  const penalty = Math.max(category==="light" ? 0 : category==="medium" ? 3 : 6,
-    worn.reduce((n,g)=>n+g.penalty,0));
+  const effects=loadEffects(category);
+  const cap = Math.min(effects.cap,...worn.filter(g=>g.dexCap>=0).map(g=>g.dexCap));
+  const penalty = Math.max(effects.penalty,worn.reduce((n,g)=>n+g.penalty,0));
   return {weight,money,limits,category,suit,guard,armor:suit.total,shield:guard.total,cap,penalty,
-    slowed:category!=="light" || worn.some(g=>g.restrictive || g.heavy),armored:worn.length>0,
+    slowed:effects.slowed || worn.some(g=>g.restrictive || g.heavy),armored:worn.length>0,
     heavyArmor:worn.some(g=>g.kind==="armor" && g.heavy)};
 }
 
@@ -151,13 +183,11 @@ export function choiceList(job:Job,rank:number) {
 }
 
 export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides={}) {
-  if (bag.form?.meld) bag={...bag,gear:bag.gear.map(g=>
-    ["armor","shield","weapon"].includes(g.kind)?{...g,equipped:false}:g)};
+  if (bag.form?.meld) bag={...bag,gear:meldedGear(bag)};
   const {steps,race,scores,flexible} = build;
   const level = steps.length;
   if (build.version!==1 || !races.includes(race) || !abilities.includes(flexible) || level>20 ||
       !abilities.every(k=>Number.isInteger(scores[k]) && scores[k]>=1 && scores[k]<=50)) throw new RangeError("scores");
-  const changes = raceMods[race] ?? {[flexible]:2};
   const worn=wornBonuses(bag.gear);
   if (bag.form?.meld) worn.armor=0;
   const score = {...scores};
@@ -166,11 +196,9 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   let originalStrength=0;
   let hpCon=0;
   for (const k of abilities) {
-    score[k] += (changes[k] ?? 0) + steps.filter(s=>s.boost===k).length;
-    if (score[k]<1) throw new RangeError("scores");
-    if (k==="str") originalStrength=mod(score[k]);
-    score[k]+=Math.max(worn[k],k==="str" || k==="dex"?bag.boosts?.[k]??0:0);
-    if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
+    const racial=racialAbility(build,k);
+    if (k==="str") originalStrength=mod(racial);
+    score[k]=enhancedAbility(racial,k,worn,bag);
     if (k==="con") {
       hpCon=mod(Math.max(0,score.con-(bag.abilityDrain?.con??0)))-damagePenalty(bag,"con");
       if (bag.form) score.con=Math.max(1,score.con+(bag.form.conType==="enhancement"?
@@ -198,7 +226,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   for (const id of changeset?.added??[]) if (!features.includes(id)) features.push(id);
   const taken = [...new Set([...steps.flatMap(s=>s.feats),...(bag.feats??[])])];
   const small = race==="halfling" || race==="gnome";
-  const actual=bag.body?.current??sizeStats(small?3:4);
+  const actual=currentSize(build,bag);
   const size=actual.attack;
   const enc = load(score.str,actual,bag);
   enc.armor=Math.max(enc.armor,worn.armor);

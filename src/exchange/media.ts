@@ -2,23 +2,18 @@ import { sha as sha256 } from "./contract";
 import { categories, type MediaCategory } from "./visual";
 import { sha256 as streamHash } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import {configuredDirectories, configuredDirectory, defaultDirectory, directoryKeys, legacyMediaRoot, sensitiveMediaName, uploadKey} from "./directories";
+import {at, browseDirectory, createDirectory, field as property, fileStore, hasChild, hostBuckets, listedPath, prepareStorage,
+  type Directory, type FileStore} from "./directories-native";
 
 export type Media = { path: string; size: number | null; sha256: string | null; included: boolean; issue: string };
 
-type FilePicker = {
-  browse(source: "data", target: string): Promise<unknown>;
-  createDirectory(source: "data", target: string): Promise<unknown>;
-  upload(source: "data", target: string, file: File, body: object, options: { notify: boolean }): Promise<unknown>;
-};
-
-declare const CONFIG: { ux?: { FilePicker?: FilePicker } } | undefined;
 declare const ROUTE_PREFIX: string | undefined;
 
 const MiB = 1024 * 1024;
 const FILE_LIMIT = 30 * MiB;
 const TOTAL_LIMIT = 85 * MiB;
 const ITEM_LIMIT = 4090;
-const DESTINATION = "pf1-reborn-media";
 const ITEM_ISSUE = "媒体超过 4090 项，请拆分或单独复制。";
 const TOTAL_ISSUE = "媒体合计超过 85 MiB，请单独复制部分文件。";
 const FILE_ISSUE = "文件超过 30 MiB，请单独复制。";
@@ -80,7 +75,6 @@ const mediaTypes = new Set([
   "application/octet-stream", "application/ogg", "image/apng", "image/x-png",
   "audio/webm", "audio/opus", "audio/wave", "audio/x-wav", "audio/x-flac", "audio/x-m4a", "audio/x-mpeg"
 ]);
-const sensitive = /^(?:config(?:uration)?s?|credentials?|access[-_ ]?tokens?|api[-_ ]?keys?|client[-_ ]?secrets?|passwords?|secrets?|sessions?|settings)$|\.(?:db|ldb|sst|json|jsonl|sqlite[23]?|pem|key|env|log|ini|conf|ya?ml|bak)(?:\.|$)/i;
 const bundledRoot = /^(icons|canvas|cards|nue|sounds|toolclips|tours|ui)$/i;
 const forbidden = /[\\/:*?"<>|\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 
@@ -121,7 +115,7 @@ function classify(path: string): { url: string; referenceOnly: boolean; format?:
     if (prefix && path.startsWith(prefix+"/")) path=path.slice(prefix.length+1);
   } else if (path.startsWith("./")) path=path.slice(2);
   const parts = pathParts(path);
-  if (!parts || parts.some(part => sensitive.test(part))) return undefined;
+  if (!parts || parts.some(part => sensitiveMediaName.test(part))) return undefined;
   if (parts[0]==="Data") {
     parts.shift();
     if (parts[0]==="Data") return;
@@ -139,7 +133,57 @@ function classify(path: string): { url: string; referenceOnly: boolean; format?:
   return { url, referenceOnly:referenceOnly || !format, format };
 }
 
-export const normalizeMedia=(raw:string)=>classify(raw)?.url;
+type CloudDirectory = Extract<Directory, {source: "s3"}>;
+type Asset = NonNullable<ReturnType<typeof classify>> & {cloud?: CloudDirectory[]};
+
+function cloudURL(raw: unknown) {
+  if (typeof raw !== "string" || raw.length > 2048 || /[\\?#\p{Cc}\p{Cf}\p{Cs}]/u.test(raw)) return;
+  const parts = /^https:\/\/([^/\s]+)\/(.+)$/i.exec(raw);
+  if (!parts || parts[1].includes("@") || parts[1].includes("%")) return;
+  const key = pathParts(parts[2]);
+  if (!key || key.some(part => sensitiveMediaName.test(part))) return;
+  try {
+    const url = `${new URL(`https://${parts[1]}`).origin}/${key.map(encodeURIComponent).join("/")}`;
+    if (url.length <= 2048) return {url, key};
+  } catch { /* Invalid HTTPS origin. */ }
+}
+
+function cloudKeys(parts: string[], bucket: string) {
+  // Native endpoints can be virtual-hosted or path-style, optionally behind a gateway prefix.
+  return [parts, ...parts.flatMap((part, i) => part === bucket && i < parts.length - 1 ? [parts.slice(i + 1)] : [])];
+}
+
+function bundledCloudLabel(raw: string): Asset | undefined {
+  const candidate = cloudURL(raw);
+  if (!candidate || candidate.url !== raw) return;
+  const file = classify(encodeURIComponent(candidate.key.at(-1)!));
+  if (file?.format) return {url: candidate.url, format: file.format, referenceOnly: false};
+}
+
+function referenceAsset(raw: string): Asset | undefined {
+  const local = classify(raw);
+  if (local) return local;
+  const candidate = cloudURL(raw);
+  if (!candidate) return;
+  const file = classify(encodeURIComponent(candidate.key.at(-1)!));
+  if (!file) return;
+  const config = configuredDirectories(), buckets = hostBuckets();
+  const dirs = new Map<string, CloudDirectory>();
+  for (const id of directoryKeys) {
+    const dir = configuredDirectory(config, id, buckets);
+    if (dir?.source !== "s3") continue;
+    for (const parts of cloudKeys(candidate.key, dir.bucket)) {
+      const parent = parts.slice(0, -1).join("/");
+      if (parent === dir.path || parent.startsWith(`${dir.path}/`)) {
+        const target = {...dir, path: parent};
+        dirs.set(JSON.stringify(target), target);
+      }
+    }
+  }
+  if (dirs.size) return {url: candidate.url, format: file.format, referenceOnly: !file.format, cloud: [...dirs.values()]};
+}
+
+export const normalizeMedia=(raw:string)=>referenceAsset(raw)?.url;
 export const mediaURL=normalizeMedia;
 export const mediaFormat=(raw:string)=>classify(raw)?.format;
 const drawingTags=new Set(["svg","g","path","rect","line","polygon","polyline","ellipse","circle","title","desc",
@@ -219,12 +263,18 @@ function contentLength(response: Response): number | null {
   return Number.isSafeInteger(bytes) ? bytes : null;
 }
 
-async function request(path: string, method: "HEAD" | "GET", svg = false): Promise<Response> {
-  const prefix = typeof ROUTE_PREFIX === "string" ? ROUTE_PREFIX.replace(/^\/+|\/+$/g, "") : "";
-  const parts = prefix ? pathParts(prefix) : [];
-  if (!parts) throw new Error("Foundry 路由前缀无效。");
-  const url = `/${[...parts.map(encodeURIComponent), path].join("/")}`;
-  const response = await fetch(url, { method, mode: "same-origin", redirect: "error", cache: "no-store" });
+async function request(path: string, method: "HEAD" | "GET", svg = false, cloud = false): Promise<Response> {
+  let url = path;
+  if (!cloud) {
+    const prefix = typeof ROUTE_PREFIX === "string" ? ROUTE_PREFIX.replace(/^\/+|\/+$/g, "") : "";
+    const parts = prefix ? pathParts(prefix) : [];
+    if (!parts) throw new Error("Foundry 路由前缀无效。");
+    url = `/${[...parts.map(encodeURIComponent), path].join("/")}`;
+  }
+  // Cloud URLs must already have been found in a scoped native FilePicker listing.
+  const response = await fetch(url, cloud ?
+    {method, mode: "cors", credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer"} :
+    {method, mode: "same-origin", redirect: "error", cache: "no-store"});
   const mime = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (response.status === 200 && !response.redirected &&
     (!mime || mediaTypes.has(mime) || (svg && mime === "image/svg+xml"))) return response;
@@ -234,8 +284,8 @@ async function request(path: string, method: "HEAD" | "GET", svg = false): Promi
   throw new Error("响应不是允许的媒体，或发生了重定向。");
 }
 
-async function readMedia(path:string,expected:number,consume:(chunk:Uint8Array,offset:number)=>void,svg=false) {
-  const response = await request(path, "GET",svg);
+async function readMedia(path:string,expected:number,consume:(chunk:Uint8Array,offset:number)=>void,svg=false,cloud=false) {
+  const response = await request(path, "GET",svg,cloud);
   const length = contentLength(response);
   if (length !== null && length !== expected) {
     await response.body?.cancel().catch(() => undefined);
@@ -259,24 +309,24 @@ async function readMedia(path:string,expected:number,consume:(chunk:Uint8Array,o
   }
 }
 
-async function readBytes(path: string, expected: number,svg=false): Promise<Uint8Array<ArrayBuffer>> {
+async function readBytes(path: string, expected: number,svg=false,cloud=false): Promise<Uint8Array<ArrayBuffer>> {
   const bytes=new Uint8Array(expected);
-  await readMedia(path,expected,(chunk,offset)=>bytes.set(chunk,offset),svg);
+  await readMedia(path,expected,(chunk,offset)=>bytes.set(chunk,offset),svg,cloud);
   return bytes;
 }
 
 // CLI deliveries can be larger than a browser ZIP. Hash the stream without retaining the file.
-async function verifyDelivered(path:string,expected:number,digest:string,format:Format|undefined) {
+async function verifyDelivered(path:string,expected:number,digest:string,format:Format|undefined,cloud=false) {
   if (!format) {
     if (expected>2*MiB) return false;
-    const svg=await readBytes(path,expected,true);
+    const svg=await readBytes(path,expected,true,cloud);
     return passiveSVG(svg) && await sha256(svg)===digest;
   }
   const hash=streamHash.create(),prefix=new Uint8Array(Math.min(expected,4096));
   await readMedia(path,expected,(chunk,offset)=>{
     hash.update(chunk);
     if (offset<prefix.length) prefix.set(chunk.subarray(0,prefix.length-offset),offset);
-  });
+  },false,cloud);
   return !!binaryFormat(format,prefix) && bytesToHex(hash.digest())===digest;
 }
 
@@ -286,17 +336,20 @@ export async function collectMedia(
   const media = [...new Set(paths)].map((path): Media => ({ path, size: null, sha256: null, included: false, issue: "" }));
   const files: Record<string, Uint8Array> = Object.create(null);
   if (media.length>50000) throw new Error("媒体清单超过 50,000 项，请按类别分批导出。");
-  const pending: { row: Media; url: string; size: number; format: Format }[] = [];
+  if (media.some(row=>/^https:/i.test(row.path))) await prepareStorage();
+  const pending: { row: Media; url: string; size: number; format: Format; cloud: boolean }[] = [];
+  const inspectCloud = cloudInspector();
   let total = 0;
   let index=0;
   async function inspect(row:Media) {
-    const asset = classify(row.path);
+    const asset = referenceAsset(row.path);
     if (!asset) {
       row.issue = "不允许的媒体路径或格式。";
       return;
     }
     try {
-      row.size = contentLength(await request(asset.url, "HEAD", !asset.format));
+      await inspectCloud(asset);
+      row.size = contentLength(await request(asset.url, "HEAD", !asset.format, !!asset.cloud));
       // The caller supplies its own assets; a Data path alone cannot establish authorship or a license.
       if (!asset.format && !bundledRoot.test(asset.url.split("/")[0])) row.issue=SVG_REFERENCE;
       else if (asset.referenceOnly) row.issue = REFERENCE_ISSUE;
@@ -310,14 +363,14 @@ export async function collectMedia(
   // Network completion order must not displace the caller's portrait/token priority.
   if (include) for (const row of media) {
     if (row.issue) continue;
-    const asset=classify(row.path);
+    const asset=referenceAsset(row.path);
     if (!asset?.format) continue;
     if (!row.size) row.issue=UNKNOWN_SIZE;
     else if (row.size>FILE_LIMIT) row.issue=FILE_ISSUE;
     else if (pending.length>=ITEM_LIMIT) row.issue=ITEM_ISSUE;
     else if (total+row.size>TOTAL_LIMIT) row.issue=TOTAL_ISSUE;
     else {
-      pending.push({row,url:asset.url,size:row.size,format:asset.format});
+      pending.push({row,url:asset.url,size:row.size,format:asset.format,cloud:!!asset.cloud});
       total+=row.size;
     }
   }
@@ -328,13 +381,13 @@ export async function collectMedia(
   } catch (error) {
     skipped = `无法确认打包：${message(error)}`;
   }
-  for (const { row, url, size, format } of pending) {
+  for (const { row, url, size, format, cloud } of pending) {
     if (skipped) {
       row.issue = skipped;
       continue;
     }
     try {
-      const bytes = await readBytes(url, size);
+      const bytes = await readBytes(url, size, false, cloud);
       if (!binaryFormat(format,bytes)) throw new Error("文件魔数与媒体格式不符。");
       row.sha256 = await sha256(bytes);
       files[`media/${row.sha256}`] ??= bytes;
@@ -348,10 +401,6 @@ export async function collectMedia(
 
 function hash(value: unknown): value is string {
   return typeof value === "string" && value.length === 64 && /^[a-f0-9]{64}$/.test(value);
-}
-
-function property(value: unknown, key: string): unknown {
-  return value !== null && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 }
 
 function archiveEntries(files: Record<string, Uint8Array>): Map<string, Uint8Array> {
@@ -372,59 +421,122 @@ function archiveEntries(files: Record<string, Uint8Array>): Map<string, Uint8Arr
   return entries;
 }
 
-async function browse(picker: FilePicker, dir: string): Promise<unknown[]> {
-  const result = await picker.browse("data", dir);
+async function browse(picker: FileStore, dir: Directory): Promise<unknown[]> {
+  const result = await browseDirectory(picker, dir);
   const files = property(result, "files");
   const target = property(result, "target");
-  if (!Array.isArray(files) || (target !== undefined && target !== dir)) {
-    throw new Error(`无法确认 Data 目录 ${dir}。`);
+  const bucket = property(result, "bucket");
+  if (!Array.isArray(files) || (target !== undefined && !listedPath(target, dir.path)) ||
+    (dir.source === "s3" && bucket !== undefined && bucket !== dir.bucket)) {
+    throw new Error(`无法确认 ${dir.source} 目录 ${dir.path}。`);
   }
   return files;
 }
 
-async function verify(path: string, size: number, digest: string): Promise<void> {
-  if (await sha256(await readBytes(path, size)) !== digest) throw new Error("回读 SHA-256 校验失败。");
+function cloudInspector() {
+  const listings = new Map<string, Promise<Set<string>>>();
+  return async (asset: Asset) => {
+    if (!asset.cloud) return;
+    const picker = fileStore();
+    if (picker) for (const dir of asset.cloud) {
+      if (!hostBuckets().includes(dir.bucket)) continue;
+      const key = JSON.stringify(dir);
+      let listing = listings.get(key);
+      if (!listing) {
+        listing = browse(picker, dir).then(
+          files => new Set(files.map(file => listedFile(file, dir)?.url).filter((url): url is string => !!url)),
+          () => new Set<string>());
+        if (listings.size >= 128) {
+          const oldest = listings.keys().next().value;
+          if (oldest !== undefined) listings.delete(oldest);
+        }
+        listings.set(key, listing);
+      }
+      if ((await listing).has(asset.url)) return;
+    }
+    throw new Error("资源不在宿主 FilePicker 的 S3 目录中。");
+  };
 }
 
-async function installMedia(
-  picker: FilePicker, digest: string, bytes: Uint8Array<ArrayBuffer>, format: Format, checkGM: () => void,
-  category: MediaCategory
-): Promise<string> {
-  const folder=`${DESTINATION}/${category}`;
-  const dir = `${folder}/${digest}`;
+function listedFile(value: unknown, dir: Directory) {
+  if (dir.source === "s3") {
+    const asset = cloudURL(value);
+    const parts = asset && cloudKeys(asset.key, dir.bucket).find(key => key.slice(0, -1).join("/") === dir.path);
+    if (asset && parts) return {url: asset.url, name: parts.at(-1)!};
+  } else if (typeof value === "string" && !value.startsWith("/")) {
+    const asset = classify(value), parts = asset && pathParts(asset.url);
+    if (asset && parts && parts.slice(0, -1).join("/") === dir.path) return {url: asset.url, name: parts.at(-1)!};
+  }
+}
+
+async function installMedia(picker: FileStore, digest: string, bytes: Uint8Array<ArrayBuffer>, format: Format,
+  checkGM: () => void, category: MediaCategory, config: unknown): Promise<string> {
+  const legacy: Directory = {source: "data", path: legacyMediaRoot};
+  const folder = config === undefined ? at(legacy, `${legacyMediaRoot}/${category}`) : configuredDirectory(config, uploadKey(category));
+  if (!folder) throw new Error("媒体目录无效或宿主 S3 桶不可用；请在资源目录管理中重设。");
+  const dir = at(folder, `${folder.path}/${digest}`);
   const filename = `${digest}.${format.extension}`;
-  const path = `${dir}/${filename}`;
+  const verify = async (path: string, source: Directory["source"]) => {
+    if (await sha256(await readBytes(path, bytes.length, false, source === "s3")) !== digest) throw new Error("回读 SHA-256 校验失败。");
+  };
   const reuse = async (files: unknown[],existingDir=dir): Promise<string> => {
-    const candidates = files.filter((file): file is string => typeof file === "string" &&
-      file.startsWith(`${existingDir}/${digest}.`) && formats.has(file.slice(`${existingDir}/${digest}.`.length)));
+    const candidates = files.map(file => listedFile(file, existingDir)).filter(file =>
+      file && file.name.startsWith(`${digest}.`) && formats.has(file.name.slice(digest.length + 1)));
     if (candidates.length !== 1) throw new Error("散列目录已存在，但没有唯一的可复用文件；未覆盖。");
+    const path = candidates[0]!.url;
     try {
-      await verify(candidates[0], bytes.length, digest);
+      await verify(path, existingDir.source);
     } catch (error) {
       throw new Error(`现有文件无法复用，未覆盖：${message(error)}`);
     }
-    return candidates[0];
+    return path;
+  };
+  const checkWrite = () => {
+    checkGM();
+    if (folder.source === "s3" && !hostBuckets().includes(folder.bucket)) throw new Error("宿主 S3 桶已不可用。");
+  };
+  const exists = (parent: Directory, child: Directory): Promise<boolean> => {
+    if (child.source === "s3") return hasChild(picker, parent, child.path);
+    return browse(picker, child).then(() => true, () => false);
   };
 
-  for (const parent of [folder,DESTINATION,...categories.filter(k=>k!==category).map(k=>`${DESTINATION}/${k}`)]) {
-    const existingDir=`${parent}/${digest}`;
-    const existing=await browse(picker,existingDir).catch(()=>null);
+  const candidates = [folder];
+  // Keep the old deduplication behavior for default Data storage, not across explicitly selected locations/buckets.
+  if (config === undefined || (folder.source === "data" && folder.path === defaultDirectory(uploadKey(category)).path)) {
+    if (config !== undefined) for (const id of directoryKeys) {
+      const candidate = configuredDirectory(config, id);
+      if (candidate?.source === "data" && candidate.path === defaultDirectory(id).path) candidates.push(candidate);
+    }
+    candidates.push(legacy, ...categories.map(use => at(legacy, `${legacyMediaRoot}/${use}`)));
+  }
+  for (const parent of new Map(candidates.map(candidate => [JSON.stringify(candidate), candidate])).values()) {
+    const existingDir = at(parent, `${parent.path}/${digest}`);
+    const existing = await browse(picker, existingDir).catch(() => null);
+    // S3 can report a successful listing for an empty/nonexistent key prefix.
+    if (parent.source === "s3" && existing?.length === 0) {
+      if (await hasChild(picker, parent, existingDir.path).catch(() => false)) return reuse(existing, existingDir);
+      continue;
+    }
     if (existing) return reuse(existing,existingDir);
   }
 
-  for (const parent of [DESTINATION,folder]) {
-    if (await browse(picker,parent).then(()=>true,()=>false)) continue;
-    checkGM();
+  let parent = at(folder, "");
+  for (const part of folder.path.split("/")) {
+    const child = at(folder, parent.path ? `${parent.path}/${part}` : part);
+    if (await exists(parent, child)) { parent = child; continue; }
+    checkWrite();
     try {
-      await picker.createDirectory("data", parent);
+      await createDirectory(picker, child);
     } catch (error) {
-      if (!await browse(picker, parent).then(() => true, () => false)) throw error;
+      if (!await exists(parent, child)) throw error;
     }
+    parent = child;
   }
   // Foundry can overwrite media on upload. Only upload into an exclusively created hash directory.
-  checkGM();
+  if (dir.source === "s3" && await hasChild(picker, folder, dir.path)) return reuse(await browse(picker, dir));
+  checkWrite();
   try {
-    await picker.createDirectory("data", dir);
+    await createDirectory(picker, dir);
   } catch (error) {
     const concurrent = await browse(picker, dir).catch(() => null);
     if (concurrent) return reuse(concurrent);
@@ -432,11 +544,15 @@ async function installMedia(
   }
   if ((await browse(picker, dir)).length > 0) throw new Error("新散列目录已非空；未覆盖。");
   const file = new File([bytes], filename, { type: format.mime });
-  checkGM();
-  const result = await picker.upload("data", dir, file, {}, { notify: false });
-  if (property(result, "path") !== path) throw new Error("上传失败，或返回了非预期的 Data 路径。");
-  await verify(path, bytes.length, digest);
-  return path;
+  checkWrite();
+  const result = await picker.upload(dir.source, dir.path, file, dir.source === "s3" ? {bucket: dir.bucket} : {}, {notify: false});
+  const uploaded = listedFile(property(result, "path"), dir);
+  if (uploaded?.name !== filename || (dir.source === "s3" &&
+    !(await browse(picker, dir)).some(value => listedFile(value, dir)?.url === uploaded.url))) {
+    throw new Error("上传失败，或返回了非预期的媒体路径。");
+  }
+  await verify(uploaded.url, dir.source);
+  return uploaded.url;
 }
 
 export async function restoreMedia(
@@ -446,6 +562,7 @@ export async function restoreMedia(
   const paths = new Map<string, string>();
   const issues: string[] = [];
   if (media.length > 50000 || media.filter(m=>m.included).length>ITEM_LIMIT) return { paths, issues: [ITEM_ISSUE] };
+  if (media.length) await prepareStorage();
 
   let entries: Map<string, Uint8Array> | undefined;
   try {
@@ -462,25 +579,30 @@ export async function restoreMedia(
   }
   const installed = new Map<string, { path: string } | { issue: string }>();
   const referenced = new Set<string>();
+  const inspectCloud = cloudInspector();
+  const config = configuredDirectories();
   for (const row of media) {
     try {
       if (typeof row?.path !== "string" || typeof row.included !== "boolean" ||
         (row.size !== null && (!Number.isSafeInteger(row.size) || row.size < 0)) ||
         (row.sha256 !== null && !hash(row.sha256))) throw new Error("媒体清单条目无效。");
       if (duplicates.has(row.path)) throw new Error("媒体清单路径重复。");
-      const asset = classify(row.path);
+      // The source URL is only a manifest key when the bytes are already in the ZIP.
+      // A different host need not expose the source bucket to install the verified bytes.
+      const asset = referenceAsset(row.path) ?? (row.included ? bundledCloudLabel(row.path) : undefined);
       if (!asset) throw new Error("不允许的媒体路径或格式。");
       if (!row.included) {
         if (!canDeferMedia(row)) throw new Error(row.issue || "无法确认来源媒体状态。");
-        const size = contentLength(await request(asset.url, "HEAD", !asset.format));
+        await inspectCloud(asset);
+        const size = contentLength(await request(asset.url, "HEAD", !asset.format, !!asset.cloud));
         if (row.size !== null && size !== null && row.size !== size) throw new Error("本地媒体大小与清单不符。");
-        if (row.sha256 !== null && (!asset.referenceOnly || asset.url.startsWith(`${DESTINATION}/`))) {
+        if (row.sha256 !== null && (!asset.referenceOnly || asset.url.startsWith(`${legacyMediaRoot}/`))) {
           const expected = row.size ?? size;
           if (expected === null || expected === 0) throw new Error("无法核对文件大小，请单独复制。");
-          if (expected>FILE_LIMIT && !(asset.url.startsWith(`${DESTINATION}/`) &&
+          if (expected>FILE_LIMIT && !(asset.url.startsWith(`${legacyMediaRoot}/`) &&
               asset.url.endsWith(`/${row.sha256}/${row.sha256}.${asset.format?.extension}`)))
             throw new Error(FILE_ISSUE);
-          if (!await verifyDelivered(asset.url,expected,row.sha256,asset.format)) {
+          if (!await verifyDelivered(asset.url,expected,row.sha256,asset.format,!!asset.cloud)) {
             throw new Error("本地媒体格式或 SHA-256 与清单不符。");
           }
         }
@@ -499,11 +621,11 @@ export async function restoreMedia(
         try {
           const bytes = Uint8Array.from(source);
           if (await sha256(bytes) !== row.sha256) throw new Error("打包媒体 SHA-256 不符。");
-          const picker = typeof CONFIG === "undefined" ? undefined : CONFIG?.ux?.FilePicker;
+          const picker = fileStore();
           if (!picker) throw new Error("Foundry FilePicker 不可用。");
           const use=uses.get(row.path)??"journals";
           if (!categories.includes(use)) throw new Error("无效媒体分类");
-          result = { path: await installMedia(picker, row.sha256, bytes, format, checkGM,use) };
+          result = { path: await installMedia(picker, row.sha256, bytes, format, checkGM,use,config) };
         } catch (error) {
           result = { issue: message(error) };
         }
@@ -513,7 +635,7 @@ export async function restoreMedia(
       paths.set(row.path, result.path);
     } catch (error) {
       if (error instanceof MissingMedia && !row.included) {
-        const original=normalizeMedia(row.path);
+        const original=classify(row.path)?.url;
         if (original) paths.set(row.path,original);
       }
       issues.push(`${JSON.stringify(row?.path) ?? "媒体条目"}：${message(error)}`);

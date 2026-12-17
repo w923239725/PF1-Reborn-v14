@@ -1,5 +1,5 @@
 import { energyTypes } from "./rules/mitigation";
-import { coins, mod, type Derived } from "./character/rules";
+import { coins, loadEffects, mod, type Derived, type LoadBand } from "./character/rules";
 import { character } from "./character/actor";
 import { drainedLevels, prepareProfile, stature } from "./character/stature";
 import { deriveBooks } from "./character/daily";
@@ -11,6 +11,8 @@ import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rul
 import { manualMax } from "./depth/health";
 import { sealHazard } from "./core/hazard-store";
 import { fitsForm, formLoadout } from "./forms/mechanics";
+import { paceAt } from "./content/crb2/gear";
+import { followerLoad } from "./quarter/load";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
@@ -31,6 +33,10 @@ function optionalScore() {
 
 function bounded(initial: number, min: number, max: number) {
   return new NumberField({ required: true, nullable: false, integer: true, initial, min, max });
+}
+
+function carrierSpeed(speed:number,band:LoadBand) {
+  return band==="over"?0:paceAt({base:speed,enhancement:0,slowed:band!=="light"});
 }
 
 const wallet=()=>new SchemaField(Object.fromEntries(coins.map(k=>[k,bounded(0,0,100000000)])));
@@ -172,30 +178,47 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     if (!s.build && !pet) {
       const base=raw??s;
       const neg=levelPenalty(actor);
+      const enc=followerLoad(actor,body);
+      const band=enc?.category??"light";
       if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor));
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
       const beforeStr=oldStr==null?0:mod(oldStr);
       const injury=damagePenalty(s,"dex");
       const deny=Math.min(0,beforeDex+dex+injury)-Math.min(0,beforeDex)-injury;
+      const acDex=Math.min(loadEffects(band).cap,beforeDex+dex+injury)-beforeDex-injury;
       s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size-neg+
         (scheme?scheme.ability==="dex"?dex:scheme.ability==="str"?str:0:s.magic?.bow?dex:str);
       if (base.attack.cmb!=null) s.attack.cmb=base.attack.cmb-size-neg+
         (body.current.index<=2?beforeDex+dex:beforeStr+str)-(body.original.index<=2?beforeDex:beforeStr);
       if (base.defenses?.maneuver!=null) s.defenses.maneuver=base.defenses.maneuver-size+str+dex-neg;
-      if (base.defenses?.touch!=null) s.defenses.touch=base.defenses.touch+size+dex;
+      if (base.defenses?.touch!=null) s.defenses.touch=base.defenses.touch+size+acDex;
       if (base.defenses?.flat!=null) s.defenses.flat=base.defenses.flat+size+deny;
       if (base.defenses?.flatTouch!=null) s.defenses.flatTouch=base.defenses.flatTouch+size+deny;
       if (base.battle?.ref!=null) s.battle.ref=base.battle.ref+dex-neg;
       if (base.battle?.fort!=null) s.battle.fort=base.battle.fort-loss("con")-neg;
       if (base.battle?.will!=null) s.battle.will=base.battle.will-loss("wis")-neg;
-      if (base.ac!=null) s.ac=base.ac+size+dex;
+      if (base.ac!=null) s.ac=base.ac+size+acDex;
+      if (s.masterLink?.kind==="mount") {
+        if (band==="over") s.speed=0;
+        else if (base.speed!==undefined) s.speed=base.speed===null?null:carrierSpeed(base.speed,band);
+      }
       if (base.initiative!=null) s.initiative=base.initiative+dex-neg;
       if (s.damage && s.battle && s.magic) prepareProfile(actor,body,s.magic.bow?0:flat(beforeStr+str)-flat(beforeStr));
       return;
     }
     const companion = pet && animalStats(pet,body,s,levelPenalty(actor));
     const hero = s.build && character(actor,body);
+    if (companion && !hero) {
+      const enc=followerLoad(actor,body,companion.score.str);
+      if (enc) {
+        const {category}=enc;
+        const delta=Math.min(0,loadEffects(category).cap-mod(companion.score.dex));
+        companion.values.ac+=delta;
+        companion.values.touch+=delta;
+        companion.values.speed=carrierSpeed(companion.values.speed,category);
+      }
+    }
     const values = hero?.values ?? (companion && {...companion.values,...s.rulings?.values});
     if (!values) return;
     const maximum=companion && pet?companionHP(pet.rank,s.rulings,companion.values.hp):values.hp;

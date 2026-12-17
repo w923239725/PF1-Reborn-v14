@@ -1,0 +1,161 @@
+.pf1-reborn-actionbar[data-pf1-action-bar], #pf1-reborn-actionbar-manager.pf1-ab-panel, button.pf1-ab-launcher[aria-controls] {
+  --pf1-ab-border: #8d744d;
+  --pf1-ab-ink: #f5ead5;
+  --pf1-ab-panel: #172126;
+  --pf1-ab-control: #26363e;
+  --pf1-ab-accent: #ecc780;
+  box-sizing: border-box;
+  position: fixed;
+  color: var(--pf1-ab-ink);
+  background: var(--pf1-ab-panel);
+  border: 1px solid var(--pf1-ab-border);
+  font: 500 calc(12px * var(--reborn-ui-scale, 1) * var(--pf1-ab-zoom, 1))/1.2 var(--font-primary, sans-serif);
+  box-shadow: 0 3px 12px #0009;
+}
+.pf1-reborn-actionbar {
+  --pf1-ab-cell: calc(44px * var(--reborn-ui-scale, 1) * var(--pf1-ab-zoom, 1));
+  --pf1-ab-gap: calc(4px * var(--reborn-ui-scale, 1) * var(--pf1-ab-zoom, 1));
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  inline-size: max-content;
+  max-inline-size: 100vw;
+  max-block-size: 100dvh;
+  min-inline-size: 0;
+  gap: var(--pf1-ab-gap);
+  padding: var(--pf1-ab-gap);
+  border-radius: 6px;
+  overflow: hidden;
+  user-select: none;
+}
+.pf1-reborn-actionbar[data-moving] { z-index: 42; }
+.pf1-ab-header, .pf1-ab-controls { display: flex; align-items: center; gap: 4px; }
+.pf1-ab-header { justify-content: space-between; min-inline-size: 0; }
+/* The bar already multiplies both scales in its cell dimensions. */
+section.pf1-reborn-actionbar[data-pf1-action-bar] :is(.pf1-ab-grid,.pf1-ab-header) { zoom: 1; }
+.pf1-reborn-actionbar button, .pf1-ab-panel button, button.pf1-ab-launcher {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  block-size: auto;
+  inline-size: auto;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--pf1-ab-border);
+  border-radius: 4px;
+  background: var(--pf1-ab-control);
+  color: var(--pf1-ab-ink);
+  font: inherit;
+  text-shadow: none;
+  cursor: pointer;
+}
+.pf1-reborn-actionbar button:focus-visible, .pf1-ab-panel button:focus-visible, button.pf1-ab-launcher:focus-visible {
+  outline: 2px solid var(--pf1-ab-accent);
+  outline-offset: -2px;
+}
+.pf1-reborn-actionbar button:hover, .pf1-ab-panel button:hover, button.pf1-ab-launcher:hover {
+  border-color: var(--pf1-ab-accent);
+}
+.pf1-reborn-actionbar .pf1-ab-handle {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  touch-action: none;
+  cursor: grab;
+}
+.pf1-reborn-actionbar .pf1-ab-handle:disabled {
+  opacity: 1;
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+.pf1-ab-grid {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(var(--pf1-ab-columns), var(--pf1-ab-cell));
+  grid-template-rows: repeat(var(--pf1-ab-rows), var(--pf1-ab-cell));
+  gap: var(--pf1-ab-gap);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pf1-ab-cell { position: relative; }
+.pf1-ab-cell[hidden], .pf1-ab-panel[hidden] { display: none; }
+.pf1-ab-cell > button:first-child {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+.pf1-ab-cell > button[draggable=true] { cursor: grab; }
+.pf1-ab-cell > button[data-dragging] { opacity: .55; }
+.pf1-ab-cell[data-state=empty] > button:first-child { border-style: dashed; background: transparent; color: #b6bec2; }
+.pf1-ab-cell[data-state=invalid] > button:first-child { color: #ffaf9f; }
+.pf1-ab-cell[data-state=waiting] :is(svg,img,.pf1-ab-symbol) { opacity: .55; }
+.pf1-ab-cell:is([data-drop],[data-range]) > button:first-child { border: 2px solid var(--pf1-ab-accent); }
+.pf1-ab-cell :is(svg,img) { width: 61%; height: 61%; object-fit: contain; }
+.pf1-ab-cell svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pf1-ab-symbol { font-size: 1.35em; }
+.pf1-ab-kind, .pf1-ab-count {
+  position: absolute;
+  max-width: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: .73em;
+  background: #10191ddd;
+  color: var(--pf1-ab-ink);
+}
+.pf1-ab-kind { bottom: 1px; left: 1px; }
+.pf1-ab-count { top: 1px; left: 1px; }
+.pf1-ab-cell .pf1-ab-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 3px;
+  opacity: 0;
+}
+.pf1-ab-cell:is(:hover,:focus-within) .pf1-ab-clear { opacity: 1; }
+.pf1-reborn-actionbar .pf1-ab-resize {
+  align-self: end;
+  flex: none;
+  padding: 0 4px;
+  touch-action: none;
+  cursor: nwse-resize;
+}
+button.pf1-ab-launcher {
+  z-index: 43;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  inline-size: max-content;
+  max-inline-size: 100vw;
+}
+.pf1-ab-panel {
+  z-index: 44;
+  top: calc(38px * var(--reborn-ui-scale, 1));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  inline-size: min(440px, 100vw);
+  max-block-size: max(0px, calc(100dvh - 38px * var(--reborn-ui-scale, 1)));
+  overflow: auto;
+}
+.pf1-ab-controls { flex-wrap: wrap; }
+.pf1-ab-settings-row { display: grid; gap: 5px; padding-block-start: 5px; border-top: 1px solid var(--pf1-ab-border); }
+.pf1-ab-settings-row label { display: inline-flex; align-items: center; gap: 2px; }
+.pf1-ab-settings-row :is(input,select) { inline-size: 5em; block-size: 1.8em; padding-inline: 3px; font: inherit; }
+.pf1-ab-panel button:disabled { opacity: .55; cursor: default; }
+.pf1-ab-source-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.pf1-ab-source-list p { flex: 0 0 100%; }
+.pf1-ab-source-list button { width: auto; height: auto; max-width: 100%; cursor: grab; }

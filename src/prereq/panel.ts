@@ -1,4 +1,5 @@
 import { cn, designated, type Actor } from "../character/actor";
+import { attends } from "../quarter/state";
 import { readableItem } from "../content/view";
 import { liveInput } from "../flow";
 import { checkGM, scope } from "../lab/authority";
@@ -114,7 +115,7 @@ async function auditParty() {
     if (!rows.length) root.textContent=say("没有分配给玩家的角色。","No player-owned characters.");
     for (const {actor,result} of rows) action(root,"detail",`${actor.name} · ${total(result)}`,async()=>{
       checkGM();
-      if (!actor.hasPlayerOwner) throw new LabError("Conflict");
+      if (!actor.hasPlayerOwner || !attends(actor)) throw new LabError("Conflict");
       await auditSheet(actor,dialog);
       if (!root.isConnected) return;
       if (!designated()) return root.replaceChildren();

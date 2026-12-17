@@ -405,6 +405,11 @@ declare const game: {
   settings: {
     storage:{get(scope:"world"):{getSetting(key:string):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
     settings:Map<string,unknown>;
+    get(scope:string,key:"partyRoster"):import("./quarter/state").Roster;
+    set(scope:string,key:"partyRoster",value:import("./quarter/state").Roster):Promise<unknown>;
+    register(scope:string,key:"partyRoster",options:{scope:"world";config:false;type:ObjectConstructor;default:object;onChange:()=>void}):void;
+    get(scope:string,key:"loadMode"):"off"|"light"|"strict";
+    register(scope:string,key:"loadMode",options:{scope:"world";config:true;name:string;type:StringConstructor;choices:Record<string,string>;default:string;onChange:()=>void}):void;
     get(scope:string,key:keyof typeof import("./preferences").chronicleSettings):boolean;
     set(scope:string,key:keyof typeof import("./preferences").chronicleSettings,value:boolean):Promise<unknown>;
     register(scope:string,key:keyof typeof import("./preferences").chronicleSettings,

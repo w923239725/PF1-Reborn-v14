@@ -1,0 +1,297 @@
+import { cn, designated, type Actor } from "../character/actor";
+import { coins } from "../character/rules";
+import { itemView, readableItem } from "../content/view";
+import { ledger, undo } from "../economy/ledger";
+import { queue } from "../economy/panel";
+import { copper, gold, total } from "../economy/pricing";
+import { teamListings } from "../economy/shop/team";
+import { liveInput } from "../flow";
+import { report, requireDirector, scope, writer } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { searchable } from "../library";
+import { canCloseLootEncounter, closeLootEncounter } from "../prep/retire";
+import { applyAppearance } from "../sdk/skin";
+import { confirm, esc, input } from "../spells/display";
+import { previewLoad, loadMode } from "./load";
+import { configure, memberIds, propose, publicLabel, say, supervisor } from "./orders";
+import { carrier, chest, dropped, enabled, packing, pc, roster, shares, vaultFor, weights, type Roster } from "./state";
+
+type Item=foundry.documents.Item;
+const title=()=>say("团队大管家","Quartermaster");
+const option=(value:string,text:string,selected=false)=>`<option value="${esc(value)}" ${selected?"selected":""}>${esc(text)}</option>`;
+const choices=(list:Actor[])=>list.map(a=>option(a.id,a.name)).join("");
+const number=(name:string,n=1,max=1000000)=>`<input type="number" name="${name}" min="1" max="${max}" value="${n}" step="1" required>`;
+const readable=(a:Actor)=>[...a.items].filter(i=>i.type==="gear" && i.system.quantity>0 && readableItem(i));
+const label=(i:Item)=>i.system.identified===false || i.system.seal?publicLabel(i):itemView(i).name;
+const pcs=(r:Roster)=>r.members.map(k=>game.actors.get(k)).filter(pc).filter(a=>searchable(a));
+const panelId="reborn-quarter";
+let filter="";
+let current:foundry.applications.api.DialogV2|undefined;
+const requireFresh=(r:Roster)=>{
+  if (!enabled() || r.version!==roster().version) throw new LabError("Conflict");
+};
+// AoN, CRB table 12–4. Level one uses class-specific starting wealth instead.
+const wealth=[0,0,1000,3000,6000,10500,16000,23500,33000,46000,62000,82000,108000,140000,185000,240000,315000,410000,530000,685000,880000];
+export function assets(a:Actor) {
+  const cash=total(a.system.wallet);
+  const items=readable(a);
+  const unknown=items.some(i=>i.system.identified===false || !!i.system.seal);
+  const known=cash+items.reduce((n,i)=>i.system.identified===false || i.system.seal?n:n+i.system.price*i.system.quantity,0);
+  const goal=wealth[a.system.build?.steps.length??a.system.battle?.level??0]*100;
+  return {cash,known,unknown,goal:!unknown && goal>0?goal:null};
+}
+export async function setupParty() {
+  requireDirector();
+  const r=roster(),actors=[...game.actors],members=actors.filter(pc);
+  const boxes=actors.filter(a=>chest(a) && a.type==="loot" && !a.system.secret && !a.getFlag(scope,"prepBatch"));
+  const data=await input(title(),`<p>${say("只勾选本次出席角色。请先给队员公库观察权，不要授予所有权。","Select attending PCs only. Grant vault Observer, not Owner, to their players.")}</p>
+    <label>${say("公共物品库","Shared vault")}<select name="vault">${option("","—")}${boxes.map(a=>option(a.id,a.name,a.id===r.vault)).join("")}</select></label>
+    <table><thead><tr><th>${say("角色","PC")}</th><th>${say("出席","Present")}</th><th>${title()}</th></tr></thead><tbody>${members.map(a=>
+      `<tr><td>${esc(a.name)}</td>${([["m",r.members],["q",r.stewards]] as const).map(([k,ids])=>
+        `<td><input type="checkbox" name="${k}${a.id}" ${ids.includes(a.id)?"checked":""}></td>`).join("")}</tr>`).join("")}</tbody></table>`,say("保存名单","Save roster"));
+  if (!data) return;
+  const selected=(k:string)=>members.filter(a=>data[k+a.id]===true).map(a=>a.id);
+  await configure(r,{...r,members:selected("m"),stewards:selected("q"),vault:String(data.vault)});
+}
+export async function urgent(box:Actor) {
+  const r=roster(),items=readable(box).filter(i=>!i.system.equipped && !i.system.reserved);
+  const data=await input(say("急用先拿","Take now"),`<select name="item">${items.map(i=>option(i.id,`${label(i)} × ${i.system.quantity}`)).join("")}</select>
+    <select name="actor">${choices(pcs(r))}</select>${number("quantity")}`);
+  if (!data) return;
+  requireFresh(r);
+  const i=items.find(i=>i.id===data.item);
+  if (!i) throw new LabError("Invalid");
+  await propose({kind:"move",lines:[{actor:box.id,item:i.id,quantity:i.system.identified===false?i.system.quantity:Number(data.quantity),to:String(data.actor)}]});
+}
+export async function retire(box:Actor) {
+  if (!await canCloseLootEncounter(box.id)) {
+    ui.notifications.warn(say("没有可结案的临时遭遇。请先核对剩余物品与战斗。","No eligible temporary encounter. Check remaining loot and combat."));
+    return;
+  }
+  await closeLootEncounter(box.id);
+}
+export function availableBox(a:Actor) {
+  return enabled() && chest(a) && roster().vault!==a.id && designated();
+}
+export async function sweep(a:Actor) {
+  const done=await propose({kind:"sweep",box:a.id});
+  if (done && designated() && a.getFlag(scope,"prepBatch") && await canCloseLootEncounter(a.id)) await closeLootEncounter(a.id);
+}
+async function claim(vault:Actor,i:Item,r:Roster) {
+  const user=game.user,gm=writer(),keys=memberIds(user,r);
+  const data=await input(say("想要认领","Request item"),`<p>${esc(label(i))}</p><select name="pc">${choices(pcs(r).filter(a=>keys.includes(a.id)))}</select>`);
+  if (!data) return;
+  requireFresh(r);
+  const actor=game.actors.get(String(data.pc));
+  if (!actor || !memberIds(user,r).includes(actor.id) || writer()!==gm || vaultFor(r)!==vault ||
+      !searchable(vault) || !readable(vault).includes(i)) throw new LabError("Unavailable");
+  const whisper=[gm.id,user.id,...[...game.users.values()].filter(u=>!u.isGM && supervisor(u,r) &&
+    actor.testUserPermission(u,"OBSERVER") && vault.testUserPermission(u,"OBSERVER")).map(u=>u.id)];
+  if (!await foundry.documents.ChatMessage.create({whisper:[...new Set(whisper)],
+    content:`<p>${esc(actor.name)} · ${say("想要认领","Would like")} ${esc(label(i))}</p>`,
+    flags:{[scope]:{quarterClaim:{actor:actor.id,item:i.id,version:r.version}}}})) throw new LabError("Uncertain");
+}
+async function buy(shop:string,people:Actor[],r:Roster) {
+  const list=await teamListings(shop,game.user);
+  if (!list.length) throw new LabError("Unavailable");
+  const rows=list.map(l=>option(l.key,`${l.name} · ${gold(l.price)}`)).join("");
+  const form=await liveInput(say("金库团购","Vault order"),`<section data-cart></section><button type="button" data-more>＋</button>`,
+    say("核价","Quote"),el=>{
+      const cart=el.querySelector<HTMLElement>("[data-cart]")!;
+      const more=el.querySelector<HTMLButtonElement>("[data-more]")!;
+      let n=0;
+      more.onclick=()=>{
+        cart.insertAdjacentHTML("beforeend",`<div><select name="key${n}">${rows}</select><select name="to${n}">${choices(people)}</select>${number(`n${n}`)}</div>`);
+        more.disabled=++n>=20;
+      };
+      more.click();
+    });
+  if (!form) return;
+  requireFresh(r);
+  const lines=Object.keys(form).filter(k=>/^key\d+$/.test(k)).map(k=>{
+    const n=k.slice(3);
+    return {actor:String(form[`to${n}`]),key:String(form[k]),quantity:Number(form[`n${n}`])};
+  });
+  await propose({kind:"buy",shop,lines});
+}
+async function commission(members:Actor[],r:Roster) {
+  const data=await liveInput(say("团队定制造物","Team commission"),`<label>${say("工匠","Maker")}<select name="maker">${choices(members)}</select></label>
+    <label>${say("交货给","Recipient")}<select name="to">${choices(members)}</select></label>
+    <label>${say("定制奇物","Custom wondrous item")}<input name="title" required maxlength="80"></label>
+    <label>CL ${number("cl",3,20)}</label><label>${say("核准市价","Approved market")} gp<input type="number" name="price" min="0.02" step="0.02" required></label>
+    <output></output>`,say("核算","Estimate"),root=>{
+      const price=root.querySelector<HTMLInputElement>("[name=price]")!;
+      price.oninput=()=>{root.querySelector("output")!.textContent=`${say("公库出资 / 节省","Vault cost / savings")} · ${(price.valueAsNumber/2).toFixed(2)} gp`;};
+    });
+  if (!data) return;
+  requireFresh(r);
+  await propose({kind:"craft",maker:String(data.maker),to:String(data.to),name:String(data.title),price:copper(data.price),cl:Number(data.cl)});
+}
+function render(root:HTMLElement) {
+  const r=roster(),gm=designated();
+  root.replaceChildren();
+  const button=(parent:HTMLElement,key:string,name:string,run:()=>Promise<unknown>)=>{
+    const b=document.createElement("button");
+    b.type="button";b.dataset.qm=key;b.textContent=name;
+    b.onclick=async()=>{
+      if (b.disabled) return;
+      b.disabled=true;
+      try {requireFresh(r);await run();if (root.isConnected) render(root);}
+      catch (error) {report(error);}
+      finally {b.disabled=false;}
+    };
+    parent.append(b);
+    return b;
+  };
+  const tools=document.createElement("div");tools.className="qm-tools";root.append(tools);
+  if (gm) {
+    requireDirector();
+    button(tools,"setup",say("出席与授权","Roster & access"),setupParty);
+    button(tools,"undo",say("撤回上笔团队流水","Undo last team entry"),async()=>{
+      const last=(await ledger()).filter(e=>e.phase!=="undone").at(-1);
+      if (!last || last.purpose!=="quarter" && !last.job?.funding) throw new LabError("Conflict");
+      if (await confirm(title(),last.summary)) await undo(last.id);
+    });
+  }
+  if (!r.vault || !gm && !memberIds(game.user,r).length) {
+    root.append(say("请指定 GM 先勾选出席角色，并选择公共库。","Ask the designated GM to set attendance and select a vault."));
+    return;
+  }
+  const vault=vaultFor(r);
+  if (!searchable(vault)) throw new LabError("Unavailable");
+  const manage=supervisor(game.user,r),members=pcs(r),people=[vault,...members],pack=packing(vault);
+  const shops=[...game.actors].filter(a=>a.system.venue==="market" && searchable(a));
+  const shop=document.createElement("select");
+  shop.innerHTML=choices(shops);
+  if (manage) {
+    if (shops.length) {
+      tools.append(shop);
+      button(tools,"buy",say("金库团购","Vault order"),()=>buy(shop.value,people,r));
+    }
+    button(tools,"cash",say("发钱 / 平分","Pay / split"),async()=>{
+      const data=await input(title(),`<select name="to">${option("all",say("全体平分，余数留库","Split, keep remainder"))}${choices(members)}</select>
+        <label>cp ${number("amount",total(vault.system.wallet),total(vault.system.wallet))}</label>`);
+      if (data) {requireFresh(r);await propose({kind:"cash",to:String(data.to),amount:Number(data.amount)});}
+    });
+    button(tools,"craft",say("协同造物","Commission"),()=>commission(members,r));
+  }
+  const summary=document.createElement("section");root.append(summary);
+  summary.innerHTML=`<h3>${say("可见现金","Visible cash")} · ${gold(people.reduce((n,a)=>n+total(a.system.wallet),0))} · v${r.version}</h3>`;
+  for (const a of people) {
+    const {cash,known,unknown,goal}=assets(a);
+    const row=document.createElement("div");row.className="qm-tools";
+    row.innerHTML=`<b>${esc(a.name)}</b> ${gold(cash)} · ${say("已知身家","Known assets")} ${gold(known)} ${unknown?" + ?":""}
+      ${goal?`<meter max="${goal}" value="${Math.min(goal,known)}"></meter> <abbr>WBL</abbr> ${gold(goal)} (${gold(known-goal)})`:""}`;
+    if (manage) button(row,"exchange",say("兑换","Exchange"),async()=>{
+      const fields=coins.map(k=>`<label>${k}<input type="number" min="0" step="1" required name="${k}" value="${a.system.wallet[k]}"></label>`).join("");
+      const data=await input(`${a.name} · ${gold(cash)}`,fields);
+      if (data) {requireFresh(r);await propose({kind:"exchange",actor:a.id,coins:{pp:Number(data.pp),gp:Number(data.gp),sp:Number(data.sp),cp:Number(data.cp)}});}
+    });
+    if (gm && a!==vault) button(row,"jobs",say("排程","Queue"),()=>queue(a));
+    summary.append(row);
+  }
+  for (const [key,job] of Object.entries(pack.work??{})) {
+    const maker=members.find(a=>a.id===job.maker),buyer=members.find(a=>a.id===job.to);
+    if (!maker || !buyer) continue;
+    const board=document.createElement("p");summary.append(board);
+    board.textContent=`#${key.slice(-6)} · ${maker.name} → ${buyer.name} · ${game.i18n.localize(`Reborn.Economy.${job.state}`)} · ${job.hours}/${job.duration}h · ${gold(job.cost)} · ${say("节省","Save")} ${gold(job.saving)}`;
+  }
+  const bar=document.createElement("div");bar.className="qm-tools";root.append(bar);
+  const search=document.createElement("input");search.type="search";search.placeholder=say("筛选物品","Filter items");search.value=filter;bar.append(search);
+  const table=document.createElement("table");root.append(table);
+  table.innerHTML=`<thead><tr><th>${say("持有者","Holder")}</th><th>${say("物品 / 批次","Item / batch")}</th><th>lb</th><th>${say("选取数量","Select quantity")}</th><th>${say("交给","Send to")}</th></tr></thead>`;
+  const selected:{actor:string;item:string;check:HTMLInputElement;count:HTMLInputElement;to:HTMLSelectElement}[]=[];
+  for (const a of people) for (const i of readable(a)) {
+    const row=table.insertRow(),s=i.system,batch=a===vault?pack.origins[i.id]:null;
+    row.insertCell().textContent=a.name;
+    row.insertCell().textContent=`${label(i)} × ${s.quantity}${batch?` · #${batch.slice(-6)}`:""}`;
+    row.insertCell().textContent=String(Math.round(s.weight*100)*s.quantity/100);
+    row.dataset.term=`${a.name} ${label(i)}`.toLowerCase();
+    if (manage && !s.equipped && !s.reserved) {
+      const count=row.insertCell(),to=row.insertCell();
+      count.innerHTML=`<input type="checkbox">${number("count",s.quantity,s.quantity)}`;
+      to.innerHTML=`<select>${choices(people.filter(p=>p!==a))}</select>`;
+      const input=count.querySelector<HTMLInputElement>("[type=number]")!;
+      input.disabled=s.identified===false;
+      selected.push({actor:a.id,item:i.id,check:count.querySelector("input")!,count:input,to:to.querySelector("select")!});
+    } else if (!game.user.isGM && a===vault) button(row.insertCell(),"claim",say("想要认领","Claim"),()=>claim(vault,i,r));
+  }
+  const match=()=>{
+    filter=search.value;
+    for (const row of table.querySelectorAll<HTMLElement>("[data-term]")) row.hidden=!row.dataset.term?.includes(filter.trim().toLowerCase());
+  };
+  search.oninput=match;match();
+  if (manage) {
+    const picked=()=>selected.filter(s=>s.check.checked && !s.check.closest("tr")?.hidden);
+    const all=document.createElement("button");
+    all.type="button";all.textContent=say("选中可见项","Select visible");bar.append(all);
+    all.onclick=()=>{
+      for (const s of selected) s.check.checked=!s.check.closest("tr")?.hidden;
+    };
+    button(bar,"move",say("批量分配","Distribute"),()=>propose({kind:"move",lines:picked().map(s=>
+      ({actor:s.actor,item:s.item,quantity:s.count.valueAsNumber,to:s.to.value}))}));
+    if (shops.length) {
+      const split=document.createElement("label");split.innerHTML=`<input type="checkbox">${say("回款平分","Split income")}`;bar.append(split);
+      button(bar,"sell",say("打包出售","Sell batch"),()=>propose({kind:"sell",shop:shop.value,split:split.querySelector("input")!.checked,
+        lines:picked().map(s=>({actor:s.actor,item:s.item,quantity:s.count.valueAsNumber}))}));
+    }
+  }
+  if (loadMode()==="off") return;
+  const carriers=[...game.actors].filter(a=>carrier(a,r) && searchable(a));
+  const area=document.createElement("section");root.append(area);
+  area.innerHTML=`<h3>${say("公共负重分摊","Shared load")} · ${loadMode()}</h3>`;
+  const fields=new Map<string,HTMLSelectElement>(),drop=dropped(vault);
+  const preview=document.createElement("div");area.append(preview);
+  const places=()=>Object.fromEntries([...fields].filter(([,el])=>el.value).map(([key,el])=>[key,el.value]));
+  const draw=()=>{
+    const {loads,total,exempt,free}=shares(vault,r,places());
+    preview.innerHTML=`${total/100} lb · ${say("免算","Exempt")} ${exempt/100} lb · <b class="${free && loadMode()==="strict"?"qm-alert":""}">${say("未分配","Unassigned")} ${free/100} lb</b>`;
+    for (const a of carriers) {
+      const row=document.createElement("div"),down=!!drop.actors[a.id],extra=(loads.get(a.id)??0)/100;
+      row.className="qm-tools";
+      try {
+        const view=previewLoad(a,down?0:extra);
+        const band=cn()?{light:"轻载",medium:"中载",heavy:"重载",over:"超载"}[view.band]:view.band;
+        row.textContent=`${a.name} · +${down?0:extra} lb · ${view.weight} lb · ${band} · ${say("轻载余量","Light margin")} ${Math.round((view.light-view.weight)*100)/100} lb`;
+      } catch (e) {
+        if (!(e instanceof RangeError)) throw e;
+        row.textContent=`${a.name} · +${extra} lb · ${say("缺少力量或角色资料","Strength or build unavailable")}`;
+      }
+      if (down) row.classList.add("qm-alert");
+      if (gm || a.isOwner) button(row,"pack",down?say("拾回","Pick up"):say("卸包","Drop"),()=>propose({kind:"pack",actor:a.id,drop:!down}));
+      preview.append(row);
+    }
+  };
+  for (const [k,n] of weights(vault)) {
+    const field=document.createElement("label"),select=document.createElement("select");
+    const i=vault.items.get(k);
+    if (i && !readableItem(i)) continue;
+    field.textContent=`${i?label(i):say("硬币","Coins")} · ${n/100} lb`;
+    select.innerHTML=option("","—")+choices(carriers)+option("bag",say("次元袋","Bag"))+option("base",say("基地","Base"));
+    select.value=pack.places[k]??"";select.onchange=draw;select.dataset.load=k;
+    fields.set(k,select);field.append(select);area.append(field);
+  }
+  draw();
+  button(area,"assign",say("提交负重分摊","Submit load plan"),()=>propose({kind:"assign",places:places()}));
+}
+export async function openParty() {
+  if (!enabled()) throw new LabError("Blocked");
+  if (current) await current.close({animate:false});
+  const dialog=new foundry.applications.api.DialogV2({window:{title:title(),resizable:true},position:{width:Math.min(920,innerWidth-24)},
+    content:`<section class="${panelId}" data-pf1-theme></section>`,modal:false,buttons:[{type:"button",action:"close",label:say("关闭","Close")}]});
+  current=dialog;
+  dialog.addEventListener("close",()=>{if (current===dialog) current=undefined;},{once:true});
+  await dialog.render({force:true});
+  const root=dialog.element.querySelector<HTMLElement>(`.${panelId}`)!;
+  applyAppearance(root);
+  render(root);
+}
+export function invalidatePanel() {
+  const root=current?.element?.querySelector<HTMLElement>(`.${panelId}`);
+  if (!root?.isConnected) return;
+  root.replaceChildren();
+  const refresh=document.createElement("button");refresh.type="button";
+  refresh.textContent=say("资料已变，点击重新读取","Data changed — refresh");
+  refresh.onclick=()=>void openParty().catch(report);
+  root.append(refresh);
+}

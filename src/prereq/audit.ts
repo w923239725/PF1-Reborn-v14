@@ -1,4 +1,5 @@
 import { character, cn, designated, guard, stamp, type Actor } from "../character/actor";
+import { attends } from "../quarter/state";
 import { casting } from "../character/daily";
 import { circles } from "../character/house";
 import { abilities, rankBudget } from "../character/rules";
@@ -158,7 +159,7 @@ export function audit(a:Actor) {
 
 export function party() {
   checkGM();
-  return [...game.actors].filter(a=>a.hasPlayerOwner && canAudit(a)).map(actor=>({actor,result:audit(actor)}));
+  return [...game.actors].filter(a=>a.hasPlayerOwner && attends(a) && canAudit(a)).map(actor=>({actor,result:audit(actor)}));
 }
 
 export async function markFinding(a:Actor,prior:Finding,action:Action,reason:string) {

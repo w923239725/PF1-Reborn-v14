@@ -14,6 +14,7 @@ import { categoryText, openShop } from "./browser";
 import { keys, loadGearIndexes, offer } from "./catalog";
 import { categories, order, preset, settlements, settlementsKeys, shopSchema, type Shop } from "./config";
 import { approveMarket } from "./orders";
+import { marketEnvelope, marketNumber, orderLabel, pendingMarket } from "./pending";
 import { configure, createShop, readOnly, restock, store } from "./store";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -140,12 +141,31 @@ export async function manageMarket() {
   if (!shop) return;
   const initial=store(shop);
   const choice=await input(t("manageMarket"),`<p>${esc(shop.name)} · ${t(initial.settlement)}</p><select name="op">
-    ${option("edit",say("修改条件与特供","Edit terms and stock"))}${option("refresh",t("restock"))}</select>`);
+    ${option("edit",say("修改条件与特供","Edit terms and stock"))}${option("refresh",t("restock"))}
+    ${option("pending",say("查询待批订单","Look up pending orders"))}</select>`);
   if (!choice) return;
   if (choice.op==="edit") return editMarket(shop);
+  if (choice.op==="pending") return reviewPending(shop.id);
   if (choice.op!=="refresh") throw new LabError("Invalid");
   if (await confirm(t("restock"),say("清空本周期询货记录，旧申请失效。限量特供不补货。","Clear inquiries and expire open requests. Limited quantities are unchanged.")))
     await restock(shop,initial);
+}
+
+async function reviewPending(shopId:string) {
+  const title=say("待批订单","Pending orders");
+  const search=await input(title,`<label>${say("订单短号（留空列出待批）","Order number (blank lists pending)")}
+    <input type="search" name="number" maxlength="17"></label>`);
+  if (!search) return;
+  checkGM();assertNative("trade");
+  const list=await pendingMarket(shopId,undefined,String(search.number??""));
+  if (!list.length) return ui.notifications.info(say("没有匹配的订单。","No matching orders."));
+  const reviewable=list.filter(o=>o.status==="pending");
+  const labels=list.map(o=>`<li>${esc(`${orderLabel(o,list.some(p=>p!==o && p.number===o.number))} · ${o.author.name}`)}</li>`).join("");
+  const pick=await input(title,`<ul>${labels}</ul>${reviewable.length?`<select name="order" required>
+    <option value="">${say("请选择要复核的单据","Select an order to review")}</option>
+    ${reviewable.map(o=>option(o.message.id,`${orderLabel(o,true)} · ${o.author.name}`)).join("")}</select>`:""}`);
+  const selected=reviewable.find(o=>o.message.id===pick?.order);
+  if (selected) await approveMarket(selected.message);
 }
 
 export function initMarket(button:(root:HTMLElement,key:string,run:()=>Promise<unknown>)=>void) {
@@ -170,8 +190,16 @@ export function initMarket(button:(root:HTMLElement,key:string,run:()=>Promise<u
     if (parsed.success && parsed.data.action==="probe") void approveMarket(message,true).catch(report);
   });
   Hooks.on("renderChatMessageHTML",(m,html)=>{
-    if (!designated() || readOnly() || m.blind || !m.isContentVisible || !m.whisper.includes(game.user.id) ||
-        !order.safeParse(m.getFlag(scope,"marketOrder")).success || html.querySelector("[data-economy=reviewMarket]")) return;
+    const envelope=marketEnvelope(m);
+    if (!envelope) return;
+    if (envelope.order.action==="buy" && m.getFlag(scope,"marketStanding")===true &&
+        !html.querySelector("[data-market-number]")) {
+      const number=html.ownerDocument.createElement("small");
+      number.dataset.marketNumber="";
+      number.textContent=marketNumber(m.id);
+      html.append(number);
+    }
+    if (envelope.gm!==game.user || !designated() || readOnly() || html.querySelector("[data-economy=reviewMarket]")) return;
     button(html,"reviewMarket",()=>approveMarket(m));
   });
 }

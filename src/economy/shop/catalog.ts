@@ -141,10 +141,21 @@ export function keys(config:Shop,check:Check,loaded:ReadonlySet<string>) {
   return [...ids,...config.specialStock.filter(s=>s.key.startsWith("world:")).map(s=>s.key)];
 }
 
+export const guaranteed=(c:Shop,o:Offer)=>(!o.cl && c.mundane) || o.value<=c.alwaysBelow;
+
+export function buyRows(shop:Actor,config:Shop,user:LabUser,check:Check,loaded:ReadonlySet<string>) {
+  const rows:Listing[]=[];
+  for (const key of new Set(keys(config,check,loaded))) {
+    const item=offer(key,user,check),row=item && listing(shop,config,item);
+    if (row) rows.push(row);
+  }
+  return rows.sort((a,b)=>Number(b.remaining!==undefined)-Number(a.remaining!==undefined));
+}
+
 export function listing(shop:Actor,c:Shop,o:Offer,zh=language()==="cn"):Listing|undefined {
   const lot=c.specialStock.find(s=>s.key===o.key);
   if (!c.categories.includes(o.category) || o.cl>c.maxCL || o.value>c.maxPrice || !lot && o.key.startsWith("world:")) return;
-  const permanent=!o.cl && c.mundane || o.value<=c.alwaysBelow;
+  const permanent=guaranteed(c,o);
   if (!permanent && !lot && o.value>c.baseValue) return;
   if (lot?.price===undefined && o.value*c.saleRate>c.maxPrice*100) return;
   const price=lot?.price??unitPrice(o.value,c.saleRate);

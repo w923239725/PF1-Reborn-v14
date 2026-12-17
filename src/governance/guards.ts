@@ -24,9 +24,9 @@ type Image={system?:Actor["system"];items?:Row[];ownership?:Record<string,number
 const audit=`flags.${scope}.governanceApproval`;
 function hasReceipts(image:object):boolean {
   const flags=Reflect.get(image,"flags")?.[scope];
-  if (flags && ["prereqApproval","auditMarks","governanceApproval","virtualShop","virtualSold","tradeGood"].some(key=>Object.hasOwn(flags,key))) return true;
+  if (flags && ["prereqApproval","auditMarks","governanceApproval","virtualShop","virtualSold","tradeGood","packing","packDrops"].some(key=>Object.hasOwn(flags,key))) return true;
   if (Object.keys(foundry.utils.flattenObject(image)).some(key=>
-    /^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval|virtualShop|virtualSold|tradeGood)(?:\.|$)/.test(key.replace(/(^|\.)(?:==|-=)/g,"$1")))) return true;
+    /^(?:delta\.)?flags\.pf1-reborn\.(?:prereqApproval|auditMarks|governanceApproval|virtualShop|virtualSold|tradeGood|packing|packDrops)(?:\.|$)/.test(key.replace(/(^|\.)(?:==|-=)/g,"$1")))) return true;
   const items=Reflect.get(image,"items"),delta=Reflect.get(image,"delta");
   return (Array.isArray(items) && items.some(hasReceipts)) || (!!delta && typeof delta==="object" && hasReceipts(delta));
 }
@@ -36,6 +36,9 @@ function sealed(row:object) {
 }
 function checkCreation(image:object,data:object,userId:string) {
   for (const input of [image,data]) {
+    if (Object.keys(foundry.utils.flattenObject(input)).some(k=>
+      /^(?:delta\.|prototypeToken\.)?flags\.pf1-reborn\.(?:packing|packDrops)(?:\.|$)/.test(k.replace(/(^|\.)(?:==|-=)/g,"$1"))))
+      throw Error("Cannot copy an active pack assignment");
     const rows=Reflect.get(input,"items");
     if (sealed(input) || Array.isArray(rows) && rows.some(sealed))
       throw Error("Sealed items must be issued by the GM ledger");

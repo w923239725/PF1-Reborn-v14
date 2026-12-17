@@ -29,6 +29,8 @@ export type Preview={draft:Draft;roster:{uuid:string;count:number}[];apl:number|
   cr:number|null;exact:boolean;difficulty:string;budget:number;treasure:Treasure;warnings:string[];proof:string};
 export type Tools={
   guard:()=>void;
+  watch?:(invalidate:()=>void,signal:AbortSignal)=>void;
+  retire?:()=>Promise<void>;
   preview:(draft:Draft,previous?:Preview)=>Preview;
   random:(draft:Draft)=>Draft["roster"];
   save:(presets:Presets,prior:Presets)=>Promise<Presets>;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkGM, scope } from "../lab/authority";
+import { checkGM, scope, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { pending } from "../lab/battle-state";
@@ -27,13 +27,16 @@ const grid=z.strictObject({width:z.int().positive(),height:z.int().positive(),pa
   shiftX:z.int(),shiftY:z.int(),size:z.int().min(20),tokens:z.array(xy),lights:z.array(xy),
   walls:z.array(z.strictObject({_id:id,c:z.array(z.int()).length(4)}))});
 export type Frame=z.infer<typeof grid>;
+const stamp=z.string().regex(/^[a-f0-9]{64}$/);
 const batch=z.strictObject({
-  id,kind:z.enum(["encounter","pair","grid"]),title:z.string().max(512),phase:z.enum(["building","done","clearing"]),
+  id,kind:z.enum(["encounter","pair","grid"]),title:z.string().max(512),phase:z.enum(["building","done","clearing","retiring"]),
   scene:id,copy:z.boolean().optional(),priorScene:id.optional(),combat:id.optional(),combatants:z.array(id).optional(),
   chest:id.optional(),chestItems:z.union([z.array(id),z.array(z.strictObject({id,quantity:z.int().min(1).max(1000000)}))]).optional(),
   chestWallet:z.record(z.enum(["pp","gp","sp","cp"]),z.int().min(0).max(100000000)).optional(),copyStamp:z.string().optional(),
   actors:z.array(id).max(65),tokens:z.array(id).max(96),
-  regions:z.array(z.strictObject({scene:id,id,stamp:z.string().regex(/^[a-f0-9]{64}$/).optional()})).max(2),
+  actorStamps:z.record(id,stamp).optional(),
+  tokenActors:z.record(id,z.strictObject({actor:id,linked:z.boolean()})).optional(),
+  regions:z.array(z.strictObject({scene:id,id,stamp:stamp.optional()})).max(2),
   light:z.strictObject({before:z.number(),after:z.number()}).optional(),
   music:z.strictObject({start:id,playing:z.array(id).optional(),paused:z.array(z.strictObject({id,sounds:z.array(id)}))}).optional(),
   restoring:z.strictObject({light:z.boolean(),music:z.boolean(),scene:z.boolean()}).optional(),
@@ -58,14 +61,18 @@ async function persist(s:State) {
   requirePrep(raw.length<=4_000_000,"备团快照过大，请先清理旧批次。","Prep snapshot too large; clear earlier batches first.");
   await prepRecord(raw);
 }
-async function settled(recovery?:string) {
+async function settled(recover?:(b:Batch)=>boolean) {
   guard();
   await ensureSettled();
   const passage=await passageReceipt();
   const data=await readPrep();
-  if (data.batches.some(b=>b.phase!=="done" && b.id!==recovery) ||
+  if (data.batches.some(b=>b.phase!=="done" && !recover?.(b)) ||
       passage && JSON.parse(passage).phase!=="done" || [...game.combats].some(c=>pending(c))) throw new LabError("Pending");
   return data;
+}
+function independent(data:State,b:Batch) {
+  if (b.kind==="encounter" && data.batches.slice(data.batches.indexOf(b)+1)
+    .some(row=>row.kind==="grid" && row.scene===b.scene)) throw new LabError("Conflict");
 }
 export async function savePresets(next:Presets,prior:Presets) {
   guard();
@@ -114,11 +121,10 @@ export function commitPrep(b:Batch,run:(checkpoint:()=>Promise<void>)=>Promise<v
 export function undoPrep(expected:Batch,undo:Undo,preflight?:(b:Batch)=>void) {
   guard();
   return turnWrite(async()=>{
-    const data=await settled(expected.id);
+    const data=await settled(b=>b.id===expected.id && b.phase!=="retiring");
     const b=data.batches.find(row=>row.id===expected.id);
-    if (!b || !equal(b,expected)) throw new LabError("Conflict");
-    if (b.kind==="encounter" && data.batches.slice(data.batches.indexOf(b)+1)
-      .some(row=>row.kind==="grid" && row.scene===b.scene)) throw new LabError("Conflict");
+    if (!b || b.phase==="retiring" || !equal(b,expected)) throw new LabError("Conflict");
+    independent(data,b);
     preflight?.(b);
     if (b.phase==="done") {
       b.phase="clearing";
@@ -126,6 +132,40 @@ export function undoPrep(expected:Batch,undo:Undo,preflight?:(b:Batch)=>void) {
     }
     guard();
     await undo(b);
+    data.batches.splice(data.batches.indexOf(b),1);
+    await persist(data);
+  });
+}
+
+async function lootPrep(lootId:string) {
+  if (!id.safeParse(lootId).success) throw new LabError("Invalid");
+  const data=await settled(b=>b.kind==="encounter" && b.chest===lootId && b.phase==="retiring");
+  const matches=data.batches.filter(b=>b.chest===lootId);
+  const [b]=matches;
+  if (matches.length!==1 || b.kind!=="encounter" || !["done","retiring"].includes(b.phase) || !b.actors.includes(lootId))
+    throw new LabError("Conflict");
+  independent(data,b);
+  return {data,b};
+}
+export async function readLootPrep(lootId:string) {
+  guard();
+  return (await lootPrep(lootId)).b;
+}
+export function retirePrep(lootId:string,expected:Batch,prepare:(b:Batch)=>Promise<()=>Promise<void>>) {
+  guard();
+  const epoch=writerEpoch();
+  return turnWrite(async()=>{
+    const {data,b}=await lootPrep(lootId);
+    if (!equal(b,expected)) throw new LabError("Conflict");
+    const retire=await prepare(b);
+    if (writerEpoch()!==epoch) throw new LabError("Conflict");
+    if (b.phase==="done") {
+      b.phase="retiring";
+      await persist(data);
+    }
+    guard();
+    await retire();
+    if (writerEpoch()!==epoch) throw new LabError("Conflict");
     data.batches.splice(data.batches.indexOf(b),1);
     await persist(data);
   });

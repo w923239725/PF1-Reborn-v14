@@ -3,6 +3,7 @@ import { checkGM, report } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { button, confirm, esc, input } from "../spells/display";
 import { liveInput } from "../flow";
+import { prepareStorage } from "../exchange/directories-native";
 import { address, apply, collect, decode, diff, discardCorrupt, encode, group, limit, rollback, saved, visibleValue, type Setting } from "./settings";
 
 declare const CONFIG:{ux:{FilePicker:{
@@ -119,6 +120,7 @@ async function menu() {
   const options=["save","sync","export","import","rollback"];
   const data=await input(t("title"),`<p>${t("boundary")}</p><select name="op">${options.map(o=>`<option value="${o}">${t(o)}</option>`).join("")}</select>`);
   if (!data) return;
+  await prepareStorage();
   checkGM();
   if (data.op==="save" || data.op==="export") return send(data.op==="save");
   if (data.op==="sync" || data.op==="import") return receive(data.op==="sync");

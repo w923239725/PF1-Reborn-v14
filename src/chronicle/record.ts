@@ -245,7 +245,7 @@ export function economy(e:Entry,deal?:Deal) {
     for (const s of e.steps) {
       if (s.actor!==chest.id) {secret ||= actorName(game.actors.get(s.actor)).secret;continue;}
       if (s.kind==="wallet") cp+=total(s.before)-total(s.after);
-      if (s.kind==="item" && s.before) items.push(`${name(s.before.name)} ×${Number(s.before.system.quantity)-Number(s.after?.system.quantity??0)}`);
+      if (s.kind==="item" && s.before) items.push(`${s.before.system.identified===false?say("未鉴定物品","Unidentified item"):name(s.before.name)} ×${Number(s.before.system.quantity)-Number(s.after?.system.quantity??0)}`);
     }
     return [{kind:"loot",secret,ref,fight:game.combat?.id,text:[say("小队分赃","Party loot"),gold(cp),...items].join(" · ")}];
   });

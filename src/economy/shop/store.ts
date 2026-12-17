@@ -10,14 +10,19 @@ import { id, shopSchema, type Shop } from "./config";
 export const readOnly=()=>!game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade");
 export function store(a:Actor,user:LabUser=game.user) {
   if (a.type!=="npc" || a.system.venue!=="market" || a.hasPlayerOwner || a.isToken || !a.visible ||
-      game.actors.get(a.id)!==a || !disclosed(a,user)) throw new LabError("Unavailable");
+      game.actors.get(a.id)!==a || !disclosed(a,user) || !disclosed(a,game.user)) throw new LabError("Unavailable");
   return shopSchema.parse(a.getFlag(scope,"virtualShop"));
 }
+export function marketAccess(shopId:string,user:LabUser) {
+  if ((!game.user.isGM && user!==game.user) || game.users.get(user.id)!==user) throw new LabError("Unavailable");
+  const shop=account(id.parse(shopId));
+  return {shop,config:store(shop,user)};
+}
 export function access(shopId:string,buyerId:string,user:LabUser) {
-  const shop=account(id.parse(shopId)),buyer=account(id.parse(buyerId));
-  if (game.users.get(user.id)!==user || buyer.type!=="character" || !buyer.visible ||
+  const market=marketAccess(shopId,user),buyer=account(id.parse(buyerId));
+  if (buyer.type!=="character" || !buyer.visible ||
       !buyer.testUserPermission(user,"OWNER") || !disclosed(buyer,user)) throw new LabError("Unavailable");
-  return {shop,buyer,config:store(shop,user)};
+  return {...market,buyer};
 }
 
 export async function createShop(name:string,config:Shop) {

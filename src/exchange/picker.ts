@@ -1,27 +1,11 @@
 import type { MediaCategory as Category } from "./visual";
+import {browseKey, configuredDirectories, configuredDirectory, defaultDirectory, legacyMediaRoot} from "./directories";
+import {browsePicker, canBrowse, canCreate, closestDirectory, discoverBuckets, field, nativePicker,
+  type Directory, type FileType, type Picker, type PickerOptions} from "./directories-native";
 
-const root = "pf1-reborn-media";
 const tokenPlaceholder = "icons/svg/mystery-man.svg";
 const itemPlaceholder = "icons/svg/item-bag.svg";
 
-type FileType = "any" | "audio" | "folder" | "font" | "graphics" | "image" | "imagevideo" | "text" | "video";
-type Permission = "FILES_BROWSE" | "FILES_UPLOAD";
-type PickerOptions = {
-  current: string;
-  type: FileType;
-  allowUpload: boolean;
-  callback(path: string): void;
-};
-type Picker = {
-  request: string;
-  browse(target: string | undefined, options: {render: false}): Promise<unknown>;
-  render(options: {force: true; window: {windowId?: string}}): Promise<unknown>;
-};
-type PickerClass = {
-  new(options: PickerOptions): Picker;
-  browse(source: "data", target: string): Promise<{dirs: string[]}>;
-  createDirectory(source: "data", target: string): Promise<unknown>;
-};
 type NativeField = HTMLElement & {
   button?: HTMLButtonElement;
   value: string;
@@ -57,14 +41,12 @@ declare const Hooks: {
   on(event: `render${"CreatureSheet" | "GearSheet" | "SpellSheet"}`, callback: (app: ArtSheet, html: HTMLElement) => void): void;
 };
 type HostApplications = {
-  apps: {FilePicker: {implementation: PickerClass}};
   sheets: Partial<Record<Exclude<CoreSheet, JournalSheet>, object>> & {
     journal?: Partial<Record<JournalSheet, object>>;
   };
 };
 
 const applications = () => foundry.applications as typeof foundry.applications & HostApplications;
-const user = () => game.user as LabUser & {can(permission: Permission): boolean};
 const text = (zh: string, en: string) => /^(cn|zh)(-|$)/i.test(game.i18n.lang) ? zh : en;
 const artwork = (doc?: ArtworkSource) => doc?.constructor.getDefaultArtwork?.(doc._source);
 const normalized = (path: string) => path.trim().replace(/^\.?\//, "");
@@ -76,56 +58,43 @@ const needsDefault = (current: string, ...placeholders: (string | undefined)[]) 
 export function initMediaPicker() {
   const bound = new WeakSet<HTMLButtonElement>();
   const opening = new WeakSet<HTMLButtonElement>();
-  const creating = new Map<string, Promise<boolean>>();
-
-  async function ensureChild(Picker: PickerClass, parent: string, child: string, allowUpload: boolean) {
-    const listed = async () => (await Picker.browse("data", parent)).dirs.some(dir => dir.replace(/\/$/, "") === child);
-    if (await listed()) return true;
-    if (!allowUpload || !user().isGM || !user().can("FILES_BROWSE") || !user().can("FILES_UPLOAD")) return false;
-    const pending = creating.get(child);
-    if (pending) return pending;
-    const create = (async () => {
-      try { await Picker.createDirectory("data", child); return true; }
-      catch { return listed(); } // Another client may have created it.
-    })();
-    creating.set(child, create);
-    try { return await create; }
-    finally { creating.delete(child); }
-  }
-
-  async function directory(Picker: PickerClass, category: Category, allowUpload: boolean) {
-    let target: string | undefined;
-    try {
-      if (await ensureChild(Picker, "", root, allowUpload)) {
-        target = root;
-        const child = `${root}/${category}`;
-        if (await ensureChild(Picker, root, child, allowUpload)) target = child;
-      }
-    } catch { /* Let the native picker open the closest accessible parent. */ }
-    return target;
-  }
 
   async function open(button: HTMLButtonElement, category: Category, options: PickerOptions, useDefault: boolean,
     setPicker?: (picker: Picker) => void) {
-    if (!button.isConnected || opening.has(button)) return;
+    const active = () => button.isConnected && !button.disabled && canBrowse();
+    if (!active() || opening.has(button)) return;
     opening.add(button);
     try {
-      const Picker = applications().apps.FilePicker.implementation;
-      const target = useDefault ? await directory(Picker, category, options.allowUpload) : undefined;
-      if (!button.isConnected || button.disabled || !user().can("FILES_BROWSE")) return;
+      const Picker = nativePicker();
+      if (!Picker) throw new Error("FilePicker unavailable.");
+      let target: Directory = {source: "data", path: ""};
+      if (useDefault) {
+        const id = browseKey(category);
+        if (field(field(configuredDirectories(),id),"source")==="s3") await discoverBuckets();
+        if (!active()) return;
+        const config = configuredDirectories();
+        const legacy: Directory = {source: "data", path: `${legacyMediaRoot}/${category}`};
+        const preferred = config === undefined ? legacy : configuredDirectory(config, id);
+        if (!preferred) throw new Error("Configured directory unavailable.");
+        target = await closestDirectory(Picker, preferred, () => active() && options.allowUpload && canCreate());
+        if (config !== undefined && preferred.source === "data" && preferred.path === defaultDirectory(id).path &&
+          target.path !== preferred.path) {
+          const existing = await closestDirectory(Picker, legacy, () => false);
+          if (existing.path === legacy.path || (!target.path && existing.path)) target = existing;
+        }
+      }
+      if (!active()) return;
       const picker = new Picker({...options, current: useDefault ? "/" : options.current});
-      // Infer Data from "/", but don't prefill Foundry's selected-file input with a directory.
-      if (useDefault) picker.request = "";
       setPicker?.(picker);
       try {
-        await picker.browse(target, {render: false});
+        if (useDefault) await browsePicker(picker, target);
+        else await picker.browse(undefined, {render: false});
       } catch (error) {
-        if (!target) throw error;
-        if (!button.isConnected || button.disabled || !user().can("FILES_BROWSE")) return;
-        picker.request = "";
-        await picker.browse(undefined, {render: false});
+        if (!useDefault || target.source === "s3" || !target.path) throw error;
+        if (!active()) return;
+        await browsePicker(picker, {source: "data", path: ""});
       }
-      if (!button.isConnected || button.disabled || !user().can("FILES_BROWSE")) return;
+      if (!active()) return;
       const window = button.ownerDocument.defaultView as (Window & {id?: string}) | null;
       await picker.render({force: true, window: {windowId: window?.id}});
     } catch {
@@ -138,7 +107,7 @@ export function initMediaPicker() {
     const button = art?.querySelector<HTMLButtonElement>("button[data-reborn-media-browse]");
     const img = art?.querySelector<HTMLImageElement>("img");
     if (!button || !img) return;
-    button.hidden = !sheet.isEditable || !user().can("FILES_BROWSE");
+    button.hidden = !sheet.isEditable || !canBrowse();
     const label = category === "actors" ? text("选择角色立绘", "Choose actor portrait") : text("选择物品图标", "Choose item icon");
     button.setAttribute("aria-label", label);
     button.title = label;
@@ -146,11 +115,11 @@ export function initMediaPicker() {
     bound.add(button);
     const doc = sheet.document;
     button.addEventListener("click", () => {
-      if (button.disabled || !sheet.isEditable || !user().can("FILES_BROWSE")) return;
+      if (button.disabled || !sheet.isEditable || !canBrowse()) return;
       const current = doc.img ?? "";
       const placeholder = category === "actors" ? tokenPlaceholder : itemPlaceholder;
       void open(button, category, {current, type: "image", allowUpload: true, callback: async path => {
-        if (!path || path === doc.img || !button.isConnected || !sheet.isEditable || !user().can("FILES_BROWSE")) return;
+        if (!path || path === doc.img || !button.isConnected || !sheet.isEditable || !canBrowse()) return;
         try {
           // Update only the image without resetting unrelated unsaved fields on the current sheet.
           const updated = await doc.update({img: path}, {render: false});
@@ -174,7 +143,7 @@ export function initMediaPicker() {
         bound.add(button);
         // The native custom element owns its click callback; intercept only its allowlisted default cases.
         button.addEventListener("click", event => {
-          if (button.disabled || sheet.isEditable === false || !user().can("FILES_BROWSE")) return;
+          if (button.disabled || sheet.isEditable === false || !canBrowse()) return;
           const current = field.value;
           const tokenArt = category === "tokens" && fieldName === "texture.src";
           if (!needsDefault(current, tokenArt ? tokenPlaceholder : undefined,
@@ -182,7 +151,7 @@ export function initMediaPicker() {
           event.preventDefault();
           event.stopImmediatePropagation();
           void open(button, category, {current, type: field.type, allowUpload: !field.noupload, callback: path => {
-            if (path && field.isConnected && !button.disabled && sheet.isEditable !== false && user().can("FILES_BROWSE")) {
+            if (path && field.isConnected && !button.disabled && sheet.isEditable !== false && canBrowse()) {
               field.value = path; // The native setter emits input/change for validation and previews.
             }
           }}, true, picker => { field.picker = picker; });

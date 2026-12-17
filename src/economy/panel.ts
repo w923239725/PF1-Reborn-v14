@@ -1,5 +1,6 @@
 import { checkGM, scope } from "../lab/authority";
 import { cn, designated, stamp, write } from "../character/actor";
+import { attends } from "../quarter/state";
 import type { Actor } from "../character/actor";
 import { integer, numeric } from "../character/wizard";
 import { gear, gearLabel, wallet } from "../character/sheet";
@@ -146,7 +147,7 @@ async function deal(from:Actor) {
 
 export async function divide(from:Actor) {
   assertNative("trade");checkGM();
-  const party=actors(a=>a.type==="character");
+  const party=actors(a=>a.type==="character" && attends(a));
   const html=`<p>${esc(money(from))}\n${esc(items(from).map(itemLabel).join("\n"))}</p>
     <p>${t("splitHint")}</p>`+party.map(a=>`<label><input type="checkbox" name="p${a.id}">${esc(a.name)}</label>`).join("");
   const build=(data:Form)=>split(account(from.id),party.filter(a=>data[`p${a.id}`]===true).map(a=>account(a.id)));
@@ -246,7 +247,7 @@ async function design(a:Actor) {
 function jobLine(j:Job) {
   return `${j.name} · ${t(j.state)} · ${j.hours}/${j.quote.hours} h · ${gold(j.quote.cost)} · ${t("start")} ${j.start}`;
 }
-async function queue(a:Actor) {
+export async function queue(a:Actor) {
   const log=await ledger();
   const owned=jobs(log).filter(j=>j.actor===a.id);
   const open=owned.filter(j=>["queued","working","paused"].includes(j.state));
@@ -286,7 +287,7 @@ async function queue(a:Actor) {
 function detail(e:Draft) {
   return e.steps.map(s=>{
     const name=game.actors.get(s.actor)?.name??s.actor;
-    if (s.kind==="trap") return name;
+    if (s.kind==="trap" || s.kind==="packing") return name;
     if (s.kind==="impact") return `${name} · HP ${s.before.hp} → ${s.after.hp}`;
     if (s.kind==="clock") return `${s.before}s → ${s.after}s`;
     if (s.kind==="care") return `${name} · HP ${s.before.vitals.hp} → ${s.after.vitals.hp}`;

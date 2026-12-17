@@ -3,14 +3,15 @@ import { decision } from "../../governance/policy";
 import { checkGM, currentRequest, scope, writer, writerEpoch } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { turnWrite } from "../../lab/turn";
-import { limitedGear, requireWholeGear } from "../../lab/capacity";
-import { digest } from "../../prereq/records";
+import { requireWholeGear } from "../../lab/capacity";
 import { confirm, esc, input } from "../../spells/display";
-import { addGoods, assertNative, commit, ensureSettled, equal, goods, quantityStep, sold, walletStep, type Step } from "../ledger";
+import { assertNative, commit, ensureSettled, equal, goods, ledger, walletStep, type Entry, type Step } from "../ledger";
 import { cp, gold, total } from "../pricing";
 import { t } from "../trade";
-import { intent, order, type Intent, type Listing, type Order, type Shelf } from "./config";
-import { keys, listing, loadGearIndexes, offer, resale } from "./catalog";
+import { intent, marketRevision, order, type Intent, type Listing, type Order, type Shelf } from "./config";
+import { buyRows, listing, loadGearIndexes, offer, resale } from "./catalog";
+import { purchaseStep, saleStep, stockStep } from "./checkout";
+import { marketEnvelope, marketNumber, mergeNote, relatedOrders, sendMarketReceipt, standingOrder } from "./pending";
 import { access, readOnly, replaceStore, store } from "./store";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -20,17 +21,11 @@ export async function shelf(shopId:string,buyerId:string):Promise<Shelf> {
   const loaded=await loadGearIndexes(user);
   if (game.user!==user) throw new LabError("Conflict");
   const {shop,buyer,config}=access(shopId,buyerId,user),check=decision();
-  const buy:Listing[]=[],sell:Listing[]=[];
-  for (const key of keys(config,check,loaded)) {
-    const item=offer(key,user,check);
-    const row=item && listing(shop,config,item);
-    if (row) buy.push(row);
-  }
+  const buy=buyRows(shop,config,user,check,loaded),sell:Listing[]=[];
   if (config.buyback) for (const item of buyer.items) {
     const row=resale(item,user,config,check);
     if (row) sell.push(row);
   }
-  buy.sort((a,b)=>Number(b.remaining!==undefined)-Number(a.remaining!==undefined));
   return {shop:shop.id,buyer:buyer.id,name:shop.name,cycle:config.cycle,readOnly:readOnly(),chance:config.chance,
     mode:config.mode,purchaseLimit:config.purchaseLimit,buyback:config.buyback,balance:total(buyer.system.wallet),buy,sell};
 }
@@ -56,29 +51,31 @@ function resolve(v:Intent,user:LabUser) {
   if (!price || v.action==="sell" && price>config.purchaseLimit || v.action==="buy" && price>total(buyer.system.wallet))
     throw new LabError("Blocked");
   // The signed policy includes the edit counter, even if a GM restores previous terms.
-  const {probeLog,...policy}=config;
-  const revision=digest([policy,probeLog[v.key],row.remaining,row.tradeGood,
-    item?[item.id,item._stats.modifiedTime,goods(item)]:[template!.name,template!.system,template!.cl]]);
+  const revision=marketRevision(config,row,
+    item?[item.id,item._stats.modifiedTime,goods(item)]:[template!.name,template!.system,template!.cl]);
   const quote=order.parse({...v,price,revision,cycle:config.cycle});
   return {quote,shop,buyer,config,item,template,row};
 }
 
-export async function quoteVirtualShop(raw:Intent) {
-  const v=intent.parse(raw),user=game.user;
+async function preview(raw:Intent,user:LabUser) {
+  const v=intent.parse(raw);
   access(v.shop,v.buyer,user);
   if (v.action!=="sell") await loadGearIndexes(user,v.key);
   if (user!==game.user) throw new LabError("Conflict");
-  const {quote,row}=resolve(v,user);
+  return resolve(v,user);
+}
+
+export async function quoteVirtualShop(raw:Intent) {
+  const {quote,row}=await preview(raw,game.user);
   return Object.freeze({...quote,name:row.name,unit:row.price,readOnly:readOnly()});
 }
 
 function authenticated(m:LabMessage) {
   checkGM();assertNative("trade");
   currentRequest(m);
-  const user=m.author;
-  if (!user || user.isGM || game.users.get(user.id)!==user || game.messages.get(m.id)!==m || m.blind ||
-      !m.isContentVisible || !m.whisper.includes(user.id) || !m.whisper.includes(game.user.id)) throw new LabError("Unavailable");
-  return {user,request:order.parse(m.getFlag(scope,"marketOrder"))};
+  const envelope=marketEnvelope(m);
+  if (!envelope || envelope.gm!==game.user) throw new LabError("Unavailable");
+  return {user:envelope.author,request:envelope.order};
 }
 
 function recheck(expected:Order,user:LabUser,m?:LabMessage) {
@@ -91,26 +88,25 @@ function recheck(expected:Order,user:LabUser,m?:LabMessage) {
   if (!equal(live.quote,expected)) throw new LabError("Conflict");
   return live;
 }
-async function checkout(expected:Order,user:LabUser,m?:LabMessage) {
-  await commit("trade",m?.id,()=>{
+async function checkout(expected:Order,user:LabUser,m?:LabMessage,guard?:(log:Entry[])=>void) {
+  const reviewer=game.user,epoch=m?.getFlag(scope,"writerEpoch");
+  await commit("trade",m?.id,log=>{
     const {buyer,shop,quote,row,template,item}=recheck(expected,user,m);
+    guard?.(log);
     const steps:Step[]=[];
-    if (quote.action==="sell") {
-      const source=quantityStep(buyer,quote.key,-quote.quantity);
-      if (item && limitedGear(item)) source.after=null;
-      steps.push(source,walletStep(buyer,quote.price));
+    if (quote.action==="sell" && item) {
+      steps.push(saleStep(buyer,item,quote.quantity),walletStep(buyer,quote.price));
     } else if (quote.action==="buy" && template) {
-      if (row.remaining!==undefined) {
-        const before=sold(shop,quote.key);
-        steps.push({kind:"stock",actor:shop.id,key:quote.key,before,after:before+quote.quantity});
-      }
-      const product=new foundry.documents.Item({type:"gear",name:template.name,img:"icons/svg/item-bag.svg",
-        system:{...template.system,quantity:quote.quantity,equipped:false,carried:true}});
-      steps.push(walletStep(buyer,-quote.price),addGoods(buyer,goods(product)));
+      if (row.remaining!==undefined) steps.push(stockStep(shop,quote.key,quote.quantity));
+      steps.push(walletStep(buyer,-quote.price),purchaseStep(buyer,template,quote.quantity));
     } else throw new LabError("Invalid");
     return {steps,summary:terms(quote,row.name),deal:{shop:shop.id,buyer:buyer.id,action:quote.action}};
   });
   ui.notifications.info(t("settled"));
+  if (m && guard) {
+    if (game.user!==reviewer) throw new LabError("Uncertain");
+    await sendMarketReceipt(m.id,user,expected,epoch);
+  }
 }
 
 async function probe(expected:Order,user:LabUser,m?:LabMessage) {
@@ -148,20 +144,36 @@ async function probe(expected:Order,user:LabUser,m?:LabMessage) {
   });
 }
 
-export async function request(raw:Intent,expected:{cycle:string;unit:number}):Promise<void> {
+const peerSnapshot=(peers:ReturnType<typeof relatedOrders>)=>peers.map(p=>[p.message.id,p.order]);
+function checkPeers(before:ReturnType<typeof relatedOrders>,after:ReturnType<typeof relatedOrders>) {
+  if (equal(peerSnapshot(before),peerSnapshot(after))) return;
+  ui.notifications.warn(say("同款待批订单已变化，请重新查询并核对后确认。","Pending orders for this item changed. Look them up before confirming again."));
+  throw new LabError("Conflict");
+}
+
+export async function request(raw:Intent,expected:{cycle:string;unit:number}):Promise<string|void> {
   assertNative("trade");
-  const gm=writer(),user=game.user;
-  const live=await quoteVirtualShop(raw);
-  if (expected.cycle!==live.cycle || expected.unit!==live.unit) throw new LabError("Conflict");
-  const {unit,name,readOnly:_,...quote}=live;
-  const text=terms(quote,name);
-  if (quote.action!=="probe" && !await confirm(t("order"),text)) return;
+  const gm=writer(),user=game.user,epoch=writerEpoch();
+  const {quote,row,config,template}=await preview(raw,user);
+  if (expected.cycle!==quote.cycle || expected.unit!==row.price) throw new LabError("Conflict");
+  const standing=standingOrder(config,row,template);
+  const text=terms(quote,row.name);
+  const peerCheck=standing && !user.isGM;
+  const peers=peerCheck?relatedOrders(quote,user):[];
+  if (quote.action!=="probe" && !await confirm(t("order"),text+(peerCheck?mergeNote(peers):""))) return;
   assertNative("trade");
-  if (user!==game.user || writer()!==gm || !equal(resolve(values(quote),user).quote,quote)) throw new LabError("Conflict");
+  if (user!==game.user || writer()!==gm || writerEpoch()!==epoch || !equal(resolve(values(quote),user).quote,quote))
+    throw new LabError("Conflict");
+  if (peerCheck) checkPeers(peers,relatedOrders(quote,user));
   if (user.isGM) return quote.action==="probe"?probe(quote,user):checkout(quote,user);
   const sent=await foundry.documents.ChatMessage.create({whisper:[gm.id,user.id],content:`<p>${esc(text)}</p>`,
-    flags:{[scope]:{marketOrder:quote,writerEpoch:writerEpoch()}}});
+    flags:{[scope]:{marketOrder:quote,writerEpoch:epoch,...(standing && {marketStanding:true})}}});
   if (!sent) throw new LabError("Uncertain");
+  if (standing) {
+    const number=marketNumber(sent.id);
+    ui.notifications.info(say(`待 GM 审批 ${number}`,`Pending GM approval ${number}`));
+    return number;
+  }
   ui.notifications.info(t("sent"));
 }
 
@@ -172,5 +184,15 @@ export async function approveMarket(message:LabMessage,autoOnly=false) {
   const live=recheck(request,user,message);
   if (autoOnly && live.config.mode!=="roll") return;
   if (request.action==="probe") return probe(request,user,message);
-  if (await confirm(t("approve"),`${user.name}\n${terms(request,live.row.name)}`)) await checkout(request,user,message);
+  if (!standingOrder(live.config,live.row,live.template)) {
+    if (await confirm(t("approve"),`${user.name}\n${terms(request,live.row.name)}`)) await checkout(request,user,message);
+    return;
+  }
+  const log=await ledger();
+  if (log.some(e=>e.request===message.id)) throw new LabError("Duplicate");
+  recheck(request,user,message);
+  const peers=relatedOrders(request,user,log,message.id);
+  if (await confirm(t("approve"),`${marketNumber(message.id)} · ${user.name}\n${terms(request,live.row.name)}${mergeNote(peers,true)}`)) {
+    await checkout(request,user,message,current=>checkPeers(peers,relatedOrders(request,user,current,message.id)));
+  }
 }

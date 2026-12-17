@@ -35,6 +35,30 @@ export function moveTile(visible:string[],stored:string[],from:string,to:string,
   return [...new Set([...stored,...visible])].map(k=>keys.has(k)?sorted[i++]:k);
 }
 
+export interface BarBox {x:number;y:number;width:number;height:number}
+interface BarSize {width:number;height:number}
+export function clampBar(box:BarBox,viewport:BarSize):{x:number;y:number} {
+  const fit=(n:number,size:number,screen:number)=>Math.max(0,Math.min(Math.round(n),Math.floor(screen-size)));
+  return {x:fit(box.x,box.width,viewport.width),y:fit(box.y,box.height,viewport.height)};
+}
+
+export function snapBar(box:BarBox,viewport:BarSize,neighbors:readonly BarBox[],threshold=10) {
+  const {x,y}=clampBar(box,viewport),{width:w,height:h}=box;
+  const right=Math.max(0,Math.floor(viewport.width-w)),bottom=Math.max(0,Math.floor(viewport.height-h));
+  const xs=[0,right],ys=[0,bottom];
+  for (const other of neighbors) {
+    const r=other.x+other.width,b=other.y+other.height;
+    if (y+h>=other.y-threshold && y<=b+threshold) xs.push(other.x-w,r);
+    if (x+w>=other.x-threshold && x<=r+threshold) ys.push(other.y-h,b);
+  }
+  const nearest=(n:number,max:number,candidates:number[])=>candidates.reduce((best,c)=>{
+    const p=Math.round(c);
+    return p>=0 && p<=max && Math.abs(p-n)<=threshold && Math.abs(p-n)<Math.abs(best-n)?p:best;
+  },Infinity);
+  const sx=nearest(x,right,xs),sy=nearest(y,bottom,ys);
+  return {x:Number.isFinite(sx)?sx:x,y:Number.isFinite(sy)?sy:y};
+}
+
 export type Ring = {feet:number;kind:"melee"|"dead"|"increment"|"spell"|"close"|"medium"|"long"};
 export type RangePreview = {rings:Ring[];reference?:boolean};
 type Distance = number|"close"|"medium"|"long"|"none";

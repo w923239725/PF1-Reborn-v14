@@ -1,6 +1,6 @@
 import { designated, type Actor } from "../character/actor";
 import { itemView, readableItem } from "../content/view";
-import { checkGM, scope, writer } from "../lab/authority";
+import { checkGM, report, scope, writer } from "../lab/authority";
 import { canReact, disabled, effects, history, member, opportunities, pending, statuses, undoCandidate } from "../lab/battle-state";
 import { interrupt } from "../lab/clock";
 import { requestSequence, sendIntent } from "../lab/intents";
@@ -16,6 +16,7 @@ import { confirm, text } from "../spells/display";
 import { liveGrants } from "../spells/effects";
 import { searchable } from "../library";
 import { timerLabel, visibleTimers } from "../time/effects";
+import { say } from "../ux/settings";
 import type { RangePreview } from "./gestures";
 
 export const label=(key:string)=>game.i18n.localize(`Reborn.Dock.${key}`);
@@ -29,11 +30,20 @@ export interface Tile {
 }
 export interface Focus {
   actor:Actor; token:LabToken; user:LabUser; gm:boolean; turn:ActiveTurn|null;
+  shortcut?: boolean;
+}
+
+function visibleActor(scene: LabScene, token: LabToken, user: LabUser) {
+  const actor = token.actor;
+  if (!actor || actor.type === "loot" || actor.type === "hazard" || token.parent !== scene || scene.tokens.get(token.id) !== token ||
+      token.hidden || !token.object?.isVisible || !actor.isOwner || !actor.testUserPermission(user, "OWNER") || !searchable(actor)) return;
+  const base = game.actors.get(token.actorId);
+  if (base && (base === actor || searchable(base))) return actor;
 }
 
 // A selected token is a read-only fallback, never a substitute action source.
-export function focus():Focus|null {
-  if (!game.ready || !game.settings.get(scope,"nativeHUD")) return null;
+export function focus(shortcut = false):Focus|null {
+  if (!game.ready || !shortcut && !game.settings.get(scope,"nativeHUD")) return null;
   const scene=game.scenes.active,user=game.user,gm=designated(),c=game.combat;
   if (!scene || (user.isGM && !gm) || (c?.started && (!c.getFlag(scope,"turnTracker") ||
       !readyForPrivate(c) || pending(c)))) return null;
@@ -41,18 +51,15 @@ export function focus():Focus|null {
   // An owner can play on a visible active canvas without directory access to its Scene.
   for (const token of turn?[turn.token]:scene.tokens) {
     if (!turn && !token.object?.controlled) continue;
-    const actor=token.actor;
-    if (!actor || actor.type==="loot" || actor.type==="hazard" || token.parent!==scene || scene.tokens.get(token.id)!==token ||
-        token.hidden || !token.object?.isVisible || !actor.isOwner || !actor.testUserPermission(user,"OWNER") ||
-        !searchable(actor) || (turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden))) continue;
-    const base=game.actors.get(token.actorId);
-    if (base && (base===actor || searchable(base))) return {actor,token,user,turn,gm};
+    const actor = visibleActor(scene, token, user);
+    if (actor && !(turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden)))
+      return {actor,token,user,turn,gm, ...(shortcut && {shortcut})};
   }
   return null;
 }
 
 export function recheck(view:Focus) {
-  const live=focus();
+  const live=focus(view.shortcut);
   if (!live || live.actor!==view.actor || live.token!==view.token || live.user!==view.user ||
       live.gm!==view.gm || live.turn?.combat!==view.turn?.combat || live.turn?.stamp!==view.turn?.stamp)
     throw new LabError("StaleTurn");
@@ -175,4 +182,66 @@ export async function dispatch(view:Focus,tile:Tile,list:(live:Focus)=>Tile[]) {
   if (disabled(live.turn.combat,member(live.turn.combat,live.turn.combat.combatant!.id)) &&
       !["undo","end","resume"].includes(tile.key)) throw new LabError("Blocked");
   return now.run();
+}
+
+export function openCurrentCard(): boolean {
+  const scene = game.scenes.active;
+  if (!game.ready || !scene) return false;
+  const combat = game.combat, current = combat?.active && combat.started ? combat.combatant : undefined;
+  const token = current?.token && !current.hidden ? current.token : undefined;
+  const actor = (token && visibleActor(scene, token, game.user)) ??
+    [...scene.tokens].filter(candidate => candidate.object?.controlled)
+      .map(candidate => visibleActor(scene, candidate, game.user)).find(Boolean);
+  if (!actor) return false;
+  void actor.sheet.render({force:true}).catch(report);
+  return true;
+}
+
+let ending = false;
+export function endCurrentTurn(): boolean {
+  if (ending) return true;
+  const view = focus(true);
+  if (!view?.turn) return false;
+  const tile = controls(view).find(row => row.key === "end" && row.run);
+  if (!tile) return false;
+  ending = true;
+  void dispatch(view,tile,controls).catch(report).finally(() => { ending = false; });
+  return true;
+}
+
+export type TrackerGuide = { key: string; claim: boolean; run: () => Promise<void> };
+
+export function trackerGuideButton(parent: HTMLElement, guide: TrackerGuide) {
+  const button = parent.ownerDocument.createElement("button");
+  button.type = "button";
+  button.dataset.rebornTurn = guide.claim ? "Setup" : "Enable";
+  button.textContent = guide.claim
+    ? say("指定自己并开启追踪", "Assign myself & enable tracking")
+    : say("开启回合追踪", "Enable turn tracking");
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    try { await guide.run(); }
+    catch (error) { report(error); }
+    finally { button.disabled = false; }
+  });
+  parent.append(button);
+}
+
+export function renderTrackerGuideHud(guide?: TrackerGuide) {
+  const selector = ".reborn-tracker-guide-hud";
+  let panel = document.querySelector<HTMLElement>(selector);
+  if (!guide) { panel?.remove(); return; }
+  const host = panel ?? document.createElement("aside");
+  host.className = "reborn-tracker-guide-hud";
+  host.setAttribute("aria-label", say("战斗追踪", "Combat tracking"));
+  if (!panel) document.body.append(host);
+  panel = host;
+  const hotbar = document.getElementById("hotbar")?.getBoundingClientRect();
+  panel.style.bottom = `${hotbar?.height && hotbar.top > innerHeight / 2 ? Math.max(8, innerHeight - hotbar.top + 8) : 12}px`;
+  const previous = panel.querySelector("button");
+  if (previous && panel.dataset.encounter === guide.key) return;
+  panel.dataset.encounter = guide.key;
+  panel.replaceChildren();
+  trackerGuideButton(panel, guide);
 }

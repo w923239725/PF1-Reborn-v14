@@ -8,9 +8,9 @@ import { selected } from "../rules/loadout";
 import { stature } from "./stature";
 import { applySpecialties, specialties, traitRules } from "../content/character";
 import { orderedGear } from "../content/crb2/gear";
-import { visibleTimers } from "../time/effects";
 import { levelPenalty } from "../depth/rules";
 import { authorityPath } from "../forms/authority";
+import { carriedInventory } from "../quarter/load";
 
 export type Actor = foundry.documents.Actor;
 export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
@@ -52,17 +52,12 @@ export function activeRules(actor:Actor,extra?:string[]) {
   return actor.system.build?rules.concat(traitRules(actor)):rules;
 }
 export function inventory(actor:Actor,body=stature(actor)):Inventory {
-  const {wallet,magic} = actor.system;
+  const {magic} = actor.system;
   const extra=itemFeats(actor);
-  const boosts={str:0,dex:0};
-  if (actor.system.timed?.entries?.length) for (const timer of visibleTimers(actor)) {
-    if (timer.key==="bulls-strength") boosts.str=4;
-    if (timer.key==="cats-grace") boosts.dex=4;
-  }
   const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
-  return {wallet,boosts,abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
+  return {...carriedInventory(actor),abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
     bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
-    body,form:actor.system.activePolymorph?.mechanics,gear:orderedGear(actor)};
+    body,form:actor.system.activePolymorph?.mechanics};
 }
 
 export function character(actor:Actor,body=stature(actor)) {
@@ -71,7 +66,7 @@ export function character(actor:Actor,body=stature(actor)) {
   const branches=specialties(actor);
   // Only values used by derive belong in the cache. HP-dependent rules have
   // already been selected, so a routine wound need not rebuild every skill.
-  const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
+  const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.loadMode,bag.extraWeight,bag.scheme,bag.bow,bag.enhancement,
     bag.abilityDamage,bag.abilityDrain,bag.negativeLevels,bag.penalty,
     bag.ruling,bag.rules,bag.body,bag.form,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
@@ -119,7 +114,7 @@ export function protectedPath(path:string) {
   const [root,namespace,key]=parts.map(k=>k.replace(/^(?:==|-=)/,""));
   if (root==="flags" && (parts.length===1 || parts[0]!=="flags" || (namespace==="pf1-reborn" &&
       (parts.length===2 || parts[1]!==namespace ||
-       ["bodyReceipt","polymorph","formPending","formBackup","financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood"].includes(key))))) return true;
+       ["bodyReceipt","polymorph","formPending","formBackup","financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood","packing","packDrops"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
   if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray","masterLink","activePolymorph","hazard","hazardKey"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;

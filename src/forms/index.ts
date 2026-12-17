@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { designated, type Actor } from "../character/actor";
 import { FormSceneConflict, squares } from "../core/forms";
-import { watchContentPacks } from "../governance/registry";
 import { report, requireDirector, scope, writer, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { button, confirm, input } from "../spells/display";
 import { verifyFormEpoch } from "./authority";
-import { abilities, createMenu, eligibleOrigin, enabled, fingerprint, say, sources, summoning } from "./catalog";
+import { abilities, createMenu, eligibleOrigin, enabled, fingerprint, say, sourceSnapshot, summoning, withLiveFormSource } from "./catalog";
+import { watchCandidates } from "./candidates";
 import { alignments } from "./contract";
 import { id, initExpiry } from "./batches";
 import { execute, inspectSummon, legal, position, range, request, type Reply, type Request, type StatusRequest } from "./execute";
@@ -136,7 +136,8 @@ async function adjudicate(action:Request|StatusRequest,user:LabUser,nonce:string
       const result=await inspectSummon(action,user,verify);
       return result?{state:"status",...result}:unknown;
     }
-    return {state:"applied",...await execute(action,user,verify,nonce,()=>{writing=true;})};
+    const apply=(source?:()=>void)=>execute(action,user,()=>{verify();source?.();},nonce,()=>{writing=true;});
+    return {state:"applied",...await (action.kind==="release"?withLiveFormSource(user,action.entry,apply):apply())};
   } catch (error) {
     if (action.kind==="status" || writing || !(error instanceof LabError) || error.code==="Duplicate") {
       report(error);
@@ -214,15 +215,16 @@ export async function workbench(a:Actor,only?:string,from?:LabToken) {
   }
   const location=position(t);
   if (!eligibleOrigin(a,t) || !a.isOwner) throw new LabError("Blocked");
-  const rows=await sources(game.user),p=abilities(a,game.user);
+  const {rows,verify}=await sourceSnapshot(game.user),p=abilities(a,game.user);
   if (only) p.casts=p.casts.filter(c=>c.id===only);
   if (!p.casts.length) throw new LabError("NoSlots");
   const choice=await chooseCreature({...createMenu(p,rows),watch:(close,signal)=>{
-    watchContentPacks(close,signal);
+    watchCandidates(close,signal);
     changes.addEventListener("policy",close,{signal});
     changes.addEventListener(a.uuid,close,{signal});
   }});
   if (!choice) return;
+  verify();
   const row=rows.find(r=>r.id===choice.entry),cast=p.casts.find(c=>c.id===choice.cast);
   if (!row || !cast || row.reason || cast.reason) throw new LabError("Blocked");
   const base={...choice,actor:a.id,scene:t.parent.id,origin:t.id,key:fingerprint(row.c,cast,p),position:location};
@@ -232,8 +234,10 @@ export async function workbench(a:Actor,only?:string,from?:LabToken) {
   try {
     let next:{id:string;index:number}|undefined,hint=`${row.c.name} · ${feet} ft`;
     do {
+      verify();
       const cell=summoning(cast)?await pickCell(t,feet,width,p=>legal(t,width,feet,p),hint):undefined;
       if (summoning(cast) && !cell) return;
+      verify();
       if (position(t)!==location) throw new LabError("Conflict");
       const reply=await submit({...base,kind:"release",...(cell && {cell}),...(next && {next})});
       if (!reply) return;

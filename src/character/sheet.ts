@@ -12,7 +12,7 @@ import { abilities, coins, jobs, totals } from "./rules";
 import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
 import { animal, animalStats } from "./companion";
 import { bind, summon } from "./lifecycle";
-import { assertInventory, ensureSettled, internalStockWrite, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
+import { assertInventory, ensureSettled, internalPackWrite, internalStockWrite, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
 import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visibleRanks } from "../content/view";
 import { circles } from "./house";
 import { canEquip } from "../content/crb2/gear";
@@ -198,7 +198,7 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
     <small data-hero-pools>${visiblePools(a,d).map(([key,p])=>`${esc(key)} ${Math.max(0,p.max-p.spent)}/${p.max}`).join(" · ")}</small>
     <div class="reborn-actions" data-controls></div>
     <strong data-hero-load>${t(e.category)} · ${e.weight} lb · ${e.limits.join(" / ")}</strong>
-    <small data-hero-load>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · ACP ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>
+    <small data-hero-load>${t("cap")} ${Number.isFinite(e.cap)?e.cap:"∞"} · <abbr>ACP</abbr> ${-e.penalty} · ${t("speed")} ${d.values.speed} ft</small>
     <small data-hero-wallet>${coins.map(k=>`${s.wallet[k]} ${k}`).join(" · ")} = ${e.money} cp</small>
     <small data-hero-time>${t("lastRest")} ${s.lastRest??"—"} · ${t("time")} ${Math.floor(game.time.worldTime)} s</small>`;
   const zh = cn();
@@ -275,6 +275,11 @@ export function initCharacter({deferGrowth=false}={}) {
     if (!designated()) return protectedChange(changes);
     const fields=foundry.utils.flattenObject(changes);
     const paths=Object.keys(fields);
+    if (paths.some(k=>/^flags\.pf1-reborn\.(?:packing|packDrops)(?:\.|$)/.test(k.replace(/(^|\.)(?:==|-=)/g,"$1")) ||
+        a.type==="loot" && /^(?:(?:==|-=)?flags|flags\.(?:==|-=)?pf1-reborn)$/.test(k)) && !internalPackWrite(a,fields)) {
+      ui.notifications.warn(t("protected"));
+      return false;
+    }
     const inventory=paths.some(k=>/^(?:(?:==|-=)system|system\.(?:==|-=)?wallet|(?:==|-=)?items)(?:\.|$)/.test(k)) &&
       !internalWalletWrite(a,fields[`flags.${scope}.financeStep`]);
     if (inventory && a.system.venue==="market") {

@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.40** | **P17A-QuartermasterAndActionBars** | 团队大管家与公共物品库/三档负重与实体币 + WoW 风格自由多动作条 + 开战自动回合追踪、系统级 UX 底座与资源目录管理：统一出席小队名册（`G-06`）、原生 `loot` 公共库/金库与大管家权限（`A16` 未鉴定密封延续与 WBL 零剧透）、战利品箱急取与一键扫库及保留收益结案退役遭遇（`G-04`）、三档负重 `Off`/`Light`/`Strict`（`J-01` `Strict` 实体币种 50 枚/磅、次元袋/基地免算、坐骑分摊、战时卸包扣 Move 与离场警示）、幕间批售/金库团购/造物协同看板（`R-01` 重复购买短号查账、`R-02` 活跃流水禁切外部记账方）；多条自定义行列缩放动作条（`(0,0)` 定位、四边与相邻磁吸、锁定/恢复默认、跨世界同步）；开战自动 `turnTracker` 与引导横幅（`AUD-GAP-01`）、4 档 UI 缩放 + 高对比度、5 个原生快捷键（不抢中文输入法、预留 `Ctrl+Space`）、GM 首次 1 页向导与跨世界预设不继承编年史同意（`G-05`）、`data`/`s3` 资源目录安全沙箱（默认 `pf1-media` 兼容 `pf1-reborn-media`）、~35 条术语悬停小百科与工作台代次缓存（`R-04`） | 95 文件 / 3,359 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 待审核 |
 | **v1.4.39** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R5-H1`（将 `Card.offerRefresh` 改为 `stale: boolean`，涵盖 `initialState`/`settleState`/`postState` 三检查点漂移并在 `liveContext()` 锁存 `"changed"`，重算保存成功方清 `stale` 解锁、保存失败不解锁，无 `plan.refresh` 提案仅留手裁/废弃、彻底杜绝直接应用旧事实）（新增 4 项回归） | 89 文件 / 3,304 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 已验收封板 |
 | **v1.4.38** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R4-M1`（`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))` 防孤立切片抛 `InvalidRoll` 误删活卡或丢进度）与 `P16.8B-R4-M2`（`card.before` 绑定生成 `lines` 时的快照 `now`，校验 `initialState`/`postState`/`state` 均 `"ready"` 方允许 `auto` 自动落账，覆盖 `A→B→A` 往返与保存期漂移）（新增 5 项回归） | 89 文件 / 3,300 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.37** | **P16.8B-MultiplayerAndLocks 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P16.8B-R3-M1`～`M3`（仅对实际近战且近战威胁目标的子击采样夹击依赖、不误冻结 60 尺远程/法术卡，混合/投掷转近战重算同步刷新；涉及魔法提案在 `claim()` 前前置 `ensureSettled()` 且迟到未决保留审核卡、覆盖专注失败直通；`submit()` 在 `claim()` 后仅拦 `"expired"` 遇 `"changed"` 保留原骰与草案供 GM 重算）及 `P16.8B-R3-L1`～`L2`（`switch` 重复切同方案前移拦截、分击 `put()` 后复查 `matchesRecord` 与 `writerEpoch()`）（新增 19 项回归） | 89 文件 / 3,295 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
@@ -93,6 +94,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.40 · P17A-QuartermasterAndActionBars（团队大管家/公共库三档负重 + 自由多动作条 + 系统 UX 与资源目录）
+- **交付版本**：`v1.4.40`（基于 `bcf4c47`；请用 `git diff bcf4c47..HEAD` 核验）
+- **交付范围**：
+  1. **团队大管家与公共物品库/公共金库完整流水线（`A16`/`G-04`/`G-06`/`R-01`/`R-02`/`J-01`）**：统一有版本出席小队名册（点名/扎营/批审/分账复用）；原生 `loot` 公共库与大管家授权（普员只读/认领、GM 审批与 P4 原子撤回、未鉴定品延续密封身份且估价/WBL 零反推）；原生 `loot` 与旧 `venue` 宝箱急用先拿 + 一键扫库（批次来源标签、可撤回）及保留合法收益结案退役临时遭遇；三档负重开关 `Off`/`Light`/`Strict`（`Strict` 保留实体 `pp/gp/sp/cp` 枚数 50 枚/磅、次元袋/基地免算、队员与坐骑实时分摊、战时卸包 `Strict` 扣 Move 与离场警示）；幕间总览（批售限额、金库团购直发、团队造物协同看板、常驻品重复购买短号查账防误批、活跃未结流水拦截切外部记账方）；
+  2. **WoW 风格自由多动作条**：纯客户端轻量偏好支持多条自定义行列（`5×1`/`1×6`/`4×2` 等）与缩放、拖入武器/法术/能力/物品/原生 `Macro`、相对视口 `(0,0)` 定位、四边与相邻磁吸、锁定/恢复默认及跨世界同步；
+  3. **开战自动回合追踪 + 系统级 UX 底座 + 资源目录管理（`AUD-GAP-01`/`G-05`/`R-04`）**：`combatStart` 自动启用 `turnTracker` 与未设 `labGM` 醒目引导横幅；4 档 UI 缩放（`90%/100%/115%/130%`）+ 高对比度；5 个原生可改键快捷键（不截获中文输入法、预留 `Ctrl+Space`）；GM 首次建服 1 页向导、跨世界预设默认不继承编年史采集同意、客户端一键恢复默认；GM 专用 `data`/`s3` 资源目录管理（安全相对路径沙箱拦截 `..`/绝对路径/保留目录，兼容 `pf1-media` 与 `pf1-reborn-media`）；~35 条 PF1 核心术语悬停小百科、核心表单未保存关闭提醒与远端冲突保护、工作台候选按可读性/治理/合集代次缓存且提交重查原件；
+  4. **防返工边界**：未触碰 `P17B`/`P17C`、`MODDING.md`/`README`/`ROADMAP`，仅交付 `docs/p17a-quartermaster-actionbars-acceptance.md`、`docs/p17a-quartermaster-actionbars-deferred-issues.md`、`RELEASE_NOTES_v1.4.40.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 95 个测试文件、**3,359 项全部通过**（较 `bcf4c47` 新增 55 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头多端实机全场景通过（双管家竞争仅成交 1 单、扫库、较真实体币 2,000 cp 花 1 cp 39.98 磅与撤回、卸包扣 Move、遭遇退役留收益、开战引导、多动作条、快捷键与 173 只热读缓存；临时服/浏览器/目录已清）；两路 Gemini 4 Neon 独立复核反馈均已处理。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.39 · P16.8B-MultiplayerAndLocks 单文件精准收口补丁
 - **交付版本**：`v1.4.39`（基于 `acd8f71`；请用 `git diff acd8f71..HEAD` 核验）

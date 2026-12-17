@@ -2,6 +2,7 @@ import { assertNative, equal, hasLiveReference } from "../economy/ledger";
 import { travel } from "../chronicle/record";
 import { cleanupForms, preserveLinkedForm, restoreDetached } from "../core/forms";
 import { scope } from "../lab/authority";
+import { projectedLog } from "../lab/private-events";
 import { LabError } from "../lab/settlement";
 import { spatialStamp } from "../lab/stamp";
 import { square } from "../lab/space";
@@ -24,22 +25,46 @@ function layout(scene:LabScene) {
   for (const key of ["_stats","active","navOrder","tokens","regions","environment","thumb","fog"]) delete data[key];
   return spatialStamp(JSON.stringify(data));
 }
-export function checkClear(b:Batch) {
+export function prepActorStamp(actor:Actor) {
+  return spatialStamp(JSON.stringify(actor.toObject(),(key,value)=>{
+    if (key==="_stats") return undefined;
+    return value && typeof value==="object" && !Array.isArray(value)?
+      Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b))):value;
+  }));
+}
+type Retirement={verify:()=>void;keepActor:(actor:Actor)=>boolean};
+export function checkClear(b:Batch,retirement?:Retirement) {
   guard();
+  retirement?.verify();
+  if (b.phase==="retiring" && !retirement) throw new LabError("Conflict");
   const scene=game.scenes.get(b.scene),combat=combatById(b.combat);
   owned(combat,b);
   if (combat?.started) throw new LabError("Pending");
+  if (retirement && combat && projectedLog(combat).length) throw new LabError("Conflict");
   if (combat && (combat.scene!==scene || [...combat.combatants].some(c=>!b.combatants?.includes(c.id) ||
       !c.tokenId || !b.tokens.includes(c.tokenId)))) throw new LabError("Conflict");
   for (const c of game.combats) if (c!==combat && (b.copy && c.scene?.id===b.scene || [...c.combatants].some(p=>
     p.actorId && b.actors.includes(p.actorId) || (c.scene?.id===b.scene || p.sceneId===b.scene || p.token?.parent.id===b.scene) &&
       b.tokens.includes(p.tokenId??p.token?.id??"")))) throw new LabError("Conflict");
   checkRegions(b);
+  if (retirement && b.regions.some(r=>!r.stamp && game.scenes.get(r.scene)?.regions.get(r.id)))
+    throw new LabError("Conflict");
   if (scene) {
-    for (const key of b.tokens) owned(scene.tokens.get(key),b);
+    for (const key of b.tokens) {
+      const token=scene.tokens.get(key);
+      owned(token,b);
+      if (retirement && token) {
+        const saved=b.tokenActors?.[key],delta=token.delta?.toObject();
+        const items=delta && Reflect.get(delta,"items");
+        if (saved && (token.actorId!==saved.actor || token.actorLink!==saved.linked) ||
+            !token.actorLink && (items && (!Array.isArray(items) || items.length) ||
+              delta?.system && Object.hasOwn(delta.system,"wallet"))) throw new LabError("Conflict");
+      }
+    }
     if (b.copy) {
       owned(scene,b);
       if ([...scene.tokens].some(t=>!b.tokens.includes(t.id)) || [...scene.regions].some(r=>!b.regions.some(ref=>ref.id===r.id)) ||
+          retirement && !b.copyStamp ||
           b.copyStamp && layout(scene)!==b.copyStamp) throw new LabError("Conflict");
     }
     if (b.copy && scene.active && (!b.restoring?.scene || !game.scenes.get(b.priorScene??""))) throw new LabError("Conflict");
@@ -47,7 +72,7 @@ export function checkClear(b:Batch) {
   for (const key of b.actors) {
     const actor=game.actors.get(key);
     owned(actor,b);
-    if (actor?.hasPlayerOwner || key===b.chest && actor && (hasLiveReference(key) ||
+    if (actor?.hasPlayerOwner || !retirement && key===b.chest && actor && (hasLiveReference(key) ||
         !equal({...actor.system.wallet},b.chestWallet??{pp:0,gp:0,sp:0,cp:0}) ||
         [...actor.items].some(i=>!b.chestItems?.some(saved=>typeof saved==="string"?saved===i.id:
           saved.id===i.id && i.system.quantity<=saved.quantity))))
@@ -59,8 +84,9 @@ export function checkClear(b:Batch) {
   }
   return cleanupForms(b.scene,b.tokens);
 }
-export async function clearEncounter(b:Batch) {
-  const forms=checkClear(b);
+export async function clearEncounter(b:Batch,retirement?:Retirement) {
+  const check=()=>checkClear(b,retirement);
+  const forms=check();
   const scene=game.scenes.get(b.scene),combat=combatById(b.combat);
   if (b.restoring?.scene && scene?.active && b.priorScene && b.priorScene!==b.scene) {
     const prior=game.scenes.get(b.priorScene);
@@ -69,12 +95,14 @@ export async function clearEncounter(b:Batch) {
       if (!prior.active) throw new LabError("Uncertain");
     } else if (b.copy) throw new LabError("Conflict");
   }
-  if (b.restoring?.music && b.music && musicUnchanged(b.music)) {
-    guard();
+  if (b.restoring?.music && b.music && (!retirement || b.music.playing) && musicUnchanged(b.music)) {
+    if (retirement) check();
+    else guard();
     const target=game.playlists.get(b.music.start);
     if (target?.playing && (!await target.stopAll() || target.playing)) throw new LabError("Uncertain");
     for (const saved of b.music.paused) {
-      guard();
+      if (retirement) check();
+      else guard();
       const p=game.playlists.get(saved.id);
       if (!p || p.playing) continue;
       const sounds=[...p.sounds].filter(s=>saved.sounds.includes(s.id)).map(s=>({_id:s.id,playing:true}));
@@ -82,17 +110,17 @@ export async function clearEncounter(b:Batch) {
     }
   }
   if (combat) {
-    checkClear(b);
+    check();
     await combat.delete();
     if (combatById(b.combat)) throw new LabError("Uncertain");
   }
   if (scene) {
-    checkClear(b);
+    check();
     for (const key of b.tokens) {
       const t=scene.tokens.get(key);
       if (t?.actorLink && t.getFlag(scope,"polymorph")) await preserveLinkedForm(t);
     }
-    checkClear(b);
+    check();
     if (b.copy) {
       await scene.delete();
       if (game.scenes.get(scene.id)) throw new LabError("Uncertain");
@@ -100,22 +128,25 @@ export async function clearEncounter(b:Batch) {
       const ids=b.tokens.filter(k=>scene.tokens.get(k));
       if (ids.length) await scene.deleteEmbeddedDocuments("Token",ids);
       if (ids.some(k=>scene.tokens.get(k))) throw new LabError("Uncertain");
+      retirement?.verify();
       await removeRegions(b);
-      guard();
+      if (retirement) check();
+      else guard();
       if (b.restoring?.light && b.light && !scene.environment.darknessLock && scene.environment.darknessLevel===b.light.after) {
         await scene.update({"environment.darknessLevel":b.light.before});
         if (scene.environment.darknessLevel!==b.light.before) throw new LabError("Uncertain");
       }
     }
   }
-  for (const a of forms) await restoreDetached(a);
+  for (const a of forms) {retirement?.verify();await restoreDetached(a);}
   for (const key of b.actors) {
     const actor=game.actors.get(key);
-    if (!actor) continue;
-    checkClear(b);
+    if (!actor || retirement?.keepActor(actor)) continue;
+    check();
     await actor.delete();
     if (game.actors.get(key)) throw new LabError("Uncertain");
   }
+  retirement?.verify();
 }
 
 function musicUnchanged(music:NonNullable<Batch["music"]>) {
@@ -157,6 +188,7 @@ async function tokens(scene:LabScene,b:Batch,actors:Actor[],positions:ReturnType
     if (!t || t.actorId!==row.actorId || t.actorLink!==row.actorLink || t.x!==row.x || t.y!==row.y ||
         t.level!==floor.id || t.hidden!==row.hidden) throw new LabError("Uncertain");
     owned(t,b);
+    (b.tokenActors??={})[t.id]={actor:t.actorId,linked:t.actorLink};
     return t;
   });
 }
@@ -242,7 +274,9 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
       const actor=await foundry.documents.Actor.create({...sources.get(uuid)!.toObject(),_id:key,folder:null,
         ownership:{default:0},flags:tag(b)},keep);
       if (!actor || actor.id!==key) throw new LabError("Uncertain");
-      owned(actor,b);live.set(uuid,actor);
+      owned(actor,b);
+      (b.actorStamps??={})[key]=prepActorStamp(actor);
+      live.set(uuid,actor);
     }
     const npcs=p.roster.flatMap(r=>Array<Actor>(r.count).fill(live.get(r.uuid)!));
     const pcs=party.map(key=>game.actors.get(key)!);

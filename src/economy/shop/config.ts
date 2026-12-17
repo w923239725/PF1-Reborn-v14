@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { cp } from "../pricing";
 import { LabError } from "../../lab/settlement";
+import { digest } from "../../lab/stamp";
 
 // GameMastery Guide, table 7-36. Stored prices are copper pieces.
 export const settlements={
@@ -47,6 +48,11 @@ export type Shelf={
   shop:string;buyer:string;name:string;cycle:string;readOnly:boolean;chance:number;mode:Shop["mode"];
   purchaseLimit:number;buyback:boolean;balance:number;buy:Listing[];sell:Listing[];
 };
+
+export function marketRevision(config:Shop,row:Listing,image:unknown) {
+  const {probeLog,...policy}=config;
+  return digest([policy,probeLog[row.key],row.remaining,row.tradeGood,image]);
+}
 
 export function filterShelf(rows:readonly Listing[],query:string,category:Category|"",maxPrice:number) {
   const term=query.normalize("NFKC").trim().toLowerCase();

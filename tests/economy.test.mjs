@@ -6,7 +6,7 @@ import { basic, quote, total } from "../src/economy/pricing";
 import { catalogById,packItem } from "../src/content/catalog";
 import { initRules } from "../src/character/editor";
 import { gear, initCharacter, wallet } from "../src/character/sheet";
-import { auditRecord, combatPrivate, inventoryBlocked, passageReceipt } from "../src/economy/ledger";
+import { allowHandoff, auditRecord, combatPrivate, invalidateHandoff, inventoryBlocked, passageReceipt } from "../src/economy/ledger";
 
 afterEach(()=>vi.unstubAllGlobals());
 const money=gp=>({pp:0,gp,sp:0,cp:0});
@@ -287,6 +287,22 @@ it("blocks an unhydrated ledger and forces a database read after a lost write ac
   expect((await ledger())[0].phase).toBe("applying");
   expect(pack.getDocuments).toHaveBeenCalledWith({_id:"RebornLedger0001"});
   expect(inventoryBlocked(buyer)).toBe(true);
+});
+
+it("blocks a change of accounting party until the new GM has reread the book, even after A-B-A",async()=>{
+  const {pack,doc}=fixture();
+  await ledger();expect(allowHandoff()).toBe(true);
+  const pending={getFlag:()=>[{phase:"applying",version:1,steps:[]}]};
+  pack.get=()=>pending;
+  expect(allowHandoff()).toBe(false);
+  pack.get=()=>doc;
+  invalidateHandoff();
+  expect(allowHandoff()).toBe(false);
+  pack.getDocuments=vi.fn(async()=>[pending]);
+  pack.set=(_,book)=>{pack.get=()=>book};
+  await ledger();
+  expect(pack.getDocuments).toHaveBeenCalledOnce();
+  expect(allowHandoff()).toBe(false);
 });
 
 it("blocks native edits on affected actors during interruption and allows only actual ledger recovery",async()=>{

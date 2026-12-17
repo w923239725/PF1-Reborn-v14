@@ -1,4 +1,5 @@
 import { cn } from "../../character/actor";
+import { scope } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { AmbiguousGear } from "../../lab/capacity";
 import { applyAppearance } from "../../sdk/skin";
@@ -6,11 +7,16 @@ import { watchContentPacks } from "../../governance/registry";
 import { copper, gold } from "../pricing";
 import { categories, filterShelf, quantity, type Category, type Intent, type Listing, type Shelf } from "./config";
 import { request, shelf } from "./orders";
+import { orderLabel, pendingMarket } from "./pending";
 
 type Tab = "buy" | "sell";
 const tabs = ["buy", "sell"] as const;
 const pageSize = 12;
 const active = new Set<string>();
+type Filters = { search: string; category: string; price: string };
+type FilterMemory = { tab: Tab; buy: Filters; sell: Filters };
+const remembered = new Map<string,FilterMemory>();
+const emptyFilters = (): Filters => ({ search: "", category: "", price: "" });
 const say = (zh: string, en: string) => cn() ? zh : en;
 const tabText = (tab: Tab) => tab === "buy" ? say("购买", "Buy") : say("回收", "Sell");
 export const categoryText = (category: Category) => ({
@@ -57,8 +63,10 @@ function reason(error: unknown) {
 }
 
 export async function openShop(shop: string, buyer: string): Promise<void> {
-  const windowKey = `${shop}:${buyer}`;
+  const windowKey = `${game.user.id}:${shop}:${buyer}`;
   if (active.has(windowKey)) return;
+  const filters:FilterMemory=remembered.get(windowKey)??{tab:"buy",buy:emptyFilters(),sell:emptyFilters()};
+  remembered.set(windowKey,filters);
   const lifetime = new AbortController();
   const session = { ordering: false };
   const release = () => { if (!session.ordering) active.delete(windowKey); };
@@ -80,7 +88,7 @@ export async function openShop(shop: string, buyer: string): Promise<void> {
     const root = dialog.element.querySelector<HTMLElement>("[data-shop-browser]");
     if (!root) throw new Error("Missing shop browser root");
     applyAppearance(root);
-    await mount(root, shop, buyer, session, lifetime.signal, release);
+    await mount(root, shop, buyer, filters, session, lifetime.signal, release);
   } catch (error) {
     dispose();
     console.warn("PF1 Reborn | Shop browser", error);
@@ -89,7 +97,8 @@ export async function openShop(shop: string, buyer: string): Promise<void> {
   }
 }
 
-function mount(root: HTMLElement, shop: string, buyer: string, session: { ordering: boolean }, signal: AbortSignal, release: () => void) {
+function mount(root: HTMLElement, shop: string, buyer: string, memory: FilterMemory,
+  session: { ordering: boolean }, signal: AbortSignal, release: () => void) {
   const doc = root.ownerDocument;
   let rows = new AbortController();
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => {
@@ -112,7 +121,7 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
     return label;
   };
   let current: Shelf | undefined;
-  let tab: Tab = "buy";
+  let tab: Tab = memory.tab;
   let page = 0;
   let detailKey: string | undefined;
   let dirty = false;
@@ -133,7 +142,45 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
   refreshButton.dataset.shopRefresh = "";
   const toolbar = el("header");
   toolbar.className = "shop-toolbar";
-  toolbar.append(heading, refreshButton);
+  const lookup = el("section");
+  lookup.hidden = true;
+  lookup.dataset.shopPending = "";
+  const lookupCode = el("input");
+  lookupCode.type = "search";
+  lookupCode.autocomplete = "off";
+  const lookupResults = el("ul");
+  lookupResults.setAttribute("aria-live","polite");
+  let lookupVersion=0;
+  const searchOrders = button(say("查询", "Look up"), () => { void lookupOrders(); });
+  const pendingButton = button(say("待批订单", "Pending orders"), () => {
+    lookup.hidden = !lookup.hidden;
+    pendingButton.setAttribute("aria-expanded",String(!lookup.hidden));
+    if (!lookup.hidden) void lookupOrders();
+  });
+  pendingButton.dataset.shopOrderLookup = "";
+  pendingButton.setAttribute("aria-expanded","false");
+  lookup.append(field(say("订单短号（留空列出待批）","Order number (blank lists pending)"),lookupCode),searchOrders,lookupResults);
+  toolbar.append(heading, refreshButton, pendingButton);
+
+  async function lookupOrders() {
+    const version=++lookupVersion;
+    const query=lookupCode.value;
+    lookupResults.replaceChildren(el("li",say("正在查询…","Looking up orders…")));
+    try {
+      const orders=await pendingMarket(shop,buyer,query);
+      if (signal.aborted || version!==lookupVersion) return;
+      const numbers=new Set<string>(),duplicates=new Set<string>();
+      for (const order of orders) {
+        if (numbers.has(order.number)) duplicates.add(order.number);
+        numbers.add(order.number);
+      }
+      lookupResults.replaceChildren(...(orders.length?orders.map(order=>el("li",orderLabel(order,duplicates.has(order.number))))
+        :[el("li",say("没有匹配的订单。","No matching orders."))]));
+    } catch (error) {
+      if (!signal.aborted && version===lookupVersion)
+        lookupResults.replaceChildren(el("li",reason(error) || say("无法查询订单。","Could not look up orders.")));
+    }
+  }
 
   const nav = el("nav");
   nav.className = "shop-tabs";
@@ -141,7 +188,8 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
   const tabButtons = tabs.map(value => {
     const control = button(tabText(value), () => {
       if (tab === value) return;
-      tab = value;
+      tab = memory.tab = value;
+      restoreFilters();
       page = 0;
       detailKey = undefined;
       draw();
@@ -169,6 +217,12 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
   price.placeholder = "100.00";
   price.autocomplete = "off";
   price.dataset.shopMaxPrice = "";
+  function restoreFilters() {
+    search.value=memory[tab].search;
+    category.value=memory[tab].category;
+    price.value=memory[tab].price;
+  }
+  restoreFilters();
   const filters = el("div");
   filters.className = "shop-filters";
   filters.append(field(say("搜索名称", "Search names"), search), field(say("分类", "Category"), category),
@@ -196,16 +250,23 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
   const next = button(say("下一页", "Next"), () => { page++; draw(); });
   next.dataset.shopPage = "next";
   pager.append(previous, count, next);
-  root.append(toolbar, balance, limit, method, readOnly, nav, filters, priceError, feedback, refreshError, loading, list, pager);
+  root.append(toolbar, lookup, balance, limit, method, readOnly, nav, filters, priceError, feedback, refreshError, loading, list, pager);
   listen(root, "keydown", event => {
     if (event.key !== "Enter" || event.isComposing) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "SELECT") {
       event.stopPropagation();
-      if (tag === "INPUT") event.preventDefault();
+      if (tag === "INPUT") {
+        event.preventDefault();
+        if (event.target===lookupCode) void lookupOrders();
+      }
     }
   });
-  const applyFilter = () => { page = 0; draw(); };
+  const applyFilter = () => {
+    memory[tab]={search:search.value,category:category.value,price:price.value};
+    page = 0;
+    draw();
+  };
   listen(search, "input", applyFilter);
   listen(category, "change", applyFilter);
   listen(price, "input", applyFilter);
@@ -263,8 +324,12 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
     setFeedback(say("正在复核请求…", "Checking the request…"));
     syncLocks();
     try {
-      await request({ shop, buyer, key: row.key, action, quantity: amount }, { cycle: sheet.cycle, unit: row.price });
-      if (!signal.aborted) setFeedback(say("请求流程已结束。请查看货架或私聊确认结果。", "Request finished. Check the shelf or your whispers for the result."));
+      const number=await request({ shop, buyer, key: row.key, action, quantity: amount }, { cycle: sheet.cycle, unit: row.price });
+      if (!signal.aborted) {
+        setFeedback(number?say(`待 GM 审批 ${number} · 可在「待批订单」查询。`,`Pending GM approval ${number} · Look it up under Pending orders.`)
+          :say("请求流程已结束。请查看货架或私聊确认结果。", "Request finished. Check the shelf or your whispers for the result."));
+        if (!lookup.hidden) void lookupOrders();
+      }
     } catch (error) {
       if (!signal.aborted) {
         setFeedback([say("未能完成商店请求。", "Could not complete the shop request."), reason(error)].filter(Boolean).join(" "), true);
@@ -404,6 +469,10 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
   const settingChanged = (setting: {key: string}) => {
     if (setting.key.startsWith("pf1-reborn.")) void refresh();
   };
+  const chatChanged = (m:LabMessage) => {
+    if (!lookup.hidden && m.isContentVisible && m.whisper.includes(game.user.id) &&
+        (m.getFlag(scope,"marketStanding")===true || m.getFlag(scope,"marketReceipt"))) void lookupOrders();
+  };
   const hookIds: [string, unknown][] = [
     ["updateActor", Hooks.on("updateActor", actorChanged)], ["deleteActor", Hooks.on("deleteActor", actorChanged)],
     ["createItem", Hooks.on("createItem", itemChanged)], ["updateItem", Hooks.on("updateItem", itemChanged)],
@@ -411,6 +480,7 @@ function mount(root: HTMLElement, shop: string, buyer: string, session: { orderi
     ["createSetting", Hooks.on("createSetting", settingChanged)],
     ["updateSetting", Hooks.on("updateSetting", settingChanged)],
     ["deleteSetting", Hooks.on("deleteSetting", settingChanged)],
+    ["createChatMessage", Hooks.on("createChatMessage",chatChanged)], ["deleteChatMessage", Hooks.on("deleteChatMessage",chatChanged)],
     ["updateUser", Hooks.on("updateUser", () => { void refresh(); })]
   ];
   signal.addEventListener("abort", () => {

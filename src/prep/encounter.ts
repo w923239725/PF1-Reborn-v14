@@ -1,6 +1,7 @@
 import { creatureSchema, creatureTags } from "../content/character";
 import { actorLocale } from "../content/actor-locale";
 import { equal } from "../economy/ledger";
+import { candidateSnapshot, freshCandidateActor, readableCandidateActor, readableCandidatePack, watchCandidates } from "../forms/candidates";
 import { decision, readPolicy } from "../governance/policy";
 import { listed, visibleSource } from "../governance/registry";
 import { scope } from "../lab/authority";
@@ -15,6 +16,7 @@ import { generate } from "./generate";
 
 type Actor=foundry.documents.Actor;
 const choice=({id,name}:{id:string;name:string})=>({id,name});
+const menus=new WeakMap<Menu,ReturnType<typeof candidateSnapshot>>();
 function candidate(actor:Actor,check:ReturnType<typeof decision>,pack?:LabPack):Candidate|undefined {
   if (actor.type!=="npc" || actor.system.bond || actor.system.masterLink || actor.system.venue && actor.system.venue!=="none" ||
       !pack && actor.hasPlayerOwner || actor.getFlag(scope,"prepBatch")) return;
@@ -33,16 +35,17 @@ export async function menuData():Promise<Menu> {
   guard();
   const {presets}=await readPrep();
   const policy=readPolicy(),check=decision(policy),npcs:Candidate[]=[];
+  const snapshot=candidateSnapshot(game.user,policy);
   for (const actor of game.actors) {
     const c=candidate(actor,check);
     if (c) npcs.push(c);
   }
-  for (const pack of game.packs) {
-    if (pack.documentName!=="Actor" || !pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) continue;
+  for (const pack of snapshot.packs) {
     try {
-      const index=await pack.getIndex({fields:["type","system.creature","system.venue","system.bond.master","system.masterLink.master"]});
+      const index=await snapshot.load(pack,"prep",async()=>[...await pack.getIndex({
+        fields:["type","system.creature","system.venue","system.bond.master","system.masterLink.master"]
+      })]);
       guard();
-      if (game.packs.get(pack.collection)!==pack || !pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) continue;
       for (const row of index) {
         if (row.type!=="npc" || row.system?.bond?.master || row.system?.masterLink?.master || row.system?.venue && row.system.venue!=="none" ||
             !listed(pack.collection,row._id,row.system?.creature,check)) continue;
@@ -56,15 +59,18 @@ export async function menuData():Promise<Menu> {
       }
     } catch (error) {
       guard();
+      snapshot.verify();
       console.warn("PF1 Reborn | Encounter index",pack.collection,error);
       ui.notifications.warn(say("部分生物合集不可用。","Some creature packs are unavailable."));
     }
   }
   guard();
-  if (!equal(policy,readPolicy())) throw new LabError("Conflict");
-  return {npcs,pcs:party(),presets,folders:[...game.folders].filter(f=>f.type==="Scene").map(choice),
+  snapshot.verify();
+  const menu={npcs,pcs:party(),presets,folders:[...game.folders].filter(f=>f.type==="Scene").map(choice),
     scenes:[...game.scenes].filter(s=>square(s) && !s.getFlag(scope,"prepBatch")).map(s=>({...choice(s),folder:s.folder?.id??""})),
     playlists:[...game.playlists].filter(p=>p.sounds.size && p.mode>=0).map(choice)};
+  menus.set(menu,snapshot);
+  return menu;
 }
 export function randomRoster(rows:Candidate[],target:number,filter:string,random=Math.random) {
   const budget=xpFor(target);
@@ -92,11 +98,13 @@ export function tools(menu:Menu):Tools {
   const sign=(p:Preview)=>spatialStamp(JSON.stringify(p));
   const policy=readPolicy();
   const check=decision(policy);
+  const snapshot=menus.get(menu);
   const valid=()=>{
     guard();
+    snapshot?.verify();
     if (!equal(policy,readPolicy())) throw new LabError("Conflict");
   };
-  return {guard:valid,save:savePresets,
+  return {guard:valid,save:savePresets,watch:watchCandidates,
     random:d=>{valid();return randomRoster(menu.npcs,d.target,d.filter);},
     preview(raw,previous) {
       valid();
@@ -144,14 +152,15 @@ export function tools(menu:Menu):Tools {
       const {draft,roster}=view;
       requirePrep(roster.length,"请添加生物。","Add creatures.");
       const actors=new Map<string,Actor>();
+      const sourcePacks=new Map<string,LabPack>();
       function verify() {
         valid();
         const pcs=party();
         for (const id of draft.party) if (!equal(menu.pcs.find(a=>a.id===id),pcs.find(a=>a.id===id))) throw new LabError("Conflict");
         for (const [uuid,a] of actors) {
-          const pack=uuid.startsWith("Compendium.")?game.packs.get(uuid.split(".").slice(1,3).join(".")):undefined;
-          if (pack?!pack.visible || !pack.testUserPermission(game.user,"OBSERVER") || !pack.index?.has(a.id) ||
-              !a.visible || !a.testUserPermission(game.user,"OBSERVER"):
+          const pack=sourcePacks.get(uuid);
+          if (pack?!readableCandidatePack(pack,game.user) || pack.index && !pack.index.has(a.id) ||
+              !readableCandidateActor(a,game.user):
               game.actors.get(a.id)!==a) throw new LabError("Conflict");
           const live=candidate(a,check,pack);
           if (!live || !equal(live,candidates.get(uuid))) throw new LabError("Blocked");
@@ -160,11 +169,12 @@ export function tools(menu:Menu):Tools {
       for (const {uuid} of roster) {
         if (actors.has(uuid)) continue;
         const parts=uuid.split("."),pack=parts.length===5?game.packs.get(`${parts[1]}.${parts[2]}`):undefined;
-        if (pack && (!pack.visible || !pack.testUserPermission(game.user,"OBSERVER"))) throw new LabError("Blocked");
-        const a=pack?await pack.getDocument(parts[4]):game.actors.get(parts[1]);
+        if (parts.length===5 && !pack) throw new LabError("Blocked");
+        const a=pack?await freshCandidateActor(pack,parts[4],game.user):game.actors.get(parts[1]);
         guard();
         if (!a || !("prototypeToken" in a) || a.uuid!==uuid) throw new LabError("Conflict");
         actors.set(uuid,a);
+        if (pack) sourcePacks.set(uuid,pack);
       }
       verify();
       await generate(view,actors,verify);

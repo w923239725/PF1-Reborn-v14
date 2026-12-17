@@ -1,4 +1,5 @@
 import { character, stamp, type Actor } from "../character/actor";
+import { attends } from "../quarter/state";
 import { dailyReset, recoveryMax } from "../character/daily";
 import { drainedLevels } from "../character/stature";
 import { skills } from "../character/skills";
@@ -35,7 +36,7 @@ function skill(a:Actor,key:string,context=readOnlyModifiers(a)) {
   return !s || s.trained && !s.rank?null:s.total+skillModifier(s,context.list,context.conditions);
 }
 function eligible(a:Actor) {
-  return a.type==="character" && a.hasPlayerOwner && !a.isToken && a.isOwner && (!a.system.venue || a.system.venue==="none");
+  return a.type==="character" && a.hasPlayerOwner && !a.isToken && a.isOwner && attends(a) && (!a.system.venue || a.system.venue==="none");
 }
 export function party():PartyRow[] {
   checkGM();
