@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.21** | **P16B-CoreSDK** | v1 底层封板下篇（扩展契约与公开 SDK 一次性封板）：声明式变体职业（`archetype.replaces`/`grants` 冲突拦截与 P13/P10 联动）及分页职业子选项池（血脉/领域/巫术/发现/狂暴之力等通用池）；内容包通用让位互斥（`replacesPacks` + `priority` 同 `contentId`/规范名覆写、禁用/卸载零残留恢复，零硬编码外部模块 ID）；`game.system.api.v1` 公开动态主题 `registerTheme`（白名单 CSS 变量与跨世界同步）、光标包 `registerCursorPack`（32/64px 本地安全 PNG 优先接管与回退）、逐文件 GM 授权导入适配器 `registerImportAdapter`、只读立绘映射 `registerArtMap`/`lookupArt` 与纯文字只读面板 `registerPanel`；外部公开 `Actor` 合集及其内嵌项 Babele 原生多语言扩展（严格防剧透、私有合集与未鉴定物品隔离） | 78 文件 / 2,820 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 待审核 |
+| **v1.4.21** | **P16B-CoreSDK** | v1 底层封板下篇（扩展契约与公开 SDK 一次性封板）：声明式变体职业（`archetype.replaces`/`grants` 冲突拦截与 P13/P10 联动）及分页职业子选项池（血脉/领域/巫术/发现/狂暴之力等通用池）；内容包通用让位互斥（`replacesPacks` + `priority` 同 `contentId`/规范名覆写、禁用/卸载零残留恢复，零硬编码外部模块 ID）；`game.system.api.v1` 公开动态主题 `registerTheme`（白名单 CSS 变量与跨世界同步）、光标包 `registerCursorPack`（32/64px 本地安全 PNG 优先接管与回退）、逐文件 GM 授权导入适配器 `registerImportAdapter`、只读立绘映射 `registerArtMap`/`lookupArt` 与纯文字只读面板 `registerPanel`；外部公开 `Actor` 合集及其内嵌项 Babele 原生多语言扩展（严格防剧透、私有合集与未鉴定物品隔离） | 78 文件 / 2,820 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.20** | **P16A-CoreTypes 复审补丁** | 闭环 `v1.4.19` 复审全部 6 项 `P16A-R2-H1`（更新路径拦截无操作符精确键 `flags`/`flags.pf1-reborn` 及整块删除防助理 `labGM` 清除形态凭据）、`P16A-R2-M1`（非链接独立棋子按自身 HD 计算 `drainedLevel`）、`P16A-R2-M2`（统一 5 类空白 SR 槽允许单一防御文本补全）、`P16A-R2-M3`（P11 新箱逐堆记录 `{id, quantity}` 阻止堆叠增数静默删除、兼容旧 `string[]`）、`P16A-R2-L1`（危害棋子补 `ownership` 校验并拒非空 delta）与 `P16A-R2-L2`（独立棋子防御阵列按 DR 与五能量逐项互补合并）（新增 16 项回归） | 74 文件 / 2,771 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 已验收封板 |
 | **v1.4.19** | **P16A-CoreTypes 返工** | 闭环 `v1.4.18` 审查指出的全部 `P16A-H1`～`H4`（`Token`/`ActorDelta`/`prototypeToken` 危害/宝箱与整块 `flags` 守卫、Exchange 未知 HD 负向等级防误判死、链接角色变形前图独立持久备份与删棋/清场恢复、P11 清场前核验宝箱钱包/关联未撤回 P4 账本）、`P16A-M1`～`M9`（魔宠含空格/中文技能分支、未鉴定物品防剧透隔离占位、战外危害撤回保留非链接原型继承、旧 `bond` 参战锁、低级动物伙伴暂停派生、SBC 拒 `N/unit` 次数型频率、Exchange 混合防御/SR 逐项互补与冲突提示、普通毒病特性不误转折磨）及 `P16A-L1`～`L5`（新增 36 项回归及 14.360 三端真机复验） | 74 文件 / 2,755 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
 | **v1.4.18** | **P16A-CoreTypes** | v1 底层封板上篇（4 项地基一次封死）：原生 `hazard`（陷阱/危害：GM 私账密封防剧透、快搓 CR/造价公式、一键绑定 Region 自动/半自动双模触发与战内外双撤回）与 `loot`（独立战利品箱：钱袋/物品栏/一键平分赃，P11 遭遇改产 `loot` 并 100% 兼容 `npc+venue`）、`activePolymorph` 形态覆写与 Fine–Colossal Token 占格/立绘原子还原原语（联调变巨/缩小术）、`masterLink` 随从通用框架（动物伙伴 4/7 级成长、魔宠半血/技能级数同步、坐骑/幻灵进化点槽、玩家申请 + GM 复验双方所有权审批、兼容 `bond`）、一次性收口 SBC 与在线/离线/跨系统迁移（多 DR/五能量/SR/折磨/负向等级、`item-piles`→`loot`、陷阱→`hazard`） | 74 文件 / 2,719 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
@@ -76,7 +76,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.21 · P16B-CoreSDK（变体/子选项池 + 包让位互斥 + 公开扩展 SDK + 外部 Actor 翻译）
+### [已审 · 需返工] v1.4.21 · P16B-CoreSDK（变体/子选项池 + 包让位互斥 + 公开扩展 SDK + 外部 Actor 翻译）
 - **交付版本**：`v1.4.21`（基于 `fa614da`；请用 `git diff fa614da..HEAD` 核验）
 - **交付范围**：
   1. **声明式变体职业（`archetype.replaces`/`grants`）与分页职业子选项池**：在 P10 内容包 Schema 与建卡/升级推导层支持多变体同特性冲突拦截、每页 12 项虚拟分页与 P13 前置/P10 书目 Ban List 联动，等级记录仅存来源与特性差量，不复制完整职业卡；
@@ -91,7 +91,30 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 78 个测试文件、**2,820 项全部通过**（较 `fa614da` 新增 49 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三 ZIP `unzip -tq` 及逐字节比对）全绿；Foundry 14.360 无头 Chromium 中文 GM + 英文 PC 隔离世界真机全场景验收通过（临时服 32621 与浏览器已退出清理、原服 30360 恢复健康）；Gemini 4 Neon 首查 4 项问题已全部修正并获逐项复查放行。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 2 High / 5 Medium / 4 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `fa614da..04f2cb4`（81 文件，+3,003 / -348 行）；`npm run validate:content` 通过（1,304 条）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（78 文件 / 2,820 项，+49 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行核验仲裁。
+  - **已确认通过的核心维度**：声明式变体与职业子选项按本职业等级校验、多变体同特性冲突（含德鲁伊既有变体）、单池单选/全局去重、`structuredClone` 防冻结对象报错、P13 同 ID 专长依赖图合并防成环、撤级恢复；`registerTheme`（11 项白名单颜色 + 零 `<style>` 拼装）、`registerCursorPack`（PNG 魔数/IHDR 32×32 或 64×64/256 KiB/重编码防 TOCTOU 与 `url()` 注入）、`registerImportAdapter`（`requireDirector()` + 逐文件显式授权 + `Uint8Array` 副本 + 原生迁移校验）、`registerArtMap` & `registerPanel`（本模块路径白名单 + 封闭 ShadowRoot 纯文本防 XSS + 异常隔离）；外部 Actor 译文 8 MiB/防原型污染/多层清洗/旧 Item 路由兼容/预设隔离；所有修改 CSS 零外链作用域隔离；未触碰 `MODDING.md`/`README`/`ROADMAP`，`1.4.21` 全清单一致（保留 `1.4.20` 兼容，独立样板 `1.0.0`）且 `resource/` 零跟踪。
+  - **High（2 项，双子代理独立交叉实锤，阻断封板）**：
+    - **`P16B-H1`（`src/governance/registry.ts:86-101, 152-156, 170-175`、`src/spells/{catalog,configure,cast}.ts`、`src/hud/actions.ts:106`、`src/economy/panel.ts:180`）**：同规范英文名 `replacesPacks` 存在双重缺口：① 仅对同 `contentId` 锁定核心法术环级与自动化，未阻止扩展包声明 `replacesPacks: ["pf1-reborn-core"]` + 正优先级注册**同名异 ID 法术**（如 `mod-x--fireball` 冒名 `"Fireball"` 且篡改为 1 环 `L4 manual`），借 `shadows` 在搜索、拖放、商店中下架核心 3 环自动化火球术并上架 1 环低价伪卷轴/魔杖；② 普通扩展包同英文名异 ID 法术让位亦未贯通 `configure.ts`/`cast.ts`/`hud/actions.ts`/`economy/panel.ts`（`resolveSpell()` 与 `liveSpells()` 未过滤 `shadows`），造成搜索/商店与法术书/施法/HUD/造物五处割裂。
+      - **整改要求**：禁止 `replacesPacks` 英文名遮蔽核心法术（拒绝与核心法术同名异 ID 且替换 `pf1-reborn-core` 的法术条目，核心法术覆写必须复用原 `contentId` 并锁定环级/自动化）；分离历史法术 ID 解析（`byId` 仍保留读取旧法术位记录）与新增候选法术列表，法术配置、自发列表与造物入口按 `currentEntry` 过滤已让位旧包法术，补回归测试。
+    - **`P16B-H2`（`src/governance/registry.ts:83-89, 126-135`、`src/governance/policy.ts:31-47`、`src/governance/changes.ts:21-28`、`src/spells/configure.ts:59, 90`、`src/prereq/audit.ts:72-86, 115`）**：同 `contentId` 覆写场景下，`sourceOf()` 在省略与显式传入 `sourcePack` 两种方向均与活动来源错位：① **省略 `sourcePack` 时**（法术书、拖放写 `spellSlots` 的 `preUpdateActor` 守卫、审卡），`sourceOf()` 优先回落原属包 `extensionId(id) === r.sourcePack` 而非当前生效高优先级覆写包；停用/禁用原包但保持覆写包合法时，法术书将合法法术标灰禁用、拖放被 `preUpdateActor` 硬拦截（原包卸载时更因 `missingSource: true` 拒 GM 特批）、审卡误报红/黄灯；② **显式携带已注销的历史 `sourcePack` 时**（如角色历史选项保存了已卸载原包），`sourceOf()` 找不到原包后静默退回同 ID 覆写包，导致审卡漏掉 `missingPack` 提示。
+      - **整改要求**：显式携带 `sourcePack` 时严格按该历史来源校验（缺失即报 `missingSource`，不静默改归他包）；省略 `sourcePack` 的判定按当前策略与可读性选择活跃合法胜出者，仅无合法提供者时回落原属包或核心条目，补双场景回归测试。
+  - **Medium（5 项，阻断封板）**：
+    - **`P16B-M1`（`src/content/translator.ts:167-179, 397-403`、`src/content/actor-locale.ts:193-208, 233, 243-264`）**：世界共享设置 `pf1-reborn.locales` 中外部 Actor 译文存在 3 处秘密/失权残留缺口：① `targetState()` 仅对 `sealedLocaleItem(item)` 返回 `"sealed"`，当本世界已安装合集转为私有、角色转为 `secret`/隐藏原型/`hazard`/随从/失观察权或内嵌项失观察权（非 `sealed`）时，`previewLocales` 不清理旧明文译文；② `ready` 时 `forgetSealed()` 无参调用仅查合集级权限，漏检离线期间角色转秘密或内嵌项转未鉴定/密封的旧译文；③ `renderCompendium` 未记录 `collection`，`updateActor` 转秘密后已打开的 Compendium 窗未同步刷新。
+      - **整改要求**：对本世界已安装合集将全部不满足 `readableActorPack` / `readableLocaleActor` / `readableLocaleItem` 的现存译文键统一标为 `"sealed"` 清理；无参 `forgetSealed()` 异步巡检已安装合集中已有 `actor:` 译文键并清理失效项；`remember()` 记录 `collection` 同步刷新已开 Compendium 窗，补回归测试。
+    - **`P16B-M2`（`src/governance/registry.ts:195-196, 224-229`、`src/library.ts:102-106`、`src/content/search.ts:75-79`）**：核心同 ID 法术覆写时，`registry.ts:224-229` 为其构造 `tier: "L4"`、`rule.kind: "manual"` 且缺 `rank` 元数据的外部定义，导致按 `rank` 检索丢失该核心法术，且目录显示 `L4/manual` 与实际施法走核心自动化割裂。
+      - **整改要求**：核心同 ID 法术覆写保留核心 `tier`、规则与完整 `bindings`（含 `rank`），仅替换展示文本与来源元数据，补单测。
+    - **`P16B-M3`（`src/governance/registry.ts:69-74, 87-101`、`src/economy/shop/catalog.ts:83-94`）**：`readable()` 仅在 `p.index.get(row.docId)` 存在时检查记录；若高优先级覆写包合集索引已加载但对应文档已被删除，`readable()` 仍返回 `true`，导致原包继续被压制而新包后续因缺文档报错，两包同时失效。
+      - **整改要求**：合集索引已加载但缺少 `row.docId` 时 `readable()` 返回 `false` 并自动回退至原合法来源，补单测。
+    - **`P16B-M4`（`src/character/specialization.ts:36-44`、`src/character/rules.ts:185-189, 201-204`、`src/economy/crafting.ts:34-36`、`src/prereq/check.ts:9-21`）**：`grants` 对已建模特性的重新授予不完整：野蛮人/武僧变体先 `replaces: ["fastMovement"]` 后由子选项 `grants` 重新授予时，速度计算仅查 `!replaced(...)` 不恢复加速；`scribeScroll` 经 `grants` 授予亦未同步至制造资格（`crafting.ts:34`）与前置检查。
+      - **整改要求**：以最终有效特性集（支持移除后经 `grants` 重新授予）统一驱动速度、专长/制造资格与前置检查，补单测。
+    - **`P16B-M5`（`src/character/wizard.ts:64-66, 79-81, 206-210`、`src/character/rules.ts:261-265, 286-290`）**：战士变体替换 `bonusFeat` 后，建卡/升级向导仍按未替换前的 `featSlots()` 渲染奖励专长选择框，用户按界面选满后提交才被 `planLevel()` 拒绝。
+      - **整改要求**：向导界面随已选变体动态重算并刷新可用专长名额与选择框，与 `planLevel()` 共用口径，补单测。
+  - **Low（4 项，顺手收口）**：
+    - **`P16B-L1`（`src/character/wizard.ts:138-144, 160-163`）**：职业子选项分页栏补充显示过滤后的候选总条数（`rows.length`）。
+    - **`P16B-L2`（`src/sdk/display.ts:88-98`）**：`initPanels()` 监听 `updateSetting` 的 `core.moduleConfiguration`，在模块就地停用时即时重绘移除旧文字面板。
+    - **`P16B-L3`（`src/content/actor-locale.ts:11-16, 250-264`）**：`readableActorPack` 补充校验 `pack.ownership.TRUSTED`，`initActorLocales` 挂接 `createUser`/`updateUser` 刷新并清理失效译文。
+    - **`P16B-L4`（`src/governance/registry.ts:176-177`、`src/character/specialization.ts:41`）**：拒绝 `archetype`/`classOption` 的 `grants` 声明自身 `contentId`（或汇总 `features` 去重），避免特性列表重复行。
 
 ---
 
