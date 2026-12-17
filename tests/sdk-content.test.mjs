@@ -5,17 +5,19 @@ import {registerArtMap,lookupArt,initPanels,registerPanel} from "../src/sdk/disp
 import {classEntries,listed,sourceOf} from "../src/governance/registry";
 import {restricted,spellRefs} from "../src/governance/changes";
 import {corePack} from "../src/governance/sources";
-import {qualification} from "../src/economy/crafting";
+import {qualification,schedule} from "../src/economy/crafting";
+import {basic} from "../src/economy/pricing";
 import {search} from "../src/library";
 import {decision,emptyPolicy} from "../src/governance/policy";
 import {selection} from "../src/character/specialization";
 import {derive,planLevel,featSlots} from "../src/character/rules";
+import {wizard} from "../src/character/wizard";
 import {facts} from "../src/prereq/check";
 import {requirement,selections,title} from "../src/prereq/context";
 import {allSpells,byId,byDoc,liveSpells} from "../src/spells/catalog";
 import {audit} from "../src/prereq/audit";
 import {classPools} from "../src/content/character";
-import {offer} from "../src/economy/shop/catalog";
+import {loadGearIndexes,offer} from "../src/economy/shop/catalog";
 import {menuData} from "../src/prep/encounter";
 import {catalogById} from "../src/content/catalog";
 
@@ -160,6 +162,18 @@ it("P16BR1 separates historical IDs from selectable spell and crafting candidate
   expect(offer("scroll:sorcerer:base--mist",game.user,decision())).toBeUndefined();
   higher.dispose();expect(ids()).toEqual(["base--mist"]);
 });
+it("P16BR1 rejects stale crafting selections while retaining the restricted GM spell list",()=>{
+  const row={type:"spell",slug:"mist",name:"Mist",bindings:[{book:"sorcerer",level:1}]};
+  install("base",[row]);
+  const actor={name:"Tester",id:"hero",items:[],system:{battle:{level:4},spellSlots:{},wallet:{pp:100,gp:0,sp:0,cp:0}}};
+  const design={name:"Scroll",start:1,reason:"GM",recipe:{...basic,kind:"scroll",book:"sorcerer",cl:4,spell:"base--mist",slot:"none",enhancement:0}};
+  expect(schedule(actor,design,"test").job.recipe.spell).toBe("base--mist");
+  const higher=install("other",[row],{priority:5,replacesPacks:["base"]});
+  expect(()=>schedule(actor,design,"test")).toThrow("Blocked");
+  higher.dispose();policy.disabledPacks=["base"];
+  expect(liveSpells().some(s=>s.id==="base--mist")).toBe(false);
+  expect(liveSpells({includeRestricted:true}).some(s=>s.id==="base--mist")).toBe(true);
+});
 it("P16BR1 resolves omitted sources by live policy, never relabels explicit historical sources",()=>{
   const id="base--mist",row={contentId:id,name:"Mist",type:"spell",bindings:[{book:"wizard",level:1}]};
   const base=install("base",[row]);
@@ -184,6 +198,24 @@ it("P16BR1 falls back when a loaded replacement index loses its document",async(
   higher.pack.index.clear();
   expect(offer(id,game.user,decision())?.name).toBe("Bag");
   expect((await searchCatalog("Bag",{source:"pack"})).map(r=>r.sourcePack)).toEqual(["base"]);
+});
+it.each([true,false])("P16BR1 loads the fallback pack when a replacement is missing on first quote, same ID=%s",async sameId=>{
+  const id="base--bag",row={contentId:id,name:"Original",type:"gear"};
+  const {pack}=install("base",[row]);
+  const higher=install("other",[sameId?{...row,name:"New"}:{...row,contentId:"other--bag"}],
+    {priority:4,replacesPacks:["base"]}).pack;
+  for (const p of [pack,higher]) {
+    p.indexed=false;
+    const stored=p.index;
+    p.index=new Map();
+    p.getIndex=async()=>{
+      p.indexed=true;
+      if (p===pack)p.index=stored;
+      return p.index.values();
+    };
+  }
+  await loadGearIndexes(game.user,id);
+  expect(offer(id,game.user,decision())?.name).toBe("Original");
 });
 it("P16BR1 regrants modeled movement and feat qualifications at the declared class rank",()=>{
   const classId="class-barbarian";
@@ -210,6 +242,33 @@ it("P16BR1 drops the fighter bonus slot for this and later levels, not general f
 it("P16BR1 rejects a specialization granting itself",()=>{
   expect(()=>install("paths",[{slug:"alt",name:"Alt",classOption:{classId:"class-fighter",pool:"test",levels:[1],
     grants:[{level:1,id:"paths--alt"}]}}])).toThrow();
+});
+it("P16BR1 counts filtered options and only removes a fighter bonus field after accepting the path",async()=>{
+  const classId="class-fighter";
+  install("paths",[{slug:"one",name:"First",archetype:{classId,replaces:["armorTraining"]}},
+    {slug:"two",name:"Second",archetype:{classId,replaces:["armorTraining","bonusFeat"]}}]);
+  const changes=[],node=()=>({dataset:{},value:"",replaceChildren(...nodes){this.children=nodes;}});
+  const label={append:el=>{el.parentElement=label;}};
+  const bonus={name:"feat2",value:"dodge",parentElement:label,remove(){this.parentElement=null;}};
+  const fields={"[data-fighter-feat]":{querySelector:s=>s==="select"?bonus:label},"[data-fighter-count]":node(),
+    "[data-class-query]":node(),"[data-class-options]":node(),"[data-picked-options]":node(),
+    "[data-class-prev]":node(),"[data-class-next]":node(),"[data-class-count]":node(),
+    "[name=specializations]":{value:"",dispatchEvent:()=>changes.forEach(fn=>fn())}};
+  const root={ownerDocument:{createElement:node},querySelector:s=>fields[s.replaceAll('"',"")],addEventListener:(_,fn)=>changes.push(fn)};
+  const input=vi.fn().mockResolvedValueOnce({...hero.scores,name:"Test",race:"human",flexible:"str",job:"fighter"})
+    .mockImplementationOnce(({render})=>{render(null,{element:root});return null;});
+  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s},applications:{api:{DialogV2:{input}}}});
+  vi.stubGlobal("ui",{notifications:{warn:vi.fn()}});
+  await wizard();
+  const query=fields["[data-class-query]"],list=fields["[data-class-options]"],picked=fields["[data-picked-options]"];
+  expect(fields["[data-class-count]"].textContent).toContain("2 results");
+  query.value="First";query.oninput();
+  expect(fields["[data-class-count]"].textContent).toContain("1 results");
+  list.children[0].onclick();query.value="";query.oninput();list.children[0].onclick();
+  expect(bonus.parentElement).toBe(label);expect(bonus.value).toBe("dodge");
+  picked.children[0].onclick();list.children[1].onclick();
+  expect(bonus.parentElement).toBeNull();expect(fields["[data-fighter-count]"].textContent).toBe("0");
+  picked.children[0].onclick();expect(bonus.parentElement).toBe(label);
 });
 it("P16BR1 isolates invalid panel callbacks and removes a disabled module from an open card",()=>{
   const hooks=new Map();

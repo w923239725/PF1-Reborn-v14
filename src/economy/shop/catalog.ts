@@ -5,7 +5,7 @@ import { gearDescription } from "../../content/crb2/gear";
 import { itemView } from "../../content/view";
 import { itemRefs } from "../../governance/changes";
 import { decision } from "../../governance/policy";
-import { currentEntry, extension, resources, selectedEntry, sourceOf } from "../../governance/registry";
+import { currentEntry, extension, offerSources, resources, selectedEntry, sourceOf } from "../../governance/registry";
 import { corePack } from "../../governance/sources";
 import { scope } from "../../lab/authority";
 import { byId } from "../../spells/catalog";
@@ -56,7 +56,7 @@ function selectedDevice(e:Spell,category:string,check:Check) {
 const indexFields=["identified","contentId","sourceBook","sourcePack","price","weight","kind","defense","dexCap","penalty","restrictive","heavy","reserved","product"].map(k=>`system.${k}`);
 export async function loadGearIndexes(user:LabUser,key?:string) {
   const packs=new Set<string>(),loaded=new Set<string>(),check=decision();
-  for (const e of key?[selectedEntry(key,check,user)]:resources()) if (e?.type==="gear" && "pack" in e &&
+  for (const e of key?offerSources(key):resources()) if (e.type==="gear" && "pack" in e &&
       game.modules.get(e.sourcePack)?.active && check(e).availability==="allowed")
     packs.add(`${e.sourcePack}.${e.pack}`);
   for (const id of packs) {

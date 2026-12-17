@@ -31,7 +31,7 @@ import type { Meta } from "./meta-contract";
 import type { Book } from "./schema";
 import { energyTypes } from "../rules/mitigation";
 import { available, slotKey } from "./books";
-import { byId, liveSpells } from "./catalog";
+import { allSpells, byId, liveSpells } from "./catalog";
 import { confirm, esc, input, text, tr } from "./display";
 import { bonuses, liveGrants, pool, pools, saveBonus } from "./effects";
 import type { MagicCast } from "./effects";
@@ -71,14 +71,16 @@ interface Selection {
   device?:Device;qualification?:string;meta?:Meta[];
 }
 function options(turn: ActiveTurn,onlySpell?:string):Selection[] {
-  const spells=liveSpells();
-  const pool=onlySpell?spells.filter(s=>s.id===onlySpell):spells;
+  const candidates=new Set(liveSpells());
+  const pool=onlySpell?allSpells.filter(s=>s.id===onlySpell):allSpells;
   return participants(turn.combat).flatMap(source => pool.flatMap(spell => {
     if (onlySpell && source.actor!==turn.actor) return [];
     if (source.id !== turn.combat.combatant?.id && spell.rule.action !== "immediate") return [];
     return spell.bindings.flatMap(({book,level}) => {
       const books=source.actor.system.spellSlots;
       const row = books[slotKey(book,level)];
+      if (!candidates.has(spell) && !row?.known?.includes(spell.id) && !row?.prepared.includes(spell.id) &&
+          row?.special!==spell.id) return [];
       const left = available(row,book,spell);
       const entries:Selection[]=left>0?[{source,spell,book,level,left}]:[];
       if (spell.rule.kind==="auto" && source.id===turn.combat.combatant?.id && Object.keys(books).some(k=>k.startsWith(`${book}-`) && Number(k.split("-")[1])>level)) {

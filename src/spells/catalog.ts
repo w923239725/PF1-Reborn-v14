@@ -9,7 +9,7 @@ export const spells = [pilot, automatic, assisted, reference].flatMap(batch => d
 export const allSpells=[...spells,...sizeSpells.map(checkedDefinition),...supplements.map(checkedDefinition)];
 // Core rules never become manual spells. Only optional, non-core IDs are
 // resolved through the live directory, including while a spellbook is open.
-type Candidates=()=>((id:string)=>boolean);
+type Candidates=(includeRestricted:boolean)=>((id:string)=>boolean);
 const optional=new Map<string,{resolve:()=>SpellDefinition|undefined;candidates:Candidates}>();
 const coreSize=allSpells.length;
 class SpellIndex extends Map<string,SpellDefinition> {
@@ -44,10 +44,10 @@ export function optionalSpell(id:string,resolve:(()=>SpellDefinition|undefined)|
   else optional.delete(id);
   byId.refresh(id,resolve?.());
 }
-export function liveSpells() {
+export function liveSpells({includeRestricted=false}={}) {
   const first=optional.values().next().value;
   if (!first) return allSpells;
-  const candidate=first.candidates();
+  const candidate=first.candidates(includeRestricted);
   for (const id of optional.keys()) byId.get(id);
   return allSpells.filter(s=>!optional.has(s.id) || candidate(s.id));
 }

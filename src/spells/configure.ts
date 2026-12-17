@@ -79,7 +79,8 @@ export async function configure(actor: foundry.documents.Actor) {
   const book = selection.book;
   const level = Number(selection.level);
   if (!isBook(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
-  const list = liveSpells().filter(s => s.bindings.some(b => b.book === book && b.level === level));
+  const choices=()=>liveSpells({includeRestricted:true}).filter(s=>s.bindings.some(b=>b.book===book && b.level===level));
+  const list=choices();
   const key = slotKey(book,level);
   const before = JSON.stringify(actor.system.spellSlots[key]);
   const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);
@@ -93,7 +94,7 @@ export async function configure(actor: foundry.documents.Actor) {
     `<p>${cn()?"已让位的旧法术保留在原槽位，不在此处新增。":"Superseded spells remain in their original slots and cannot be added here."}</p>`:"";
   const attrs=fieldAttributes();
   async function authorize(next:Slot,save:(options:Approval)=>Promise<void>) {
-    const current=liveSpells().filter(s=>s.bindings.some(b=>b.book===book && b.level===level));
+    const current=choices();
     if (current.length!==list.length || current.some((s,i)=>s!==list[i])) throw new Error("Conflict");
     const changes=additions(spellRefs({[key]:row}),spellRefs({[key]:next}));
     const options=await approval(changes);

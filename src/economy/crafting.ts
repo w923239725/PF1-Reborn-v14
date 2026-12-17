@@ -4,7 +4,7 @@ import type { Actor } from "../character/actor";
 import { LabError } from "../lab/settlement";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { casting } from "../character/daily";
-import { byId } from "../spells/catalog";
+import { byId, liveSpells } from "../spells/catalog";
 import { classes } from "../spells/schema";
 import { addGoods, equal, goods, jobs, quantityStep, sameGoods, walletStep } from "./ledger";
 import type { Draft, Entry, Job, Step } from "./ledger";
@@ -63,7 +63,8 @@ export function estimate(a:Actor,d:Design) {
   return {q,original:item?{id:item.id,goods:goods(item)}:undefined};
 }
 export function schedule(a:Actor,d:Design,id:string):Draft {
-  if (d.recipe.spell && decision()({contentId:d.recipe.spell}).reason) throw new LabError("Blocked");
+  if (d.recipe.spell && (decision()({contentId:d.recipe.spell}).reason ||
+      !liveSpells().some(s=>s.id===d.recipe.spell))) throw new LabError("Blocked");
   if (!d.name.trim() || !Number.isSafeInteger(d.start) || d.start<0 || d.name.length>100 || d.reason.length>240) throw new LabError("Invalid");
   if (d.properties && (!Number.isFinite(d.properties.weight) || d.properties.weight!<0 || d.properties.weight!>1000000)) throw new LabError("InvalidNumber");
   const {q,original}=estimate(a,d);

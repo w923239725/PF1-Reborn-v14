@@ -118,23 +118,27 @@ function preview(root:HTMLElement,b:Build,job:Job,options:Extension[],actor?:Act
     const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
     const boost=abilities.find(key=>key===field("boost"));
     const paths=choicesFrom(field("specializations"),options);
-    if (bonus && slot) {
-      const {fighter}=featSlots(b,job,paths.specializations);
-      bonus.hidden=slot.disabled=!fighter;
-      if (fighter) {
-        if (!slot.parentElement) bonus.querySelector("label")!.append(slot);
-      } else {
-        slot.value="";
-        slot.remove();
-      }
-      root.querySelector("[data-fighter-count]")!.textContent=String(Number(fighter));
-    }
+    const {fighter}=featSlots(b,job,paths.specializations);
     const step:Level={job,die:dice[job],choice:field("choice")??"",boost,...paths,
       specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
       variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
       ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
-      feats:["feat0","feat1","feat2","bonusFeat"].flatMap(k=>field(k)?[field(k)!]:[])};
-    try {return projected({...b,steps:[...b.steps,step]},actor);}
+      feats:["feat0","feat1","feat2","bonusFeat"].flatMap(k=>!fighter && k===slot?.name?[]:field(k)?[field(k)!]:[])};
+    try {
+      const result=projected({...b,steps:[...b.steps,step]},actor);
+      // Only change live fields after the tentative choices passed conflict checks.
+      if (bonus && slot) {
+        bonus.hidden=slot.disabled=!fighter;
+        if (fighter) {
+          if (!slot.parentElement) bonus.querySelector("label")!.append(slot);
+        } else {
+          slot.value="";
+          slot.remove();
+        }
+        root.querySelector("[data-fighter-count]")!.textContent=String(Number(fighter));
+      }
+      return result;
+    }
     catch (error) {
       if (!(error instanceof RangeError)) throw error;
       ui.notifications.warn(t(error.message));

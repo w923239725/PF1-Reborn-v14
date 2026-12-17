@@ -71,7 +71,7 @@ function readable(row:Extension,user:LabUser) {
   const p=game.packs.get(`${row.sourcePack}.${row.pack}`);
   if (!active(row) || !p?.visible || !p.testUserPermission(game.user,"OBSERVER") || !p.testUserPermission(user,"OBSERVER")) return false;
   const record=p.index?.get(row.docId);
-  if (!record && p.indexed) return false;
+  if (p.indexed && !record) return false;
   if (record && (record.type && record.type!==row.type || record.system?.identified===false)) return false;
   return true;
 }
@@ -86,9 +86,8 @@ export function selectedEntry(id:string,check:Check,user=game.user) {
   const rows=registered.get(id);
   if (!rows) return;
   const core=catalogById.get(id);
-  const winner=rows.find(r=>readable(r,user) && !check(r).reason &&
+  return rows.find(r=>readable(r,user) && !check(r).reason &&
     (!core || r.priority>0 || !!check(core).reason));
-  return winner;
 }
 export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user) {
   if ("pack" in row && !active(row)) return false;
@@ -140,6 +139,20 @@ export function listed(pack:string,docId:string,identity?:Identity,check?:Check)
 export function resources() {
   return [...catalog,...documents.values()];
 }
+// A quote can be the GM's first lookup. Load both the same-ID candidates
+// and the packs whose named replacements could hide any of those candidates.
+export function offerSources(id:string) {
+  const base=catalogById.get(id);
+  const direct=registered.get(id)??[];
+  const sources=new Set(direct);
+  for (const row of base?[base,...direct]:direct) {
+    for (const other of shadows.get(nameKey(row))??[]) {
+      if (!other.replacesPacks.includes(row.sourcePack) || other.priority<=("priority" in row?row.priority:0)) continue;
+      for (const candidate of registered.get(other.contentId)??[]) sources.add(candidate);
+    }
+  }
+  return sources;
+}
 export function sourceOf(input:Identity,check?:Check):Identity {
   const id=input.contentId;
   const rows=id?registered.get(id):undefined;
@@ -174,13 +187,15 @@ function checkDependencies(rows:Extension[]) {
 function resolveSpell(id:string) {
   const rows=registered.get(id);
   if (!rows) return;
-  const row=rows.length===1 && extensionId(id)===rows[0].sourcePack?rows[0]:selectedEntry(id,decision());
+  const original=rows.find(r=>extensionId(id)===r.sourcePack);
+  const row=rows.length===1 && original?original:selectedEntry(id,decision())??original;
   return row && readable(row,game.user)?byDoc.get(row.docId):undefined;
 }
-function spellCandidates() {
+function spellCandidates(includeRestricted:boolean) {
   const check=decision();
   return (id:string)=>{
-    const row=selectedEntry(id,check);
+    const row=selectedEntry(id,check)??(includeRestricted?
+      registered.get(id)?.find(r=>extensionId(id)===r.sourcePack && readable(r,game.user)):undefined);
     return !!row && currentEntry(row,check);
   };
 }

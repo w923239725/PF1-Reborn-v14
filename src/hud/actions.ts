@@ -131,9 +131,8 @@ function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string):Tile[] {
   const group=circles(actor).find(r=>r.key===circle);
   if (!group) return [];
   const {book,level,row}=group;
-  const known=row.known && new Set(row.known);
-  const ids=new Set(liveSpells().filter(s=>s.bindings.some(b=>b.book===book&&b.level===level) &&
-    (spontaneous(book)?!known || known.has(s.id):row.prepared.includes(s.id) || row.special===s.id)).map(s=>s.id));
+  const ids=new Set(spontaneous(book)?row.known??liveSpells().filter(s=>s.bindings.some(b=>b.book===book&&b.level===level)).map(s=>s.id):
+    [...row.prepared,...(row.special?[row.special]:[])]);
   const rows:Tile[]=[];
   function add(id:string,meta?:Meta[]) {
     const s=byId.get(id);

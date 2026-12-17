@@ -207,6 +207,33 @@ it.each(["wizard","sorcerer"])("disables metamagic until a matching %s variant h
   row.spent.push({id:"use",...variant});
   expect(tile().run).toBeUndefined();
 });
+it("P16BR1 offers only the new spontaneous candidate but keeps explicit old spells in the HUD and cast menu",async()=>{
+  const f=await dockFixture(),{castMenu}=await import("../src/spells/cast");
+  Object.assign(f.token.parent,{grid:{type:1,size:100,distance:5,units:"ft"},levels:new Map(),walls:new Map(),regions:new Map()});
+  const stops=[];
+  game.packs=new Map();
+  const keys=()=>f.tiles(f.focus(),"spells","sorcerer-1").map(row=>row.key);
+  const input=foundry.applications.api.DialogV2.input=vi.fn(async()=>null);
+  try {
+    for (const sourcePack of ["primary","upgrade"]) {
+      const label={name:"Test Pulse",description:"Pulse"},collection=`${sourcePack}.items`;
+      const docId=sourcePack.padEnd(16,"x");
+      game.modules.set(sourcePack,{active:true});
+      game.packs.set(collection,{collection,documentName:"Item",visible:true,testUserPermission:()=>true});
+      stops.push(f.api.registerContentPack({version:1,sourcePack,sourceBook:{id:sourcePack,en:sourcePack,cn:sourcePack},
+        ...(sourcePack==="upgrade" && {priority:2,replacesPacks:["primary"]}),
+        entries:[{pack:"items",type:"spell",docId,contentId:`${sourcePack}--pulse`,en:label,cn:label,
+          bindings:[{book:"sorcerer",level:1}]}]}));
+    }
+    const row=f.actor.system.spellSlots["sorcerer-1"]={capacity:1,prepared:[],spent:[]};
+    expect(keys().filter(k=>k.includes("--pulse"))).toEqual(["spell:sorcerer-1:upgrade--pulse:"]);
+    await expect(castMenu(f.focus().turn,"manual","primary--pulse")).rejects.toThrow("NoSlots");
+    row.known=["primary--pulse"];
+    expect(keys()).toEqual(["spell:sorcerer-1:primary--pulse:"]);
+    await castMenu(f.focus().turn,"manual","primary--pulse");
+    expect(input.mock.calls[0][0].content).toContain("Test Pulse");
+  } finally {for (const stop of stops.reverse())stop();}
+});
 it("presents unlimited, prepared, specialist, spontaneous and spent spell variants without rolling",async()=>{
   const f=await dockFixture();
   f.actor.system.spellSlots={
