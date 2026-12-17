@@ -241,7 +241,7 @@ function mount(root: HTMLElement, signal: AbortSignal, guard: () => boolean, set
   const favored = part(el("select"), "field", "favored");
   favored.append(...favoredBonuses.map(value => option(String(value), `+${value}`)));
   const favoredField = field(say("攻击及伤害加值", "Attack and damage bonus"), favored);
-  const baneHint = hint(say("启用时绑定当前选中的攻击方案。", "Enabling binds this mark to the currently selected attack profile."));
+  const baneHint = hint(say("请先选中攻击方案。破敌只绑定该方案。", "Select an attack profile first. Bane binds only to that profile."));
   const attack = number("attack", -100, 100, 0), damage = number("damage", -100, 100, 0);
   const customFields = row(field(say("攻击修正", "Attack modifier"), attack), field(say("伤害修正", "Damage modifier"), damage));
   const enable = button("enable-slot", say("启用／替换本种", "Enable / replace this kind"));
@@ -279,8 +279,8 @@ function mount(root: HTMLElement, signal: AbortSignal, guard: () => boolean, set
     baneHint.hidden = slot !== "bane";
     customFields.hidden = slot !== "custom";
     special.disabled = !evil.checked;
-    enable.disabled = !hasTarget || !slot || (slot === "smite" && !evil.checked);
-    clear.disabled = !hasTarget || !view?.marks.some(({ slot: mark }) => mark.enabled && mark.kind === slot);
+    enable.disabled = !hasTarget || !slot || (slot === "smite" && !evil.checked) || (slot === "bane" && !view?.hasScheme);
+    clear.disabled = !view?.marks.some(({ slot: mark }) => mark.enabled && mark.kind === slot);
   };
   const drawTarget = () => {
     const selected = picked();
@@ -352,7 +352,13 @@ function mount(root: HTMLElement, signal: AbortSignal, guard: () => boolean, set
   const inRange = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
   const applySlot = (enabled: boolean) => {
     const selected = picked(), slot = kindValue();
-    if (!selected || !slot || (enabled && slot === "smite" && !evil.checked)) return;
+    if (!slot) return;
+    if (!enabled) {
+      const prior = view?.marks.find(m => m.slot.kind === slot);
+      if (prior) void submit({ ...prior.slot, enabled: false });
+      return;
+    }
+    if (!selected || (slot === "smite" && !evil.checked)) return;
     const bonus = Number(favored.value);
     if (enabled && slot === "favored" && !favoredBonuses.some(value => value === bonus)) return;
     const choice = slotSchema.safeParse({

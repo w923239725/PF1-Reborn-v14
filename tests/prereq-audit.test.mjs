@@ -5,6 +5,7 @@ import { revert, wizard } from "../src/character/wizard";
 import { protectedPath } from "../src/character/actor";
 import { emptyPolicy } from "../src/governance/policy";
 import { initGuards } from "../src/governance/guards";
+import { emptyDefense } from "../src/defense/model";
 import { prerequisites, validateDependencies } from "../src/prereq/schema";
 import { evaluate, facts } from "../src/prereq/check";
 import { chain, context, requirement } from "../src/prereq/context";
@@ -257,6 +258,44 @@ function hooks() {
   initGuards();
   return handlers;
 }
+it.each(["relink","relink-operator","delete-array","delete-delta","replace-delta","delta-doc","delta-replace",
+  "token-null","token-replace-null","doc-null","doc-replace-null"])(
+  "checks the actual inherited defense after a synthetic %s",route=>{
+    const {gm,actor,player}=fixture(),h=hooks();
+    vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+    vi.spyOn(console,"warn").mockImplementation(()=>{});
+    const delta={system:{defenseArray:{...emptyDefense,conceal:route.endsWith("-null")?0:50}}};
+    actor.system.defenseArray={...emptyDefense,conceal:20};
+    const synthetic={toObject:()=>({...actor.toObject(),system:{...actor.system,...delta.system}})};
+    const t={actorId:actor.id,actorLink:false,actor:synthetic,baseActor:actor,toObject:()=>({delta})};
+    const doc={syntheticActor:synthetic,parent:t,toObject:()=>structuredClone(delta)};
+    const run=()=>{
+      const uid=game.user.id;
+      if(route==="doc-null" || route==="doc-replace-null")
+        return h.preUpdateActorDelta(doc,route==="doc-null"?{system:null}:{"==system":null},{},uid);
+      if (route==="delta-doc" || route==="delta-replace") return h.preUpdateActorDelta(doc,
+        route==="delta-doc"?{"system.-=defenseArray":null}:{"==system":{}},{},uid);
+      const patch={relink:{actorLink:true},"relink-operator":{"==actorLink":true},
+        "token-null":{"delta.system":null},"token-replace-null":{"==delta":{system:null}},
+        "delete-array":{"delta.system.-=defenseArray":null},"delete-delta":{"-=delta":null},"replace-delta":{"==delta":{}}}[route];
+      return h.preUpdateToken(t,patch,{},uid);
+    };
+    game.user=player;expect(run()).toBe(false);
+    game.user=gm;gm.role=3;expect(run()).toBe(false);
+    expect(h.preUpdateActorDelta(doc,{"system.hp.value":8},{},gm.id)).toBeUndefined();
+    gm.role=4;expect(run()).toBeUndefined();
+  });
+it("keeps inherited defenses and advancement when a sparse delta only edits a name or items",()=>{
+  const {actor,gm}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;
+  actor.system.defenseArray={...emptyDefense,conceal:50};
+  const delta={system:null};
+  const t={actorId:actor.id,actorLink:false,actor,baseActor:actor,toObject:()=>({delta})};
+  const doc={syntheticActor:actor,parent:t,toObject:()=>delta};
+  expect(h.preUpdateToken(t,{"delta.name":"Label"},{},gm.id)).toBeUndefined();
+  expect(h.preUpdateActorDelta(doc,{items:[]},{},gm.id)).toBeUndefined();
+  expect(delta.system).toBeNull();
+});
 it("rejects sealed copies even for the GM, including whole actors and unverified ledger options",()=>{
   const {gm}=fixture(),h=hooks();
   vi.spyOn(console,"warn").mockImplementation(()=>{});
@@ -290,7 +329,7 @@ it("checks choice-only changes on both synthetic routes and never writes a world
   const patch={system:{...actor.system,build:b}};
   const token={actorId:actor.id,actor,toObject:()=>({delta:{}}),updateSource:vi.fn()};
   expect(h.preUpdateToken(token,{delta:patch},{},gm.id)).toBe(false);
-  expect(h.preUpdateActorDelta({syntheticActor:actor},patch,{},gm.id)).toBe(false);
+  expect(h.preUpdateActorDelta({syntheticActor:actor,parent:{baseActor:actor},toObject:()=>({})},patch,{},gm.id)).toBe(false);
   token.toObject=()=>({delta:patch});
   await admit(actor,["majorMagic"],context(actor,b),async permit=>{
     expect(h.preCreateToken(token,{},permit,gm.id)).toBe(false);
@@ -439,7 +478,7 @@ it("rechecks reactivation in individual, bulk, token and delta updates, includin
   expect(h.preUpdateItem(i,on,{},gm.id)).toBe(false);
   expect(h.preUpdateActor(actor,patch,{},gm.id)).toBe(false);
   expect(h.preUpdateToken(token,{delta:patch},{},gm.id)).toBe(false);
-  expect(h.preUpdateActorDelta({syntheticActor:actor},patch,{},gm.id)).toBe(false);
+  expect(h.preUpdateActorDelta({syntheticActor:actor,parent:{baseActor:actor},toObject:()=>({})},patch,{},gm.id)).toBe(false);
   actor.system.build.scores.str=13;
   expect(h.preUpdateItem(i,on,{},gm.id)).toBeUndefined();
   expect(h.preUpdateActor(actor,patch,{},gm.id)).toBeUndefined();
@@ -462,7 +501,7 @@ function batchFixture() {
     update:(route,items,options={})=>{
       if (route==="actor") return h.preUpdateActor(actor,{items},options,gm.id);
       if (route==="token") return h.preUpdateToken(token,{"delta.items":items},options,gm.id);
-      return h.preUpdateActorDelta({syntheticActor:actor},{items},options,gm.id);
+      return h.preUpdateActorDelta({syntheticActor:actor,parent:{baseActor:actor},toObject:()=>({})},{items},options,gm.id);
     }};
 }
 it("rechecks single item enable defaults and operators, not renames or description edits",()=>{

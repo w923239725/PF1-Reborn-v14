@@ -57,6 +57,7 @@ export function combatView():CombatView {
     return {id:p.id,name:p.token.name,tags:tags(p),preview};
   });
   return {revision:digest(signature(turn)),source:source.id,sourceName:source.token.name,images:images(c,source)?.count??0,targets,
+    hasScheme:!!selected(source.actor),
     marks:[...bindings(c,source).values()].map(({binding:{slot}})=>({slot:structuredClone(slot),
       label:`${slot.kind} · ${slot.type||targets.find(t=>t.id===slot.target)?.name||"—"}`}))};
 }
@@ -73,18 +74,25 @@ export async function setCombat(v:CombatView,input:CombatChoice) {
     if (choice.kind==="images") {
       event.images={count:choice.count,owner:source.actor.uuid,end:after(c,choice.rounds)};
       event.summary=`${source.token.name} · ${cn()?"镜影":"Images"} ${choice.count}`;
+    } else if (!choice.enabled) {
+      const existing=bindings(c,source).get(choice.kind);
+      if (!existing) throw blocked();
+      event.binding={...existing.binding,slot:{...existing.binding.slot,enabled:false}};
+      event.summary=`${source.token.name} · ${choice.kind} ×`;
     } else {
       const target=roster.find(p=>p.id===choice.target && p.id!==source.id && p.token.object?.isVisible);
       if (!target || choice.type && !["favored","bane"].includes(choice.kind)) throw blocked();
-      if (choice.kind==="smite" && choice.enabled && source.actor.system.build &&
+      const scheme=selected(source.actor)?.id??"";
+      if (choice.kind==="bane" && !scheme) throw blocked();
+      if (choice.kind==="smite" && source.actor.system.build &&
           !source.actor.system.build.steps.some(s=>s.job==="paladin")) throw blocked();
       if (choice.kind==="favored") {
-        if (choice.enabled && ![2,4,6,8,10].includes(choice.attack)) throw blocked();
+        if (![2,4,6,8,10].includes(choice.attack)) throw blocked();
         choice.damage=choice.attack;
       }
       event.targets=[target.id];
-      event.binding={slot:choice,owner:source.actor.uuid,recipient:target.actor.uuid,scheme:selected(source.actor)?.id??""};
-      event.summary=`${source.token.name} · ${choice.kind} → ${choice.type||target.token.name} ${choice.enabled?"✓":"×"}`;
+      event.binding={slot:choice,owner:source.actor.uuid,recipient:target.actor.uuid,scheme};
+      event.summary=`${source.token.name} · ${choice.kind} → ${choice.type||target.token.name} ✓`;
     }
     await finish(turn,expected,event);
   });

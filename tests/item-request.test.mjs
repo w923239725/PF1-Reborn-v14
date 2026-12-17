@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { requestItemUse } from "../src/content/requests";
 import { combatPrivate } from "../src/economy/ledger";
-import { actionBar } from "../src/lab/actions";
+import { actionBar, useTechnique } from "../src/lab/actions";
+import { reverse } from "../src/lab/battle-ledger";
+import { replaceCombatSizes } from "../src/character/stature";
+import { targetBonuses } from "../src/defense/state";
 import { events, statuses } from "../src/lab/battle-state";
 import { initCards } from "../src/lab/cards";
 import { activeTurn } from "../src/lab/turn";
@@ -193,6 +196,59 @@ async function expectCommitted(f, message) {
   expect(control(f.render(message), "applyCard")).toBeUndefined();
 }
 
+it("applies target slots once to a custom attack, bypasses DR, and restores the first hit and charge",async()=>{
+  const {source,target,item,combat}=fixture();
+  Object.assign(source.actor.system,{npcScores:{cha:18}});
+  Object.assign(target.actor.system,{dr:90,ac:11,hp:{value:60,max:60,temp:0}});
+  Object.assign(item.system.technique,{attack:"normal",parts:[{type:"physical",count:1,faces:6,flat:2},{type:"cold",count:1,faces:4,flat:0}]});
+  for (const [kind,attack,damage] of [["smite",0,0],["favored",2,2],["custom",1,3]]) {
+    combat.flags[scope].events.push({id:kind,kind:"ruling",phase:"done",clock:{round:1,turn:0},source:source.id,targets:[target.id],
+      binding:{owner:source.actor.uuid,recipient:target.actor.uuid,scheme:"",
+        slot:{kind,target:target.id,enabled:true,type:"",special:true,attack,damage}}});
+  }
+  await useTechnique(source.actor,item.id);
+  const e=events(combat).at(-1);
+  expect(e.smites).toEqual(["smite"]);
+  expect(e.results[target.id]).toMatchObject({hit:true,damage:[{type:"physical",amount:25},{type:"cold",amount:4}]});
+  expect(target.actor.system.hp.value).toBe(31);
+  expect(targetBonuses(combat,source,target).first).toBe(0);
+  await reverse(combat,e.id);
+  expect(target.actor.system.hp.value).toBe(60);
+  expect(targetBonuses(combat,source,target).first).toBe(7);
+  expect(source.actor.getFlag(scope,`techniqueUses.${item.id}`).ids).toEqual([]);
+});
+it.each([false,true])("applies combat drain to a custom SLA with ward=%s",async ward=>{
+  const {source,target,item,combat}=fixture();
+  item.system.technique={template:"sla",spell:"magic-missile",cl:5,dc:15,uses:1};
+  target.actor.system.battle.sr=8;
+  if(ward)source.actor.system.timed={entries:[{kind:"spell",key:"death-ward",id:"a".repeat(16),level:5,end:200}]};
+  replaceCombatSizes(new Map(),new Map([[source.actor.uuid,2]]));
+  try {
+    await useTechnique(source.actor,item.id);
+    expect(events(combat).at(-1).results[target.id].resisted).toBe(!ward);
+  } finally {replaceCombatSizes(new Map())}
+});
+it("does not consume a mirror on a natural one with a custom attack",async()=>{
+  const f=fixture();
+  f.combat.flags[scope].events.push({id:"images",phase:"done",clock:{round:1,turn:0},source:f.target.id,targets:[f.target.id],
+    images:{owner:f.target.actor.uuid,count:2,end:{round:3,turn:0}}});
+  Object.assign(f.item.system.technique,{attack:"normal",bonus:7});
+  foundry.dice.Roll.prototype.evaluate=async function(){this.total=1;return this};
+  await useTechnique(f.source.actor,f.item.id);
+  const event=events(f.combat).at(-1);
+  expect(event.results[f.target.id].hit).toBe(false);
+  expect(event.imageHits).toBeUndefined();
+});
+it("never rolls SR against the source of a custom ability",async()=>{
+  const {source,item,combat,gm,rolls}=fixture();
+  gm.targets=new Set([source.token.object]);
+  source.actor.system.battle.sr=90;
+  item.system.technique={template:"special",sr:true,cl:2,fail:{rounds:1,condition:"prone"}};
+  await useTechnique(source.actor,item.id);
+  expect(rolls).not.toContain("1d20");
+  expect(events(combat).at(-1).results[source.id].resisted).toBeUndefined();
+  expect(statuses(combat,source.id).has("prone")).toBe(true);
+});
 it.each([["declines", false], ["closes", null]])("does not roll or write when the GM %s the MCP prompt", async (_, decision) => {
   const f = fixture();
   await expect(requestItemUse(f.source.actor.id, f.item.id)).resolves.toEqual({

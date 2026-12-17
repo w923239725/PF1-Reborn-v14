@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { binding, definitions } from "../src/spells/schema";
 import { available, slot, spendSlot } from "../src/spells/books";
 import { pilot } from "../src/spells/pilot";
+import { byId } from "../src/spells/catalog";
 import { resolveSpell, speed, stacked } from "../src/spells/engine";
 
 const spells = definitions(pilot);
@@ -28,6 +29,13 @@ it("applies SR, save, mitigation and negation in order", () => {
   expect(resolve("fireball").damage).toEqual([{ type: "fire", amount: 5 }]);
   expect(resolve("slow").grant).toBeUndefined();
   expect(resolve("slow", { saveDie: 1 }).grant.rounds).toBe(7);
+});
+it("adds targeted damage before the save, not to healing or negative levels",()=>{
+  const cast=(id,overrides={})=>resolveSpell(byId.get(id),{...input,hp:100,max:200,attackDamage:8,...overrides});
+  expect(cast("heal",{undead:true}).damage).toEqual([{type:"positive",amount:39}]);
+  expect(cast("heal").healing).toBe(70);
+  expect(cast("enervation",{amount:2}).damage).toEqual([{type:"drain",amount:10}]);
+  expect(cast("disintegrate").damage).toEqual([{type:"untyped",amount:13}]);
 });
 
 it("tracks independent buff sources without summing the same bonus", () => {

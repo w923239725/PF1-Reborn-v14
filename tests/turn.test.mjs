@@ -63,6 +63,7 @@ function encounter() {
   };
   const enemy = { ...token, id: "enemy", name: "NPC", x: 200, y: 100, disposition: -1 };
   scene.tokens = [token, enemy];
+  scene.tokens.get = id => scene.tokens.find(t => t.id === id);
   const entries = new Map([["turnTracker", "activation"]]);
   const combat = {
     id: "combat", active: true, started: true, round: 1, turn: 0, combatant: { id: "player", token },

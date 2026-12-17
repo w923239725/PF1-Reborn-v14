@@ -15,7 +15,7 @@ import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
 import { healingCap, healthState, lifeLabel, syncCon } from "../depth/health";
 import { energyPacket, penetrationBonus } from "../defense/guards";
-import { authorityDie, intercept } from "../defense/resolution";
+import { authorityDie, effectAttack, intercept, spendFirst } from "../defense/resolution";
 import { obscurity, smiteDefense } from "../defense/state";
 import { disabled, effects, flatFooted, participants, pending, statuses } from "../lab/battle-state";
 import type { Event, Participant } from "../lab/battle-state";
@@ -244,14 +244,14 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     e.images={owner:source.actor.uuid,count:Math.min(8,shared.amount+Math.floor(cl/3)),end:after(c,duration)};
   }
   const checks = r.kind === "auto" || r.kind === "assist" ? r : null;
-  const pierce=penetrationBonus(source.actor);
+  const pierce=device?0:penetrationBonus(source.actor);
   const rows = [];
   for (const p of targets) {
     const actor = p.actor.system;
     const hostile = r.kind === "auto" && r.undead && actor.magic.undead;
     const save = checks?.save && !(r.kind === "auto" && (r.healing && !hostile || r.body && data.willing===true)) ? checks.save : undefined;
     const attack = r.kind === "auto" && (r.touch || (hostile && r.target==="one"));
-    const sr = (hostile || checks?.sr) && actor.battle.sr > 0;
+    const sr = p.id!==source.id && (hostile || checks?.sr) && actor.battle.sr > 0;
     const n = missiles ? number(data[`m${p.id}`],5,1) : 0;
     const mod = save ? actor.battle[save] : null;
     if ((r.kind === "auto" || automated) && save && mod === null) throw new LabError("MissingSave");
@@ -328,6 +328,8 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       r.kind === "auto" ? energyTypes.find(v=>v===r.damage)??"fire" : "fire";
     if (!energy) throw new LabError("Invalid");
     const offense = bonuses(c,source,p);
+    const bonus=row.attack?effectAttack(c,source,p,offense):undefined;
+    if (bonus) notes.push(...bonus.notes);
     const denied=unseen(c,source.id,id);
     const losesDodge=denied || [...statuses(c,id)].some(k=>["stunned","blind","unconscious"].includes(k));
     const willing=r.kind==="auto" && r.body && data.willing===true;
@@ -335,17 +337,18 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const touch=stats.defenses.touch === null ? null : (denied?stats.defenses.flatTouch??stats.defenses.touch:stats.defenses.touch) +
         defenseModifier(list,p.actor,true,denied)+(covered.has(id)?4:0)+
         (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0)+(row.attack?smiteDefense(c,source,p):0);
-    const attack=row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) +
+    const attack=row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) + (bonus?.attack??0) +
         penalty(statuses(c,source.id))+(denied?2:0)-(grapple(c,source.id)?(r.kind==="auto" && r.touch?4:2):0) : 0;
     const out = resolveSpell(willing?{...spell,rule:{...r,save:undefined}}:spell,{
       cl,dc,caster:source.id,subject:id,allied:data[`a${id}`] === true,
       hp:stats.hp.value,max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,touch,attack,
-      penetration,penetrationBonus:pierce,saveDie:die,attackDie,amount:row.n ? number(edits[`amount${id}`],10000) : amount,
+      penetration,penetrationBonus:pierce,saveDie:die,attackDie,attackDamage:bonus?.damage,
+      amount:row.n ? number(edits[`amount${id}`],10000) : amount,
       partial:shared.partial ? number(edits.partial,30) : 0, energy, resist:0, immune:false,
       missileImmune:!!stacked(list,"missileImmunity"), favored:source.actor.system.magic.favored
     });
     const concealed=!!row.miss && row.miss<=row.chance;
-    const imageHit=row.attack && touch!==null?await intercept(c,source,p,!!out.hit,attackDie+attack-touch,concealed):undefined;
+    const imageHit=row.attack && touch!==null?await intercept(c,source,p,!!out.hit,attackDie+attack-touch,concealed,attackDie):undefined;
     if (row.miss) notes.push(`${row.chance}% · d100 ${row.miss}`);
     if (imageHit) {
       (e.imageHits??=[]).push(imageHit);
@@ -407,6 +410,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const counters = grants.filter(g => g.spell === out.counter);
     if (counters.length) e.cancel.push(...counters.map(g => g.key));
     else if (out.grant) magic.grants.push({...out.grant,recipient:p.actor.uuid});
+    const smiteHit=spendFirst(e,bonus,out,notes);
     for (const packet of out.damage) {
       if (packet.type === energy) {
         const reduced=energyPacket(p.actor,energy,packet.amount,stacked(list,"resist",{energy}),uses,pool(grants,"absorb",energy));
@@ -453,7 +457,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     }
     const {hit,saved,resisted,damage,healing} = out;
     e.results[id] = {hit,saved,resisted,damage,healing};
-    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · "),imageHit});
+    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · "),imageHit,smiteHit});
     summary.push(notes.join(" · "));
   }
   for (const use of uses) summary.push(`${tr(use.stat)} −${use.amount}`);

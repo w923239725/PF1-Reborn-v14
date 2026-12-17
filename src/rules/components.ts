@@ -21,7 +21,7 @@ function penetrates(k:Bypass,s:Scheme|undefined,n:number) {
     (["silver","coldIron"].includes(k) && n>=3) || (k==="adamantine" && n>=4) ||
     (["good","evil","lawful","chaotic"].includes(k) && n>=5));
 }
-export function bypassesDR(f:Components) {
+export function bypassesDR(f:Pick<Components,"bypass"|"bypassOr"|"enhancement"> & {scheme?:Scheme}) {
   return f.bypass!=="none" && [f.bypass,f.bypassOr].some(k=>k && penetrates(k,f.scheme,f.enhancement));
 }
 export function physicalDR(dr:number,rows:readonly Reduction[],scheme?:Scheme,enhancement=0,ignore=false) {

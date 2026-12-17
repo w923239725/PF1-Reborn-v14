@@ -126,7 +126,7 @@ export function resolveAttack(facts: AttackFacts, ruling: Ruling) {
   const primary = check(die, base, bonus, adjusted, effectiveAC);
   const total = primary.total;
   const mirror=facts.mirror;
-  const imageHit=mirror && !mods.missed && rollImage(primary.hit,total-effectiveAC,mirror.count,mirror.rolls[mirror.count])?mirror.key:undefined;
+  const imageHit=mirror && !mods.missed && rollImage(primary.hit,total-effectiveAC,mirror.count,mirror.rolls[mirror.count],die)?mirror.key:undefined;
   const hit = primary.hit && !mods.missed && !imageHit;
   const damagingHit = hit && mode !== "maneuver";
   const confirmationDie = ruling.confirmation ?? pool?.confirmation;

@@ -356,12 +356,14 @@ it("compares sparse deltas against inherited lists and carries GM review through
   const image=r=>({system:{spellSlots:{"wizard-1":r}}});
   const a={isToken:true,toObject:()=>image(row),getFlag:()=>undefined,update:vi.fn()};
   const t={actorId:"base",actor:a,actorLink:false,toObject:()=>({delta:{}}),update:vi.fn(),getFlag:()=>undefined};
+  t.id="token";t.parent={tokens:new Map([[t.id,t]])};
+  t.baseActor={toObject:()=>image(row)};game.actors.set("base",t.baseActor);
   a.token=t;
   const spent=image({...row,spent:[{id:"cast",spell:"magic-missile"}]});
   expect(handlers.preUpdateToken(t,{delta:spent},{},"gm")).toBeUndefined();
   const changed=image({...row,prepared:[...row.prepared,"grease"]});
   expect(handlers.preUpdateToken(t,{delta:changed},{},"gm")).toBe(false);
-  const doc={syntheticActor:a};
+  const doc={syntheticActor:a,parent:t,toObject:()=>({})};
   expect(handlers.preUpdateActorDelta(doc,changed,{},"gm")).toBe(false);
   const options={rebornReason:"Table ruling"};
   expect(handlers.preUpdateActorDelta(doc,changed,options,"gm")).toBeUndefined();

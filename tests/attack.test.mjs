@@ -87,6 +87,15 @@ describe("single-type damage", () => {
     expect(resolveAttack(check("flatTouch"), automatic).loss).toBe(25);
   });
 
+  it("checks both legacy DR alternatives and new requirements against a hand-entered enhancement",()=>{
+    const attacker={...source,system:{...source.system,magic:{enhancement:3}}};
+    const npc={...target,system:{...target.system,dr:15,loadout:{bypass:"adamantine",bypassOr:"silver"},
+      defenseArray:{dr:[{amount:9,match:"all",requires:["coldIron","good"]}],energy:[],conceal:0,trueSight:false,seeInvisible:false}}};
+    const strike=()=>resolveAttack(attackFacts({rolls:recorded},attacker,npc,"normal","physical"),automatic);
+    expect(strike().loss).toBe(16);
+    attacker.system.magic.enhancement=5;
+    expect(strike().loss).toBe(25);
+  });
   it("applies only matching energy resistance or immunity, and never reduces a manual override twice", () => {
     const energy = {
       fire: { resistance: 7, immune: false }, acid: { resistance: 100, immune: false },

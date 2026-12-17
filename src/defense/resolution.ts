@@ -5,8 +5,7 @@ import { LabError } from "../lab/settlement";
 import type { AttackFacts, AttackResult } from "../rules/attack";
 import { obscurity, smiteDefense, targetBonuses } from "./state";
 import { rollImage } from "./roll";
-import { physicalDR } from "../rules/components";
-import { guards } from "./guards";
+import { stacked, type Bonus, type Outcome } from "../spells/engine";
 
 export async function authorityDie(faces:number) {
   checkGM();
@@ -19,13 +18,17 @@ export async function attackDefense(c:Combat,from:Participant,to:Participant,f:A
   checkGM();
   const {conceal,mirror}=obscurity(c,from,to,statuses(c,from.id).has("blind"));
   if (f.tactics) f.tactics.conceal=conceal;
+  const ac=smiteDefense(c,from,to);
+  if (ac) {
+    f.ac+=ac;
+    (f.notes??=[]).push(`${cn()?"制裁偏斜":"Smite deflection"} · ${f.mode==="maneuver"?"CMD":"AC"} +${ac}`);
+  }
   if (f.mode==="maneuver") return;
-  const bonus=targetBonuses(c,from,to),ac=smiteDefense(c,from,to);
-  if (bonus.notes.length || ac) {
-    f.base+=bonus.attack;f.ac+=ac;
+  const bonus=targetBonuses(c,from,to);
+  if (bonus.notes.length) {
+    f.base+=bonus.attack;
     const notes=f.notes??=[];
     notes.push(...bonus.notes);
-    if (ac) notes.push(`${cn()?"制裁偏斜":"Smite deflection"} · AC +${ac}`);
     if (f.pool) f.pool.profile.flat+=bonus.damage;
     if (bonus.smite) {
       if (f.components) f.components.ignoreDR=true;
@@ -34,9 +37,6 @@ export async function attackDefense(c:Combat,from:Participant,to:Participant,f:A
     }
     if (bonus.bane) {
       if (f.components) f.components.enhancement+=2;
-      if (!bonus.smite && f.guard?.type==="physical") {
-        f.guard.amount=physicalDR(to.actor.system.dr,guards(to.actor).dr,undefined,(from.actor.system.magic?.enhancement??0)+2).amount;
-      }
       f.bane=[await authorityDie(6),await authorityDie(6)];
     }
   }
@@ -52,9 +52,20 @@ export function trackHit(event:Pick<Event,"imageHits"|"smites">,r:AttackResult) 
   if (r.imageHit) (event.imageHits??=[]).push(r.imageHit);
   if (r.smiteHit) (event.smites??=[]).push(r.smiteHit);
 }
-export async function intercept(c:Combat,from:Participant,to:Participant,hit:boolean,margin:number,missed:boolean) {
+export function effectAttack(c:Combat,from:Participant,to:Participant,offense:Bonus[]) {
+  const bonus=targetBonuses(c,from,to,false);
+  const favored=stacked(offense.filter(b=>b.type==="favored"),"damage",{filters:["marked"]});
+  return {...bonus,damage:bonus.damage+bonus.first+favored};
+}
+export function spendFirst(event:Event,bonus:ReturnType<typeof effectAttack>|undefined,out:Outcome,notes:string[]) {
+  if (!bonus?.first || !out.hit || out.resisted || !out.damage.some(d=>d.type!=="drain" && d.amount>0)) return;
+  (event.smites??=[]).push(bonus.smite);
+  notes.push(`${cn()?"制裁首击":"First smite hit"} +${bonus.first}`);
+  return bonus.smite;
+}
+export async function intercept(c:Combat,from:Participant,to:Participant,hit:boolean,margin:number,missed:boolean,attackDie:number) {
   const {mirror}=obscurity(c,from,to,statuses(c,from.id).has("blind"));
   if (!mirror || missed) return;
   const die=hit?await authorityDie(mirror.count+1):undefined;
-  if (rollImage(hit,margin,mirror.count,die)) return mirror.key;
+  if (rollImage(hit,margin,mirror.count,die,attackDie)) return mirror.key;
 }

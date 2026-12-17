@@ -8,6 +8,7 @@ import type { Assisted, Modifier, Scale, SpellDefinition, Stat } from "./schema"
 
 export interface SpellInput {
   penetrationBonus?:number;
+  attackDamage?:number;
   cl: number; dc: number; caster: string; subject: string; allied: boolean;
   hp: number; max: number; undead: boolean; sr: number; save: number | null; touch: number | null;
   attack: number; penetration: number; saveDie: number; attackDie: number;
@@ -67,7 +68,7 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
     out.hit = t.attackDie === 20 || (t.attackDie !== 1 && t.attackDie + t.attack >= t.touch);
     if (!out.hit) return out;
   }
-  if (r.sr || hostileHealing) {
+  if (t.caster!==t.subject && (r.sr || hostileHealing)) {
     out.resisted = t.penetration + t.cl + (t.penetrationBonus??0) < t.sr;
     if (out.resisted) return out;
   }
@@ -78,8 +79,11 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
   }
   if (r.counter) out.counter = r.counter;
   const healing = r.healing === "dice" ? t.amount : r.healing ? scale(r.healing, t.cl) : 0;
-  const raw = hostileHealing ? healing : t.amount;
-  const amount = out.saved ? r.check === "partial" ? t.partial : Math.floor(raw / 2) : raw;
+  // An attack bonus modifies HP damage, not healing or the number of levels drained.
+  const extra=out.hit && (hostileHealing || r.damage && r.damage!=="negative")?t.attackDamage??0:0;
+  if (!Number.isSafeInteger(extra)) throw new RangeError("Invalid attack damage bonus");
+  const raw = Math.max(0,(hostileHealing ? healing : t.amount)+extra);
+  const amount = out.saved ? r.check === "partial" ? Math.max(0,t.partial+extra) : Math.floor(raw / 2) : raw;
   const energy = (type: EnergyType, n: number) => out.damage.push({
     type, amount: mitigate(n, { type, amount: t.resist, immune: t.immune }, false)
   });

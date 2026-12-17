@@ -75,7 +75,12 @@ function operation(data:object,key:string) {
 // V14 consumes nested operators even when replacing an array. Use the pre-merge
 // rows so that -=enabled and ==system run against the corresponding item by ID.
 function projectImage(base:Image,changes:object,sparse:boolean,rawDelta?:unknown):Image {
-  const patch=foundry.utils.expandObject(changes);
+  const patch={...foundry.utils.expandObject(changes)};
+  // A null ActorDelta.system inherits the entire base system, including its defenses.
+  if (sparse) {
+    const key=operation(patch,"system");
+    if (key && patch[key]===null) delete patch[key];
+  }
   const after=foundry.utils.mergeObject(base,patch,{inplace:false,applyOperators:true});
   const source=rawDelta && typeof rawDelta==="object" && operation(rawDelta,"items")?rawDelta:patch;
   const op=operation(source,"items");
@@ -184,7 +189,7 @@ export function initGuards() {
       if (creating && internalPassage(token,userId)) return;
       if (!creating && !Object.keys(data).some(k=>/^(?:==|-=)?(?:actorId|actorLink|delta)(?:\.|$)/.test(k))) return;
       const {delta:stored,flags}=token.toObject();
-      const before={actorId:token.actorId,delta:stored,flags};
+      const before={actorId:token.actorId,actorLink:token.actorLink,delta:stored,flags};
       if (creating) checkCreation(before,data,userId);
       const patch=creating?{}:foundry.utils.expandObject(data);
       const deltaKey=operation(patch,"delta");
@@ -192,11 +197,11 @@ export function initGuards() {
       const origin=game.actors.get(next.actorId);
       const changed=creating || next.actorId!==before.actorId;
       const extra=changed?actorRefs({creature:origin?.system.creature}):[];
-      // A sparse delta omits inherited spells. Compare against the complete synthetic actor.
+      // Deleting an override reveals the base value, not the previous synthetic value.
       const actor=changed?origin:token.actor;
-      const image=actor?.toObject()??{};
-      const delta=next.delta??{};
-      const merged=projectImage(image,delta,true,deltaKey && patch[deltaKey]);
+      const image=(creating?origin:token.actor)?.toObject()??{};
+      const base=origin?.toObject()??{};
+      const merged=next.actorLink?base:projectImage(base,next.delta??{},true,deltaKey && patch[deltaKey]);
       checkPresentation(merged,image,userId);
       const changes=additions(refs(image),refs(merged));
       if (authorize(token,data,creating,options,userId,[...extra,...changes])===false) return false;
@@ -208,7 +213,9 @@ export function initGuards() {
     const actor=doc.syntheticActor;
     if (!actor) return false;
     const image=actor.toObject();
-    const next=projectImage(image,changes,true);
+    const patch=foundry.utils.expandObject(changes);
+    const delta=foundry.utils.mergeObject(doc.toObject(),patch,{inplace:false,applyOperators:true});
+    const next=projectImage(doc.parent?.baseActor?.toObject()??{},delta,true,patch);
     checkPresentation(next,image,userId);
     const added=additions(refs(image),refs(next));
     if (authorize(actor,changes,false,options,userId,added)===false) return false;

@@ -171,6 +171,7 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
       trip={mode:"maneuver",base:cmb,ac:cmd,die:1,marked:facts.marked,markedMorale:facts.markedMorale,
         morale:from.actor.system.attack.morale,tactics:tactics(c,from,p,facts.percentile)};
       applyMagic(c,from,p,trip,!!base.reveal);
+      await attackDefense(c,from,p,trip);
     }
     rolled.push({p,scheme,offset,facts,extra,trip});
   }

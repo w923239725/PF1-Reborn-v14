@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveAttack } from "../src/rules/attack";
 import { active, chargePath, heal, opposed, penalty, reactionAllowed, spellDamage,
   swiftRound, tacticalModifiers } from "../src/rules/encounter";
-import { canReact, events, pending, slots, statuses, tactics } from "../src/lab/battle-state";
+import { canReact, events, participants, pending, slots, statuses, tactics } from "../src/lab/battle-state";
 import { change, closeManually, commit, reverse } from "../src/lab/battle-ledger";
 import { activeTurn } from "../src/lab/turn";
 import { remaining } from "../src/lab/settlement";
@@ -23,12 +23,14 @@ import { useDevice } from "../src/spells/cast";
 import { deviceAction, devices } from "../src/spells/consumable";
 import { basic } from "../src/economy/pricing";
 import { initGuards } from "../src/governance/guards";
-import { images } from "../src/defense/state";
+import { images, targetBonuses } from "../src/defense/state";
+import { combatView, setCombat } from "../src/defense/service";
 
 afterEach(() => vi.unstubAllGlobals());
 
 it("materializes a new synthetic actor once and uses token deltas after an inherited HP rollback", async () => {
   const token = { actorLink: false, toObject: () => ({ delta: null }), update: vi.fn() };
+  token.id="token";token.parent={tokens:new Map([[token.id,token]])};
   const actor = { token, isToken: true, update: vi.fn() };
   token.actor = actor;
   const damage = { "system.hp.value": 7, "flags.pf1-reborn.m1Head": "first" };
@@ -81,12 +83,46 @@ function encounter(n = 3) {
   });
   const combat = { ...doc(storage), id: "encounter", round: 1, turn: 0, started: true, active: true,
     combatant: turns[0], turns };
+  scene.tokens=new Map(turns.map(p=>[p.token.id,p.token]));
   vi.stubGlobal("game", { combat, user: gm, socket: { connected: true }, settings: { get: () => gm.id },
     users: new Map([[gm.id, gm]]), scenes: { active: scene }, i18n: { localize: k => k } });
   vi.stubGlobal("CONST", { GRID_TYPES: { SQUARE: 1 } });
   vi.stubGlobal("foundry", { utils: { randomID: () => "unique" } });
   return { c: combat, turns, storage };
 }
+
+it.each(["deleted","replaced"])("rejects %s synthetic tokens at preview and write time",kind=>{
+  const {c,turns}=encounter();
+  const p=turns[1],{token,actor}=p;
+  actor.isToken=true;actor.token=token;token.actorLink=false;
+  const initial=signature(activeTurn());
+  const replacement={...token};
+  if(kind==="deleted")token.parent.tokens.delete(token.id);
+  else token.parent.tokens.set(token.id,replacement);
+  expect(participants(c)).not.toContain(p);
+  expect(()=>writeHealth(token,actor,{"system.hp.value":0})).toThrow("Conflict");
+  expect(actor.update).not.toHaveBeenCalled();
+  if(kind==="replaced")p.token=actor.token=replacement;
+  expect(signature(activeTurn())).not.toBe(initial);
+});
+it("does not apply reserved damage to a replacement with the same ID, UUID and HP",async()=>{
+  const {c,turns}=encounter();
+  const p=turns[1],{token,actor}=p;
+  actor.isToken=true;actor.token=token;token.actorLink=false;
+  token.delta={toObject:()=>({system:actor.system})};
+  const e={id:"swap",phase:"done",kind:"strike",gm:"gm",source:"C0",targets:[p.id],clock:{round:1,turn:0},
+    changes:[change(p,{value:6,temp:3})],summary:"test"};
+  const update=c.update;
+  c.update=async patch=>{
+    const result=await update.call(c,patch);
+    p.token=actor.token={...token,toObject:()=>({delta:null})};
+    token.parent.tokens.set(token.id,p.token);
+    return result;
+  };
+  await expect(commit(activeTurn(),e)).rejects.toThrow("Pending");
+  expect(actor.update).not.toHaveBeenCalled();
+  expect(pending(c)).toBe(true);
+});
 
 it("keeps complete v14 source and embedded spell changes in both preview and sheet guards",()=>{
   const {turns}=encounter();
@@ -266,6 +302,58 @@ it("keeps a last-minute concealment ruling and its d100 off public combat flags"
   } finally {review.mockRestore()}
 });
 
+it("clears an existing mark by kind when no target remains and refuses unbound bane",async()=>{
+  const {target,source,storage,c}=spellFixture(spells.find(s=>s.id==="fireball"));
+  CONST.USER_ROLES={GAMEMASTER:4};game.user.role=4;
+  target.id="t".repeat(16);target.token.object={isVisible:true};
+  const slot={target:target.id,enabled:true,kind:"bane",type:"",special:false,attack:0,damage:0};
+  await expect(setCombat(combatView(),slot)).rejects.toThrow("Blocked");
+  expect(events(c)).toHaveLength(0);
+  slot.kind="custom";
+  storage.events=[{id:"prior",phase:"done",kind:"ruling",clock:{round:1,turn:0},source:source.id,targets:[target.id],
+    binding:{owner:source.actor.uuid,recipient:target.actor.uuid,scheme:"",slot}}];
+  target.token.object.isVisible=false;
+  const v=combatView();
+  expect(v.targets).toEqual([]);
+  await setCombat(v,{...slot,enabled:false});
+  expect(combatView().marks).toEqual([]);
+  await reverse(c,events(c).at(-1).id);
+  expect(combatView().marks[0].slot.kind).toBe("custom");
+});
+it("does not draw or apply spell resistance to a caster included in Prayer",async()=>{
+  const {source,c,data}=spellFixture(spells.find(s=>s.id==="prayer"));
+  source.actor.system.battle.sr=99;
+  Object.assign(data,{tC0:true,aC0:true});
+  const roll=vi.spyOn(foundry.dice.Roll.prototype,"evaluate");
+  await castMenu(activeTurn());
+  expect(roll).not.toHaveBeenCalled();
+  expect(events(c)[0].results[source.id].resisted).toBeUndefined();
+  expect(liveGrants(c,source.id).some(g=>g.spell==="prayer")).toBe(true);
+});
+it.each(["hit","natural-one","resisted","image"])("resolves bound attack spells with a %s and undoes only real first hits",async branch=>{
+  const {source,target,c,storage}=spellFixture(supplements.find(s=>s.id==="ray-of-frost"));
+  const prior={phase:"done",kind:"ruling",clock:{round:1,turn:0},source:source.id,targets:[target.id]};
+  source.actor.system.npcScores={cha:18};
+  target.actor.system.defenses.touch=branch==="natural-one"?15:25;
+  target.actor.system.battle.sr=branch==="resisted"?99:0;
+  target.actor.system.hp={value:50,max:50,temp:0};
+  storage.events=["smite","favored","custom"].map(kind=>({...prior,id:kind,binding:{
+    owner:source.actor.uuid,recipient:target.actor.uuid,scheme:"",
+    slot:{kind,enabled:true,target:target.id,type:"",special:true,attack:2,damage:2}}}));
+  if(["image","natural-one"].includes(branch))storage.events.push({...prior,id:"images",source:target.id,
+    images:{owner:target.actor.uuid,count:2,end:{round:5,turn:0}}});
+  foundry.applications.api.DialogV2.input.mockResolvedValue({attackC1:branch==="natural-one"?1:12,amount:3});
+  foundry.dice.Roll.prototype.evaluate=async function(){return {total:this.formula==="1d3"?2:10}};
+  await castMenu(activeTurn());
+  const e=events(c).at(-1);
+  expect(e.smites).toEqual(branch==="hit"?["smite"]:undefined);
+  expect(e.imageHits).toEqual(branch==="image"?["images"]:undefined);
+  expect(target.actor.system.hp.value).toBe(branch==="hit"?31:50);
+  expect(targetBonuses(c,source,target).first).toBe(branch==="hit"?0:6);
+  await reverse(c,e.id);
+  expect(target.actor.system.hp.value).toBe(50);
+  expect(targetBonuses(c,source,target).first).toBe(6);
+});
 it("applies the actual GM draw and piercing feats, not a supplied SR edit, then refunds the slot",async()=>{
   const {c,target,source,key,storage}=spellFixture(spells.find(s=>s.id==="fireball"));
   target.actor.system.battle.sr=24;
@@ -491,6 +579,16 @@ function itemFixture(kind) {
   const cast=()=>useDevice(activeTurn(),devices(actor)[0],"GM",()=>{});
   return {...f,item,patient,cast,flags};
 }
+it("does not add the wielder's penetration feats to a wand's spell resistance check",async()=>{
+  const {cast,source,patient,c}=itemFixture("wand");
+  source.actor.items.push({type:"feat",system:{contentId:"spellPenetration",enabled:true}});
+  patient.actor.system.magic.undead=true;
+  patient.actor.system.battle.sr=13;
+  foundry.applications.api.DialogV2.input.mockResolvedValue({amount:5,attackC1:18,dieC1:1});
+  await cast();
+  expect(events(c).at(-1).summary).toContain("SR 10 + 2 + 0 / 13");
+  expect(events(c).at(-1).results[patient.id].resisted).toBe(true);
+});
 it.each(["potion","scroll","wand"])("resolves a %s through the spell event, debits only the item and reverses everything",async kind=>{
   const {cast,source,patient,item,c}=itemFixture(kind);
   await cast();

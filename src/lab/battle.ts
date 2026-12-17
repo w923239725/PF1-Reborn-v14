@@ -124,6 +124,15 @@ export async function archive(c: ActiveTurn["combat"]) {
   });
 }
 
+// A deleted token can be recreated with identical ID, actor UUID and values.
+const previewTokens=new WeakMap<LabToken,number>();
+let previewSequence=0;
+function previewIdentity(token:LabToken) {
+  if (token.actorLink) return;
+  if (!previewTokens.has(token)) previewTokens.set(token,++previewSequence);
+  return previewTokens.get(token);
+}
+
 // No private AC, DC or HP values are written to combat flags.
 export function signature(turn: ActiveTurn) {
   return JSON.stringify([turn.stamp,turn.combat.turn,providerRevision(),settlement(),game.settings.get("core","messageMode"),
@@ -131,7 +140,7 @@ export function signature(turn: ActiveTurn) {
     turn.combat.turns.map(p=>[p.id,p.initiative]),
     mapStamp(turn.token.parent),
     participants(turn.combat).map(p => [p.id, p.actor.uuid, p.token.x, p.token.y, p.token.level,p.token.elevation,p.token.width,p.token.height,
-      p.token.id,p.token.name,p.token.disposition, p.defeated, p.actor.system._source??p.actor.system, p.actor.getFlag(scope, "attackMark"),
+      p.token.id,previewIdentity(p.token),p.token.name,p.token.disposition, p.defeated, p.actor.system._source??p.actor.system, p.actor.getFlag(scope, "attackMark"),
       p.actor.getFlag(scope,"techniqueUses"),Array.from(p.actor.items??[],itemImage),liveGrants(turn.combat,p.id)]),
     game.settings.get(scope,"house"),
     turn.token.parent.regions.size ? [...turn.token.parent.regions].map(r => [r.id,r.hidden,[...r.tokens].map(t => t.id)]) : []]);

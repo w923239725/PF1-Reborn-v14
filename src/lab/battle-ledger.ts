@@ -3,7 +3,7 @@ import { events, member, pending, undoCandidate } from "./battle-state";
 import type { Change, Combat, Event, Participant } from "./battle-state";
 import { LabError } from "./settlement";
 import { requireTurn } from "./turn";
-import { writeHealth } from "./health-write";
+import { currentToken, writeHealth } from "./health-write";
 import { battleSignal } from "../lifecycle";
 import { battle, cardMode, conceal } from "../chronicle/record";
 import { forget } from "../chronicle/service";
@@ -63,7 +63,7 @@ async function store(c: Combat, log: Event[], cost?: { key: string; state: Turn 
 
 function subject(c: Combat, delta: Change, undo = false) {
   const p = undo ? c.turns.find(t => t.id === delta.id) : member(c, delta.id);
-  if (!p?.token || !p.actor || p.token.actor !== p.actor || p.token.parent !== game.scenes.active) {
+  if (!p?.token || !currentToken(p.token) || !p.actor || p.token.actor !== p.actor || p.token.parent !== game.scenes.active) {
     throw new LabError("Conflict");
   }
   if (p.actor.uuid !== delta.uuid || (!p.token.actorLink && p.actor.hasPlayerOwner)) throw new LabError("Conflict");
@@ -72,6 +72,16 @@ function subject(c: Combat, delta: Change, undo = false) {
 
 function marker(p: Participant, id: string) {
   return p.actor.getFlag(scope, `m1Writes.${id}`);
+}
+
+function watchTokens(c:Combat,e:Event) {
+  const ids=new Set([e.source,...e.targets,...e.changes.map(d=>d.id)]);
+  const watched=c.turns.flatMap(p=>ids.has(p.id) && p.token && !p.token.actorLink?[{id:p.id,token:p.token}]:[]);
+  return (code:"Conflict"|"Pending")=>{
+    for (const {id,token} of watched) {
+      if (!currentToken(token) || c.turns.find(p=>p.id===id)?.token!==token) throw new LabError(code);
+    }
+  };
 }
 
 function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
@@ -116,7 +126,7 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
   const { p, patch, value, temp, status } = prepared;
   const saved = await writeHealth(p.token, p.actor, patch);
   const live = subject(c, d, undo);
-  if (!saved || live.actor.system.hp.value !== value || live.actor.system.hp.temp !== temp ||
+  if (!saved || live.token!==p.token || live.actor.system.hp.value !== value || live.actor.system.hp.temp !== temp ||
       (d.care && !equal(snapshot(live.actor),undo?d.care.before:d.care.after)) ||
       marker(live, e.id) !== status || (live.actor.getFlag(scope, "m1Head") ?? null) !== (undo ? d.previous??null : e.id)) {
     throw new LabError("Uncertain");
@@ -126,10 +136,12 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
 // A 14.360 batch can omit a vetoed operation. Persist the reservation first;
 // interrupted casts can only be compensated, never automatically replayed.
 export async function commit(turn: ActiveTurn, event: Event, cost?: { key: string; state: Turn }) {
-  if (event.magic) await ensureSettled();
   const c = turn.combat;
+  const verifyTokens=watchTokens(c,event);
+  if (event.magic) await ensureSettled();
   requireTurn(turn.stamp);
   if (pending(c) || events(c).some(e => e.id === event.id)) throw new LabError("Pending");
+  verifyTokens("Conflict");
   const slot = reservation(c, event, false);
   chargeState(c,event,false);
   checkUse(c,event,false);
@@ -196,10 +208,13 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   }
   await secure(c,event);
   requireTurn(turn.stamp);
+  verifyTokens("Conflict");
   const phase = event.changes.length || event.magic ? "applying" : "done";
   await store(c, [...log, { ...event, phase }], cost);
   if (phase === "applying") {
+    verifyTokens("Pending");
     await writeCharge(c,event,false);
+    verifyTokens("Pending");
     await debitItem(c,event,false);
     if (slot) {
       const current = reservation(c,event,false);
@@ -207,12 +222,14 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
       await updateSlot(c, event, false);
     }
     for (const [i, d] of event.changes.entries()) {
-      const live = subject(c, d).actor.system.hp;
+      verifyTokens("Pending");
+      const live=subject(c,d).actor.system.hp;
       if (live.value !== before[i].value || live.temp !== before[i].temp || live.max !== before[i].max ||
           c.round !== event.clock.round || c.turn !== event.clock.turn) throw new LabError("Pending");
       await apply(c, event, d, false);
     }
-    if (slot && (c.round !== event.clock.round || c.turn !== event.clock.turn ||
+    verifyTokens("Pending");
+    if (slot && (c.round!==event.clock.round || c.turn!==event.clock.turn ||
         JSON.stringify(slot.token.actor?.system.spellSlots[slot.key]?.spent) !== JSON.stringify(slot.next.spent))) throw new LabError("Pending");
     checkUse(c,event,false,true);
     if (event.technique) chargeState(c,event,true);
@@ -228,8 +245,12 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
 
 export async function reverse(c: Combat, expectedId: string) {
   guard(c);
-  if (undoCandidate(c)?.magic) await ensureSettled();
+  const candidate=undoCandidate(c);
+  if (!candidate || candidate.id!==expectedId) throw new LabError("Conflict");
+  const verifyTokens=watchTokens(c,candidate);
+  if (candidate.magic) await ensureSettled();
   guard(c);
+  verifyTokens("Conflict");
   const log = events(c);
   const e = undoCandidate(c);
   if (!e || e.id !== expectedId || e.phase === "undone" || e.phase === "manual" || e.gm !== game.user.id) throw new LabError("Conflict");
@@ -247,10 +268,17 @@ export async function reverse(c: Combat, expectedId: string) {
 
   if (e.changes.length || e.magic) {
     if (e.phase !== "undoing") await store(c,log.map(row=>row.id===e.id?{...row,phase:"undoing"}:row));
-    for (const d of e.changes) await apply(c, e, d, true);
+    for (const d of e.changes) {
+      verifyTokens("Pending");
+      await apply(c, e, d, true);
+    }
+    verifyTokens("Pending");
     if (e.magic) await updateSlot(c, e, true);
+    verifyTokens("Pending");
     await debitItem(c,e,true);
+    verifyTokens("Pending");
     await writeCharge(c,e,true);
+    verifyTokens("Pending");
   }
   const undone:Event={...e,phase:"undone"};
   await store(c, log.map(row=>row.id===e.id?undone:row), cost && {

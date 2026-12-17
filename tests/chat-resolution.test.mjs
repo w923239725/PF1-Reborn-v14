@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initCards, submit } from "../src/lab/cards";
-import { publishAttack } from "../src/lab/attack";
+import { localReport, publishAttack } from "../src/lab/attack";
+import { turnWrite } from "../src/lab/turn";
 import { finish, signature } from "../src/lab/battle";
 import { activeTurn } from "../src/lab/turn";
 import { resolveAttack } from "../src/rules/attack";
@@ -65,6 +66,28 @@ it.each(["chat","auto"])("projects only a public reaction cue for ranged and spe
     expect(projected(event,game.combat).reactionSource).toBeUndefined();
     actor.system.secret=false;
   }
+});
+it("rolls the trip and its GM-only concealment check under one lock, then replays both",async()=>{
+  const {propose,controls}=fixture();
+  const attempts=[],dice=[];
+  foundry.dice={Roll:class {
+    constructor(formula){this.formula=formula}
+    async evaluate(opts){
+      dice.push([this.formula,opts.allowInteractive]);
+      attempts.push(await turnWrite(async()=>{}).then(()=>"entered",e=>e.code));
+      return {total:this.formula==="1d20"?12:73};
+    }
+  }};
+  const build=vi.fn((_first,_count,[edit])=>({event:{id:"trip"},lines:[
+    {target:"p",label:"Trip",success:true,trip:true,tripConceal:true,damage:1,detail:JSON.stringify(edit)}
+  ]}));
+  await propose(true,{build});
+  await controls.trip();
+  expect(attempts).toEqual(["Conflict","Conflict"]);
+  expect(dice).toEqual([["1d20",true],["1d100",false]]);
+  await controls.applyCard();
+  expect(build.mock.calls.at(-1)[2][0]).toMatchObject({tripDie:12,tripChance:73});
+  expect(dice).toHaveLength(2);
 });
 it("keeps previews unposted until authorized confirmation and rejects replay from retained controls",async()=>{
   const {propose,controls,create}=fixture();
@@ -189,4 +212,9 @@ it("keeps a marked attack breakdown private and escapes dynamic text in its save
   expect(restricted.whisper).toEqual(["writer"]);
   expect(restricted.content).not.toMatch(/formula|attacker|target|Claw|DR/);
   expect(restricted.flags["pf1-reborn"]).toEqual({attackReport:"private"});
+  result.mixed.bypass=true;
+  result.mixed.required="coldIron";
+  await publishAttack({id:"outside"},"source","target",result);
+  expect(JSON.stringify(create.mock.calls[2])).not.toMatch(/coldIron|formula/);
+  expect(localReport(await create.mock.results[2].value)).toContain("coldIron");
 });

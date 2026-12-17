@@ -60,7 +60,7 @@ export function resolveTechnique(t:Technique,x:Checks):Outcome {
     out.hit=!x.miss && (x.attackDie===20 || x.attackDie!==1 && x.attackDie+x.attack>=x.ac);
     if (!out.hit) return out;
   }
-  if (t.sr && x.sr>0) {
+  if (t.sr && x.caster!==x.subject && x.sr>0) {
     out.resisted=x.penetration+t.cl+(x.penetrationBonus??0)<x.sr;
     if (out.resisted) return out;
   }

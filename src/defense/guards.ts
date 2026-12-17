@@ -2,11 +2,17 @@ import type { Actor } from "../character/actor";
 import type { EnergyType } from "../rules/mitigation";
 import { energyAmount } from "../rules/mitigation";
 import { consume, type Use } from "../rules/pools";
+import { bypassesDR, physicalDR } from "../rules/components";
 import { arraySchema, emptyDefense } from "./model";
 
 export function guards(a:Actor) {
   const raw=a.system.defenseArray;
   return raw==null?emptyDefense:arraySchema.parse(raw);
+}
+export function unprofiledDR(a:Actor,enhancement:number,array=guards(a)) {
+  const {dr,loadout}=a.system;
+  const bypass=bypassesDR({bypass:loadout?.bypass??"none",bypassOr:loadout?.bypassOr,enhancement});
+  return physicalDR(bypass?0:dr,array.dr,undefined,enhancement).amount;
 }
 export function protection(a:Actor,type:EnergyType,array=guards(a)) {
   const base=a.system.energy[type];

@@ -21,6 +21,7 @@ import { activeEvents, grapple, unseen } from "./relations";
 import { healthState } from "../depth/health";
 import type { Vitals } from "../depth/rules";
 import { obscurity } from "../defense/state";
+import { currentToken } from "./health-write";
 
 export type Combat = foundry.documents.Combat;
 export type Actor = foundry.documents.Actor;
@@ -94,7 +95,7 @@ export interface Event {
 }
 
 export function participants(c: Combat): Participant[] {
-  return c.turns.filter((p): p is Participant => Boolean(p.actor && p.token && p.token.actor === p.actor &&
+  return c.turns.filter((p): p is Participant => Boolean(p.actor && p.token && currentToken(p.token) && p.token.actor === p.actor &&
     p.token.parent === game.scenes.active && !p.token.hidden && !p.hidden));
 }
 

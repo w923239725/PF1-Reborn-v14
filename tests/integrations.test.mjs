@@ -13,6 +13,7 @@ async function fixture() {
     prototypeToken:{texture:{src:"original.webp"}},testUserPermission:()=>true,system:{hp:{value:10},battle:{}},getFlag:()=>null};
   const token={id:"t",actor,parent:scene,object:{isVisible:true}};
   scene.tokens.push(token);
+  scene.tokens.get=id=>scene.tokens.find(t=>t.id===id);
   const p={id:"combatant",actor,token},combat={id:"battle",started:true,active:true,round:1,turn:0,turns:[p],
     combatant:p,getFlag:(_,k)=>k==="turnTracker"?"open":undefined,update:vi.fn()};
   const game={user,users:new Map([[user.id,user]]),ready:true,system:{},scenes:Object.assign([scene],{active:scene}),
@@ -41,7 +42,6 @@ async function dockFixture(player=false) {
     ac:18,attack:{base:5},magic:{bow:false},loadout:{active:"",profiles:[],bab:2,bypass:"none"},
     battle:{opportunities:3,reflexes:true,threatens:true,level:5,dc:17},extensions:{pools:{}}});
   Object.assign(token,{actorId:actor.id,name:"<b>owner</b>",actorLink:true});
-  token.parent.tokens.get=id=>token.parent.tokens.find(t=>t.id===id);
   const entries=[],log=[];
   combat.getFlag=(_,key)=>key==="turnTracker"?settings.tracker??"enabled":key==="events"?log:
     key.startsWith("turns.")?{revision:entries.length,entries}:undefined;

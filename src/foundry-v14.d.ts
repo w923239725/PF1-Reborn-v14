@@ -463,7 +463,7 @@ declare const Hooks: {
   on(event:"updateJournalEntry",callback:(doc:{id:string;pack?:string;getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined})=>void):void;
   on(event:"updateWorldTime",callback:(time:number,delta:number,options?:{rebornClock?:boolean})=>void):void;
   on(event:"updateWorldTime",callback:(time:number,delta:number,options:{campMarker?:string},userId:string)=>void):number;
-  on(event:"preUpdateActorDelta",callback:(doc:{syntheticActor?:foundry.documents.Actor},changes:object,options:{rebornReason?:string},userId:string)=>boolean|void):void;
+  on(event:"preUpdateActorDelta",callback:(doc:{syntheticActor?:foundry.documents.Actor;parent:LabToken;toObject():object},changes:object,options:{rebornReason?:string},userId:string)=>boolean|void):void;
   events: Record<string, {id: number; once: boolean; fn: (data: unknown) => unknown}[]>;
   off(key: string, id: number): void;
   on(event: "combatTurnChange", callback: (c: foundry.documents.Combat, previous: {round: number; turn: number}, current: {round: number; turn: number}) => void): void;

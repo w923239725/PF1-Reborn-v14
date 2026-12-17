@@ -10,6 +10,7 @@ import { participants, statuses } from "../lab/battle-state";
 import { combatAdjustments, unseen } from "../lab/relations";
 import { selected } from "../rules/loadout";
 import { scaledProfile, stature } from "../character/stature";
+import { unprofiledDR } from "../defense/guards";
 
 function filters(actor: foundry.documents.Actor, ranged: boolean): Context {
   const gear = actor.system.magic;
@@ -128,9 +129,12 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   facts.ac += defenseModifier(defense, target.actor, touch || facts.mode === "maneuver", flat);
   if (facts.mode==="maneuver") facts.ac-=stacked(defense,"negativeLevels");
   const grants = liveGrants(c, target.id);
+  // Temporary magic weapon effects qualify for magic DR, not higher material thresholds.
+  const magic=stacked(enhancement,"attack",context)>0?1:0;
+  if (facts.guard?.type==="physical") facts.guard.amount=unprofiledDR(target.actor,Math.max(existing,magic));
   if (facts.components) {
     const mix=facts.components;
-    if (stacked(enhancement,"attack",context)>0) mix.enhancement=Math.max(mix.enhancement,1);
+    mix.enhancement=Math.max(mix.enhancement,magic);
     mix.barriers={};
     for (const b of defense) if (b.energy && b.stat==="resist") {
       mix.energy[b.energy].resistance=Math.max(mix.energy[b.energy].resistance,b.value);

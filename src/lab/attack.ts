@@ -9,12 +9,15 @@ import { profileFor } from "../spells/profile";
 import { cn } from "../character/actor";
 import { selected } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
-import { physicalDR } from "../rules/components";
-import { guards, protection } from "../defense/guards";
+import { guards, protection, unprofiledDR } from "../defense/guards";
 import { scope } from "./authority";
 import type { Event as BattleEvent } from "./battle-state";
 import { sizeExplanation } from "../character/stature";
 
+const localReports=new WeakMap<LabMessage,string>();
+export function localReport(message:LabMessage) {
+  return localReports.get(message);
+}
 export async function publishAttack(event:Pick<BattleEvent,"id"|"private">,source:string,target:string,result:AttackResult) {
   if (!result.mixed || !foundry.documents?.ChatMessage) return;
   const esc=foundry.utils.escapeHTML;
@@ -22,7 +25,7 @@ export async function publishAttack(event:Pick<BattleEvent,"id"|"private">,sourc
   const [, ...detail]=[...breakdown(result).children];
   // Foundry may replicate whispered message data. Keep the new defense trace
   // in the restricted event; only its GM renderer can reattach it.
-  const restricted=event.private || !!(result.mixed.checks || result.mixed.energy.length || result.mixed.dr);
+  const restricted=event.private || !!(result.mixed.checks || result.mixed.energy.length || result.mixed.dr || result.mixed.bypass);
   const rows=restricted?"":detail.map(n=>`<div>${esc(n.textContent??"")}</div>`).join("");
   try {
     const card=await foundry.documents.ChatMessage.create({whisper:[game.user.id],content:restricted?
@@ -31,6 +34,10 @@ export async function publishAttack(event:Pick<BattleEvent,"id"|"private">,sourc
       `${esc(result.mixed.name)} · ${esc(title+rest)}</summary>${rows}</details>`,
       flags:{[scope]:{attackReport:event.id}}});
     if (!card) throw new LabError("Uncertain");
+    if (restricted && !event.private) {
+      localReports.set(card,detail.map(n=>n.textContent).join("\n"));
+      await ui.chat.updateMessage(card);
+    }
   } catch (error) {
     console.error("Reborn | Attack already settled; card unavailable",error);
     ui.notifications.warn(cn()?"已结算，聊天回执失败，请看战斗记录，勿重投。":"Settled. Card unavailable; check combat history. Do not reroll.");
@@ -68,8 +75,7 @@ export function attackFacts(message: Pick<LabMessage, "rolls">, source: foundry.
       energy:Object.fromEntries(energyTypes.map(k=>[k,protection(target,k,array)])) as Record<typeof energyTypes[number],ReturnType<typeof protection>>};
   } else if (damageType) {
     if (damageType === "physical") {
-      const dr=physicalDR(target.system.dr,array.dr,undefined,source.system.magic?.enhancement??0);
-      facts.guard = { type: damageType, amount: dr.amount, immune: false };
+      facts.guard = { type: damageType, amount: unprofiledDR(target,source.system.magic?.enhancement??0,array), immune: false };
     } else {
       const energy=protection(target,damageType,array);
       facts.guard = { type: damageType, amount: energy.resistance, immune: energy.immune,vulnerable:energy.vulnerable };
@@ -158,7 +164,7 @@ export function breakdown(result: AttackResult, open = false, showDefense=true) 
       }
       line(`${m.name} · ${label("Type.physical")} ${m.physical} · DR${m.checks?"":`/${m.required}${alt}`} ${m.bypass?(cn()?"绕过":"bypassed"):`−${m.dr}`} → ${m.physical-m.dr}`);
       for (const r of m.energy) line(`${label(`Type.${r.type}`)} ${r.raw}${!r.immune && r.adjusted!==undefined?` ×1.5 → ${r.adjusted}`:""} · ${r.immune?label("Immune"):
-        `${label("Resistance")} −${r.resisted} · ${game.i18n.localize("Reborn.Magic.absorb")} −${r.absorbed}`} → ${r.net}`);
+        `${game.i18n.localize("Reborn.Magic.absorb")} −${r.absorbed} · ${label("Resistance")} −${r.resisted}`} → ${r.net}`);
       line(`${label("Suggested")}: ${net}`);
     } else if (result.damageType) {
       line(`${label(`Type.${result.damageType}`)} · ${label("Raw")}: ${result.beforeMitigation} → ${net}`);

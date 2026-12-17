@@ -210,6 +210,7 @@ it("saves only the edited HP leaf, guards invalid or stale input, and keeps unli
   const synthetic = npc();
   synthetic.isToken = true;
   synthetic.token = {
+    id: "synthetic", parent: { tokens: { get: id => id === "synthetic" ? synthetic.token : undefined } },
     actor: synthetic, baseActor: linked, actorLink: false, toObject: () => ({ delta: {} }),
     update: vi.fn(async patch => { synthetic.system.hp.temp = patch["delta.system.hp.==temp"]; return synthetic.token; })
   };

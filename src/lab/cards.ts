@@ -1,5 +1,6 @@
 import { cn, designated } from "../character/actor";
 import { cardMode } from "../chronicle/record";
+import { authorityDie } from "../defense/resolution";
 import { button, confirm, input } from "../spells/display";
 import { checkGM, report, scope } from "./authority";
 import { finish, signature } from "./battle";
@@ -253,17 +254,17 @@ function render(message:LabMessage,html:HTMLElement) {
     label.className=r.success===undefined?"":r.success?"passed":"failed";
     formula(d,r.detail);
     if (r.trip && r.success && !card.edits[cursor+i].tripDie) {
-      add(d,"trip",say("命中附带免费摔绊（GM 核准资格）","Free trip on hit (GM verifies eligibility)"),()=>run(async()=>{
+      add(d,"trip",say("命中附带免费摔绊（GM 核准资格）","Free trip on hit (GM verifies eligibility)"),()=>run(()=>turnWrite(async()=>{
         const roll=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
-        const chance=r.tripConceal?await new foundry.dice.Roll("1d100").evaluate({allowInteractive:false}):undefined;
+        const chance=r.tripConceal?await authorityDie(100):undefined;
         validate(card);
         const edits=card.edits.slice();
-        edits[cursor+i]={...edits[cursor+i],tripDie:roll.total,tripChance:chance?.total};
+        edits[cursor+i]={...edits[cursor+i],tripDie:roll.total,tripChance:chance};
         const next=preview(card.plan,cursor,remaining,edits);
         card.edits=edits;
         card.lines.splice(cursor,remaining,...next);
         refresh(message);
-      }));
+      })));
     }
     add(d,"adjust",say("单独改判","Override"),()=>run(async()=>{
       const edit=card.edits[cursor+i];

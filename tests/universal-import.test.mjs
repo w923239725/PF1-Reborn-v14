@@ -32,7 +32,7 @@ afterEach(async()=>{
 it.each(["pf2e","dnd5e","D35E","other-rules"])("imports %s maps and inert references, not foreign rules",async system=>{
   const transfer=await readImport(oldWorld(system));
   const {manifest,rows}=transfer;
-  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.4.15"});
+  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.4.16"});
   expect(JSON.stringify(rows)).not.toContain("SECRET_SENTINEL");
   expect(rows.every(r=>!r.actor && !r.item)).toBe(true);
   const scene=rows.find(r=>r.scene?.gridType===2);

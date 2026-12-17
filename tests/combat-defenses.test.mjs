@@ -1,8 +1,9 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {arraySchema,emptyDefense} from "../src/defense/model";
-import {energyPacket,penetrationBonus,protection} from "../src/defense/guards";
+import {energyPacket,penetrationBonus,protection,unprofiledDR} from "../src/defense/guards";
+import {applyMagic} from "../src/spells/profile";
 import {images,obscurity,smiteDefense,targetBonuses} from "../src/defense/state";
-import {attackDefense,authorityDie} from "../src/defense/resolution";
+import {attackDefense,authorityDie,effectAttack,intercept} from "../src/defense/resolution";
 import {defenseView,setCombat} from "../src/defense/service";
 import {rollImage} from "../src/defense/roll";
 import {projected} from "../src/lab/private-events";
@@ -16,6 +17,9 @@ import {protectedPath} from "../src/character/actor";
 afterEach(()=>vi.unstubAllGlobals());
 const dr=[{amount:5,requires:["coldIron"],match:"any"},{amount:10,requires:["adamantine","good"],match:"all"}];
 const scheme={type:"slashing",tags:[],name:"Example",parts:[]};
+const profile={...scheme,id:"a".repeat(16),style:"main",ability:"manual",bonus:3,count:1,faces:6,flat:0,
+  threshold:20,multiplier:2,reach:5,minimum:5,range:0,enhancement:0};
+const loadout={active:profile.id,profiles:[profile],bypass:"none",bab:5};
 const guard=(type,resistance=0,vulnerable=false,immune=false)=>({type,resistance,vulnerable,immune});
 it.each([[[],0,10],[["adamantine"],0,10],[["adamantine","good"],0,5],[["good"],4,3],[[],5,3]])(
   "takes the strongest remaining DR with tags %j and enhancement %d",(tags,n,amount)=>{
@@ -100,7 +104,9 @@ it("matches traits exactly, binds bane to a profile, and never multiplies the ad
   const {a,b,d,c,mark}=fight();
   b.actor.system.creature={traits:["Evil"]};
   d.actor.system.creature={traits:["not evil"]};
-  mark("favored",{attack:4,damage:4,type:"evil"});mark("bane");mark("custom",{attack:1,damage:-2});
+  a.actor.system.loadout=loadout;
+  mark("favored",{attack:4,damage:4,type:"evil"});mark("bane").binding.scheme=profile.id;mark("custom",{attack:1,damage:-2});
+  expect(effectAttack(c,a,b,[])).toMatchObject({bane:false,attack:5,damage:2});
   const f=facts();
   vi.stubGlobal("foundry",{dice:{Roll:class{async evaluate(){return {total:3}}}}});
   await attackDefense(c,a,b,f);
@@ -111,6 +117,53 @@ it("matches traits exactly, binds bane to a profile, and never multiplies the ad
   expect(targetBonuses(c,a,d)).toMatchObject({attack:4,damage:4,bane:false});
   mark("bane").binding.scheme="other";
   expect(targetBonuses(c,a,b).bane).toBe(false);
+});
+it("ignores legacy empty bane bindings and does not apply a bound bane after deselection",()=>{
+  const {c,a,b,mark}=fight();
+  const e=mark("bane");
+  expect(targetBonuses(c,a,b).bane).toBe(false);
+  e.binding.scheme=profile.id;
+  expect(targetBonuses(c,a,b).bane).toBe(false);
+});
+it.each([[2,6],[6,6],[8,8]])("combines favored %i with instant enemy +6 once",async(value,total)=>{
+  const {a,b,c,mark,add}=fight();
+  a.actor.system.magic.enhancement=0;
+  mark("favored",{attack:value,damage:value});
+  const bonuses=["attack","damage"].map(stat=>({source:"instant-enemy",type:"favored",stat,value:6,filter:"marked"}));
+  add({magic:{grants:[{subject:"B",caster:"A",spell:"instant-enemy",rounds:10,bonuses}]}});
+  const f=facts();applyMagic(c,a,b,f);await attackDefense(c,a,b,f);
+  expect(f.base).toBe(3+total);
+  expect(resolveAttack(f,ruling).loss).toBe(6+total);
+  expect(effectAttack(c,a,b,bonuses).damage).toBe(total);
+});
+it("uses enhancement against legacy and composite DR even without a profile",()=>{
+  const {a,b,c,add}=fight();
+  Object.assign(b.actor.system,{dr:10,loadout:{bypass:"silver",bypassOr:"magic"},
+    defenseArray:{...emptyDefense,dr:[{amount:5,requires:["magic"],match:"any"},...dr.slice(0,1)]}});
+  expect(unprofiledDR(b.actor,0)).toBe(10);
+  expect(unprofiledDR(b.actor,1)).toBe(5);
+  expect(unprofiledDR(b.actor,3)).toBe(0);
+  a.actor.system.magic.enhancement=0;
+  add({magic:{grants:[{subject:"A",caster:"A",spell:"greater-magic-weapon",rounds:10,
+    bonuses:[{source:"greater-magic-weapon",type:"enhancement",stat:"attack",value:3}]}]}});
+  const f=facts();f.guard.amount=10;
+  applyMagic(c,a,b,f);
+  expect(f.guard.amount).toBe(5);
+});
+it("counts smite deflection against the marked attacker's CMD check only",async()=>{
+  const {c,a,b,d,mark}=fight();mark("smite");
+  const f={mode:"maneuver",base:8,ac:17};
+  await attackDefense(c,d,a,f);expect(f.ac).toBe(17);
+  await attackDefense(c,b,a,f);expect(f.ac).toBe(21);
+  expect(f.base).toBe(8);
+});
+it("does not break images on a natural one within five points, including a GM die override",async()=>{
+  const {c,a,b,mirror}=fight();mirror();
+  const f={...facts(),ac:8,mirror:{key:"event0",count:2,rolls:{2:2}}};
+  expect(resolveAttack(f,{...ruling,die:1}).imageHit).toBeUndefined();
+  expect(resolveAttack(f,{...ruling,die:2}).imageHit).toBe("event0");
+  expect(await intercept(c,a,b,false,-4,false,1)).toBeUndefined();
+  expect(await intercept(c,a,b,false,-4,false,2)).toBe("event0");
 });
 it("tracks recasts, cancellation, expiry and undo by origin, not by combatant alone",()=>{
   const {c,b,mirror,add}=fight(),first=mirror();

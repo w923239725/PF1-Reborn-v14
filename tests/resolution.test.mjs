@@ -24,6 +24,15 @@ it("resolves attack, SR, and independent branches in order; halves the combined 
   expect(run({saveDie:1,save:50}).saved).toBe(false);
   expect(()=>run({save:null})).toThrow();
 });
+it("skipping a marked effect keeps another target's first hit and rolls back only this row",()=>{
+  const {p,combat}=lab();
+  const event={magic:{grants:[]},changes:[],results:{two:{hit:true,damage:[{type:"cold",amount:8}]}},
+    smites:["other","marked"],uses:[]};
+  const row={p,detail:"spell",uses:[],smiteHit:"marked"};
+  adjustOutcome({combat},event,row,{skip:true});
+  expect(event.smites).toEqual(["other"]);
+  expect(event.results.two).toEqual({});
+});
 it("rejects scripts, derives a DC from the printed score and refuses missing attributes",()=>{
   const t={...power,dc:12,ability:"cha"};
   expect(difficulty({system:{npcScores:{cha:18}}},t)).toBe(16);

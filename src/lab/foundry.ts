@@ -3,7 +3,7 @@ import { missed, quick } from "../chronicle/record";
 import { checkGM, report, scope, writer } from "./authority";
 import { writeHealth } from "./health-write";
 import type { Receipt, Snapshot } from "./settlement";
-import { adjudicate, attackFacts, breakdown } from "./attack";
+import { adjudicate, attackFacts, breakdown, localReport } from "./attack";
 import { resolveAttack } from "../rules/attack";
 import type { AttackMode } from "../rules/attack";
 import { readMode, rollAttack } from "./rolls";
@@ -449,10 +449,10 @@ export function initLab() {
         return Array.isArray(log) && log.some(e=>e?.id===reportId);
       });
       const combat=c && readyForPrivate(c)?events(c).find(e=>e.id===reportId):undefined;
-      if (combat?.private && combat.gm===game.user.id && game.settings.get(scope,"labGM")===game.user.id &&
-          html.querySelector?.(".reborn-private-attack")) {
+      const detail=combat?.private && combat.gm===game.user.id?combat.summary:localReport(message);
+      if (detail && game.settings.get(scope,"labGM")===game.user.id && html.querySelector?.(".reborn-private-attack")) {
         const trace=html.ownerDocument.createElement("pre");
-        trace.textContent=combat.summary;
+        trace.textContent=detail;
         html.append(trace);
       }
       if ((combat?.phase??tokenReceipt(reportId)?.status)==="undone") html.append(text("Undone"));

@@ -31,7 +31,7 @@ export type TargetSlot=z.infer<typeof slotSchema>;
 export type CombatChoice=TargetSlot|{kind:"images";count:number;rounds:number};
 export interface GuardView {actor:Actor;revision:string;value:DefenseArray}
 export interface CombatView {
-  revision:string;source:string;sourceName:string;images:number;
+  revision:string;source:string;sourceName:string;images:number;hasScheme:boolean;
   targets:{id:string;name:string;tags:string[];preview:string}[];
   marks:{slot:TargetSlot;label:string}[];
 }

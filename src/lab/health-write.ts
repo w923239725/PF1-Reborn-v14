@@ -1,10 +1,14 @@
 import { LabError } from "./settlement";
 
+export function currentToken(token:LabToken) {
+  return token.actorLink || token.parent?.tokens?.get?.(token.id)===token;
+}
+
 // 14.360 needs Actor.update to materialize a null ActorDelta. Once present,
 // both writes and deletions must go through the same Token document.
 export function writeHealth(token: LabToken, actor: foundry.documents.Actor, patch: Record<string, unknown>,
   options?:{rebornReason?:string}) {
-  if (token.actor !== actor) throw new LabError("Conflict");
+  if (token.actor !== actor || !currentToken(token)) throw new LabError("Conflict");
   if (token.actorLink) {
     if (actor.isToken) throw new LabError("Conflict");
     return options?.rebornReason?actor.update(patch,options):actor.update(patch);

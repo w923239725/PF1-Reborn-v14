@@ -6,7 +6,7 @@ import { reached } from "../lab/clock";
 import { activeEvents, unseen } from "../lab/relations";
 import { selected } from "../rules/loadout";
 import { liveGrants, bonuses } from "../spells/effects";
-import { stacked } from "../spells/engine";
+import { stacked, type Context } from "../spells/engine";
 import { guards } from "./guards";
 import { visibleTimers } from "../time/effects";
 import type { TargetSlot } from "./model";
@@ -35,7 +35,7 @@ export function bindings(c:Combat,p:Participant) {
   }
   return slots;
 }
-export function targetBonuses(c:Combat,from:Participant,to:Participant) {
+export function targetBonuses(c:Combat,from:Participant,to:Participant,weapon=true) {
   let attack=0,damage=0,deflection=0,bane=false,smite="",first=0;
   const notes:string[]=[],targetTags=tags(to);
   for (const e of bindings(c,from).values()) {
@@ -52,12 +52,20 @@ export function targetBonuses(c:Combat,from:Participant,to:Participant) {
       if (special && !activeEvents(c).some(r=>r.smites?.includes(smite))) first=rank;
       notes.push(`${cn()?"制裁邪恶":"Smite evil"} · +${cha} / +${rank} · DR ✓`);
     } else if (slot.kind==="bane") {
-      if (scheme!==(selected(from.actor)?.id??"")) continue;
+      if (!weapon || !scheme || scheme!==selected(from.actor)?.id) continue;
       bane=true;attack+=2;damage+=2;
       notes.push(`${cn()?"破敌":"Bane"} · +2 / +2 + 2d6`);
+    } else if (slot.kind==="favored") {
+      const active=bonuses(c,from,to).filter(b=>b.type==="favored" && b.value>0);
+      const context:Context={filters:["marked"]};
+      // The attack pipeline already includes marked modifiers. Add only the excess.
+      const atk=Math.max(0,slot.attack-stacked(active,"attack",context));
+      const dmg=Math.max(0,slot.damage-stacked(active,"damage",context));
+      attack+=atk;damage+=dmg;
+      notes.push(`${cn()?"宿敌（净增）":"Favored enemy (net)"} · +${atk} / +${dmg}`);
     } else {
       attack+=slot.attack;damage+=slot.damage;
-      notes.push(`${slot.kind==="favored"?(cn()?"宿敌":"Favored enemy"):(cn()?"目标修正":"Target modifier")} · ${slot.attack} / ${slot.damage}`);
+      notes.push(`${cn()?"目标修正":"Target modifier"} · ${slot.attack} / ${slot.damage}`);
     }
   }
   return {attack,damage,deflection,bane,smite,first,notes};

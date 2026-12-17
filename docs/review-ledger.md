@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.16** | **P15.9-CombatDefenses 返工** | 闭环 `v1.4.15` 审查指出的全部 `P15.9-H1`（`preUpdateToken`/`preUpdateActorDelta` 完整差量投影与空 `system` 继承守卫）、`P15.9-M1`～`P15.9-M9`（攻击法术/原创能力进攻目标加值与首击撤销、通用战斗写链非链接棋子实例校验、自然 1 不碎像、破敌强校验非空方案、宿敌与 *Instant Enemy* 取高、类法术 CL 扣战斗负向等级、自目标不掷 SR、手填新旧 DR 统一有效强化判定、免费摔绊双骰同锁 `authorityDie`）及 `P15.9-L1`～`L5`（新增 38 项回归及 14.360 双端真机复验） | 71 文件 / 2,678 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | 待审核 |
 | **v1.4.15** | **P15.9-CombatDefenses** | 复合防御阵列、SR/失手率/镜影术与目标关联条件加值 3 合 1：多条物理 DR（全/任一突破条件、生效取高、接触/能量不吃 DR）与五能量抗力/免疫/易伤（先 ×1.5 向下取整再减抗力）、GM 权威锁内 SR（含双穿透专长）/20% 与 50% 隐蔽/镜影术（上限 8、判中或近失 ≤5 碎像）全链路可撤销、目标绑定制裁邪恶（命中/等级伤/首击翻倍/偏斜 AC/穿 DR）/宿敌/破敌/研究目标通用槽（换目标退效、零污染全局、不含 SBC/迁移映射） | 71 文件 / 2,640 项 | [验收](p15.9-combat-defenses-acceptance.md) · [边界](p15.9-combat-defenses-deferred-issues.md) | **需返工** |
 | **v1.4.14** | **P15.8-TableDepth 最终精确收口** | 按监督会话全库核验批准的 3 文件精确配方闭环 `P15.8-R4-M1`～`M4` 与 `R4-L1`（`campPlan` 传入 `drained` 并以 `recoveryMax` 封顶、`syncCon` 统一 `recoveryMax` 与无负向等级基准求 CON 差值实现双顺序路径守恒、`delta===0` 同批新增负向不拉回及 `recoveryMax` 负参数防御）（新增 5 项回归） | 70 文件 / 2,607 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | 已验收封板 |
 | **v1.4.13** | **P15.8-TableDepth 特批定向补丁** | 严格限定闭环 `v1.4.12` 仅余 3 处纯数值封顶边界 `P15.8-R3-M1`（单卡与时间面板 `dailyReset()` 扣除战斗负向等级）、`P15.8-R3-M2`（正负值 `when==="wounded"` 房规统一对齐无伤上限且 CON 恢复绝不倒扣血）与 `P15.8-R3-M3`（`syncCon()` 在解除后 `afterDrain` 与前后较少 `baseLevels` 基准下计算 CON 差值）（新增 13 项回归） | 70 文件 / 2,602 项 | [验收](p15.8-table-depth-acceptance.md) · [边界](p15.8-table-depth-deferred-issues.md) | **需返工** |
@@ -69,6 +70,27 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.16 · P15.9-CombatDefenses 独立审查收口补丁
+- **交付版本**：`v1.4.16`（基于 `8d67adc`；请用 `git diff 8d67adc..HEAD` 核验）
+- **本轮补丁范围**：
+  - `P15.9-H1`（High）+ Gemini 空差量复核补强：`governance/guards.ts` `preUpdateToken` 与 `preUpdateActorDelta` 基于原型与完整差量操作符重算真实 `beforeImage`/`afterImage` 守卫 `defenseArray`（含 `actorLink: true`、删差量/删防御及 `ActorDelta.system: null` 继承边界），普通玩家与助理 GM 全部拦截、正式 GM 正常生效；
+  - `P15.9-M1`（Medium）：需攻击骰法术（如射线）与原创攻击能力接入 `targetBonuses()`（制裁/宿敌/研究目标；破敌仅限绑定武器方案），统一记录与撤销制裁首击消耗；
+  - `P15.9-M2`（Medium）：`health-write.ts`、`battle-state.ts`、`battle-ledger.ts` 通用战斗写链与预览提交统一校验非链接棋子实例与场景归属防错写替身；
+  - `P15.9-M3`（Medium）：普通攻击、法术攻击与原创能力攻击三处入口均排除自然 1 触发近失碎像；
+  - `P15.9-M4`（Medium）：强制非空攻击方案 ID 方可启用并生效破敌（无方案时面板禁用）；
+  - `P15.9-M5`（Medium）：游侠宿敌目标槽与 *Instant Enemy* 按同类 `favored` 加值取高；
+  - `P15.9-M6`（Medium）：原创类法术有效 CL 同步扣除生效战斗负向等级（尊重防死结界）；
+  - `P15.9-M7`（Medium）：法术与原创能力三处入口排除 `caster === subject`（自目标不掷 SR）；
+  - `P15.9-M8`（Medium）：无选中方案的手填攻击按有效强化（含魔武增强）统一判定旧单条 DR 与新复合阵列突破；
+  - `P15.9-M9`（Medium）：免费摔绊隐蔽 `1d100` 纳入 `turnWrite` 单写锁并调用 `authorityDie(100)`；
+  - `P15.9-L1`～`P15.9-L5`（Low）：无可见目标按 `slot.kind` 清标记、制裁偏斜 AC 计入 CMD 与附带摔绊、魔杖触发不吃法术穿透专长、`result.mixed.bypass` 纳入 `restricted` 战外私密边界、混合伤害能量明细按“易伤 → 吸收 → 抗力”顺序展示；版本统一 `1.4.16`（兼容 `1.4.15`），新增 `RELEASE_NOTES_v1.4.16.md`，继续严格未改 `sbc`/迁移字段/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 71 个测试文件、**2,678 项全部通过**（新增 38 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与隔离双端真机复验：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三份 ZIP `unzip -tq`）全绿；Foundry 14.360 隔离双端实测助理/普通玩家四路改防与空值写入全拒、正式 GM 移除覆盖 `50%→20%`、冰冻射线制裁 `3+5+5` 与非链接 HP `50→37→50`（原型未变）、无方案破敌禁用及隐藏唯一目标后可清槽；Gemini 4 Neon 复核与复查明确放行。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已审 · 需返工] v1.4.15 · P15.9-CombatDefenses 复合防御阵列、SR/失手率/镜影术与目标关联条件加值
 - **交付版本**：`v1.4.15`（基于 `09663cb`；请用 `git diff 09663cb..HEAD` 核验）

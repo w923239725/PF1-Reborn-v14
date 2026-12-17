@@ -375,6 +375,7 @@ function reactionFixture(){
   vi.stubGlobal("document",{body:parent,querySelector:()=>null,createElement:()=>({dataset:{},append(){},setAttribute(){},addEventListener(){},remove(){}})});
   const scene=game.scenes.active={tokens:[]};
   const turns=[caster,ally].map((actor,i)=>({actor,id:id(10+i),token:{actor,parent:scene,id:id(20+i),object:{isVisible:true},disposition:i?1:-1}}));
+  scene.tokens=collection(turns.map(p=>p.token));
   const event={id:"first",kind:"strike",phase:"done",source:turns[0].id,targets:[turns[1].id],clock:{round:1,turn:0}};
   const c=game.combat={active:true,started:true,round:2,turn:0,turns,combatant:turns[0],getFlag:(_,key)=>key==="events"?[event]:key==="turnTracker"?true:undefined};
   initReactions();
