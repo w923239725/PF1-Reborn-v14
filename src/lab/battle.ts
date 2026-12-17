@@ -148,7 +148,7 @@ export function signature(turn: ActiveTurn) {
 
 function verify(turn: ActiveTurn, expected: string) {
   checkGM();
-  const live = requireTurn(turn.stamp);
+  const live = requireTurn(turn.stamp,turn.untrackedSave);
   if (pending(live.combat) || signature(live) !== expected) throw new LabError("StaleTurn");
 }
 

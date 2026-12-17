@@ -1,7 +1,7 @@
 {
   "id": "pf1-reborn-creatures-core",
   "title": "PF1 Reborn · Core Creatures / 核心生物",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "173 creatures for summoning, transformation and companion selection.",
   "compatibility": {
     "minimum": "14",
@@ -14,7 +14,7 @@
         "id": "pf1-reborn",
         "type": "system",
         "compatibility": {
-          "minimum": "1.4.28"
+          "minimum": "1.4.30"
         }
       }
     ]

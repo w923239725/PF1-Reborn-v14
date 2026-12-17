@@ -15,7 +15,9 @@ import { button, confirm, esc, input, text, tr } from "../spells/display";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { energyTypes } from "../rules/mitigation";
 import { durationSeconds, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
-import { settleSummons, timedSummons } from "../forms/batches";
+import { issuedSummon, settleBatches, timedBatches } from "../forms/batches";
+import { writeHealth } from "../lab/health-write";
+import { pending } from "../lab/battle-state";
 import { jumps, workPlan } from "./plan";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.Time.${k}`);
@@ -93,19 +95,44 @@ function eligible(row:Summon) {
   return token && !token.actorLink && token.actorId===row.template && token.getFlag(scope,"summon")===row.key &&
     ![...game.combats].some(c=>c.turns.some(p=>p.token===token));
 }
+function controlledToken(a:Actor) {
+  return a.isToken && a.token?.actor===a && (!a.hasPlayerOwner || issuedSummon(a.token));
+}
+function dueEffects(to:number,from=-Infinity) {
+  const within=(end:number)=>end>from && end<=to;
+  const tokens=game.combat?.turns.flatMap(p=>p.token?.actor && controlledToken(p.token.actor)?[p.token.actor]:[])??[];
+  return [...actors(),...new Set(tokens)].flatMap(a=>{
+    const expired=a.isToken?[]:(from===-Infinity?timers(a):visibleTimers(a)).filter(r=>within(r.end));
+    const w=a.system.survival?.ward;
+    const ward=w && within(w.end)?structuredClone(w):undefined;
+    return expired.length || ward?[{actor:a.id,name:a.name,expired,ward,token:a.isToken?a.token?.id:undefined}]:[];
+  });
+}
+type Expiry=ReturnType<typeof dueEffects>[number];
+function effectActor(entry:Expiry) {
+  const a=entry.token?game.combat?.turns.find(p=>p.token?.id===entry.token && p.actor?.id===entry.actor)?.actor:
+    game.actors.get(entry.actor);
+  if (!a || entry.token && (!controlledToken(a) || a.token?.id!==entry.token)) throw new LabError("Conflict");
+  if (!entry.token) guard(a,stamp(a));
+  else if (game.combat && pending(game.combat)) throw new LabError("Pending");
+  return a;
+}
+function effectNames(entry:Expiry) {
+  const names=entry.expired.map(title);
+  if (entry.ward) names.push(text(timedSpells.find(s=>s.id==="death-ward")!).name);
+  return names.join(", ");
+}
 export async function plan(from:number,to:number,selection:Selection) {
   checkGM();
   if (!Number.isFinite(from) || !Number.isSafeInteger(to) || to<0 || to>1e12 || to===from) throw new LabError("InvalidNumber");
   if (to<from) selection={effects:false,summons:false,craft:false,rest:[]};
   if (new Set(selection.rest).size!==selection.rest.length) throw new LabError("Invalid");
-  const list=actors();
-  const effects=selection.effects?list.flatMap(a=>{
-    const expired=timers(a).filter(r=>r.end<=to);
-    return expired.length?[{actor:a.id,name:a.name,expired}]:[];
-  }):[];
+  const {ready:batches,blocked:protectedBatches}=selection.summons || selection.effects?
+    await timedBatches(to,-Infinity,selection):{ready:[],blocked:0};
+  const effects=selection.effects?dueEffects(to):[];
+  for (const e of effects) effectActor(e);
   const due=selection.summons?expiringSummons(to):[];
   const summons=due.filter(eligible);
-  const {ready:batches,blocked:protectedBatches}=selection.summons?await timedSummons(to):{ready:[],blocked:0};
   const blocked=due.length-summons.length+protectedBatches;
   const selected=selection.rest.map(id=>{
     const a=game.actors.get(id);
@@ -129,7 +156,7 @@ export async function plan(from:number,to:number,selection:Selection) {
   const queue=jobs(log);
   const work=workPlan(from,to,queue);
   if (work.reduce((n,w)=>n+w.days.length,0)>100) throw new LabError("InvalidNumber");
-  const writing=[...effects.map(e=>e.actor),...rests.filter(r=>!r.tooSoon).map(r=>r.id),
+  const writing=[...rests.filter(r=>!r.tooSoon).map(r=>r.id),
     ...work.filter(w=>w.days.length).map(w=>w.actor)];
   for (const id of new Set(writing)) {
     const a=game.actors.get(id);
@@ -144,9 +171,10 @@ function describe(p:Plan) {
   const names=p.summons.map(s=>game.scenes.get(s.scene)?.tokens.get(s.token)?.name);
   return [`${p.from}s → ${p.to}s`,p.to<p.from?t("rewind"):t("independent"),
     ...(["effects","summons","craft"] as const).map(k=>`${p.selection[k]?"✓":"—"} ${t(k)}`),
-    ...p.effects.map(e=>`${e.name}: ${e.expired.map(title).join(", ")}`),
+    ...p.effects.map(e=>`${e.name}: ${effectNames(e)}`),
     ...(names.length?[`${t("summons")}: ${names.join(", ")}`]:[]),
-    ...p.batches.map(b=>`${t("summons")}: ${game.actors.get(b.template!)?.name??b.id} × ${b.tokens.length}`),
+    ...p.batches.map(b=>b.template?`${t("summons")}: ${game.actors.get(b.template)?.name??b.id} × ${b.tokens.length}`:
+      `${t("effects")}: ${game.actors.get(b.actor)?.name??b.id} · ${game.actors.get(b.actor)?.system.activePolymorph?.name??"—"}`),
     ...(p.blocked?[`${t("protected")}: ${p.blocked}`]:[]),
     ...p.work.map(w=>`${game.actors.get(w.actor)?.name} · ${w.name}: +${w.days.length*8}h${w.stop?` · ${t(w.stop)}`:""}`),
     ...p.rests.map(r=>`${t("rest")} · ${r.name}: ${r.tooSoon?t("early"):`HP ${r.before} → ${r.hp}, ${t("slots")} ${r.spent}`}`)
@@ -154,16 +182,17 @@ function describe(p:Plan) {
 }
 async function expireEffects(items:Plan["effects"]) {
   for (const e of items) {
-    const a=game.actors.get(e.actor);
-    if (!a) throw new LabError("Conflict");
-    guard(a,stamp(a));
+    const a=effectActor(e);
     const live=timers(a);
     if (e.expired.some(r=>r.end>game.time.worldTime || !live.some(v=>equal(v,r)))) throw new LabError("Conflict");
     const entries=live.filter(r=>!e.expired.some(v=>v.id===r.id));
-    if (!await a.update({"system.timed.entries":entries}) || !equal(timers(a),entries)) throw new LabError("Uncertain");
+    if (e.ward && (e.ward.end>game.time.worldTime || !equal(a.system.survival.ward,e.ward))) throw new LabError("Conflict");
+    const patch={...(e.expired.length && {"system.timed.entries":entries}),...(e.ward && {"system.survival.ward":null})};
+    const saved=a.isToken && a.token?await writeHealth(a.token,a,patch):await a.update(patch);
+    const current=effectActor(e);
+    if (!saved || !equal(timers(current),entries) || e.ward && current.system.survival.ward!==null) throw new LabError("Uncertain");
   }
 }
-let advancing=false;
 export async function advance(p:Plan) {
   await turnWrite(async()=>{
     checkGM();
@@ -183,7 +212,6 @@ export async function advance(p:Plan) {
       if (game.time.worldTime!==p.to) throw new LabError("Conflict");
     };
     audit(t("pending"));
-    advancing=true;
     let count=0;
     try {
       await game.time.advance(p.to-p.from,{rebornClock:true});
@@ -200,7 +228,7 @@ export async function advance(p:Plan) {
       }
       for (const e of p.effects) {await expireEffects([e]);count++;verify();}
       for (const s of p.summons) {await expireSeconds([s]);count++;verify();}
-      if (p.batches.length) {await settleSummons(p.batches);count+=p.batches.length;verify();}
+      if (p.batches.length) {await settleBatches(p.batches);count+=p.batches.length;verify();}
       for (const w of p.work) for (const day of w.days) {
         await commitInTurn("craft",undefined,log=>{
           verify();
@@ -217,60 +245,76 @@ export async function advance(p:Plan) {
       finishAudit(`${t("interrupted")} · ${count} · ${game.time.worldTime}s`);
       ui.notifications.error(t("interrupted"));
       throw error;
-    } finally {advancing=false;}
+    }
   });
 }
-let scheduled:ReturnType<typeof setTimeout>;
-let interval:{from:number;to:number}|undefined;
+let scheduled:ReturnType<typeof setTimeout>|undefined;
+const intervals:{from:number;to:number}[]=[];
+let draining=false;
+async function settleWindow(window:typeof intervals[number]) {
+  const {from,to}=window;
+  const current=()=>window.to===to && game.time.worldTime>=to;
+  const done:string[]=[];
+  let failed=false;
+  async function attempt(write:()=>Promise<void>,label:string) {
+    if (!current()) return;
+    try {await write();done.push(label);}
+    catch (error) {failed=true;report(error);}
+  }
+  let ready:Awaited<ReturnType<typeof timedBatches>>["ready"]=[];
+  try {({ready}=await timedBatches(to,from,{effects:true,summons:true}));}
+  catch (error) {failed=true;report(error);}
+  for (const e of dueEffects(to,from))
+    await attempt(()=>expireEffects([e]),`${e.name}: ${effectNames(e)}`);
+  for (const s of expiringSummons(to)) {
+    if (s.expiry.mode==="seconds" && s.expiry.time>from && eligible(s))
+      await attempt(()=>expireSeconds([s]),`${t("summons")}: ${s.token}`);
+  }
+  for (const b of ready)
+    await attempt(()=>settleBatches([b]),`${t(b.template?"summons":"effects")}: ${b.id}`);
+  if (done.length) {
+    try {localStorage.setItem(auditKey(),JSON.stringify([...history().slice(-49),
+      `${new Date().toISOString()} · ${to}s · ${done.join("; ")}`]));}
+    catch (error) {report(error);}
+  }
+  return !failed;
+}
+async function drainClock() {
+  scheduled=undefined;
+  if (draining || !intervals.length || !designated() || !game.ready || !game.socket.connected) return;
+  let acquired=false;
+  try {
+    await turnWrite(async()=>{
+      acquired=draining=true;
+      for (let i=0;i<intervals.length;) {
+        const window=intervals[i];
+        window.to=Math.min(window.to,game.time.worldTime);
+        const to=window.to;
+        const settled=to<=window.from || await settleWindow(window);
+        if (intervals[i]!==window || window.to!==to) continue;
+        // Retry refused sources on the next tick, without starving other windows.
+        if (settled) intervals.splice(i,1);
+        else i++;
+      }
+    });
+  } catch(error) {
+    if (!acquired && error instanceof LabError && error.code==="Conflict") scheduled=setTimeout(drainClock,100);
+    else report(error);
+  } finally {draining=false;}
+}
 export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
   if (!designated() || !game.ready || !game.socket.connected) return;
-  clearTimeout(scheduled);
-  if (advancing || options?.rebornClock || !(delta>0) || !Number.isFinite(time) || time<0) {
-    interval=undefined;
-    return;
+  if (!Number.isFinite(time) || time<0 || !Number.isFinite(delta)) return;
+  // Do not merge into an in-flight window or bridge a panel/camp jump.
+  if (delta<0) {
+    for (const w of intervals) w.to=Math.min(w.to,time);
+    for (let i=intervals.length-1;i>=0;i--) if (intervals[i].from>=intervals[i].to) intervals.splice(i,1);
+  } else if (!options?.rebornClock && delta>0) {
+    const last=intervals.at(-1);
+    if (last?.to===time-delta && !draining) last.to=time;
+    else intervals.push({from:time-delta,to:time});
   }
-  // Only deadlines actually crossed by native time belong to this tick.
-  const from=interval?.to===time-delta?interval.from:time-delta;
-  const window=interval={from,to:time};
-  const run=()=>{
-    if (interval!==window || !designated() || !game.ready || !game.socket.connected || advancing || game.time.worldTime!==time) return;
-    const effects=actors().flatMap(a=>{
-      const expired=visibleTimers(a).filter(r=>r.end>from && r.end<=time);
-      return expired.length?[{actor:a.id,name:a.name,expired}]:[];
-    });
-    const summons=expiringSummons(time).filter(s=>s.expiry.mode==="seconds" && s.expiry.time>from && eligible(s));
-    let acquired=false;
-    void turnWrite(async()=>{
-      acquired=true;
-      if (interval!==window) return;
-      interval=undefined;
-      const done:string[]=[];
-      for (const e of effects) {
-        if (game.time.worldTime!==time) break;
-        try {await expireEffects([e]);done.push(`${e.name}: ${e.expired.map(title).join(", ")}`);}
-        catch (error) {report(error);}
-      }
-      for (const s of summons) {
-        if (game.time.worldTime!==time) break;
-        try {await expireSeconds([s]);done.push(`${t("summons")}: ${s.token}`);}
-        catch (error) {report(error);}
-      }
-      if (game.time.worldTime===time) {
-        const {ready:due}=await timedSummons(time,from);
-        for (const b of due) {
-          if (game.time.worldTime!==time) break;
-          try {await settleSummons([b]);done.push(`${t("summons")}: ${b.id}`);}
-          catch (error) {report(error);}
-        }
-      }
-      if (done.length) localStorage.setItem(auditKey(),JSON.stringify([...history().slice(-49),
-        `${new Date().toISOString()} · ${time}s · ${done.join("; ")}`]));
-    }).catch(error=>{
-      if (!acquired && error instanceof LabError && error.code==="Conflict") scheduled=setTimeout(run,100);
-      else report(error);
-    });
-  };
-  scheduled=setTimeout(run,80);
+  if (!draining && intervals.length && scheduled===undefined) scheduled=setTimeout(drainClock,80);
 }
 async function panel() {
   checkGM();

@@ -54,9 +54,9 @@ export function vitalPatch(v:Vitals):Record<string,unknown> {
     ...Object.fromEntries(Object.entries(fields).map(([key,value])=>[`system.${key}`,value]))};
 }
 export function warded(a:Actor) {
-  const s=a.system,w=s.survival?.ward,now=typeof game==="undefined"?0:game.time?.worldTime??0;
+  const w=a.system.survival?.ward;
   if (visibleTimers(a).some(t=>t.kind==="spell" && t.key==="death-ward")) return true;
-  if (!w || w.end<=now || !game.combat?.active || !game.combat.started || game.combat.id!==w.combat || game.combat.round>=w.round) return false;
+  if (!w || typeof game==="undefined" || !game.combat?.active || !game.combat.started || game.combat.id!==w.combat || game.combat.round>=w.round) return false;
   if (!w.event) return true; // Legacy wards predate the event link.
   const c=game.combat,log=c.getFlag("pf1-reborn","events");
   const target=c.turns.find(p=>p.actor===a);

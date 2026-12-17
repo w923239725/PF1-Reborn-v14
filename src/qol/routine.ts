@@ -2,6 +2,7 @@ import { activeRules, character, cn, designated } from "../character/actor";
 import { ruleBonuses } from "../character/house";
 import { casting } from "../character/daily";
 import { healthState } from "../depth/health";
+import { passiveConditions } from "../spells/effects";
 import { canCastInForm } from "../forms/catalog";
 import { checkGM, scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
@@ -30,7 +31,9 @@ function ownedCaster(id:string,user:LabUser) {
 function castingIssue(a:Actor,user:LabUser) {
   const state=healthState(a);
   if (state==="dead") return say("施法者已死亡","Caster is dead");
-  if (state==="unconscious" || state==="dying" || state==="stable")
+  const conditions=passiveConditions(a);
+  if (conditions.has("stunned")) return say("施法者处于震慑状态","Caster is stunned");
+  if (conditions.has("unconscious") || state==="unconscious" || state==="dying" || state==="stable")
     return say("施法者失去意识","Caster is unconscious");
   if (!canCastInForm(a,user)) return say("当前形态无法施法","Caster cannot cast in the current form");
 }
@@ -158,9 +161,9 @@ export function planRoutine(input:Routine,user:LabUser=game.user) {
       facts.push([to.name,live,warning]);
       step.after.push(timer);effects.set(target,step);
       const cost=item?`${entry.source} · ${item.name} −1`:`${entry.book} ${level} · ${level?"−1":say("戏法","Cantrip")}`;
-      const marker=["freedom-of-movement","see-invisibility"].includes(spell.id);
       lines.push(`${a.name} → ${to.name} · ${text(spell).name} ${entry.energy??""} · ${cost} · CL ${cl} · ${duration}s`+
-        (marker?say(" · 仅计时，效果由 GM 裁定"," · Timer only; GM adjudication"):"")+
+        (spell.id==="freedom-of-movement"?say(" · 仅计时，效果由 GM 裁定"," · Timer only; GM adjudication"):"")+
+        (spell.id==="see-invisibility"?say(" · 战斗中自动识破隐形"," · Detects invisibility in combat"):"")+
         (warning?say(" · 已有同等或更强加值，部分或全部不叠加"," · Equal or stronger bonus; overlaps"):""));
     }
   }

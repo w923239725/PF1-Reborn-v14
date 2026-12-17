@@ -33,7 +33,7 @@ export function restRisk(a:Actor,until:number) {
   if (life==="dead" || life==="dying" || v.hp<0 && !s.stable && life!=="diehard") return {at:now,reason:lifeLabel(life)};
   if (s.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
   return [...s.saves.map(r=>({at:r.at,reason:cn()?"负向等级豁免":"Negative level save"})),
-    ...s.afflictions.filter(r=>r.unit!=="round").map(r=>({at:r.next,reason:r.name}))]
+    ...s.afflictions.map(r=>({at:r.unit==="round"?now:r.next,reason:r.name}))]
     .filter(r=>r.at<=until).sort((a,b)=>a.at-b.at)[0];
 }
 export function requireSafeParty(actors:Actor[],until:number) {

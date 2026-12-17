@@ -9,7 +9,7 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { searchable } from "../library";
 import { button, esc, input } from "../spells/display";
-import { masterSchema, type MasterLink } from "./types";
+import { masterSchema, type MasterLink, type Pet } from "./types";
 
 const kinds=masterSchema.shape.kind.options;
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -51,28 +51,39 @@ function freezeCompanion(pet:Actor,next:MasterLink) {
   }
   return next;
 }
+function companionMax(link:Pet,s:Actor["system"],drain:number) {
+  return Math.max(1,companionHP(link.rank,s.rulings,animalStats(link,undefined,s).values.hp)-5*drain);
+}
 function linkedHP(pet:Actor,next:MasterLink|null) {
   const {hp}=pet.system;
   if (next?.paused || healthState(pet)==="dead") return hp.value;
   const raw=pet.toObject().system;
   const candidate={...raw,masterLink:next};
   const link=animal(candidate),drain=drainedLevels(pet);
-  const max=link?Math.max(1,companionHP(link.rank,raw.rulings,animalStats(link,undefined,raw).values.hp)-5*drain):
-    manualMax(candidate,raw,drain);
+  const max=link?companionMax(link,raw,drain):manualMax(candidate,raw,drain);
   return Math.min(max,hp.value+max-hp.max);
+}
+export function legacyCompanionVitals(pet:Actor,rank:number) {
+  const s=pet.system,{bond,hp}=s;
+  const dead=healthState(pet)==="dead";
+  if (!bond || !rank || rank===bond.rank || dead) return {value:hp.value,dead};
+  const drain=drainedLevels(pet);
+  const before=companionMax({rank:bond.rank,growth:7},s,drain);
+  const after=companionMax({rank,growth:7},s,drain);
+  return {value:Math.min(after,hp.value+after-before),dead};
 }
 function syncedLink(pet:Actor,prior:MasterLink,master?:Actor,max?:number) {
   return freezeCompanion(pet,master && validMaster(master)?deriveLink(master,prior,max):{...prior,suspended:true,ranks:{}});
 }
 export function followerPreview(pet:Actor,master:Actor,max:number) {
-  const {masterLink,bond,hp,rulings}=pet.system;
+  const {masterLink,bond,hp}=pet.system;
   if (masterLink) {
     const next=syncedLink(pet,masterLink,master,max);
     return {value:equal(next,masterLink)?hp.value:linkedHP(pet,next),masterLink:next,bond,suspended:next.suspended};
   }
   if (!bond) throw conflict();
   const rank=character(master).companion;
-  const value=!rank || rank===bond.rank || healthState(pet)==="dead"?hp.value:hp.value+companionHP(rank,rulings)-companionHP(bond.rank,rulings);
+  const {value}=legacyCompanionVitals(pet,rank);
   return {value,masterLink,bond:rank?{master:bond.master,rank}:{...bond,suspended:true},suspended:!rank};
 }
 async function writeLink(pet:Actor,next:MasterLink|null) {

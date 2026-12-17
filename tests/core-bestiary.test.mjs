@@ -21,6 +21,16 @@ const choices=templates.flatMap(routes).map(v=>v.c);
 const stop=[];
 afterEach(()=>{while(stop.length)stop.pop()();vi.unstubAllGlobals();});
 
+it("P16.8A-H5 versions the Core Creatures module for the new statblock annotations",()=>{
+  const system=manifest.relationships.systems.find(s=>s.id===scope);
+  expect({version:manifest.version,minimum:system?.compatibility?.minimum}).toEqual({version:"1.1.0",minimum:"1.4.30"});
+});
+
+it("P16.8A-H5 leaves the independent sample module at 1.0.0",()=>{
+  const sample=JSON.parse(readFileSync(new URL("../integrations/pf1-reborn-sample-pack/module.json",import.meta.url),"utf8"));
+  expect(sample.version).toBe("1.0.0");
+});
+
 it("P16.5B-R1 distributes the complete Section 15 and both independent designations",()=>{
   const [before,after]=license.split("\n15. COPYRIGHT NOTICE\n\n");
   expect(before).toContain("14. Reformation");
@@ -65,6 +75,35 @@ it("P16.5B-R1 applies two-handed damage without boosting a separate slam or doub
   expect(fire.loadout.profiles.map(p=>[p.name,p.flat])).toEqual([["greatsword",18],["slam",12]]);
   expect(summonStats(byName("Astral Deva"),true).loadout.profiles[0]).toMatchObject({flat:15,enhancement:2});
   expect(summonStats(byName("Ettin"),true).loadout.profiles[0].flat).toBe(8);
+});
+it.each([
+  ["Wolf","bite",[["str",2],["str",4]]],
+  ["Cheetah","bite",[["dex",6],["str",7]]],
+  ["Succubus","claw",[["dex",11],["dex",11]]],
+  ["Satyr","horn",[["manual",1],["manual",3]]],
+  ["Astral Deva","warhammer",[["manual",26],["manual",28]]]
+])("P16.8A-M2 keeps the printed hit and uses the annotated ability for %s %s",async(name,attack,expected)=>{
+  vi.stubGlobal("foundry",{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  vi.stubGlobal("game",{i18n:{lang:"en"}});
+  const {CreatureData}=await import("../src/models");
+  const c=byName(name);
+  for (const [index,[ability,hit]] of expected.entries()) {
+    const stats=summonStats(c,index===1);
+    const p=stats.loadout.profiles.find(p=>p.name===attack);
+    expect(p).toMatchObject({ability});
+    const raw={...stats,loadout:{...stats.loadout,active:p.id},damage:{},magic:{bow:false}};
+    const actor={uuid:`Actor.${c.contentId}`,items:[],system:structuredClone(raw)};
+    const prepare=()=>CreatureData.prototype.prepareDerivedData.call({parent:actor,_source:raw});
+    prepare();
+    expect(actor.system.attack.base).toBe(hit);
+    if (attack==="warhammer") {
+      expect(p).toMatchObject({enhancement:2,routine:[0,-5,-10]});
+      expect(actor.system.damage.flat).toBe(index===1?17:14);
+    }
+    actor.system=structuredClone({...raw,abilityDamage:{str:2,dex:4}});
+    prepare();
+    expect(actor.system.attack.base).toBe(hit-({str:1,dex:2,manual:0}[ability]));
+  }
 });
 it.each([["Cheetah",1],["Leopard",1],["Dolphin",1],["Satyr",2],["Small Fire Elemental",1],
   ["Greater Fire Elemental",1],["Elder Fire Elemental",1]])("P16.5B-R1 recalculates finesse crossover for %s",(name,delta)=>{

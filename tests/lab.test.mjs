@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { initLab } from "../src/lab/foundry";
+import { initLab, request } from "../src/lab/foundry";
 import * as attackUI from "../src/lab/attack";
 import { spatialStamp } from "../src/lab/stamp";
 import { mapStamp } from "../src/lab/space";
 import { emptyDefense } from "../src/defense/model";
+import { initialSurvival } from "../src/depth/rules";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -72,6 +73,187 @@ function setup() {
   };
   return { hooks, actor, token, source, render, confirm, announcements, error };
 }
+
+function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = false } = {}) {
+  const { hooks, actor: originalActor, token: originalToken, source, error } = setup();
+  const { parent: scene } = originalToken;
+  const origin = scene.tokens[1];
+  const baseSystem = {
+    hp: { value: hp, temp }, nonlethal: 2, survival: structuredClone(initialSurvival),
+    ac: 12, npcScores: { con: 10 }, battle: { level: 2 }, dr: 0
+  };
+  const baseActor = { id: originalActor.id, type: "npc", system: baseSystem };
+  const gm = game.user;
+  gm.role = CONST.USER_ROLES.GAMEMASTER;
+  const pc = [...game.users.values()].find(u => !u.isGM);
+  Object.assign(source, {
+    uuid: `Actor.${source.id}`, isOwner: true, getFlag: () => undefined,
+    system: {
+      attack: { base: 5, morale: 0, markedMorale: 0 },
+      damage: { count: 1, faces: 6, flat, extraD6: 0, threshold: 20, multiplier: 2 }
+    }
+  });
+  if (started) {
+    const turns = [origin, originalToken].map((token, i) => ({ id: `combatant${i}`, token, actor: token.actor }));
+    game.combat = { id: "c".repeat(16), round: 1, turn: 0, active: true, started: true, turns,
+      combatant: turns[0], getFlag: (_, key) => key === "turnTracker" ? null : undefined, update: vi.fn() };
+    game.combats = [game.combat];
+  }
+  function load(overrides = {}, flags = {}) {
+    const actor = { ...originalActor, flags, getFlag: (_, key) => flags[key] };
+    const reset = () => {
+      actor.system = {
+        ...baseSystem, ...overrides,
+        hp: { ...baseSystem.hp, ...overrides.hp },
+        survival: { ...baseSystem.survival, ...overrides.survival }
+      };
+    };
+    reset();
+    const token = {
+      ...originalToken, actor, actorId: baseActor.id, actorLink: false, baseActor,
+      delta: { toObject: () => ({ system: structuredClone(overrides) }) },
+      update: vi.fn(async changes => {
+        for (const [path, value] of Object.entries(changes)) {
+          const prefix = "delta.flags.pf1-reborn.";
+          if (path.startsWith(prefix)) flags[path.slice(prefix.length)] = structuredClone(value);
+          if (!path.startsWith("delta.system.")) continue;
+          const fields = path.slice("delta.system.".length).split(".");
+          const key = fields.pop();
+          const parent = fields.reduce((obj, part) => obj[part] ??= {}, overrides);
+          if (key.startsWith("-=")) delete parent[key.slice(2)];
+          else parent[key.replace(/^==/, "")] = structuredClone(value);
+        }
+        reset();
+        return token;
+      })
+    };
+    actor.token = token;
+    scene.tokens[0] = token;
+    if (started) Object.assign(game.combat.turns[1], { token, actor });
+    return { actor, token };
+  }
+  let target = load(ownHP ? { hp: { value: hp, temp } } : {});
+  const id = "H4".repeat(8);
+  const receiptKey = `labReceipts.${id}`;
+  const dice = [14, 11, 4, 3];
+  foundry.dice = { Roll: class {
+    constructor(formula) { this.formula = formula; }
+    async evaluate() {
+      this.total = dice.shift();
+      this.dice = [{ faces: Number(this.formula.split("d")[1]), values: [this.total] }];
+      return this;
+    }
+  } };
+  foundry.documents = { ChatMessage: { create: async data => {
+    const message = { ...data, id, author: game.user, isContentVisible: true,
+      getFlag: (scope, key) => data.flags[scope]?.[key] };
+    game.messages.set(id, message);
+    return message;
+  } } };
+  vi.stubGlobal("document", { createElement: () => ({
+    dataset: {}, append() {}, addEventListener(_, cb) { this.click = cb; }
+  }) });
+  vi.spyOn(attackUI, "adjudicate").mockImplementation(async facts => ({ die: facts.die, adjustment: 0, damage: null }));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  function reviewButton() {
+    let button;
+    hooks.renderChatMessageHTML(game.messages.get(id), { append: el => {
+      if (el?.className === "reborn-review") button = el;
+    } });
+    return button;
+  }
+  return {
+    id, receiptKey, error, reviewButton,
+    get actor() { return target.actor; },
+    get token() { return target.token; },
+    async approve() {
+      game.user = pc;
+      pc.targets = new Set([{ document: target.token, isVisible: true }]);
+      await request(source, "normal", "physical");
+      game.user = gm;
+      await reviewButton().click();
+    },
+    reload() {
+      // Reconstruct both documents from persisted data, without a live preview or an update hook.
+      target = load(target.token.delta.toObject().system, structuredClone(target.actor.flags));
+      initLab();
+    },
+    async undo() {
+      let button;
+      hooks.renderCreatureSheet({ actor: target.actor }, { querySelector: () => ({
+        querySelector: () => null, querySelectorAll: () => [], append: el => { button = el; }
+      }) });
+      await button.click({ detail: 1 });
+    }
+  };
+}
+
+it.each([false, true])("persists and reverses a player's minimum nonlethal hit (started combat: %s)", async started => {
+  const lab = playerAttack({ started, temp: 2 });
+  await lab.approve();
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.token.update).toHaveBeenCalledTimes(1);
+  expect(lab.actor.system).toMatchObject({ hp: { value: 10, temp: 2 }, nonlethal: 3 });
+  expect(lab.actor.flags.labHead).toBe(lab.id);
+  expect(lab.actor.flags[lab.receiptKey]).toMatchObject({
+    status: "applied", loss: 0, attack: { hit: true, minimumNonlethal: true }
+  });
+  if (started) expect(game.combat.update).not.toHaveBeenCalled();
+
+  lab.reload();
+  expect(lab.reviewButton().disabled).toBe(true);
+  await lab.undo();
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.token.update).toHaveBeenCalledTimes(1);
+  expect(lab.actor.system).toMatchObject({ hp: { value: 10, temp: 2 }, nonlethal: 2 });
+  expect(lab.token.delta.toObject().system.nonlethal).toBeUndefined();
+  expect(lab.actor.flags.labHead).toBeNull();
+  expect(lab.actor.flags[lab.receiptKey].status).toBe("undone");
+});
+
+it.each([false, true])("seals and reverses death at negative CON on a player's hit (started combat: %s)", async started => {
+  const lab = playerAttack({ started, hp: 2, temp: 1, flat: 9 });
+  await lab.approve();
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.token.update).toHaveBeenCalledTimes(1);
+  expect(lab.actor.system).toMatchObject({ hp: { value: -10, temp: 0 }, survival: { dead: true } });
+  expect(lab.actor.flags[lab.receiptKey]).toMatchObject({ status: "applied", loss: 13, absorbed: 1 });
+  if (started) expect(game.combat.update).not.toHaveBeenCalled();
+
+  lab.reload();
+  await lab.undo();
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.token.update).toHaveBeenCalledTimes(1);
+  expect(lab.actor.system).toMatchObject({ hp: { value: 2, temp: 1 }, nonlethal: 2, survival: initialSurvival });
+  expect(lab.actor.system.survival.dead).toBeUndefined();
+  const delta = lab.token.delta.toObject().system;
+  expect(delta.hp?.value).toBeUndefined();
+  expect(delta.hp?.temp).toBeUndefined();
+  expect(delta.survival?.dead).toBeUndefined();
+  expect(lab.actor.flags.labHead).toBeNull();
+  expect(lab.actor.flags[lab.receiptKey].status).toBe("undone");
+});
+
+it.each([
+  ["HP", { hp: 2, temp: 1, flat: 9, ownHP: true }, "hp.value", -9],
+  ["temporary HP", { hp: 2, temp: 1, flat: 9, ownHP: true }, "hp.temp", 3],
+  ["nonlethal damage", {}, "nonlethal", 4],
+  ["the death seal", { hp: 2, temp: 1, flat: 9 }, "survival.-=dead", null]
+])("will not undo a player receipt over another update to %s after reload", async (_field, fixture, key, value) => {
+  const lab = playerAttack(fixture);
+  await lab.approve();
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.actor.flags.labHead).toBe(lab.id);
+  // A persisted edit from another writer need not have cleared this receipt's head.
+  await lab.token.update({ [`delta.system.${key}`]: value });
+  lab.reload();
+  const before = structuredClone(lab.actor.system);
+  await lab.undo();
+  expect(lab.error).toHaveBeenCalledWith("Reborn.Lab.Conflict");
+  expect(lab.token.update).not.toHaveBeenCalled();
+  expect(lab.actor.system).toEqual(before);
+  expect(lab.actor.flags[lab.receiptKey].status).toBe("applied");
+});
 
 it("records misses without overwriting HP or the last reversible damage", async () => {
   const { actor, source, render } = setup();

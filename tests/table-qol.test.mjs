@@ -30,6 +30,7 @@ const id=n=>String(n).padStart(16,"0"),copy=structuredClone,scope="pf1-reborn";
 const collection=values=>Object.assign(values,{get:id=>values.find(v=>v.id===id)});
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks()});
 function fixture(){
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   let seq=100,log=[];
   const randomID=()=>id(seq++);
   const gm={id:id(1),isGM:true,role:4,active:true},pc={id:id(2),isGM:false,active:true};
@@ -125,6 +126,22 @@ it("does not double count queued resources, tolerate hidden targets, or apply a 
   expect(state()).toEqual(initial);expect(await ledger()).toHaveLength(0);
 });
 const unsuitableForm={source:"wild:wolf",size:"medium"};
+it.each(["stunned","unconscious"])("rejects %s at positive HP both at preview and before a routine debit",async key=>{
+  const {caster,queue,state}=fixture(),{revision}=planRoutine(queue);
+  caster.system.timed.entries=[{id:id(81),kind:"condition",key,end:200,level:1}];
+  const initial=state();
+  expect(()=>planRoutine(queue)).toThrow("Blocked");
+  await expect(settleRoutine(queue,revision)).rejects.toMatchObject({code:"Blocked",row:1});
+  expect(state()).toEqual(initial);expect(await ledger()).toEqual([]);
+});
+it("advertises See Invisibility's automatic detection, not just a timer",()=>{
+  const {caster}=fixture();
+  caster.system.spellSlots["wizard-2"]={capacity:1,known:["see-invisibility"],prepared:["see-invisibility"],spent:[]};
+  const entry={caster:caster.id,book:"wizard",spell:"see-invisibility",source:"slot",targets:[caster.id]};
+  const summary=planRoutine({name:"Sight",entries:[entry]}).summary;
+  expect(summary).not.toMatch(/timer only/i);
+  expect(summary).toContain("Detects invisibility in combat");
+});
 it.each([
   ["dead",a=>{a.system.hp.value=-12}],
   ["unconscious",a=>{a.system.nonlethal=6}],

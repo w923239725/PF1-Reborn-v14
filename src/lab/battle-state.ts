@@ -30,6 +30,7 @@ export type Command = "strike" | "series" | "rush" | "aoo" | "immediate" | "puls
   "stance"|"grapple"|"release"|"ruling"|"delay"|"ready"|"trigger";
 
 export interface Change {
+  overrides?:Partial<Record<Exclude<keyof Vitals,"hp">|"timed",unknown>>;
   care?:{before:Vitals;after:Vitals};
   timers?:{before:import("../time/effects").Timed[];after:import("../time/effects").Timed[]};
   previous?:string;
@@ -107,6 +108,15 @@ export function member(c: Combat, id: string) {
   const p = participants(c).find(p => p.id === id);
   if (!p) throw new LabError("StaleTurn");
   return p;
+}
+// A GM can record their hidden combatant's own expenditure without making
+// that actor selectable as a target or visible to players.
+export function actingMember(c:Combat) {
+  const current=c.combatant;
+  if (!current || !current.actor || !current.token || !currentToken(current.token) ||
+      current.token.parent!==game.scenes.active || current.token.actor!==current.actor ||
+      !game.user.isGM && (current.hidden || current.token.hidden)) throw new LabError("StaleTurn");
+  return {...current,id:current.id,actor:current.actor,token:current.token};
 }
 
 export function events(c: Combat): Event[] {

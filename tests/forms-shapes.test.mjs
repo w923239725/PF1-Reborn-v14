@@ -2,6 +2,8 @@ import {expect, it, vi} from "vitest";
 import {derive, emptyBag} from "../src/character/rules";
 import {stature} from "../src/character/stature";
 import {catalogById, packItem} from "../src/content/catalog";
+import {emptyDefense} from "../src/defense/model";
+import {evaluate} from "../src/forms/catalog";
 import {creature, formData, icon} from "../src/forms/contract";
 import {formLoadout, summonStats} from "../src/forms/mechanics";
 import samples from "../src/forms/samples.json";
@@ -177,6 +179,74 @@ it("uses the Large aurochs form's 5-foot reach instead of the caster's tall stat
 it.each([["tiny", 5], ["diminutive", 3]])("uses Dexterity for a %s summon's CMB", (size, cmb) => {
   expect(summonStats({...dog, size, bab: 3, str: 6, dex: 18}, false).attack.cmb).toBe(cmb);
 });
+
+const summonWithDR = (dr, hd = 5) => creature.parse({...dog, hd, defenseArray: {...emptyDefense, dr}});
+function summonPreview(c, template, lang = "en") {
+  vi.stubGlobal("game", {i18n: {lang}});
+  try {
+    return evaluate(c, {mode: "monster", tier: c.monster, book: "wizard"},
+      {alignment: "n"}, {template, augment: false, water: false});
+  } finally {vi.unstubAllGlobals();}
+}
+
+it.each([["celestial", "evil"], ["fiendish", "good"]])(
+  "P16.8A-M5 merges 16 duplicate DR entries before adding the %s template",
+  (template, bypass) => {
+    const dr = Array.from({length: 16}, (_, i) => ({amount: i + 1, requires: ["magic"], match: "any"}));
+    const c = summonWithDR(dr);
+    const stats = summonStats(c, false, template);
+    expect(summonPreview(c, template).reason).toBeUndefined();
+    expect(stats.defenseArray.dr).toHaveLength(2);
+    expect(stats.defenseArray.dr).toEqual(expect.arrayContaining([
+      expect.objectContaining({amount: 16, requires: ["magic"]}),
+      expect.objectContaining({amount: 5, requires: [bypass]})
+    ]));
+    expect(c.defenseArray.dr).toEqual(dr);
+  }
+);
+
+it.each([["celestial", "evil", 7, 10], ["fiendish", "good", 12, 12]])(
+  "P16.8A-M5 merges equivalent %s DR predicates without merging distinct equal-value predicates",
+  (template, bypass, native, strongest) => {
+    const row = (amount, match, ...requires) => ({amount, match, requires});
+    const first = row(2, "any", bypass);
+    const dr = [first, row(native, "all", bypass), row(3, "any", "silver", "magic"),
+      row(8, "any", "magic", "silver"), row(8, "all", "silver", "magic"),
+      row(8, "any", "coldIron", "magic"), ...Array(10).fill(first)];
+    const c = summonWithDR(dr, 11);
+    const stats = summonStats(c, false, template);
+    const merged = stats.defenseArray.dr.map(r => ({...r, requires: [...r.requires].sort()}));
+    expect(merged).toHaveLength(4);
+    expect(merged).toEqual(expect.arrayContaining([
+      expect.objectContaining({amount: strongest, requires: [bypass]}),
+      row(8, "any", "magic", "silver"), row(8, "all", "magic", "silver"),
+      row(8, "any", "coldIron", "magic")
+    ]));
+    expect(c.defenseArray.dr).toEqual(dr);
+  }
+);
+
+it.each([["celestial", "evil"], ["fiendish", "good"]])(
+  "P16.8A-M5 requires manual adjudication only when a %s summon would have 17 distinct DR predicates",
+  (template, bypass) => {
+    const keys = ["magic", "silver", "coldIron", "adamantine", "lawful", "chaotic", "slashing", "piercing"];
+    const dr = [...keys.map(k => [k]), ...keys.map(k => [k, "bludgeoning"])]
+      .map(requires => ({amount: 6, requires, match: "all"}));
+    const c = summonWithDR(dr);
+    expect(summonPreview(c, template).reason).toMatch(/16 distinct DR.*manual/i);
+    expect(summonPreview(c, template, "cn").reason).toMatch(/伤害减免超过 16 种.*手裁/u);
+    const summon = () => summonStats(c, false, template);
+    expect(summon).toThrow(LabError);
+    expect(summon).toThrow(/^Manual$/);
+    expect(c.defenseArray.dr).toEqual(dr);
+    expect(summonStats(c, false).defenseArray.dr).toEqual(dr);
+
+    const fitting = [{...dr[0], requires: [bypass]}, ...dr.slice(1)];
+    const eligible = summonWithDR(fitting);
+    expect(summonPreview(eligible, template).reason).toBeUndefined();
+    expect(summonStats(eligible, false, template).defenseArray.dr).toEqual(fitting);
+  }
+);
 
 it("blocks a new over-capacity form but can still prepare and restore a legacy one", async () => {
   const humanoid = fixture(wolf, {name: "Lizardfolk", category: "humanoid", attacks: [dog.attacks[0]]});

@@ -10,7 +10,7 @@ const JSON_BYTES = 1024 * 1024;
 const SVG_BYTES = 16 * 1024;
 const DEFAULT_PACK = new URL("../src/forms/samples.json", import.meta.url);
 const coreRoot = new URL("../integrations/pf1-reborn-creatures-core/",import.meta.url);
-const manifestHash="bdddbfed379e081fbaea9f865b3318edb57796c33fbe4dfe6e65041c07e97b31";
+const manifestHash="f18b3f4bffeba73624ea08e6341119a46ea11c16e125569de48af728bcf4151a";
 const ICON_DIR = new URL("../public/creatures/", import.meta.url);
 const iconFiles = new Set(categories.map(category => `${category}.svg`));
 

@@ -445,6 +445,65 @@ it.each(["active","pending","assistant"])("protects a seconds batch in the clock
   expect(preview.batches).toEqual([]);expect(preview.blocked).toBe(mode==="assistant"?0:1);
   expect(f.tokens.size).toBe(2);expect(f.row.spent).toHaveLength(1);
 });
+it("settles only the GM-issued player summon's ward and skips an untrusted player token",async()=>{
+  const f=fixture();
+  await execute(f.action,f.user);
+  const [b]=await batches(),t=f.tokens.get(b.tokens[0]);
+  const ward={end:5,round:3,combat:id(77)};
+  const actor={...t.actor,isToken:true,token:t,hasPlayerOwner:true,system:{...t.actor.system,survival:{ward}}};
+  t.actor=actor;t.toObject=()=>({delta:null});
+  actor.update=async data=>{actor.system.survival.ward=data["system.survival.ward"];return actor};
+  const other={...t,id:id(87)};
+  other.actor={...actor,token:other,system:{...actor.system,survival:{ward}}};
+  f.tokens.add(other);
+  game.combat={id:id(77),started:true,turns:[t,other].map(token=>({token,actor:token.actor})),getFlag:()=>undefined};
+  game.combats=[game.combat];game.world={id:"test"};game.time.advance=async n=>game.time.worldTime+=n;
+  vi.stubGlobal("localStorage",{getItem:()=>null,setItem:vi.fn()});
+  const p=await plan(0,6,{effects:true,summons:false,craft:false,rest:[]});
+  expect(p.effects.map(e=>e.token)).toEqual([t.id]);
+  await advance(p);
+  expect(actor.system.survival.ward).toBeNull();expect(other.actor.system.survival.ward).toEqual(ward);
+});
+it("retains an out-of-combat form through a skipped clock or camp until effects are selected",async()=>{
+  const f=fixture(),{row}=undoFixture(f),hooks={};
+  delete row.combat;game.combat=null;game.combats=[];game.ready=true;
+  await save([row]);
+  vi.stubGlobal("Hooks",{on:(k,fn)=>{hooks[k]=fn}});
+  vi.useFakeTimers();
+  try{
+    initExpiry();game.time.worldTime=28800;
+    hooks.updateWorldTime(28800,28800,{rebornClock:true,campMarker:"camp"});hooks.ready();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await batches()).toEqual([row]);
+    const selected=await plan(28800,28801,{effects:true,summons:false,rest:[],craft:false});
+    expect(selected.batches).toEqual([row]);
+    game.world={id:"test"};game.time.advance=async n=>game.time.worldTime+=n;
+    vi.stubGlobal("localStorage",{getItem:()=>null,setItem:vi.fn()});
+    await advance(selected);expect(await batches()).toEqual([]);expect(f.row.spent).toHaveLength(1);
+  }finally{vi.useRealTimers()}
+});
+it("does not refund a committed placement after active storage fails and combat disappears",async()=>{
+  const f=fixture(),{c,flags}=undoFixture(f),hooks={};
+  f.row.spent=[];flags.events=[];flags.turnTracker="enabled";
+  Object.assign(c,{scene:f.scene,round:1,turn:0,combatant:{id:id(71),token:f.t,actor:f.actor}});
+  c.turns=[c.combatant];f.actor.system.hp={value:15,temp:0,max:15};
+  f.action.position=position(f.t);
+  const original=ledger.formRecord;
+  vi.spyOn(ledger,"formRecord").mockImplementation(async value=>{
+    if(value && JSON.parse(value)[0]?.phase==="active")throw Error("active write veto");
+    return original(value);
+  });
+  await expect(execute(f.action,f.user)).rejects.toThrow("active write veto");
+  expect(flags.events.at(-1)).toMatchObject({formBatch:true,phase:"done"});
+  game.combat=null;game.combats=[];game.ready=true;
+  vi.stubGlobal("Hooks",{on:(k,fn)=>{hooks[k]=fn}});
+  vi.useFakeTimers();
+  try{
+    initExpiry();hooks.ready();await vi.advanceTimersByTimeAsync(500);
+    expect(await batches()).toEqual([]);expect(f.row.spent).toHaveLength(1);
+    expect(f.tokens.size).toBe(1);
+  }finally{vi.useRealTimers()}
+});
 it("compensates a refused first placement and never deletes a foreign replacement",async()=>{
   const f=fixture(),create=f.scene.createEmbeddedDocuments;
   f.scene.createEmbeddedDocuments=async()=>[];

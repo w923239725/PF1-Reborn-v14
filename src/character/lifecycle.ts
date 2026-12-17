@@ -5,13 +5,12 @@ import { turnWrite } from "../lab/turn";
 import { confirm, esc, input } from "../spells/display";
 import { character, cn, designated, guard, invalidateHealth, label as t, stamp } from "./actor";
 import type { Actor } from "./actor";
-import { animalStats, companionHP } from "./companion";
+import { animalStats } from "./companion";
 import { aligned, canCross, mapStamp } from "../lab/space";
 import { approval } from "../governance/changes";
 import { visibleSource } from "../governance/registry";
 import { decision } from "../governance/policy";
-import { deriveLink, occupied, syncFollower } from "../core/followers";
-import { healthState } from "../depth/health";
+import { deriveLink, legacyCompanionVitals, occupied, syncFollower } from "../core/followers";
 
 export interface Summon {
   scene:string; token:string; template:string; owner:string; key:string;
@@ -199,8 +198,7 @@ async function synchronize(pet:Actor) {
       return;
     }
     if (rank===old.rank && !old.suspended) return;
-    const dead=healthState(pet)==="dead";
-    const value = dead?pet.system.hp.value:pet.system.hp.value+companionHP(rank,pet.system.rulings)-companionHP(old.rank,pet.system.rulings);
+    const {value,dead}=legacyCompanionVitals(pet,rank);
     checkGM();
     if (!await pet.update({"system.bond.rank":rank,"system.hp.value":value,...invalidateHealth,
       ...(dead && {"system.survival.dead":true}),

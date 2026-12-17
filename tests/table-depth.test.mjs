@@ -6,7 +6,7 @@ import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, 
 import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
 import { dueLabels, treat, undoDepth, view } from "../src/depth/service";
 import { concentration, focusForm, resolveFocus } from "../src/depth/concentration";
-import { healthState, highlight, manualMax, profile, restVitals, syncCon } from "../src/depth/health";
+import { healthState, highlight, manualMax, profile, restRisk, restVitals, syncCon } from "../src/depth/health";
 import { restPatch } from "../src/character/sheet";
 import { difficulty } from "../src/lab/actions";
 import { activeHold, recordedHold } from "../src/lab/relations";
@@ -358,6 +358,31 @@ it("keeps odd manual NPC drain integral and applies injury and negative level pe
   expect(injured.values).toMatchObject({attack:base.values.attack-2,ref:base.values.ref-2,
     ac:base.values.ac-1,hp:base.values.hp-5,cmd:base.values.cmd-3});
 });
+it.each(["npc","familiar","companion"])("P16.8A M4 keeps DEX damage in flat and flat-touch AC for a high-DEX %s",async kind=>{
+  const {a,b}=fixture();
+  Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  const {CreatureData}=await import("../src/models");
+  b.type="npc";
+  const raw={...copy(b.system),build:null,npcScores:{con:12,dex:20},damage:{count:1,faces:6,flat:1},
+    defenses:{touch:15,flat:12,flatTouch:10},attack:{base:4,cmb:5},ac:17};
+  if(kind!=="npc") raw.masterLink=deriveLink(a,{master:a.id,kind,offset:4,growth:7,evolutionPoints:0});
+  const prepare=(damage,drain)=>{
+    const source=copy(raw);
+    source.abilityDamage.dex=damage;
+    source.abilityDrain.dex=drain;
+    b.system=copy(source);
+    CreatureData.prototype.prepareDerivedData.call({parent:b,_source:source});
+    const {ac,defenses:{touch,flat,flatTouch}}=b.system;
+    return [ac,touch,flat,flatTouch];
+  };
+  const clean=prepare(0,0);
+  const shift=(normal,denied)=>clean.map((value,i)=>value-(i<2?normal:denied));
+  expect(prepare(3,0)).toEqual(shift(1,1));
+  expect(prepare(0,4)).toEqual(shift(2,0));
+  expect(prepare(3,4)).toEqual(shift(3,1));
+  const dex=kind==="companion"?16:20;
+  expect(prepare(3,dex-8)).toEqual(shift(kind==="companion"?5:7,2));
+});
 it("suppresses existing combat drain only during the originating ward and never revives it in a different fight",()=>{
   const {start,c,turns,a}=fixture();start();
   const p=turns[0];
@@ -527,6 +552,27 @@ it.each(["dying","bleeding","save","affliction"])("stops the clock before an uns
   await expect(planTime(100,28900,{rest:[a.id],effects:false,summons:false,craft:false})).rejects.toThrow("Blocked");
   expect(game.time.advance).not.toHaveBeenCalled();
   expect(()=>campPlan({...choice,ids:choice.ids.slice(1)})).not.toThrow();
+});
+it("P16.8A M3 blocks long rest and camp on a round-based poison still present after combat",async()=>{
+  const {a,c,choice,confirm,start}=fixture();start();
+  const now=game.time.worldTime,until=now+28800;
+  const poison=affliction("round");
+  Object.assign(poison.entry,{kind:"poison",name:"Venom"});
+  c.round=1000;
+  a.system.survival=applyTreatment(snapshot(a),poison,{now,combat:c.id,round:c.round,turn:"1000:0"},opts).survival;
+  game.combats=[];game.combat=null;
+
+  expect.soft(restRisk(a,until)).toEqual({at:now,reason:"Venom"});
+  expect.soft(()=>restPatch(a,until,a.system.hp.value)).toThrow("Blocked");
+  await expect.soft(planTime(now,until,{rest:[a.id],effects:false,summons:false,craft:false})).rejects.toThrow("Blocked");
+  expect.soft(()=>campPlan(choice)).toThrow("Blocked");
+  expect(confirm).not.toHaveBeenCalled();
+  expect(game.time.advance).not.toHaveBeenCalled();
+  expect(a.update).not.toHaveBeenCalled();
+
+  a.system.survival.afflictions=[];
+  expect(restRisk(a,until)).toBeUndefined();
+  expect(()=>campPlan(choice)).not.toThrow();
 });
 it("identifies the first rest interruption independently of selection order",async()=>{
   const {a,b,choice}=fixture();

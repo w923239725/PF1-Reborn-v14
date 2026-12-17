@@ -2,9 +2,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { character } from "../src/character/actor";
 import { callParty } from "../src/depth/party";
 import { initialSurvival, zeros } from "../src/depth/rules";
-import { modifiers, readOnlyModifiers, treat, view } from "../src/depth/service";
+import { modifiers, readOnlyModifiers, treat, view, undoDepth } from "../src/depth/service";
 import { events } from "../src/lab/battle-state";
-import { reverse } from "../src/lab/battle-ledger";
+import { careChange, commit, reverse } from "../src/lab/battle-ledger";
+import { start } from "../src/lab/battle";
+import { activeTurn } from "../src/lab/turn";
+import { snapshot } from "../src/depth/rules";
 import { defaultLoadout } from "../src/rules/loadout";
 import { liveGrants, pool } from "../src/spells/effects";
 
@@ -152,7 +155,64 @@ it("lets a GM cancel a read-only save at the omission warning before rolling",as
   expect(c.getFlag(scope,"events")).toHaveLength(1);
   expect(a.system.negativeLevels).toEqual({temp:1,permanent:0});
 });
+it.each(["save","negativeSave"])("resolves %s after confirming omission with the tracker off and can undo",async kind=>{
+  const {a,c,p,confirm,roll}=fixture();
+  delete c.flags[scope].turnTracker;
+  if(kind==="save")a.system.survival.afflictions=[{id:id(10),kind:"poison",name:"Poison",onset:0,unit:"round",interval:1,
+    save:"ref",dc:16,cures:1,target:"hp",amount:3,next:2,successes:0,combat:c.id}];
+  else {a.system.negativeLevels.temp=1;a.system.survival.saves=[{at:100,dc:15}]}
+  const before=structuredClone(a.system);
+  await treat(view(a),kind==="save"?{kind,id:id(10)}:{kind});
+  expect(confirm.mock.calls[0][0].content).toMatch(/omits one-use/i);
+  expect(roll).toHaveBeenCalledOnce();expect(pool(liveGrants(c,p.id),"guidance").amount).toBe(1);
+  if(kind==="save")expect(a.system.hp.value).toBe(6);
+  else expect(a.system.negativeLevels.permanent).toBe(1);
+  await undoDepth(a);expect(a.system).toEqual(before);
+  expect(c.getFlag(scope,"turnTracker")).toBeUndefined();
+});
+it("allows the GM's hidden disabled combatant to spend a standard action privately and undo",async()=>{
+  const {a,c,p,player}=fixture();
+  a.system.hp.value=0;p.token.hidden=true;p.hidden=true;
+  foundry.documents.Combat=class {};
+  const {declare}=await import("../src/lab/combat");
+  const {activeTurn}=await import("../src/lab/turn");
+  await declare(activeTurn(),"standard");
+  expect(a.system.hp.value).toBe(-1);
+  expect(c.getFlag(scope,"events").at(-1)).toMatchObject({private:true,targets:[],source:"",changes:[]});
+  await reverse(c,events(c).at(-1).id);
+  expect(a.system.hp.value).toBe(0);
+  game.user=player;expect(activeTurn()).toBeNull();
+});
 
+it("restores the exact sparse non-HP token overrides after a cleansing spell",async()=>{
+  const {a,c,p}=fixture(),t=p.token;
+  a.isToken=true;a.hasPlayerOwner=false;a.token=t;t.actorLink=false;
+  t.parent.tokens.get=k=>k===t.id?t:undefined;
+  a.system.abilityDamage.str=3;a.system.abilityDamage.dex=2;a.system.survival.bleed=1;
+  a.system.timed.entries=[{id:id(74),kind:"condition",key:"blind",level:1,end:200}];
+  t.baseActor={...a,system:structuredClone(a.system)};t.baseActor.system.abilityDamage.dex=0;
+  const raw={system:{abilityDamage:{dex:2}}},prior=structuredClone(raw.system);
+  t.delta={toObject:()=>structuredClone(raw)};t.toObject=()=>({delta:t.delta.toObject()});
+  t.update=async patch=>{
+    for(const [path,v] of Object.entries(patch)){
+      const key=path.slice(6);
+      if(!key.startsWith("system.")){await a.update({[key]:v});continue}
+      const parts=key.split(".").slice(1),field=parts.pop();
+      const parent=parts.reduce((o,k)=>o[k]??={},raw.system);
+      if(field.startsWith("-="))delete parent[field.slice(2)];
+      else parent[field.replace(/^==/,"")]=structuredClone(v);
+    }
+    a.system=structuredClone(t.baseActor.system);
+    for(const [key,v] of Object.entries(raw.system))a.system[key]=typeof v==="object"?{...a.system[key],...v}:v;
+    return t;
+  };
+  const turn=activeTurn(),e=start(turn,p,[p],"ruling"),v=snapshot(a);
+  v.abilityDamage={...zeros};v.survival.bleed=0;
+  const d=careChange(p,v);d.timers={before:a.system.timed.entries,after:[]};e.changes=[d];
+  await commit(turn,e);expect(a.system.timed.entries).toEqual([]);
+  await reverse(c,e.id);
+  expect(raw.system).toEqual(prior);
+});
 it("seals a non-combat death and requires explicit revival after the cause is gone",async()=>{
   const {a,confirm,roll}=fixture();
   game.combat=undefined;game.combats=[];

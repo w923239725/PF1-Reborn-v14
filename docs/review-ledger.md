@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.31** | **P16.8A-CoreConsistency 返工** | 闭环 `v1.4.30` 审查指出的全部 `P16.8A-H1`～`H5`（战斗防死结界回归单一真源移除墙钟比较、`castingIssue()` 纳入 `passiveConditions(a)` 昏迷/震慑、`time/panel.ts` 原生推进区间写完出队且单条失败不阻塞后续、战外/关追踪玩家回执持久化并对称撤回 `minimumNonlethal` 与 `survival.dead`、`pf1-reborn-creatures-core` 升至 `1.1.0` 且 `minimum: "1.4.30"`）、`P16.8A-M1`～`M8`（战外按秒变形纳入受控跳过与扎营豁免、`printedProfiles()` 透传 `ability`、`restRisk()` 纳入按轮毒药、NPC/魔宠/伙伴措手不及 AC 保留敏伤罚值、DR 去重与 17 条超限双语阻断、旧 `bond` 按真实伤情差额同步、关追踪确认豁免走私有战斗记录、战内召唤提交前落中间阶段防删战斗误返位）及 `P16.8A-L1`/`L2`/`L4`（新增 45 项回归及 14.360 八组双端真机复验；`L3` 留归 `P16.8B`） | 85 文件 / 3,112 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 待审核 |
 | **v1.4.30** | **P16.8A-CoreConsistency** | 跨阶段一致性清零上篇（时钟/到期真源 + 召唤不返位原典裁决 + 生物契约扩容与实例类型 + 生死/资格/一次性来源与生存精度闭环）：统一 `time/panel.ts` 跳过/勾选/自然推进与 `effects`/`warded`/`sight`/`hud` 单一到期真源（扎营不清召唤、回拨不复活已结算项）；召唤返位收敛为仅取消/补偿/GM 战斗撤销退位（`AUD-DEC-01`）；扩展 `forms/contract.ts` 可选字段（`trip`/`ability`/`defenseArray`/`sr`/`criticalImmune`/`speeds`）、补全 239 条召唤映射实例 `creatureType`（`F-07`）并同步核心生物包与 `hashes.json`；根治 `F-01`～`F-06`、`G-01` 与 `AUD-BUG-10`（负级致死持久化、死魔宠/死伙伴不随涨血或升级复活、早操双次资格复核、医疗术清属性伤/毒病/失明保留吸取与负级并可撤回、神导术一次消耗不白嫖、0 HP 标准动作 -1 HP、长休/扎营濒死流血途中豁免前置停顿及 4 处精确规则修正） | 85 文件 / 3,067 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.29** | **P16.5B-CoreBestiary 返工** | 闭环 `v1.4.28` 强制双盲脱敏终审全部 9 项：`P16.5B-H1`（独立模块 `OGL-1.0a.txt` 分节列出 `Designation of Open Game Content` 与 `Designation of Product Identity`，完整 16 条 §15 收敛至 `section15.txt` 单一事实来源并由 `validate-creatures.mjs` 逐行比对）、`P16.5B-M1`～`M6`（移除硬编码模块 ID 改按通用 `replacesPacks` + `(name, mode)` 与 P10 整包禁用回退并支持传递替代链、紫菌触手主攻判定、海豚/虎鲸纯游泳水生门禁、强化召唤联动变体 CON DC/双手 1.5×/灵巧反超/`agileManeuvers`、召唤实例摘要剔除传送/跨界/再召/许愿、原牛保留野兽形态 II/自然变身）及 `P16.5B-L1`～`L2`（超大型风元素飞行 120 尺、清理运行环境端口字样）（新增 20 项回归） | 83 文件 / 3,006 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | 已验收封板 |
 | **v1.4.28** | **P16.5B-CoreBestiary** | 核心 173 只纯 OGL 脱敏生物独立 P10 扩展模块 `pf1-reborn-creatures-core`（独立版本 1.0.0，`priority: 100`）：覆盖 B1–B4（165/3/3/2，0 条 B5/B6）、359 条用途映射（召怪 95/95、自然盟友 90/90、形态 69、动物伙伴 31、魔宠 20）、25 条变体规则（13 种独立变体机械差量：巨蚁工蚁/雄蚁、10 种 Mephit、Pixie）、全量映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖）、模块发行层内嵌完整 `OGL-1.0a.txt` 与 Bestiary 1–4 §15 声明、全量接入 `npm run validate:creatures` 强校验并固化 173 条规范 `contentId` + 纯数据 SHA-256 摘要基线（需强制高级子模型双盲脱敏与脱版权终审） | 83 文件 / 2,986 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | **需返工** |
@@ -84,6 +85,19 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.31 · P16.8A-CoreConsistency 第一轮审查收口补丁
+- **交付版本**：`v1.4.31`（独立生物模块 `pf1-reborn-creatures-core` 升至 `1.1.0` 且 `minimum: "1.4.30"`，独立样板保持 `1.0.0`；基于 `844f33e`，请用 `git diff 844f33e..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.4.30` 审查全部 5 High + 8 Medium + 3 可顺手收口 Low，`L3` 留归 `P16.8B`）**：
+  - `P16.8A-H1`～`H5`：战斗绑定型防死结界回归轮次/事件/取消单一真源、不再由墙钟静默开关；早操 `castingIssue()` 纳入 `passiveConditions(a)` 昏迷/震慑；`time/panel.ts` 原生推进区间写完才出队、不跨越主动跳过时段且单条写入失败不阻塞后续区间；战外及关追踪玩家攻击回执持久化并对称撤回 `minimumNonlethal` 与 `survival.dead`（不复制完整生存快照、拒绝覆盖后续改值）；核心生物包 `module.json` 升至 `1.1.0` 与 `minimum: "1.4.30"`；
+  - `P16.8A-M1`～`M8`：战外按秒变形纳入受控跳过与扎营豁免；`printedProfiles()` 透传 `ability`（不重复加算印刷命中，兼容强化力量反超）；`restRisk()` 纳入按轮折磨作为立即风险；NPC/魔宠/动物伙伴措手不及 AC 同步保留敏伤罚值；合法等价 DR 合并取高、超 16 种条件双语明确阻断不截断；旧 `bond` 伙伴同步与撤级预览计入 CON 损伤/吸取/负向等级；关追踪时 GM 确认豁免走可撤回私有战斗记录且不耗神导术；战内召唤在提交战斗前先落中间阶段凭据，删战斗不再误返位；
+  - `P16.8A-L1`/`L2`/`L4`：隐藏 0 HP 当前行动者支持 GM 私下登记标准动作；更新 `see-invisibility` 早操预览文案；医疗术撤回恢复独立棋子原有稀疏 Delta 继承；版本统一 `1.4.31`（兼容 `1.4.30`），新增 `RELEASE_NOTES_v1.4.31.md`，未触碰 `P16.8B`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 85 个测试文件、**3,112 项全部通过**（较 `v1.4.30` 新增 45 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 与 LevelDB 173/173 回读一致；Foundry 14.360 八组无头双端真机复验全通过（含故障注入与重载撤回、临时服/浏览器/目录已清）；Gemini 4 Neon 二次只读复核放行。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [需返工] v1.4.30 · P16.8A-CoreConsistency（时钟/到期真源 + 召唤不返位 + 生物契约扩容 + 生死/资格/生存精度）
 - **交付版本**：`v1.4.30`（基于 `536664e`；请用 `git diff 536664e..HEAD` 核验）

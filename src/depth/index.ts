@@ -79,7 +79,6 @@ export function initDepth() {
       const s=a.system.survival;
       if (!s) continue;
       try {
-        if (s.ward) a.reset();
         if (s.ward || a.system.timed.entries.length) a.render(false);
         if (delta>0 && (s.saves.length || s.afflictions.length)) due(a);
       } catch(error) {report(error);}

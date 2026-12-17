@@ -17,6 +17,7 @@ export const turnText = (key: string) => game.i18n.localize(`Reborn.Turn.${key}`
 export const turnWrite = singleWriter();
 
 export interface ActiveTurn {
+  untrackedSave?:true;
   combat: foundry.documents.Combat;
   token: LabToken;
   actor: foundry.documents.Actor;
@@ -26,12 +27,12 @@ export interface ActiveTurn {
   state: Turn;
 }
 
-export function activeTurn(): ActiveTurn | null {
+export function activeTurn(allowSave=false): ActiveTurn | null {
   const combat = game.combat;
   const current = combat?.combatant;
   const token = current?.token;
   const enabled = combat?.getFlag(scope, "turnTracker");
-  if (!combat?.started || !combat.active || !enabled || !current || current.defeated || !readyForPrivate(combat) ||
+  if (!combat?.started || !combat.active || !enabled && !(allowSave && game.user.isGM) || !current || current.defeated || !readyForPrivate(combat) ||
       !token?.actor || token.actor.type==="hazard" || token.actor.type==="loot" || token.parent !== game.scenes.active ||
       (!game.user.isGM && (token.hidden || current.hidden || !token.actor.isOwner))) return null;
   const key = turnKey(combat,current.id);
@@ -44,16 +45,17 @@ export function activeTurn(): ActiveTurn | null {
   }
   const identity = `${combat.id}:${enabled}:${key}:${token.id}:${token.actor.id}:${token.level??""}:${token.elevation}:${combat.getFlag(scope,"orderRevision")??""}`;
   const stamp = `${identity}:${state.revision}`;
-  return { combat, token, actor: token.actor, key, identity, stamp, state };
+  return { combat, token, actor: token.actor, key, identity, stamp, state, ...(!enabled && {untrackedSave:true as const}) };
 }
 
-export function requireTurn(stamp: string): ActiveTurn {
-  const turn = activeTurn();
+export function requireTurn(stamp: string,allowSave=false): ActiveTurn {
+  const turn = activeTurn(allowSave);
   if (!turn || turn.stamp !== stamp) throw new LabError("StaleTurn");
   return turn;
 }
 
 export function canSpend(turn: ActiveTurn, kind: Action) {
+  if (turn.untrackedSave) return false;
   const member = turn.combat.turns.find(p => p.token === turn.token);
   const { entries } = turn.state;
   if (!budget(entries)[kind]) return false;

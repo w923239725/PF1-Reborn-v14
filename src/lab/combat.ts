@@ -8,7 +8,7 @@ import {
 } from "./turn";
 import type { ActiveTurn, Intent } from "./turn";
 import { archive, battleMenu, costFor, finish, quickStrike, recover, signature, start } from "./battle";
-import { disabled, member, participants, pending, statuses, undoCandidate } from "./battle-state";
+import { actingMember, disabled, participants, pending, statuses, undoCandidate } from "./battle-state";
 import { castMenu, checkMenu, manageEffects } from "../spells/cast";
 import { canSpend } from "./turn";
 import { deviceMenu, undoDevice } from "../spells/device-panel";
@@ -90,8 +90,9 @@ async function perform(intent: Intent, message?: LabMessage, external=false) {
       if (!route) throw new LabError("InvalidTurn");
       await travel(live, kind, route);
     } else if (kind==="standard" && live.actor.system.hp.value===0) {
-      const p=member(live.combat,live.combat.combatant!.id);
+      const p=actingMember(live.combat);
       const event=start(live,p,[],"ruling");
+      event.private=true;
       event.summary=turnText(kind);
       await finish(live,signature(live),event,costFor(live,p,event,kind));
     } else await record(live, kind);

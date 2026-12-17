@@ -1,5 +1,5 @@
 import { checkGM, report, requireDirector, scope } from "./authority";
-import { events, member, pending, undoCandidate } from "./battle-state";
+import { actingMember, events, member, pending, undoCandidate } from "./battle-state";
 import type { Change, Combat, Event, Participant } from "./battle-state";
 import { LabError } from "./settlement";
 import { requireTurn } from "./turn";
@@ -75,8 +75,12 @@ async function store(c: Combat, log: Event[], cost?: { key: string; state: Turn 
   }
 }
 
-function subject(c: Combat, delta: Change, undo = false) {
-  const p = undo ? c.turns.find(t => t.id === delta.id) : member(c, delta.id);
+function participant(c:Combat,e:Event,id:string) {
+  return e.kind==="ruling" && e.private && !e.targets.length && e.source===id && id===c.combatant?.id
+    ?actingMember(c):member(c,id);
+}
+function subject(c: Combat, e:Event, delta: Change, undo = false) {
+  const p = undo ? c.turns.find(t => t.id === delta.id) : participant(c,e,delta.id);
   if (!p?.token || !currentToken(p.token) || !p.actor || p.token.actor !== p.actor || p.token.parent !== game.scenes.active) {
     throw new LabError("Conflict");
   }
@@ -101,9 +105,52 @@ function watchTokens(c:Combat,e:Event) {
   };
 }
 
+const careKeys=["survival","abilityDamage","abilityDrain","negativeLevels","nonlethal","timed"] as const;
+function rememberOverrides(p:Participant,d:Change) {
+  if (p.token.actorLink || !d.care) return;
+  const raw=p.token.delta.toObject().system;
+  d.overrides={};
+  for (const key of careKeys) {
+    if (key==="timed"?!d.timers:equal(d.care.before[key],d.care.after[key])) continue;
+    d.overrides[key]=structuredClone(raw?.[key]??null);
+  }
+}
+function careFields(p:Participant,d:Change,undo:boolean,patch:Record<string,unknown>) {
+  if (!d.care) return;
+  const fields=vitalPatch(undo?d.care.before:d.care.after);
+  delete fields["system.hp.value"];
+  if (!d.overrides) {
+    Object.assign(patch,fields);
+    if (d.timers) patch["system.timed.entries"]=undo?d.timers.before:d.timers.after;
+    return;
+  }
+  if (p.token.actorLink || !p.token.baseActor) throw new LabError("Conflict");
+  const own=p.token.delta.toObject().system;
+  for (const key of careKeys) {
+    if (!Object.hasOwn(d.overrides,key)) continue;
+    const prior=d.overrides[key];
+    if (!undo) {
+      if (!equal(own?.[key]??null,prior)) throw new LabError("Conflict");
+      if (key==="timed") patch["system.timed.entries"]=d.timers!.after;
+      else patch[key==="survival"?"system.==survival":`system.${key}`]=d.care.after[key];
+      continue;
+    }
+    // Removing an override must reveal the original value, not a later
+    // prototype edit. Partial local objects must keep their sparse shape.
+    const base=p.token.baseActor.system[key];
+    const restored=prior && typeof prior==="object" && typeof base==="object"?{...base,...prior}:prior??base;
+    const expected=key==="timed"?{entries:d.timers!.before}:d.care.before[key];
+    if (!equal(restored,expected)) throw new LabError("Conflict");
+    patch[`system.${prior===null?"-=":"=="}${key}`]=prior;
+  }
+}
+function restoredOverrides(p:Participant,d:Change) {
+  const own=p.token.delta.toObject().system;
+  return careKeys.every(k=>!Object.hasOwn(d.overrides!,k) || equal(own?.[k]??null,d.overrides![k]));
+}
 function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
   guard(c);
-  const p = subject(c, d, undo);
+  const p = subject(c, e, d, undo);
   const head = p.actor.getFlag(scope, "m1Head");
   const mark = marker(p, e.id);
   if (undo && e.phase !== "done" && (mark === "undone" || mark == null)) return;
@@ -128,12 +175,7 @@ function prepare(c: Combat, e: Event, d: Change, undo: boolean) {
     [`${path}.m1Head`]: undo ? d.previous??null : e.id,
     [`${path}.labHead`]: null
   };
-  if (d.care) {
-    const fields=vitalPatch(undo?d.care.before:d.care.after);
-    delete fields["system.hp.value"];
-    Object.assign(patch,fields);
-  }
-  if (d.timers) patch["system.timed.entries"]=undo?d.timers.before:d.timers.after;
+  careFields(p,d,undo,patch);
   if (d.hp) patch[`system.hp.${restoreHP ? "-=value" : "value"}`] = restoreHP ? null : value;
   if (d.temp) patch[`system.hp.${restoreTemp ? "-=temp" : "temp"}`] = restoreTemp ? null : temp;
   return { p, patch, value, temp, status };
@@ -144,10 +186,11 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
   if (!prepared) return;
   const { p, patch, value, temp, status } = prepared;
   const saved = await writeHealth(p.token, p.actor, patch);
-  const live = subject(c, d, undo);
+  const live = subject(c, e, d, undo);
   if (!saved || live.token!==p.token || live.actor.system.hp.value !== value || live.actor.system.hp.temp !== temp ||
       (d.care && !equal(snapshot(live.actor),undo?d.care.before:d.care.after)) ||
       (d.timers && !equal(timers(live.actor),undo?d.timers.before:d.timers.after)) ||
+      (undo && d.overrides && !restoredOverrides(live,d)) ||
       marker(live, e.id) !== status || (live.actor.getFlag(scope, "m1Head") ?? null) !== (undo ? d.previous??null : e.id)) {
     throw new LabError("Uncertain");
   }
@@ -160,14 +203,20 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const verifyTokens=watchTokens(c,event);
   if (event.trap && (!event.private || trapActor(event.trap).system.hazardKey!==event.trap.before)) throw new LabError("Conflict");
   if (event.magic) await ensureSettled();
-  requireTurn(turn.stamp);
+  if (turn.untrackedSave) {
+    requireDirector();
+    if (cost || event.cost || event.kind!=="ruling" || event.magic || event.trap || event.technique ||
+        event.uses?.length || event.changes.length!==1 || !event.changes[0].care ||
+        event.changes[0].id!==event.source) throw new LabError("Blocked");
+  }
+  requireTurn(turn.stamp,turn.untrackedSave);
   if (pending(c) || events(c).some(e => e.id === event.id)) throw new LabError("Pending");
   verifyTokens("Conflict");
   const slot = reservation(c, event, false);
   chargeState(c,event,false);
   checkUse(c,event,false);
   if (cost?.state.entries.at(-1)?.kind==="standard") {
-    const source=member(c,event.source),a=source.actor;
+    const source=participant(c,event,event.source),a=source.actor;
     const own=event.changes.find(d=>d.id===source.id);
     if (a.system.hp.value===0 && healthState(a)==="disabled" && (own?.hp??0)<=0) {
       const d=own??change(source,a.system.hp);
@@ -189,14 +238,17 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   }
   if (new Set(event.changes.map(d => d.uuid)).size !== event.changes.length) throw new LabError("Manual");
   for (const d of event.changes) {
-    const a=member(c,d.id).actor;
+    const target=participant(c,event,d.id),a=target.actor;
     if (a.system.survival && (d.hp || incoming.has(d.id) || d.care)) {
       const prior=d.care?.before??snapshot(a),next=d.care?.after??structuredClone(prior);
       if (!d.care) changeHP(next,d.hp);
       if (!d.care || d.hp<0 || incoming.has(d.id)) sealDeath(a,prior,next,incoming.get(d.id));
       if (prior.nonlethal!==next.nonlethal || !equal(prior.survival,next.survival)) d.care={before:prior,after:next};
     }
-    if (d.care) requireDirector();
+    if (d.care) {
+      requireDirector();
+      rememberOverrides(target,d);
+    }
     if (d.care && !event.private) {
       const visibility=game.settings.get("core","messageMode");
       cardMode(event,visibility);
@@ -219,7 +271,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     if (profile(actor,after,levels).status==="dead") incapacitated.push(id);
   }
   for (const [i,d] of event.changes.entries()) {
-    const actor=member(c,d.id).actor,value=before[i].value+d.hp;
+    const actor=participant(c,event,d.id).actor,value=before[i].value+d.hp;
     if (value<0 || (d.care?.after.nonlethal??actor.system.nonlethal)>value ||
         d.care && ["unconscious","dead"].includes(profile(actor,d.care.after).status)) incapacitated.push(d.id);
   }
@@ -248,7 +300,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const completed:Event[]=[...log,{...event,phase:"done"}];
   preflightForms(c,completed,resize);
   await secure(c,event);
-  requireTurn(turn.stamp);
+  requireTurn(turn.stamp,turn.untrackedSave);
   verifyTokens("Conflict");
   const phase = event.changes.length || event.magic || event.trap || resize.size ? "applying" : "done";
   const checks=tokenChecks.get(c)??new Map<string,typeof verifyTokens>();
@@ -268,7 +320,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
     }
     for (const [i, d] of event.changes.entries()) {
       verifyTokens("Pending");
-      const live=subject(c,d).actor.system.hp;
+      const live=subject(c,event,d).actor.system.hp;
       if (live.value !== before[i].value || live.temp !== before[i].temp || live.max !== before[i].max ||
           c.round !== event.clock.round || c.turn !== event.clock.turn) throw new LabError("Pending");
       await apply(c, event, d, false);

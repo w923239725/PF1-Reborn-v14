@@ -109,12 +109,16 @@ const twoHanded=new Set(["longspear","spear","glaive","greatclub","greataxe","gr
 // Printed totals already include size, feats, enhancement and ability modifiers.
 export function printedProfiles(r:RecordData,augment:boolean) {
   const profiles:Scheme[]=[];
+  const {str,dex}=r.abilities;
   const attackUp=augment?strengthGain(r,"weaponFinesse"):0;
+  const finesseCrossover=augment && str!==null && mod(str)<=mod(dex) && mod(str+4)>mod(dex) &&
+    r.feats.some(f=>f.ref==="weaponFinesse");
   for (const [group,g] of r.attacks.entries()) for (const [i,a] of g.actions.entries()) {
     const [d,...extra]=a.damage;
     if (g.mode!=="melee" || a.touch || !d?.dice || !d.faces || d.energy) continue;
     const weak=a.natural && secondary.has(a.kind) && g.actions.length>1;
-    const str=r.abilities.str;
+    const annotated=a.natural && (a.ability==="str" || a.ability==="dex")?a.ability:"manual";
+    const ability=annotated==="dex" && finesseCrossover?"str":annotated;
     const boost=augment && str!==null;
     const enhance=a.enhancement??0;
     // A one-handed weapon can be wielded with two hands; use the printed pre-enhancement bonus.
@@ -124,7 +128,7 @@ export function printedProfiles(r:RecordData,augment:boolean) {
     const damage=(n:number)=>Math.floor(mod(n)*(mod(n)<0?1:factor));
     const routine=Array.from({length:a.count},()=>a.hits.map(n=>n-a.hits[0])).flat();
     profiles.push({id:`creatureHit${group}${String(i).padStart(4,"0")}`,name:label(a.kind),style:a.natural?weak?"secondary":"natural":"main",
-      ability:"manual",type:physical(a.kind),bonus:a.hits[0]+attackUp-enhance,count:d.dice,faces:d.faces,
+      ability,type:physical(a.kind),bonus:a.hits[0]+attackUp-enhance,count:d.dice,faces:d.faces,
       flat:d.flat+(boost?damage(str+4)-damage(str):0)-enhance,threshold:a.threshold??20,multiplier:a.multiplier??2,
       reach:5,minimum:5,range:0,enhancement:enhance,tags:[],group:`routine${group}`,routine,
       parts:extra.flatMap(p=>p.energy && p.dice && p.faces?[{type:p.energy,count:p.dice,faces:p.faces,flat:p.flat}]:[]),

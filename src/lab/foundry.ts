@@ -1,9 +1,9 @@
-import { LabError, plan, remaining, testLoss, undoValue } from "./settlement";
+import { attackVitals, LabError, plan, remaining, testLoss, undoValue } from "./settlement";
 import { missed, quick } from "../chronicle/record";
-import { checkGM, report, scope, writer } from "./authority";
+import { checkGM, report, requireDirector, scope, writer } from "./authority";
 import { issuedSummon } from "../forms/batches";
 import { writeHealth } from "./health-write";
-import type { Receipt, Snapshot } from "./settlement";
+import type { HealthWrite, Receipt, Snapshot } from "./settlement";
 import { adjudicate, attackFacts, breakdown, localReport } from "./attack";
 import { resolveAttack } from "../rules/attack";
 import type { AttackMode } from "../rules/attack";
@@ -11,13 +11,14 @@ import { readMode, rollAttack } from "./rolls";
 import { isDamageType } from "../rules/mitigation";
 import type { DamageType } from "../rules/mitigation";
 import { attackIntent, turnWrite as run } from "./turn";
-import { participants, pending, tactics } from "./battle-state";
+import { participants, pending, statuses, tactics } from "./battle-state";
 import { applyMagic } from "../spells/profile";
 import { mapStamp, rangedAttack, requireLine, spatialLabel } from "./space";
 import { spatialStamp } from "./stamp";
 import { selected } from "../rules/loadout";
 import { veil } from "./relations";
 import { attackDefense, authorityDie, trackHit } from "../defense/resolution";
+import { obscurity } from "../defense/state";
 import { guards } from "../defense/guards";
 import { activeTurn } from "./turn";
 import { start, finish, signature, costFor } from "./battle";
@@ -26,8 +27,10 @@ import { hitChange } from "./battle-ledger";
 import { events } from "./battle-state";
 import { publishAttack } from "./attack";
 import { confirm } from "../spells/display";
-import { handledRequest, readyForPrivate } from "./private-events";
+import { handledRequest, publicParticipant, readyForPrivate } from "./private-events";
 import { emit, notify } from "../lifecycle";
+import { sealDeath } from "../depth/health";
+import { snapshot as vitals } from "../depth/rules";
 
 const flag = `flags.${scope}`;
 const text = (key: string) => game.i18n.localize(`Reborn.Lab.${key}`);
@@ -42,12 +45,16 @@ function snapshot(actor: foundry.documents.Actor, forUndo = false): Snapshot {
   }
   const head = actor.getFlag(scope, "labHead");
   if (head != null && !validId(head)) throw new LabError("Conflict");
-  const { value, temp } = actor.system.hp;
-  if (!Number.isSafeInteger(value) || !Number.isSafeInteger(temp) || temp < 0) throw new LabError("InvalidNumber");
-  const delta = token.delta.toObject().system?.hp;
+  const { hp: { value, temp }, nonlethal = 0, survival } = actor.system;
+  if (!Number.isSafeInteger(value) || !Number.isSafeInteger(temp) || temp < 0 ||
+      !Number.isSafeInteger(nonlethal) || nonlethal < 0 || nonlethal > 1000000) throw new LabError("InvalidNumber");
+  if (survival?.dead !== undefined && survival.dead !== true) throw new LabError("Conflict");
+  const delta = token.delta.toObject().system;
   return {
     target: actor.uuid, hp: value, temp, head: head ?? null,
-    inherited: delta?.value === undefined, tempInherited: delta?.temp === undefined
+    inherited: delta?.hp?.value === undefined, tempInherited: delta?.hp?.temp === undefined,
+    nonlethal, nonlethalInherited: delta?.nonlethal === undefined,
+    dead: survival?.dead, deadInherited: delta?.survival?.dead === undefined
   };
 }
 
@@ -139,7 +146,7 @@ function checkUnused(id: string) {
   }
 }
 
-async function write(actor: foundry.documents.Actor, receipt: Receipt, after: { value: number; temp: number }) {
+async function write(actor: foundry.documents.Actor, receipt: Receipt, before: Snapshot, after: HealthWrite) {
   checkGM();
   const undo = receipt.status === "undone";
   const noDamage = receipt.status === "resolved";
@@ -150,25 +157,40 @@ async function write(actor: foundry.documents.Actor, receipt: Receipt, after: { 
   if (!token) throw new LabError("Invalid");
   const absorbed = receipt.absorbed ?? 0;
   const changeHP = receipt.loss > absorbed;
+  const changeNonlethal = after.nonlethal !== undefined && before.nonlethal !== after.nonlethal;
+  const changeDead = !!receipt.vitals && before.dead !== after.dead;
   const restoreHP = undo && changeHP && receipt.inherited;
   const restoreTemp = undo && absorbed > 0 && receipt.tempInherited;
+  const restoreNonlethal = undo && changeNonlethal && receipt.vitals?.nonlethalInherited;
+  const restoreDead = undo && changeDead;
+  if (changeNonlethal || changeDead) requireDirector();
   if ((restoreHP && token.baseActor?.system.hp.value !== after.value) ||
-      (restoreTemp && token.baseActor?.system.hp.temp !== after.temp)) throw new LabError("Conflict");
-  // Removing the override preserves future prototype changes. A plain numeric
-  // assignment would pin a formerly inherited HP value on the token forever.
+      (restoreTemp && token.baseActor?.system.hp.temp !== after.temp) ||
+      (restoreNonlethal && (!token.baseActor || (token.baseActor.system.nonlethal ?? 0) !== after.nonlethal)) ||
+      (restoreDead && (before.deadInherited || !token.baseActor || token.baseActor.system.survival?.dead !== undefined))) {
+    throw new LabError("Conflict");
+  }
+  // Remove inherited overrides rather than pinning the prototype's current values.
   const patch: Record<string, unknown> = { [`${flag}.labReceipts.${receipt.id}`]: receipt };
   if (!noDamage) patch[`${flag}.labHead`] = head;
   if (changeHP) patch[`system.hp.${restoreHP ? "-=value" : "value"}`] = restoreHP ? null : after.value;
   if (absorbed) patch[`system.hp.${restoreTemp ? "-=temp" : "temp"}`] = restoreTemp ? null : after.temp;
+  if (changeNonlethal) patch[`system.${restoreNonlethal ? "-=" : ""}nonlethal`] = restoreNonlethal ? null : after.nonlethal;
+  if (changeDead) patch[`system.survival.${restoreDead ? "-=dead" : "dead"}`] = restoreDead ? null : true;
   const result = await writeHealth(token, actor, patch);
   const current = token.actor;
   const saved = current && receiptFor(current, receipt.id);
-  const delta = token.delta.toObject().system?.hp;
+  const delta = token.delta.toObject().system;
   if (!result || !current || current.system.hp.value !== after.value || current.system.hp.temp !== after.temp ||
       (current.getFlag(scope, "labHead") ?? null) !== head ||
-      (restoreHP && delta?.value !== undefined) || (restoreTemp && delta?.temp !== undefined) ||
+      (restoreHP && delta?.hp?.value !== undefined) || (restoreTemp && delta?.hp?.temp !== undefined) ||
+      (receipt.vitals && ((current.system.nonlethal ?? 0) !== after.nonlethal || current.system.survival?.dead !== after.dead)) ||
+      (changeNonlethal && delta?.nonlethal !== (restoreNonlethal ? undefined : after.nonlethal)) ||
+      (changeDead && delta?.survival?.dead !== (restoreDead ? undefined : true)) ||
       saved?.inherited !== receipt.inherited || saved.absorbed !== receipt.absorbed ||
       saved.tempInherited !== receipt.tempInherited ||
+      saved.vitals?.before !== receipt.vitals?.before || saved.vitals?.after !== receipt.vitals?.after ||
+      saved.vitals?.nonlethalInherited !== receipt.vitals?.nonlethalInherited ||
       saved?.status !== receipt.status || saved.id !== receipt.id || saved.target !== receipt.target ||
       saved.loss !== receipt.loss || saved.player !== receipt.player || saved.gm !== receipt.gm) {
     throw new LabError("Uncertain");
@@ -202,23 +224,44 @@ async function review(message: LabMessage) {
   return approved;
 }
 
+function combatRoute(request: ReturnType<typeof readRequest>) {
+  const combat = game.combat;
+  const started = !!combat?.started;
+  const tracker = combat?.getFlag(scope, "turnTracker");
+  if (combat && !readyForPrivate(combat)) throw new LabError("Unavailable");
+  if (!request.facts || !combat?.started) return {
+    combat, started, tracker, origin: undefined, recipient: undefined, privateHit: null
+  };
+  const roster = participants(combat);
+  const [origin, ...otherOrigins] = roster.filter(p => p.actor === request.source);
+  const [recipient, ...otherRecipients] = roster.filter(p => p.token === request.token);
+  if (!combat.active || !origin || origin.defeated || !recipient ||
+      otherOrigins.length || otherRecipients.length || !request.facts.mode) throw new LabError("Manual");
+  const route = { combat, started, tracker, origin, recipient };
+  const window = interrupt(combat, origin.id);
+  if (tracker) return { ...route, privateHit: { combat, origin, recipient, window } };
+
+  requireDirector();
+  const current = combat.combatant;
+  if (!current || current.defeated || !roster.some(p => p.id === current.id) ||
+      (combat.scene && combat.scene !== game.scenes.active) ||
+      !publicParticipant(origin) || !publicParticipant(recipient) || window ||
+      veil(combat, origin.id) || veil(combat, recipient.id) || recipient.actor.hasPlayerOwner ||
+      recipient.actor.system.bond || recipient.actor.system.masterLink) throw new LabError("Manual");
+  const { conceal, mirror } = obscurity(combat, origin, recipient, statuses(combat, origin.id).has("blind"));
+  if (conceal || mirror) throw new LabError("Manual");
+  return { ...route, privateHit: null };
+}
+
 async function reviewLocked(message: LabMessage) {
   const preview = readRequest(message);
   const id = message.id;
   checkUnused(id);
   const token = preview.token;
+  const route = combatRoute(preview);
+  const { privateHit } = route;
   const turn=activeTurn();
-  const combat=game.combat;
-  const started=!!combat?.started;
-  if (combat && !readyForPrivate(combat)) throw new LabError("Unavailable");
-  const roster=combat?.started?participants(combat):[];
-  const origin=roster.find(p=>p.actor===preview.source);
-  const recipient=roster.find(p=>p.token===token);
-  const window=origin && combat && interrupt(combat,origin.id);
-  const privateHit=preview.facts && combat && origin && recipient;
-  if (preview.facts && combat?.started && (!privateHit || !preview.facts.mode || roster.filter(p=>p.actor===preview.source).length!==1))
-    throw new LabError("Manual");
-  if (privateHit && (!turn || turn.combat!==combat || origin.defeated)) throw new LabError("Manual");
+  if (privateHit && (!turn || turn.combat!==privateHit.combat)) throw new LabError("Manual");
   const before=privateHit && turn && signature(turn);
   const original=JSON.stringify(preview.facts);
   if (privateHit && preview.facts) {
@@ -226,7 +269,7 @@ async function reviewLocked(message: LabMessage) {
       if (!preview.facts.tactics) throw new LabError("Manual");
       preview.facts.percentile=preview.facts.tactics.percentile=await authorityDie(100);
     }
-    await attackDefense(combat,origin,recipient,preview.facts);
+    await attackDefense(privateHit.combat,privateHit.origin,privateHit.recipient,preview.facts);
   } else if (preview.facts && guards(preview.actor).conceal) throw new LabError("Manual");
   notify(() => declaration(message,preview.source,token,preview.facts?.mode,preview.user.id,game.user.id));
   const ruling = preview.facts && await adjudicate(preview.facts, preview.state, {
@@ -234,7 +277,7 @@ async function reviewLocked(message: LabMessage) {
   });
   if (preview.facts) {
     if (!ruling) return false;
-    if (privateHit && veil(combat,origin.id)==="invisible" &&
+    if (privateHit && veil(privateHit.combat,privateHit.origin.id)==="invisible" &&
         !await confirm(game.i18n.localize("Reborn.Battle.ruling"),game.i18n.localize("Reborn.Battle.breakAttack"))) return false;
   } else {
     const after = remaining(preview.state, testLoss);
@@ -254,13 +297,16 @@ async function reviewLocked(message: LabMessage) {
   {
     const live = readRequest(message);
     checkUnused(id);
+    const current = combatRoute(live);
     if (live.user !== preview.user || live.source !== preview.source || live.token !== token ||
         live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== original ||
-        game.combat!==combat || !!combat?.started!==started) {
+        current.combat !== route.combat || current.started !== route.started || current.tracker !== route.tracker ||
+        current.origin !== route.origin || current.recipient !== route.recipient) {
       throw new LabError("Conflict");
     }
     const result = preview.facts && ruling ? resolveAttack(preview.facts, ruling) : undefined;
     if (privateHit && result && before && turn) {
+      const { origin, recipient, window } = privateHit;
       const e=start(turn,origin,[recipient],"strike");
       e.private=true;
       e.ranged=result.tactics?.ranged??false;
@@ -278,9 +324,17 @@ async function reviewLocked(message: LabMessage) {
       await publishAttack(e,origin.token.name,recipient.token.name,result);
       return true;
     }
-    const receipt = plan(id, game.user.id, live.user.id, preview.state, live.state, result);
+    let sealed: true | undefined;
+    if (result && result.loss > live.state.temp) {
+      const prior = vitals(live.actor);
+      const next = { ...prior, hp: remaining(live.state, result.loss).value, survival: { ...prior.survival } };
+      sealDeath(live.actor, prior, next);
+      sealed = next.survival.dead;
+    }
+    const receipt = plan(id, game.user.id, live.user.id, preview.state, live.state, result, sealed);
     if (result?.mixed && result.override===null) receipt.packets=result.mixed.packets;
-    await write(live.actor, receipt, remaining(live.state, receipt.loss));
+    const after = result ? attackVitals(live.state, result, sealed) : remaining(live.state, receipt.loss);
+    await write(live.actor, receipt, live.state, after);
     if (result?.mixed) await publishAttack({id},preview.source.name,token.name,result);
   }
   return true;
@@ -356,7 +410,7 @@ async function undo(actor: foundry.documents.Actor) {
   const receipt = state.head && receiptFor(actor, state.head);
   if (!receipt || !validId(receipt.player)) throw new LabError("Conflict");
   const after = undoValue(receipt, game.user.id, state);
-  await write(actor, { ...receipt, status: "undone" }, after);
+  await write(actor, { ...receipt, status: "undone" }, state, after);
 }
 
 function addButton(card: Element, label: string, action: () => Promise<void>) {

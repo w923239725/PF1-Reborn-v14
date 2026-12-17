@@ -20,7 +20,7 @@ import { readTemplate, variantSummary } from "./bestiary";
 import { adjustedVariant } from "./variants";
 import { wildKey } from "./batches";
 import { examples, samplePack, sampleRefs } from "./library";
-import { opposed, quantity, smiteHint, templateFor } from "./mechanics";
+import { opposed, quantity, smiteHint, summonDefenses, templateFor, type Template } from "./mechanics";
 import { shapeFor } from "./shapes";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
@@ -90,18 +90,25 @@ export function abilities(a:Actor,user:LabUser,reserved?:string) {
   return {augment,natural,superior,alignment,casts,profiles:a.system.loadout?.profiles?.length??0};
 }
 export type Powers=ReturnType<typeof abilities>;
+function templateDefenseReason(c:Creature,template?:Template) {
+  if (!template) return;
+  const plan=summonDefenses(c,template);
+  if ("blocking" in plan) return plan.blocking==="dr"?
+    say("叠加模板后伤害减免超过 16 种，须由 GM 手裁","Template would exceed 16 distinct DR entries; manual GM ruling required"):
+    say("无法完整表示叠加模板后的防护，须由 GM 手裁","Template defenses cannot be represented in full; manual GM ruling required");
+}
 export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
   const rank=cast.mode==="monster"?c.monster:cast.mode==="ally"?c.ally:undefined;
   const formula=rank && quantity(cast.tier,rank);
   const form=shapeFor(c,cast.mode,cast.tier);
-  const template:ReturnType<typeof templateFor>|undefined=cast.mode==="monster" && c.template?templateFor(p.alignment??"n",opt.template):undefined;
+  const template=cast.mode==="monster" && c.template?templateFor(p.alignment??"n",opt.template):undefined;
   const reason=cast.reason || (!formula && !form?say("不在该档位或形态范围内","Ineligible tier or form"):
     form && !form.meld && form.attacks.length+p.profiles>20?say("保留装备后攻击方案超过 20 项","More than 20 attack profiles with retained gear"):
     formula && (cast.book==="cleric" || template) && !p.alignment?say("请 GM 登记阵营","GM must set alignment"):
     template && opt.template!=="auto" && template!==opt.template?say("模板与阵营冲突","Incompatible template"):
     formula && cast.book==="cleric" && p.alignment && opposed(p.alignment,[...c.subtypes,...(template?[template==="celestial"?"good":"evil"]:[])])?
       say("牧师不能召唤对立阵营","Opposed cleric alignment"):
-    c.aquatic && !opt.water?say("需确认水生环境","Confirm aquatic environment"):undefined);
+    c.aquatic && !opt.water?say("需确认水生环境","Confirm aquatic environment"):formula?templateDefenseReason(c,template):undefined);
   const model=form??c;
   const detail=[c.size,form?`STR ${form.str} / DEX ${form.dex} / CON ${form.con} · ${say("天生护甲","Natural AC")} +${form.armor}`:
     `HP ${c.hp+(p.augment && opt.augment?2*c.hd:0)} · AC ${c.ac} · ${formula??"—"} ${template??""}`,

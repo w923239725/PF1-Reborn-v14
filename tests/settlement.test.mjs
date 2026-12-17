@@ -1,9 +1,41 @@
 import { expect, it } from "vitest";
 import { plan, remaining, requireWriter, singleWriter, undoValue } from "../src/lab/settlement";
+import { resolveAttack } from "../src/rules/attack";
 
 const initial = { target: "Scene.A.Token.one.Actor.npc", hp: 10, temp: 0, tempInherited: true, head: null, inherited: true };
 const applied = { ...initial, hp: 8, head: "request1", inherited: false };
 const receipt = plan("request1", "gm", "pc", initial, initial);
+
+function strike(flat) {
+  return resolveAttack({
+    die: 14, base: 5, ac: 12, morale: 0, markedMorale: 0, marked: false, mode: "normal",
+    pool: {
+      profile: { count: 1, faces: 6, flat, extraD6: 0, threshold: 20, multiplier: 2 },
+      confirmation: 11, groups: [[4], [3]], extra: []
+    }
+  }, { die: 14, adjustment: 0, damage: null });
+}
+
+it("plans an undoable receipt for the minimum nonlethal hit even with zero HP loss", () => {
+  const saved = plan("strike", "gm", "pc", initial, initial, strike(-4));
+  expect(saved).toMatchObject({
+    status: "applied", loss: 0, absorbed: 0, attack: { hit: true, minimumNonlethal: true }
+  });
+});
+
+it("checks the saved post-attack HP after reload while keeping pre-change attack receipts undoable", () => {
+  const attack = strike(-2);
+  const legacy = {
+    id: "request1", gm: "gm", player: "pc", target: initial.target,
+    status: "applied", inherited: true, loss: 2, attack
+  };
+  expect(undoValue(legacy, "gm", applied)).toMatchObject({ value: 10, temp: 0 });
+
+  const saved = JSON.parse(JSON.stringify(plan("request1", "gm", "pc", initial, initial, attack)));
+  expect(undoValue(saved, "gm", applied)).toMatchObject({ value: 10, temp: 0 });
+  expect(() => undoValue(saved, "gm", { ...applied, hp: 9 })).toThrow("Conflict");
+});
+
 it("does not copy GM-only notes or immunity information into shared receipts",()=>{
   const attack={loss:2,hit:true,notes:["hidden source"],confirmed:true,criticalImmune:true,uses:[]};
   expect(plan("request1","gm","pc",initial,initial,attack).attack).toEqual({loss:2,hit:true,uses:[]});

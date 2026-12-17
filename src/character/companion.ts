@@ -37,7 +37,9 @@ export function animalStats({rank,growth}:Pet,body?:Body,injuries:Partial<Injuri
   score.dex+=body?.dex??0;
   const size=body?.current.attack??(cat?1-advanced:-large);
   for (const k of Object.keys(score) as (keyof typeof score)[]) score[k]=Math.max(0,score[k]-(injuries.abilityDrain?.[k]??0));
-  const str = mod(score.str)-damagePenalty(injuries,"str"), dex = mod(score.dex)-damagePenalty(injuries,"dex");
+  const str = mod(score.str)-damagePenalty(injuries,"str");
+  const dexMod=mod(score.dex), dexPenalty=damagePenalty(injuries,"dex");
+  const dex=dexMod-dexPenalty, denied=Math.min(0,dexMod)-dexPenalty;
   const con = mod(score.con)-damagePenalty(injuries,"con");
   const bab = Math.floor(hd*0.75);
   const natural = (cat?1:2)+2*bonus+2*large;
@@ -45,7 +47,7 @@ export function animalStats({rank,growth}:Pet,body?:Body,injuries:Partial<Injuri
   return {score,hd,large,originalStrength,strikes:rank>=9?2:1,values:{
     hp:Math.max(1,Math.floor(hd*4.5)+hd*con-5*levelCount(injuries)),attack:bab+str+size-penalty,bab,
     cmb:bab+((body?.current.index??4)<=2?dex:str)-size-penalty,cmd:10+bab+str+dex-size-penalty,
-    ac:10+natural+dex+size,touch:10+dex+size,flat:10+natural+size,flatTouch:10+size,
+    ac:10+natural+dex+size,touch:10+dex+size,flat:10+natural+size+denied,flatTouch:10+size+denied,
     fort:good+con-penalty,ref:good+dex-penalty,will:Math.floor(hd/3)+mod(score.wis)-damagePenalty(injuries,"wis")-penalty,
     initiative:dex-penalty,speed:50
   },damage:{count:1,faces:cat?(advanced?6:4):large?8:6,flat:cat?str:Math.floor(str*1.5)}};

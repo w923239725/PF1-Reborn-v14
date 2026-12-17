@@ -185,6 +185,10 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
         await charge(a,b,false);
         if (event && turn) {
           event.formBatch=true;event.summary="Summoning / transformation";
+          // Once the placement and debit are durable, a deleted Combat cannot
+          // prove a failed cast. Only a verified failure may compensate it.
+          b.phase="committing";
+          await save(rows);
           await commit(turn,event,cost);
         }
         b.phase="active";

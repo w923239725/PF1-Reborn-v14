@@ -362,7 +362,15 @@ interface LabToken {
   parent: LabScene;
   actor: foundry.documents.Actor | null;
   baseActor: foundry.documents.Actor | null;
-  delta: { toObject(): { system?: { hp?: { value?: number; temp?: number } } } };
+  delta: { toObject(): { system?: {
+    hp?: { value?: number; temp?: number };
+    nonlethal?:number;
+    survival?:Partial<import("./depth/rules").Vitals["survival"]>;
+    abilityDamage?:Partial<import("./character/rules").Scores>;
+    abilityDrain?:Partial<import("./character/rules").Scores>;
+    negativeLevels?:Partial<import("./depth/rules").Vitals["negativeLevels"]>;
+    timed?:{entries?:import("./time/effects").Timed[]};
+  } } };
   toObject(): { delta: object | null;flags?:object;_id:string;level:string;x:number;y:number;elevation:number;hidden?:boolean;_movementHistory?:unknown;_regions?:unknown;_stats?:unknown };
   update(changes: Record<string, unknown>,options?:{animate?:boolean;rebornPassage?:boolean;rebornReason?:string}): Promise<LabToken | undefined>;
 }

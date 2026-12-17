@@ -118,21 +118,18 @@ export async function treat(v:DepthView,input:Treatment) {
     await ensureSettled();verify(v);
     const before=snapshot(a),t=clock(a),stats=profile(a,before),live=view(a);
     if (action.kind==="revive"?!live.dead:live.dead && requiresLife(action)) throw new LabError("Blocked");
-    const current=fight(a),turn=current && activeTurn();
+    const current=fight(a),turn=current && activeTurn(guidanceApplies);
     if (current && !turn || !current && [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===a))) throw new LabError("Manual");
     const expected=turn && signature(turn);
     const source=guidanceApplies?rollSource(a):undefined;
+    if (source && source.ctx.omittedOneShot!==shownOmission) throw new LabError("Conflict");
     let passed:boolean|undefined,amount:number|undefined,detail="";
     if (action.kind==="stabilize" || action.kind==="negativeSave" || action.kind==="save") {
       const row=action.kind==="save"?live.afflictions.find(r=>r.id===action.id):undefined;
       const stabilize=action.kind==="stabilize";
       if (stabilize && !live.canStabilize || action.kind==="save" && !row?.due ||
           action.kind==="negativeSave" && (live.negativeDue===null || live.negativeDue>t.now)) throw new LabError("Blocked");
-      const {save,list,conditions,omittedOneShot}=source?.ctx??readOnlyModifiers(a);
-      if (guidanceApplies && omittedOneShot && !shownOmission) {
-        ui.notifications.warn(oneShotRollHint());
-        throw new LabError("Conflict");
-      }
+      const {save,list,conditions}=source?.ctx??readOnlyModifiers(a);
       const modifier=stabilize?(stats.modifier??0)-levelPenalty(a)-stacked(list,"negativeLevels")+penalty(conditions):save(row?.save??"fort");
       if (modifier===null) throw new LabError("MissingSave");
       const dc=stabilize?10-before.hp:row?.dc??live.dc;

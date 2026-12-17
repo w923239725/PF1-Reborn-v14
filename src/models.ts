@@ -175,7 +175,8 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
       const beforeStr=oldStr==null?0:mod(oldStr);
-      const deny=Math.min(0,beforeDex+dex)-Math.min(0,beforeDex);
+      const injury=damagePenalty(s,"dex");
+      const deny=Math.min(0,beforeDex+dex+injury)-Math.min(0,beforeDex)-injury;
       s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size-neg+
         (scheme?scheme.ability==="dex"?dex:scheme.ability==="str"?str:0:s.magic?.bow?dex:str);
       if (base.attack.cmb!=null) s.attack.cmb=base.attack.cmb-size-neg+

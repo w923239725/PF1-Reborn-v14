@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { character } from "../src/character/actor";
 import { companionHP } from "../src/character/companion";
+import { initDaily } from "../src/character/lifecycle";
 import { revert } from "../src/character/wizard";
 import { deriveLink, syncFollower } from "../src/core/followers";
 import { healthState } from "../src/depth/health";
@@ -12,9 +13,9 @@ function fixture(){
   const gm={id:id(1),isGM:true,role:4,active:true};
   const confirm=vi.fn(async()=>true);
   const actors=new Map();
-  vi.stubGlobal("game",{user:gm,users:new Map([[gm.id,gm]]),actors:{
+  vi.stubGlobal("game",{ready:true,user:gm,users:new Map([[gm.id,gm]]),actors:{
     get:key=>actors.get(key),[Symbol.iterator]:()=>actors.values()
-  },combats:[],socket:{connected:true},settings:{get:(_,k)=>k==="labGM"?gm.id:{entries:[]}},
+  },combats:[],socket:{connected:true},settings:{register:vi.fn(),get:(_,k)=>k==="labGM"?gm.id:k==="summons"?[]:{entries:[]}},
   i18n:{lang:"en",localize:k=>k}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s},applications:{api:{DialogV2:{confirm}}}});
@@ -27,6 +28,7 @@ function fixture(){
       update:vi.fn(async patch=>{
         if ("system.build.steps" in patch) a.system.build.steps=copy(patch["system.build.steps"]);
         if ("system.==masterLink" in patch) a.system.masterLink=copy(patch["system.==masterLink"]);
+        if ("system.bond.rank" in patch) a.system.bond.rank=patch["system.bond.rank"];
         if ("system.hp.value" in patch) a.system.hp.value=patch["system.hp.value"];
         if ("system.survival.dead" in patch) a.system.survival.dead=patch["system.survival.dead"];
         if (a.system.build) a.system.hp.max=character(a).values.hp;
@@ -44,7 +46,11 @@ function fixture(){
   master.system.build.steps.at(-1).undo={hp:11,after:20,daily:JSON.stringify([spellSlots,lastRest,extensions,rulings])};
   const familiar=(n,name,value)=>actor(n,name,"npc",{hp:{value,max:18,temp:0},
     masterLink:deriveLink(master,{master:master.id,kind:"familiar",offset:0,growth:7,evolutionPoints:0})});
-  return {actor,master,familiar,confirm};
+  const legacy=(n,name,{value,max,damage=4,drain=4,levels=1})=>actor(n,name,"npc",{
+    bond:{master:master.id,rank:4},hp:{value,max,temp:0},abilityDamage:{con:damage},abilityDrain:{con:drain},
+    negativeLevels:{temp:0,permanent:levels}
+  });
+  return {actor,master,familiar,legacy,confirm};
 }
 
 it("keeps a dead familiar's HP on master growth while preserving living injuries",async()=>{
@@ -91,6 +97,46 @@ it("warns about zero and death before reverting, and includes old bond companion
   for (const pet of [zero,lethal]) await syncFollower(pet);
   expect([zero.system.hp.value,lethal.system.hp.value]).toEqual([0,-12]);
   expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+it("P16.8A M6 previews legacy companion rollback from the injured maximum, including the HP floor and death",async()=>{
+  const {master,legacy,confirm}=fixture();
+  legacy(3,"Wounded",{value:4,max:5});
+  legacy(4,"At floor",{value:1,max:1,levels:2});
+  legacy(5,"At risk",{value:-8,max:5});
+  confirm.mockResolvedValueOnce(false);
+
+  await revert(master);
+
+  const {content}=confirm.mock.calls[0][0];
+  // Rank 4 → 3 with 4 CON damage, 4 drain and one negative level: max 5 → 2.
+  expect(content).toContain("Wounded · HP 4 → 1\n");
+  expect(content).toContain("At floor · HP 1 → 1\n");
+  expect(content).toContain("At risk · HP -8 → -11 · Warning: reaches the death threshold");
+  expect(master.update).not.toHaveBeenCalled();
+});
+
+it("P16.8A M6 preserves legacy companion wounds, the HP floor and death when synchronizing growth",async()=>{
+  const {master,legacy}=fixture();
+  const wounded=legacy(3,"Wounded",{value:4,max:5});
+  const floor=legacy(4,"At floor",{value:1,max:1,damage:6,drain:8,levels:2});
+  const dead=legacy(5,"Dead",{value:-11,max:5});
+  expect([healthState(wounded),healthState(floor),healthState(dead)]).toEqual(["well","well","dead"]);
+  const on=vi.fn();
+  vi.stubGlobal("Hooks",{on});
+  vi.useFakeTimers();
+  try {
+    initDaily();
+    master.system.build.steps.push(...Array.from({length:3},()=>({job:"druid",die:8,ranks:{},feats:[],variants:[]})));
+    on.mock.calls.find(([event])=>event==="updateActor")[1](master);
+    await vi.advanceTimersByTimeAsync(120);
+  } finally {vi.useRealTimers()}
+
+  // At rank 7 the wounded companion's effective max is 22 and it is still missing 1 HP.
+  expect(wounded.system).toMatchObject({bond:{rank:7},hp:{value:21}});
+  expect(floor.system).toMatchObject({bond:{rank:7},hp:{value:1}});
+  expect(dead.system).toMatchObject({bond:{rank:7},hp:{value:-11},survival:{dead:true}});
+  expect(healthState(dead)).toBe("dead");
 });
 
 it("refuses a rollback if a masterLink follower joins during confirmation",async()=>{

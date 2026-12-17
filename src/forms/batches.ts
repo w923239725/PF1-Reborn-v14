@@ -14,7 +14,7 @@ import { classes } from "../spells/schema";
 export const id=z.string().regex(/^[a-zA-Z0-9]{16}$/);
 export const wildKey="crb-wild-shape";
 const batch=z.strictObject({
-  id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","active","clearing","reversing","released","refunded"]),
+  id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","committing","active","clearing","reversing","released","refunded"]),
   placing:id.optional(),
   combat:id.optional(),anchor:id.optional(),round:z.int().optional(),turn:z.int().optional(),time:z.number(),
   debit:z.strictObject({id,book:z.enum(classes),level:z.int().min(1).max(9),spell:z.string()}).optional(),
@@ -60,29 +60,34 @@ export function expired(b:Batch) {
   if (!c?.started) return true;
   return reached(c,{round:b.round,anchor:b.anchor,turn:b.turn??0});
 }
-// Only the world clock settles second-based summons. Reloads and unrelated
+// Only the world clock settles out-of-combat batches. Reloads and unrelated
 // document hooks must not turn an intentionally skipped deadline into a deletion.
 function canSettle(b:Batch) {
   const scene=game.scenes.get(b.scene);
   return !!scene && !b.placing && ![...game.combats].some(c=>
-    c.turns.some(p=>p.token?.parent===scene && b.tokens.includes(p.token.id)));
+    c.turns.some(p=>b.template?p.token?.parent===scene && b.tokens.includes(p.token.id):p.actor?.id===b.actor));
 }
-export async function timedSummons(to:number,from=-Infinity) {
+export async function timedBatches(to:number,from:number,selection:{summons:boolean;effects:boolean}) {
   const role=game.user.role??game.data?.users.find(u=>u._id===game.user.id)?.role;
   if (role==null || role!==CONST.USER_ROLES.GAMEMASTER) return {ready:[],blocked:0};
-  const due=(await batches()).filter(b=>b.phase==="active" && b.template && !b.combat && b.time>from && b.time<=to);
+  const due=(await batches()).filter(b=>b.phase==="active" && !b.combat && (b.template?selection.summons:selection.effects)
+    && b.time>from && b.time<=to);
   const ready=due.filter(canSettle);
-  if (ready.length) await ensureSettled();
-  for (const b of ready) removals(b);
+  // A planned jump must be preflighted as a whole. A native tick has already
+  // advanced and must isolate a disputed batch from other due sources.
+  if (from===-Infinity && ready.length) {
+    await ensureSettled();
+    for (const b of ready) if (b.template) removals(b);
+  }
   return {ready,blocked:due.length-ready.length};
 }
-export async function settleSummons(expected:Batch[]) {
+export async function settleBatches(expected:Batch[]) {
   if (!expected.length) return;
   const rows=await batches();
   for (const prior of expected) {
     const b=rows.find(r=>r.id===prior.id);
     if (!b) continue;
-    if (!b.template || b.combat || b.phase!=="active" || !expired(b) || !canSettle(b) ||
+    if (b.combat || b.phase!=="active" || !expired(b) || !canSettle(b) ||
         JSON.stringify(b)!==JSON.stringify(prior)) throw new LabError("Conflict");
     await clearBatch(rows,b,false,true);
   }
@@ -160,12 +165,12 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false,clock=false) {
   b.phase=reverse?"reversing":"clearing";
   await save(rows);
   const a=game.actors.get(b.actor);
+  if (clock && !canSettle(b)) {
+    b.phase="active";
+    await save(rows);
+    throw new LabError("Conflict");
+  }
   if (b.template && !released) {
-    if (clock && !canSettle(b)) {
-      b.phase="active";
-      await save(rows);
-      throw new LabError("Conflict");
-    }
     const {scene,tokens}=removals(b);
     if (scene && tokens.length) {
       requireDirector();
@@ -229,12 +234,16 @@ export function initExpiry() {
       if (b.placing) {
         try {await cancelPlacement(rows,b);} catch (error) {report(error);continue;}
       }
-      if (b.phase==="building" && combat && events(combat).some(e=>e.id===b.id && e.formBatch && e.phase==="done")) {
-        b.phase="active";
-        await save(rows);
+      if ((b.phase==="building" || b.phase==="committing") && combat) {
+        const record=events(combat).find(e=>e.id===b.id && e.formBatch);
+        if (record?.phase==="done") {
+          b.phase="active";
+          await save(rows);
+        } else if (record && record.phase!=="undone") continue;
+        else b.phase="building";
       }
       const scene=game.scenes.get(b.scene);
-      if (b.phase==="active" && (b.template && !b.combat || !expired(b)) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
+      if (b.phase==="active" && (!b.combat || !expired(b)) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
           (b.template?b.tokens.some(key=>scene?.tokens.get(key)):scene?.tokens.get(b.origin)?.actorId===b.actor)) continue;
       try {await clearBatch(rows,b);} catch (error) {report(error);}
     }

@@ -56,6 +56,79 @@ function fixture(){
   return {caster,gm,time,store};
 }
 const none={effects:false,rest:[],craft:false,summons:false};
+it("settles a combat-bound ward only on a selected deadline, not on unchecked jumps or rewinds",async()=>{
+  const {caster,time}=fixture();
+  const ward={combat:"encounter",round:3,end:day,event:"source"};
+  game.combat={id:"encounter",started:true,active:true,round:1,turns:[{actor:caster,id:"patient"}],
+    getFlag:()=>[{id:"source",phase:"done"}]};
+  caster.system.survival={ward};
+  caster.update=async patch=>{
+    if("system.survival.ward" in patch)caster.system.survival.ward=patch["system.survival.ward"];
+    if("system.timed.entries" in patch)caster.system.timed.entries=patch["system.timed.entries"];
+    return caster;
+  };
+  await advance(await plan(time.worldTime,day,none));expect(warded(caster)).toBe(true);
+  await advance(await plan(day,day-1,none));expect(warded(caster)).toBe(true);
+  await advance(await plan(day-1,day,{...none,effects:true}));
+  await advance(await plan(day,day-1,none));expect(warded(caster)).toBe(false);
+});
+it.each(["during","panel"])("retains unfinished native intervals across a %s tick",async when=>{
+  vi.useFakeTimers();
+  const {caster,time}=fixture();
+  const other={...caster,id:"other",system:structuredClone(caster.system)};
+  game.actors.push(other);game.actors.get=id=>game.actors.find(a=>a.id===id);
+  if(when==="during"){
+    const save=caster.update;
+    caster.update=async patch=>{time.worldTime=day+1;tick(day+1,1);return save.call(caster,patch)};
+  }
+  time.worldTime=day;tick(day,1);
+  if(when==="panel"){
+    time.worldTime=day+10;tick(day+10,10,{rebornClock:true});
+    time.worldTime++;tick(day+11,1);
+  }
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([caster,other].map(a=>a.system.timed.entries.map(r=>r.key))).toEqual([["shaken"],["shaken"]]);
+});
+it("does not starve a native deadline under a steady stream of clock updates",async()=>{
+  vi.useFakeTimers();
+  const {caster,time}=fixture();
+  for (let i=0;i<5;i++) {
+    time.worldTime++;tick(time.worldTime,1);
+    await vi.advanceTimersByTimeAsync(40);
+  }
+  expect(caster.system.timed.entries.map(r=>r.key)).toEqual(["shaken"]);
+  await vi.advanceTimersByTimeAsync(200);
+});
+it("isolates a refused expiry, audits the others and retries the retained window without blocking later time",async()=>{
+  vi.useFakeTimers();
+  const {caster,time,store}=fixture(),save=caster.update;
+  vi.stubGlobal("ui",{notifications:{error:vi.fn()}});
+  const logged=vi.spyOn(console,"error").mockImplementation(()=>{});
+  const other={...caster,id:"other",name:"B",system:structuredClone(caster.system)};
+  game.actors.push(other);game.actors.get=id=>game.actors.find(a=>a.id===id);
+  try {
+    caster.update=async()=>undefined;
+    time.worldTime=day;tick(day,1);await vi.advanceTimersByTimeAsync(100);
+    expect(other.system.timed.entries.map(t=>t.key)).toEqual(["shaken"]);
+    expect([...store.values()][0]).toContain("B:");
+    time.worldTime+=10;tick(time.worldTime,10);await vi.advanceTimersByTimeAsync(150);
+    expect(other.system.timed.entries).toEqual([]);
+    caster.update=save;
+    time.worldTime++;tick(time.worldTime,1);await vi.advanceTimersByTimeAsync(1000);
+    expect(caster.system.timed.entries).toEqual([]);
+    expect(ui.notifications.error).toHaveBeenCalled();
+  }finally{logged.mockRestore()}
+});
+it("recomputes a clipped native interval when a rewind lands during the first actor write",async()=>{
+  vi.useFakeTimers();
+  const {caster,time}=fixture(),save=caster.update;
+  const other={...caster,id:"other",system:structuredClone(caster.system)};
+  game.actors.push(other);game.actors.get=id=>game.actors.find(a=>a.id===id);
+  caster.system.timed.entries.length=1;
+  caster.update=async patch=>{time.worldTime=day;tick(day,-10);return save.call(caster,patch)};
+  time.worldTime=day+10;tick(time.worldTime,11);await vi.advanceTimersByTimeAsync(1000);
+  expect(other.system.timed.entries.map(t=>t.key)).toEqual(["shaken"]);
+});
 it("keeps unchecked timers through midnight and rewinds without resurrecting a settled source",async()=>{
   const {caster,time,store}=fixture();
   await advance(await plan(time.worldTime,day,none));
