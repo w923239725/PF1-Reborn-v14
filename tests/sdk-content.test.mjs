@@ -1,0 +1,210 @@
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
+import {registerContentPack} from "../src/governance/registry";
+import {searchCatalog} from "../src/content/search";
+import {registerArtMap,lookupArt,initPanels,registerPanel} from "../src/sdk/display";
+import {classEntries,listed} from "../src/governance/registry";
+import {decision,emptyPolicy} from "../src/governance/policy";
+import {selection} from "../src/character/specialization";
+import {derive,planLevel} from "../src/character/rules";
+import {facts} from "../src/prereq/check";
+import {requirement,selections,title} from "../src/prereq/context";
+import {allSpells,byId} from "../src/spells/catalog";
+import {audit} from "../src/prereq/audit";
+import {classPools} from "../src/content/character";
+import {offer} from "../src/economy/shop/catalog";
+import {menuData} from "../src/prep/encounter";
+import {catalogById} from "../src/content/catalog";
+
+const api={registerContentPack,searchCatalog,registerArtMap,lookupArt};
+let policy,serial;
+const stops=[],scope="pf1-reborn";
+const label=name=>({name,description:`${name} summary`});
+const hero={version:1,race:"human",scores:{str:12,dex:12,con:12,int:12,wis:12,cha:12},flexible:"str",steps:[]};
+const level={job:"barbarian",die:12,choice:"",feats:[],variants:[],ranks:{}};
+beforeEach(()=>{
+  policy=emptyPolicy();serial=0;
+  const gm={id:"gm",isGM:true,active:true,role:4};
+  const packs=[],actors=[];
+  packs.get=k=>packs.find(p=>p.collection===k);
+  actors.get=k=>actors.find(a=>a.id===k);
+  vi.stubGlobal("game",{ready:true,packs,actors,items:[],modules:new Map(),scenes:[],folders:[],playlists:[],combats:[],
+    user:gm,users:new Map([[gm.id,gm]]),socket:{connected:true},i18n:{lang:"en",localize:k=>k},
+    settings:{settings:new Map([[`${scope}.governance`,{}]]),get:(_,k)=>({labGM:"gm",governance:policy,gmPrep:true})[k]}});
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+});
+afterEach(()=>{while(stops.length)stops.pop()();vi.restoreAllMocks();vi.unstubAllGlobals();});
+function install(sourcePack,definition,extra={}) {
+  const sourceBook={id:sourcePack,en:sourcePack,cn:sourcePack};
+  const entries=definition.map(({slug,name,...e})=>({type:"feat",pack:"index",docId:String(++serial).padStart(16,"0"),
+    contentId:`${sourcePack}--${slug}`,en:label(name),cn:label(name),...e}));
+  const actor=entries[0].type==="npc",collection=sourcePack+".index";
+  const index=new Map(entries.map(e=>{
+    const identity={contentId:e.contentId,sourcePack,sourceBook};
+    const system=actor?{creature:{...identity,challengeRating:1},secret:false}:{...identity,price:150,weight:2};
+    return [e.docId,{_id:e.docId,id:e.docId,name:e.en.name,system,type:e.type,items:[],uuid:`Compendium.${collection}.Actor.${e.docId}`,
+      prototypeToken:{hidden:false},visible:true,testUserPermission:()=>true}];
+  }));
+  const pack={collection,index,visible:true,documentName:actor?"Actor":"Item",testUserPermission:()=>true,
+    getIndex:vi.fn(async()=>index.values()),getDocument:vi.fn(async k=>index.get(k))};
+  game.packs.push(pack);
+  const mod={active:true,id:sourcePack};
+  game.modules.set(sourcePack,mod);
+  const dispose=api.registerContentPack({version:1,sourcePack,sourceBook,entries,...extra});
+  stops.push(dispose);
+  return {pack,mod,dispose,entries};
+}
+it("resolves overlapping NPC names only for explicitly replaced packs, restores on bans, visibility loss and unload",async()=>{
+  const npc={slug:"moth",type:"npc",name:"Dust Moth"};
+  install("original",[npc,{...npc,slug:"ant",name:"Ant"}]);
+  const next=install("updated",[npc],{priority:20,replacesPacks:["original"]});
+  const rows=()=>api.searchCatalog("Moth",{type:"npc",source:"pack"});
+  expect((await rows()).map(r=>r.sourcePack)).toEqual(["updated"]);
+  expect((await menuData()).npcs.map(r=>r.name).sort()).toEqual(["Ant","Dust Moth"]);
+  policy.disabledBooks=["updated"];
+  expect((await rows()).filter(r=>!r.reason).map(r=>r.sourcePack)).toEqual(["original"]);
+  policy.disabledBooks=[];policy.bans=[{kind:"pack",id:"updated",reason:"Review"}];
+  expect((await menuData()).npcs.find(r=>r.name==="Dust Moth").uuid).toContain("original.");
+  policy.bans=[];next.pack.visible=false;
+  expect((await rows()).map(r=>r.sourcePack)).toEqual(["original"]);
+  next.pack.visible=true;next.mod.active=false;
+  expect((await rows()).map(r=>r.sourcePack)).toEqual(["original"]);
+  next.mod.active=true;next.dispose();next.dispose();
+  expect((await rows()).map(r=>r.sourcePack)).toEqual(["original"]);
+});
+it("uses the same winner at shop display and quote time; a core identity is not permanently overwritten",()=>{
+  const key="gear-backpack",base=catalogById.get(key);
+  game.packs.push({collection:`${scope}.content`,visible:true,documentName:"Item",testUserPermission:()=>true});
+  const read=()=>offer(key,game.user,decision());
+  const original=read();
+  const next=install("newgear",[{type:"gear",contentId:key,name:"Updated bag"}],{priority:12});
+  expect(read()).toMatchObject({name:"Updated bag",value:150});
+  expect(listed(`${scope}.content`,base.docId,base)).toBe(false);
+  policy.disabledPacks=["newgear"];
+  expect(read()).toEqual(original);
+  policy.disabledPacks=[];next.dispose();
+  expect(read()).toEqual(original);
+});
+it("rejects a cycle through an overridden core feat before publishing the registration",()=>{
+  const row={type:"feat",contentId:"powerAttack",name:"Loop",prerequisites:{feats:{all:["cleave"]}}};
+  expect(()=>install("cyclic",[row],{priority:4})).toThrow(/Cyclic prerequisites/);
+  expect(title("powerAttack")).toBe("Power Attack");
+});
+it("uses the active override in P13 without changing core feat requirements after unload",()=>{
+  const row={type:"feat",contentId:"powerAttack",name:"Alternate",prerequisites:{level:8}};
+  const f=facts(hero,derive(hero));
+  const original=requirement(row.contentId,f);
+  const higher=install("updated",[row],{priority:4});
+  expect(title(row.contentId)).toBe("Alternate");
+  expect(requirement(row.contentId,f).missing).toEqual(["Level 8 (now 0)"]);
+  higher.dispose();expect(requirement(row.contentId,f)).toEqual(original);
+});
+it.each([true,false])("refreshes extension spell choices and direct lookups together, higher first=%s",first=>{
+  const id="original--spell",row={type:"spell",contentId:id,name:"Original",bindings:[{book:"wizard",level:1}]};
+  const base=()=>install("original",[row]);
+  if(!first)base();
+  const higher=install("updated",[{...row,name:"Alternate"}],{priority:8,replacesPacks:["original"]});
+  if(first)base();
+  const expectName=name=>{
+    expect(byId.get(id)?.name).toBe(name);
+    expect(allSpells.filter(s=>s.id===id).map(s=>s.name)).toEqual([name]);
+  };
+  expectName("Alternate");
+  policy.disabledPacks=["updated"];expectName("Original");
+  policy.disabledPacks=[];higher.mod.active=false;expectName("Original");
+  higher.mod.active=true;expectName("Alternate");
+  higher.pack.visible=false;expectName("Original");
+  higher.pack.visible=true;higher.dispose();expectName("Original");
+});
+it.each([true,false])("resolves exact external IDs independent of registration order (overlay first: %s)",async first=>{
+  const contentId="original--unique",row={contentId,type:"gear",name:"Original"};
+  game.modules.set("original",{active:true});
+  const base=()=>install("original",[row]),replace=()=>install("priority",[{...row,name:"Alternate"}],{priority:7});
+  if (!first) base();
+  const higher=replace();
+  if (first) base();
+  const names=async()=> (await searchCatalog("",{type:"gear",source:"pack"})).map(e=>e.name);
+  expect(await names()).toEqual(["Alternate"]);
+  policy.disabledPacks=["priority"];
+  expect(await names()).toEqual(["Original"]);
+  policy.disabledPacks=[];higher.dispose();
+  expect(await names()).toEqual(["Original"]);
+});
+it("isolates invalid panel callbacks and exposes only a frozen, document-free context",()=>{
+  const hooks=new Map();
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  initPanels();
+  const moduleId="addon";
+  game.modules.set(moduleId,{active:true});
+  let mounted;
+  const lines=[];
+  const shadow={append:el=>lines.push(el.textContent),get childElementCount(){return lines.length;}};
+  const root={isConnected:true,querySelector:()=>mounted,append:el=>{mounted=el;},
+    ownerDocument:{createElement:()=>({dataset:{},attachShadow:({mode})=>mode==="closed"?shadow:null,remove:()=>{mounted=null;lines.length=0;}})}};
+  const render=vi.fn(()=>({label:"Title",value:"Detail"}));
+  const panel=(slug,fn)=>registerPanel({moduleId,id:`addon--${slug}`,render:fn});
+  stops.push(panel("error",()=>{throw Error("no")}),panel("markup",()=>({label:"<img>",value:"ignored"})));
+  const off=panel("safe",render);stops.push(off);
+  const actor={type:"npc",visible:true,testUserPermission:()=>true,name:"Private"};
+  const app={actor};
+  hooks.get("renderCreatureSheet")(app,{querySelector:()=>root});
+  expect(render.mock.calls[0][0]).toEqual({type:"npc",language:"en"});
+  expect(Object.isFrozen(render.mock.calls[0][0])).toBe(true);
+  expect(lines).toEqual(["Title: Detail"]);
+  off();expect(mounted).toBeNull();
+  hooks.get("closeApplicationV2")(app);
+});
+it("checks replacements, earned features, prerequisites and audit without reading any compendium documents",()=>{
+  const a={classId:"class-barbarian",replaces:["rage","fastMovement"],grants:[{level:2,id:"paths--insight"}]};
+  const {pack,dispose}=install("paths",[
+    {slug:"first",name:"First",archetype:a},{slug:"other",name:"Other",archetype:a},
+    {slug:"power",name:"Power",classOption:{classId:a.classId,pool:"ragePower",levels:[1,2]},prerequisites:{level:2}},
+    {slug:"rival",name:"Rival",classOption:{classId:a.classId,pool:"ragePower",levels:[1]}}
+  ]);
+  const choices=()=>classEntries("barbarian",1);
+  const [first,other,power,rival]=choices().map(selection);
+  const editable=selection(choices()[0]);
+  editable.archetype.replaces[0]="changed";
+  expect(choices()[0].archetype.replaces[0]).toBe("rage");
+  const choose=(...specializations)=>planLevel(hero,{...level,specializations});
+  expect(()=>choose(first,other)).toThrow("conflict");
+  expect(()=>choose(power,rival)).toThrow("conflict");
+  const build=choose(first,power),d=derive(build),f=facts(build,d);
+  expect(d.values.speed).toBe(30);expect(f.features.has("rage")).toBe(false);
+  expect(d.features).not.toContain("paths--insight");
+  expect(selections(build)).toContain(power.contentId);
+  expect(requirement(power.contentId,f).missing).toHaveLength(1);
+  const items=[{id:"c",type:"class",system:{contentId:a.classId},getFlag:()=>undefined}];
+  const actor={uuid:"Actor.A",id:"A",type:"character",isOwner:true,items,getFlag:()=>undefined,
+    toObject:()=>({system:{spellSlots:{}}}),system:{build,hp:{value:10,max:10},wallet:{cp:0,sp:0,gp:0,pp:0},
+      magic:{},spellSlots:{},extensions:{pools:{}},house:{entries:[]}}};
+  game.actors.push(actor);
+  expect(classPools(actor,d)).toEqual([]);
+  expect(audit(actor).rows.some(i=>i.code==="missing" && i.target===power.contentId)).toBe(true);
+  expect(derive(planLevel(build,level)).features).toContain("paths--insight");
+  policy.bans=[{kind:"content",id:power.contentId,reason:"Review"}];
+  expect(choices().some(r=>r.contentId===power.contentId)).toBe(false);
+  expect(pack.getIndex).not.toHaveBeenCalled();expect(pack.getDocument).not.toHaveBeenCalled();
+  dispose();expect(choices()).toEqual([]);
+  expect(derive(build).values.speed).toBe(30);
+});
+it("does not let an extension claim an existing druid variant's replacement",()=>{
+  install("paths",[{slug:"oak",name:"Oak",archetype:{classId:"class-druid",replaces:["natureSense"]}}]);
+  const step={...level,job:"druid",die:8,choice:"animal",variants:["menhir"],specializations:classEntries("druid",1).map(selection)};
+  expect(()=>planLevel(hero,step)).toThrow("conflict");
+});
+it("returns only local art from current providers without exposing documents or touching the supplied query",()=>{
+  const moduleId="maps";game.modules.set(moduleId,{active:true});
+  const provider=(slug,priority,lookup)=>{const off=api.registerArtMap({moduleId,id:`maps--${slug}`,priority,lookup});stops.push(off);return off;};
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const lookup=vi.fn(q=>({portrait:`modules/maps/${q.name}.png`}));
+  const off=provider("one",1,lookup);
+  provider("bad",9,()=>({token:"https://invalid.test/x.png"}));
+  provider("parent",7,()=>({portrait:"modules/maps/../x.png"}));
+  provider("throw",6,()=>{throw Error("isolated")});
+  const q={name:"Moth"},result=api.lookupArt(q);
+  expect(result).toEqual({portrait:"modules/maps/moth.png"});
+  expect(Object.isFrozen(result)).toBe(true);expect(Object.isFrozen(lookup.mock.calls[0][0])).toBe(true);
+  expect(q.name).toBe("Moth");off();expect(api.lookupArt(q)).toBeNull();
+  expect(()=>api.lookupArt({...q,actor:{}})).toThrow();
+});

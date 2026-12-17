@@ -11,6 +11,38 @@
 .reborn-resolution .failed { background: #cf552a33; }
 .reborn-resolution button { white-space: normal; height: auto; }
 
+:is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review)[data-pf1-theme][data-pf1-custom-theme] {
+  color-scheme: dark;
+  background-color: var(--pf1-theme-background, #222630);
+  color: var(--pf1-theme-text, #f5f2ea);
+  border: 1px solid var(--pf1-theme-border, #656f81);
+  accent-color: var(--pf1-theme-accent, #bbd4ff);
+  padding: .5rem;
+}
+.reborn-card[data-pf1-theme][data-pf1-custom-theme] :is([data-dashboard-overview], [data-dashboard-panel], .reborn-compact-section) {
+  color: inherit;
+  background-color: var(--pf1-theme-surface, #303642);
+  border-color: var(--pf1-theme-border, #656f81);
+}
+:is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review)[data-pf1-theme][data-pf1-custom-theme] :is(h2,h3,h4,legend,summary) {
+  color: var(--pf1-theme-accent, #bbd4ff);
+  text-shadow: none;
+}
+:is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review)[data-pf1-theme][data-pf1-custom-theme] :is(button,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),select,textarea) {
+  background-color: var(--pf1-theme-control, #1a1e27);
+  border-color: var(--pf1-theme-border, #656f81);
+  color: inherit;
+}
+:is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review)[data-pf1-theme][data-pf1-custom-theme] :focus-visible {
+  outline: 2px solid var(--pf1-theme-focus, var(--pf1-theme-accent, #bbd4ff));
+  outline-offset: 2px;
+}
+.reborn-card[data-pf1-theme][data-pf1-custom-theme] small {
+  color: var(--pf1-theme-muted, #c4ccd9);
+}
+.reborn-resolution[data-pf1-theme][data-pf1-custom-theme] .passed { color: var(--pf1-theme-success, #a4e1ad); }
+.reborn-resolution[data-pf1-theme][data-pf1-custom-theme] .failed { color: var(--pf1-theme-danger, #ffad9f); }
+
 .reborn-card,
 .reborn-card label,
 .reborn-card .reborn-health,

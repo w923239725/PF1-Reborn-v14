@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.21** | **P16B-CoreSDK** | v1 底层封板下篇（扩展契约与公开 SDK 一次性封板）：声明式变体职业（`archetype.replaces`/`grants` 冲突拦截与 P13/P10 联动）及分页职业子选项池（血脉/领域/巫术/发现/狂暴之力等通用池）；内容包通用让位互斥（`replacesPacks` + `priority` 同 `contentId`/规范名覆写、禁用/卸载零残留恢复，零硬编码外部模块 ID）；`game.system.api.v1` 公开动态主题 `registerTheme`（白名单 CSS 变量与跨世界同步）、光标包 `registerCursorPack`（32/64px 本地安全 PNG 优先接管与回退）、逐文件 GM 授权导入适配器 `registerImportAdapter`、只读立绘映射 `registerArtMap`/`lookupArt` 与纯文字只读面板 `registerPanel`；外部公开 `Actor` 合集及其内嵌项 Babele 原生多语言扩展（严格防剧透、私有合集与未鉴定物品隔离） | 78 文件 / 2,820 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 待审核 |
 | **v1.4.20** | **P16A-CoreTypes 复审补丁** | 闭环 `v1.4.19` 复审全部 6 项 `P16A-R2-H1`（更新路径拦截无操作符精确键 `flags`/`flags.pf1-reborn` 及整块删除防助理 `labGM` 清除形态凭据）、`P16A-R2-M1`（非链接独立棋子按自身 HD 计算 `drainedLevel`）、`P16A-R2-M2`（统一 5 类空白 SR 槽允许单一防御文本补全）、`P16A-R2-M3`（P11 新箱逐堆记录 `{id, quantity}` 阻止堆叠增数静默删除、兼容旧 `string[]`）、`P16A-R2-L1`（危害棋子补 `ownership` 校验并拒非空 delta）与 `P16A-R2-L2`（独立棋子防御阵列按 DR 与五能量逐项互补合并）（新增 16 项回归） | 74 文件 / 2,771 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | 已验收封板 |
 | **v1.4.19** | **P16A-CoreTypes 返工** | 闭环 `v1.4.18` 审查指出的全部 `P16A-H1`～`H4`（`Token`/`ActorDelta`/`prototypeToken` 危害/宝箱与整块 `flags` 守卫、Exchange 未知 HD 负向等级防误判死、链接角色变形前图独立持久备份与删棋/清场恢复、P11 清场前核验宝箱钱包/关联未撤回 P4 账本）、`P16A-M1`～`M9`（魔宠含空格/中文技能分支、未鉴定物品防剧透隔离占位、战外危害撤回保留非链接原型继承、旧 `bond` 参战锁、低级动物伙伴暂停派生、SBC 拒 `N/unit` 次数型频率、Exchange 混合防御/SR 逐项互补与冲突提示、普通毒病特性不误转折磨）及 `P16A-L1`～`L5`（新增 36 项回归及 14.360 三端真机复验） | 74 文件 / 2,755 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
 | **v1.4.18** | **P16A-CoreTypes** | v1 底层封板上篇（4 项地基一次封死）：原生 `hazard`（陷阱/危害：GM 私账密封防剧透、快搓 CR/造价公式、一键绑定 Region 自动/半自动双模触发与战内外双撤回）与 `loot`（独立战利品箱：钱袋/物品栏/一键平分赃，P11 遭遇改产 `loot` 并 100% 兼容 `npc+venue`）、`activePolymorph` 形态覆写与 Fine–Colossal Token 占格/立绘原子还原原语（联调变巨/缩小术）、`masterLink` 随从通用框架（动物伙伴 4/7 级成长、魔宠半血/技能级数同步、坐骑/幻灵进化点槽、玩家申请 + GM 复验双方所有权审批、兼容 `bond`）、一次性收口 SBC 与在线/离线/跨系统迁移（多 DR/五能量/SR/折磨/负向等级、`item-piles`→`loot`、陷阱→`hazard`） | 74 文件 / 2,719 项 | [验收](p16a-core-types-acceptance.md) · [边界](p16a-core-types-deferred-issues.md) | **需返工** |
@@ -74,6 +75,25 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.21 · P16B-CoreSDK（变体/子选项池 + 包让位互斥 + 公开扩展 SDK + 外部 Actor 翻译）
+- **交付版本**：`v1.4.21`（基于 `fa614da`；请用 `git diff fa614da..HEAD` 核验）
+- **交付范围**：
+  1. **声明式变体职业（`archetype.replaces`/`grants`）与分页职业子选项池**：在 P10 内容包 Schema 与建卡/升级推导层支持多变体同特性冲突拦截、每页 12 项虚拟分页与 P13 前置/P10 书目 Ban List 联动，等级记录仅存来源与特性差量，不复制完整职业卡；
+  2. **内容扩展包通用让位互斥（`replacesPacks` + `priority`）**：支持同类型/规范英文名及同 `contentId` 优先级覆写（含专长依赖图按 ID 合并防成环、扩展法术按当前来源动态刷新），停用/禁用/注销即刻零残留恢复原包，系统代码零硬编码外部模块 ID；
+  3. **公开扩展接口（`game.system.api.v1`）**：
+     - `registerTheme`：冻结 `data-pf1-theme` 作用域与 11 项白名单 CSS 变量令牌（禁原始 `<style>` 与远程 URL），卸载自动回退默认主题并接入跨世界同步；
+     - `registerCursorPack`：强校验本模块 PNG / 32×32 或 64×64 安全数据（上限 256 KiB），自动模式优先于内置奇幻光标，卸载即时回退并接入跨世界同步；
+     - `registerImportAdapter`：仅指定在线正式 GM 逐文件确认后传递字节副本，输出必须通过原生迁移包校验并进入完整预检/映射流程；
+     - `registerArtMap` / `lookupArt` & `registerPanel`：只读本地相对路径建议与封闭纯文字展示容器，不暴露 DOM/文档写句柄且异常隔离；
+  4. **外部公开 `Actor` 合集及其内嵌项 Babele 原生多语言扩展**：扩展 `src/content/locale.ts`、`src/content/actor-locale.ts` 与 `src/legacy/babele.ts`，按客户端语言渲染名称/说明与内嵌项译文，严守玩家公开权限门槛（私有合集/秘密角色/隐藏原型/危害/随从与未鉴定密封项均隔离防剧透），并兼容旧 Item 译文路由；
+  5. **防返工边界**：未编写 `docs/MODDING.md` / `MODDING.en.md`，未大改 `README`/`ROADMAP`，仅交付 `docs/p16b-core-sdk-acceptance.md`、`docs/p16b-core-sdk-deferred-issues.md`、`RELEASE_NOTES_v1.4.21.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content` 通过（1,304 条），`npm test` 78 个测试文件、**2,820 项全部通过**（较 `fa614da` 新增 49 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`（`tsc --noEmit`、三套构建、独立样板与三 ZIP `unzip -tq` 及逐字节比对）全绿；Foundry 14.360 无头 Chromium 中文 GM + 英文 PC 隔离世界真机全场景验收通过（临时服 32621 与浏览器已退出清理、原服 30360 恢复健康）；Gemini 4 Neon 首查 4 项问题已全部修正并获逐项复查放行。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.20 · P16A-CoreTypes 第二轮复审收口补丁
 - **交付版本**：`v1.4.20`（基于 `326eaa7`；请用 `git diff 326eaa7..HEAD` 核验）

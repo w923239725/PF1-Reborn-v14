@@ -5,7 +5,7 @@ import { checkGM, report, scope } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { turnWrite } from "../../lab/turn";
 import { disclosed } from "../../library";
-import { themes } from "../../preferences";
+import { applyAppearance } from "../../sdk/skin";
 import { confirm, esc, input } from "../../spells/display";
 import { assertNative, ensureSettled, sold } from "../ledger";
 import { copper, gold } from "../pricing";
@@ -77,10 +77,9 @@ function lotEditor(root:HTMLElement,c:Shop,loaded:ReadonlySet<string>,shop?:Acto
 export async function editMarket(shop?:Actor) {
   checkGM();assertNative("trade");
   const initial=shop?store(shop):preset("smallTown",foundry.utils.randomID());
-  const theme=themes.find(k=>k===game.settings.get(scope,"theme"))??themes[0];
   const name=say("城镇商店","Town market");
   const c=initial;
-  const html=`<section class="reborn-shop" data-pf1-theme="${theme}" data-market-config>
+  const html=`<section class="reborn-shop" data-pf1-theme data-market-config>
     ${shop?`<strong>${esc(shop.name)}</strong>`:`<label>${t("name")}<input name="name" required maxlength="160" value="${name}"></label>`}
     <label>${say("城镇规模","Settlement")}<select name="settlement">${settlementsKeys().map(s=>option(s,t(s),c.settlement===s)).join("")}</select></label>
     <div class="shop-fields">
@@ -108,6 +107,8 @@ export async function editMarket(shop?:Actor) {
   const loaded=await loadGearIndexes(game.user);
   checkGM();assertNative("trade");
   const form=await liveInput(t(shop?"manageMarket":"createMarket"),html,t("confirm"),root=>{
+    const surface=root.querySelector<HTMLElement>("[data-market-config]");
+    if (surface) applyAppearance(surface);
     const size=root.querySelector<HTMLSelectElement>("[name=settlement]")!;
     size.addEventListener("change",()=>{
       const key=settlementsKeys().find(k=>k===size.value);

@@ -1,13 +1,13 @@
 [data-targets-panel] {
-  --targets-bg: #222630;
-  --targets-surface: #303642;
-  --targets-input: #1a1e27;
-  --targets-ink: #f5f2ea;
-  --targets-muted: #c4ccd9;
-  --targets-line: #656f81;
-  --targets-accent: #bbd4ff;
-  --targets-accent-ink: #111a2b;
-  --targets-error: #ffb9b3;
+  --targets-bg: var(--pf1-theme-background, #222630);
+  --targets-surface: var(--pf1-theme-surface, #303642);
+  --targets-input: var(--pf1-theme-control, #1a1e27);
+  --targets-ink: var(--pf1-theme-text, #f5f2ea);
+  --targets-muted: var(--pf1-theme-muted, #c4ccd9);
+  --targets-line: var(--pf1-theme-border, #656f81);
+  --targets-accent: var(--pf1-theme-accent, #bbd4ff);
+  --targets-accent-ink: var(--pf1-theme-accent-text, #111a2b);
+  --targets-error: var(--pf1-theme-danger, #ffb9b3);
   --targets-radius: .25rem;
   color-scheme: dark;
   display: grid;
@@ -149,7 +149,7 @@
 }
 
 [data-targets-panel] :is(button, input, select):focus-visible {
-  outline: 2px solid var(--targets-accent);
+  outline: 2px solid var(--pf1-theme-focus, var(--targets-accent));
   outline-offset: 2px;
 }
 

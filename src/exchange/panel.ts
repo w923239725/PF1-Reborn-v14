@@ -17,9 +17,21 @@ import { calibrate } from "../prep/grid";
 import { creatureMatches, type Match } from "./matching";
 import type { GridResult } from "../prep/model";
 import { liveInput } from "../flow";
+import { IMPORT_FILE_LIMIT, ImportAdapterError, listImportAdapters, readAdaptedImport } from "../sdk/import";
 
 const title="导入 PF1 / 跨系统团本 · Import adventure";
 const api = () => foundry.applications.api.DialogV2;
+const adapterProblem = (code: ImportAdapterError["code"]) => {
+  switch (code) {
+    case "consent": return say("请明确授权将本次选择的文件交给该模块。","Authorize sharing the selected file with this module.");
+    case "file": return say("请选择适配器支持的扩展名，文件须大于 0 且不超过 128 MiB。","Select a supported extension and a nonempty file up to 128 MiB.");
+    case "timeout": return say("适配器超时，结果不会进入预览。","The adapter timed out. Its result will not be previewed.");
+    case "busy": return say("适配器仍在运行，请稍后重试。","The adapter is still running. Try again later.");
+    case "archive": return say("适配器未返回有效或受支持的原生迁移 ZIP。","The adapter did not return a valid, supported native transfer ZIP.");
+    case "conversion": return say("适配器转换失败，未导入数据。","The adapter failed to convert the file. No data was imported.");
+    default: return say("适配器已不可用，或当前不是指定在线正式 GM。","The adapter is unavailable, or you are not the designated online full GM.");
+  }
+};
 function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
   const b=root.ownerDocument.createElement("button");
   b.type="button";b.dataset.migration=key;b.textContent=text;
@@ -28,6 +40,7 @@ function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
     b.disabled=true;
     try { checkGM();await run(); }
     catch (error) {
+      if (error instanceof ImportAdapterError) return ui.notifications.warn(adapterProblem(error.code));
       if (error instanceof VisualVersionError) return ui.notifications.warn(game.i18n.localize("Reborn.Import.VisualVersion"));
       if (error instanceof NeedsCli || error instanceof HealthInputError) return ui.notifications.warn(error.message);
       console.error("PF1 Reborn | Import",error instanceof Error?error.name:"Unknown");
@@ -38,28 +51,69 @@ function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
 }
 
 async function choose() {
+  const adapters=listImportAdapters();
   let selected:File|undefined;
+  let adapter:(typeof adapters)[number]|undefined;
+  let share=false;
   const ok=await api().confirm({window:{title},rejectClose:false,
     content:`<section class="reborn-battle"><p>仅在备份后的独立世界试导。请勿分享带私聊的原包。单包 ≤128 MiB。</p>
       <p>${say("选择迁移包或 v9–10 NeDB 原包。支持 PF1、PF2e、5e、3.5e 等。v11–14 原包先运行：",
         "Select a transfer ZIP or a v9–10 NeDB package. For v11–14 worlds and adventures run:")}</p>
       <code>npm run convert:world -- "input.zip" -o "transfer.zip" --media</code>
-      <label data-drop style="border:1px dashed;padding:1em">选择或拖放一个 .zip / Drop ZIP
+      ${adapters.length?`<label>${say("导入格式","Import format")} <select name="adapter">
+        ${option("",say("普通 ZIP（不共享）","Standard ZIP (not shared)"))}
+        ${adapters.map(a=>option(a.id,`${a.name} · ${a.moduleId}`)).join("")}</select></label>
+        <div data-adapter-consent hidden>
+          <p>${say("只选您信任的模块。已安装的 JS 模块具有客户端权限，并非独立隔离进程；系统只向回调传递本次授权的文件字节副本。",
+            "Use only modules you trust. Installed JS modules have client privileges and are not isolated processes. The callback receives only a copy of the file bytes authorized here.")}</p>
+          <label><input type="checkbox" name="shareAdapter" disabled> ${say("授权将本次所选文件交给模块：","Authorize sharing this selected file with module:")} <span data-adapter-module></span></label>
+        </div>`:""}
+      <label data-drop style="border:1px dashed;padding:1em"><span data-file-hint>${say("选择或拖放一个 .zip","Choose or drop one .zip")}</span>
       <input type="file" name="archive" accept=".zip,application/zip"></label><small data-picked></small></section>`,
     render:(_,dialog)=>{
       const input=dialog.element.querySelector<HTMLInputElement>("[name=archive]")!;
       const target=dialog.element.querySelector<HTMLElement>("[data-drop]")!;
+      const method=dialog.element.querySelector<HTMLSelectElement>("[name=adapter]");
+      const consent=dialog.element.querySelector<HTMLInputElement>("[name=shareAdapter]");
+      const refresh=()=>{
+        const current=adapters.find(a=>a.id===method?.value);
+        adapter=current;
+        share=false;
+        input.accept=current?current.extensions.map(e=>`.${e}`).join(","):".zip,application/zip";
+        dialog.element.querySelector("[data-picked]")!.textContent=selected?.name??"";
+        dialog.element.querySelector("[data-file-hint]")!.textContent=current
+          ?`${say("选择或拖放一个文件","Choose or drop one file")} (${input.accept})`
+          :say("选择或拖放一个 .zip","Choose or drop one .zip");
+        if (consent) {
+          dialog.element.querySelector<HTMLElement>("[data-adapter-consent]")!.hidden=!current;
+          dialog.element.querySelector("[data-adapter-module]")!.textContent=current?.moduleId??"";
+          consent.checked=false;
+          consent.disabled=!current || !selected;
+        }
+      };
       const pick=(file?:File)=>{
         selected=file;
-        dialog.element.querySelector("[data-picked]")!.textContent=file?.name??"";
+        refresh();
       };
+      method?.addEventListener("change",refresh);
+      if (consent) consent.addEventListener("change",()=>{share=consent.checked && !consent.disabled;});
       input.addEventListener("change",()=>pick(input.files?.[0]));
       target.addEventListener("dragover",e=>e.preventDefault());
-      target.addEventListener("drop",e=>{e.preventDefault();e.stopPropagation();pick(e.dataTransfer?.files[0]);});
+      target.addEventListener("drop",e=>{
+        e.preventDefault();e.stopPropagation();
+        input.value="";
+        const files=e.dataTransfer?.files;
+        pick(files?.length===1?files[0]:undefined);
+      });
+      refresh();
     }});
   if (!ok) return;
+  if (adapter) {
+    if (!selected) throw new ImportAdapterError("file");
+    return readAdaptedImport(adapter,selected,share);
+  }
   if (!selected || !/\.zip$/i.test(selected.name)) throw new Error("ZIP");
-  if (selected.size>128*1024*1024) throw new NeedsCli("浏览器上限为 128 MiB。原包请先运行：npm run convert:world -- \"输入.zip\" -o \"迁移.zip\"");
+  if (selected.size>IMPORT_FILE_LIMIT) throw new NeedsCli("浏览器上限为 128 MiB。原包请先运行：npm run convert:world -- \"输入.zip\" -o \"迁移.zip\"");
   checkGM();
   return readImport(new Uint8Array(await selected.arrayBuffer()));
 }

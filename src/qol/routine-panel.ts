@@ -1,6 +1,6 @@
 import { designated } from "../character/actor";
 import { LabError, type Failure } from "../lab/settlement";
-import { themes } from "../preferences";
+import { applyAppearance } from "../sdk/skin";
 import { energyTypes } from "../rules/mitigation";
 import { roster, runRoutine, undoRoutine } from "./routine";
 import { routine, type Cast, type Choice, type Roster, type Routine } from "./routine-model";
@@ -296,8 +296,7 @@ function mount(root: HTMLElement, session: Session, signal: AbortSignal, release
     const priorRow = focused?.closest<HTMLElement>("[data-routine-entry]")?.dataset.routineEntry;
     const field = focused?.dataset.routineField, action = focused?.dataset.routineAction;
     const focusIndex = moved ?? (priorRow === undefined ? undefined : Number(priorRow));
-    const theme = game.settings.get(scope, "theme");
-    root.dataset.pf1Theme = themes.find(value => value === theme) ?? themes[0];
+    applyAppearance(root);
     root.setAttribute("aria-busy", String(busy()));
     setOptions(preset, [
       ["-1", say(`新预设（${presets.length}/${maxPresets} 已保存）`, `New preset (${presets.length}/${maxPresets} saved)`)],

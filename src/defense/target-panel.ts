@@ -1,6 +1,6 @@
 import { requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
-import { themes } from "../preferences";
+import { applyAppearance } from "../sdk/skin";
 import { slotKinds, slotSchema, type CombatChoice, type CombatView, type TargetSlot } from "./model";
 import { combatView, setCombat } from "./service";
 
@@ -67,8 +67,7 @@ export async function openTargets(): Promise<void> {
   };
   const theme = () => {
     if (!guard() || !root) return;
-    const value = game.settings.get(scope, "theme");
-    root.dataset.pf1Theme = themes.find(name => name === value) ?? themes[0];
+    applyAppearance(root);
   };
   const hookIds: [string, unknown][] = [];
   const socket = game.socket as typeof game.socket & {

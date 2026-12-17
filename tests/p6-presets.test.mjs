@@ -133,6 +133,18 @@ it("transfers only client theme choices and leaves snapshots without theme alone
     expect(values.get(`${scope}.theme`)).toBe("fantasy");
   }
 });
+it("keeps actor translations local during preset export, replacement and rollback",async()=>{
+  const {add,values}=fixture();
+  const key="actor:demo.actors:creature:item";
+  const original={cn:{[key]:{name:"Local only"},haste:{name:"Fast"}}};
+  add(scope,"locales",Object,original);
+  const rows=collect().filter(r=>r.key==="locales");
+  expect(encode(rows)).not.toContain("Local only");
+  await apply(diff([{...rows[0],value:{cn:{haste:{name:"New"}}}}]));
+  expect(values.get(`${scope}.locales`).cn).toEqual({...original.cn,haste:{name:"New"}});
+  await rollback(saved());
+  expect(values.get(`${scope}.locales`)).toEqual(original);
+});
 it("accepts historical locale presets, exports the alias and rolls back to the unmodified local value",async()=>{
   const {add,values}=fixture(),original="Wayang Spellhunter";
   const value={cn:{"trait-metamagic-master":{name:original}}};

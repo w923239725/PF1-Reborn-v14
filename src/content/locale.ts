@@ -24,6 +24,31 @@ export function safeKey(key: string): boolean {
   return !["__proto__", "prototype", "constructor"].includes(key.toLowerCase());
 }
 
+const packPart = /^[a-z0-9][a-z0-9_-]*$/i;
+const documentId = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const rowKey = /^[a-z0-9][a-z0-9._:-]{0,127}$/i;
+const actorPrefix = "actor:";
+
+export function actorPackKey(pack: string): boolean {
+  const parts = pack.split(".");
+  return parts.length === 2 && parts[0].toLowerCase() !== localeScope &&
+    parts.every(part => safeKey(part) && packPart.test(part));
+}
+
+export function actorLocaleKey(pack: string, id: string, item?: string): string | undefined {
+  const key = `${actorPrefix}${pack}:${id}${item === undefined ? "" : `:${item}`}`;
+  if (rowKey.test(key) && actorPackKey(pack) && [id, ...(item === undefined ? [] : [item])]
+    .every(part => safeKey(part) && documentId.test(part))) return key;
+}
+
+export const isActorLocaleKey = (key: string) => key.toLowerCase().startsWith(actorPrefix);
+
+export function actorLocaleTarget(key: string) {
+  if (!key.startsWith(actorPrefix)) return;
+  const [, pack, id, item] = key.split(":");
+  if (pack && id && actorLocaleKey(pack, id, item) === key) return { pack, id, item };
+}
+
 export function canonicalLanguage(value: unknown): string | undefined {
   const code = typeof value === "string" ? value.trim() : "";
   if (code.length > 35 || !/^[a-z]{2,3}(?:-[a-z\d]{2,8})*$/i.test(code)) return;
@@ -32,8 +57,9 @@ export function canonicalLanguage(value: unknown): string | undefined {
 }
 
 export function language(): string {
-  return canonicalLanguage(game.settings.get(localeScope, "contentLanguage")) ??
-    canonicalLanguage(game.i18n.lang) ?? "en";
+  if (typeof game === "undefined") return "en";
+  return canonicalLanguage(game.settings?.get(localeScope, "contentLanguage")) ??
+    canonicalLanguage(game.i18n?.lang) ?? "en";
 }
 
 export function localeText(value: unknown, field: typeof localeFields[number]): string | undefined {
@@ -67,7 +93,8 @@ export function validLocales(value: unknown): boolean {
     count += keys.length;
     if (count > localeRowLimit) return false;
     for (const id of keys) {
-      if (typeof id !== "string" || !safeKey(id) || !/^[a-z0-9][a-z0-9._:-]{0,127}$/i.test(id)) return false;
+      if (typeof id !== "string" || !safeKey(id) || !rowKey.test(id) ||
+          isActorLocaleKey(id) && !actorLocaleTarget(id)) return false;
       const row = own(dictionary, id);
       if (!localeRecord(row)) return false;
       const fields = Reflect.ownKeys(row);

@@ -31,7 +31,7 @@ import type { Meta } from "./meta-contract";
 import type { Book } from "./schema";
 import { energyTypes } from "../rules/mitigation";
 import { available, slotKey } from "./books";
-import { byId, allSpells as spells } from "./catalog";
+import { byId, liveSpells } from "./catalog";
 import { confirm, esc, input, text, tr } from "./display";
 import { bonuses, liveGrants, pool, pools, saveBonus } from "./effects";
 import type { MagicCast } from "./effects";
@@ -71,6 +71,7 @@ interface Selection {
   device?:Device;qualification?:string;meta?:Meta[];
 }
 function options(turn: ActiveTurn,onlySpell?:string):Selection[] {
+  const spells=liveSpells();
   const pool=onlySpell?spells.filter(s=>s.id===onlySpell):spells;
   return participants(turn.combat).flatMap(source => pool.flatMap(spell => {
     if (onlySpell && source.actor!==turn.actor) return [];

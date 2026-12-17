@@ -1,11 +1,11 @@
 .reborn-party[data-pf1-theme] {
-  --party-bg: #222630;
-  --party-surface: #303642;
-  --party-input: #1a1e27;
-  --party-ink: #f5f2ea;
-  --party-line: #828c9d;
-  --party-accent: #bbd4ff;
-  --party-danger: #ffb9b3;
+  --party-bg: var(--pf1-theme-background, #222630);
+  --party-surface: var(--pf1-theme-surface, #303642);
+  --party-input: var(--pf1-theme-control, #1a1e27);
+  --party-ink: var(--pf1-theme-text, #f5f2ea);
+  --party-line: var(--pf1-theme-border, #828c9d);
+  --party-accent: var(--pf1-theme-accent, #bbd4ff);
+  --party-danger: var(--pf1-theme-danger, #ffb9b3);
   --party-radius: .3rem;
   color-scheme: dark;
   display: grid;
@@ -166,7 +166,7 @@
 }
 
 .reborn-party[data-pf1-theme] :is(button, input, select, [data-party-matrix]):focus-visible {
-  outline: 2px solid var(--party-accent);
+  outline: 2px solid var(--pf1-theme-focus, var(--party-accent));
   outline-offset: 2px;
 }
 

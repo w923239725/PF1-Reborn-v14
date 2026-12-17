@@ -6,7 +6,7 @@ import { gear, wallet } from "../character/sheet";
 import { LabError } from "../lab/settlement";
 import { confirm, esc, input, text, tr } from "../spells/display";
 import { classes, isBook } from "../spells/schema";
-import { allSpells as spells } from "../spells/catalog";
+import { liveSpells } from "../spells/catalog";
 import { searchable } from "../library";
 import { categories, copper, gold, recipe, slots, total, validCircle } from "./pricing";
 import { estimate, newComparison, progress, schedule, validBase } from "./crafting";
@@ -177,7 +177,7 @@ async function design(a:Actor) {
   const consumable=["scroll","potion","wand"].includes(kind);
   const custom=kind==="custom";
   const armor=!original && (kind==="armor" || kind==="shield");
-  const choices=consumable?spells.flatMap(s=>s.bindings.filter(b=>b.book===book && validCircle(kind,s.id,b.level))
+  const choices=consumable?liveSpells().flatMap(s=>s.bindings.filter(b=>b.book===book && validCircle(kind,s.id,b.level))
     .map(b=>option(s.id,`${b.level} · ${text(s).name}`))).join(""):"";
   const html=`<label>${t("name")}<input name="name" required maxlength="100" value="${esc(original?.name??"")}"></label>`+
     count("cl",prior?.cl??(consumable?1:3),1,20)+

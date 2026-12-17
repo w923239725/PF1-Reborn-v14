@@ -5,7 +5,7 @@ import { gearDescription } from "../../content/crb2/gear";
 import { itemView } from "../../content/view";
 import { itemRefs } from "../../governance/changes";
 import { decision } from "../../governance/policy";
-import { extension, resources, sourceOf } from "../../governance/registry";
+import { currentEntry, extension, resources, selectedEntry, sourceOf } from "../../governance/registry";
 import { corePack } from "../../governance/sources";
 import { scope } from "../../lab/authority";
 import { byId } from "../../spells/catalog";
@@ -56,7 +56,7 @@ function selectedDevice(e:Spell,category:string,check:Check) {
 const indexFields=["identified","contentId","sourceBook","sourcePack","price","weight","kind","defense","dexCap","penalty","restrictive","heavy","reserved","product"].map(k=>`system.${k}`);
 export async function loadGearIndexes(user:LabUser,key?:string) {
   const packs=new Set<string>(),loaded=new Set<string>(),check=decision();
-  for (const e of key?[extension(key)]:resources()) if (e?.type==="gear" && "pack" in e &&
+  for (const e of key?[selectedEntry(key,check,user)]:resources()) if (e?.type==="gear" && "pack" in e &&
       game.modules.get(e.sourcePack)?.active && check(e).availability==="allowed")
     packs.add(`${e.sourcePack}.${e.pack}`);
   for (const id of packs) {
@@ -79,8 +79,8 @@ const baseFields=z.object({
   penalty:z.int().min(0).max(99).default(0),restrictive:z.boolean().default(false),heavy:z.boolean().default(false)
 });
 function gear(key:string,user:LabUser,check:Check):Offer|undefined {
-  const e=catalogById.get(key)??extension(key);
-  if (e?.type!=="gear" || check(e).availability!=="allowed") return;
+  const e=selectedEntry(key,check,user)??catalogById.get(key);
+  if (e?.type!=="gear" || !currentEntry(e,check,user) || check(e).availability!=="allowed") return;
   const category=kind(e.subtype);
   const common={key,category,name:e.en.name,cn:e.cn.name,description:e.en.description,zh:e.cn.description};
   if ("pack" in e) {
@@ -117,8 +117,8 @@ export function offer(key:string,user:LabUser,check:Check):Offer|undefined {
   if (key.startsWith("world:")) return world(key,user,check);
   if (!key.includes(":")) return gear(key,user,check);
   const [category,,id]=key.split(":");
-  const spell=catalogById.get(id)??extension(id);
-  if (spell?.type!=="spell" || !byId.has(id) || check(spell).availability!=="allowed") return;
+  const spell=selectedEntry(id,check,user)??catalogById.get(id);
+  if (spell?.type!=="spell" || !currentEntry(spell,check,user) || !byId.has(id) || check(spell).availability!=="allowed") return;
   const collection="pack" in spell?`${spell.sourcePack}.${spell.pack}`:`${scope}.spells`;
   if ("pack" in spell && !game.modules.get(spell.sourcePack)?.active || !readable(game.packs.get(collection),user)) return;
   const device=selectedDevice(spell,category,check);
@@ -129,6 +129,7 @@ export function keys(config:Shop,check:Check,loaded:ReadonlySet<string>) {
   const ids:string[]=[];
   const types=config.categories.filter(k=>k==="potion" || k==="scroll" || k==="wand");
   for (const e of resources()) {
+    if (!currentEntry(e,check)) continue;
     if (e.type==="gear" && (!("pack" in e) || loaded.has(`${e.sourcePack}.${e.pack}`))) ids.push(e.contentId);
     if (e.type==="spell") for (const category of types) {
       const device=selectedDevice(e,category,check);

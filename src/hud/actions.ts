@@ -17,7 +17,7 @@ import { selected, switches, type Scheme } from "../rules/loadout";
 import { technique } from "../rules/technique";
 import { available, spontaneous } from "../spells/books";
 import { castMenu, checkMenu, spellStats } from "../spells/cast";
-import { allSpells, byId } from "../spells/catalog";
+import { liveSpells, byId } from "../spells/catalog";
 import { device, deviceAction } from "../spells/consumable";
 import { deviceMenu } from "../spells/device-panel";
 import { text, tr } from "../spells/display";
@@ -131,7 +131,7 @@ function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string):Tile[] {
   const group=circles(actor).find(r=>r.key===circle);
   if (!group) return [];
   const {book,level,row}=group;
-  const ids=new Set(spontaneous(book)?row.known??allSpells.filter(s=>s.bindings.some(b=>b.book===book&&b.level===level)).map(s=>s.id):
+  const ids=new Set(spontaneous(book)?row.known??liveSpells().filter(s=>s.bindings.some(b=>b.book===book&&b.level===level)).map(s=>s.id):
     [...row.prepared,...(row.special?[row.special]:[])]);
   const rows:Tile[]=[];
   function add(id:string,meta?:Meta[]) {

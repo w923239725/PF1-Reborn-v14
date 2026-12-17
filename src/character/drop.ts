@@ -5,7 +5,7 @@ import { turnWrite } from "../lab/turn";
 import { sizeChange } from "../rules/size";
 import { itemType, technique } from "../rules/technique";
 import { slotKey, spontaneous } from "../spells/books";
-import { allSpells, byId } from "../spells/catalog";
+import { liveSpells, byId } from "../spells/catalog";
 import { esc, tr } from "../spells/display";
 import { classes, type SpellDefinition } from "../spells/schema";
 import { character, cn, designated, guard, label, stamp, type Actor } from "./actor";
@@ -108,11 +108,11 @@ function boolean(v:unknown,initial:boolean) {
 
 function catalog(item:Item,p:Source,ref:string) {
   if (p.pack===`${scope}.spells` || p.pack===`${scope}.sizes`) {
-    const pinned = allSpells.find(s=>s.docId===p.id);
+    const pinned = liveSpells().find(s=>s.docId===p.id);
     if (pinned) return pinned;
   }
   if (ref) return byId.get(ref);
-  const matches = allSpells.filter(s=>[s.id,s.name,s.cn,s.legacyName].some(n=>norm(n)===norm(item.name)));
+  const matches = liveSpells().filter(s=>[s.id,s.name,s.cn,s.legacyName].some(n=>norm(n)===norm(item.name)));
   return matches.length===1 ? matches[0] : undefined;
 }
 

@@ -1,7 +1,9 @@
 import { report, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
-import { themes } from "../preferences";
-import { syncParchment } from "../character/parchment";
+import { cursorDefault, themes } from "../preferences";
+import { syncParchment, syncSheetThemePicker } from "../character/parchment";
+import { appearanceChoices, applyCursor, applyTheme, checkSkinModules, currentCursor, currentTheme,
+  populateAppearanceSelect, watchSkin } from "../sdk/skin";
 import { circles, tabs, tiles, type Tab } from "./actions";
 import { drawRange, moveTile, orderKey, readOrder, sortRows, writeOrder, type RangePreview } from "./gestures";
 import { glyph } from "./icons";
@@ -10,31 +12,27 @@ import { badges, controls, dispatch, economy, focus, label, recheck, type Focus,
 const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle,.reborn-routine,.reborn-depth,.reborn-party,[data-guard-panel],[data-targets-panel],[data-core-actor]";
 const dialogs="dialog.application:has(> .window-content :is(.reborn-battle,.reborn-route,.reborn-attack,.reborn-legacy,.reborn-shop,.reborn-routine,.pf1-reborn-grid,.pf1-reborn-prep))";
 const cursorTargets=`${surfaces},${dialogs}`;
+const themeSelect=`select[name="${scope}.theme"]`,cursorSelect=`select[name="${scope}.cursorPack"]`;
 const wording=(zh:string,en:string)=>game.i18n.lang==="cn"?zh:en;
-function theme() {
-  const value=game.settings.get(scope,"theme");
-  return themes.find(v=>v===value)??themes[0];
+function rangeEnabled() {
+  try {return game.settings.get(scope,"hudRangeRing")!==false;}
+  catch {return true;}
 }
-function enabled(key:"hudRangeRing"|"fantasyCursor") {
-  try {
-    const value=game.settings.get(scope,key);
-    if (typeof value==="boolean") return value;
-  } catch { /* May be called before integrations are registered. */ }
-  return key==="hudRangeRing";
-}
-function setCursor(el:HTMLElement,on:boolean) {
-  if (on) el.dataset.pf1FantasyCursor="";
-  else delete el.dataset.pf1FantasyCursor;
-}
-export function skin(parent:ParentNode) {
-  const value=theme(),cursor=value==="fantasy" && enabled("fantasyCursor");
-  for (const el of parent.querySelectorAll<HTMLElement>(cursorTargets)) {
+export function skin(parent:ParentNode, preserveSettings=false) {
+  const value=currentTheme(),cursor=currentCursor(value);
+  const selector=`${cursorTargets},${themeSelect},${cursorSelect}`;
+  const targets=parent.querySelectorAll<HTMLElement>(selector);
+  const self=parent as HTMLElement;
+  for (const el of self.matches?.(selector)?[self,...targets]:targets) {
     try {
+      if (el.matches(themeSelect)) {populateAppearanceSelect(el as HTMLSelectElement,"theme",preserveSettings);continue;}
+      if (el.matches(cursorSelect)) {populateAppearanceSelect(el as HTMLSelectElement,"cursorPack",preserveSettings);continue;}
       if (el.matches(surfaces)) {
         syncParchment(el,value==="legacy",badges);
-        el.dataset.pf1Theme=value;
+        applyTheme(el,value);
+        if (el.matches(".reborn-card")) syncSheetThemePicker(el,value);
       }
-      setCursor(el,cursor);
+      applyCursor(el,cursor);
     } catch (error) {
       console.warn("Reborn | Skipped a card during theme change",error);
     }
@@ -57,17 +55,17 @@ function updateWindows(update:(doc:Document)=>void) {
   }
 }
 
-function updateTheme() {
-  updateWindows(skin);
+function updateTheme(preserveSettings=false) {
+  updateWindows(doc=>skin(doc,preserveSettings));
   hovered?.repaint();
 }
 
 export function refreshGestures():void {
-  const cursor=theme()==="fantasy" && enabled("fantasyCursor");
+  const cursor=currentCursor();
   updateWindows(doc=>{
-    for (const el of doc.querySelectorAll<HTMLElement>(cursorTargets)) setCursor(el,cursor);
+    for (const el of doc.querySelectorAll<HTMLElement>(cursorTargets)) applyCursor(el,cursor);
   });
-  if (root) setCursor(root,cursor);
+  if (root && !root.isConnected) applyCursor(root,cursor);
   hovered?.repaint();
 }
 
@@ -161,7 +159,7 @@ function hint(view:Focus,el:HTMLElement,title:string,detail:Tile["hint"],range?:
       node(tip,"span","",hintText(detail));
       if (range && hovered?.el===el) {
         clearRing();
-        if (enabled("hudRangeRing")) try {
+        if (rangeEnabled()) try {
           const preview=range();
           if (preview && (destroyRing=drawRange(view.token,preview))) {
             root.dataset.pf1RangePreview=preview.reference?"reference":"distance";
@@ -418,8 +416,9 @@ export function renderHud() {
   clearHover();
   cancelDrag?.();
   previous=view;
-  dock.dataset.pf1Theme=theme();
-  setCursor(dock,dock.dataset.pf1Theme==="fantasy" && enabled("fantasyCursor"));
+  const theme=currentTheme();
+  applyTheme(dock,theme);
+  applyCursor(dock,currentCursor(theme));
   dock.dataset.folded=String(folded);
   dock.dataset.idle=String(!view.turn);
   dock.dataset.writer=String(view.gm);
@@ -474,18 +473,33 @@ export function refreshHud() {
   deadline=setTimeout(draw,100);
 }
 export function initHud() {
+  const themeChoices=appearanceChoices("theme"),cursorChoices=appearanceChoices("cursorPack");
+  const updateChoices=(target:Record<string,string>,next:Record<string,string>)=>{
+    for (const id of Object.keys(target)) if (!Object.hasOwn(next,id)) delete target[id];
+    Object.assign(target,next);
+  };
+  const settingChoices=(key:"theme"|"cursorPack",target:Record<string,string>)=>{
+    const choices=appearanceChoices(key);
+    updateChoices(target,choices);
+    const registered=game.settings.settings?.get(`${scope}.${key}`) as {choices?:Record<string,string>}|undefined;
+    if (registered?.choices && registered.choices!==target && typeof registered.choices==="object" &&
+        !Object.isFrozen(registered.choices)) updateChoices(registered.choices,choices);
+  };
   game.settings.register(scope,"theme",{name:"Reborn.Dock.theme",hint:"Reborn.Dock.themeHint",scope:"client",type:String,default:themes[0],config:true,
-    choices:Object.fromEntries(themes.map(t=>[t,`Reborn.Dock.${t}`])),onChange:updateTheme});
+    choices:themeChoices,onChange:()=>updateTheme(true)});
+  game.settings.register(scope,"cursorPack",{name:"Reborn.Dock.cursorPack",hint:"Reborn.Dock.cursorPackHint",
+    scope:"client",type:String,default:cursorDefault,config:true,choices:cursorChoices,onChange:()=>updateTheme(true)});
+  watchSkin(()=>{
+    settingChoices("theme",themeChoices);
+    settingChoices("cursorPack",cursorChoices);
+    updateTheme(true);
+  });
   Hooks.on("renderCreatureSheet",(_,html)=>skin(html));
   Hooks.on("renderChatMessageHTML",(_,html)=>skin(html));
-  const applyCursor=(_:unknown,html:HTMLElement)=>{
-    if (typeof html?.matches!=="function" || !enabled("fantasyCursor") || theme()!=="fantasy") return;
-    if (html.matches(cursorTargets)) setCursor(html,true);
-    for (const el of html.querySelectorAll<HTMLElement>(cursorTargets)) setCursor(el,true);
-  };
-  Hooks.on("renderApplicationV2",applyCursor);
-  Hooks.on("renderDialogV2",applyCursor);
-  Hooks.on("ready",()=>{refreshGestures();refreshHud();});
+  const applySkin=(_:unknown,html:HTMLElement)=>{if (typeof html?.querySelectorAll==="function") skin(html);};
+  Hooks.on("renderApplicationV2",applySkin);
+  Hooks.on("renderDialogV2",applySkin);
+  Hooks.on("ready",()=>{checkSkinModules();updateTheme();refreshHud();});
   for (const name of ["canvasReady","updateCombat","deleteCombat",
     "createCombatant","updateCombatant","deleteCombatant","updateUser","updateScene",
     "updateLevel","deleteToken","deleteActor","createWall","deleteWall","updateWall","updateRegion","deleteRegion"] as const)
@@ -512,12 +526,14 @@ export function initHud() {
   });
   Hooks.on("updateActorDelta",refreshHud);
   Hooks.on("updateSetting",s=>{
-    if (s.key===`${scope}.hudRangeRing` || s.key===`${scope}.fantasyCursor`) refreshGestures();
-    else if (s.key!==`${scope}.theme` && s.key.startsWith(`${scope}.`)) refreshHud();
+    if (s.key==="core.moduleConfiguration") checkSkinModules();
+    else if (s.key===`${scope}.hudRangeRing` || s.key===`${scope}.fantasyCursor`) refreshGestures();
+    else if (s.key!==`${scope}.theme` && s.key!==`${scope}.cursorPack` && s.key.startsWith(`${scope}.`)) refreshHud();
   });
   for (const name of ["collapseSidebar","renderSidebar","renderHotbar"] as const) Hooks.on(name,()=>watchLayout());
   window.addEventListener("resize",()=>place());
+  window.addEventListener("focus",checkSkinModules);
   const blur=()=>{clearHover();cancelDrag?.();};
   window.addEventListener("blur",blur);
-  document.addEventListener?.("visibilitychange",()=>{if (document.hidden) blur();});
+  document.addEventListener?.("visibilitychange",()=>{if (document.hidden) blur();else checkSkinModules();});
 }

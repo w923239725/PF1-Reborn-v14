@@ -3,7 +3,7 @@ import { abilities } from "../character/keys";
 import type { Ability } from "../character/rules";
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
-import { themes } from "../preferences";
+import { applyAppearance } from "../sdk/skin";
 import type { AfflictionInput, DepthView, Save, Treatment } from "./contract";
 import { fight, treat, undoDepth, view } from "./service";
 
@@ -75,7 +75,7 @@ export async function openDepth(actor: Actor): Promise<void> {
     let refresh: (() => void) | undefined;
     let scheduled = false;
     const theme = () => {
-      if (root) root.dataset.pf1Theme = themes.find(t => t === game.settings.get(scope, "theme")) ?? themes[0];
+      if (root) applyAppearance(root);
     };
     const changed = () => {
       if (!guard() || !refresh || scheduled) return;

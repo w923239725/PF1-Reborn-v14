@@ -43,6 +43,8 @@ import { initAudit } from "./prereq/panel";
 import { initChronicle } from "./chronicle";
 import { initDepth } from "./depth";
 import { initDefense } from "./defense";
+import { initActorLocales } from "./content/actor-locale";
+import { initPanels } from "./sdk/display";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -141,4 +143,6 @@ Hooks.once("init", () => {
   initAudit();
   initPrep();
   initHud();
+  initActorLocales();
+  initPanels();
 });

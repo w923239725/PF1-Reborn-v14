@@ -4,6 +4,7 @@ import { classPools, specialties } from "./character";
 import type { Derived } from "../character/rules";
 import { extension } from "../governance/registry";
 import { appearance } from "../qol/appearance";
+import { embeddedLocale } from "./actor-locale";
 
 export const readableItem=(item:foundry.documents.Item)=>item.visible && item.testUserPermission(game.user,"OBSERVER");
 
@@ -62,8 +63,16 @@ export function displayLabel(e:Entry,code?:string) {
   return t.displayName??t.name;
 }
 export function growthLabel(key:string) {
+  const row=extension(key);
+  if (row) {
+    const pack=game.packs.get(`${row.sourcePack}.${row.pack}`);
+    return pack?.visible && pack.testUserPermission(game.user,"OBSERVER")?
+      (language()==="cn"?row.cn:row.en).name:(language()==="cn"?"未公开条目":"Private entry");
+  }
   const e=catalogById.get(key);
-  return e?.type==="feat"?displayLabel(e):game.i18n.localize(`Reborn.Hero.${key}`);
+  if (e?.type==="feat") return displayLabel(e);
+  const title=game.i18n.localize(`Reborn.Hero.${key}`);
+  return title===`Reborn.Hero.${key}` && key.includes("--")?key:title;
 }
 export function skillLabel(skill:{id:string;en:string;cn:string}) {
   const entry=catalogByBranch.get(skill.id);
@@ -82,11 +91,14 @@ export function skillLabels(actor:foundry.documents.Actor) {
 }
 export function itemView(item:foundry.documents.Item) {
   const s=item.system;
-  if (item.type==="gear" && s?.identified===false)
+  if (s?.identified===false)
     return {name:appearance(s),description:game.i18n.lang==="cn"?"未鉴定":"Unidentified",aliases:[] as string[]};
   const e=catalogById.get(s?.contentId??"");
   const title=publicName(item.name);
   const summary=s?.summary && publicName(s.summary);
+  const translatedItem=item.parent && "pack" in item.parent && item.parent.pack?embeddedLocale(item):undefined;
+  if (translatedItem) return {name:translatedItem.displayName??translatedItem.name??title,
+    description:translatedItem.description??summary??"",aliases:[title]};
   const external=extension(s?.contentId??"");
   if (external?.type===item.type) {
     const t=language()==="cn"?external.cn:external.en;

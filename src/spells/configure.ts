@@ -4,7 +4,7 @@ import { writeHealth } from "../lab/health-write";
 import { turnWrite } from "../lab/turn";
 import { slot, slotKey, spontaneous } from "./books";
 import type { Slot } from "./books";
-import { allSpells as spells, byId } from "./catalog";
+import { liveSpells, byId } from "./catalog";
 import { additions, approval, hint, spellHistory, spellRefs } from "../governance/changes";
 import { decision } from "../governance/policy";
 import { extensionId } from "../governance/sources";
@@ -28,7 +28,7 @@ const metaName = (key: Meta) => ({
 
 function variants(actor: foundry.documents.Actor, row: Slot, book: Book, level: number): Variant[] {
   if (!level || spontaneous(book)) return [];
-  return spells.flatMap(spell => {
+  return liveSpells().flatMap(spell => {
     if (spell.rule.kind!=="auto") return [];
     const base = spell.bindings.find(b => b.book === book)?.level;
     if (base === undefined || base >= level) return [];
@@ -79,7 +79,7 @@ export async function configure(actor: foundry.documents.Actor) {
   const book = selection.book;
   const level = Number(selection.level);
   if (!isBook(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
-  const list = spells.filter(s => s.bindings.some(b => b.book === book && b.level === level));
+  const list = liveSpells().filter(s => s.bindings.some(b => b.book === book && b.level === level));
   const key = slotKey(book,level);
   const before = JSON.stringify(actor.system.spellSlots[key]);
   const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);

@@ -1,13 +1,13 @@
 .reborn-routine[data-pf1-theme] {
-  --routine-bg: #222630;
-  --routine-surface: #303642;
-  --routine-input: #1a1e27;
-  --routine-ink: #f5f2ea;
-  --routine-muted: #c4ccd9;
-  --routine-line: #656f81;
-  --routine-accent: #bbd4ff;
-  --routine-accent-ink: #111a2b;
-  --routine-danger: #ffb9b3;
+  --routine-bg: var(--pf1-theme-background, #222630);
+  --routine-surface: var(--pf1-theme-surface, #303642);
+  --routine-input: var(--pf1-theme-control, #1a1e27);
+  --routine-ink: var(--pf1-theme-text, #f5f2ea);
+  --routine-muted: var(--pf1-theme-muted, #c4ccd9);
+  --routine-line: var(--pf1-theme-border, #656f81);
+  --routine-accent: var(--pf1-theme-accent, #bbd4ff);
+  --routine-accent-ink: var(--pf1-theme-accent-text, #111a2b);
+  --routine-danger: var(--pf1-theme-danger, #ffb9b3);
   --routine-radius: .35rem;
   color-scheme: dark;
   display: grid;
@@ -151,7 +151,7 @@
 }
 
 .reborn-routine[data-pf1-theme] :is(button, input, select):focus-visible {
-  outline: 2px solid var(--routine-accent);
+  outline: 2px solid var(--pf1-theme-focus, var(--routine-accent));
   outline-offset: 2px;
 }
 

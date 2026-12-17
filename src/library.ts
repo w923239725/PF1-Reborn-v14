@@ -15,6 +15,7 @@ import { decision, type Status } from "./governance/policy";
 import { hint } from "./governance/changes";
 import { extension, listed, managedPack, packEntry } from "./governance/registry";
 import { language } from "./content/locale";
+import { actorLocale, refreshActorLocales } from "./content/actor-locale";
 import { liveInput } from "./flow";
 import { context } from "./prereq/context";
 import { filterChoices, filterControl } from "./prereq/selector";
@@ -104,7 +105,9 @@ export async function search(query: string, book?: string, level?:number, ranked
       if (spellsOnly && !binding) continue;
       const rank=book?binding?.rank:undefined;
       const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
-      if (entry?!matchesEntry(entry):external?![external.en.name,external.cn.name,external.contentId].some(matches):!matches(item.name)) continue;
+      const overlay=pack.documentName==="Actor"?actorLocale(pack.collection,item._id):undefined;
+      const translated=overlay?.displayName??overlay?.name;
+      if (!(translated && matches(translated)) && (entry?!matchesEntry(entry):external?![external.en.name,external.cn.name,external.contentId].some(matches):!matches(item.name))) continue;
       if (pack.documentName==="Actor" && (!game.user.isGM || !identity)) {
         if (!game.user.isGM && (item.system?.secret || item.prototypeToken?.hidden || item.system?.bond?.master ||
             item.system?.masterLink?.master) || !readable(pack)) continue;
@@ -113,9 +116,9 @@ export async function search(query: string, book?: string, level?:number, ranked
             !(game.user.isGM?searchable(document):publicTemplate(document))) continue;
         identity=document.system.creature??undefined;
       }
-      if (!listed(pack.collection,item._id,identity)) continue;
-      const title=entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):
-        external?(language()==="cn"?`${external.cn.name} / ${external.en.name}`:`${external.en.name} / ${external.cn.name}`):item.name;
+      if (!listed(pack.collection,item._id,identity,check)) continue;
+      const title=translated??(entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):
+        external?(language()==="cn"?`${external.cn.name} / ${external.en.name}`:`${external.en.name} / ${external.cn.name}`):item.name);
       const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${text(s).bindings}` :
         `${pack.collection} · ${entry?.type==="feat"?entry.tier+" · ":""}${title}`;
       rows.push({ name, rank,...check(entry??external??identity??{}),open: async () => {
@@ -222,6 +225,7 @@ async function migrate() {
 export function initLibrary() {
   const refresh=()=>{
     if (!game.ready) return;
+    refreshActorLocales();
     for (const a of game.actors) if (a.isOwner) a.render(false);
   };
   game.settings.register(scope,"locales",{name:"Reborn.Magic.translate",scope:"world",config:false,type:Object,default:{},onChange:refresh});

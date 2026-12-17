@@ -7,11 +7,12 @@ import { stature } from "../character/stature";
 import { catalogByDoc, catalogById, publicName, normalize, type Entry } from "./catalog";
 import { itemView, matchesName } from "./view";
 import { language, localizeEntry, publicLocaleText } from "./locale";
+import { actorLocale } from "./actor-locale";
 import { creatureTags } from "./character";
 import { gearFacts, subtypes } from "./crb2/gear";
 import { decision, type Status } from "../governance/policy";
 import { sourceId, type Identity } from "../governance/sources";
-import { extension, listed, managedPack, packEntry, sourceOf } from "../governance/registry";
+import { extension, listed, managedPack, packEntry, sourceOf, visibleSource } from "../governance/registry";
 
 const cr=z.number().min(0).max(100);
 const itemTypes=["race","class","trait","skill","feat","gear","spell","buff"] as const;
@@ -57,14 +58,17 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
   function add(hit:Hit,e?:Entry,official=false,current?:foundry.documents.Item["system"],identity:Identity=current??hit) {
     if (hits.length>=f.limit || (f.type && f.type!==hit.type)) return;
+    if (hit.source==="world" && !visibleSource(identity,check)) return;
     const external=hit.pack?packEntry(hit.pack,hit.id):extension(identity.contentId??"");
-    if (hit.pack && (!listed(hit.pack,hit.id,identity) || external && external.type!==hit.type)) return;
+    if (hit.pack && (!listed(hit.pack,hit.id,identity,check) || external && external.type!==hit.type)) return;
+    const translation=hit.pack && actors.has(hit.type)?actorLocale(hit.pack,hit.id):undefined;
+    const translated=translation?.displayName??translation?.name;
     if (f.book && (hit.type!=="spell" || e?.type!=="spell" && !external?.bindings)) return;
     if (hit.type==="gear") hit.subtype=external?.type==="gear"?external.subtype:e?.type==="gear"?e.subtype:undefined;
     if (f.subtype && f.subtype!==hit.subtype) return;
     if (!official || e?.type!==hit.type) hit.name=publicName(hit.name);
     if (external && external.type===hit.type) {
-      if (![hit.name,external.contentId,external.en.name,external.cn.name].some(n=>normalize(n).includes(q))) return;
+      if (![hit.name,translated,external.contentId,external.en.name,external.cn.name].some(n=>n && normalize(n).includes(q))) return;
       const t=language()==="cn"?external.cn:external.en;
       if (hit.pack) hit.name=t.name;
       hit.description??=t.description;
@@ -91,7 +95,9 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
         hit.bindings=allowed.map(({book,level})=>({book,level}));
         if (new Set(allowed.map(b=>b.level)).size===1) hit.level=allowed[0].level;
       }
-    } else if (!normalize(hit.name).includes(q)) return;
+    } else if (!normalize(hit.name).includes(q) && !(translated && normalize(translated).includes(q))) return;
+    if (translated) hit.name=translated;
+    if (translation?.description) hit.description=translation.description;
     if (f.book && !hit.bindings || f.level!==undefined && f.level!==hit.level) return;
     if (creature && !actors.has(hit.type) ||
         f.hasSpells!==undefined && f.hasSpells!==hit.hasSpells ||
@@ -121,8 +127,9 @@ export async function searchCatalog(query:string,input:z.input<typeof filters>={
       if (!row.type || !actors.has(row.type) || row.type==="hazard" && !user.isGM) continue;
       if (docs.length>=f.limit && !creature && f.level===undefined && !f.sourceBook && !f.sourcePack && !managedPack(pack.collection)) break;
       const external=packEntry(pack.collection,row._id);
+      const translation=actorLocale(pack.collection,row._id);
       if (!user.isGM && (row.system?.secret || row.prototypeToken?.hidden || row.system?.bond?.master || row.system?.masterLink?.master) ||
-          ![row.name,external?.en.name,external?.cn.name,external?.contentId].some(n=>n && normalize(n).includes(q)) ||
+          ![row.name,translation?.displayName,translation?.name,external?.en.name,external?.cn.name,external?.contentId].some(n=>n && normalize(n).includes(q)) ||
           (f.type && row.type!==f.type)) continue;
       if (!readable(pack)) break;
       const doc=await pack.getDocument(row._id);

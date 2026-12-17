@@ -1,10 +1,10 @@
 .reborn-core-actor {
-  --core-bg: #222630;
-  --core-surface: #303642;
-  --core-control: #1a1e27;
-  --core-ink: #f5f2ea;
-  --core-line: #828c9d;
-  --core-accent: #bbd4ff;
+  --core-bg: var(--pf1-theme-background, #222630);
+  --core-surface: var(--pf1-theme-surface, #303642);
+  --core-control: var(--pf1-theme-control, #1a1e27);
+  --core-ink: var(--pf1-theme-text, #f5f2ea);
+  --core-line: var(--pf1-theme-border, #828c9d);
+  --core-accent: var(--pf1-theme-accent, #bbd4ff);
   color-scheme: dark;
   display: grid;
   align-content: start;
@@ -126,6 +126,6 @@
 
 .reborn-core-actor button { width: auto; }
 .reborn-core-actor input[type="number"] { font-variant-numeric: tabular-nums; }
-.reborn-core-actor :focus-visible { outline: 2px solid var(--core-accent); outline-offset: 1px; }
+.reborn-core-actor :focus-visible { outline: 2px solid var(--pf1-theme-focus, var(--core-accent)); outline-offset: 1px; }
 .reborn-core-actor :disabled { opacity: .8; cursor: not-allowed; }
 .reborn-core-actor [hidden] { display: none; }

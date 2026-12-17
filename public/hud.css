@@ -40,6 +40,18 @@
   border: var(--edge);
   border-radius: 4px;
 }
+.pf1-reborn-dock[data-pf1-theme][data-pf1-custom-theme] {
+  --gold: var(--pf1-theme-accent, #bbd4ff);
+  --ink: var(--pf1-theme-text, #f5f2ea);
+  --aqua: var(--pf1-theme-focus, var(--gold));
+  --rim: var(--pf1-theme-border, #656f81);
+  --panel: var(--pf1-theme-surface, #303642);
+  --tile: var(--pf1-theme-control, #1a1e27);
+  --edge: 1px solid var(--rim);
+  background: var(--pf1-theme-background, #222630);
+  box-shadow: none;
+  border: var(--edge);
+}
 .pf1-reborn-dock :is(section,div,nav,button,select,span,strong,b,small) {
   box-sizing: border-box;
   min-width: 0;

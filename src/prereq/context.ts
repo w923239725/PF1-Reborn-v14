@@ -7,7 +7,7 @@ import { extension } from "../governance/registry";
 import { evaluate, facts, featureRules, type Facts } from "./check";
 
 export function ruleFor(id:string) {
-  return featureRules.get(id)??(catalogById.get(id)??extension(id))?.prerequisites;
+  return featureRules.get(id)??extension(id)?.prerequisites??catalogById.get(id)?.prerequisites;
 }
 const featureNames:Record<string,[string,string]>={
   channelEnergy:["引导能量","Channel energy"],kiPool:["气池","Ki pool"],layOnHands:["圣疗","Lay on hands"],
@@ -15,8 +15,6 @@ const featureNames:Record<string,[string,string]>={
 };
 export function title(id:string) {
   if (Object.hasOwn(featureNames,id)) return featureNames[id][cn()?0:1];
-  const row=catalogById.get(id);
-  if (row) return displayLabel(row);
   const external=extension(id);
   if (external) {
     const pack=game.packs.get(`${external.sourcePack}.${external.pack}`);
@@ -24,6 +22,8 @@ export function title(id:string) {
       return cn()?"未公开条目":"Private entry";
     return (cn()?external.cn:external.en).name;
   }
+  const row=catalogById.get(id);
+  if (row) return displayLabel(row);
   const text=label(id);
   return text.startsWith("Reborn.")?id:text;
 }
@@ -49,7 +49,7 @@ export function requirement(id:string,f:Facts|null) {
 }
 export function selections(build:Build) {
   const step=build.steps.at(-1)!;
-  return [...step.feats,...(step.choice?[step.choice]:[]),`class-${step.job}`,
+  return [...step.feats,...(step.specializations??[]).map(s=>s.contentId),...(step.choice?[step.choice]:[]),`class-${step.job}`,
     ...Object.keys(step.ranks).map(key=>`skill-${key}`)];
 }
 

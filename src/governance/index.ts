@@ -1,4 +1,5 @@
 import { scope } from "../lab/authority";
+import { liveSpells } from "../spells/catalog";
 import { catalogByDoc, catalogById } from "../content/catalog";
 import { readableItem } from "../content/view";
 import { publicTemplate, searchable } from "../library";
@@ -58,6 +59,7 @@ function warnHistory(html:HTMLElement,refs:Identity[]) {
 export function initGovernance(refreshHud:()=>void) {
   const refresh=()=>{
     if (!game.ready) return;
+    liveSpells();
     for (const a of game.actors) if (a.visible) a.render(false);
     const packs=new Set<unknown>(game.packs);
     for (const app of foundry.applications.instances.values()) if (packs.has(app.collection))

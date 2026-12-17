@@ -1,7 +1,8 @@
 import { creatureSchema, creatureTags } from "../content/character";
+import { actorLocale } from "../content/actor-locale";
 import { equal } from "../economy/ledger";
 import { decision, readPolicy } from "../governance/policy";
-import { listed } from "../governance/registry";
+import { listed, visibleSource } from "../governance/registry";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { square } from "../lab/space";
@@ -18,9 +19,10 @@ function candidate(actor:Actor,check:ReturnType<typeof decision>,pack?:LabPack):
   if (actor.type!=="npc" || actor.system.bond || actor.system.masterLink || actor.system.venue && actor.system.venue!=="none" ||
       !pack && actor.hasPlayerOwner || actor.getFlag(scope,"prepBatch")) return;
   const tags=creatureTags(actor);
-  if (actor.system.creature && !equal(tags,actor.system.creature) || check(tags).reason ||
-      pack && !listed(pack.collection,actor.id,tags)) return;
-  return {uuid:actor.uuid,name:actor.name,cr:tags.challengeRating??null,
+  if (actor.system.creature && !equal(tags,actor.system.creature) || check(tags).reason || !visibleSource(tags,check) ||
+      pack && !listed(pack.collection,actor.id,tags,check)) return;
+  const local=pack && actorLocale(pack.collection,actor.id);
+  return {uuid:actor.uuid,name:local?.displayName??local?.name??actor.name,cr:tags.challengeRating??null,
     tags:[tags.creatureType??"",...tags.traits??[],tags.sourceBook?.id??"",pack?.collection??"world"].filter(Boolean)};
 }
 function party() {
@@ -43,12 +45,13 @@ export async function menuData():Promise<Menu> {
       if (game.packs.get(pack.collection)!==pack || !pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) continue;
       for (const row of index) {
         if (row.type!=="npc" || row.system?.bond?.master || row.system?.masterLink?.master || row.system?.venue && row.system.venue!=="none" ||
-            !listed(pack.collection,row._id,row.system?.creature)) continue;
+            !listed(pack.collection,row._id,row.system?.creature,check)) continue;
         const parsed=creatureSchema.safeParse(row.system?.creature??{});
         if (!parsed.success) continue;
         const meta=parsed.data;
         if (check(meta).reason) continue;
-        npcs.push({name:row.name,uuid:`Compendium.${pack.collection}.Actor.${row._id}`,cr:meta.challengeRating??null,
+        const local=actorLocale(pack.collection,row._id);
+        npcs.push({name:local?.displayName??local?.name??row.name,uuid:`Compendium.${pack.collection}.Actor.${row._id}`,cr:meta.challengeRating??null,
           tags:[meta.creatureType??"",...meta.traits??[],meta.sourceBook?.id??"",pack.collection].filter(Boolean)});
       }
     } catch (error) {

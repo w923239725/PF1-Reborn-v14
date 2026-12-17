@@ -4,7 +4,7 @@ import type { badges } from "../hud/turn";
 import { report, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { readyForPrivate } from "../lab/private-events";
-import { themes } from "../preferences";
+import { currentTheme, populateAppearanceSelect, validTheme } from "../sdk/skin";
 import { button } from "../spells/display";
 import { character, label, type Actor } from "./actor";
 import { abilities, coins, jobs, type Derived } from "./rules";
@@ -27,6 +27,42 @@ function add<K extends keyof HTMLElementTagNameMap>(parent:HTMLElement,tag:K,val
   if (value!==undefined) el.textContent=value;
   parent.append(el);
   return el;
+}
+
+function themePicker(picker: HTMLSelectElement, legacy = false) {
+  if (legacy) picker.dataset.legacyTheme="";
+  else picker.dataset.pf1ThemePicker="";
+  picker.title=dock("themeHint");
+  picker.setAttribute("aria-label",dock("theme"));
+  populateAppearanceSelect(picker,"theme");
+  if (legacy) picker.value="legacy";
+  picker.addEventListener("change",async event=>{
+    event.stopPropagation?.();
+    if (picker.disabled || !picker.isConnected) return;
+    const previous=legacy?"legacy":currentTheme(),choice=picker.value;
+    if (choice===previous) return;
+    if (!validTheme(choice)) {picker.value=previous;return report(new LabError("Invalid"));}
+    picker.disabled=true;
+    try {await game.settings.set(scope,"theme",choice);}
+    catch (error) {
+      if (picker.isConnected) picker.value=previous;
+      report(error);
+    } finally {
+      if (picker.isConnected) picker.disabled=false;
+    }
+  });
+}
+
+export function syncSheetThemePicker(card: HTMLElement, value: string) {
+  const header=card.querySelector<HTMLElement>("[data-dashboard-overview],.reborn-compact-toolbar");
+  if (!header) return;
+  const normal=header.querySelector<HTMLSelectElement>("[data-pf1-theme-picker]");
+  const legacy=header.querySelector<HTMLSelectElement>("[data-legacy-theme]");
+  if (value==="legacy" && legacy) {
+    normal?.remove();
+    populateAppearanceSelect(legacy,"theme");
+  } else if (normal) populateAppearanceSelect(normal,"theme");
+  else themePicker(add(header,"select"));
 }
 
 function overview(parent:HTMLElement,actor:Actor) {
@@ -155,26 +191,7 @@ function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   }
   const identity=owned(header,"small");
   identity.dataset.legacyIdentity="";
-  const picker=owned(header,"select");
-  picker.dataset.legacyTheme="";
-  picker.title=dock("themeHint");
-  picker.setAttribute("aria-label",dock("theme"));
-  for (const theme of themes) add(picker,"option",dock(theme)).value=theme;
-  picker.value="legacy";
-  picker.addEventListener("change",async()=>{
-    if (picker.disabled || !picker.isConnected) return;
-    const choice=themes.find(k=>picker.value===k);
-    if (choice==="legacy") return;
-    if (!choice) {picker.value="legacy";return report(new LabError("Invalid"));}
-    picker.disabled=true;
-    try {await game.settings.set(scope,"theme",choice);}
-    catch (error) {
-      if (picker.isConnected) picker.value="legacy";
-      report(error);
-    } finally {
-      if (picker.isConnected) picker.disabled=false;
-    }
-  });
+  themePicker(owned(header,"select"),true);
   const nav=owned(dashboard,"nav");
   nav.dataset.legacyTabs="";
   nav.setAttribute("role","tablist");

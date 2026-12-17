@@ -1,4 +1,5 @@
 export const themes=["fantasy","classic","legacy"] as const;
+export const cursorDefault="auto";
 export const prereqModes=["soft","strict"] as const;
 export const reactionModes=["off","highlight","banner"] as const;
 export const chronicleSettings={
@@ -21,5 +22,6 @@ export const preferences=Object.freeze([
   ...Object.entries(chronicleSettings).map(([key,initial])=>Object.freeze({key,scope:"world",initial})),
   Object.freeze({key:"lifecycle",scope:"client",initial:true}),
   Object.freeze({key:"theme",scope:"client",initial:themes[0]}),
+  Object.freeze({key:"cursorPack",scope:"client",initial:cursorDefault}),
   Object.freeze({key:"flow",scope:"client",initial:"assisted"})
 ]);

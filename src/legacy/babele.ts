@@ -27,6 +27,35 @@ function nameKey(value: string): string {
   return value.normalize("NFKC").trim().replace(/[‘’]/g, "'").replace(/\s+/g, " ").toLowerCase();
 }
 
+export const babeleIdentityFields = ["id", "_id", "original", "originalName"] as const;
+export const safeBabeleIdentity = (value: string) => !unsafeKeys.has(value.toLowerCase()) &&
+  value.length <= 512 && !/[\p{Cc}\p{Bidi_Control}]/u.test(value);
+
+export function babeleMatcher(rows: Iterable<{ id: string; name: string }>) {
+  const ids = new Map<string, Set<string>>();
+  const names = new Map<string, Set<string>>();
+  for (const { id, name } of rows) {
+    add(ids, id, id);
+    if (name) add(names, nameKey(name), id);
+  }
+  return (key: string, row: Record<string, unknown>, array: boolean): string[] => {
+    const identity = [array ? "" : key, own(row, "id"), own(row, "_id")];
+    const original = [own(row, "original"), own(row, "originalName")];
+    const hints = [...identity, ...original].filter((value): value is string => typeof value === "string" && !!value.trim());
+    if (hints.some(hint => !safeBabeleIdentity(hint) || !safeBabeleIdentity(nameKey(hint)))) return [];
+    const matches = [...identity, ...original].flatMap((raw, i) => {
+      const hint = identifier(raw);
+      const set = hint && ((i < identity.length ? ids.get(hint) : undefined) ?? names.get(nameKey(hint)));
+      return set ? [set] : [];
+    });
+    const [first, ...rest] = matches;
+    if (!first) return [];
+    const resolved = [...first].filter(id => rest.every(set => set.has(id)));
+    // Distinguish inconsistent hints from an unknown identity.
+    return resolved.length ? resolved : [...new Set(matches.flatMap(set => [...set]))];
+  };
+}
+
 function withoutMarkup(value: string): string {
   const tags = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<\/?([a-z][\w:-]*)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
   const hidden: string[] = [];

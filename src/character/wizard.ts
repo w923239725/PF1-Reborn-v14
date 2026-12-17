@@ -20,7 +20,9 @@ import { decision } from "../governance/policy";
 import { catalog } from "../content/catalog";
 import { liveInput } from "../flow";
 import { facts } from "../prereq/check";
-import { context, selections } from "../prereq/context";
+import { context, selections, requirement } from "../prereq/context";
+import { classEntries, type Extension } from "../governance/registry";
+import { selection } from "./specialization";
 import { filterChoices, filterControl } from "../prereq/selector";
 import { admit } from "../prereq/admission";
 import { admissions } from "../prereq/records";
@@ -56,7 +58,7 @@ function pick<T extends string>(list:readonly T[],v:unknown) {
   return chosen;
 }
 
-function levelForm(b:Build,job:Job) {
+function levelForm(b:Build,job:Job,options:Extension[]) {
   const next = b.steps.length+1;
   const rank = b.steps.filter(s=>s.job===job).length+1;
   const slots = featSlots(b,job);
@@ -65,7 +67,11 @@ function levelForm(b:Build,job:Job) {
   return `<b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b>
     ${next===1 ? "" : `<label>${t("die")}${numeric("die",dice[job]/2+1,1,dice[job])}</label>`}
     ${next%4===0 ? select("boost",abilities) : ""}
-    ${count || choice.length?filterControl():""}
+    ${count || choice.length || options.length?filterControl():""}
+    ${options.length?`<fieldset data-specializations><legend>变体与职业选项 / Archetypes & options</legend>
+      <input type="search" data-class-query placeholder="搜索 / Search"><input type="hidden" name="specializations">
+      <div data-picked-options></div><div data-class-options></div>
+      <button type="button" data-class-prev>‹</button><span data-class-count></span><button type="button" data-class-next>›</button></fieldset>`:""}
     ${choice.length ? select("choice",choice) : ""}
     ${job==="wizard" && rank===1 ? `<label><input type="checkbox" name="specialist">${t("specialist")}</label>` : ""}
     ${job==="druid" && rank===1 ? Object.keys(replacements).map(k=>
@@ -96,11 +102,19 @@ function projected(b:Build,a?:Actor) {
   return a?context(a,b):facts(b,derive(b,startingBag()));
 }
 
-function preview(root:HTMLElement,b:Build,job:Job,actor?:Actor) {
-  filterChoices(root,()=>{
+function choicesFrom(value:unknown,rows:Extension[]) {
+  if (!value) return {};
+  const ids=String(value).split(",");
+  const choices=rows.filter(r=>ids.includes(r.contentId));
+  if (choices.length!==ids.length) throw new LabError("Conflict");
+  return {specializations:choices.map(selection)};
+}
+function preview(root:HTMLElement,b:Build,job:Job,options:Extension[],actor?:Actor) {
+  const current=()=>{
     const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
     const boost=abilities.find(key=>key===field("boost"));
     const step:Level={job,die:dice[job],choice:field("choice")??"",boost,
+      ...choicesFrom(field("specializations"),options),
       specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
       variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
       ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
@@ -111,7 +125,47 @@ function preview(root:HTMLElement,b:Build,job:Job,actor?:Actor) {
       ui.notifications.warn(t(error.message));
       return null;
     }
-  });
+  };
+  filterChoices(root,current);
+  if (!options.length) return;
+  const input=root.querySelector<HTMLInputElement>("[name=specializations]")!;
+  const query=root.querySelector<HTMLInputElement>("[data-class-query]")!;
+  const selected=new Set<string>(),size=12;
+  const prev=root.querySelector<HTMLButtonElement>("[data-class-prev]")!,next=root.querySelector<HTMLButtonElement>("[data-class-next]")!;
+  const list=root.querySelector<HTMLElement>("[data-class-options]")!,picked=root.querySelector<HTMLElement>("[data-picked-options]")!;
+  const label=(r:Extension)=>`${r.classOption?.pool??"◆"} · ${(game.i18n.lang==="cn"?r.cn:r.en).name}`;
+  let page=0;
+  const draw=()=>{
+    const f=current(),qualified=root.querySelector<HTMLInputElement>("[data-qualified]")?.checked;
+    const q=query.value.trim().toLowerCase();
+    const rows=options.filter(r=>!selected.has(r.contentId) &&
+      [r.contentId,r.en.name,r.cn.name,r.classOption?.pool].some(s=>s?.toLowerCase().includes(q)) &&
+      (!qualified || Object.values(requirement(r.contentId,f)).every(notes=>!notes.length)));
+    page=Math.max(0,Math.min(page,Math.ceil(rows.length/size)-1));
+    const button=(r:Extension,on:boolean)=>{
+      const el=root.ownerDocument.createElement("button");
+      el.type="button";el.dataset.classOption=r.contentId;
+      const status=requirement(r.contentId,f);
+      el.textContent=`${on?"−":"+"} ${label(r)}${status.missing.length || status.manual.length?" ⚠":""}`;
+      el.title=[...status.missing,...status.manual,...r.archetype?.replaces??[],(game.i18n.lang==="cn"?r.cn:r.en).description].join("\n");
+      el.onclick=()=>{
+        if (on) selected.delete(r.contentId);else selected.add(r.contentId);
+        const old=input.value;
+        input.value=[...selected].join(",");
+        if (!on && !current()) {selected.delete(r.contentId);input.value=old;return;}
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+      };
+      return el;
+    };
+    picked.replaceChildren(...options.filter(r=>selected.has(r.contentId)).map(r=>button(r,true)));
+    list.replaceChildren(...rows.slice(page*size,page*size+size).map(r=>button(r,false)));
+    prev.disabled=!page;next.disabled=(page+1)*size>=rows.length;
+    root.querySelector("[data-class-count]")!.textContent=` ${page+1} / ${Math.max(1,Math.ceil(rows.length/size))} `;
+  };
+  prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
+  query.oninput=()=>{page=0;draw();};
+  root.addEventListener("change",draw);
+  draw();
 }
 
 function dailyState(actor:Actor) {
@@ -135,9 +189,13 @@ export async function wizard(actor?:Actor) {
   if (!name || name.length>100) throw new LabError("Invalid");
   const build:Build = prior ?? {version:1,race:pick(races,first.race),flexible:pick(abilities,first.flexible),
     scores:Object.fromEntries(abilities.map(k=>[k,integer(first[k],1,50)])) as Scores,steps:[]};
-  const form = await liveInput(title,levelForm(build,job),tr("next"),root=>preview(root,build,job,actor));
+  const rank=build.steps.filter(s=>s.job===job).length+1;
+  const options=classEntries(job,rank).filter(r=>!build.steps.some(s=>s.specializations?.some(v=>v.contentId===r.contentId)));
+  const form = await liveInput(title,levelForm(build,job,options),tr("next"),root=>preview(root,build,job,options,actor));
   if (!form) return;
+  const live=new Set(classEntries(job,rank));
   const step:Level = {
+    ...choicesFrom(form.specializations,options.filter(r=>live.has(r))),
     job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
     ranks:Object.fromEntries(skills.filter(s=>Number(form[`r${s.id}`])>0).map(s=>[s.id,integer(form[`r${s.id}`],0,20)])),
     variants:Object.keys(replacements).filter(k=>form[k]===true),

@@ -3,15 +3,20 @@ import { download } from "../exchange/contract";
 import { checkGM } from "../lab/authority";
 import { turnWrite } from "../lab/turn";
 import { equal } from "../economy/ledger";
+import { babeleIdentityFields, babeleMatcher, safeBabeleIdentity } from "../legacy/babele";
 import { esc } from "../spells/display";
+import {
+  getLocaleActor, readableActorPack, readableLocaleActor, readableLocaleItem, refreshActorLocales, sealedLocaleItem
+} from "./actor-locale";
 import { catalog, nameHash, normalize, publicName, type Entry } from "./catalog";
 import {
-  canonicalLanguage, language, localeFields, localeFileLimit, localeLanguageLimit, localeRecord, localeRowLimit,
-  localeScope, publicLocaleText, own, safeKey, validLocales, type Locales, type LocaleText
+  actorLocaleKey, actorLocaleTarget, canonicalLanguage, isActorLocaleKey, language, localeFields, localeFileLimit,
+  localeLanguageLimit, localeRecord, localeRowLimit, localeScope, publicLocaleText, own, safeKey, validLocales,
+  type Locales, type LocaleText
 } from "./locale";
 
 type Field = typeof localeFields[number];
-type Source = { path: string; value: unknown };
+type Source = { path: string; value: unknown; archive?: string };
 type IssueKind = "ambiguous" | "unknown" | "missing" | "cleaned" | "conflict" | "ignored";
 type Change = { code: string; id: string; field: Field; before?: string; after: string };
 const issueLabels: Record<IssueKind, string> = {
@@ -102,8 +107,186 @@ function dictionaries(value: unknown, defaultCode: string): [string, unknown][] 
   return [[code, own(value, "entries")]];
 }
 
+type ActorImportRow = { code: string; id: string; value: Record<string, unknown>; source: string };
+const hiddenItem = "已跳过不可公开的内嵌条目 / Non-disclosable embedded entry skipped";
+const noActor = "Actor 合集或条目不可用 / Actor pack or entry unavailable";
+const invalidActorTarget = "Actor 合集未匹配或存在歧义 / Unmatched or ambiguous Actor pack";
+const actorFields = new Set<string>([...localeFields, ...babeleIdentityFields, "items", "type"]);
+
+function actorPackRoute({ path, value, archive }: Source, packs: ReadonlyMap<string, LabPack>, selected?: string) {
+  if (localeRecord(value) && Object.hasOwn(value, "locales")) return;
+  const types = ["documentName", "type"].map(field => own(value, field));
+  const item = types.some(type => (typeof type === "string" && type.toLowerCase() === "item") || !!contentType(type));
+  const match = (key: string) => !safeBabeleIdentity(key) || !key ? [] : packs.has(key) ? [key] :
+    key.includes(".") ? [] : [...packs.keys()].filter(id => id.split(".").at(-1) === key);
+  const filename = path.split("/").at(-1)?.replace(/\.json$/i, "") ?? "";
+  const fileItem = contentType(filename.split(".").at(-1));
+  const metadata = localeRecord(value) ? ["collection", "pack"].filter(field => Object.hasOwn(value, field)) : [];
+  const fromPath = match(filename);
+  if (!fromPath.length && !metadata.length && !item && !fileItem && archive)
+    fromPath.push(...match(archive.split("/").at(-1)?.replace(/\.zip$/i, "") ?? ""));
+  const fromMeta = metadata.map(field => {
+    const raw = own(value, field);
+    return typeof raw === "string" && raw.length <= 512 ? match(raw.trim()) : [];
+  });
+  const matchesActor = [fromPath, ...fromMeta].some(matches =>
+    matches.some(id => packs.get(id)?.documentName === "Actor"));
+  const entries = own(value, "entries");
+  const actor = types.some(type => typeof type === "string" && type.toLowerCase() === "actor") ||
+    !item && !fileItem && (Array.isArray(entries) || localeRecord(entries)) &&
+      Object.keys(entries).some(key => own(own(entries, key), "items") !== undefined);
+  if (!selected && !actor && !matchesActor) return;
+  if ((item || fileItem && !metadata.length) && !actor && !matchesActor) return;
+  const evidence = [...fromMeta, ...(fromPath.length ? [fromPath] : [])];
+  if (!selected && !evidence.length) return { pack: undefined };
+  const candidates = (selected ? [selected] : evidence[0] ?? []).filter(id => evidence.every(set => set.includes(id)));
+  const pack = candidates.length === 1 ? packs.get(candidates[0]) : undefined;
+  return { pack: !item && readableActorPack(pack) ? pack : undefined };
+}
+
+function babeleRow(value: unknown): value is Record<string, unknown> {
+  return localeRecord(value) && Reflect.ownKeys(value).every(key => typeof key === "string" && safeKey(key));
+}
+
+/** Resolve only referenced Actor documents; never expose embedded source names in diagnostics. */
+export async function prepareActorLocales(sources: readonly Source[], current: Locales, defaultCode = "cn",
+  selected?: string) {
+  const packs = new Map(Array.from(typeof game === "undefined" ? [] : game.packs ?? [],
+    (pack): [string, LabPack] => [pack.collection, pack]));
+  if (selected) assert(readableActorPack(packs.get(selected)), invalidActorTarget);
+  const handled = new Set<Source>();
+  const rows: ActorImportRow[] = [];
+  const issues: { kind: IssueKind; detail: string }[] = [];
+  const documents = new Map<string, foundry.documents.Actor | undefined>();
+  const indexes = new Map<string, ReturnType<typeof babeleMatcher> | undefined>();
+  let scanned = 0;
+  const issue = (kind: IssueKind, detail: string) => { issues.push({ kind, detail }); };
+  const count = (n: number) => {
+    scanned += n;
+    assert(scanned <= localeRowLimit, "条目数量超限 / Too many translation rows");
+  };
+  const document = async (pack: LabPack, id: string) => {
+    const key = actorLocaleKey(pack.collection, id);
+    if (!key) return;
+    if (!documents.has(key)) documents.set(key, await getLocaleActor(pack, id));
+    return documents.get(key);
+  };
+  const targetState = (key: string) => {
+    const target = actorLocaleTarget(key);
+    const pack = target && packs.get(target.pack);
+    if (!target || !readableActorPack(pack) || game.packs?.get(target.pack) !== pack) return;
+    const actor = documents.get(actorLocaleKey(target.pack, target.id)!);
+    if (!actor || !readableLocaleActor(actor)) return;
+    if (target.item === undefined) return "visible";
+    const item = actor.items.get(target.item);
+    if (item && sealedLocaleItem(item)) return "sealed";
+    if (item && readableLocaleItem(actor, item)) return "visible";
+  };
+  const admit = (code: string, key: string, value: Record<string, unknown>, at: string) => {
+    if (targetState(key) === "visible") rows.push({ code, id: key, value, source: at });
+    else issue("ignored", `${at}: ${actorLocaleTarget(key)?.item ? hiddenItem : noActor}`);
+  };
+  for (const [file, source] of sources.entries()) {
+    const route = actorPackRoute(source, packs, selected);
+    const at = `Actor JSON #${file + 1}`;
+    if (route) {
+      handled.add(source);
+      if (!route.pack) {
+        issue("ambiguous", `${at}: ${invalidActorTarget}`);
+        continue;
+      }
+    } else if (!localeRecord(source.value) || !Object.hasOwn(source.value, "locales")) continue;
+    const collections = dictionaries(source.value, defaultCode);
+    if (!collections) {
+      if (route) issue("ignored", `${at}: ${noActor}`);
+      continue;
+    }
+    for (const [rawCode, entries] of collections) {
+      const code = canonicalLanguage(rawCode);
+      const array = Array.isArray(entries);
+      if (!code || !array && !localeRecord(entries)) {
+        if (route) issue("ignored", at);
+        continue;
+      }
+      const keys = Object.keys(entries).filter(key => route || !array && isActorLocaleKey(key));
+      count(keys.length);
+      for (const [i, key] of keys.entries()) {
+        const row = own(entries, key);
+        const label = `${at}:${i + 1}`;
+        if (!safeBabeleIdentity(key) || !babeleRow(row)) {
+          issue("ignored", label);
+          continue;
+        }
+        if (!route) {
+          const target = actorLocaleTarget(key);
+          const pack = target && packs.get(target.pack);
+          if (!target || !readableActorPack(pack) || !await document(pack, target.id)) issue("unknown", `${label}: ${noActor}`);
+          else admit(code, key, row, label);
+          continue;
+        }
+        const pack = route.pack;
+        if (!pack) continue;
+        if (!indexes.has(pack.collection)) {
+          const index = await pack.getIndex().catch(() => undefined);
+          indexes.set(pack.collection, index && babeleMatcher(Array.from(index, row => ({ id: row._id, name: row.name }))));
+        }
+        const candidates = indexes.get(pack.collection)?.(key, row, array) ?? [];
+        if (candidates.length !== 1) {
+          issue(candidates.length ? "ambiguous" : "unknown", label);
+          continue;
+        }
+        const [id] = candidates;
+        const actor = await document(pack, id);
+        const storage = actorLocaleKey(pack.collection, id);
+        if (!actor || !storage) {
+          issue("unknown", `${label}: ${noActor}`);
+          continue;
+        }
+        const items = own(row, "items");
+        if (babeleIdentityFields.some(field => Object.hasOwn(row, field) && typeof own(row, field) !== "string")) {
+          issue("ignored", label);
+          continue;
+        }
+        if (Object.keys(row).some(key => !actorFields.has(key))) issue("ignored", label);
+        if (items === undefined || localeFields.some(field => Object.hasOwn(row, field))) admit(code, storage, row, label);
+        if (items === undefined) continue;
+        const itemArray = Array.isArray(items);
+        if (!itemArray && !localeRecord(items)) {
+          issue("ignored", label);
+          continue;
+        }
+        const embeddedKeys = Object.keys(items);
+        count(embeddedKeys.length);
+        const match = babeleMatcher(actor.items);
+        for (const [n, itemKey] of embeddedKeys.entries()) {
+          const value = own(items, itemKey);
+          const at = `${label}.items[${n + 1}]`;
+          if (!safeBabeleIdentity(itemKey) || !babeleRow(value) ||
+              babeleIdentityFields.some(field => Object.hasOwn(value, field) && typeof own(value, field) !== "string")) {
+            issue("ignored", at);
+            continue;
+          }
+          const candidates = match(itemKey, value, itemArray);
+          const target = candidates.length === 1 && actorLocaleKey(pack.collection, id, candidates[0]);
+          if (!target) issue(candidates.length > 1 ? "ambiguous" : "unknown", at);
+          else admit(code, target, value, at);
+        }
+      }
+    }
+  }
+  const stored = new Set(Object.values(current).flatMap(rows => Object.keys(rows).filter(isActorLocaleKey)));
+  for (const key of stored) {
+    const target = actorLocaleTarget(key);
+    const pack = target && packs.get(target.pack);
+    if (target && readableActorPack(pack)) await document(pack, target.id);
+  }
+  return { handled, rows, issues, targetState, scanned };
+}
+
+type ActorImports = Awaited<ReturnType<typeof prepareActorLocales>>;
+
 export function previewLocales(sources: readonly Source[], current: Locales, defaultCode = "cn",
-  rows: readonly Entry[] = catalog, ignored: readonly string[] = [], legacy?: unknown) {
+  rows: readonly Entry[] = catalog, ignored: readonly string[] = [], legacy?: unknown, actors?: ActorImports) {
   assert(validLocales(current), "现有译文设置无效 / Invalid existing locales setting");
   const match = lookup(rows);
   const counts: Record<IssueKind, number> = { ambiguous: 0, unknown: 0, missing: 0, cleaned: 0, conflict: 0, ignored: 0 };
@@ -112,15 +295,44 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
     if (counts[kind]++ < reportLimit) issues.push({ kind, detail });
   };
   ignored.forEach(path => issue("ignored", label(path)));
+  actors?.issues.forEach(({ kind, detail }) => issue(kind, detail));
   const incoming = new Map<string, Map<string, Map<Field, string | null>>>();
   const aliases = ["contentId", "docId", "legacyId", "id", "_id", "original", "originalName"];
   const allowed = new Set<string>([...localeFields, ...aliases, "type"]);
   const known = new Map(rows.map(row => [row.contentId, row]));
   const oldText = (code: string, id: string, field: Field) => code === "cn" && field !== "displayName"
     ? publicLocaleText(own(own(legacy, known.get(id)?.docId ?? ""), field), field) : undefined;
-  let scanned = 0;
+  let scanned = actors?.scanned ?? 0;
+  function collect(code: string, id: string, value: Record<string, unknown>, source: string) {
+    const byId = incoming.get(code) ?? new Map<string, Map<Field, string | null>>();
+    incoming.set(code, byId);
+    assert(incoming.size <= localeLanguageLimit, "语言数量超限 / Too many languages");
+    const fields = byId.get(id) ?? new Map<Field, string | null>();
+    let found = false;
+    for (const field of localeFields) {
+      if (!Object.hasOwn(value, field)) continue;
+      const raw = own(value, field);
+      const text = publicLocaleText(raw, field);
+      if (typeof raw === "string" && raw !== (text ?? "")) issue("cleaned", `${source} · ${field}`);
+      if (!text) {
+        issue("missing", `${source} · ${field}`);
+        continue;
+      }
+      found = true;
+      const prior = fields.get(field);
+      if (prior === undefined) fields.set(field, text);
+      else if (prior !== null && prior !== text) {
+        fields.set(field, null);
+        issue("conflict", `${source} → ${id}.${field}: 包内不一致，已跳过 / Disagreement within import; skipped`);
+      }
+    }
+    if (found) byId.set(id, fields);
+    else if (!localeFields.some(field => Object.hasOwn(value, field))) issue("missing", source);
+  }
   const identifier = (value: unknown) => typeof value === "string" && value.length <= 512 ? value.trim() : "";
-  for (const { path, value } of sources) {
+  for (const source of sources) {
+    if (actors?.handled.has(source)) continue;
+    const { path, value } = source;
     const rawType=own(value,"type");
     if (rawType!=null && rawType!=="" && rawType!=="Item" && !contentType(rawType)) {
       issue("ignored",label(path));continue;
@@ -139,13 +351,17 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
         continue;
       }
       const isArray = Array.isArray(entries);
-      const keys = Object.keys(entries);
+      const bundle = localeRecord(value) && Object.hasOwn(value, "locales");
+      const keys = Object.keys(entries).filter(key => !actors || !bundle || isArray || !isActorLocaleKey(key));
       scanned += keys.length;
       assert(scanned <= localeRowLimit, "条目数量超限 / Too many translation rows");
-      const byId = incoming.get(code) ?? new Map<string, Map<Field, string | null>>();
-      incoming.set(code, byId);
+      if (!incoming.has(code)) incoming.set(code, new Map());
       assert(incoming.size <= localeLanguageLimit, "语言数量超限 / Too many languages");
       for (const key of keys) {
+        if (bundle && !isArray && isActorLocaleKey(key)) {
+          issue("ignored", noActor);
+          continue;
+        }
         const source = `${label(path)} ${code}:${label(key)}`;
         const value = own(entries, key);
         if (!safeKey(key) || !localeRecord(value) || Object.keys(value).some(k => !safeKey(k))) {
@@ -173,33 +389,24 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
         if (Object.keys(value).some(k => !allowed.has(k))) {
           issue("ignored", `${source}: 非展示字段 / Non-display fields`);
         }
-        const fields = byId.get(id) ?? new Map<Field, string | null>();
-        let found = false;
-        for (const field of localeFields) {
-          if (!Object.hasOwn(value, field)) continue;
-          const raw = own(value, field);
-          const text = publicLocaleText(raw, field);
-          if (typeof raw === "string" && raw !== (text ?? "")) issue("cleaned", `${source} · ${field}`);
-          if (!text) {
-            issue("missing", `${source} · ${field}`);
-            continue;
-          }
-          found = true;
-          const prior = fields.get(field);
-          if (prior === undefined) fields.set(field, text);
-          else if (prior !== null && prior !== text) {
-            fields.set(field, null);
-            issue("conflict", `${source} → ${id}.${field}: 包内不一致，已跳过 / Disagreement within import; skipped`);
-          }
-        }
-        if (found) byId.set(id, fields);
-        else if (!localeFields.some(field => Object.hasOwn(value, field))) issue("missing", source);
+        collect(code, id, value, source);
       }
     }
   }
 
+  for (const row of actors?.rows ?? []) if (actors?.targetState(row.id) === "visible") {
+    collect(row.code, row.id, row.value, row.source);
+  }
   const next = copy(current);
   const changes: Change[] = [];
+  let removed = 0;
+  for (const [code, dictionary] of Object.entries(next)) {
+    for (const id of Object.keys(dictionary)) if (actors?.targetState(id) === "sealed") {
+      delete dictionary[id];
+      removed++;
+    }
+    if (!Object.keys(dictionary).length && Object.keys(current[code]).length) delete next[code];
+  }
   let added = 0;
   const coverage: { code: string; missingNames: number; missingDescriptions: number;
     entries: { id: string; name: string; fields: Field[] }[] }[] = [];
@@ -230,7 +437,7 @@ export function previewLocales(sources: readonly Source[], current: Locales, def
       missingDescriptions: gaps.filter(row => row.fields.includes("description")).length, entries: gaps });
   }
   assert(validLocales(next), "合并后的译文超限或格式无效 / Merged locales exceed limits or are invalid");
-  return { next, changes, counts, issues, added, coverage };
+  return { next, changes, counts, issues, added, coverage, removed };
 }
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
@@ -286,8 +493,8 @@ function translationPath(path: string) {
 export async function readLocaleFile(name: string, bytes: Uint8Array) {
   const sources: Source[] = [];
   const ignored: string[] = [];
-  const parse = (path: string, contents: Uint8Array) => {
-    try { sources.push({ path, value: JSON.parse(decoder.decode(contents)) }); }
+  const parse = (path: string, contents: Uint8Array, archive?: string) => {
+    try { sources.push({ path, value: JSON.parse(decoder.decode(contents)), ...(archive && { archive }) }); }
     catch { throw new Error(`无效的 UTF-8 JSON / Invalid UTF-8 JSON: ${label(path)}`); }
   };
   if (/\.json$/i.test(name)) {
@@ -349,18 +556,18 @@ export async function readLocaleFile(name: string, bytes: Uint8Array) {
     const data = bytes.subarray(entry.offset, entry.offset + entry.compressed);
     const contents = entry.method === 0 ? data : await inflate(data, entry.size);
     assert(crc32(contents) === entry.crc, "ZIP 校验不符 / ZIP CRC mismatch");
-    parse(entry.path, contents);
+    parse(entry.path, contents, name);
   }
   return { sources, ignored };
 }
 
-export function exportLocales(value: Locales, rows: readonly Entry[] = catalog, legacy?: unknown): Uint8Array {
+export function exportLocales(value: Locales, rows: readonly Entry[] = catalog, legacy?: unknown, actors?: ActorImports): Uint8Array {
   assert(validLocales(value), "现有译文设置无效 / Invalid existing locales setting");
   const locales: Locales = Object.create(null);
   const ids = new Set(rows.map(row => row.contentId));
   for (const [code, dictionary] of Object.entries(value)) {
     for (const [id, text] of Object.entries(dictionary)) {
-      if (ids.has(id)) (locales[code] ??= Object.create(null))[id] = Object.fromEntries(
+      if (ids.has(id) || actors?.targetState(id) === "visible") (locales[code] ??= Object.create(null))[id] = Object.fromEntries(
         Object.entries(text).map(([field,value])=>[field,publicName(value)]));
     }
   }
@@ -401,6 +608,7 @@ export async function chooseLanguage(): Promise<void> {
   const code = result.language;
   if (typeof code !== "string" || (code !== "" && (!codes.has(code) || canonicalLanguage(code) !== code)) || code === previous) return;
   await game.settings.set(localeScope, "contentLanguage", code);
+  refreshActorLocales();
 }
 
 export async function translate(): Promise<void> {
@@ -408,26 +616,39 @@ export async function translate(): Promise<void> {
   try {
     checkGM();
     let file: File | undefined;
+    const options = Array.from(game.packs ?? []).filter(readableActorPack).sort((a, b) => a.collection.localeCompare(b.collection));
     const choice = await dialog().input({ window: { title }, rejectClose: false, ok: { label: "生成预览 / Preview" },
       content: `<div class="reborn-battle">
         <p>仅更改显示文本，不更新规则。/ Display text only; rules are unchanged.</p>
         <label>翻译包 / Translation pack <input type="file" name="archive" accept=".json,.zip"></label>
         <label>未标注语言时 / Default for untagged packs <input name="language" value="cn" maxlength="35"></label>
+        <label>外部 Actor 合集 / External Actor pack <select name="actorPack">
+          <option value="">自动匹配 / Auto-detect</option>${options.map(pack =>
+            `<option value="${esc(pack.collection)}">${esc(pack.collection)}</option>`).join("")}</select></label>
         <button type="button" data-reborn="export-locales">导出当前译文 ZIP / Export current locales ZIP</button>
       </div>`,
       render: (_, app) => {
         const picker = app.element.querySelector<HTMLInputElement>("[name=archive]");
         picker?.addEventListener("change", () => { file = picker.files?.[0]; });
-        app.element.querySelector("[data-reborn=export-locales]")?.addEventListener("click", () => {
+        app.element.querySelector("[data-reborn=export-locales]")?.addEventListener("click", async () => {
           try {
             checkGM();
-            download("pf1-reborn-locales.zip", exportLocales(world(), catalog, game.settings.get(localeScope, "translations")));
+            const current = world();
+            const saved = JSON.stringify(current);
+            const actors = await prepareActorLocales([], current);
+            checkGM();
+            assert(game.user.id === owner && saved === JSON.stringify(world()),
+              "译文设置已变动，请重试 / Translations changed; try again");
+            download("pf1-reborn-locales.zip", exportLocales(current, catalog, game.settings.get(localeScope, "translations"), actors));
           } catch (error) { fail(error); }
         });
       } });
     if (!choice) return;
     const code = canonicalLanguage(typeof choice.language === "string" && choice.language.trim() ? choice.language : "cn");
     assert(code, "无效语言代码 / Invalid locale code");
+    const selected = choice.actorPack === "" || choice.actorPack === undefined ? undefined : choice.actorPack;
+    assert(selected === undefined || typeof selected === "string" && options.some(pack => pack.collection === selected),
+      invalidActorTarget);
     assert(file && (/\.(?:json|zip)$/i.test(file.name)) && file.size <= (/\.json$/i.test(file.name) ? localeFileLimit : archiveLimit),
       "请选择 JSON（8 MiB）或 ZIP（32 MiB）/ Choose a JSON (8 MiB) or ZIP (32 MiB)");
     const { sources, ignored } = await readLocaleFile(file.name, new Uint8Array(await file.arrayBuffer()));
@@ -436,22 +657,27 @@ export async function translate(): Promise<void> {
     const snapshot = JSON.stringify(current);
     const old = game.settings.get(localeScope, "translations");
     const legacy = JSON.stringify(old);
-    const preview = previewLocales(sources, current, code, catalog, ignored, old);
-    const { changes, counts, issues, added, coverage } = preview;
+    const actors = await prepareActorLocales(sources, current, code, selected);
+    checkGM();
+    assert(game.user.id === owner, "权限已变动 / Permission changed");
+    const preview = previewLocales(sources, current, code, catalog, ignored, old, actors);
+    const { changes, counts, issues, added, coverage, removed } = preview;
     const list = (items: string[]) => `<ul>${items.map(text => `<li>${esc(text)}</li>`).join("")}</ul>`;
     const show = (text?: string) => text === undefined ? "—" : text.length > 200 ? `${text.slice(0, 200)}…` : text;
     const approved = await dialog().confirm({ window: { title }, rejectClose: false,
-      yes: { label: "确认合并 / Merge", disabled: !changes.length }, no: { label: "取消 / Cancel" },
+      yes: { label: "确认合并 / Merge", disabled: !changes.length && !removed }, no: { label: "取消 / Cancel" },
       content: `<div class="reborn-battle" style="max-height:65vh;overflow:auto">
         <p>新增覆盖 / New entries: ${added} · 修改字段 / Changed fields: ${changes.length}</p>
+        ${removed ? `<p>清除已密封译文 / Sealed entries to remove: ${removed}</p>` : ""}
         ${list(Object.entries(counts).map(([key, count]) => `${issueLabels[key as IssueKind]}: ${count}`))}
         <details><summary>待译词条（仍回退）/ Untranslated entries</summary>
           <label>语言 / Language <select name="coverage-language">${coverage.map(r =>
             `<option value="${esc(r.code)}">${esc(r.code)} · ${r.missingNames} 名称 / names · ${r.missingDescriptions} 说明 / descriptions</option>`).join("")}</select></label>
           <ul class="reborn-locale-gaps"></ul>
         </details><details open><summary>变更（前 ${reportLimit} 项）/ Changes (first ${reportLimit})</summary>
-          ${list(changes.slice(0, reportLimit).map(change =>
-            `${change.code}:${change.id}.${change.field}: ${show(change.before)} → ${show(change.after)}`))}
+          ${list(changes.slice(0, reportLimit).map(change => actorLocaleTarget(change.id)?.item
+            ? `${change.code}:${change.id}.${change.field}: 内嵌译文变更 / Embedded translation changed`
+            : `${change.code}:${change.id}.${change.field}: ${show(change.before)} → ${show(change.after)}`))}
         </details><details><summary>问题明细（每类前 ${reportLimit} 项）/ Issues (first ${reportLimit} per kind)</summary>
           ${list(issues.map(({ kind, detail }) => `${issueLabels[kind]}: ${detail}`))}
         </details></div>`,
@@ -470,15 +696,20 @@ export async function translate(): Promise<void> {
         select.addEventListener("change", refresh);
         refresh();
       } });
-    if (!approved || !changes.length) return;
+    if (!approved || !changes.length && !removed) return;
     await turnWrite(async () => {
       checkGM();
+      const needsRecheck = actors.handled.size || actors.rows.length || removed;
+      const latest = needsRecheck ? previewLocales(sources, current, code, catalog, ignored, old,
+        await prepareActorLocales(sources, current, code, selected)) : preview;
+      checkGM();
       assert(game.user.id === owner && snapshot === JSON.stringify(world()) &&
-        legacy === JSON.stringify(game.settings.get(localeScope, "translations")),
+        legacy === JSON.stringify(game.settings.get(localeScope, "translations")) && equal(latest.next, preview.next),
       "译文设置已变动，请重新预览 / Translations changed; preview again");
-      await game.settings.set(localeScope, "locales", preview.next);
-      assert(equal(world(),preview.next),"译文写入后核对失败 / Locale write verification failed");
+      await game.settings.set(localeScope, "locales", latest.next);
+      assert(equal(world(),latest.next),"译文写入后核对失败 / Locale write verification failed");
     });
-    ui.notifications.info(`已合并 / Merged: ${changes.length}`);
+    refreshActorLocales();
+    ui.notifications.info(`已合并 / Merged: ${changes.length}${removed ? ` · 已清除 / Removed: ${removed}` : ""}`);
   } catch (error) { fail(error); }
 }

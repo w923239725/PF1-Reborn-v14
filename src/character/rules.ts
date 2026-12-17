@@ -1,4 +1,5 @@
 import { skills } from "./skills";
+import { specialize, type Selection } from "./specialization";
 import { abilities, jobs, races, choices } from "./keys";
 import { evaluate, facts, featureRules } from "../prereq/check";
 import { prerequisites } from "../prereq/schema";
@@ -36,6 +37,7 @@ export interface Level {
   boost?:Ability;
   specialist?:boolean;
   variants:string[];
+  specializations?:Selection[];
   feats:string[];
   choice:string;
   exception?:{gm:string;reason:string;missing:string[]};
@@ -177,8 +179,13 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const rules = bag.rules ?? [];
   const bab = overrides.bab ?? ruleValue(base,"bab",rules,bag.ruling);
   const variants = steps.flatMap(s=>s.variants);
-  const features = [...featureChain(levels.druid,variants),...steps.map(s=>s.choice).filter(Boolean)];
-  if (steps.some(s=>s.specialist)) features.push("specialist");
+  const druid=featureChain(levels.druid,variants);
+  const changeset=steps.some(s=>s.specializations?.length)?specialize(steps,levels,
+    variants.flatMap(k=>k==="menhir" || k==="natureFang"?replacements[k].flatMap(c=>c.remove):[])):undefined;
+  const replaced=(job:Job,id:string)=>!!changeset?.removed.has(`${job}:${id}`);
+  const features = [...druid.filter(id=>!replaced("druid",id)),
+    ...steps.flatMap(s=>s.choice && !replaced(s.job,s.choice)?[s.choice]:[]),...changeset?.added??[]];
+  if (steps.some(s=>s.specialist) && !replaced("wizard","specialist")) features.push("specialist");
   const taken = [...new Set([...steps.flatMap(s=>s.feats),...(bag.feats??[])])];
   const small = race==="halfling" || race==="gnome";
   const actual=bag.body?.current??sizeStats(small?3:4);
@@ -186,20 +193,20 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const enc = load(score.str,actual,bag);
   enc.armor=Math.max(enc.armor,worn.armor);
   const dex = Math.min(enc.cap,mod(score.dex))-damagePenalty(bag,"dex");
-  const monk = levels.monk && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
+  const monk = levels.monk && !replaced("monk","acBonus") && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
   const dodge = Number(taken.includes("dodge"));
   const flat = 10+size+Math.min(0,dex)+monk+worn.deflection;
   const touch = 10+size+dex+monk+dodge+worn.deflection;
   const armor = enc.armor+enc.shield+worn.naturalEnhancement;
   const naturalSpeed = small || race==="dwarf" ? 20 : 30;
-  const fast=levels.barbarian && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0;
-  const monkSpeed=!enc.armored && enc.category==="light"?Math.floor(levels.monk/3)*10:0;
+  const fast=levels.barbarian && !replaced("barbarian","fastMovement") && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0;
+  const monkSpeed=!replaced("monk","fastMovement") && !enc.armored && enc.category==="light"?Math.floor(levels.monk/3)*10:0;
   const pace={base:enc.category==="over"?0:naturalSpeed+fast,enhancement:Math.max(worn.speed,monkSpeed),
     slowed:race!=="dwarf" && enc.slowed};
   const speed=paceAt(pace);
   const save = (k:keyof typeof good,ability:Ability,feat:string) => mods[ability]+
     trained.reduce((sum,job)=>sum+(good[k].includes(job) ? 2+Math.floor(levels[job]/2) : Math.floor(levels[job]/3)),0)+
-    (levels.paladin>=2 ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling")+worn.save;
+    (levels.paladin>=2 && !replaced("paladin","divineGrace") ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling")+worn.save;
   const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+mods.con),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
   const ability=bag.scheme?.ability??(bag.bow?"dex":"str");
   const values = {bab,hp,ac:touch+armor,touch,flat:flat+armor,flatTouch:flat,
@@ -233,6 +240,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
   return {score,baseScore,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+    ...(changeset && {replaced:[...changeset.removed]}),
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};
 }
 
@@ -275,7 +283,8 @@ export function planLevel(build:Build,step:Level):Build {
       d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost)) {
     throw new RangeError("ranks");
   }
-  const bonus = Number(slots.fighter)+Number(step.choice==="combatTrick");
+  const bonus = Number(slots.fighter && !d.replaced?.includes("fighter:bonusFeat"))+
+    Number(step.choice==="combatTrick" && d.features.includes("combatTrick"));
   if (step.feats.length>slots.general+bonus || step.feats.filter(f=>coreFeats.get(f)?.category!=="combat").length>slots.general ||
       step.feats.some(f=>!coreFeats.has(f)) || new Set([...before.taken,...step.feats]).size!==before.taken.length+step.feats.length) {
     throw new RangeError("feats");

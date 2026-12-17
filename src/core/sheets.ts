@@ -6,7 +6,7 @@ import { divide, transferMenu } from "../economy/panel";
 import { requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { disclosed, searchable } from "../library";
-import { themes } from "../preferences";
+import { applyAppearance } from "../sdk/skin";
 import { appearance } from "../qol/appearance";
 import { byId } from "../spells/catalog";
 import { text as spellText } from "../spells/display";
@@ -369,8 +369,7 @@ function sync(view:View,redraw=false):boolean {
     void view.sheet.close({animate:false}).catch(()=>{});
     return false;
   }
-  const theme = game.settings.get(scope,"theme");
-  view.root.dataset.pf1Theme = themes.find(value=>value===theme) ?? themes[0];
+  applyAppearance(view.root);
   if (!redraw && mode===view.mode) {
     const undo = view.root.querySelector<HTMLButtonElement>('[data-core-action="undo-hazard"]');
     if (undo) undo.disabled = !outOfCombat() || busy.has(view.actor);

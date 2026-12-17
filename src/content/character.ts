@@ -77,6 +77,8 @@ export function bondSource(a:Actor,d:Derived) {
     i.type==="class" && i.system.enabled!==false && i.system.contentId==="class-wizard")) return "wizard";
   return "sorcerer";
 }
+const poolFeature=new Map(Object.entries({performance:"bardicPerformance",channel:"channelEnergy",ki:"kiPool",
+  "lay-on-hands":"layOnHands","stunning-fist":"stunningFist",smite:"smiteEvil","divine-bond":"divineBond"}));
 function selectedPowers(e:ClassEntry,item:Item,d:Derived|undefined,bond:ReturnType<typeof bondSource>|undefined,conflict?:string) {
   if (!d) return e.pools.filter(p=>!p.feature);
   const paths=pathsFor(e,d);
@@ -85,6 +87,7 @@ function selectedPowers(e:ClassEntry,item:Item,d:Derived|undefined,bond:ReturnTy
   const extra=paths.filter(o=>selected.has(o.id) &&
     (!(e.key==="cleric" || e.key==="druid") || o.id!==conflict)).flatMap(o=>o.pools);
   return [...e.pools,...extra].filter(p=>{
+    if (d.replaced?.includes(`${e.key}:${p.feature??poolFeature.get(p.id)??p.id}`)) return false;
     if (p.feature==="object") return bond==="wizard";
     if (p.feature==="bloodObject") return bond==="sorcerer" && item.system.secondPath==="object";
     return !p.feature || d.features.includes(p.feature);

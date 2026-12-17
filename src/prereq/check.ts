@@ -10,19 +10,22 @@ export function facts(build:Build,d:Derived,extra:Iterable<string>=[]) {
   const feats=new Set([...d.taken,...extra]);
   const features=new Set(d.features);
   const l=d.levels;
-  if (l.cleric || l.paladin>=4) features.add("channelEnergy");
-  if (l.monk>=4) features.add("kiPool");
-  if (l.paladin>=2) features.add("layOnHands");
-  if (l.paladin>=3) features.add("mercy");
-  if (l.bard) features.add("bardicPerformance");
-  if (l.barbarian) features.add("rage");
-  if (l.wizard) feats.add("scribeScroll");
-  if (l.ranger>=3) feats.add("endurance");
-  if (l.ranger>=7) features.add("woodlandStride");
-  if (l.sorcerer) feats.add("eschewMaterials");
-  if (l.barbarian || l.bard || l.cleric || l.druid || l.fighter || l.paladin || l.ranger) feats.add("shieldProficiency");
-  if (l.fighter) feats.add("towerShieldProficiency");
-  if (l.monk) {feats.add("improvedUnarmedStrike");feats.add("stunningFist");}
+  const has=(job:keyof typeof l,id:string,min=1)=>l[job]>=min && !d.replaced?.includes(`${job}:${id}`);
+  if (has("cleric","channelEnergy") || has("paladin","channelEnergy",4)) features.add("channelEnergy");
+  if (has("monk","kiPool",4)) features.add("kiPool");
+  if (has("paladin","layOnHands",2)) features.add("layOnHands");
+  if (has("paladin","mercy",3)) features.add("mercy");
+  if (has("bard","bardicPerformance")) features.add("bardicPerformance");
+  if (has("barbarian","rage")) features.add("rage");
+  if (has("wizard","scribeScroll")) feats.add("scribeScroll");
+  if (has("ranger","endurance",3)) feats.add("endurance");
+  if (has("ranger","woodlandStride",7)) features.add("woodlandStride");
+  if (has("sorcerer","eschewMaterials")) feats.add("eschewMaterials");
+  if ((["barbarian","bard","cleric","druid","fighter","paladin","ranger"] as const)
+    .some(job=>has(job,"shieldProficiency"))) feats.add("shieldProficiency");
+  if (has("fighter","towerShieldProficiency")) feats.add("towerShieldProficiency");
+  if (has("monk","improvedUnarmedStrike")) feats.add("improvedUnarmedStrike");
+  if (has("monk","stunningFist")) feats.add("stunningFist");
   if (l.rogue && features.has("finesseRogue")) feats.add("weaponFinesse");
   const ranks=new Map(d.ranks.map(s=>[s.id,s.rank]));
   const caster=Math.max(0,...classes.map(k=>l[k]-(k==="paladin" || k==="ranger"?3:0)));

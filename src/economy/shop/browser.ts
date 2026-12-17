@@ -1,6 +1,6 @@
 import { cn } from "../../character/actor";
 import { LabError } from "../../lab/settlement";
-import { themes } from "../../preferences";
+import { applyAppearance } from "../../sdk/skin";
 import { watchContentPacks } from "../../governance/registry";
 import { copper, gold } from "../pricing";
 import { categories, filterShelf, quantity, type Category, type Intent, type Listing, type Shelf } from "./config";
@@ -77,8 +77,7 @@ export async function openShop(shop: string, buyer: string): Promise<void> {
     if (lifetime.signal.aborted) return;
     const root = dialog.element.querySelector<HTMLElement>("[data-shop-browser]");
     if (!root) throw new Error("Missing shop browser root");
-    const theme = game.settings.get("pf1-reborn", "theme");
-    root.dataset.pf1Theme = themes.find(value => value === theme) ?? themes[0];
+    applyAppearance(root);
     await mount(root, shop, buyer, session, lifetime.signal, release);
   } catch (error) {
     dispose();

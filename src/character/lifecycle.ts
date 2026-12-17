@@ -8,6 +8,8 @@ import type { Actor } from "./actor";
 import { animalStats, companionHP } from "./companion";
 import { aligned, canCross, mapStamp } from "../lab/space";
 import { approval } from "../governance/changes";
+import { visibleSource } from "../governance/registry";
+import { decision } from "../governance/policy";
 import { deriveLink, occupied, syncFollower } from "../core/followers";
 
 export interface Summon {
@@ -60,7 +62,8 @@ export async function summon(master:Actor) {
   const [origin]=origins;
   const position=()=>JSON.stringify([origin.x,origin.y,origin.level,origin.elevation,mapStamp(scene)]);
   const initial=position();
-  const actors = [...game.actors].filter(a=>a.type==="npc" && !a.hasPlayerOwner && !a.system.bond && !a.system.masterLink &&
+  const check=decision();
+  const actors = [...game.actors].filter(a=>a.type==="npc" && !a.hasPlayerOwner && !a.system.bond && !a.system.masterLink && visibleSource(a.system.creature,check) &&
     !a.system.secret && !a.prototypeToken.hidden);
   if (!actors.length) return ui.notifications.warn(t("npc"));
   const c = game.combat;
@@ -81,7 +84,7 @@ export async function summon(master:Actor) {
     const verify = () => {
       guard(master,expected);
       if (scene!==game.scenes.active || position()!==initial || origin.actor!==master || origin.hidden || scene.tokens.get(origin.id)!==origin ||
-          game.actors.get(template.id)!==template || template.hasPlayerOwner || template.system.secret ||
+          game.actors.get(template.id)!==template || !visibleSource(template.system.creature,decision()) || template.hasPlayerOwner || template.system.secret ||
           template.system.bond || template.system.masterLink || template.prototypeToken.hidden) throw new LabError("Conflict");
       if (data.mode==="rounds" && (!c?.started || c.scene!==scene || game.combat!==c || c.combatant?.id!==anchor ||
           clock[0]!==c.round || clock[1]!==c.turn)) throw new LabError("StaleTurn");

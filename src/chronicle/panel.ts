@@ -1,5 +1,5 @@
 import { scope } from "../lab/authority";
-import { themes } from "../preferences";
+import { applyAppearance } from "../sdk/skin";
 import { projection } from "./export";
 import { channels, type Filter, type Format, type Options, type Row, type View } from "./model";
 import { insert, load, options, remove, saveOptions } from "./service";
@@ -67,8 +67,7 @@ export async function openChronicle(): Promise<void> {
   };
   const theme = () => {
     if (!root || signal.aborted) return;
-    const preference = game.settings.get(scope, "theme");
-    root.dataset.pf1Theme = themes.find(value => value === preference) ?? themes[0];
+    applyAppearance(root);
   };
   try {
     const setting = ({ key }: { key: string }) => {

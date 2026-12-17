@@ -1,4 +1,7 @@
-import { internalItemWrite } from "../economy/ledger";
+import { equal, internalItemWrite } from "../economy/ledger";
+import { classEntries } from "./registry";
+import { selection } from "../character/specialization";
+import { derive } from "../character/rules";
 import { checkGM, requireDirector, scope } from "../lab/authority";
 import { internalPassage } from "../lab/passage";
 import { internalRefund } from "../spells/consumable";
@@ -45,6 +48,21 @@ function enabledId(before:{enabled?:boolean;contentId?:string}|undefined,after:{
 }
 function incoming(actor:Actor,doc:Actor|null,data:object,creating:boolean,options:Options,userId:string,
                   before:Image,after:Image,changes:ReturnType<typeof additions>) {
+  const build=after.system?.build;
+  if (build?.steps.some(step=>step.specializations!==undefined) && !equal(before.system?.build,build)) {
+    if (build.steps.some(step=>step.specializations!==undefined && !Array.isArray(step.specializations))) throw Error("Invalid class selection");
+    derive(build);
+    for (const [i,step] of build.steps.entries()) {
+      if (!step.specializations?.length) continue;
+      const old=before.system?.build?.steps[i];
+      if (old?.job===step.job && equal(old.specializations,step.specializations)) continue;
+      const rank=build.steps.slice(0,i+1).filter(s=>s.job===step.job).length;
+      const valid=classEntries(step.job,rank);
+      for (const choice of step.specializations) {
+        if (!valid.some(e=>e.contentId===choice.contentId && equal(selection(e),choice))) throw Error("Invalid class selection");
+      }
+    }
+  }
   const choices=after.system?.build?.steps.flatMap((s,i)=>s.choice && before.system?.build?.steps[i]?.choice!==s.choice?[s.choice]:[])??[];
   const embedded=new Set<string>();
   for (const r of changes) if (r.contentId) {

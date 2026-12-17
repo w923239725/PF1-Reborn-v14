@@ -6,10 +6,11 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { pending } from "../lab/battle-state";
 import { equal } from "../economy/ledger";
-import { preferences, prereqModes, reactionModes, themes } from "../preferences";
-import { validLocales, canonicalLanguage, type Locales } from "../content/locale";
+import { cursorDefault, preferences, prereqModes, reactionModes, themes } from "../preferences";
+import { validLocales, canonicalLanguage, isActorLocaleKey, type Locales } from "../content/locale";
 import { catalogById, publicName } from "../content/catalog";
 import { policySchema } from "../governance/policy";
+import { extensionSkinId } from "../sdk/skin";
 
 export const limit=1024*1024;
 const identifier=z.string().regex(/^[A-Za-z][\w-]{0,79}$/).refine(k=>!(k in Object.prototype));
@@ -62,7 +63,9 @@ function allowed(r:Setting,local=false) {
   const v=r.value;
   if (r.module===scope) {
     if (r.key==="governance") return policySchema.safeParse(v).success;
-    if (r.key==="theme") return themes.some(theme=>theme===v);
+    // Keep unavailable appearance IDs portable; the live appearance resolver supplies the fallback.
+    if (r.key==="theme") return themes.some(theme=>theme===v) || extensionSkinId(v);
+    if (r.key==="cursorPack") return v===cursorDefault || v==="off" || extensionSkinId(v);
     if (r.key==="prerequisiteMode") return prereqModes.some(mode=>mode===v);
     if (r.key==="reactionAlert") return reactionModes.some(mode=>mode===v);
     if (r.key==="contentLanguage") return v==="" || (typeof v==="string" && canonicalLanguage(v)===v);
@@ -105,9 +108,22 @@ function portable(r:Ref,value:unknown) {
   }
   return value;
 }
+// Actor overlays require live identification checks. They travel through
+// the translation importer only, not the generic preset or undo journal.
+function localeSlice(value:unknown,actors:boolean):Locales {
+  if (!validLocales(value)) throw new LabError("Invalid");
+  return Object.fromEntries(Object.entries(value as Locales).flatMap(([code,entries])=>{
+    const rows=Object.entries(entries).filter(([key])=>isActorLocaleKey(key)===actors);
+    return rows.length || !actors && !Object.keys(entries).length?[[code,Object.fromEntries(rows)]]:[];
+  }));
+}
+function readValue(r:Ref) {
+  const value=game.settings.get(r.module,r.key);
+  return r.module===scope && r.key==="locales"?localeSlice(value,false):value;
+}
 function current(r:Ref,local=false) {
   if (!registration(r)) throw new LabError("Invalid");
-  const value=game.settings.get(r.module,r.key);
+  const value=readValue(r);
   const item=row.parse({...r,value:local?value:portable(r,value)});
   if (!allowed(item,local)) throw new LabError("Invalid");
   if (!local) item.value=visibleValue(item);
@@ -204,7 +220,15 @@ function remember(s:Snapshot) {
 async function put(expected:Setting,target:Setting,local=false) {
   checkGM();
   if (!allowed(target,local) || !equal(current(target,true),expected)) throw new LabError("Conflict");
-  await game.settings.set(target.module,target.key,structuredClone(target.value));
+  let value=structuredClone(target.value);
+  if (target.module===scope && target.key==="locales") {
+    const kept=localeSlice(game.settings.get(scope,"locales"),true);
+    const merged=localeSlice(value,false);
+    for (const [code,rows] of Object.entries(kept)) merged[code]={...merged[code],...rows};
+    if (!validLocales(merged)) throw new LabError("Invalid");
+    value=row.shape.value.parse(merged);
+  }
+  await game.settings.set(target.module,target.key,value);
   checkGM();
   if (!equal(current(target,true),target)) throw new LabError("Uncertain");
 }
@@ -218,7 +242,7 @@ async function restore(s:Snapshot) {
     if (!allowed(c.after)) throw new LabError("Conflict");
     // If a module normalized or refused its value, do not overwrite an
     // unrelated edit. Still compensate all earlier confirmed writes.
-    const live=game.settings.get(c.after.module,c.after.key);
+    const live=readValue(c.after);
     if (equal(live,c.after.value)) s.cursor++;
     else if (!equal(live,c.before.value)) unknown=true;
   }

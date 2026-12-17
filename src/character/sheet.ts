@@ -215,7 +215,7 @@ export function fillHero(a:Actor,root:HTMLElement,withGear=true,derived?:ReturnT
   }).dataset.heroSection = "features";
   lazyDetails(root,`${t("history")} (${build.steps.length})`,body=>{
     body.innerHTML = `<ol>${build.steps.map((step,i)=>{
-      const chosen = [...step.variants,...step.feats,step.choice].filter(Boolean).map(k=>esc(growthLabel(k)));
+      const chosen = [...step.variants,...(step.specializations??[]).map(s=>s.contentId),...step.feats,step.choice].filter(Boolean).map(k=>esc(growthLabel(k)));
       const approval = game.user.isGM && step.exception;
       return `<li>${i+1} · ${t(step.job)} · ${step.die} HP · ${chosen.join(" / ")}
         ${approval ? `<br><strong>${t("exception")}</strong> ${esc(approval.gm)} · ${esc(approval.missing.join(", "))} · ${esc(approval.reason)}`:""}</li>`;

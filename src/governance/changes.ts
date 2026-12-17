@@ -14,6 +14,7 @@ export function buildRefs(build?:Build|null):Intent[] {
   if (!build) return [];
   return [{use:"race",contentId:races.get(build.race)},...build.steps.flatMap(step=>[
     {use:"class",contentId:`class-${step.job}`},...step.feats.map(contentId=>({use:"feat",contentId})),
+    ...(step.specializations??[]).map(({contentId,sourcePack})=>({use:"specialization",contentId,sourcePack})),
     ...Object.entries(step.ranks).map(([id,count])=>({use:"rank",contentId:`skill-${id}`,count}))
   ])];
 }

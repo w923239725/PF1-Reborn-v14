@@ -1,7 +1,7 @@
 import { cn, type Actor } from "../character/actor";
 import { nameOf } from "../character/loadout";
 import { requireDirector, scope } from "../lab/authority";
-import { themes } from "../preferences";
+import { applyAppearance } from "../sdk/skin";
 import { bypasses } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
 import { arraySchema, type DefenseArray } from "./model";
@@ -66,8 +66,7 @@ export async function openGuard(actor: Actor): Promise<void> {
   }
   function sync() {
     if (!guard() || !root) return;
-    const theme = game.settings.get(scope, "theme");
-    root.dataset.pf1Theme = themes.find(value => value === theme) ?? themes[0];
+    applyAppearance(root);
     if (!busy) refresh?.();
   }
   function focus() {

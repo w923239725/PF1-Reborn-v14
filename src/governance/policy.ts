@@ -2,7 +2,7 @@ import { z } from "zod";
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
-import { extension, mounted, sourceOf } from "./registry";
+import { mounted, ownsEntry, sourceOf } from "./registry";
 import { extensionId, plain, resourceId, sourceId, type Identity } from "./sources";
 
 const portable=(s:string)=>!/(?:\b(?=[a-z0-9]{16}\b)(?=\w*\d)(?=\w*[a-z])[a-z0-9]{16}\b|(?:actor|item|scene|token|user|journalentry|compendium)\.|(?:token|api.?key|password|secret)\s*[:=]|\S+@\S+|[/\\]|javascript:)/i.test(s);
@@ -34,7 +34,7 @@ export function decision(policy=readPolicy(),zh=typeof game!=="undefined" && gam
   return (ref:Identity):Status=>{
     const info=sourceOf(ref);
     const {contentId:id,sourceBook:book,sourcePack:pack}=info;
-    const missing=!!(pack && (!mounted(pack) || id && extensionId(id) && !extension(id)));
+    const missing=!!(pack && (!mounted(pack) || id && extensionId(id) && !ownsEntry(pack,id)));
     const ban=(id?bans.get(`content:${id}`):undefined)??(pack?bans.get(`pack:${pack}`):undefined)??
       (book?bans.get(`book:${book.id}`):undefined);
     const name=book && (zh?book.cn:book.en);

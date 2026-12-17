@@ -240,6 +240,7 @@ declare const CONFIG: {
 };
 interface LabSheet { element?:HTMLElement; render(options: {force: true}): Promise<unknown> }
 interface LabPack {
+  ownership?:Record<string,string>;
   index?:{has(id:string):boolean;get(id:string):{type?:string;system?:import("./governance/sources").Identity & Partial<import("./character/rules").Gear> & {creature?:import("./governance/sources").Identity}}|undefined};
   collection: string;
   visible: boolean;
@@ -406,11 +407,11 @@ declare const game: {
     set(scope:string,key:"settlement",mode:"auto"|"chat"):Promise<unknown>;
     register(scope:string,key:"settlement",options:{name:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     get(scope:string,key:"flow"):string;
-    get(scope:string,key:"theme"):string;
+    get(scope:string,key:"theme"|"cursorPack"):string;
     get(scope:string,key:"prerequisiteMode"):string;
     register(scope:string,key:"prerequisiteMode",config:{name:string;hint:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
-    set(scope:string,key:"theme",value:typeof import("./preferences").themes[number]):Promise<unknown>;
-    register(scope:string,key:"theme",config:{name:string;hint:string;scope:"client";config:true;type:StringConstructor;default:string;
+    set(scope:string,key:"theme"|"cursorPack",value:string):Promise<unknown>;
+    register(scope:string,key:"theme"|"cursorPack",config:{name:string;hint:string;scope:"client";config:true;type:StringConstructor;default:string;
       choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"flow",options:{name:string;scope:"client";config:true;type:StringConstructor;default:string;choices:Record<string,string>}):void;
     get(scope:string,key:"reactionAlert"):string;
@@ -445,6 +446,7 @@ declare const ui: {
 declare const Hooks: {
   on(event:"createChatMessage",callback:(message:LabMessage)=>void):void;
   on(event:"renderApplicationV2"|"renderDialogV2",callback:(app:unknown,html:HTMLElement)=>void):void;
+  on(event:"closeApplicationV2",callback:(app:object)=>void):void;
   on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;
   on(event:"setup",callback:()=>void):void;
   on(event:"renderCompendium",callback:(app:{collection:LabPack},html:HTMLElement)=>void):void;
@@ -474,8 +476,7 @@ declare const Hooks: {
   off(key: string, id: number): void;
   on(event: "combatTurnChange", callback: (c: foundry.documents.Combat, previous: {round: number; turn: number}, current: {round: number; turn: number}) => void): void;
   once(event: "init", callback: () => void): void;
-  on(event: "renderCreatureSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
-  on(event: "renderCoreActorSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
+  on(event: "renderCreatureSheet"|"renderCoreActorSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
   on(event: "renderChatMessageHTML", callback: (message: LabMessage, html: HTMLElement) => void): void;
   on(event: "renderCombatTracker", callback: (app: { viewed: foundry.documents.Combat | null }, html: HTMLElement) => void): void;
   on(event:"moveToken",callback:(token:LabToken,move:{id:string;method:string;origin:LabPoint;destination:LabPoint;pending:{waypoints:unknown[]}},options:{rebornPassage?:boolean;isUndo?:boolean},user:LabUser)=>void):void;
