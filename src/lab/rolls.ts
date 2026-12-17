@@ -22,10 +22,10 @@ function formulas(mode: AttackMode, profile: DamageProfile) {
 }
 
 // Keep all possible branches on the original message so a GM edit or reload never rerolls.
-export async function rollAttack(mode: AttackMode, source: foundry.documents.Actor, target?: LabToken,profile?:DamageProfile) {
+export async function rollAttack(mode: AttackMode, source: foundry.documents.Actor, target?: LabToken,profile?:DamageProfile,interactive=true) {
   const rolls = [];
   for (const formula of formulas(mode, profile??profileFor(source, target))) {
-    rolls.push(await new foundry.dice.Roll(formula).evaluate({ allowInteractive: rolls.length === 0 }));
+    rolls.push(await new foundry.dice.Roll(formula).evaluate({ allowInteractive: interactive && rolls.length === 0 }));
   }
   if (mode !== "maneuver" && game.user.isGM) rolls.push(await new foundry.dice.Roll("1d100").evaluate({ allowInteractive: false }));
   return rolls;

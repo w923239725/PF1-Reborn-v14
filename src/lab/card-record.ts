@@ -10,6 +10,13 @@ export interface CardRecord {
   first:number; original:Line[]; lines:Line[]; request?:string;
 }
 
+export function cardRecordKeys(store:Record<string,string>) {
+  return Object.keys(store).flatMap(key=>{
+    const ref=/^card_([a-zA-Z0-9]{16})_([a-zA-Z0-9]{16})$/.exec(key);
+    return ref?[{combatId:ref[1],messageId:ref[2]}]:[];
+  });
+}
+
 let cache=new WeakMap<Combat,Record<string,string>>();
 let local=new WeakMap<Combat,Record<string,string>>();
 let loading=new WeakMap<Combat,Set<()=>void>>();
@@ -58,25 +65,33 @@ export function loadRecords(c:Combat,resume:()=>void) {
   });
 }
 
-export async function persist(c:Combat,id:string,r:CardRecord) {
+export async function persistRecord(combatId:string,id:string,r:CardRecord,c?:Combat) {
   const raw=JSON.stringify(r);
   const generation=local;
-  await saveCardRecord(c.id,id,raw);
-  if (generation!==local) return;
+  await saveCardRecord(combatId,id,raw);
+  if (!c || generation!==local) return;
   const known=local.get(c)??Object.create(null) as Record<string,string>;
   known[id]=raw;
   local.set(c,known);
 }
 
-export function progress(record:CardRecord,log:Event[]) {
-  const rows=Array<Event["phase"]|undefined>(record.lines.length);
+export function persist(c:Combat,id:string,r:CardRecord) {
+  return persistRecord(c.id,id,r,c);
+}
+
+export type CardEvent=Pick<Event,"card">&{phase:Event["phase"]|"unknown"};
+
+export function progress(record:CardRecord,log:CardEvent[]) {
+  const rows=Array<CardEvent["phase"]|undefined>(record.lines.length);
   for (const e of log) {
     const ref=e.card!;
     if (ref.total!==rows.length || ref.first<0 || ref.count<1 || ref.first+ref.count>rows.length) continue;
     for (let i=ref.first;i<ref.first+ref.count;i++) rows[i]=e.phase;
   }
   const written=log.length?rows.filter(v=>v==="done").length:record.first;
-  const uncertain=rows.filter(v=>v==="applying" || v==="undoing" || v==="manual").length;
+  const unresolved=rows.filter(v=>v==="applying" || v==="undoing").length;
+  const unknown=rows.filter(v=>v==="unknown").length;
+  const uncertain=unresolved+unknown+rows.filter(v=>v==="manual").length;
   const remaining=Array.from(rows, (v,i)=>v===undefined && i>=record.first?i:-1).filter(i=>i>=0);
-  return {written,uncertain,remaining,rows};
+  return {written,uncertain,unresolved,unknown,remaining,rows};
 }

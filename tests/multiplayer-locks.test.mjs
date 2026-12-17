@@ -1,8 +1,8 @@
 import {afterEach,expect,it,vi} from "vitest";
-import {activeTurn} from "../src/lab/turn";
-import {authorizeIntent,sendIntent,settleIntent} from "../src/lab/intents";
+import {activeTurn,turnWrite} from "../src/lab/turn";
+import {authorizeIntent,initIntents,sendIntent,settleIntent} from "../src/lab/intents";
 import {adjustOutcome} from "../src/lab/outcomes";
-import {initialSurvival} from "../src/depth/rules";
+import {initialSurvival,snapshot} from "../src/depth/rules";
 import {technique,resolveTechnique} from "../src/rules/technique";
 import {combatAdjustments} from "../src/lab/relations";
 import {resolveAttack} from "../src/rules/attack";
@@ -17,14 +17,16 @@ const id=n=>String(n).padStart(16,"0"),scope="pf1-reborn";
 function table() {
   const gm={id:id(1),role:4,isGM:true,active:true},pc={id:id(2),role:1,isGM:false,active:true};
   const revision={id:id(3),_stats:{modifiedTime:123}};
-  const scene={id:id(4),tokens:new Map(),regions:new Map()},actors=new Map(),flags=new Map([["turnTracker",true]]);
+  const scene={id:id(4),tokens:new Map(),regions:new Map(),grid:{type:1,distance:5,size:100,units:"ft"},
+    levels:{size:1},walls:new Set()},actors=new Map(),flags=new Map([["turnTracker",true]]);
   const turns=[0,1].map(i=>{
     const actor={id:id(5+i),uuid:`Actor.${id(5+i)}`,type:i?"npc":"character",isOwner:!i,
       testUserPermission:u=>!i && u===pc,items:[],getFlag(){},prototypeToken:{hidden:false},
       system:{hp:{value:i?100:36,max:100,temp:0},loadout:{active:"",profiles:[],bab:4,bypass:"none"},battle:{sr:0},
         energy:{fire:{resistance:5,immune:false}},magic:{},timed:{entries:[]}}};
     actors.set(actor.id,actor);
-    const token={id:id(7+i),actor,name:`Actor ${i}`,parent:scene,actorLink:true,object:{isVisible:true},getFlag(){}};
+    const token={id:id(7+i),actor,name:`Actor ${i}`,parent:scene,actorLink:true,x:100*i,y:0,width:1,height:1,
+      elevation:0,level:"ground",object:{isVisible:true,center:{x:100*i+50,y:50}},getFlag(){}};
     scene.tokens.set(token.id,token);
     return {id:id(9+i),actor,token};
   });
@@ -35,12 +37,12 @@ function table() {
       return this;
     },nextTurn:vi.fn(async()=>{combat.combatant=target;combat.turn=1;})};
   const settings={labGM:gm.id,settlement:"auto",flow:"auto",house:{entries:[]}};
-  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4},GRID_TYPES:{SQUARE:1}});
   vi.stubGlobal("game",{user:pc,users:new Map([[pc.id,pc],[gm.id,gm]]),socket:{connected:true},
     scenes:Object.assign([scene],{active:scene}),actors,combat,combats:[combat],messages:new Map(),i18n:{lang:"en",localize:k=>k},
     settings:{storage:new Map([["world",{getSetting:()=>revision}]]),get:(_,k)=>settings[k]}});
-  vi.stubGlobal("ui",{notifications:{info:vi.fn()}});
-  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s},documents:{ChatMessage:{async create(data) {
+  vi.stubGlobal("ui",{notifications:{info:vi.fn(),error:vi.fn()},chat:{updateMessage:vi.fn(async()=>{})}});
+  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s,randomID:()=>id(47)},documents:{ChatMessage:{async create(data) {
     const m={...data,id:id(12+game.messages.size),author:game.user,isContentVisible:true,rolls:[],
       getFlag:(s,k)=>data.flags[s][k]};
     game.messages.set(m.id,m);
@@ -55,6 +57,95 @@ function table() {
   }
   return {gm,pc,revision,combat,source,target,settings,send};
 }
+
+it("uses clear geometry with GM review for inactive vision, never overrides active FoV, walls or invisibility",async()=>{
+  const {send,source,target,combat}=table(),scene=source.token.parent;
+  scene.tokenVision=true;
+  const m=await send();
+  expect(authorizeIntent(m).approval).toBe(true);
+  source.token.object.vision={active:true,fov:{contains:()=>false}};
+  expect(()=>authorizeIntent(m)).toThrow("Blocked");
+  source.token.object.vision.active=false;
+  target.token.object.isVisible=false;
+  expect(authorizeIntent(m).targets).toEqual([target]);
+  scene.walls.add({move:20,sight:20,c:[100,-100,100,200]});
+  expect(()=>authorizeIntent(m)).toThrow();
+  scene.walls.clear();
+  await combat.update({[`flags.${scope}.events`]:[{phase:"done",clock:after(combat,0),veil:{subjects:[target.id],kind:"invisible"}}]});
+  expect(()=>authorizeIntent(m)).toThrow();
+});
+it("allows a public delay anchor behind a wall but not a hidden combatant",async()=>{
+  const {send,source,target}=table();
+  source.token.parent.tokenVision=true;
+  target.token.object.isVisible=false;
+  const m=await send({kind:"delay",after:target.id});
+  expect(authorizeIntent(m).choice.after).toBe(target.id);
+  target.hidden=true;
+  expect(()=>authorizeIntent(m)).toThrow();
+});
+it.each(["masterLink","bond"])("rechecks the owner's rights over the master for %s even at end turn",async field=>{
+  const {send,source}=table();
+  const master={id:id(21),system:{},testUserPermission:()=>true};
+  game.actors.set(master.id,master);
+  source.actor.type="npc";
+  source.actor.system[field]={master:master.id};
+  const m=await send({kind:"end"}),auth=authorizeIntent(m);
+  master.testUserPermission=(_,level)=>level==="OBSERVER";
+  expect(auth.turn.intent.verify).toThrow();
+  master.testUserPermission=()=>true;
+  source.actor.system[field].suspended=true;
+  expect(()=>authorizeIntent(m)).toThrow();
+});
+it.each(["reveal","concentration","failed concentration","stance"])("keeps %s dialogs outside the writer and does not claim cancellation",async kind=>{
+  const {send,source,combat}=table(),s=source.actor.system;
+  if(kind==="reveal")await combat.update({[`flags.${scope}.events`]:[{phase:"done",clock:after(combat,0),
+    veil:{subjects:[source.id],kind:"invisible"}}]});
+  s.battle={level:3,dc:15,sr:0,strikes:1};
+  s.spellSlots={"wizard-1":{capacity:2,known:["magic-missile"],prepared:["magic-missile"],spent:[]}};
+  s.survival={...initialSurvival,bleed:1};
+  const m=await send(kind==="reveal"?undefined:kind==="stance"?{kind:"stance",key:"power",enabled:true}:
+    {kind:"spell",spell:"magic-missile",book:"wizard",level:1});
+  const modal=vi.fn(async()=>{
+    await turnWrite(async()=>{});
+    return null;
+  });
+  if(kind==="failed concentration")modal.mockResolvedValueOnce({focusMode:"continuous",focusMod:0,focusDamage:1});
+  foundry.dice={Roll:class {async evaluate(){return {total:1}}}};
+  foundry.applications={api:{DialogV2:{confirm:modal,input:modal}}};
+  await settleIntent(m);
+  expect(modal).toHaveBeenCalledTimes(kind==="failed concentration"?2:1);
+  expect(combat.getFlag(scope,`intentReceipts.${m.id}`)).toBeUndefined();
+  expect(authorizeIntent(m).source).toBe(source);
+});
+it("redraws the original request after automatic acceptance instead of leaving a dead approval button",async()=>{
+  const {send,source,pc}=table(),m=await send();
+  const hooks={};
+  vi.stubGlobal("Hooks",{on:(key,fn)=>{hooks[key]=fn}});
+  initIntents();
+  source.actor.system.loadout.active=id(40);
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {
+    hooks.createChatMessage(m,{},pc.id);
+    await new Promise(r=>setImmediate(r));
+    expect(ui.chat.updateMessage).toHaveBeenCalledWith(m);
+  } finally {vi.restoreAllMocks();}
+});
+it("rebuilds ordinary healing from live injuries and rejects a change to undead",()=>{
+  const {source,target:p,combat}=table(),s=p.actor.system;
+  s.hp.value=9;s.survival=structuredClone(initialSurvival);s.nonlethal=12;
+  const before=snapshot(p.actor);
+  const old={changes:[{id:p.id,care:{before,after:{...before,hp:17}}}],magic:{grants:[]},uses:[],results:{[p.id]:{healing:8}}};
+  const row={p,detail:"cure",uses:[],healingRoll:8,undead:false};
+  s.abilityDamage={str:4};
+  s.survival.afflictions.push({id:id(39),name:"Venom",kind:"poison",onset:0,unit:"day",interval:1,
+    save:"fort",dc:14,cures:2,target:"str",amount:1,next:44,successes:0,combat:""});
+  const live=structuredClone(old),turn={combat,token:source.token};
+  adjustOutcome(turn,live,row,{},true);
+  expect(live.changes[0].care.after).toMatchObject({hp:17,abilityDamage:{str:4},survival:{afflictions:[{name:"Venom"}]}});
+  s.magic.undead=true;
+  expect(()=>adjustOutcome(turn,structuredClone(old),row,{},true)).toThrow("Manual");
+  expect(()=>adjustOutcome(turn,structuredClone(old),row,{healing:10})).toThrow("Manual");
+});
 
 it("accepts an owned turn against a linked boss but never accepts submitted totals or private targets",async()=>{
   const {send,source,target}=table(),m=await send();

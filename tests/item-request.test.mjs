@@ -424,6 +424,23 @@ async function approve(f) {
   return { message, apply };
 }
 
+it("keeps prone from a corrected Grease save until cleared instead of expiring with the spell",async()=>{
+  const f=fixture("chat");
+  f.item.system.technique={template:"sla",spell:"grease",cl:3,save:"ref",dc:12,uses:2};
+  f.target.actor.system.battle.ref=12;
+  await useTechnique(f.source.actor,f.item.id);
+  const message=f.messages.values().next().value;
+  const edit=control(f.rendered.get(message.id),"adjust").click();
+  await f.answer({saved:"no",reason:"GM"});
+  await edit;
+  await control(f.rendered.get(message.id),"applyCard").click();
+  const e=events(f.combat).at(-1);
+  expect(e.magic.grants[0]).toMatchObject({condition:"prone",rounds:null});
+  expect(e.magic.end).toBeUndefined();
+  f.combat.round=40;
+  expect(statuses(f.combat,f.target.id).has("prone")).toBe(true);
+});
+
 it.each(["auto","chat"])("in a %s world only a second GM action commits an MCP technique, exactly once", async mode => {
   const f = fixture(mode);
   const { message, apply } = await approve(f);

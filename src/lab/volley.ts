@@ -172,8 +172,8 @@ function strikeOrder(c:Combat,source:Participant,targets:Participant[],id:string
   return strikes;
 }
 
-function shot(c:Combat,source:Participant,p:Participant,{scheme,offset,extra}:Strike) {
-  if (p.defeated || !p.token.object?.isVisible) throw new LabError("Manual");
+function shot(c:Combat,source:Participant,p:Participant,{scheme,offset,extra}:Strike,intent:ActiveTurn["intent"]) {
+  if (p.defeated || !intent && !p.token.object?.isVisible) throw new LabError("Manual");
   requireLine(source.token,p.token);
   const actor=scheme && scheme.id!==selected(source.actor)?.id?
     source.actor.clone({[source.actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):source.actor;
@@ -240,7 +240,7 @@ function replayDefense(c:Combat,{from,p}:Shot,f:AttackFacts,original:AttackFacts
   }
 }
 
-export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean,requireApproval=false) {
+export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean,requireApproval=false,revealConfirmed=false) {
   const c=turn.combat;
   const strikes=strikeOrder(c,source,targets,id,full);
   const base=start(turn,source,targets,full?"series":"strike");
@@ -248,15 +248,17 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
   const expected=cardStamp(turn,source.id,targetIds,base.request);
   const cost=costFor(turn,source,base,full?"full":"standard");
   if (veil(c,source.id)==="invisible") {
-    if (!await confirm(say("破隐","Reveal"),game.i18n.localize("Reborn.Battle.breakAttack"))) return;
+    if (turn.intent && !revealConfirmed) throw new LabError("StaleTurn");
+    if (!revealConfirmed && !await confirm(say("破隐","Reveal"),game.i18n.localize("Reborn.Battle.breakAttack"))) return;
     base.reveal=true;
   }
-  const shots=strikes.map((strike,i)=>shot(c,source,targets[i%targets.length],strike));
+  turn.intent?.verify();
+  const shots=strikes.map((strike,i)=>shot(c,source,targets[i%targets.length],strike,turn.intent));
   battleSignal(c,base,"actionDeclared");
   const original:(Rolled & {dice:Rolls})[]=[];
   for (const current of shots) {
     const {from,p,scheme,offset,profile,extra}=current;
-    const rolls=await rollAttack("normal",from.actor,p.token,profile);
+    const rolls=await rollAttack("normal",from.actor,p.token,profile,!turn.intent);
     localDice(rolls[0]);
     const facts=shotFacts(c,current,rolls,!!base.reveal && original.length>0);
     await attackDefense(c,from,p,facts,original.filter(row=>row.p.id===p.id).length);
@@ -283,7 +285,7 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
         if (i<next) return saved;
         const p=fresh[i%fresh.length];
         if (p.token!==saved.p.token || p.actor!==saved.p.actor) throw new LabError("StaleTurn");
-        const s=shot(c,current,p,order[i]);
+        const s=shot(c,current,p,order[i],live.intent);
         const revealed=!!base.reveal && i>0;
         const facts=shotFacts(c,s,saved.dice,revealed);
         const prior=original.slice(next,i).filter(row=>row.p.id===p.id).length;

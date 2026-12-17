@@ -4,6 +4,7 @@ import { stacked, type Outcome } from "../spells/engine";
 import { energyPacket } from "../defense/guards";
 import { energyTypes } from "../rules/mitigation";
 import { applyHealing, snapshot } from "../depth/rules";
+import { abilities } from "../character/keys";
 import { healingCap, healthState, syncCon } from "../depth/health";
 import type { Result } from "../lifecycle";
 import type { Event, Participant } from "./battle-state";
@@ -18,6 +19,8 @@ export interface TargetRoll {
   p:Participant;detail:string;uses:Use[];
   imageHit?:string;smiteHit?:string;
   healingRoll?:number;
+  undead?:boolean;
+  cleanse?:boolean;
   replaySave?:(saved?:boolean)=>Outcome;
   manualRefresh?:boolean;
   facts?:string;
@@ -60,6 +63,7 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
   const result=event.results![id];
   const magic=event.magic!;
   const healing=row.healingRoll!==undefined || !!result.healing;
+  if (healing && row.undead!==undefined && !!p.actor.system.magic.undead!==row.undead) throw new LabError("Manual");
   if (healing && edit.damage!==undefined || !healing && edit.healing!==undefined ||
       edit.saved!==undefined && (edit.damage!==undefined || edit.healing!==undefined || edit.noEffect || edit.skip))
     throw new LabError("Invalid");
@@ -96,14 +100,14 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
     const amount=edit.healing??row.healingRoll;
     if (amount===undefined || !Number.isSafeInteger(amount) || amount<0 || healthState(p.actor)==="dead") throw new LabError("Invalid");
     const old=event.changes.find(d=>d.id===id),before=snapshot(p.actor),next=structuredClone(before);
-    if (old?.care) {
-      next.abilityDamage=structuredClone(old.care.after.abilityDamage);
-      next.survival.afflictions=structuredClone(old.care.after.survival.afflictions);
+    if (row.cleanse) {
+      for (const key of abilities) next.abilityDamage[key]=0;
+      next.survival.afflictions=[];
     }
     const cap=syncCon(p.actor,before,next)??healingCap(p.actor);
     applyHealing(next,amount,cap);
     const delta=careChange(p,next);
-    if (old?.timers) delta.timers=old.timers;
+    if (row.cleanse && old?.timers) delta.timers=old.timers;
     event.changes=event.changes.filter(d=>d.id!==id);
     if (amount || old?.care) event.changes.push(delta);
     result.healing=next.hp-before.hp;

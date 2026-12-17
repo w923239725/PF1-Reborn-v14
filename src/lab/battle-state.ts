@@ -195,7 +195,17 @@ export function canReact(c: Combat, p: Participant) {
 }
 
 export function canFlank(c: Combat, p: Participant) {
-  return p.actor.system.battle.threatens && !grapple(c,p.id) && selected(p.actor)?.style!=="bow" && !disabled(c, p) && !statuses(c, p.id).has("blind");
+  return !!p.actor.system.battle?.threatens && !grapple(c,p.id) && selected(p.actor)?.style!=="bow" && !disabled(c, p) && !statuses(c, p.id).has("blind");
+}
+
+export function flanking(c: Combat, from: Participant, to: Participant) {
+  const scene=from.token.parent;
+  const ordinary=(t:LabToken)=>t.width===1 && t.height===1;
+  return from.token.disposition*to.token.disposition===-1 && ordinary(from.token) && ordinary(to.token) &&
+    !!scene.grid && !!scene.walls && canFlank(c,from) && threat(from.token,to.token) &&
+    participants(c).some(p=>p.id!==from.id && p.token.disposition===from.token.disposition &&
+      ordinary(p.token) && opposed(from.token,to.token,p.token,scene.grid.size) &&
+      threat(p.token,to.token) && canFlank(c,p));
 }
 
 export function slots(c: Combat, p: Participant) {
@@ -211,17 +221,9 @@ export function tactics(c: Combat, from: Participant, to: Participant, percentil
                         charge = false): Tactics {
   const source = statuses(c, from.id);
   const target = statuses(c, to.id);
-  const scene = from.token.parent;
-  const size = scene.grid.size;
   const line=requireLine(from.token,to.token);
-  const ordinary = (t: LabToken) => t.width===1 && t.height===1;
-  const flank = canFlank(c, from) && ordinary(from.token) && ordinary(to.token) && threat(from.token,to.token) &&
-    from.token.disposition * to.token.disposition === -1 &&
-    participants(c).some(p => p.id !== from.id && p.token.disposition === from.token.disposition &&
-      ordinary(p.token) && canFlank(c, p) && threat(p.token,to.token) &&
-      opposed(from.token, to.token, p.token, size));
   return {
-    flank, charge, ranged: !charge && rangedAttack(from.token,to.token,selected(from.actor)),
+    flank:flanking(c,from,to), charge, ranged: !charge && rangedAttack(from.token,to.token,selected(from.actor)),
     cover:line==="cover",space:spatialLabel(from.token,to.token),conceal:obscurity(c,from,to,source.has("blind")).conceal,percentile,index,
     attackPenalty: penalty(source), damagePenalty: source.has("sickened") ? -2 : 0,
     defensePenalty: (target.has("charging") ? -2 : 0) +

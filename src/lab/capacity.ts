@@ -1,3 +1,4 @@
+import { issuedSummon } from "../forms/batches";
 import { compatible, deviceOnly, technique } from "../rules/technique";
 import { checkGM, scope } from "./authority";
 import { LabError } from "./settlement";
@@ -101,7 +102,7 @@ export function chargeState(c:Combat,e:Event,undo:boolean) {
   const p=c.turns.find(t=>t.id===e.source),actor=p?.actor;
   const item=actor?.items.get(r.item);
   if (!p?.token || !actor || actor.uuid!==e.magic?.owner || p.token.actor!==actor || !item ||
-      p.token.parent!==game.scenes.active || (!p.token.actorLink && actor.hasPlayerOwner) ||
+      p.token.parent!==game.scenes.active || (!p.token.actorLink && actor.hasPlayerOwner && !issuedSummon(p.token)) ||
       (!undo && (p.hidden || p.token.hidden || c.round!==e.clock.round || c.turn!==e.clock.turn))) throw new LabError("Conflict");
   const current=charge(actor,item);
   if (current.stamp!==r.stamp || current.before.rest!==r.before.rest) throw new LabError("Conflict");

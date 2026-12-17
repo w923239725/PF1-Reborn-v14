@@ -2,12 +2,12 @@ import { cn, designated } from "../character/actor";
 import { cardMode } from "../chronicle/record";
 import { authorityDie } from "../defense/resolution";
 import { button, confirm, esc, input } from "../spells/display";
-import { cardRecords } from "../economy/ledger";
-import { checkGM, report, scope, writerEpoch } from "./authority";
+import { cardRecords, combatPrivate } from "../economy/ledger";
+import { checkGM, report, requireDirector, scope, writerEpoch } from "./authority";
 import { finish, signature } from "./battle";
 import { reverse } from "./battle-ledger";
 import { events, member, pending, undoCandidate, type Combat, type Event } from "./battle-state";
-import { cachedRecord, loadRecords, persist, progress, readRecord, resetRecords, type CardRecord } from "./card-record";
+import { cachedRecord, cardRecordKeys, loadRecords, persist, persistRecord, progress, readRecord, resetRecords, type CardRecord } from "./card-record";
 import { boundary, compare, snapshot, type CardSnapshot, type Subjects } from "./card-snapshot";
 import { readyForPrivate } from "./private-events";
 import { LabError } from "./settlement";
@@ -129,6 +129,46 @@ function results(lines:Line[]) {
 
 function put(card:Card,record:CardRecord) {
   return persist(card.combat,card.message.id,record);
+}
+
+// Call under the combat writer, after checking the current durable record.
+export async function closeCardDraft(combatId:string,id:string,record:CardRecord,state:"manual"|"discarded",c?:Combat) {
+  requireDirector();
+  if (cards.get(id)?.combat.id===combatId) cards.delete(id);
+  await persistRecord(combatId,id,{...record,state},c);
+}
+
+async function detachDeletedCard(message:LabMessage,nonce:string,gm:string,epoch:string) {
+  const guard=()=>{
+    requireDirector();
+    if (writerEpoch()!==epoch || game.messages.has(message.id)) throw new LabError("Conflict");
+  };
+  for (let attempt=0;;attempt++) {
+    let entered=false;
+    guard();
+    try {
+      await turnWrite(async()=>{
+        entered=true;
+        const store=await combatPrivate();
+        guard();
+        const matches=cardRecordKeys(store).filter(ref=>ref.messageId===message.id).flatMap(({combatId})=>{
+          const record=readRecord(store[`card_${combatId}_${message.id}`]);
+          return record?.gm===gm && record.nonce===nonce?[{combatId,record}]:[];
+        });
+        if (matches.length>1) throw new LabError("Conflict");
+        const match=matches[0];
+        if (match?.record.state!=="review") return;
+        const {combatId,record}=match;
+        const c=game.combat?.id===combatId?game.combat:[...game.combats].find(c=>c.id===combatId);
+        await closeCardDraft(combatId,message.id,record,"discarded",c);
+        guard();
+      });
+      return;
+    } catch (error) {
+      if (attempt>=20 || !(error instanceof LabError && (!entered && error.code==="Conflict" || error.code==="Pending"))) throw error;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+  }
 }
 
 // A draft is durable before the card can be approved. A failed delivery never replays a write.
@@ -558,8 +598,7 @@ function render(message:LabMessage,html:HTMLElement) {
         const now=progress(stored,cardLog(c,message.id));
         if (!now.remaining.length || now.remaining.join()!==audit.remaining.join() || now.written!==audit.written)
           throw new LabError("Conflict");
-        cards.delete(message.id);
-        await persist(c,message.id,{...stored,state:next});
+        await closeCardDraft(c.id,message.id,stored,next,c);
       });
       refresh(message);
     };
@@ -571,6 +610,11 @@ export function initCards() {
   game.settings.register(scope,"settlement",{name:"Reborn.Turn.settlement",scope:"world",config:true,
     type:String,default:"chat",choices:{chat:"Reborn.Turn.chatResolve",auto:"Reborn.Turn.autoResolve"}});
   Hooks.on("renderChatMessageHTML",render);
+  Hooks.on("deleteChatMessage",message=>{
+    if (!game.ready || !designated() || !game.socket.connected || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
+    const nonce=message.getFlag(scope,"settlement"),gm=message.author?.id;
+    if (typeof nonce==="string" && gm) void detachDeletedCard(message,nonce,gm,writerEpoch()).catch(report);
+  });
   Hooks.on("updateSetting",s=>{
     if ([`${scope}.labGM`,`${scope}.settlement`,"core.messageMode"].includes(s.key)) {
       const stale=[...cards.values()];

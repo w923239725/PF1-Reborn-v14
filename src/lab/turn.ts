@@ -17,7 +17,7 @@ export const turnText = (key: string) => game.i18n.localize(`Reborn.Turn.${key}`
 export const turnWrite = singleWriter();
 
 export interface ActiveTurn {
-  intent?:{id:string;verify:()=>void};
+  intent?:{id:string;verify:()=>void;claim:()=>Promise<void>};
   untrackedSave?:string;
   combat: foundry.documents.Combat;
   token: LabToken;

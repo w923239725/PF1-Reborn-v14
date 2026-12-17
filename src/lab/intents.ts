@@ -8,7 +8,7 @@ import { flow } from "../flow";
 import { issuedSummon } from "../forms/batches";
 import { loadout, switches } from "../rules/loadout";
 import { classes } from "../spells/schema";
-import { button, esc, input } from "../spells/display";
+import { button, confirm, esc, input } from "../spells/display";
 import { castRequested, spellChoices } from "../spells/cast";
 import { useTechnique } from "./actions";
 import { requireDirector, report, scope, writer, writerEpoch } from "./authority";
@@ -17,7 +17,9 @@ import { interrupt } from "./clock";
 import { writeHealth } from "./health-write";
 import { initiative, toggle } from "./options";
 import { publicParticipant } from "./private-events";
-import { activeStances, unseen } from "./relations";
+import { activeStances, unseen, veil } from "./relations";
+import { evidence } from "./space";
+import { signature } from "./battle";
 import { LabError } from "./settlement";
 import { activeTurn, canSpend, requireTurn, turnText, turnWrite, type ActiveTurn } from "./turn";
 import { volley } from "./volley";
@@ -48,20 +50,28 @@ const label=(a:Declaration)=>a.kind==="stance"?turnText(a.key):({
 
 function owner(p:Participant,user:LabUser,authority:boolean) {
   const a=p.actor,s=a.system;
+  const link=s.masterLink??s.bond;
   if (!publicParticipant(p) || p.defeated || !a.testUserPermission(user,"OWNER") ||
-      (s.masterLink || s.bond) && !disclosed(a,user) ||
-      !p.token.object?.isVisible || p.token.parent.tokens.get(p.token.id)!==p.token) return false;
+      link && (link.suspended || !game.actors.get(link.master)?.testUserPermission(user,"OWNER") || !disclosed(a,user)) ||
+      !p.token.object || !authority && !p.token.object.isVisible || p.token.parent.tokens.get(p.token.id)!==p.token) return false;
   if (!p.token.actorLink) return authority?issuedSummon(p.token):!!p.token.getFlag(scope,"summonBatchId");
   return game.actors.get(a.id)===a && (a.type==="character" || a.type==="npc" && !!(s.masterLink || s.bond));
 }
+function publicMember(turn:ActiveTurn,id:string) {
+  const p=member(turn.combat,id);
+  if (!publicParticipant(p) || p.defeated || p.token.parent.tokens.get(p.token.id)!==p.token ||
+      game.user.isGM && unseen(turn.combat,id,turn.combat.combatant!.id)) throw new LabError("Blocked");
+  return p;
+}
 function targetsFor(turn:ActiveTurn,ids:string[]) {
   return ids.map(id=>{
-    const target=member(turn.combat,id);
-    const pos=target.token.object?.center;
-    if (!publicParticipant(target) || !target.token.object?.isVisible || target.defeated ||
-        target.token!==turn.token && game.user.isGM && (unseen(turn.combat,id,turn.combat.combatant!.id) ||
-          turn.token.parent.tokenVision && (!pos || !turn.token.object?.vision?.fov?.contains(pos.x,pos.y))) ||
-        target.token.parent.tokens.get(target.token.id)!==target.token) throw new LabError("Blocked");
+    const target=publicMember(turn,id);
+    if (!target.token.object || !game.user.isGM && !target.token.object.isVisible) throw new LabError("Blocked");
+    if (target.token!==turn.token && game.user.isGM && turn.token.parent.tokenVision) {
+      const vision=turn.token.object?.vision,pos=target.token.object.center;
+      if (vision?.active ? !pos || !vision.fov?.contains(pos.x,pos.y) :
+        !["clear","cover"].includes(evidence(turn.token,target.token).kind)) throw new LabError("Blocked");
+    }
     return target;
   });
 }
@@ -107,12 +117,13 @@ export function authorizeIntent(m:LabMessage) {
       new Set(targets.map(t=>t.actor.uuid)).size!==targets.length) throw new LabError("Invalid");
   if ((choice.kind==="strike" || choice.kind==="full") && !canSpend(turn,choice.kind==="full"?"full":"standard"))
     throw new LabError("Blocked");
-  if (choice.kind==="delay") targetsFor(turn,[choice.after]);
+  const anchor=choice.kind==="delay"?publicMember(turn,choice.after):undefined;
   if (c.getFlag(scope,keyFor(m))!=null) throw new LabError("Duplicate");
   const verify=()=>{
     const live=read(m);
     if (live.user!==user || JSON.stringify(live.data)!==JSON.stringify(data) || game.combat!==c ||
         c.combatant?.id!==source.id || member(c,source.id).token!==turn.token || turn.token.actor!==actor ||
+        anchor && publicMember(turn,anchor.id).token!==anchor.token ||
         !owner(source,user,true) || choice.kind!=="end" && disabled(c,source) ||
         targetsFor(turn,data.targets).some((p,i)=>p.token!==targets[i].token || p.actor!==targets[i].actor))
       throw new LabError("StaleTurn");
@@ -122,23 +133,36 @@ export function authorizeIntent(m:LabMessage) {
     }
   };
   verify();
-  return {turn:{...turn,intent:{id:m.id,verify}},choice,source,targets,approval:data.flow!=="auto" || flow()!=="auto"};
-}
-
-export async function settleIntent(m:LabMessage) {
-  const {turn,source,targets,choice,approval}=authorizeIntent(m),c=turn.combat,a=source.actor;
-  const verify=()=>{requireTurn(turn.stamp);turn.intent.verify();if(pending(c))throw new LabError("Pending")};
-  // Persist the claim before rolling. A lost reply never authorizes a second execution.
-  await turnWrite(async()=>{
-    verify();
+  // Only call under turnWrite, after all cancellable input. A lost reply must not permit replay.
+  const claim=async()=>{
+    const check=()=>{requireTurn(turn.stamp);verify();if(pending(c))throw new LabError("Pending")};
+    check();
     const key=keyFor(m);
     if (c.getFlag(scope,key)!=null) throw new LabError("Duplicate");
     if (!await c.update({[`flags.${scope}.${key}`]:true}) || c.getFlag(scope,key)!==true) throw new LabError("Uncertain");
-    verify();
-  });
+    check();
+  };
+  const manualSight=targets.some(p=>p!==source && (!p.token.object?.isVisible ||
+    turn.token.parent.tokenVision && !turn.token.object?.vision?.active));
+  return {turn:{...turn,intent:{id:m.id,verify,claim}},choice,source,targets,approval:manualSight || data.flow!=="auto" || flow()!=="auto"};
+}
+
+const reviewing=new WeakSet<LabMessage>();
+export async function settleIntent(m:LabMessage) {
+  if (reviewing.has(m)) throw new LabError("Conflict");
+  reviewing.add(m);
+  try {await resolveIntent(m);}
+  finally {
+    reviewing.delete(m);
+    if (game.messages.get(m.id)===m && designated()) await ui.chat.updateMessage(m);
+  }
+}
+async function resolveIntent(m:LabMessage) {
+  const {turn,source,targets,choice,approval}=authorizeIntent(m),c=turn.combat,a=source.actor;
+  const {claim}=turn.intent;
   switch(choice.kind) {
     case "switch":return turnWrite(async()=>{
-      verify();
+      await claim();
       const bag=loadout.parse(a.system.loadout);
       if (!bag.profiles.some(v=>v.id===choice.scheme)) throw new LabError("Invalid");
       const field=a.system.activePolymorph?.mechanics?`flags.${scope}.formAttack`:"system.loadout.active";
@@ -146,30 +170,32 @@ export async function settleIntent(m:LabMessage) {
         throw new LabError("Uncertain");
     });
     case "stance":
-      verify();
       if (activeStances(c,source.id).includes(choice.key)===choice.enabled) throw new LabError("Conflict");
       return toggle(turn,choice.key);
-    case "strike":case "full":return turnWrite(async()=>{
-      verify();
-      if (choice.kind==="strike" && targets.length!==1 || choice.scheme!==(a.system.loadout.active??"")) throw new LabError("Conflict");
-      return volley(turn,source,targets,choice.scheme,choice.kind==="full",approval);
-    });
-    case "technique":verify();return useTechnique(a,choice.item,approval,{turn,targets});
-    case "spell":return turnWrite(async()=>{
-      verify();await castRequested(turn,choice,targets,approval);
-    });
+    case "strike":case "full":{
+      const reveal=veil(c,source.id)==="invisible";
+      const before=signature(turn);
+      if (reveal && !await confirm(say("破隐","Reveal"),game.i18n.localize("Reborn.Battle.breakAttack"))) return;
+      return turnWrite(async()=>{
+        if (choice.scheme!==a.system.loadout.active || signature(requireTurn(turn.stamp))!==before) throw new LabError("StaleTurn");
+        await claim();
+        if (signature(turn)!==before) throw new LabError("StaleTurn");
+        return volley(turn,source,targets,choice.scheme,choice.kind==="full",approval,reveal);
+      });
+    }
+    case "technique":return useTechnique(a,choice.item,approval,{turn,targets});
+    case "spell":return castRequested(turn,choice,targets,approval);
     case "pool":{
-      verify();
       const pool=classPools(a,a.system.build?character(a):undefined).find(p=>p.key===choice.key);
       if (!pool || !a.items.get(pool.itemId)?.testUserPermission(m.author!,"OBSERVER")) throw new LabError("Blocked");
       const control=poolControls(a,pool);
       if (!control?.spend) throw new LabError("Blocked");
-      return spendResource(a,pool.key,false,stamp(a),control.round,control.step,verify);
+      return spendResource(a,pool.key,false,stamp(a),control.round,control.step,claim);
     }
-    case "delay":case "ready":verify();return initiative(turn,choice.kind,choice);
+    case "delay":case "ready":return initiative(turn,choice.kind,choice);
     case "end":return turnWrite(async()=>{
-      verify();
       if (interrupt(c,source.id)) throw new LabError("Blocked");
+      await claim();
       await c.nextTurn();
       if (activeTurn()?.stamp===turn.stamp) throw new LabError("Uncertain");
     });
@@ -192,8 +218,8 @@ export async function chooseSpell(actor:Actor,metaOnly=false) {
 export async function requestSequence(turn:ActiveTurn,kind:"delay"|"ready") {
   const c=turn.combat;
   const data=await input(turnText(kind),kind==="ready"?`<label>${turnText("note")}<input name="note" maxlength="160" required></label>`:
-    `<select name="after">${participants(c).filter(p=>c.turns.indexOf(p)>c.turn && publicParticipant(p) && p.token.object?.isVisible)
-      .map(p=>`<option value="${esc(p.id)}">${esc(p.token.name)}</option>`).join("")}</select>`);
+    `<select name="after">${participants(c).filter(p=>c.turns.indexOf(p)>c.turn && publicParticipant(p) && !p.defeated)
+      .map(p=>`<option value="${esc(p.id)}">${esc(p.token.object?.isVisible?p.token.name:`#${c.turns.indexOf(p)+1}`)}</option>`).join("")}</select>`);
   if (data) {requireTurn(turn.stamp);await sendIntent(turn.actor,kind==="ready"?{kind,note:String(data.note)}:{kind,after:String(data.after)});}
 }
 export function initIntents() {
@@ -204,7 +230,7 @@ export function initIntents() {
     } catch(error) {report(error);}
   });
   Hooks.on("renderChatMessageHTML",(m,html)=>{
-    if (!designated() || !m.getFlag(scope,"combatIntent")) return;
+    if (!designated() || reviewing.has(m) || !m.getFlag(scope,"combatIntent")) return;
     let choice:Declaration;
     try {choice=authorizeIntent(m).choice;} catch(error) {
       if (!(error instanceof LabError)) report(error);
@@ -218,7 +244,6 @@ export function initIntents() {
       const live=read(m);
       if (live.user!==original.user || JSON.stringify(live.data)!==JSON.stringify(original.data)) throw new LabError("StaleTurn");
       await settleIntent(m);
-      await ui.chat.updateMessage(m);
     },true);
     html.lastElementChild!.textContent=[say("核准","Approve"),label(choice),detail].filter(Boolean).join(" · ");
   });

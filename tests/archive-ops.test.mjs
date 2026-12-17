@@ -1,9 +1,12 @@
 import {afterEach,expect,it,vi} from "vitest";
-import {archiveExport,archiveInventory,cleanArchive,handoffCombat,initArchives,saveBattleArchive} from "../src/lab/archives";
-import {projected,receiptEvent} from "../src/lab/private-events";
+import {archiveExport,archiveInventory,cleanArchive,closeArchiveDraft,handoffCombat,initArchives,saveBattleArchive} from "../src/lab/archives";
+import {closeManually} from "../src/lab/battle-ledger";
+import {projected,receiptEvent,secure} from "../src/lab/private-events";
+import {digest} from "../src/lab/stamp";
+import {saveCardRecord} from "../src/economy/ledger";
 
 const {pendingCards}=vi.hoisted(()=>({pendingCards:vi.fn()}));
-vi.mock("../src/lab/cards",()=>({pendingCards}));
+vi.mock("../src/lab/cards",async importOriginal=>({...await importOriginal(),pendingCards}));
 const scope="pf1-reborn";
 const id=n=>String(n).padStart(16,"0");
 afterEach(()=>vi.unstubAllGlobals());
@@ -18,6 +21,7 @@ function fixture() {
     for (const [path,value] of Object.entries(patch)) {
       const [, ,key,entry]=path.split(".");
       if (key==="combatPrivate" && entry?.startsWith("-=")) delete receives[entry.slice(2)];
+      else if (key==="combatPrivate" && entry) receives[entry]=value;
       else if (!entry) flags[key]=value;
       else throw Error(`Unexpected update: ${path}`);
     }
@@ -30,10 +34,14 @@ function fixture() {
   pendingCards.mockReset().mockResolvedValue(0);
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   vi.stubGlobal("game",{ready:true,user:gm,users:new Map([[gm.id,gm]]),
-    packs:new Map([["world.rebornledger",pack]]),combats:[],combat:null,
+    packs:new Map([["world.rebornledger",pack]]),combats:[],combat:null,messages:new Map(),
     socket:{connected:true},i18n:{lang:"en"},settings:{get:()=>gm.id,storage:new Map([["world",{getSetting:()=>authority}]])}});
   const encounter=(n,receipts=[])=>{
-    const combat={id:id(n),started:true,turns:[],getFlag:()=>combat.log,log:[]};
+    const combat={id:id(n),active:true,started:true,turns:[],getFlag:(_,key)=>key==="events"?combat.log:undefined,log:[],
+      update:async patch=>{
+        combat.log=patch[`flags.${scope}.events`];
+        return combat;
+      }};
     for (const r of receipts) {
       receives[combat.id+r.id]=JSON.stringify(r);
       combat.log.push({...r,summary:"GM",changes:[]});
@@ -48,11 +56,28 @@ const event=(n,extra={})=>({id:id(n),gm:"original-gm",private:true,kind:"strike"
   clock:{round:1,turn:0},source:"source",targets:["hidden"],changes:[],summary:"private hit",...extra});
 const draft=(state,first=0)=>({version:1,nonce:"nonce",gm:"original-gm",epoch:"old epoch",state,first,
   original:[{detail:"privateTruth"}],lines:[{detail:"privateTruth"}]});
+function keepMessage(messageId) {
+  const author={id:"original-gm",role:4,isGM:true};
+  game.users.set(author.id,author);
+  game.messages.set(messageId,{id:messageId,author,whisper:[author.id],isContentVisible:true,
+    getFlag:(s,k)=>s===scope && k==="settlement"?"nonce":undefined});
+}
+
+it("accepts identical durable card text after recalculation without asking Foundry for an empty update",async()=>{
+  const {receives,book}=fixture();
+  const raw=JSON.stringify(draft("review"));
+  receives[`card_${id(1)}_${id(88)}`]=raw;
+  book.update.mockResolvedValue(undefined);
+  await saveCardRecord(id(1),id(88),raw);
+  expect(book.update).not.toHaveBeenCalled();
+  await expect(saveCardRecord(id(1),id(88),JSON.stringify(draft("discarded")))).rejects.toThrow("Uncertain");
+});
 
 it("trusts the committed event when saving the draft cursor failed, even after archiving",async()=>{
   const {encounter,end,receives}=fixture();
   const c=encounter(1,[event(120,{card:{id:id(88),first:0,count:1,total:1}})]);
   receives[`card_${c.id}_${id(88)}`]=JSON.stringify(draft("review"));
+  keepMessage(id(88));
   expect(await handoffCombat()).toMatchObject([{open:0,drafts:[]}]);
   await saveBattleArchive(c,()=>[]);
   end(c);
@@ -66,18 +91,72 @@ it("distinguishes committed, reversed and uncertain split hits from the remainin
   const r=draft("review");
   r.original.push({});r.lines.push({});
   receives[`card_${c.id}_${id(88)}`]=JSON.stringify(r);
+  keepMessage(id(88));
   for(const [phase,written,uncertain] of [["done",1,0],["undoing",0,1],["undone",0,0]]) {
     c.log[0].phase=phase;
     expect(await handoffCombat()).toMatchObject([{open:1,drafts:[{written,uncertain,remaining:1}]}]);
   }
 });
 
-it("keeps 20 distinct reports without silently deleting evicted receipts or drafts",async()=>{
+it.each(["applying","undoing"])("blocks a real %s event until closeManually, then archives its audit without re-closing the card",async phase=>{
+  const {encounter,end,receives}=fixture();
+  const messageId=id(88),e=event(120,{card:{id:messageId,first:0,count:1,total:1}});
+  const c=encounter(1,[e]);
+  const key=`card_${c.id}_${messageId}`,before=draft("review");
+  receives[key]=JSON.stringify(before);
+  keepMessage(messageId);
+  vi.stubGlobal("ui",{chat:{updateMessage:vi.fn(async()=>{})}});
+  c.log=[projected({...e,phase},c)];
+  await secure(c,e);
+  await expect(saveBattleArchive(c,()=>[])).rejects.toThrow("Pending");
+  await closeManually(c,e.id);
+  expect(c.log[0].phase).toBe("manual");
+  await saveBattleArchive(c,()=>[]);
+  end(c);
+  expect(await archiveInventory()).toMatchObject([{blocked:false,verified:true,
+    report:{events:[{id:e.id,phase:"manual",summary:e.summary}]}}]);
+  expect(JSON.parse(receives[key])).toMatchObject({original:before.original,lines:before.lines});
+});
+
+it.each([false,true])("requires GM disposition for an unseen review draft (message loaded: %s)",async loaded=>{
+  const {encounter,end,receives}=fixture();
+  const messageId=id(88),e=event(120,{card:{id:messageId,first:0,count:1,total:2}});
+  const c=encounter(1,[e]);
+  c.log=[projected(e,c)];
+  const key=`card_${c.id}_${messageId}`,before=draft("review",1);
+  before.original.push({detail:"unapplied original roll"});
+  before.lines.push({detail:"unapplied edited roll"});
+  receives[key]=JSON.stringify(before);
+  if(loaded) {
+    keepMessage(messageId);
+    game.messages.get(messageId).isContentVisible=false;
+  }
+  const [beforeClose]=await handoffCombat();
+  expect(beforeClose).toMatchObject({open:1,drafts:[{id:messageId,remaining:1,closeToken:expect.any(String)}]});
+  await expect(saveBattleArchive(c,()=>[])).rejects.toThrow("Pending");
+  c.log[0].phase="undoing";
+  await expect(closeArchiveDraft(c.id,messageId,beforeClose.drafts[0].closeToken)).rejects.toThrow("Pending");
+  await expect(saveBattleArchive(c,()=>[])).rejects.toThrow("Pending");
+  c.log[0].phase="done";
+  await closeArchiveDraft(c.id,messageId,beforeClose.drafts[0].closeToken);
+  expect(await handoffCombat()).toMatchObject([{open:0,drafts:[]}]);
+  await saveBattleArchive(c,()=>[]);
+  end(c);
+  expect(await archiveInventory()).toMatchObject([{blocked:false,verified:true}]);
+  expect(JSON.parse(receives[key])).toMatchObject({original:before.original,lines:before.lines});
+});
+
+it.each([false,true])("keeps the final phase of evicted receipts without dropping audit (legacy seal: %s)",async legacy=>{
   const {encounter,end,receives,flags,pruned}=fixture();
   const economic=structuredClone(flags.economyV1);
   for(let n=1;n<=21;n++) {
     const c=encounter(n,n===1?[event(120)]:[]);
+    if(n===1) c.log[0].phase="undone";
     await saveBattleArchive(c,()=>["private report"]);
+    if(n===1 && legacy) {
+      const {version,reports,seals}=JSON.parse(flags.archives);
+      flags.archives=JSON.stringify({version,reports,seals:seals.map(({combatId,receiptDigest})=>({combatId,receiptDigest}))});
+    }
     end(c);
   }
   const draftKey=`card_${id(1)}_${id(88)}`;
@@ -87,7 +166,8 @@ it("keeps 20 distinct reports without silently deleting evicted receipts or draf
   expect(rows.find(r=>r.combatId===id(1))).toMatchObject({receiptCount:1,verified:true});
   expect(pruned()).toEqual([]);
   const exported=await archiveExport(id(1));
-  expect(JSON.parse(exported.file)).toMatchObject({report:null,receipts:[{id:id(120),event:{summary:"private hit"}}]});
+  expect(JSON.parse(exported.file)).toMatchObject({report:null,receipts:[{id:id(120),finalPhase:"undone",event:{summary:"private hit"}}]});
+  expect(JSON.parse(receives[id(1)+id(120)]).phase).toBe("done");
   expect(exported.file).not.toContain("privateTruth");
   expect(exported.file).not.toContain("hidden item truth");
   await cleanArchive(id(1),exported.token);
@@ -95,6 +175,21 @@ it("keeps 20 distinct reports without silently deleting evicted receipts or draf
   expect(receives[draftKey]).toContain("privateTruth");
   expect(flags.economyV1).toEqual(economic);
   expect((await archiveInventory()).map(r=>r.combatId)).not.toContain(id(1));
+});
+
+it.each([true,false])("exports a legacy sealed receipt with a truthful final phase (retained report: %s)",async retained=>{
+  const {flags,receives}=fixture();
+  const combatId=id(1),e=event(120),raw=JSON.stringify(e);
+  receives[combatId+e.id]=raw;
+  const report={combatId,gm:"gm",epoch:"old epoch",at:1,resources:[],
+    events:[{id:e.id,gm:e.gm,round:1,kind:e.kind,phase:"undone",summary:e.summary}]};
+  flags.archives=JSON.stringify({version:1,reports:retained?[report]:[],
+    seals:[{combatId,receiptDigest:digest([{combatId,id:e.id,raw}])}]});
+  const {verified,file}=await archiveExport(combatId);
+  expect(verified).toBe(true);
+  expect(JSON.parse(file).receipts).toMatchObject([
+    {id:e.id,finalPhase:retained?"undone":"unknown",event:{summary:e.summary}}
+  ]);
 });
 
 it("blocks active encounters on any scene, unresolved writes, and existing open cards before cleanup",async()=>{
@@ -143,6 +238,7 @@ it("checks original ownership and distinguishes private reservations, missing wr
     {id:"p3",actor:{uuid:"a3",getFlag:()=>undefined}}];
   receives[c.id+id(121)]=JSON.stringify(event(121));
   receives[`card_${c.id}_${id(88)}`]=JSON.stringify(draft("review"));
+  keepMessage(id(88));
   expect(await handoffCombat()).toMatchObject([{combatId:c.id,active:true,open:1,drafts:[
     {id:id(88),gm:"original-gm",epoch:"old epoch",written:0,remaining:1}
   ],rows:[

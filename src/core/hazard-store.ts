@@ -7,6 +7,8 @@ import { emptyHazard, hazardSchema, type Hazard } from "./types";
 
 type Actor=foundry.documents.Actor;
 type Binding=NonNullable<Hazard["region"]>;
+type Rebuild={actor:Actor;key:string;attempt:number;timer?:ReturnType<typeof setTimeout>};
+const rebuildDelay=[1000,2000,4000,8000,16000];
 type IndexState={
   epoch:string;
   actors:typeof game.actors;
@@ -15,6 +17,7 @@ type IndexState={
   order:Map<string,number>;
   nextOrder:number;
   dirty:Set<string>;
+  rebuild:Map<string,Rebuild>;
   pending?:Promise<void>;
 };
 const indexUpdates=new WeakMap<typeof game.actors,(actor:Actor)=>void>();
@@ -71,11 +74,23 @@ const indexable=(a:Actor|undefined):a is Actor=>
 
 export function initHazardIndex() {
   let state:IndexState|undefined;
+  const liveState=(s:IndexState)=>state===s && s.actors===game.actors && hazardEpoch()===s.epoch;
+  function clearRebuild(s:IndexState,id:string) {
+    const timer=s.rebuild.get(id)?.timer;
+    if (timer!==undefined) clearTimeout(timer);
+    s.rebuild.delete(id);
+  }
+  function reset() {
+    if (state) for (const id of state.rebuild.keys()) clearRebuild(state,id);
+    state=undefined;
+  }
   function current() {
     const epoch=hazardEpoch();
-    if (epoch===undefined) {state=undefined;return;}
-    if (state?.epoch===epoch && state.actors===game.actors) return state;
-    const s:IndexState={epoch,actors:game.actors,scenes:new Map(),known:new Map(),order:new Map(),nextOrder:0,dirty:new Set()};
+    if (state && state.epoch===epoch && state.actors===game.actors) return state;
+    reset();
+    if (epoch===undefined) return;
+    const s:IndexState={epoch,actors:game.actors,scenes:new Map(),known:new Map(),order:new Map(),nextOrder:0,
+      dirty:new Set(),rebuild:new Map()};
     state=s;
     indexUpdates.set(s.actors,changed);
     queue(s,[...s.actors].filter(indexable).map(a=>a.id));
@@ -91,16 +106,33 @@ export function initHazardIndex() {
     else regions.delete(binding.id);
     if (!regions.size) s.scenes.delete(binding.scene);
   }
+  function defer(s:IndexState,id:string,actor:Actor,key:string,prior?:Rebuild) {
+    const attempt=prior && prior.attempt<rebuildDelay.length?prior.attempt+1:0;
+    const retry:Rebuild={actor,key,attempt};
+    s.rebuild.set(id,retry);
+    // Keep backoff out of the active drain; exhaust the budget once, then wait for a refresh hook.
+    if (attempt<rebuildDelay.length) retry.timer=setTimeout(()=>{
+      retry.timer=undefined;
+      if (liveState(s) && s.rebuild.get(id)===retry) queue(s,[id]);
+    },rebuildDelay[attempt]);
+  }
   async function refresh(s:IndexState,id:string) {
     const a=s.actors.get(id),prior=s.known.get(id);
     if (!indexable(a)) {
+      clearRebuild(s,id);
       remove(s,id);
       if (!a) s.order.delete(id);
       return;
     }
     const key=a.system.hazardKey;
+    let retry=s.rebuild.get(id);
+    if (retry && (retry.actor!==a || retry.key!==key)) {
+      clearRebuild(s,id);
+      retry=undefined;
+    }
+    if (retry?.timer!==undefined) return;
     if (prior?.actor===a && prior.key===key) return;
-    const live=()=>state===s && hazardEpoch()===s.epoch && s.actors.get(id)===a &&
+    const live=()=>liveState(s) && s.actors.get(id)===a &&
       indexable(a) && a.system.hazardKey===key;
     let h:Hazard;
     for (let i=0;;i++) {
@@ -108,16 +140,18 @@ export function initHazardIndex() {
       try {h=await readHazard(a);break;}
       catch (error) {
         if (!live()) return;
-        if (error instanceof LabError && error.code==="Pending" && i<100) {
+        if (!retry && error instanceof LabError && error.code==="Pending" && i<100) {
           await new Promise(resolve=>setTimeout(resolve,50));
           continue;
         }
         remove(s,id);
-        report(error);
+        defer(s,id,a,key,retry);
+        if (!retry) report(error);
         return;
       }
     }
     if (!live()) return;
+    clearRebuild(s,id);
     remove(s,id);
     const binding=h.trigger==="entry" && !h.disabled?h.region:null;
     s.known.set(id,{actor:a,key,binding});
@@ -134,28 +168,33 @@ export function initHazardIndex() {
     if (s.pending || !s.dirty.size) return;
     // Coalesce document hooks and direct writes; movement waits for the same drain.
     s.pending=Promise.resolve().then(async()=>{
-      while (state===s && hazardEpoch()===s.epoch && s.dirty.size) {
+      while (liveState(s) && s.dirty.size) {
         const id=s.dirty.values().next().value!;
         s.dirty.delete(id);
         await refresh(s,id);
       }
     }).catch(report).finally(()=>{
       s.pending=undefined;
-      if (state===s && hazardEpoch()===s.epoch) queue(s);
+      if (liveState(s)) queue(s);
     });
   }
   function changed(a?:Actor) {
     const s=current();
     if (!s) return;
     if (!a) queue(s,[...s.known.keys(),...[...s.actors].filter(indexable).map(a=>a.id)]);
-    else if (!a.isToken && (a.type==="hazard" || s.known.has(a.id))) queue(s,[a.id]);
+    else if (!a.isToken && (a.type==="hazard" || s.known.has(a.id) || s.rebuild.has(a.id))) queue(s,[a.id]);
   }
   Hooks.on("createActor",changed);
   Hooks.on("deleteActor",changed);
   Hooks.on("updateActor",changed);
+  Hooks.on("updateJournalEntry",doc=>{
+    const s=state;
+    if (doc.pack!=="world.rebornledger" || !s?.rebuild.size || !liveState(s)) return;
+    queue(s,[...s.rebuild].filter(([,retry])=>retry.attempt===rebuildDelay.length).map(([id])=>id));
+  });
   for (const event of ["ready","canvasReady","updateUser","userConnected"] as const) Hooks.on(event,()=>changed());
   for (const event of ["createSetting","updateSetting","deleteSetting"] as const)
-    Hooks.on(event,setting=>{if (setting.key===`${scope}.labGM`) {state=undefined;current();}});
+    Hooks.on(event,setting=>{if (setting.key===`${scope}.labGM`) {reset();current();}});
   current();
   return async (scene:LabScene,epoch:string,crossed:(region:LabRegion)=>boolean) => {
     for (;;) {

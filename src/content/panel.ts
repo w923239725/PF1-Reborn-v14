@@ -44,10 +44,10 @@ export function poolControls(a:Actor,p:ReturnType<typeof classPools>[number]) {
   const undo=!!v && !!old && old.gm===game.user.id && old.item===p.itemId && old.after===v.spent && old.round===round;
   return {round,step,spend,undo};
 }
-export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a),amount=1,verify?:()=>void) {
+export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a),amount=1,claim?:()=>Promise<void>) {
   await turnWrite(async()=>{
     await ensureSettled();
-    verify?.();
+    if (claim) await claim();
     guard(a,expected);
     if (roundKey(a)!==round) throw new LabError("StaleTurn");
     const d=a.system.build?character(a):undefined;

@@ -1,9 +1,6 @@
 import type { AttackResult } from "../rules/attack";
 import { digest } from "./stamp";
 
-// The original Phase 0 fixture is independent of adjudicated attacks.
-export const testLoss = 2;
-
 export interface Snapshot {
   target: string;
   hp: number;
@@ -86,7 +83,8 @@ function vitalStamp(id: string, target: string, { value, temp, nonlethal, dead,s
 }
 
 export function plan(id: string, gm: string, player: string, preview: Snapshot, live: Snapshot,
-                     attack?: AttackResult, sealed?: true): Receipt {
+                     attack: AttackResult, sealed?: true): Receipt {
+  if (!attack) throw new LabError("InvalidRoll");
   if (preview.target !== live.target || preview.hp !== live.hp || preview.head !== live.head ||
       preview.inherited !== live.inherited || preview.temp !== live.temp || preview.tempInherited !== live.tempInherited ||
       preview.nonlethal !== live.nonlethal || preview.nonlethalInherited !== live.nonlethalInherited ||
@@ -94,23 +92,21 @@ export function plan(id: string, gm: string, player: string, preview: Snapshot, 
       preview.stable!==live.stable || preview.stableInherited!==live.stableInherited) {
     throw new LabError("Conflict");
   }
-  const loss = attack ? attack.loss : testLoss;
+  const { loss } = attack;
   const newSeal=sealed && !live.dead;
-  if (newSeal && !attack?.hit) throw new LabError("Conflict");
-  const after = attack ? attackVitals(live, attack, sealed) : remaining(live, loss);
+  if (newSeal && !attack.hit) throw new LabError("Conflict");
+  const after = attackVitals(live, attack, sealed);
   return {
     id, gm, player, target: live.target, inherited: live.inherited, loss,
     absorbed: live.temp - after.temp, tempInherited: live.tempInherited,
-    status: loss || attack?.minimumNonlethal || newSeal ? "applied" : "resolved",
-    ...(attack && {
-      attack: sharedAttack(attack),
-      vitals: {
-        before: vitalStamp(id, live.target, { value: live.hp, temp: live.temp, nonlethal: live.nonlethal, dead: live.dead, stable:live.stable }),
-        after: vitalStamp(id, live.target, after),
-        ...(live.stable!==undefined && {stableInherited:live.stableInherited??false}),
-        ...(attack.minimumNonlethal && { nonlethalInherited: live.nonlethalInherited ?? true })
-      }
-    })
+    status: loss || attack.minimumNonlethal || newSeal ? "applied" : "resolved",
+    attack: sharedAttack(attack),
+    vitals: {
+      before: vitalStamp(id, live.target, { value: live.hp, temp: live.temp, nonlethal: live.nonlethal, dead: live.dead, stable:live.stable }),
+      after: vitalStamp(id, live.target, after),
+      ...(live.stable!==undefined && {stableInherited:live.stableInherited??false}),
+      ...(attack.minimumNonlethal && { nonlethalInherited: live.nonlethalInherited ?? true })
+    }
   };
 }
 
@@ -123,11 +119,13 @@ export function undoValue(receipt: Receipt, gm: string, live: Snapshot): HealthW
   const sealOnly=!!(proof && receipt.attack?.hit && live.dead && !live.deadInherited && proof.before!==proof.after);
   // Pre-1.4.33 receipts can still be reversed; never copy their pool keys forward.
   const legacyUse="uses" in receipt && Array.isArray(receipt.uses) && receipt.uses.length>0;
+  // The retired unrolled request could only write a two-point loss.
+  const legacyUnrolledLoss = 2;
   if (!live.head || receipt.id !== live.head || receipt.gm !== gm || receipt.target !== live.target ||
       receipt.status !== "applied" || !Number.isSafeInteger(receipt.loss) || receipt.loss < 0 ||
       (!receipt.loss && !minimum && !legacyUse && !sealOnly) ||
       (receipt.attack ? ((receipt.loss > 0 || minimum) && !receipt.attack.hit) ||
-        receipt.attack.loss !== receipt.loss : receipt.loss !== testLoss) ||
+        receipt.attack.loss !== receipt.loss : receipt.loss !== legacyUnrolledLoss) ||
       !Number.isSafeInteger(absorbed) || absorbed < 0 || absorbed > receipt.loss ||
       (absorbed > 0 && (live.tempInherited || typeof receipt.tempInherited !== "boolean")) ||
       (hpLoss > 0 && live.inherited) || !Number.isSafeInteger(live.temp) || live.temp < 0 ||

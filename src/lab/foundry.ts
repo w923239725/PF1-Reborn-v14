@@ -1,4 +1,4 @@
-import { attackVitals, LabError, plan, remaining, sharedAttack, testLoss, undoValue } from "./settlement";
+import { attackVitals, LabError, plan, remaining, sharedAttack, undoValue } from "./settlement";
 import { missed, quick } from "../chronicle/record";
 import { checkGM, report, requireDirector, scope, writer, writerEpoch } from "./authority";
 import { issuedSummon } from "../forms/batches";
@@ -28,6 +28,7 @@ import { events } from "./battle-state";
 import { publishAttack } from "./attack";
 import { confirm } from "../spells/display";
 import { handledRequest, publicParticipant, readyForPrivate } from "./private-events";
+import { sendIntent } from "./intents";
 import { emit, notify } from "../lifecycle";
 import { sealDeath } from "../depth/health";
 import { snapshot as vitals } from "../depth/rules";
@@ -62,7 +63,7 @@ function snapshot(actor: foundry.documents.Actor, forUndo = false): Snapshot {
 interface RequestData {
   epoch?:string;
   spatial?:string;
-  kind?: "attack";
+  kind: "attack";
   mode?: AttackMode;
   damageType?: DamageType;
   source: string;
@@ -88,33 +89,27 @@ function readRequest(message: LabMessage) {
   checkGM();
   const data = message.getFlag(scope, "labRequest") as Partial<RequestData> | undefined;
   const user = message.author;
-  if ((data?.epoch!==undefined || game.settings.storage?.get("world")?.getSetting(`${scope}.labGM`)) &&
-      data?.epoch!==writerEpoch()) throw new LabError("StaleTurn");
+  if (data?.kind !== "attack") throw new LabError("Invalid");
+  if ((data.epoch!==undefined || game.settings.storage?.get("world")?.getSetting(`${scope}.labGM`)) &&
+      data.epoch!==writerEpoch()) throw new LabError("StaleTurn");
   if (!user || user.isGM || game.users.get(user.id) !== user || !validId(message.id) ||
       game.messages.get(message.id) !== message || !message.whisper.includes(game.user.id) ||
-      !data || (data.kind !== undefined && data.kind !== "attack") ||
       !validId(data.source) || !validId(data.token) || !validId(data.base) ||
       data.scene !== game.scenes.active?.id) throw new LabError("Invalid");
   const source = game.actors.get(data.source);
   const token = game.scenes.active?.tokens.get(data.token);
   if (source?.type !== "character" || !source.testUserPermission(user, "OWNER") ||
       !token?.actor || token.actor.id !== data.base) throw new LabError("Invalid");
-  if (!data.kind && (game.settings.storage || data.mode !== undefined || message.rolls?.length)) throw new LabError("Invalid");
   const mode = data.mode === undefined ? undefined : readMode(data.mode);
   if ((!mode || mode === "maneuver") && data.damageType !== undefined) throw new LabError("InvalidRoll");
-  const facts = data.kind === "attack" ? attackFacts(message, source, token.actor, mode, data.damageType) : null;
+  const facts = attackFacts(message, source, token.actor, mode, data.damageType);
   const combat = game.combat;
   if (combat && pending(combat)) throw new LabError("Pending");
-  let spatial="";
-  if (facts) {
-    const position=shot(source,token);
-    const {origin,cover}=position;
-    spatial=position.spatial;
-    if (mode && data.spatial!==spatialStamp(spatial)) throw new LabError("Conflict");
-    facts.space=spatialLabel(origin,token);
-    if (cover) facts.ac+=4;
-  }
-  if (facts && combat?.started) {
+  const {origin,spatial,cover}=shot(source,token);
+  if (mode && data.spatial!==spatialStamp(spatial)) throw new LabError("Conflict");
+  facts.space=spatialLabel(origin,token);
+  if (cover) facts.ac+=4;
+  if (combat?.started) {
     const roster = participants(combat);
     const attackers = roster.filter(p => p.actor === source);
     const target = roster.find(p => p.token === token);
@@ -248,7 +243,7 @@ function combatRoute(request: ReturnType<typeof readRequest>) {
   const started = !!combat?.started;
   const tracker = combat?.getFlag(scope, "turnTracker");
   if (combat && !readyForPrivate(combat)) throw new LabError("Unavailable");
-  if (!request.facts || !combat?.started) return {
+  if (!combat?.started) return {
     combat, started, tracker, origin: undefined, recipient: undefined, privateHit: null
   };
   const roster = participants(combat);
@@ -271,7 +266,7 @@ function combatRoute(request: ReturnType<typeof readRequest>) {
   if (conceal || mirror || recordedHold(combat,recipient.id)) throw new LabError("Manual");
   const earned=committedStances(combat,origin.id);
   if (activeStances(combat,origin.id).some(k=>!earned.includes(k) &&
-      (k==="defensive" || k==="expertise" && !request.facts?.tactics?.ranged))) throw new LabError("Manual");
+      (k==="defensive" || k==="expertise" && !request.facts.tactics?.ranged))) throw new LabError("Manual");
   // Recheck the inputs to attackDefense without rerolling bane or other dice.
   const effects=spatialStamp(JSON.stringify([events(combat),origin.actor.uuid,recipient.actor.uuid,
     tags(origin),tags(recipient),targetBonuses(combat,origin,recipient),smiteDefense(combat,origin,recipient)]));
@@ -291,12 +286,12 @@ async function reviewLocked(message: LabMessage) {
   const token = preview.token;
   const route = combatRoute(preview);
   const { privateHit } = route;
-  if (!privateHit && preview.facts && needsPrivatePool(preview.facts)) throw new LabError("Manual");
+  if (!privateHit && needsPrivatePool(preview.facts)) throw new LabError("Manual");
   const turn=activeTurn();
   if (privateHit && (!turn || turn.combat!==privateHit.combat)) throw new LabError("Manual");
   const before=privateHit && turn && signature(turn);
   const original=JSON.stringify(preview.facts);
-  if (route.combat && route.origin && route.recipient && preview.facts) {
+  if (route.combat && route.origin && route.recipient) {
     if (privateHit && preview.facts.mode!=="maneuver") {
       if (!preview.facts.tactics) throw new LabError("Manual");
       preview.facts.percentile=preview.facts.tactics.percentile=await authorityDie(100);
@@ -304,76 +299,59 @@ async function reviewLocked(message: LabMessage) {
     await attackDefense(route.combat,route.origin,route.recipient,preview.facts);
     // A shared token receipt cannot record the private first-hit marker.
     if (!privateHit && preview.facts.firstSmite) throw new LabError("Manual");
-  } else if (preview.facts && guards(preview.actor).conceal) throw new LabError("Manual");
-  notify(() => declaration(message,preview.source,token,preview.facts?.mode,preview.user.id,game.user.id));
-  const ruling = preview.facts && await adjudicate(preview.facts, preview.state, {
+  } else if (guards(preview.actor).conceal) throw new LabError("Manual");
+  notify(() => declaration(message,preview.source,token,preview.facts.mode,preview.user.id,game.user.id));
+  const ruling = await adjudicate(preview.facts, preview.state, {
     player: preview.user.name, source: preview.source.name, target: token.name, token: token.id
   });
-  if (preview.facts) {
-    if (!ruling) return false;
-    if (privateHit && veil(privateHit.combat,privateHit.origin.id)==="invisible" &&
-        !await confirm(game.i18n.localize("Reborn.Battle.ruling"),game.i18n.localize("Reborn.Battle.breakAttack"))) return false;
-  } else {
-    const after = remaining(preview.state, testLoss);
-    const content = game.i18n.format("Reborn.Lab.Preview", {
-      player: foundry.utils.escapeHTML(preview.user.name),
-      source: foundry.utils.escapeHTML(preview.source.name),
-      target: foundry.utils.escapeHTML(token.name),
-      token: token.id,
-      before: preview.state.hp,
-      after: after.value, temp: preview.state.temp, tempAfter: after.temp
-    });
-    const approved = await foundry.applications.api.DialogV2.confirm({
-      window: { title: text("Title") }, content: `<p class="reborn-legacy">${content}</p>`, rejectClose: false
-    });
-    if (approved !== true) return false;
+  if (!ruling) return false;
+  if (privateHit && veil(privateHit.combat,privateHit.origin.id)==="invisible" &&
+      !await confirm(game.i18n.localize("Reborn.Battle.ruling"),game.i18n.localize("Reborn.Battle.breakAttack"))) return false;
+
+  const live = readRequest(message);
+  checkUnused(id);
+  const current = combatRoute(live);
+  if (!current.privateHit && needsPrivatePool(live.facts)) throw new LabError("Manual");
+  if (live.user !== preview.user || live.source !== preview.source || live.token !== token ||
+      live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== original ||
+      current.combat !== route.combat || current.started !== route.started || current.tracker !== route.tracker ||
+      current.origin !== route.origin || current.recipient !== route.recipient ||
+      ("effects" in route && (!("effects" in current) || current.effects!==route.effects))) {
+    throw new LabError("Conflict");
   }
-  {
-    const live = readRequest(message);
-    checkUnused(id);
-    const current = combatRoute(live);
-    if (!current.privateHit && live.facts && needsPrivatePool(live.facts)) throw new LabError("Manual");
-    if (live.user !== preview.user || live.source !== preview.source || live.token !== token ||
-        live.actor !== preview.actor || live.spatial!==preview.spatial || JSON.stringify(live.facts) !== original ||
-        current.combat !== route.combat || current.started !== route.started || current.tracker !== route.tracker ||
-        current.origin !== route.origin || current.recipient !== route.recipient ||
-        ("effects" in route && (!("effects" in current) || current.effects!==route.effects))) {
-      throw new LabError("Conflict");
-    }
-    const result = preview.facts && ruling ? resolveAttack(preview.facts, ruling) : undefined;
-    if (!privateHit && result?.uses.length) throw new LabError("Manual");
-    if (privateHit && result && before && turn) {
-      const { origin, recipient, window } = privateHit;
-      const e=start(turn,origin,[recipient],"strike");
-      e.private=true;
-      e.ranged=result.tactics?.ranged??false;
-      e.request=id;
-      e.reveal=veil(turn.combat,origin.id)==="invisible";
-      trackHit(e,result);
-      e.summary=`${origin.token.name} → ${recipient.token.name}\n`+[...breakdown(result).children].map(el=>el.textContent).join("\n");
-      e.results={[recipient.id]:{hit:result.hit,critical:!!result.confirmation?.hit,
-        damage:result.mixed && result.override===null?result.mixed.packets:[{type:result.damageType??"physical",amount:result.loss}]}};
-      if (!result.hit && result.die===1) missed(e.results[recipient.id]);
-      e.uses=result.uses;
-      if (result.loss || result.minimumNonlethal)
-        e.changes.push(hitChange(recipient,remaining(live.state,result.loss),Number(result.minimumNonlethal)));
-      await finish(turn,before,e,window || turn.actor===origin.actor?costFor(turn,origin,e,"standard"):undefined);
-      await publishAttack(e,origin.token.name,recipient.token.name,result);
-      return true;
-    }
-    let sealed: true | undefined;
-    if (result?.hit && !live.state.dead) {
-      const prior = vitals(live.actor);
-      const next = { ...prior, hp: remaining(live.state, result.loss).value, survival: { ...prior.survival } };
-      sealDeath(live.actor, prior, next);
-      sealed = next.survival.dead;
-    }
-    const receipt = plan(id, game.user.id, live.user.id, preview.state, live.state, result, sealed);
-    if (result?.mixed && result.override===null) receipt.packets=result.mixed.packets;
-    const after = result ? attackVitals(live.state, result, sealed) : remaining(live.state, receipt.loss);
-    await write(live.actor, receipt, live.state, after);
-    if (result?.mixed) await publishAttack({id},preview.source.name,token.name,result);
+
+  const result = resolveAttack(preview.facts, ruling);
+  if (!privateHit && result.uses.length) throw new LabError("Manual");
+  if (privateHit && before && turn) {
+    const { origin, recipient, window } = privateHit;
+    const e=start(turn,origin,[recipient],"strike");
+    e.private=true;
+    e.ranged=result.tactics?.ranged??false;
+    e.request=id;
+    e.reveal=veil(turn.combat,origin.id)==="invisible";
+    trackHit(e,result);
+    e.summary=`${origin.token.name} → ${recipient.token.name}\n`+[...breakdown(result).children].map(el=>el.textContent).join("\n");
+    e.results={[recipient.id]:{hit:result.hit,critical:!!result.confirmation?.hit,
+      damage:result.mixed && result.override===null?result.mixed.packets:[{type:result.damageType??"physical",amount:result.loss}]}};
+    if (!result.hit && result.die===1) missed(e.results[recipient.id]);
+    e.uses=result.uses;
+    if (result.loss || result.minimumNonlethal)
+      e.changes.push(hitChange(recipient,remaining(live.state,result.loss),Number(result.minimumNonlethal)));
+    await finish(turn,before,e,window || turn.actor===origin.actor?costFor(turn,origin,e,"standard"):undefined);
+    await publishAttack(e,origin.token.name,recipient.token.name,result);
+    return true;
   }
+  let sealed: true | undefined;
+  if (result.hit && !live.state.dead) {
+    const prior = vitals(live.actor);
+    const next = { ...prior, hp: remaining(live.state, result.loss).value, survival: { ...prior.survival } };
+    sealDeath(live.actor, prior, next);
+    sealed = next.survival.dead;
+  }
+  const receipt = plan(id, game.user.id, live.user.id, preview.state, live.state, result, sealed);
+  if (result.mixed && result.override===null) receipt.packets=result.mixed.packets;
+  await write(live.actor, receipt, live.state, attackVitals(live.state, result, sealed));
+  if (result.mixed) await publishAttack({id},preview.source.name,token.name,result);
   return true;
 }
 
@@ -393,39 +371,34 @@ async function mark(source: foundry.documents.Actor) {
   ui.notifications.info(text(clear ? "Cleared" : "Marked"));
 }
 
-export async function request(source: foundry.documents.Actor, mode?: AttackMode, damageType?: string) {
+export async function request(source: foundry.documents.Actor, mode: AttackMode, damageType?: string) {
   const gm = writer();
+  mode = readMode(mode);
   if (mode==="normal" && game.combat?.started && activeTurn()?.actor===source && damageType==="physical") {
-    const {sendIntent}=await import("./intents");
     return sendIntent(source,{kind:"strike",scheme:selected(source)?.id??""});
   }
   const { target } = selectedTarget(source);
   const data: RequestData = {
-    source: source.id, scene: target.parent.id, token: target.id, base: target.actorId,epoch:writerEpoch()
+    kind: "attack", mode, source: source.id, scene: target.parent.id, token: target.id,
+    base: target.actorId, epoch: writerEpoch()
   };
-  const summary = game.i18n.format(mode ? "Reborn.Attack.Summary" : "Reborn.Lab.Summary", {
-    mode: mode && game.i18n.localize(`Reborn.Attack.Mode.${mode}`),
+  const summary = game.i18n.format("Reborn.Attack.Summary", {
+    mode: game.i18n.localize(`Reborn.Attack.Mode.${mode}`),
     source: foundry.utils.escapeHTML(source.name),
     target: foundry.utils.escapeHTML(target.name), token: target.id
   });
   if (mode === "maneuver" && !Number.isSafeInteger(source.system.attack.cmb)) throw new LabError("MissingCMB");
-  if (mode) {
-    data.kind = "attack";
-    data.mode = mode;
-    if (mode !== "maneuver") {
-      if (!isDamageType(damageType)) throw new LabError("InvalidRoll");
-      data.damageType = damageType;
-    }
+  if (mode !== "maneuver") {
+    if (!isDamageType(damageType)) throw new LabError("InvalidRoll");
+    data.damageType = damageType;
   }
-  const space=mode && shot(source,target).spatial;
-  if (space) data.spatial=spatialStamp(space);
-  const rolls = mode && await rollAttack(mode, source, target);
-  if (space && shot(source,target).spatial!==space) throw new LabError("Conflict");
+  const space=shot(source,target).spatial;
+  data.spatial=spatialStamp(space);
+  const rolls = await rollAttack(mode, source, target);
+  if (shot(source,target).spatial!==space) throw new LabError("Conflict");
   if (writer() !== gm || selectedTarget(source).target !== target) throw new LabError("Conflict");
   const message = await foundry.documents.ChatMessage.create({
-    ...(rolls ? {
-      flavor: summary, content: `<p>${game.i18n.localize("Reborn.Attack.Original")}: <b>${rolls[0].total}</b></p>`, rolls
-    } : { content: summary }),
+    flavor: summary, content: `<p>${game.i18n.localize("Reborn.Attack.Original")}: <b>${rolls[0].total}</b></p>`, rolls,
     whisper: [gm.id, game.user.id], flags: { [scope]: { labRequest: data } }
   });
   if (!message) throw new LabError("Uncertain");
@@ -568,11 +541,13 @@ export function initLab() {
       if (saved.status === "undone") html.append(text("Undone"));
     }
     if (!game.user.isGM || game.settings.get(scope, "labGM") !== game.user.id) return;
+    const processed = saved || handledRequest(message.id);
+    if (!processed && request.kind !== "attack") return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "reborn-review";
     button.textContent = text("Review");
-    if (saved || handledRequest(message.id)) {
+    if (processed) {
       button.textContent = text("Processed");
       button.disabled = true;
     }

@@ -1,3 +1,4 @@
+import { issuedSummon } from "../forms/batches";
 import type { Combat, Event } from "../lab/battle-state";
 import { LabError } from "../lab/settlement";
 import { checkGM } from "../lab/authority";
@@ -11,7 +12,7 @@ export function reservation(c: Combat, event: Event, undo: boolean) {
   checkGM();
   const p = c.turns.find(candidate => candidate.id === event.source);
   if (!p?.actor || !p.token || p.actor.uuid !== event.magic.owner || p.token.actor !== p.actor ||
-      p.token.parent !== game.scenes.active || (!p.token.actorLink && p.actor.hasPlayerOwner) ||
+      p.token.parent !== game.scenes.active || (!p.token.actorLink && p.actor.hasPlayerOwner && !issuedSummon(p.token)) ||
       (!undo && (p.hidden || p.token.hidden || c.round !== event.clock.round || c.turn !== event.clock.turn))) {
     throw new LabError("Conflict");
   }

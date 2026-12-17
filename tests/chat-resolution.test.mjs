@@ -14,6 +14,8 @@ vi.mock("../src/lab/battle",()=>({
 const privateCards=new Map();
 vi.mock("../src/economy/ledger",async importOriginal=>({
   ...await importOriginal(),
+  combatPrivate:async()=>Object.fromEntries([...privateCards].flatMap(([combatId,records])=>
+    Object.entries(records).map(([id,raw])=>[`card_${combatId}_${id}`,raw]))),
   cardRecords:async combatId=>({...privateCards.get(combatId)}),
   saveCardRecord:async (combatId,id,value)=>{
     const records=privateCards.get(combatId)??{};
@@ -24,15 +26,16 @@ vi.mock("../src/economy/ledger",async importOriginal=>({
 }));
 afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();privateCards.clear()});
 
-function fixture(policy="chat"){
-  const hooks={},gm={id:"writer",isGM:true,active:true},messages=new Map();
+function fixture(policy="chat",{combatId="combat",messageId=n=>`m${n}`}={}){
+  const hooks={},gm={id:"writer",role:4,isGM:true,active:true},messages=new Map();
   const scene={},actor={id:"f",system:{hp:{value:10}},isOwner:true,prototypeToken:{hidden:false},
     testUserPermission:(_user,level)=>level==="OWNER"};
   const token={id:"t",actor,parent:scene};
   const p={id:"p",token,actor};
-  const combat={id:"combat",turn:0,round:1,active:true,started:true,combatant:p,turns:[p],
+  const combat={id:combatId,turn:0,round:1,active:true,started:true,combatant:p,turns:[p],
     getFlag:(_,k)=>k==="turnTracker"?"tag":undefined};
   const settings={settlement:policy,labGM:gm.id,messageMode:"blind"};
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   vi.stubGlobal("game",{user:gm,users:new Map([[gm.id,gm]]),messages,combat,scenes:{active:scene},
     settings:{register:vi.fn(),get:(_,k)=>settings[k]},socket:{connected:true},i18n:{lang:"en",localize:k=>k}});
   vi.stubGlobal("Hooks",{on:(k,callback)=>{hooks[k]=callback}});
@@ -48,7 +51,7 @@ function fixture(policy="chat"){
   };
   vi.stubGlobal("ui",{notifications:{error:vi.fn()},chat:{updateMessage:render},combat:{render:vi.fn()}});
   const create=vi.fn(async data=>{
-    const msg={...data,id:"m"+messages.size,author:gm,isContentVisible:true,getFlag:(s,k)=>data.flags[s]?.[k]};
+    const msg={...data,id:messageId(messages.size),author:gm,isContentVisible:true,getFlag:(s,k)=>data.flags[s]?.[k]};
     messages.set(msg.id,msg);
     return msg;
   });
@@ -268,6 +271,29 @@ it("retains a partial audit when the live plan is lost, and can hand off the rem
   expect(JSON.parse(privateCards.get(combat.id).m0)).toMatchObject({first:1,state:"manual"});
   expect(await pendingCards(combat.id)).toBe(0);
   expect(finish).toHaveBeenCalledOnce();
+});
+it.each([false,true])("detaches a deleted settlement draft without dropping its audit (cold reload: %s)",async cold=>{
+  const {combat,hooks,propose}=fixture("chat",{combatId:"abcdefghijklmnop",messageId:()=>"qrstuvwxyzABCDEF"});
+  game.ready=true;
+  game.combats=[combat];
+  await propose();
+  const [message]=game.messages.values();
+  const before=JSON.parse(privateCards.get(combat.id)[message.id]);
+  expect(before.state).toBe("review");
+  if(cold) {
+    ui.chat.updateMessage=vi.fn(async()=>{});
+    hooks.updateSetting({key:"pf1-reborn.labGM"});
+    game.combat=null;
+    game.combats=[];
+    message.isContentVisible=false;
+  }
+  game.messages.delete(message.id);
+  await hooks.deleteChatMessage?.(message,{},game.user.id);
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(privateCards.get(combat.id)[message.id]);
+  expect(saved.state).not.toBe("review");
+  expect(saved).toMatchObject({nonce:before.nonce,gm:before.gm,first:before.first,original:before.original,lines:before.lines});
+  expect(finish).not.toHaveBeenCalled();
 });
 it("offers die overrides for a single attack without offering an extra strike or an effect toggle",async()=>{
   const {propose,controls}=fixture();

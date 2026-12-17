@@ -18,6 +18,7 @@ import { stacked } from "../spells/engine";
 import { defenseModifier } from "../spells/profile";
 import { checkGM, scope } from "./authority";
 import { issuedSummon } from "../forms/batches";
+import { sendIntent } from "./intents";
 import { costFor, runCommand, signature, start } from "./battle";
 import { change } from "./battle-ledger";
 import { disabled, member, participants, pending, statuses, type Participant } from "./battle-state";
@@ -64,7 +65,6 @@ function picked(turn:ActiveTurn) {
 }
 export async function useScheme(actor:Actor,id:string,full:boolean) {
   if (!game.user.isGM) {
-    const {sendIntent}=await import("./intents");
     return sendIntent(actor,{kind:full?"full":"strike",scheme:id});
   }
   const {turn,source}=current(actor);
@@ -132,7 +132,6 @@ export function difficulty(actor:Actor,t:Technique) {
 }
 export async function useTechnique(actor:Actor,itemId:string,requireApproval=false,requested?:{turn:ActiveTurn;targets:Participant[]}) {
   if (!game.user.isGM) {
-    const {sendIntent}=await import("./intents");
     return sendIntent(actor,{kind:"technique",item:itemId});
   }
   const {turn:live,source}=current(actor),turn=requested?.turn??live,c=turn.combat;
@@ -164,7 +163,10 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
   }
   await turnWrite(async()=>{
     checkGM();
-    turn.intent?.verify();
+    if (turn.intent) {
+      if (signature(requireTurn(turn.stamp))!==expected) throw new LabError("StaleTurn");
+      await turn.intent.claim();
+    }
     if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
         JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
     const cl=t.cl-levelPenalty(actor)-(warded(actor)?0:drainedLevels(actor));

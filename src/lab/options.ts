@@ -35,6 +35,10 @@ export async function toggle(turn:ActiveTurn,key:Switch) {
   }
   await turnWrite(async()=>{
     origin(turn);
+    if (turn.intent) {
+      if (signature(turn)!==before) throw new LabError("StaleTurn");
+      await turn.intent.claim();
+    }
     const e=start(turn,p,[p],"stance");
     e.stance={key,enabled};
     e.summary=`${p.token.name} · BAB ${stats.bab} · ${optionText(key)} ${enabled?"✓":"—"}`;
@@ -125,7 +129,10 @@ export async function initiative(turn:ActiveTurn,initial:"delay"|"ready"="delay"
     e.summary=`${optionText(kind)} · ${held && kind==="trigger"?held.summary:show(p)}\n${order}`;
   }
   if (!requested && !await confirm(optionText("Sequence"),e.summary)) return;
-  await turnWrite(()=>finish(turn,before,e,cost));
+  await turnWrite(async()=>{
+    await turn.intent?.claim();
+    await finish(turn,before,e,cost);
+  });
 }
 
 export async function resumeReady(turn:ActiveTurn) {

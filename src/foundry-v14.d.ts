@@ -461,6 +461,7 @@ declare const ui: {
 };
 declare const Hooks: {
   on(event:"createChatMessage",callback:(message:LabMessage,options:unknown,userId:string)=>void):void;
+  on(event:"deleteChatMessage",callback:(message:LabMessage)=>void):void;
   on(event:"createToken"|"deleteToken",callback:(token:LabToken)=>void):void;
   on(event:"createActor"|"deleteActor",callback:(actor:foundry.documents.Actor)=>void):void;
   on(event:"renderApplicationV2"|"renderDialogV2",callback:(app:unknown,html:HTMLElement)=>void):void;

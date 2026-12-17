@@ -10,6 +10,7 @@ import { healthState, highlight, manualMax, profile, restRisk, restVitals, syncC
 import { restPatch } from "../src/character/sheet";
 import { difficulty } from "../src/lab/actions";
 import { writerEpoch } from "../src/lab/authority";
+import { LabError } from "../src/lab/settlement";
 import { activeHold, recordedHold } from "../src/lab/relations";
 import { ledger, undo } from "../src/economy/ledger";
 import { canSpend, activeTurn } from "../src/lab/turn";
@@ -26,7 +27,7 @@ import { emptyPolicy } from "../src/governance/policy";
 import { defaultLoadout } from "../src/rules/loadout";
 import { emptyHazard } from "../src/core/types";
 import { initHazards,readHazard,saveHazard,triggerHazard,undoHazard } from "../src/core/hazard";
-import { saveSecret } from "../src/core/hazard-store";
+import { initHazardIndex,saveSecret } from "../src/core/hazard-store";
 import { issuedSummon,trust } from "../src/forms/batches";
 import { deriveLink,setMaster,syncFollower } from "../src/core/followers";
 import { familiarSkills } from "../src/character/companion";
@@ -341,6 +342,38 @@ it("reads no ledger on an untrapped scene with 50 hazards on other scenes, and l
   expect(accessed.some(k=>keys.includes(k))).toBe(false);
   expect(unbound.testPoint).not.toHaveBeenCalled();
   expect(other.testPoint).toHaveBeenCalled();
+});
+it("P16.8B-M5 rebuilds an entry hazard after the private read retry budget is exhausted",async()=>{
+  const {h,c,book}=await trapFixture();
+  const region=trapRegion(99),other=trapRegion(98);
+  const untrapped={id:id(500),regions:new Map([[other.id,other]])};
+  c.scene.regions.set(region.id,region);
+  h.system.hazardKey=await saveSecret(entryTrap(c.scene.id,region.id));
+  const get=book.getFlag;
+  let busy=true,failures=0;
+  const reads=vi.spyOn(book,"getFlag").mockImplementation(function(ns,key){
+    if (key==="hazards" && busy && ++failures<=200) throw new LabError("Pending");
+    return get.call(this,ns,key);
+  });
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  vi.useFakeTimers();
+  try {
+    const candidates=initHazardIndex(),epoch=writerEpoch(),duringOutage=vi.fn();
+    void candidates(untrapped,epoch,()=>true).then(duringOutage);
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(duringOutage).toHaveBeenCalledWith([]);
+    expect(failures).toBeGreaterThan(0);
+    expect(failures).toBeLessThan(200);
+
+    busy=false;
+    reads.mockClear();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reads).toHaveBeenCalledWith(scope,"hazards");
+    reads.mockClear();
+    expect(await candidates(c.scene,epoch,()=>true)).toEqual([{id:h.id,region}]);
+    expect(await candidates(untrapped,epoch,()=>true)).toEqual([]);
+    expect(reads).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();}
 });
 it("keeps the first movement across handoff while an older key is being loaded, and refreshes reset, undo and deletion",async()=>{
   const {a,h,c,actors,turns,gm,book,pack,callbacks}=await trapFixture();

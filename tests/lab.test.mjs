@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initLab, request } from "../src/lab/foundry";
 import * as attackUI from "../src/lab/attack";
+import { writerEpoch } from "../src/lab/authority";
 import { spatialStamp } from "../src/lab/stamp";
 import { mapStamp } from "../src/lab/space";
 import { emptyDefense } from "../src/defense/model";
@@ -12,17 +13,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function roll(faces, total) {
+  return { formula: `1d${faces}`, dice: [{ faces, values: [total] }], total };
+}
+
 function setup() {
   const hooks = {};
   const gm = { id: "G".repeat(16), name: "GM", isGM: true, active: true };
   const pc = { id: "P".repeat(16), name: "PC", isGM: false };
-  const source = { id: "A".repeat(16), type: "character", name: "Test", testUserPermission: u => u === pc };
+  const source = {
+    id: "A".repeat(16), type: "character", name: "Test", isOwner: true, getFlag: () => undefined,
+    testUserPermission: u => u === pc,
+    system: {
+      attack: { base: 5, morale: 0, markedMorale: 0 },
+      damage: { count: 1, faces: 6, flat: -2, extraD6: 0, threshold: 20, multiplier: 2 }
+    }
+  };
   const scene = { id: "S".repeat(16), tokens: [],levels:{size:1},walls:{size:0},regions:{size:0},
     grid:{size:100,distance:5,type:1,units:"ft"} };
   scene.tokens.get = id => scene.tokens.find(t => t.id === id);
   const actor = {
     id: "N".repeat(16), type: "npc", uuid: "token.actor", isOwner: true, isToken: true,
-    system: { hp: { value: 10, temp: 0 } }, flags: {},
+    system: { hp: { value: 10, temp: 0 }, ac: 12, dr: 0 }, flags: {},
     getFlag: (_, key) => actor.flags[key],
     update: vi.fn(async changes => {
       if ("system.hp.value" in changes) actor.system.hp.value = changes["system.hp.value"];
@@ -34,7 +46,7 @@ function setup() {
     })
   };
   const token = {
-    id: "T".repeat(16), name: "Target", actor, parent: scene, x:100,y:0,width:1,height:1,elevation:0,
+    id: "T".repeat(16), name: "Target", actorId: actor.id, actor, parent: scene, x:100,y:0,width:1,height:1,elevation:0,
     toObject: () => ({ delta: {} }),
     delta: { toObject: () => actor },
     update: changes => actor.update(Object.fromEntries(
@@ -42,7 +54,8 @@ function setup() {
     ))
   };
   actor.token = token;
-  scene.tokens.push(token,{id:"O".repeat(16),actor:source,parent:scene,actorLink:true,x:0,y:0,width:1,height:1,elevation:0});
+  const origin={id:"O".repeat(16),actor:source,parent:scene,actorLink:true,x:0,y:0,width:1,height:1,elevation:0};
+  scene.tokens.push(token,origin);
   const messages = new Map();
   const scenes = Object.assign([scene], { active: scene, get: id => id === scene.id ? scene : undefined });
   const confirm = vi.fn(async () => true);
@@ -60,19 +73,36 @@ function setup() {
     utils: { escapeHTML: s => s, flattenObject: obj => obj, setProperty: (obj, k, v) => { obj[k] = v; } }
   });
   vi.stubGlobal("ui", { notifications: { info: v => announcements.push(v), error } });
-  vi.stubGlobal("document", { createElement: () => ({ dataset: {}, addEventListener(_, cb) { this.click = cb; } }) });
+  vi.stubGlobal("document", { createElement: () => ({
+    dataset: {}, append() {}, addEventListener(_, cb) { this.click = cb; }
+  }) });
+  const adjudicate = vi.spyOn(attackUI, "adjudicate").mockImplementation(async facts => ({
+    die: facts.die, adjustment: 0, damage: facts.pool ? null : 2
+  }));
   initLab();
-  const render = (id, kind) => {
-    if (!messages.has(id)) messages.set(id, {
-      id, author: pc, whisper: [gm.id], isContentVisible: true,
-      rolls: kind === "attack" ? [{ formula: "1d20", total: 11 }] : [],
-      getFlag: () => ({ kind, source: source.id, token: token.id, scene: scene.id, base: actor.id })
-    });
+  const render = (id, { die = 14, oldRoll = false, unrolled = false } = {}) => {
+    if (!messages.has(id)) {
+      const combat = game.combat;
+      const spatial = JSON.stringify([combat?.id,combat?.round,combat?.turn,
+        ...[origin,token].map(t=>[t.id,t.level,t.elevation,t.x,t.y,t.width,t.height]),
+        undefined,combat?.getFlag("pf1-reborn","orderRevision"),mapStamp(scene)]);
+      const data = { source: source.id, token: token.id, scene: scene.id, base: actor.id, epoch: writerEpoch(),
+        ...(!unrolled && { kind: "attack" }),
+        ...(!unrolled && !oldRoll && { mode: "normal", damageType: "physical", spatial: spatialStamp(spatial) })
+      };
+      messages.set(id, {
+        id, author: pc, whisper: [gm.id], isContentVisible: true,
+        rolls: unrolled ? [] : oldRoll ? [roll(20,die)] : [roll(20,die),roll(20,11),roll(6,4),roll(6,3)],
+        getFlag: (_, key) => key === "labRequest" ? data : undefined
+      });
+    }
     let button;
-    hooks.renderChatMessageHTML(messages.get(id), { append: b => { button = b; } });
+    hooks.renderChatMessageHTML(messages.get(id), { append: el => {
+      if (el?.className === "reborn-review") button = el;
+    } });
     return button;
   };
-  return { hooks, actor, token, source, render, confirm, announcements, error };
+  return { hooks, actor, token, source, pc, render, confirm, adjudicate, announcements, error };
 }
 
 function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = false,stable=false,energy="physical" } = {}) {
@@ -154,10 +184,6 @@ function playerAttack({ started = false, hp = 10, temp = 0, flat = -4, ownHP = f
     game.messages.set(id, message);
     return message;
   } } };
-  vi.stubGlobal("document", { createElement: () => ({
-    dataset: {}, append() {}, addEventListener(_, cb) { this.click = cb; }
-  }) });
-  vi.spyOn(attackUI, "adjudicate").mockImplementation(async facts => ({ die: facts.die, adjustment: 0, damage: null }));
   vi.spyOn(console, "error").mockImplementation(() => {});
   function reviewButton() {
     let button;
@@ -265,6 +291,29 @@ it("replaces a legacy receipt on undo so recursive document merging cannot retai
   expect(lab.actor.flags[lab.receiptKey].status).toBe("undone");
   expect(JSON.stringify(lab.actor.flags[lab.receiptKey])).not.toMatch(/uses|tactics|prior-private/);
 });
+
+it("reverses a reloaded two-HP legacy receipt without its original request or attack data", async () => {
+  const lab = playerAttack({ temp: 1 });
+  const receipt = {
+    id: lab.id, gm: game.user.id, player: [...game.users.values()].find(u => !u.isGM).id,
+    target: lab.actor.uuid, status: "applied", loss: 2, absorbed: 1, inherited: true, tempInherited: true
+  };
+  await lab.token.update({
+    "delta.system.hp.==value": 9,
+    "delta.system.hp.==temp": 0,
+    "delta.flags.pf1-reborn.labHead": lab.id,
+    [`delta.flags.pf1-reborn.${lab.receiptKey}`]: receipt
+  });
+  lab.reload();
+  await lab.undo();
+
+  expect(lab.error).not.toHaveBeenCalled();
+  expect(lab.token.update).toHaveBeenCalledOnce();
+  expect(lab.actor.system.hp).toMatchObject({ value: 10, temp: 1 });
+  expect(lab.actor.flags.labHead).toBeNull();
+  expect(lab.actor.flags[lab.receiptKey]).toEqual({ ...receipt, status: "undone" });
+});
+
 it.each(["defensive","expertise"])("checks %s on an attacker who is not the current combatant",async key=>{
   const lab=playerAttack({started:true,flat:5}),c=game.combat;
   const log=untrackedEffects([]);
@@ -449,14 +498,41 @@ it.each([
   expect(lab.actor.flags[lab.receiptKey].status).toBe("applied");
 });
 
+it.each([false, true])("never approves an old request without a kind or rolls (world storage: %s)", async storage => {
+  const { actor, render, confirm, adjudicate } = setup();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  if (storage) game.settings.storage = new Map([
+    ["world", { getSetting: key => key === "pf1-reborn.labGM" ? { id: "writer", _stats: { modifiedTime: 123 } } : undefined }]
+  ]);
+  const id = "L".repeat(16);
+  const button = render(id, { unrolled: true });
+  if (button && !button.disabled) await button.click();
+
+  expect(confirm).not.toHaveBeenCalled();
+  expect(adjudicate).not.toHaveBeenCalled();
+  expect(actor.update).not.toHaveBeenCalled();
+  expect(actor.system.hp.value).toBe(10);
+  expect(actor.flags[`labReceipts.${id}`]).toBeUndefined();
+});
+
+it("does not post an unrolled player request when no attack mode is supplied", async () => {
+  const { pc, source, token } = setup();
+  const create = vi.fn(async () => ({ id: "L".repeat(16) }));
+  foundry.documents = { ChatMessage: { create } };
+  game.user = pc;
+  pc.targets = new Set([{ document: token, isVisible: true }]);
+
+  await expect(request(source)).rejects.toThrow();
+  expect(create).not.toHaveBeenCalled();
+});
+
 it("records misses without overwriting HP or the last reversible damage", async () => {
   const { actor, source, render } = setup();
-  source.system = { attack: { base: 5, morale: 1, markedMorale: 2 } };
+  source.system.attack = { base: 5, morale: 1, markedMorale: 2 };
   source.getFlag = () => "other-token";
   actor.system.ac = 18;
-  vi.spyOn(attackUI, "adjudicate").mockResolvedValue({ die: 11, adjustment: 0, damage: 7 });
   await render("a".repeat(16)).click();
-  await render("b".repeat(16), "attack").click();
+  await render("b".repeat(16), { die: 11, oldRoll: true }).click();
   expect(actor.flags.labHead).toBe("a".repeat(16));
   expect(actor.system.hp.value).toBe(8);
   expect(actor.update.mock.calls[1][0]).not.toHaveProperty("system.hp.value");
@@ -466,8 +542,8 @@ it("records misses without overwriting HP or the last reversible damage", async 
 });
 
 it.each([true,false])("uses the GM's hidden roll for a player request, even with a supplied d100: %s",async forged=>{
-  const {actor,source,token,render,error}=setup();
-  const origin=token.parent.tokens[1],scene=token.parent;
+  const {actor,source,token,render,error,adjudicate}=setup();
+  const origin=token.parent.tokens[1];
   Object.assign(origin,{disposition:1});token.disposition=-1;
   source.uuid=`Actor.${source.id}`;source.getFlag=()=>null;
   source.system={attack:{base:5,morale:0,markedMorale:0},damage:{count:1,faces:6,flat:2,extraD6:0,threshold:20,multiplier:2},
@@ -477,42 +553,35 @@ it.each([true,false])("uses the GM's hidden roll for a player request, even with
   const c=game.combat={id:"test",round:2,turn:0,started:true,active:true,turns,combatant:turns[0],
     getFlag:(_,k)=>k==="turnTracker"?"enabled":undefined};
   game.combats=[c];
-  const button=render("z".repeat(16),"attack"),message=[...game.messages.values()][0];
-  const data=message.getFlag();
-  const spatial=JSON.stringify([c.id,c.round,c.turn,...[origin,token].map(t=>[t.id,t.level,t.elevation,t.x,t.y,t.width,t.height]),
-    undefined,undefined,mapStamp(scene)]);
-  message.getFlag=()=>({...data,mode:"normal",damageType:"physical",spatial:spatialStamp(spatial)});
-  message.rolls=[20,20,6,6,...(forged?[100]:[])].map(faces=>{
-    const total=faces===100?100:faces===6?4:14;
-    return {formula:`1d${faces}`,dice:[{faces,values:[total]}],total};
-  });
+  const id="z".repeat(16),button=render(id);
+  if (forged) game.messages.get(id).rolls.push(roll(100,100));
   const evaluate=vi.fn(async()=>({total:13}));
   foundry.dice={Roll:class {constructor(formula){expect(formula).toBe("1d100")} evaluate=evaluate}};
-  const review=vi.spyOn(attackUI,"adjudicate").mockResolvedValue(null);
+  adjudicate.mockResolvedValue(null);
   await button.click();
   expect(error).not.toHaveBeenCalled();
   expect(evaluate).toHaveBeenCalledWith({allowInteractive:false});
-  expect(review.mock.calls[0][0].tactics).toMatchObject({conceal:20,percentile:13});
+  expect(adjudicate.mock.calls[0][0].tactics).toMatchObject({conceal:20,percentile:13});
   expect(actor.update).not.toHaveBeenCalled();
 });
 
 it("refuses to apply the preview when AC changes during review", async () => {
-  const { actor, source, render, error } = setup();
-  source.system = { attack: { base: 5, morale: 1, markedMorale: 2 } };
+  const { actor, source, render, error, adjudicate } = setup();
+  source.system.attack = { base: 5, morale: 1, markedMorale: 2 };
   source.getFlag = () => actor.uuid;
   actor.system.ac = 18;
   vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(attackUI, "adjudicate").mockImplementation(async () => {
+  adjudicate.mockImplementation(async () => {
     actor.system.ac = 19;
     return { die: 11, adjustment: 0, damage: 4 };
   });
-  await render("c".repeat(16), "attack").click();
+  await render("c".repeat(16), { die: 11 }).click();
   expect(error).toHaveBeenCalledWith("Reborn.Lab.Conflict");
   expect(actor.update).not.toHaveBeenCalled();
 });
 
 it("keeps a second request reviewable across rerender and reverses a committed change without browser storage", async () => {
-  const { render, hooks, actor, token, confirm } = setup();
+  const { render, hooks, actor, token, adjudicate } = setup();
   const first = "1".repeat(16);
   const second = "2".repeat(16);
   const a = render(first);
@@ -523,7 +592,7 @@ it("keeps a second request reviewable across rerender and reverses a committed c
   initLab();
   await render(second).click();
   expect(actor.system.hp.value).toBe(6);
-  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(adjudicate).toHaveBeenCalledTimes(2);
   token.hidden = true;
   let undo;
   hooks.renderCreatureSheet({ actor }, { querySelector: () => ({
@@ -618,12 +687,12 @@ it("restores an inherited HP value by deleting only its override and persisting 
 });
 
 it("rechecks source ownership on approval and never reports a vetoed write as successful", async () => {
-  const { render, source, actor, confirm, announcements, error } = setup();
+  const { render, source, actor, adjudicate, announcements, error } = setup();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
-    confirm.mockImplementationOnce(async () => {
+    adjudicate.mockImplementationOnce(async facts => {
       source.testUserPermission = () => false;
-      return true;
+      return { die: facts.die, adjustment: 0, damage: null };
     });
     await render("4".repeat(16)).click();
     expect(actor.update).not.toHaveBeenCalled();

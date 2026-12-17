@@ -4,7 +4,6 @@ import { resolveAttack } from "../src/rules/attack";
 
 const initial = { target: "Scene.A.Token.one.Actor.npc", hp: 10, temp: 0, tempInherited: true, head: null, inherited: true };
 const applied = { ...initial, hp: 8, head: "request1", inherited: false };
-const receipt = plan("request1", "gm", "pc", initial, initial);
 
 function strike(flat) {
   return resolveAttack({
@@ -15,6 +14,10 @@ function strike(flat) {
     }
   }, { die: 14, adjustment: 0, damage: null });
 }
+
+it("does not plan a new receipt without an adjudicated attack", () => {
+  expect(() => plan("request1", "gm", "pc", initial, initial)).toThrow();
+});
 
 it("plans an undoable receipt for the minimum nonlethal hit even with zero HP loss", () => {
   const saved = plan("strike", "gm", "pc", initial, initial, strike(-4));
@@ -44,11 +47,14 @@ it("checks the saved post-attack HP after reload while keeping pre-change attack
 });
 
 it("does not copy GM-only notes, resource keys or tactics into shared receipts",()=>{
-  const attack={loss:2,hit:true,notes:["hidden source"],confirmed:true,criticalImmune:true,
+  const attack={...strike(-2),notes:["hidden source"],confirmed:true,criticalImmune:true,
     uses:[{key:"secret:target",amount:1,stat:"temp"}],tactics:{space:"hidden"},mods:{attack:3},concealed:true};
   const receipt=plan("request1","gm","pc",initial,initial,attack);
   expect(receipt).not.toHaveProperty("uses");
-  expect(receipt.attack).toEqual({loss:2,hit:true});
+  expect(receipt.attack).toMatchObject({rolled:14,loss:2,hit:true});
+  for (const key of ["notes","confirmed","criticalImmune","uses","tactics","mods","concealed"]) {
+    expect(receipt.attack).not.toHaveProperty(key);
+  }
   expect(JSON.stringify(receipt)).not.toMatch(/secret|hidden/);
   expect(attack.uses[0].key).toBe("secret:target");
   expect(attack.notes).toEqual(["hidden source"]);
@@ -63,13 +69,14 @@ it("allows only the designated, connected GM", () => {
 
 it("invalidates a pending preview on changed HP, token or previous action", () => {
   for (const change of [{ hp: 11 }, { target: "Scene.A.Token.two.Actor.npc" }, { head: "other" }]) {
-    expect(() => plan("request1", "gm", "pc", initial, { ...initial, ...change })).toThrow("Conflict");
+    expect(() => plan("request1", "gm", "pc", initial, { ...initial, ...change }, strike(-2))).toThrow("Conflict");
   }
 });
 
 it("undo restores only the matching token and refuses an intervening heal or repeat", () => {
+  const receipt = plan("request1", "gm", "pc", initial, initial, strike(-2));
   expect(undoValue(receipt, "gm", applied)).toEqual({ value: 10, temp: 0 });
-  for (const change of [{ hp: 9, head: null }, { head: null }, { target: "Scene.A.Token.two.Actor.npc" }]) {
+  for (const change of [{ hp: 9 }, { head: null }, { target: "Scene.A.Token.two.Actor.npc" }]) {
     expect(() => undoValue(receipt, "gm", { ...applied, ...change })).toThrow("Conflict");
   }
   expect(() => undoValue(receipt, "gm2", applied)).toThrow("Conflict");
@@ -78,7 +85,7 @@ it("undo restores only the matching token and refuses an intervening heal or rep
 it.each([[1, 9, 0], [2, 10, 0], [5, 10, 3]])(
   "resolves the temporary pool first and restores the correct split with %i temporary HP", (temp, value, left) => {
     const before = { ...initial, temp };
-    const saved = plan("req", "gm", "pc", before, before);
+    const saved = plan("req", "gm", "pc", before, before, strike(-2));
     const after = remaining(before, saved.loss);
     expect(after).toEqual({ value, temp: left });
     const live = { ...before, head: "req", hp: value, temp: left, tempInherited: false, inherited: value === 10 };
@@ -88,9 +95,13 @@ it.each([[1, 9, 0], [2, 10, 0], [5, 10, 3]])(
 );
 
 it("checks temporary HP before approval and supports older receipts without a temporary pool", () => {
-  expect(() => plan("other", "gm", "pc", initial, { ...initial, temp: 5 })).toThrow("Conflict");
-  const { absorbed, tempInherited, ...legacy } = receipt;
+  expect(() => plan("other", "gm", "pc", initial, { ...initial, temp: 5 }, strike(-2))).toThrow("Conflict");
+  const legacy = {
+    id: "request1", gm: "gm", player: "pc", target: initial.target,
+    status: "applied", inherited: true, loss: 2
+  };
   expect(undoValue(legacy, "gm", applied)).toEqual({ value: 10, temp: 0 });
+  expect(() => undoValue({ ...legacy, loss: 3 }, "gm", applied)).toThrow("Conflict");
 });
 
 it("refuses overlapping confirmation and releases the writer after a failed save", async () => {

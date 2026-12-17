@@ -68,6 +68,7 @@ function number(value: unknown, max: number, min = 0) {
 }
 
 interface Selection {
+  focusResult?:Awaited<ReturnType<typeof resolveFocus>>;
   requireApproval?:boolean;
   innate?:foundry.documents.Item;
   source:Participant;spell:SpellDefinition;book:Book;level:number;left:number;
@@ -132,9 +133,19 @@ export async function castRequested(turn:ActiveTurn,choice:SpellIntent,targets:P
       data[`m${p.id}`]=scale(r.dice.count,stats.cl);
     }
   }
-  turn.intent?.verify();
-  if (expected!==signature(requireTurn(turn.stamp))) throw new LabError("StaleTurn");
-  return resolve(turn,{...selection,requireApproval:approval},data,expected);
+  const check=()=>{
+    turn.intent?.verify();
+    if (expected!==signature(requireTurn(turn.stamp)) || disabled(turn.combat,source)) throw new LabError("StaleTurn");
+  };
+  check();
+  const focusResult=data.focusMode?await resolveFocus(turn.combat,source,level,stats.cl,data):undefined;
+  if (focusResult==="cancel") return;
+  return turnWrite(async()=>{
+    check();
+    await turn.intent?.claim();
+    check();
+    await resolve(turn,{...selection,focusResult,requireApproval:approval},data,expected);
+  });
 }
 
 function variant(s:Selection) {
@@ -277,7 +288,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   const cost = action === "manual" ? undefined : costFor(turn,source,e,action,
     action === "immediate" ? dueSwift(c,source.id) : c.round);
   if (!device && !innate && data.focusMode) {
-    const focus=await resolveFocus(c,source,level,cl,data);
+    const focus=selection.focusResult??await resolveFocus(c,source,level,cl,data);
     if (focus==="cancel") return;
     if (focus==="lost") {
       e.private=true;e.concentrationLost=true;e.targets=[];e.summary=cn()?"专注失败 · 法术流失":"Failed concentration · spell lost";
@@ -551,7 +562,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       manualRefresh:!!row.attack || !!out.cleanse || !!region || !!data.recovery || !!row.n ||
         r.kind==="auto" && (!!r.body || !!r.modifiers?.some(m=>m.filter==="ally" || m.filter==="enemy")),
       ...(r.kind==="auto" && r.healing && !(r.undead && stats.magic.undead) && out.hit!==false && !out.resisted &&
-        {healingRoll:r.healing==="dice"?amount:scale(r.healing,cl)}),
+        {healingRoll:r.healing==="dice"?amount:scale(r.healing,cl),undead:!!stats.magic.undead,cleanse:!!out.cleanse}),
       ...(saved!==undefined && !data.recovery && (r.kind==="assist" || r.kind==="auto" &&
         !r.counter && !r.cleanse && r.damage!=="negative") && {replaySave,facts:`d20 ${die} / DC ${dc} · ${amount}`})});
     summary.push(notes.join(" · "));
@@ -559,7 +570,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   for (const use of uses) summary.push(`${tr(use.stat)} −${use.amount}`);
   e.summary = summary.join("\n");
   if (automated) {
-    if (linked?.fail || linked?.success) delete magic.end;
+    if (linked?.fail || linked?.success || r.kind==="assist" && r.onFailedSave) delete magic.end;
     if (singleStep) battleSignal(c,e,"actionDeclared");
     return submitEffects(turn,stamp,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls,selection.requireApproval);
   }

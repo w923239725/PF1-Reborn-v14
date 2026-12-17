@@ -609,8 +609,9 @@ export async function saveCardRecord(combatId:string,messageId:string,value:stri
   if (!recordId.test(messageId)) throw new LabError("Invalid");
   const doc=await combatStore(combatId,true),key=`card_${combatId}_${messageId}`;
   if (!doc) throw new LabError("Uncertain");
-  await writeBook(doc,{[`flags.${scope}.combatPrivate.${value===null?"-=":""}${key}`]:value},
-    ()=>(doc.getFlag(scope,"combatPrivate")?.[key]??null)===value);
+  const matches=()=>(doc.getFlag(scope,"combatPrivate")?.[key]??null)===value;
+  // New target facts can yield identical preview text. Foundry returns no document for an empty diff.
+  if (!matches()) await writeBook(doc,{[`flags.${scope}.combatPrivate.${value===null?"-=":""}${key}`]:value},matches);
 }
 export async function pruneCombatPrivate(combatId:string) {
   const doc=await combatStore(combatId);

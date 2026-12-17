@@ -9,6 +9,7 @@ import * as formPanel from "../src/forms/panel";
 import * as placement from "../src/forms/placement";
 import { execute, inspectSummon, legal, position, range } from "../src/forms/execute";
 import { writerEpoch } from "../src/lab/authority";
+import { charge, writeCharge } from "../src/lab/capacity";
 import { LabError } from "../src/lab/settlement";
 import { examples } from "../src/forms/library";
 import { formLoadout, opposed, quantity, summonStats, total } from "../src/forms/mechanics";
@@ -18,6 +19,7 @@ import { defaultLoadout, loadout } from "../src/rules/loadout";
 import { body } from "../src/rules/size";
 import { emptyPolicy } from "../src/governance/policy";
 import { slot } from "../src/spells/books";
+import { updateSlot } from "../src/spells/resources";
 import { advance, plan, tick } from "../src/time/panel";
 
 const find=key=>examples.find(c=>c.contentId===key);
@@ -556,6 +558,58 @@ it("settles only the GM-issued player summon's ward and skips an untrusted playe
   expect(p.effects.map(e=>e.token)).toEqual([t.id]);
   await advance(p);
   expect(actor.system.survival.ward).toBeNull();expect(other.actor.system.survival.ward).toEqual(ward);
+});
+it.each(["technique","spell slot"])("P16.8B-M1 debits and refunds a %s only on an issued summon",async resource=>{
+  const f=fixture();
+  await execute(f.action,f.user);
+  const [batch]=await batches(),issued=f.tokens.get(batch.tokens[0]);
+  const forged=f.tokens.add({...issued,id:id(87)});
+  const limited=resource==="technique",book="cleric",level=1,key="cleric-1",spell="shield-of-faith";
+  const use=id(88),itemId=id(89),flag=`techniqueUses.${itemId}`;
+  const resourceFor=token=>{
+    let counter;
+    const slots={[key]:slot(1,[spell],book,level)};
+    const actor={...token.actor,isToken:true,token,hasPlayerOwner:true,
+      uuid:`Scene.${f.scene.id}.Token.${token.id}.Actor.${token.actorId}`,
+      items:new Map(),system:{...token.actor.system,build:null,lastRest:null,spellSlots:slots},
+      getFlag:(ns,field)=>ns==="pf1-reborn" && field===flag?counter:undefined};
+    token.actor=actor;
+    token.toObject=()=>({delta:{}});
+    token.update=vi.fn(async patch=>{
+      if (limited) counter=structuredClone(patch[`delta.flags.pf1-reborn.${flag}`]);
+      else slots[key]=structuredClone(patch[`delta.system.spellSlots.${key}`]);
+      return token;
+    });
+    const item={id:itemId,parent:actor,type:"feat",name:"Breath",
+      system:{technique:{template:"breath",uses:1,parts:[{type:"fire",count:0,faces:6,flat:1}]}}};
+    actor.items.set(item.id,item);
+    const clock={round:2,turn:0};
+    const combat={...clock,turns:[{id:token.id,actor,token}]};
+    const event={id:use,source:token.id,kind:"cast",clock,
+      magic:{owner:actor.uuid,...(limited?{}:{spell,debit:{id:use,book,level,spell}})},
+      ...(limited && {technique:charge(actor,item)})};
+    const write=limited?writeCharge:updateSlot;
+    return {
+      settle:undo=>write(combat,{...event,phase:undo?"done":"applying"},undo),
+      spent:()=>limited?counter?.ids??[]:slots[key].spent.map(s=>s.id)
+    };
+  };
+  const live=resourceFor(issued),unissued=resourceFor(forged);
+  expect([issued,forged].map(issuedSummon)).toEqual([true,false]);
+  await expect(unissued.settle(false)).rejects.toMatchObject({code:"Conflict"});
+  expect(unissued.spent()).toEqual([]);
+  expect(forged.update).not.toHaveBeenCalled();
+
+  await live.settle(false);
+  expect(live.spent()).toEqual([use]);
+  // Give the unissued token a matching debit so only the issuance check can reject the refund.
+  await forged.update(issued.update.mock.calls[0][0]);
+  forged.update.mockClear();
+  await expect(unissued.settle(true)).rejects.toMatchObject({code:"Conflict"});
+  expect(unissued.spent()).toEqual([use]);
+  expect(forged.update).not.toHaveBeenCalled();
+  await live.settle(true);
+  expect(live.spent()).toEqual([]);
 });
 it.each([false,true])("retains a seconds form through a skipped clock or camp until effects are selected (cast in combat: %s)",async inCombat=>{
   const f=fixture(),{row}=undoFixture(f),hooks={};

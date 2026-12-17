@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.35** | **P16.8B-MultiplayerAndLocks 返工** | 闭环 `v1.4.34` 双盲审查全部 16 项：`P16.8B-H1`～`H6`（无活动视野回退同层几何视线与 `delay` 独立公开先攻判定、多目标重复分配全力攻击去重、精准指纹纳入第三方夹击/擒抱/`worldTime` 计时与 `selfTarget` 独立资格快照、模态交互移出 `turnWrite` 且取消不占位、治疗重算复核 `undead` 与最新伤病快照、手动结案/删卡解绑不再死锁归档）、`P16.8B-M1`～`M5`（`chargeState`/`reservation` 放行 `issuedSummon`、`owner()` 校验随从主人 `OWNER` 与 `!suspended`、油腻术等 `assist` 改判失败清 `magic.end`、被挤出 20 场战报保留 `finalPhase` 映射、危害索引读失败有限退避与事件唤醒重建）及 `P16.8B-L1`～`L5`（另修同值治疗重算空更新误报；新增 41 项回归及 14.360 八组双端真机复验） | 89 文件 / 3,251 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
 | **v1.4.34** | **P16.8B-MultiplayerAndLocks** | 跨阶段一致性清零下篇（多人战斗自治 + 聊天卡抗微移与治疗改判 + 跨模块死锁解除与首跑 `B05` 五轮对账）：玩家 HUD/角色卡意图自治通道（切武器/姿态/单打含关联 Boss/全力/施法/特技/资源池/延迟预备/结束回合，严守 GM 单写锁与单审批）、开放关联 Boss 与 `masterLink` 伙伴/`issuedSummon` 召唤物攻击、世界×个人自动化降级上限；聊天卡精准指纹抗旁观者微移与 `combatPrivate` 草案持久化、治疗法术绿字预览与改判防反扣血、共享原骰事实改判与全力换目标及超时查账；拆分 `containerId`/`appraiserId` 解除未鉴定跨人/宝箱死锁与密封转交、变形跨图保留与仅活动场景冲突校验、召唤物踩陷阱与 50 异图零账本读场景内存索引、限次奇物与商贸货转手保真、GM 交接/20 场归档/编年史跨设备去噪与生产除“测试”字样；完成 `B05` 固定五轮手算对账（91→91→79→71→66） | 87 文件 / 3,210 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.33** | **P16.8A-CoreConsistency 特批定向补丁** | 按监督会话特批严格限定闭环 `P16.8A-R3-H1`（关追踪攻击遇任何战斗池/神导术消耗源在审前与落盘前均转 `Manual` 手裁，共享回执严格白名单剔除 `uses`/`tactics`/私有事件键并整条替换清除旧回执残留）、`P16.8A-R3-M1`～`M3`（非当前行动者未提交防御姿态与擒抱目标均停下手裁、审批期间复核目标生物类型/亚种/亡灵/绑定特征变化拦截 `Conflict`）及 `P16.8A-R3-L1`～`L2`（过期按轮召唤入新遭遇后显式 `dismiss` 报 `Conflict`、零实损补封死分支与 `plan()` `newSeal` 契约一致可达）（新增 14 项回归） | 85 文件 / 3,156 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 已验收封板 |
 | **v1.4.32** | **P16.8A-CoreConsistency 复审补丁** | 闭环 `v1.4.31` 复审全部 10 项：`P16.8A-R2-H1`（关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及撤回，旧回执无法对称表达的制裁首击与未提交防御姿态明确停下手裁）、`P16.8A-R2-M1`～`M6`（按 `b.round === undefined` 统一区分按秒变形批次并保护脱战跳过/扎营/新遭遇、`drainClock()` 冻结失败窗口 + 有界批处理最多 8 窗口 + 回拨安全重扫、`minimumNonlethal` 清 `m1Head` 并监听 `nonlethal`/`stable`/`dead`、战外/关追踪真实掉血解除稳定并对称撤回、`treat()` 创建事件预设 `e.private = true` 杜绝战报泄露、关追踪豁免与当前行动者倒地解耦）及 `P16.8A-R2-L1`～`L3`（新增 30 项回归） | 85 文件 / 3,142 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
@@ -88,6 +89,19 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.35 · P16.8B-MultiplayerAndLocks 第一轮双盲审查收口补丁
+- **交付版本**：`v1.4.35`（基于 `c4db8d1`；请用 `git diff c4db8d1..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.4.34` 双盲审查全部 6 High + 5 Medium + 5 Low 及实机发现同值治疗空更新误报）**：
+  - `P16.8B-H1`～`H6`：开视野地图 GM 未选中时回退同层几何视线并保留 GM 复核、`delay` 独立按公开先攻顺序判定；多目标重复分配全力攻击（如 `[A, B, A, B]`）去重比对参与者并保留逐击目标序列；精准指纹纳入第三方夹击、第三方擒抱与相关对象 `worldTime` 计时变化，`selfTarget` 单独校验施法资格/位置/槽位/CL/DC；破隐/专注/姿态特批模态弹窗移出全局 `turnWrite` 锁且取消不占位支持再批；治疗卡重算复核 `undead` 变更（转手裁）并按当前伤病快照重建不覆盖挂卡期新增异常（另修同值草案空更新跳过、真拒写仍报错）；手工结案与删消息解绑不再阻塞 20 场归档，离线孤立草案支持正式 GM 核对显式处置；
+  - `P16.8B-M1`～`M5`：`chargeState()`/`reservation()` 放行经 GM 签发的 `issuedSummon` 召唤物；`owner()` 对随从同步校验主人 `OWNER` 权限与 `!link.suspended`；`assist` 法术（如油腻术）豁免改判失败清除 `magic.end` 防 `prone` 提前过期；被挤出 20 场战报保留 `finalPhase` 映射导出已撤回事件为 `undone`；危害内存索引读取失败保留重建任务并有限退避、事件唤醒恢复；
+  - `P16.8B-L1`～`L5`：自动受理刷新消息清死按钮；拒绝无类型无骰固定扣血申请（旧收据仍可撤回）；`B05` 补齐真实 `commit()`/`reverse()` 集成回归；意图改静态导入消除 `vite build` 告警；对齐验收说明；版本统一 `1.4.35`（兼容 `1.4.34`，独立样板 `1.0.0`，核心生物 `1.1.0` + `minimum: "1.4.30"`），新增 `RELEASE_NOTES_v1.4.35.md`，未触碰 `P17`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 89 个测试文件、**3,251 项全部通过**（较 `v1.4.34` 新增 41 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端 8 组全场景回放通过（临时服/浏览器/目录已清）；Gemini 4 Neon 独立只读复核 16 项及追加修复未见残留问题。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [需返工] v1.4.34 · P16.8B-MultiplayerAndLocks（玩家自治 + 聊天卡/治疗改判 + 跨模块死锁解除 + B05 五轮对账）
 - **交付版本**：`v1.4.34`（基于 `4c9451c`；请用 `git diff 4c9451c..HEAD` 核验）

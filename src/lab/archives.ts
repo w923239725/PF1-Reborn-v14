@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { chronicleReview } from "../chronicle/service";
-import { cardRecords, ledger, opsRecord, pruneCombatPrivate } from "../economy/ledger";
+import { cardRecords, combatPrivate, ledger, opsRecord, pruneCombatPrivate } from "../economy/ledger";
 import { requireDirector, report, scope, writerEpoch } from "./authority";
 import type { Combat, Event } from "./battle-state";
-import { progress, readRecord } from "./card-record";
-import { pendingCards } from "./cards";
+import { cardRecordKeys, progress, readRecord, type CardEvent } from "./card-record";
+import { closeCardDraft, pendingCards } from "./cards";
 import { privateReceiptSnapshot, projectedLog, receiptEvent } from "./private-events";
 import { LabError } from "./settlement";
 import { digest } from "./stamp";
@@ -13,12 +13,18 @@ import { turnWrite } from "./turn";
 const limit=20;
 const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
 const phase=z.enum(["applying","done","undoing","undone","manual"]);
+const terminalPhase=z.enum(["done","undone","manual"]);
 const reportSchema=z.strictObject({
   combatId:id,gm:z.string().min(1),epoch:z.string().min(1),at:z.int().nonnegative(),resources:z.array(z.string()),
   events:z.array(z.strictObject({id,gm:z.string().min(1),round:z.int(),kind:z.string(),phase,summary:z.string()}))
 });
-const sealSchema=z.strictObject({combatId:id,receiptDigest:z.string().regex(/^[a-f0-9]{64}$/)});
+const sealSchema=z.strictObject({
+  combatId:id,receiptDigest:z.string().regex(/^[a-f0-9]{64}$/),
+  finalPhases:z.array(z.tuple([id,terminalPhase])).optional()
+});
 const schema=z.strictObject({version:z.literal(1),reports:z.array(reportSchema).max(limit),seals:z.array(sealSchema)});
+type ArchiveState=z.infer<typeof schema>;
+type FinalPhase=z.infer<typeof terminalPhase>;
 type Receipt=Awaited<ReturnType<typeof privateReceiptSnapshot>>[number];
 const unresolved=(state:Event["phase"])=>state==="applying" || state==="undoing";
 const say=(zh:string,en:string)=>/^(cn|zh)([-_]|$)/i.test(game.i18n.lang)?zh:en;
@@ -37,7 +43,8 @@ async function archiveRecord(guard:()=>string) {
   const raw=await opsRecord("archives");
   guard();
   const state=schema.parse(raw===null?{version:1,reports:[],seals:[]}:JSON.parse(raw));
-  if ([state.reports,state.seals].some(rows=>new Set(rows.map(r=>r.combatId)).size!==rows.length))
+  if ([state.reports,state.seals].some(rows=>new Set(rows.map(r=>r.combatId)).size!==rows.length) ||
+      state.seals.some(s=>s.finalPhases && new Set(s.finalPhases.map(([id])=>id)).size!==s.finalPhases.length))
     throw new LabError("Conflict");
   return {raw,state};
 }
@@ -57,36 +64,80 @@ function matchEvents(c:Combat,receipts:Receipt[]) {
   if (byId.size || events.some(e=>unresolved(phase.parse(e.phase)))) throw new LabError("Pending");
   return events;
 }
-function cardEvents(combatId:string,receipts:Receipt[],state:z.infer<typeof schema>) {
-  const c=liveCombat(combatId);
-  const archived=!c && state.seals.some(s=>s.combatId===combatId && s.receiptDigest===digest(receipts));
-  const phases=new Map((c?projectedLog(c):state.reports.find(r=>r.combatId===combatId)?.events??[])
-    .map(e=>[e.id,e.phase]));
+function verifiedSeal(combatId:string,receipts:Receipt[],state:ArchiveState) {
+  return receipts.length?state.seals.find(s=>s.combatId===combatId && s.receiptDigest===digest(receipts)):undefined;
+}
+function reportPhases(report:z.infer<typeof reportSchema>|undefined) {
+  const phases=new Map<string,FinalPhase>();
+  for (const e of report?.events??[]) {
+    const phase=terminalPhase.safeParse(e.phase);
+    if (phase.success) phases.set(e.id,phase.data);
+  }
+  return phases;
+}
+function recordedPhases(combatId:string,state:ArchiveState,seal:ReturnType<typeof verifiedSeal>) {
+  const phases=reportPhases(seal?state.reports.find(r=>r.combatId===combatId):undefined);
+  for (const [id,phase] of seal?.finalPhases??[]) phases.set(id,phase);
+  return phases;
+}
+function cardEvents(combatId:string,receipts:Receipt[],state:ArchiveState,c=liveCombat(combatId)):CardEvent[] {
+  const seal=c?undefined:verifiedSeal(combatId,receipts,state);
+  const phases=c?new Map(projectedLog(c).map(e=>[e.id,e.phase])):recordedPhases(combatId,state,seal);
   return receipts.flatMap(r=>{
     const event=receiptEvent(r);
     if (!event.card) return [];
     // A private reservation alone is not evidence that Combat.update succeeded.
-    const phase=phases.get(r.id)??(archived?event.phase:"applying");
+    const phase=phases.get(r.id)??(seal?"unknown":"applying");
     return [{...event,phase}];
   });
 }
-async function checkCards(combatId:string,guard:()=>string,log:Event[]) {
+function draftStatus(combatId:string,id:string,raw:string,log:CardEvent[],epoch:string,canClose:boolean) {
+  const r=readRecord(raw);
+  if (!r) throw new LabError("Uncertain");
+  if (r.state!=="review") return;
+  const related=log.filter(e=>e.card?.id===id);
+  const audit=progress(r,related);
+  if (!audit.remaining.length && !audit.unresolved && !audit.unknown) return;
+  return {id,gm:r.gm,epoch:r.epoch,written:audit.written,remaining:audit.remaining.length,uncertain:audit.uncertain,
+    closeToken:canClose?digest([epoch,combatId,id,raw,related]):undefined};
+}
+const canCloseDraft=(log:CardEvent[],c:Combat|undefined)=>
+  !log.some(e=>e.phase!=="unknown" && unresolved(e.phase)) && !(c && projectedLog(c).some(e=>unresolved(e.phase)));
+async function checkCards(combatId:string,guard:()=>string,log:CardEvent[],c=liveCombat(combatId)) {
   guard();
   const count=await pendingCards(combatId);
   guard();
   if (!Number.isSafeInteger(count) || count<0) throw new LabError("Uncertain");
   // A frozen review draft may no longer be actionable, but still needs a GM disposition.
   const records=await cardRecords(combatId);
-  guard();
+  const epoch=guard(),canClose=canCloseDraft(log,c);
   const drafts=Object.entries(records).flatMap(([id,raw])=>{
-    const r=readRecord(raw);
-    if (!r) throw new LabError("Uncertain");
-    if (r.state!=="review") return [];
-    const audit=progress(r,log.filter(e=>e.card?.id===id));
-    return audit.remaining.length || audit.uncertain?
-      [{id,gm:r.gm,epoch:r.epoch,written:audit.written,remaining:audit.remaining.length,uncertain:audit.uncertain}]:[];
+    const status=draftStatus(combatId,id,raw,log,epoch,canClose);
+    return status?[status]:[];
   });
   return {open:Math.max(count,drafts.length),drafts};
+}
+
+export async function closeArchiveDraft(combatId:string,messageId:string,token:string) {
+  const guard=guardWriter();
+  id.parse(combatId);
+  id.parse(messageId);
+  await turnWrite(async()=>{
+    const {state}=await archiveRecord(guard);
+    const raw=(await cardRecords(combatId))[messageId];
+    const receipts=forCombat(await privateReceiptSnapshot(),combatId);
+    const epoch=guard(),c=liveCombat(combatId);
+    const log=cardEvents(combatId,receipts,state,c);
+    if (!canCloseDraft(log,c)) throw new LabError("Pending");
+    if (!raw) throw new LabError("Conflict");
+    const record=readRecord(raw);
+    const latest=record && draftStatus(combatId,messageId,raw,log,epoch,true)?.closeToken;
+    if (!record || !latest || latest!==token) throw new LabError("Conflict");
+    await closeCardDraft(combatId,messageId,record,"discarded",c);
+    guard();
+    const message=game.messages.get(messageId);
+    if (message?.isContentVisible) void ui.chat.updateMessage(message).catch(report);
+  });
 }
 async function noOpenCards(combatId:string,guard:()=>string) {
   const {state}=await archiveRecord(guard);
@@ -123,8 +174,21 @@ export async function saveBattleArchive(c:Combat,resources:()=>string[],expected
   const unchanged=()=>digest([encounter(),resources()])===digest([next.events,next.resources]);
   const liveReceiptIds=new Set(all.map(r=>r.combatId));
   const reports=[next,...state.reports.filter(r=>r.combatId!==c.id)].slice(0,limit);
-  const seals=state.seals.filter(s=>s.combatId!==c.id && liveReceiptIds.has(s.combatId));
-  if (receipts.length) seals.push({combatId:c.id,receiptDigest:digest(receipts)});
+  const phasesFor=(rows:Receipt[],report:z.infer<typeof reportSchema>)=>{
+    const phases=reportPhases(report);
+    return rows.flatMap(({id}):[string,FinalPhase][]=>{
+      const phase=phases.get(id);
+      return phase?[[id,phase]]:[];
+    });
+  };
+  const seals=state.seals.filter(s=>s.combatId!==c.id && liveReceiptIds.has(s.combatId)).map(s=>{
+    if (s.finalPhases) return s;
+    const report=state.reports.find(r=>r.combatId===s.combatId);
+    if (!report) return s;
+    const rows=forCombat(all,s.combatId);
+    return s.receiptDigest===digest(rows)?{...s,finalPhases:phasesFor(rows,report)}:s;
+  });
+  if (receipts.length) seals.push({combatId:c.id,receiptDigest:digest(receipts),finalPhases:phasesFor(receipts,next)});
   await noOpenCards(c.id,guard);
   if ((await archiveRecord(guard)).raw!==raw) throw new LabError("Conflict");
   if (!unchanged()) throw new LabError("Conflict");
@@ -144,16 +208,19 @@ async function exportSnapshot(combatId:string,guard:()=>string) {
   const report=state.reports.find(r=>r.combatId===combatId)??null;
   const seal=state.seals.find(s=>s.combatId===combatId);
   if (!report && !receipts.length) throw new LabError("Unavailable");
-  const receiptDigest=digest(receipts);
-  return {report,receipts,token:digest([epoch,combatId,report,receipts,seal]),
-    verified:receipts.length>0 && seal?.receiptDigest===receiptDigest};
+  const verified=!!verifiedSeal(combatId,receipts,state);
+  const c=liveCombat(combatId);
+  const phases=c?new Map(projectedLog(c).filter(e=>e.private).map(e=>[e.id,e.phase])):
+    recordedPhases(combatId,state,verified?seal:undefined);
+  const finalPhases=receipts.map(r=>phases.get(r.id)??"unknown");
+  return {report,receipts,finalPhases,token:digest([epoch,combatId,report,receipts,seal,finalPhases]),verified};
 }
 
 export async function archiveExport(combatId:string) {
-  const {report,receipts,token,verified}=await exportSnapshot(combatId,guardWriter());
+  const {report,receipts,finalPhases,token,verified}=await exportSnapshot(combatId,guardWriter());
   return {token,verified,file:JSON.stringify({
     version:1,private:true,combatId,report,verified,
-    receipts:receipts.map(r=>{receiptEvent(r);return {id:r.id,event:JSON.parse(r.raw) as unknown};})
+    receipts:receipts.map((r,i)=>({id:r.id,finalPhase:finalPhases[i],event:receiptEvent(r)}))
   },null,2)};
 }
 
@@ -203,15 +270,19 @@ export async function handoffCombat() {
   const guard=guardWriter();
   const {state}=await archiveRecord(guard);
   const all=await privateReceiptSnapshot();
+  const store=await combatPrivate();
+  const draftCombats=cardRecordKeys(store).flatMap(({combatId,messageId})=>
+    readRecord(store[`card_${combatId}_${messageId}`])?.state==="review"?[combatId]:[]);
+  guard();
   const combats:Combat[]=[...game.combats];
   if (game.combat && !combats.includes(game.combat)) combats.push(game.combat);
   const result=[];
-  for (const combatId of new Set([...combats.map(c=>c.id),...all.map(r=>r.combatId)])) {
+  for (const combatId of new Set([...combats.map(c=>c.id),...all.map(r=>r.combatId),...draftCombats])) {
     const c=combats.find(c=>c.id===combatId);
     const flags=c?projectedLog(c):[];
     const receipts=forCombat(all,combatId);
-    const archived=!c && state.seals.some(s=>s.combatId===combatId && s.receiptDigest===digest(receipts));
-    const recorded=archived?state.reports.find(r=>r.combatId===combatId)?.events:undefined;
+    const seal=c?undefined:verifiedSeal(combatId,receipts,state);
+    const recorded=recordedPhases(combatId,state,seal);
     const privateRows=new Map(receipts.map(r=>[r.id,r]));
     const rows=[...new Set([...flags.map(e=>e.id),...privateRows.keys()])].map(id=>{
       const projection=flags.find(e=>e.id===id);
@@ -223,8 +294,8 @@ export async function handoffCombat() {
         return {id:change.id,status:!actor || actor.uuid!==change.uuid?"unknown":
           mark==="done"?"written":mark==="undone"?"reversed":mark==null?"unwritten":"unknown"};
       })??[];
-      return {id,gm:e?.gm??projection?.gm,phase:projection?.phase??recorded?.find(r=>r.id===id)?.phase,
-        projection:projection?"written":archived?"archived":c?"unwritten":"unknown",
+      return {id,gm:e?.gm??projection?.gm,phase:projection?.phase??recorded.get(id)??(seal?"unknown":undefined),
+        projection:projection?"written":seal?"archived":c?"unwritten":"unknown",
         privateReceipt:raw?"written":projection?.private?"unwritten":"n/a",health,
         other:!!(e?.magic || e?.trap || e?.formBatch || e?.cost || e?.technique || e?.order || e?.uses?.length)};
     });
@@ -378,12 +449,12 @@ function mount(root:HTMLElement,signal:AbortSignal,check:()=>boolean,authorize:(
       }
     } catch (error) {unavailable(inventory,error);}
     if (!check()) return;
-    const inspect=async(title:string,collect:()=>Promise<string[]>)=>{
+    const inspect=async(title:string,collect:(part:HTMLElement)=>Promise<string[]>)=>{
       const part=el("section");
       part.append(el("h4",title));
       inspection.append(part);
       try {
-        const lines=await collect();
+        const lines=await collect(part);
         if (check()) text(part,lines);
       } catch (error) {unavailable(part,error);}
     };
@@ -393,8 +464,23 @@ function mount(root:HTMLElement,signal:AbortSignal,check:()=>boolean,authorize:(
       reversed:say("已撤回","reversed"),conflict:say("冲突","conflict"),withdrawn:say("已隐藏撤回","withdrawn")
     };
     const state=(value:string)=>labels[value]??value;
-    await inspect(say("战斗收据与目标写入标记","Battle receipts and target write markers"),async()=>{
+    await inspect(say("战斗收据与目标写入标记","Battle receipts and target write markers"),async part=>{
       const battles=await handoffCombat();
+      if (check()) for (const battle of battles) for (const draft of battle.drafts) {
+        const token=draft.closeToken;
+        if (!token) continue;
+        part.append(buttons(`${say("结案待审卡","Close review draft")} ${draft.id} · ${battle.combatId}`,"close-draft",async()=>{
+          const confirmed=await foundry.applications.api.DialogV2.confirm({
+            window:{title:say("确认结案待审卡","Confirm closing review draft")},
+            content:`<p>${say("仅关闭此待审卡，不应用任何剩余项目，也不更改战斗记录。原骰和裁决保留供查账。",
+              "Close this review draft without applying any remaining results or changing the encounter. Original dice and rulings remain for audit.")}</p>`,
+            rejectClose:false
+          });
+          if (!confirmed || !check()) return;
+          await closeArchiveDraft(battle.combatId,draft.id,token);
+          if (check()) await refresh();
+        }));
+      }
       return battles.flatMap(c=>[`${c.combatId} · ${c.active?say("进行中","in progress"):say("未运行","not running")} · ${c.open} ${say("张未结卡","open cards")}`,
         ...c.drafts.map(d=>`${say("待处置卡","Pending card")} ${d.id} · GM ${d.gm} · ${d.epoch??"?"} · ${
           d.written} ${say("已生效","applied")} / ${d.remaining} ${say("未应用","remaining")} / ${d.uncertain} ${say("待核对","uncertain")}`),
