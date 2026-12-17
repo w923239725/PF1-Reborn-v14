@@ -1,6 +1,6 @@
 {
   "name": "pf1-reborn",
-  "version": "1.4.38",
+  "version": "1.4.39",
   "description": "Pathfinder 1e native rule system for Foundry VTT v14 with complete Core Rulebook catalog, declarative automation, GM adjudication and undo, offline cross-version world & adventure import, native multi-language Babele integration, and dark-gold fantasy UI.",
   "license": "GPL-3.0-or-later",
   "private": true,

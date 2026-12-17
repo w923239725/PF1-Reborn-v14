@@ -272,38 +272,95 @@ it.each(["recalculate","split"])("keeps a later damage ruling after an earlier m
   expect(finish.mock.calls.at(-1)[2]).toMatchObject({imageHits:["mirror"],changes:[{hp:-6}]});
 });
 
-it.each(["before preview","back during claim","back during persistence"])(
-  "prevents automatic commitment after target drift: %s",async step=>{
+it.each(["before preview","back during claim","back during persistence","back after ledger check"])(
+  "requires recalculation of a prebuilt attack after target drift: %s",async step=>{
     const f=fixture("auto"),{target}=opposedTarget(f);
     const hp=target.actor.system.hp;
-    const claim=vi.fn(async()=>{hp.value=step==="back during claim"?10:7});
+    const claim=vi.fn(async()=>{hp.value=step==="back during claim" || step==="back after ledger check"?10:7});
     f.turn.intent={id:"player",claim,verify:vi.fn()};
     const before=cardStamp(f.turn,"p",[target.id]);
-    if (step!=="back during persistence") hp.value=7;
-    else {
+    const make=amount=>({title:"Fixed roll",attack:true,size:2,refresh:()=>make(hp.value),build:(first,count)=>({
+      event:{source:"p",targets:[target.id],changes:[{id:target.id,hp:-amount}],
+        ...(step==="back after ledger check" && {magic:{grants:[]}})},
+      lines:Array.from({length:count},(_,i)=>({target:target.id,label:"Strike",rolls:"d20 17",
+        detail:`HP ${amount}`,damage:first+i===0?amount:0}))
+    })});
+    // The attack captures its inputs before the asynchronous roll, not at submission.
+    const plan=make(hp.value);
+    if (step==="back after ledger check") {
+      vi.spyOn(ledger,"ensureSettled").mockImplementationOnce(async()=>{hp.value=7});
+    } else if (step==="back during persistence") {
       const save=ledger.saveCardRecord;
       vi.spyOn(ledger,"saveCardRecord").mockImplementationOnce(async(...args)=>{await save(...args);hp.value=10;});
-    }
-    const make=amount=>({title:"Fixed roll",size:1,refresh:()=>make(hp.value),build:()=>({
-      event:{source:"p",targets:[target.id],changes:[{id:target.id,hp:-amount}]},
-      lines:[{target:target.id,label:"Strike",rolls:"d20 17",detail:`HP ${amount}`,damage:amount}]
-    })});
-    const previewHP=hp.value;
-    await submit(f.turn,before,make(previewHP));
+    } else hp.value=7;
+    await submit(f.turn,before,plan);
     expect(finish).not.toHaveBeenCalled();
     const record=()=>JSON.parse(privateCards.get(f.combat.id).m0);
-    expect(record().original[0]).toMatchObject({rolls:"d20 17",damage:previewHP});
-    if (step==="back during claim") {
-      expect(f.controls.applyCard).toBeUndefined();
-      await f.controls.refreshCard();
-      expect(record().lines[0]).toMatchObject({rolls:"d20 17",damage:10});
-    }
+    expect(record().original[0]).toMatchObject({rolls:"d20 17",damage:10});
+    const html=await f.render(game.messages.get("m0"));
+    expect(html.children[0].children.some(n=>n.textContent?.includes("Targets changed"))).toBe(true);
+    expect(f.controls.applyCard).toBeUndefined();
+    expect(f.controls.applyNext).toBeUndefined();
+    expect(f.controls.adjust).toBeUndefined();
+    const refresh=f.controls.refreshCard;
+    delete f.controls.refreshCard;
+    await refresh();
+    expect(f.controls.refreshCard).toBeUndefined();
+    expect(finish).not.toHaveBeenCalled();
+    expect(record().lines[0]).toMatchObject({rolls:"d20 17",damage:hp.value});
+    expect(record().original[0].damage).toBe(10);
     expect(f.controls.applyCard).toBeTypeOf("function");
+    expect(f.controls.applyNext).toBeTypeOf("function");
     await f.controls.applyCard();
     expect(finish).toHaveBeenCalledOnce();
     expect(finish.mock.calls[0][2].changes[0].hp).toBe(-hp.value);
     expect(claim).toHaveBeenCalledOnce();
   });
+
+it("keeps a prebuilt attack locked until its recalculation is saved, then rejects a stale retained button",async()=>{
+  const f=fixture(),{target}=opposedTarget(f),hp=target.actor.system.hp;
+  const before=cardStamp(f.turn,"p",[target.id]);
+  const make=amount=>({title:"Hit",size:1,refresh:()=>make(hp.value),build:()=>({
+    event:{source:"p",targets:[target.id]},lines:[{target:target.id,label:"Hit",damage:amount,detail:"d20 17"}]
+  })});
+  const plan=make(hp.value);
+  hp.value=7;
+  await submit(f.turn,before,plan);
+  vi.spyOn(ledger,"saveCardRecord").mockRejectedValueOnce(new LabError("Uncertain"));
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  await f.controls.refreshCard();
+  expect(ui.notifications.error).toHaveBeenCalledWith("Reborn.Lab.Uncertain");
+  expect(f.controls.applyCard).toBeUndefined();
+  await f.controls.refreshCard();
+  const apply=f.controls.applyCard;
+  expect(apply).toBeTypeOf("function");
+  hp.value=6;
+  await apply();
+  expect(ui.notifications.error).toHaveBeenLastCalledWith("Reborn.Lab.StaleTurn");
+  expect(finish).not.toHaveBeenCalled();
+});
+
+it.each(["chat","auto"])("leaves a stale non-refreshable %s spell for handoff or discard only",async policy=>{
+  const f=fixture(policy),{target}=opposedTarget(f);
+  const claim=vi.fn(async()=>{});
+  f.turn.intent={id:"player",claim,verify:vi.fn()};
+  const before=cardStamp(f.turn,"p",[target.id]),amount=target.actor.system.hp.value;
+  const plan={title:"Spell",size:1,build:()=>({
+    event:{source:"p",targets:[target.id],magic:{grants:[]},changes:[{id:target.id,hp:-amount}]},
+    lines:[{target:target.id,label:"Hit",damage:amount,detail:"Original d20 16"}]
+  })};
+  target.actor.system.hp.value=7;
+  await submit(f.turn,before,plan);
+  await f.render(game.messages.get("m0"));
+  await f.controls.applyCard?.();
+  expect(finish).not.toHaveBeenCalled();
+  expect(Object.keys(f.controls).sort()).toEqual(["discardCard","manualCard"]);
+  foundry.applications={api:{DialogV2:{confirm:async()=>true}}};
+  await f.controls.manualCard();
+  expect(JSON.parse(privateCards.get(f.combat.id).m0)).toMatchObject({state:"manual",first:0,original:[{damage:10}]});
+  expect(claim).toHaveBeenCalledOnce();
+  expect(finish).not.toHaveBeenCalled();
+});
 
 it("keeps original dice for manual refresh when the target changes during an auto claim",async()=>{
   const f=fixture("auto"),{target}=opposedTarget(f);
