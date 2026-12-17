@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.34** | **P16.8B-MultiplayerAndLocks** | 跨阶段一致性清零下篇（多人战斗自治 + 聊天卡抗微移与治疗改判 + 跨模块死锁解除与首跑 `B05` 五轮对账）：玩家 HUD/角色卡意图自治通道（切武器/姿态/单打含关联 Boss/全力/施法/特技/资源池/延迟预备/结束回合，严守 GM 单写锁与单审批）、开放关联 Boss 与 `masterLink` 伙伴/`issuedSummon` 召唤物攻击、世界×个人自动化降级上限；聊天卡精准指纹抗旁观者微移与 `combatPrivate` 草案持久化、治疗法术绿字预览与改判防反扣血、共享原骰事实改判与全力换目标及超时查账；拆分 `containerId`/`appraiserId` 解除未鉴定跨人/宝箱死锁与密封转交、变形跨图保留与仅活动场景冲突校验、召唤物踩陷阱与 50 异图零账本读场景内存索引、限次奇物与商贸货转手保真、GM 交接/20 场归档/编年史跨设备去噪与生产除“测试”字样；完成 `B05` 固定五轮手算对账（91→91→79→71→66） | 87 文件 / 3,210 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
+| **v1.4.34** | **P16.8B-MultiplayerAndLocks** | 跨阶段一致性清零下篇（多人战斗自治 + 聊天卡抗微移与治疗改判 + 跨模块死锁解除与首跑 `B05` 五轮对账）：玩家 HUD/角色卡意图自治通道（切武器/姿态/单打含关联 Boss/全力/施法/特技/资源池/延迟预备/结束回合，严守 GM 单写锁与单审批）、开放关联 Boss 与 `masterLink` 伙伴/`issuedSummon` 召唤物攻击、世界×个人自动化降级上限；聊天卡精准指纹抗旁观者微移与 `combatPrivate` 草案持久化、治疗法术绿字预览与改判防反扣血、共享原骰事实改判与全力换目标及超时查账；拆分 `containerId`/`appraiserId` 解除未鉴定跨人/宝箱死锁与密封转交、变形跨图保留与仅活动场景冲突校验、召唤物踩陷阱与 50 异图零账本读场景内存索引、限次奇物与商贸货转手保真、GM 交接/20 场归档/编年史跨设备去噪与生产除“测试”字样；完成 `B05` 固定五轮手算对账（91→91→79→71→66） | 87 文件 / 3,210 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.33** | **P16.8A-CoreConsistency 特批定向补丁** | 按监督会话特批严格限定闭环 `P16.8A-R3-H1`（关追踪攻击遇任何战斗池/神导术消耗源在审前与落盘前均转 `Manual` 手裁，共享回执严格白名单剔除 `uses`/`tactics`/私有事件键并整条替换清除旧回执残留）、`P16.8A-R3-M1`～`M3`（非当前行动者未提交防御姿态与擒抱目标均停下手裁、审批期间复核目标生物类型/亚种/亡灵/绑定特征变化拦截 `Conflict`）及 `P16.8A-R3-L1`～`L2`（过期按轮召唤入新遭遇后显式 `dismiss` 报 `Conflict`、零实损补封死分支与 `plan()` `newSeal` 契约一致可达）（新增 14 项回归） | 85 文件 / 3,156 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 已验收封板 |
 | **v1.4.32** | **P16.8A-CoreConsistency 复审补丁** | 闭环 `v1.4.31` 复审全部 10 项：`P16.8A-R2-H1`（关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及撤回，旧回执无法对称表达的制裁首击与未提交防御姿态明确停下手裁）、`P16.8A-R2-M1`～`M6`（按 `b.round === undefined` 统一区分按秒变形批次并保护脱战跳过/扎营/新遭遇、`drainClock()` 冻结失败窗口 + 有界批处理最多 8 窗口 + 回拨安全重扫、`minimumNonlethal` 清 `m1Head` 并监听 `nonlethal`/`stable`/`dead`、战外/关追踪真实掉血解除稳定并对称撤回、`treat()` 创建事件预设 `e.private = true` 杜绝战报泄露、关追踪豁免与当前行动者倒地解耦）及 `P16.8A-R2-L1`～`L3`（新增 30 项回归） | 85 文件 / 3,142 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.31** | **P16.8A-CoreConsistency 返工** | 闭环 `v1.4.30` 审查指出的全部 `P16.8A-H1`～`H5`（战斗防死结界回归单一真源移除墙钟比较、`castingIssue()` 纳入 `passiveConditions(a)` 昏迷/震慑、`time/panel.ts` 原生推进区间写完出队且单条失败不阻塞后续、战外/关追踪玩家回执持久化并对称撤回 `minimumNonlethal` 与 `survival.dead`、`pf1-reborn-creatures-core` 升至 `1.1.0` 且 `minimum: "1.4.30"`）、`P16.8A-M1`～`M8`（战外按秒变形纳入受控跳过与扎营豁免、`printedProfiles()` 透传 `ability`、`restRisk()` 纳入按轮毒药、NPC/魔宠/伙伴措手不及 AC 保留敏伤罚值、DR 去重与 17 条超限双语阻断、旧 `bond` 按真实伤情差额同步、关追踪确认豁免走私有战斗记录、战内召唤提交前落中间阶段防删战斗误返位）及 `P16.8A-L1`/`L2`/`L4`（新增 45 项回归及 14.360 八组双端真机复验；`L3` 留归 `P16.8B`） | 85 文件 / 3,112 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
@@ -89,7 +89,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.34 · P16.8B-MultiplayerAndLocks（玩家自治 + 聊天卡/治疗改判 + 跨模块死锁解除 + B05 五轮对账）
+### [需返工] v1.4.34 · P16.8B-MultiplayerAndLocks（玩家自治 + 聊天卡/治疗改判 + 跨模块死锁解除 + B05 五轮对账）
 - **交付版本**：`v1.4.34`（基于 `4c9451c`；请用 `git diff 4c9451c..HEAD` 核验）
 - **交付范围**：
   1. **玩家战斗意图自治通道 + 关联 Boss/伙伴攻击 + 单审批与自动化上限（`AUD-DEC-02`/`AUD-BUG-03`/`A05`/`A06`）**：普通玩家可由底部 HUD 与角色卡发起切武器/姿态/单打含关联 Boss/全力/施法/特技/职业资源池/延迟预备/结束回合意图，指定在线正式 GM 单写锁权威重算并落账（零跨角色直写、零私密泄露）；放行关联 Boss、玩家 `OWNER` 伙伴与 `issuedSummon` 召唤物；常规攻击与标准动作合并单次审批；世界 `auto` 绝不越过个人 `manual`/`assisted`；
@@ -99,7 +99,31 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 87 个测试文件、**3,210 项全部通过**（较 `4c9451c` 新增 54 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端实机全场景通过（含 `B05` 五轮、`B01`/`B02`/`B04`/`B07`/治疗 9→22/跨人鉴定/变形跨图/50 异图零读取/交接与 21 场留 20 场；临时服/浏览器/目录已清）；Gemini 4 Neon 首轮指出 2 High + 1 Medium 均已修复并复核关闭。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `4c9451c..6e84340`，80 文件 +4,457/-702；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=2 npm test` 87 文件 / 3,210 项、`build`、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，清单对齐 `1.4.34`、`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用触发 HTTP 422 内容过滤，经中性软件工程措辞第 1 次补调后**完整交付独立报告**（意见：不通过，指出 4 High / 5 Medium / 1 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：不通过，指出 3 High / 3 Medium / 2 Low）；
+    - 经主管逐条核验源码仲裁，共确认 **`0 Critical / 6 High / 5 Medium / 5 Low`**，未达 `0 Critical / 0 High / 0 Medium` 封板门槛。
+  - **已确认通过的板块**：未鉴定物品 `containerId`/`appraiserId` 拆分与密封转交撤回、变形跨图传送门多格占格检查与 `unique()` 活动场景限定、限次奇物实例追踪与商贸货 `tradeGood` 白名单、GM 交接 `writerEpoch()` 与编年史跨设备持久化去噪、生产除“测试”字样、`B05` 五轮手算对账（`91→91→79→71→66`）及防返工/版本边界均通过。
+  - **High（6 项，均须封板前闭环）**：
+    1. **`P16.8B-H1`（`targetsFor()` 在 `tokenVision` 场景硬依赖 GM 端 `vision.fov`，导致常规开视野地图、召唤物及跨墙 `delay` 意图一律被拒单）**：`src/lab/intents.ts:57-67, 110, 195`、`src/forms/execute.ts:189` — `targetsFor()` 在 GM 端要求 `turn.token.object?.vision?.fov?.contains(pos.x, pos.y)`。普通 GM 视角未选中当前玩家棋子时 `vision.active` 为假、GM 签发召唤物未启 `sight.enabled` 致 `vision` 恒为空、`delay` 复用 `targetsFor()` 导致先攻表公开但墙后的目标均被 `Blocked`。请对 `delay` 单独核验公开先攻表，不走 `fov`；对攻击/法术/能力在 `vision?.active` 为真时用 `fov`，否则回退几何视线 `evidence()` + `publicParticipant` + `!unseen`（必要时置 `approval = true` 交 GM 复核）。
+    2. **`P16.8B-H2`（多目标全力攻击重复分配目标如 `[A, B, A, B]` 必然触发 `StaleTurn`）**：`src/lab/actions.ts:74-88`、`src/lab/volley.ts:247-248, 300-302`、`src/lab/cards.ts:203-209` — `volley.ts:247` 将未去重击序 `[A, B, A, B]` 传给 `cardStamp()`，而 `build()` 第 300 行去重为 `[A, B]`，`cards.ts:207-209` 重算 `now` 与 `before` 的 `selection` 及 `refs.length` 必不等导致恒抛 `StaleTurn`。请向 `cardStamp()` 统一传入去重后的参与者 ID 集合，另存逐击目标序列。
+    3. **`P16.8B-H3`（聊天结算卡精准指纹漏检夹击盟友、第三方擒抱方与 `worldTime` 计时变化，且 `selfTarget` 绕过施法者失能/参数过期校验）**：`src/lab/card-snapshot.ts:12-52`、`src/lab/cards.ts:154, 272-292`、`src/lab/outcomes.ts:95-110`、`src/spells/cast.ts:531-549` — ① `snapshot()` 未覆盖第三方夹击状态、第三方擒抱 `activeHold()` 与相关对象 `visibleTimers(a)` 随 `worldTime` 到期，挂卡期变动仍判 `"ready"` 盲写过时修正；② `compare()` 第 50 行 `!before.selfTarget` 放过施法者自目标时的位置/槽位/CL/DC 变化甚至被打至昏迷，重算仍沿用旧 `spellInput` 落账自疗。请在 `snapshot()` 纳入每对 `flank`、相关对象 `activeHold()` 与 `visibleTimers(a)`（保持不纳旁观者坐标/背包），并对 `selfTarget` 拆分施法者资格/参数快照（变动一律 `"expired"`）。
+    4. **`P16.8B-H4`（`settleIntent()` 持有全局非排队 `turnWrite` 锁期间等待 GM 模态弹窗，且取消时已永久消耗请求凭据）**：`src/lab/intents.ts:132-160`、`src/spells/cast.ts:121-126, 273`、`src/lab/volley.ts:249` — 玩家提交受威胁施法或破隐攻击意图时，`intents.ts:152-160` 在 `turnWrite` 内调用 `volley()` / `castRequested()` 弹出 `confirm`/`input`，全程阻塞全服所有并发写（含陷阱重试耗尽），且第 136 行提前占位 `intentReceipts.${m.id}` 导致 GM 取消后该条消息永久不可再核准。请将人机交互移至 `turnWrite` 外，确认后再加锁重验并落盘。
+    5. **`P16.8B-H5`（治疗法术卡「保留原骰重算」未复核目标是否已变为不死生物，且回填旧 `care.after` 会覆盖挂卡期新增伤病）**：`src/spells/cast.ts:531-556`、`src/lab/outcomes.ts:62-68, 95-109, 128-136` — 治疗刷新直接按 `row.healingRoll` 调 `applyHealing()`，未校验 `live.magic.undead` 变更（正能量会误治疗新转不死生物）；且 `outcomes.ts:98-102` 复制 `old.care.after.abilityDamage`/`afflictions` 会静默抹掉挂卡后新增的属性伤或毒病。请复查目标生命类型（变更需接触/豁免则转 `Manual`），普通治疗严禁回填旧 `care.after` 无关伤病字段。
+    6. **`P16.8B-H6`（手动关闭中断事件后聊天卡隐藏处置按钮，但归档仍视 `review + uncertain` 为未结卡导致永久无法归档）**：`src/lab/card-record.ts:71-81`、`src/lab/cards.ts:544-567`、`src/lab/archives.ts:73-95` — `closeManually()` 置 `phase: "manual"` 后 `progress()` 记入 `uncertain` 且 `remaining` 为空，`cards.ts:545` 仅在 `remaining.length > 0` 时显示移交/废弃按钮，而 `archives.ts:84` 仍以 `audit.uncertain` 阻断 `saveBattleArchive()`（删除待审消息亦产生孤立草案）。请同步处理 `uncertain` 草案与孤立草案的显式关闭处置入口（保留审计记录，解除归档死锁）。
+  - **Medium（5 项，均须封板前闭环）**：
+    1. **`P16.8B-M1`（`chargeState()` 与 `reservation()` 遗漏 `!issuedSummon(p.token)` 阻断玩家召唤物结算特技/法术）**：`src/lab/capacity.ts:103-105`、`src/spells/resources.ts:13-16` — 入口已放行 `issuedSummon`，但提交资源校验仍硬拒 `(!p.token.actorLink && actor.hasPlayerOwner)` 抛 `Conflict`。请两处补齐 `&& !issuedSummon(p.token)`。
+    2. **`P16.8B-M2`（`intents.ts:owner()` 对 `masterLink`/`bond` 随从未校验主人 `OWNER` 权限与 `!link.suspended`）**：`src/lab/intents.ts:49-56` — 仅调 `disclosed(a, user)`（只检主人 `OBSERVER`），在随从改绑、主人撤权或暂停态下仍允许旧玩家提交意图。请与 `followers.ts:126` 对齐，强制 `!link.suspended && !!game.actors.get(link.master)?.testUserPermission(user, "OWNER")`。
+    3. **`P16.8B-M3`（`assist` 法术由豁免成功改判失败时未清除 `magic.end`，导致 `prone` 提前自动过期）**：`src/spells/cast.ts:264, 418-423, 539-563` — `cast.ts:562` 仅对 `linked` 删除 `magic.end`，未覆盖 `r.kind === "assist" && r.onFailedSave`（如 *Grease*）。请一并清除 `magic.end`。
+    4. **`P16.8B-M4`（战报被第 21 场挤出 20 场窗口后，导出底层收据缺失最终阶段映射，已撤回事件显示为 `done`）**：`src/lab/archives.ts:60-70, 125-127, 152-157` — 淘汰战报后仅剩 `seals` 摘要，底层私账原始事件仍为 `done`。请为保留收据的场次保存精简 `[eventId, finalPhase]` 映射并在导出时附带最终裁决阶段。
+    5. **`P16.8B-M5`（危害内存索引读取重试耗尽后调用 `remove()` 并清出 `dirty`，不再安排重建致陷阱静默失效）**：`src/core/hazard-store.ts:94-123, 129-158` — 私账持续占用超 ~5 秒失败后即移除绑定且无后续恢复调度。请区分“确认无绑定”与“加载失败待重建”，保留失败态并安排有界退避重建。
+  - **Low（5 项，建议顺手收敛）**：
+    1. **`P16.8B-L1`**：`src/lab/intents.ts:200-224` `createChatMessage` 自动受理后未调用 `ui.chat.updateMessage(m)`，与渲染竞态可能残留报 `Duplicate` 的死「核准」按钮。
+    2. **`P16.8B-L2`**：`src/lab/foundry.ts:102` 拦截旧 2 HP 无 `kind` 请求依赖 `game.settings.storage` 启发式，建议彻底清理生产中遗留 `testLoss` 分支。
+    3. **`P16.8B-L3`**：`tests/multiplayer-locks.test.mjs:149-184` `B05` 单测用局部变量模拟撤回与能力余量，建议补充经真实 `commit()`/`reverse()` 的集成回归。
+    4. **`P16.8B-L4`**：`vite build` 提示 `src/lab/intents.ts` 被 `actions.ts`/`foundry.ts` 无效动态导入，可改为静态导入消除构建告警。
+    5. **`P16.8B-L5`**：`docs/p16.8b-multiplayer-locks-acceptance.md:3` 文案“未改复审台账”与实际新增 `docs/review-ledger.md` 不符，顺手修正。
 
 ---
 
