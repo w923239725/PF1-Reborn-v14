@@ -223,6 +223,7 @@ async function cleanLocales(actor?: Actor) {
   if (!game.user.isGM || game.settings?.get(localeScope, "labGM") !== game.user.id) return;
   const entries=game.settings.get(localeScope,"locales");
   const docs=new Map<string,Actor|undefined>();
+  const failed=new Set<string>();
   const keys=new Set(Object.values(entries).flatMap(rows=>Object.keys(rows)));
   for (const key of keys) {
     const target=actorLocaleTarget(key);
@@ -230,8 +231,14 @@ async function cleanLocales(actor?: Actor) {
     const pack=game.packs.get(target.pack);
     if (!pack) continue;
     const id=actorLocaleKey(target.pack,target.id)!;
-    if (docs.has(id)) continue;
-    docs.set(id,actor??await getLocaleActor(pack,target.id));
+    if (docs.has(id) || failed.has(id)) continue;
+    try {
+      docs.set(id,actor??await getLocaleActor(pack,target.id));
+    } catch (error) {
+      // A failed read is not evidence that the document was removed.
+      failed.add(id);
+      console.warn("PF1 Reborn | Skipping unreadable Actor during locale cleanup",id,error);
+    }
   }
   if (!docs.size) return;
   const remove=(key:string)=>{
@@ -264,21 +271,40 @@ export function initActorLocales() {
   localeSnapshot = undefined;
   // Coalesce overlapping document hooks into a fresh scan. Never queue a
   // stale settings patch behind another writer.
-  let cleaning=false,dirty=false;
-  const forgetSealed=(actor?:Actor)=>{
+  const maxConflicts=8;
+  let cleaning=false,dirty=false,conflicts=0;
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const forgetSealed=async(actor?:Actor)=>{
     if (actor && !packOf(actor) || !game.user.isGM || game.settings.get(localeScope,"labGM")!==game.user.id) return;
+    if (timer!==undefined) return; // The scheduled scan already covers every actor.
     if (cleaning) {dirty=true;return;}
+    if (conflicts>=maxConflicts) {
+      conflicts=0;
+      actor=undefined;
+    }
     cleaning=true;
-    void cleanLocales(actor).catch(error=>{
-      if (error instanceof LabError && error.code==="Conflict") dirty=true;
-      else console.warn("PF1 Reborn | Could not remove sealed Actor translations",error);
-    }).finally(()=>{
-      if (!dirty) {cleaning=false;return;}
-      setTimeout(()=>{
-        cleaning=dirty=false;
-        forgetSealed();
-      },50);
-    });
+    try {
+      await cleanLocales(actor);
+      conflicts=0;
+    } catch (error) {
+      if (error instanceof LabError && error.code==="Conflict") {
+        conflicts++;
+        dirty=conflicts<maxConflicts;
+        if (!dirty) console.warn("PF1 Reborn | Locale cleanup paused after repeated write conflicts",conflicts);
+      } else {
+        conflicts=0;
+        console.warn("PF1 Reborn | Could not remove sealed Actor translations",error);
+      }
+    } finally {
+      cleaning=false;
+      if (dirty) {
+        dirty=false;
+        timer=setTimeout(()=>{
+          timer=undefined;
+          void forgetSealed();
+        },conflicts?Math.min(5000,50*2**(conflicts-1)):50);
+      }
+    }
   };
   Hooks.on("closeApplicationV2", app => {
     const view = views.get(app);

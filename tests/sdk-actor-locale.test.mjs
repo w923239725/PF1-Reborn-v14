@@ -49,6 +49,66 @@ async function preview(sources, value = {}, pick) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("P16BR3 skips one unreadable document without losing its rows or blocking the next cleanup",async()=>{
+  const {state,pack,bear}=setup();
+  const hooks=new Map();
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
+  initActorLocales();
+  const retained={[actorKey("wolf")]:{name:"Wolf"},[actorKey("wolf","howl")]:{name:"Howl"}};
+  state.locales={cn:{...retained,[actorKey("bear")]:{name:"Bear"}}};
+  bear.system.secret=true;
+  pack.getDocument.mockImplementation(async id=>{
+    if(id==="wolf")throw Error("Read failed");
+    return bear;
+  });
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    hooks.get("ready")();
+    await vi.waitFor(()=>expect(state.locales).toEqual({cn:retained}));
+    expect(pack.getDocument.mock.calls.map(([id])=>id)).toEqual(["wolf","bear"]);
+    expect(warn).toHaveBeenCalledOnce();
+  } finally {warn.mockRestore();}
+});
+
+it("P16BR3 backs off on a busy writer, stops after eight conflicts and resumes on a new event",async()=>{
+  const {state,pack,wolf,bear,set}=setup();
+  const hooks=new Map();
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.set(key,fn)});
+  initActorLocales();
+  state.locales={cn:{[actorKey("wolf")]:{name:"Wolf"}}};
+  wolf.system.secret=true;
+  vi.useFakeTimers();
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  try {
+    await turnWrite(async()=>{
+      hooks.get("ready")();
+      await vi.advanceTimersByTimeAsync(0);
+      let reads=1;
+      for(const wait of [50,100,200,400,800,1600,3200]) {
+        hooks.get("updateActor")(wolf);
+        hooks.get("updateActor")(bear);
+        expect(vi.getTimerCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(wait-1);
+        expect(pack.getDocument).toHaveBeenCalledTimes(reads);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(pack.getDocument).toHaveBeenCalledTimes(++reads);
+      }
+      expect(warn).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(pack.getDocument).toHaveBeenCalledTimes(8);
+      expect(set).not.toHaveBeenCalled();
+      hooks.get("updateActor")(bear);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(state.locales).toEqual({});
+    expect(vi.getTimerCount()).toBe(0);
+    expect(warn).toHaveBeenCalledOnce();
+  } finally {warn.mockRestore();vi.useRealTimers();}
+});
+
 it.each(["private","trusted","secret","item"])("P16BR1 purges stored %s translations in preview and on cold start",async mode=>{
   const {state,pack,wolf,howl,set}=setup();
   const actor=actorKey("wolf"),item=actorKey("wolf","howl");

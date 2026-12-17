@@ -111,6 +111,48 @@ function fixture(hero=null,spellSlots={}) {
   return {a,raw,gm,player,other,pack,source,notices,whisper,fromUuid,embedded,dispatch,drag,native,listen,packs,card};
 }
 
+it.each([
+  ["feat","shadowed"],["gear","shadowed"],["feat","old source"],["feat","private"],["spell","private"],
+  ["feat","GM exception"]
+])("P16BR3 checks a world %s against its registered pack and all sheet readers: %s",async(type,mode)=>{
+  const f=fixture(build("wizard")),stops=[];
+  game.modules=new Map();
+  const contentId="original--sample";
+  const install=(sourcePack,id,priority)=>{
+    const collection=`${sourcePack}.items`;
+    f.pack(collection,mode!=="private").collection=collection;
+    game.modules.set(sourcePack,{active:true});
+    const label={name:"Example",description:"Private pack description"};
+    stops.push(registerContentPack({version:1,sourcePack,priority,replacesPacks:priority?["original"]:[],
+      sourceBook:{id:sourcePack,en:sourcePack,cn:sourcePack},entries:[{type,contentId:id,pack:"items",
+        docId:sourcePack.padEnd(16,"x"),en:label,cn:label,...(type==="spell"&&{bindings:[{book:"wizard",level:1}]})}]}));
+  };
+  try {
+    install("original",contentId,0);
+    if(mode==="shadowed")install("other","other--sample",2);
+    if(mode==="old source")install("other",contentId,2);
+    const input=foundry.applications.api.DialogV2.input=vi.fn(async()=>({reason:"Approved at table"}));
+    if(mode==="GM exception"){
+      const get=game.settings.get;
+      game.settings.settings=new Map([[`${scope}.governance`,{}]]);
+      game.settings.get=(s,k)=>k==="governance"?{disabledPacks:["original"],disabledBooks:[],bans:[]}:get(s,k);
+    }
+    f.drag(f.source(type,"Example",{contentId,...(mode==="old source"&&{sourcePack:"original"})}));
+    await flush();
+    if(mode==="GM exception"){
+      expect(input).toHaveBeenCalledOnce();
+      expect(f.a.createEmbeddedDocuments).toHaveBeenCalledWith("Item",expect.any(Array),{rebornReason:"Approved at table"});
+      expect([...f.embedded.values()][0].system.sourcePack).toBe("original");
+    } else {
+      expect(f.a.createEmbeddedDocuments).not.toHaveBeenCalled();
+      expect(f.a.update).not.toHaveBeenCalled();
+      expect(input).not.toHaveBeenCalled();
+      expect(f.notices.warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify([f.notices.warn.mock.calls,f.whisper.mock.calls])).not.toContain("Private pack description");
+    }
+  } finally {for(const stop of stops.reverse())stop();}
+});
+
 it.each(["shadowed","unreadable","deleted"])("P16BR2 refuses a %s world spell before copying or adding to a book",async mode=>{
   const f=fixture(build("wizard"));
   game.modules=new Map();

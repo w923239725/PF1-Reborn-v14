@@ -129,14 +129,14 @@ function featKey(name:string,id?:string) {
   });
 }
 
-function verifySpell(id:string) {
+function verifySpell(id:string,users:LabUser[]) {
   const row=extension(id);
-  const spell=byId.get(id);
-  if (!row || row.type!=="spell" || !currentEntry(row,decision()) || !spell) throw blocked();
+  const spell=byId.get(id),check=decision();
+  if (!row || row.type!=="spell" || !users.every(u=>currentEntry(row,check,u)) || !spell) throw blocked();
   return spell;
 }
 
-function template(item:Item,p:Source):Template {
+function template(item:Item,p:Source,users:LabUser[]):Template {
   const type = types.find(t=>t===item.type);
   const s = record(item.system);
   if (!type || !s) throw invalid();
@@ -150,9 +150,16 @@ function template(item:Item,p:Source):Template {
   const ext=extension(item.system.contentId??"");
   if (p.pack && !listed(p.pack,p.id,item.system) || !ext && extensionId(item.system.contentId??"")) throw blocked();
   if (ext) {
+    const {sourcePack}=item.system;
+    if (typeof sourcePack==="string" && sourcePack && sourcePack!==ext.sourcePack) throw blocked();
+    const check=decision();
+    if (!users.every(u=>currentEntry(ext,check,u))) throw blocked();
     if (ext.type!==type) throw invalid();
     Object.assign(system,sourceOf(ext),{summary:ext.en.description});
-    if (type==="spell") out.spell=verifySpell(ext.contentId);
+    if (type==="spell") {
+      out.spell=byId.get(ext.contentId);
+      if (!out.spell) throw blocked();
+    }
     if (type!=="gear") return out;
   }
   const entry=official?catalogByDoc.get(p.id):typeof s.contentId==="string"?catalogById.get(s.contentId):undefined;
@@ -223,7 +230,7 @@ function protectsUndo(a:Actor, raw:Data) {
 }
 
 function bookPlan(a:Actor,s:SpellDefinition|undefined,hero?:Derived):BookPlan {
-  if (s && extensionId(s.id) && verifySpell(s.id)!==s) throw blocked();
+  if (s && extensionId(s.id) && verifySpell(s.id,readers(a))!==s) throw blocked();
   const reference = say("仅保留法术参考","Kept as a spell reference");
   const bindings = s && hero ? s.bindings.filter(b=>(b.book==="wizard" || spontaneous(b.book)) &&
     casting(hero,b.book,b.level).unlocked) : [];
@@ -271,7 +278,7 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
     target(a);
     guard(a,expected);
     verifySource(a,p,item);
-    const t = template(item,p);
+    const t = template(item,p,readers(a));
     Object.assign(t.system,sourceOf({...item.system,...t.system}));
     if (JSON.stringify(initial)!==JSON.stringify(t)) throw new LabError("Conflict");
     const hero = a.system.build && t.type==="spell" ? character(a) : undefined;
@@ -310,7 +317,7 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template) {
 
 async function drop(a:Actor,p:Source) {
   const item = await resolve(a,p);
-  const t = template(item,p);
+  const t = template(item,p,readers(a));
   Object.assign(t.system,sourceOf({...item.system,...t.system}));
   if (designated()) return apply(a,p,item,t);
   const denied=restricted(itemRefs(t.system));
