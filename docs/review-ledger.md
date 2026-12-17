@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.38** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R4-M1`（`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))` 防孤立切片抛 `InvalidRoll` 误删活卡或丢进度）与 `P16.8B-R4-M2`（`card.before` 绑定生成 `lines` 时的快照 `now`，校验 `initialState`/`postState`/`state` 均 `"ready"` 方允许 `auto` 自动落账，覆盖 `A→B→A` 往返与保存期漂移）（新增 5 项回归） | 89 文件 / 3,300 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
+| **v1.4.38** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R4-M1`（`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))` 防孤立切片抛 `InvalidRoll` 误删活卡或丢进度）与 `P16.8B-R4-M2`（`card.before` 绑定生成 `lines` 时的快照 `now`，校验 `initialState`/`postState`/`state` 均 `"ready"` 方允许 `auto` 自动落账，覆盖 `A→B→A` 往返与保存期漂移）（新增 5 项回归） | 89 文件 / 3,300 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.37** | **P16.8B-MultiplayerAndLocks 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P16.8B-R3-M1`～`M3`（仅对实际近战且近战威胁目标的子击采样夹击依赖、不误冻结 60 尺远程/法术卡，混合/投掷转近战重算同步刷新；涉及魔法提案在 `claim()` 前前置 `ensureSettled()` 且迟到未决保留审核卡、覆盖专注失败直通；`submit()` 在 `claim()` 后仅拦 `"expired"` 遇 `"changed"` 保留原骰与草案供 GM 重算）及 `P16.8B-R3-L1`～`L2`（`switch` 重复切同方案前移拦截、分击 `put()` 后复查 `matchesRecord` 与 `writerEpoch()`）（新增 19 项回归） | 89 文件 / 3,295 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.36** | **P16.8B-MultiplayerAndLocks 复审补丁** | 闭环 `v1.4.35` 双盲复审全部 8 项：`P16.8B-R2-M1`～`M5`（独立于当前选弓样式按实际近战方案计算夹击依赖、`detachDeletedCard()` 校验私账就绪/无未决或预留收据并按实际终态区分已写/手裁/撤回、`cleanArchive()` 同账更新固化终态草案防复活且收据并发消失拒写、`selfTarget` `casterInputs()` 纳入方案/穿戴装备/魔杖充能/卷轴数量、全部意图与资源消耗路径前置校验提前至 `claim()` 前并认领后复核）及 `P16.8B-R2-L1`～`L3`（公开先攻 `veil` 成员允许 `delay`、治疗改判/重算更新明细文案、对齐交接标题）（新增 25 项回归） | 89 文件 / 3,276 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.35** | **P16.8B-MultiplayerAndLocks 返工** | 闭环 `v1.4.34` 双盲审查全部 16 项：`P16.8B-H1`～`H6`（无活动视野回退同层几何视线与 `delay` 独立公开先攻判定、多目标重复分配全力攻击去重、精准指纹纳入第三方夹击/擒抱/`worldTime` 计时与 `selfTarget` 独立资格快照、模态交互移出 `turnWrite` 且取消不占位、治疗重算复核 `undead` 与最新伤病快照、手动结案/删卡解绑不再死锁归档）、`P16.8B-M1`～`M5`（`chargeState`/`reservation` 放行 `issuedSummon`、`owner()` 校验随从主人 `OWNER` 与 `!suspended`、油腻术等 `assist` 改判失败清 `magic.end`、被挤出 20 场战报保留 `finalPhase` 映射、危害索引读失败有限退避与事件唤醒重建）及 `P16.8B-L1`～`L5`（另修同值治疗重算空更新误报；新增 41 项回归及 14.360 八组双端真机复验） | 89 文件 / 3,251 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
@@ -93,7 +93,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.38 · P16.8B-MultiplayerAndLocks 最终单文件精确收口补丁
+### [需返工] v1.4.38 · P16.8B-MultiplayerAndLocks 最终单文件精确收口补丁
 - **交付版本**：`v1.4.38`（基于 `f35404f`；请用 `git diff f35404f..HEAD` 核验）
 - **本轮补丁范围（按监督会话批准严格限定仅改 `src/lab/cards.ts` 闭环 2 项）**：
   - `P16.8B-R4-M1`（`src/lab/cards.ts:78`）：`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))`，不再透传 GM `damage`/`skip` 编辑至孤立单击切片，保留多击破镜像/击倒后的 `recalculate()` 与分击进度（1/3→3/3）；
@@ -101,7 +101,13 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 89 个测试文件、**3,300 项全部通过**（较 `v1.4.37` 新增 5 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核确认两项关闭；未启动临时服或浏览器。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `f35404f..1fd9fdc`，13 文件 +128/-23；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test` 89 文件 / 3,300 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，业务源码严格限定单文件 `src/lab/cards.ts` + `contract.ts`，清单对齐 `1.4.38`，`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 **1 High** / 0 Medium / 0 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 **1 High** / 0 Medium / 1 Low）；
+    - 两路子代理独立命中同一处 **High** 级回归；主管源码核验确认 **`0 Critical / 1 High / 0 Medium / 0 Low`**（`P16.8B-R4-M1`、自动落盘禁令、单次认领及范围/版本边界均已完全闭环），未达 `0 Critical / 0 High / 0 Medium` 封板门槛。
+  - **High（1 项，单文件 `src/lab/cards.ts` 数行修复即可封板）**：
+    1. **`P16.8B-R5-H1`（`A → B` 保持 B 及保存期回漂时 `card.before: now` 与可选 `offerRefresh` 绕过手动应用防陈旧门禁）**：`src/lab/cards.ts:48, 124-131, 317-318, 378, 644` — 真实调用方（`volley.ts`/`actions.ts`/`cast.ts`）在异步掷骰前已将状态 A 的 AC/豁免/掩护/夹击等烘焙进提案。若掷骰期间目标漂移为 B 并保持 B（`initialState === "changed"`, `postState === "ready"`），`submit()` 将 `card.before` 覆写为 `now`（B）且仅设 `offerRefresh = true`，未在 `liveContext(card)` 锁存 `"changed"`，导致卡片以 `"ready"` 渲染、不显示「目标已变更」警告、开放全部「应用」按钮且 `validate(card)` 直接放行；对 `manualRefresh: true`（无 `plan.refresh`）的特技/法术卡更无重算按钮却可直接把基于 A 算出的旧结果写入 B（`A → B → A` 于保存期恢复亦同）。**修复**：将 `offerRefresh` 改为 `stale: boolean`（包含 `initialState === "changed" || postState === "changed"` 及 `ensureSettled()` 期间瞬时变更），在 `liveContext(card)` 返回 `state: raw === "ready" && card.stale ? "changed" : raw`；`recalculate()` 与 `render()` 仅依赖 `state === "changed"`，成功重算后置 `stale: false`；无 `refresh` 的提案仅留手裁或废弃，并补齐漂移前构造 `plan` 的断言（重算前 `applyCard === undefined`）。
 
 ---
 
