@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.26** | **P16.5A-FormsAndSummons 返工** | 闭环 `v1.4.25` 审查指出的全部 `P16.5A-H1`～`H5`（7 个新增 GM 权威旗标纳入全四路守卫、`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀、`formBatch` 纳入持久化 `undoing` 状态机与先恢复再撤战斗精确退位、多只召唤第 2+ 棋子失回执仅补偿删新建棋子、普通施法与工作台统一变形/自然施法资格及放行 `alter-self`）、`P16.5A-M1`～`M8`（真实文档权检与 `formTemplate` 读取、视线+移动+大体型内部穿墙校验、元素/巨龙按实际体型取阶梯、0.2–3 格施法者占格算射程、`dismiss` 校验玩家状态与战斗回合、非人形屏蔽普通装备护甲及植物增强体质/5 尺移速、同步 `long`/`tall` 触及与超小型敏捷 CMB、异步 `preflight()` 重算）及 `P16.5A-L1`～`L5`（新增 41 项回归及 14.360 双端真机复验） | 82 文件 / 2,960 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 待审核 |
+| **v1.4.26** | **P16.5A-FormsAndSummons 返工** | 闭环 `v1.4.25` 审查指出的全部 `P16.5A-H1`～`H5`（7 个新增 GM 权威旗标纳入全四路守卫、`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀、`formBatch` 纳入持久化 `undoing` 状态机与先恢复再撤战斗精确退位、多只召唤第 2+ 棋子失回执仅补偿删新建棋子、普通施法与工作台统一变形/自然施法资格及放行 `alter-self`）、`P16.5A-M1`～`M8`（真实文档权检与 `formTemplate` 读取、视线+移动+大体型内部穿墙校验、元素/巨龙按实际体型取阶梯、0.2–3 格施法者占格算射程、`dismiss` 校验玩家状态与战斗回合、非人形屏蔽普通装备护甲及植物增强体质/5 尺移速、同步 `long`/`tall` 触及与超小型敏捷 CMB、异步 `preflight()` 重算）及 `P16.5A-L1`～`L5`（新增 41 项回归及 14.360 双端真机复验） | 82 文件 / 2,960 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.24** | **P16B-CoreSDK 特批定向补丁** | 按监督会话特批严格限定 2 文件闭环 `P16B-R3-M1`（`actor-locale.ts` 单文档读取 `try/catch` 隔离与单一定时器指数退避、8 次连续 `Conflict` 上限停轮询及新事件恢复）与 `P16B-R3-M2`（`drop.ts` 全扩展类型复制前统一核对显式 `sourcePack` 及全部角色观察者 `readers(a)` 可读性并保护唯一可读 P10 禁用条目的 GM 特批路径）（新增 8 项回归） | 78 文件 / 2,857 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 已验收封板 |
 | **v1.4.23** | **P16B-CoreSDK 复审补丁** | 闭环 `v1.4.22` 复审全部 7 项 `P16B-R2-H1`（已加载索引缺文档的异 ID 替代法术不再抛 `RangeError: spell` 拖垮虚拟货架，`currentEntry()` 校验唯一条目可读性）、`P16B-R2-M1`（核心 ID 法术豁免链式 `shadows` 同名异 ID 遮蔽）、`P16B-R2-M2`（`forgetSealed()` 串行队列与脏标记重试确保批量转密与写锁重叠零漏清）、`P16B-R2-M3`（法术商品首次询价解析商品键预载纯法术替代包触发回退）、`P16B-R2-M4` & `L1`（世界物品拖放已让位/不可读/已删扩展法术统一拦截入书）与 `P16B-R2-L2`（仅导入物品译文时同步复核已有 `actor:` 译文）（新增 10 项回归） | 78 文件 / 2,849 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
@@ -81,7 +81,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.26 · P16.5A-FormsAndSummons 第一轮审查收口补丁
+### [已审 · 需返工] v1.4.26 · P16.5A-FormsAndSummons 第一轮审查收口补丁
 - **交付版本**：`v1.4.26`（基于 `9b49ce2`；请用 `git diff 9b49ce2..HEAD` 核验）
 - **本轮返工范围（闭环 `v1.4.25` 审查全部 5 High + 8 Medium + 5 Low 及冷重载私聊配对清理）**：
   - `P16.5A-H1`～`H5`：`alignment`/`summonBatchId`/`summon`/`summoner`/`expires`/`formAttack`/`formTemplate` 纳入 Actor/原型/Token/ActorDelta 全四路指定正式 GM 守卫；`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀；`formBatch` 纳入 `battle-ledger.ts` 持久化 `undoing` 状态机并分离实体生命周期与私有资源收据（先恢复原形再撤战斗仍准确退位、冷重载幂等可恢复）；多只召唤第 2+ 棋子失回执仅补偿删本次新建棋子并回退批次；常规施法菜单、`resolve()` 与工作台统一形态/自然施法资格检查并放行人形 `alter-self`；
@@ -90,7 +90,16 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 生物 / 14 SVG）、`npm test` 82 个测试文件、**2,960 项全部通过**（较 `v1.4.25` 新增 41 项），`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立样板与三 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端实机验收覆盖权限拦截、原牛 5 尺触及、先恢复再撤、中断战斗最终写入冷重载幂等恢复、第二只落图失回执补偿与 0 残留清理（临时服/浏览器/临时目录已清，原服 `30360` 健康）；Gemini 4 Neon 独立复核 18 项未见阻断。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 0 Medium / 3 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `9b49ce2..a85d316`（42 文件，+820 / -159 行）；`npm run validate:content` 通过（1,304 条）、`npm run validate:creatures` 通过（6 生物 / 14 SVG）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（82 文件 / 2,960 项，+41 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。双子代理（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）并行独立盲审并经主审源码逐行复核仲裁。
+  - **已确认彻底闭环**：`P16.5A-H1`（7 个新增 GM 权威旗标全四路守卫与 `authority.ts` 受控 `issue()` 凭据）、`P16.5A-H2`（`user` 全链路透传）、`P16.5A-H4`（`b.placing` 预留与作用域补偿删棋）、`P16.5A-H5`（`canCastInForm()` 统一常规施法与工作台并放行人形 `alter-self`）、`P16.5A-M1`～`P16.5A-M8`、`P16.5A-L1`～`P16.5A-L5`、冷重载私聊配对清理、防返工边界（未塞入 173 只全量生物包、未触碰 `MODDING.md`/`README`/`ROADMAP`）与 `1.4.26` 全清单一致（保留 `1.4.25` 兼容，独立样板 `1.0.0`）。
+  - **High（1 项，阻断封板）**：
+    - **`P16.5A-R2-H1`（`src/forms/batches.ts:104-109, 175-196`、`src/lab/private-events.ts:18-33, 81-87`，关联 `P16.5A-H3`）**：冷重载 `ready` 期间，若 `initExpiry()` 的 `run()` 先于 `initPrivateEvents()` 的异步 `combatPrivate()` 缓存加载完成执行，隐形施放的私密 `formBatch` 事件在 `openEvents(combat)` 中会返回不含 `formBatch` 字段的公开投影（此时 `readyForPrivate(combat)` 为 `false`）。后果：① `currentEvent(b)` 误返 `undefined`，导致第 179 行永久删除 `released`/`refunded` 撤销收据，后续 `reverseBatch()` 永远报 `Conflict` 无法完成撤销；② `b.phase === "building"` 时第 188 行检测不到已提交的私密 `formBatch` 事件，导致第 195 行将已成功提交的私密召唤/变形批次误清场回滚。
+      - **整改要求**：在 `batches.ts` 的 `initExpiry()` 中，凡 `b.combat` 关联战斗存在且 `!readyForPrivate(combat)` 时，跳过该批次的过期/收据裁剪与清理并等待私有事件缓存就绪后再调度（可在 `readyForPrivate` 未就绪时延迟重试或由私有事件就绪触发重扫），补齐隐形私密 `formBatch` 冷加载延迟恢复回归测试。
+  - **Low（3 项，顺手一并收口）**：
+    - **`P16.5A-R2-L1`（`src/forms/batches.ts:148-151`、`src/core/forms.ts:93-98, 136-152`）**：为 `restoreDetached()`/`checkPortrait()` 补齐与 `changeForm()` 一致的 `undo` 豁免参数，避免撤回 `undoing` 期间若施法者棋子已离场但战斗员仍在回合表时被 `pending(c)` 拦阻。
+    - **`P16.5A-R2-L2`（`src/forms/execute.ts:165-171`）**：后续召唤落图 `createEmbeddedDocuments` 返回后补查 `position(t) === r.position` 及新建棋子 `x/y/width/height/level/elevation` 一致性，异常时走既有 `cancelPlacement()` 补偿。
+    - **`P16.5A-R2-L3`（`tests/governance.test.mjs:354-380`）**：补充 `authorityPath`/`guardFormFlags` 在创建快照、整块 `flags` 替换删除及 `issue()` 凭据生命周期与异常释放的完整测试覆盖。
 
 ---
 
