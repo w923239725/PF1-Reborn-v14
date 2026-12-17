@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.28** | **P16.5B-CoreBestiary** | 核心 173 只纯 OGL 脱敏生物独立 P10 扩展模块 `pf1-reborn-creatures-core`（独立版本 1.0.0，`priority: 100`）：覆盖 B1–B4（165/3/3/2，0 条 B5/B6）、359 条用途映射（召怪 95/95、自然盟友 90/90、形态 69、动物伙伴 31、魔宠 20）、25 条变体规则（13 种独立变体机械差量：巨蚁工蚁/雄蚁、10 种 Mephit、Pixie）、全量映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖）、模块发行层内嵌完整 `OGL-1.0a.txt` 与 Bestiary 1–4 §15 声明、全量接入 `npm run validate:creatures` 强校验并固化 173 条规范 `contentId` + 纯数据 SHA-256 摘要基线（需强制高级子模型双盲脱敏与脱版权终审） | 83 文件 / 2,986 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | 待审核 |
 | **v1.4.27** | **P16.5A-FormsAndSummons 复审补丁** | 闭环 `v1.4.26` 复审唯一阻断项 `P16.5A-R2-H1`（关联战斗私密缓存未就绪 `!readyForPrivate(combat)` 时跳过该批次过期/收据裁剪与清理，待私有事件就绪后合并重扫防误删 `released`/`refunded` 撤销收据或误清场回滚 `building` 批次）及 `P16.5A-R2-L1`～`L3`（脱图恢复补精确 `undo` 豁免参数、后续落图校验施法者位置与新棋子六字段异常仅补偿本次落放、补齐创建快照/整块 `flags`/`issue()` 生命周期矩阵单测）（新增 12 项回归） | 82 文件 / 2,972 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 已验收封板 |
 | **v1.4.26** | **P16.5A-FormsAndSummons 返工** | 闭环 `v1.4.25` 审查指出的全部 `P16.5A-H1`～`H5`（7 个新增 GM 权威旗标纳入全四路守卫、`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀、`formBatch` 纳入持久化 `undoing` 状态机与先恢复再撤战斗精确退位、多只召唤第 2+ 棋子失回执仅补偿删新建棋子、普通施法与工作台统一变形/自然施法资格及放行 `alter-self`）、`P16.5A-M1`～`M8`（真实文档权检与 `formTemplate` 读取、视线+移动+大体型内部穿墙校验、元素/巨龙按实际体型取阶梯、0.2–3 格施法者占格算射程、`dismiss` 校验玩家状态与战斗回合、非人形屏蔽普通装备护甲及植物增强体质/5 尺移速、同步 `long`/`tall` 触及与超小型敏捷 CMB、异步 `preflight()` 重算）及 `P16.5A-L1`～`L5`（新增 41 项回归及 14.360 双端真机复验） | 82 文件 / 2,960 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
@@ -81,6 +82,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.28 · P16.5B-CoreBestiary（核心 173 只纯 OGL 脱敏生物独立模块 `pf1-reborn-creatures-core`）
+- **交付版本**：`v1.4.28`（独立生物模块 `pf1-reborn-creatures-core` `1.0.0`，基于 `7b3c8eb`；请用 `git diff 7b3c8eb..HEAD` 核验）
+- **交付范围**：
+  1. **独立可插拔官方模块 `pf1-reborn-creatures-core`（`priority: 100`）**：含 173 只纯 OGL 机械生物（B1–B4 为 165/3/3/2，0 条 B5/B6），注册键采用 `pf1-reborn-creatures-core--m...`、`type: "npc"`、`en.name` 严格对齐，原生 LevelDB 合集仅存基卡、零重复复制，全部映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖与高优先级包 `replacesPacks` 让位）；
+  2. **359 条用途映射与 25 条变体规则**：完整覆盖 CRB *Summon Monster I–IX*（95/95 选项 / 122 映射）、*Summon Nature's Ally I–IX*（90/90 选项 / 117 映射）、变形 69（野兽/元素/植物/巨龙）、动物伙伴 31、魔宠 20；25 条必须变体（13 种独立差量：巨蚁工蚁/雄蚁、10 种 Mephit、Pixie）先于强化/阵营模板正确应用机械调整；
+  3. **自动化脱敏门禁、OGL 发行许可与过审哈希基线**：模块内嵌完整 `OGL-1.0a.txt` 与 Bestiary 1–4 `section15.txt`（不虚列 B5/B6）；固化 173 条规范 `contentId` + 递归键排序纯数据 SHA-256 摘要表 `integrations/pf1-reborn-creatures-core/hashes.json`；纳入 `npm run validate:creatures` 全量强校验；
+  4. **防返工边界**：未改 `docs/MODDING.md`、`README`/`ROADMAP`，仅交付 `docs/p16.5b-core-bestiary-acceptance.md`、`docs/p16.5b-core-bestiary-deferred-issues.md`、`RELEASE_NOTES_v1.4.28.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 83 个测试文件、**2,986 项全部通过**（较 `7b3c8eb` 新增 14 项），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立生物构建、4 份 ZIP `unzip -tq` 与逐成员核验、LevelDB 回读 173/173 逐字段一致与哈希重算 173/173 全绿；Foundry 14.360 无头双端实装验收通过（工蚁 2 只同批、火系 Mephit 免疫/易伤/每小时 SLA、虎形 2×2 换图复原、priority 200 替代包狼 HP 13→41→13 让位回退，临时服与浏览器已清，原服 `30360` 健康）；Gemini 4 Neon 已完成开发侧初审。
+- **专项审查要求**：**强制由高级子模型（`gpt-6.3-astra` 与 `gemini-4-neon`）执行专门的双盲脱敏与脱版权专项终审**，发现任何脱敏或版权瑕疵直接判 High 阻断返工。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.27 · P16.5A-FormsAndSummons 第二轮复审收口补丁
 - **交付版本**：`v1.4.27`（基于 `15cefa0`；请用 `git diff 15cefa0..HEAD` 核验）

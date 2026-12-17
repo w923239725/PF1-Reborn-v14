@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "tools/preview-benchmark.ts"]
+  "include": ["src", "tools/preview-benchmark.ts", "integrations/pf1-reborn-creatures-core/actors.ts"]
 }

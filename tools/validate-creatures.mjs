@@ -1,12 +1,16 @@
 import { constants, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { lstat, open, readdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import { categories, creature } from "../src/forms/contract.ts";
+import { categories, creature, icon } from "../src/forms/contract.ts";
+import { mappings, roles, statblock, coreTemplate } from "../src/forms/statblock.ts";
 
 const JSON_BYTES = 1024 * 1024;
 const SVG_BYTES = 16 * 1024;
 const DEFAULT_PACK = new URL("../src/forms/samples.json", import.meta.url);
+const coreRoot = new URL("../integrations/pf1-reborn-creatures-core/",import.meta.url);
+const manifestHash="bdddbfed379e081fbaea9f865b3318edb57796c33fbe4dfe6e65041c07e97b31";
 const ICON_DIR = new URL("../public/creatures/", import.meta.url);
 const iconFiles = new Set(categories.map(category => `${category}.svg`));
 
@@ -64,6 +68,90 @@ function checkText(value, location) {
   const compact = words.replaceAll(" ", "");
   if (shortLatin.test(words) || joinedLatin.some(term=>compact.includes(term)) || hanPI.some(term => compact.includes(term)))
     throw new Error(`${location}: restricted Product Identity; use a generic public label`);
+}
+
+const hash=text=>createHash("sha256").update(text).digest("hex");
+const canonical=value=>Array.isArray(value)?value.map(canonical):value && typeof value==="object"?
+  Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+export const dataHash=value=>hash(JSON.stringify(canonical(value)));
+function scan(value) {
+  if (typeof value==="string" && value.length) checkText(value,"bestiary");
+  else if (value && typeof value==="object") for (const v of Object.values(value)) scan(v);
+}
+function assert(ok,message) {
+  if (!ok) throw Error(`Core bestiary: ${message}`);
+}
+export function verifyCore({creatures,links,hashes,notices}) {
+  const roster=z.array(statblock).length(173).parse(creatures);
+  const map=mappings.parse(links),ids=new Set(roster.map(c=>c.contentId));
+  scan(roster);scan(map);
+  assert(ids.size===173,"duplicate contentId");
+  assert(map.registration.length===173 && new Set(map.registration.map(r=>r.coreId)).size===173,"registration collision");
+  for (const k of roles) {
+    assert(map[k].every(r=>ids.has(r.contentId)),`dangling ${k}`);
+    assert(new Set(map[k].map(dataHash)).size===map[k].length,`duplicate ${k}`);
+  }
+  assert(roles.reduce((n,k)=>n+map[k].length,0)===359,"expected 359 uses");
+  const totals=[0,0,0,0];
+  const templates=roster.map(record=>{
+    const id=record.contentId,book=id.split("--")[0],volume=Number(book.at(-1));
+    assert(record.sourceBook.id===book && record.sourceBook.en===`Bestiary ${volume}` &&
+      record.sourceBook.cn===`怪物图鉴 ${volume}`,`book mismatch ${id}`);
+    totals[volume-1]++;
+    assert(record.spellLike.every(s=>!s.choices || s.choices.every(c=>ids.has(c.contentId))),`dangling ability ${id}`);
+    assert(dataHash(record)===hashes[id],`mechanical digest mismatch ${id}`);
+    const registration=map.registration.find(r=>r.contentId===id);
+    const uses=Object.fromEntries(roles.map(k=>[k,map[k].filter(row=>row.contentId===id)]));
+    return coreTemplate.parse({version:1,record,registration,uses});
+  });
+  assert(totals.join(",")==="165,3,3,2","unexpected volume distribution");
+  for (const [k,counts] of [["summonMonster",[8,12,15,16,12,12,11,3,6]],["summonNaturesAlly",[11,10,14,19,10,11,10,3,2]]]) {
+    counts.forEach((count,i)=>{
+      const options=new Set(map[k].filter(x=>x.level===i+1).map(x=>x.option));
+      assert(options.size===count && Math.max(...options)===count,`incomplete ${k} ${i+1}`);
+    });
+  }
+  assert([...map.summonMonster,...map.summonNaturesAlly].filter(r=>r.requiresVariant).length===25,"expected 25 variants");
+  assert(dataHash(hashes)==="cab825c2beb73316f07f7290abd7cd617cc788c4a737b355dc806ec8d25d43d4","baseline changed");
+  assert(dataHash(links)==="53582b00c785f3b45958f5e2518c0350f8bb545ce8ec12b42f7c18d41c975edd","mapping baseline changed");
+  assert(hash(notices)==="13d3474b5dd18d07eb9842ee28862e021a712b61ecf0eefc59ddd5ca0630ae9e","section15 changed");
+  const credits=notices+"\n"+requiredSection15.at(-1)+
+    "\n\nPF1 Reborn Core Creatures. Copyright 2026, PF1 Reborn Contributors.\n\n"+
+    "Designation of Open Game Content: the structured creature statistics, mechanical abilities and selection tables are Open Game Content. Artwork and user interface assets are excluded.\n";
+  const entries=templates.map(({registration,record,uses})=>{
+    const description=[`CR ${record.cr}`,record.size,record.creatureType,...roles.filter(k=>uses[k].length)].join(" · ");
+    const label={name:record.name,description};
+    return {pack:"actors",type:"npc",contentId:registration.coreId,docId:registration.coreId.slice(-16),
+      sourceBook:record.sourceBook,en:label,cn:label};
+  });
+  return {templates,entries,credits};
+}
+export function checkCoreLicense(license,credits) {
+  // The module carries the PRD license verbatim, independently of the system notice.
+  assert(license.endsWith(credits) && hash(license.slice(0,-credits.length))===
+    "73f428144c2c6e67c68c59a415fe7f66c4565487ba54449b59f69fe4d41360a6" &&
+    !/Bestiary [56]\b/.test(license),"invalid distributed license or section15");
+}
+export async function validatedCore() {
+  const read=async file=>readBounded(new URL(file,coreRoot),JSON_BYTES,file,true);
+  const json=async file=>parseCreatureJson(await read(file),file);
+  const data=verifyCore({creatures:await json("creatures.json"),links:await json("mappings.json"),
+    hashes:await json("hashes.json"),notices:(await read("section15.txt")).replaceAll("\r\n","\n")});
+  const manifest=await json("module.json"),pack=manifest.flags?.["pf1-reborn"]?.contentPack;
+  assert(manifest.id==="pf1-reborn-creatures-core" && pack?.sourcePack===manifest.id && pack.priority===100 &&
+    dataHash(pack.entries)===dataHash(data.entries) && pack.replacesPacks?.join()==="pf1-reborn-forms","invalid P10 manifest");
+  assert(dataHash(manifest)===manifestHash,"module metadata changed");
+  const license=(await read("OGL-1.0a.txt")).replaceAll("\r\n","\n");
+  checkCoreLicense(license,data.credits);
+  return {...data,manifest,license};
+}
+export function checkCoreDocument(doc,template) {
+  const {record,registration}=template;
+  assert(doc._id===registration.coreId.slice(-16) && doc.type==="npc" && doc.name===record.name &&
+    doc.system.creature.contentId===registration.coreId && doc.img===icon(record.category) &&
+    doc.prototypeToken.texture.src===doc.img && dataHash(doc.flags["pf1-reborn"].formTemplate)===dataHash(template),"incorrect Actor projection");
+  assert(!doc.items.length && !doc.effects.length && !/(?:https?:|file:|[<>\\]|\p{C})/u.test(JSON.stringify(doc)),"unsafe Actor data");
+  scan(doc);
 }
 
 function validatePack(data, label, seen) {
@@ -245,6 +333,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const { packs, creatures, icons } = await validateCreatureFiles(process.argv.slice(2));
     console.log(`PF1 Reborn | verified ${creatures} creatures in ${packs} pack(s) and ${icons} category SVGs`);
+    if (!process.argv[2]) {
+      const {templates}=await validatedCore();
+      console.log(`PF1 Reborn | verified ${templates.length} core creatures, 359 uses, 25 variant bindings and OGL section15`);
+    }
   } catch (error) {
     console.error(`Creature gate: ${error.message}`);
     process.exitCode = 1;

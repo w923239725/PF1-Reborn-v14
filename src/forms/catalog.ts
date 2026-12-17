@@ -15,7 +15,8 @@ import { available, slotKey } from "../spells/books";
 import { allSpells } from "../spells/catalog";
 import { text, tr } from "../spells/display";
 import type { Book } from "../spells/schema";
-import { alignments, creature, type Cast, type Creature, type Entry, type Menu, type Mode, type Options } from "./contract";
+import { alignments, type Cast, type Creature, type Entry, type Menu, type Mode, type Options } from "./contract";
+import { readTemplate, variantSummary } from "./bestiary";
 import { wildKey } from "./batches";
 import { examples, samplePack, sampleRefs } from "./library";
 import { opposed, quantity, smiteHint, templateFor } from "./mechanics";
@@ -103,6 +104,7 @@ export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
   const model=form??c;
   const detail=[c.size,form?`STR ${form.str} / DEX ${form.dex} / CON ${form.con} · ${say("天生护甲","Natural AC")} +${form.armor}`:
     `HP ${c.hp+(p.augment && opt.augment?2*c.hd:0)} · AC ${c.ac} · ${formula??"—"} ${template??""}`,
+    c.entry?.variant?variantSummary(c.entry.variant):"",
     `${model.speed} ft`,...model.senses,...model.attacks.map(v=>`${v.number}× ${v.name} ${v.count}d${v.faces}`),
     template?smiteHint(template,cn()):"",form?.meld?say("普通武器与护甲融合","Arms and armor meld"):""].filter(Boolean).join(" · ");
   const warning=c.aquatic?say("仅限适宜水域","Suitable water only"):cast.mode==="wild" && !p.natural?
@@ -119,15 +121,24 @@ export async function sources(user:LabUser):Promise<Source[]> {
   const pending=new Map<LabPack,string[]>();
   for (const pack of game.packs) {
     if (pack.documentName!=="Actor" || !readable(pack)) continue;
-    const index=await pack.getIndex({fields:["system.creature","system.venue","system.bond.master","system.masterLink.master",
-      "system.secret","prototypeToken.hidden",`flags.${scope}.formTemplate`]});
+    const index=await pack.getIndex({fields:["type"]});
     pending.set(pack,[...index].filter(row=>!row.type || row.type==="npc").map(row=>row._id));
   }
   // An index is a locator, not permission or a complete mechanical template.
   const documents=new Map<LabPack,Actor[]>();
   for (const [pack,ids] of pending) {
     const docs:Actor[]=[];
-    for (const id of ids) {
+    if (pack.getDocuments && ids.length>1) {
+      const byId=new Map<string,Actor>();
+      for (let offset=0;offset<ids.length;offset+=100) {
+        if (!readable(pack)) throw new LabError("Conflict");
+        for (const doc of await pack.getDocuments({_id__in:ids.slice(offset,offset+100)})) byId.set(doc.id,doc);
+      }
+      for (const id of ids) {
+        const doc=byId.get(id);
+        if (doc) docs.push(doc);
+      }
+    } else for (const id of ids) {
       if (!readable(pack)) throw new LabError("Conflict");
       const doc=await pack.getDocument(id);
       if (doc && doc.id===id && "prototypeToken" in doc) docs.push(doc);
@@ -144,20 +155,26 @@ export async function sources(user:LabUser):Promise<Source[]> {
           doc.type!=="npc" || s.secret!==false || s.bond || s.masterLink || s.venue!=="none" ||
           !(proto.hidden===false || proto.hidden===undefined && proto.schema?.has("hidden")===false)) continue;
       const ref=creatureSchema.safeParse(s.creature),source=packEntry(pack.collection,doc.id);
-      const data=creature.safeParse(doc.getFlag(scope,"formTemplate"));
-      if (!ref.success || !data.success || ref.data.contentId!==data.data.contentId ||
+      if (!ref.success || !ref.data.contentId ||
           (source?source.type!=="npc" || source.contentId!==ref.data.contentId || ref.data.sourcePack && source.sourcePack!==ref.data.sourcePack:
             ref.data.sourcePack || !pack.collection.startsWith("world."))) continue;
+      const template=readTemplate(doc.getFlag(scope,"formTemplate"),ref.data.contentId);
+      if (!template) continue;
       if (source) allowed.add(source);
-      candidates.push({pack:pack.collection,id:doc.id,c:data.data,ref:ref.data,source});
+      candidates.push({pack:pack.collection,id:doc.id,template,ref:ref.data,source});
     }
   }
-  for (const {pack,id,c,ref,source} of candidates) {
+  for (const {pack,id,template,ref,source} of candidates) {
+    // When another volume supersedes a core entry it must not resurrect the demo copy.
+    if (source?.sourcePack==="pf1-reborn-creatures-core") shadow.add(normalize(template.name));
     if (!listed(pack,id,ref,check,user,e=>allowed.has(e))) continue;
     const reason=check(source??ref).reason;
-    if (!reason && source && source.priority>0 && source.replacesPacks.includes(samplePack)) shadow.add(normalize(c.name));
+    if (!reason && source && source.priority>0 && source.replacesPacks.includes(samplePack)) shadow.add(normalize(template.name));
     const label=actorLocale(pack,id);
-    rows.push({c,id:`${pack}:${id}`,local:label?.displayName??label?.name,reason});
+    for (const {key,c,suffix} of template.rows) {
+      const local=label?.displayName??label?.name??(cn()?source?.cn.name:undefined);
+      rows.push({c,id:`${pack}:${id}${key?`:${key}`:""}`,local:suffix?`${local??c.name} (${suffix})`:local,reason});
+    }
   }
   if (JSON.stringify(policy)!==JSON.stringify(readPolicy())) throw new LabError("Conflict");
   for (const [i,c] of examples.entries()) if (!shadow.has(normalize(c.name)))
@@ -174,9 +191,10 @@ export function createMenu(p:Powers,rows:Source[]):Menu {
   return {...p,rows(id,opt):Entry[]{
     const cast=p.casts.find(v=>v.id===id);
     if (!cast) return [];
-    return rows.map(({c,reason},i)=>{
+    return rows.flatMap(({c,reason},i)=>{
+      if (c.entry && (cast.mode==="wild"?!["beast","plant","elemental"].includes(c.entry.mode):c.entry.mode!==cast.mode)) return [];
       const v=evaluate(c,cast,p,opt);
-      return {...labels[i],detail:v.detail,reason:reason||v.reason,warning:v.warning};
+      return [{...labels[i],detail:v.detail,reason:reason||v.reason,warning:v.warning}];
     });
   }};
 }

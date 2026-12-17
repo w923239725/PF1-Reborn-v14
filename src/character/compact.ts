@@ -372,6 +372,11 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void) {
     extra?.(actor,toolbar);
     health(panel, view, run);
     const bag = defenses(panel, actor);
+    if (actor.system.summary && (actor.getFlag("pf1-reborn","summonProfile") || actor.getFlag("pf1-reborn","formTemplate"))) {
+      const details=node(panel,"details","reborn-compact-section");
+      node(details,"summary","",text("生物特性与用途","Creature abilities and roles"));
+      node(details,"p","",actor.system.summary);
+    }
     schemes(panel, actor, bag, shortcuts);
     abilities(panel, actor, shortcuts);
     conditionButtons(panel, actor, shortcuts);

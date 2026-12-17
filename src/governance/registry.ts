@@ -17,7 +17,7 @@ const manifest=z.strictObject({
   priority:z.int().min(-10000).max(10000).default(0),
   replacesPacks:z.array(sourceId).max(128).refine(a=>new Set(a).size===a.length).default([]),
   entries:z.array(z.strictObject({
-    pack:sourceId,type:z.enum(["race","class","skill","trait","feat","gear","spell","npc","character"]),
+    pack:sourceId,type:z.enum(["race","class","skill","trait","feat","gear","spell","npc","character"]),sourceBook:bookSchema.optional(),
     contentId:resourceId,docId:z.string().regex(/^[a-zA-Z0-9]{16}$/),sourcePage:plain.optional(),en:label,cn:label,
     subtype:z.enum(subtypes).optional(),cl:z.int().min(1).max(20).optional(),prerequisites:prerequisites.optional(),
     archetype:archetype.optional(),classOption:classOption.optional(),
@@ -214,8 +214,12 @@ export function registerContentPack(value:unknown) {
   const declared=owner.flags?.[scope]?.contentPack;
   if (declared!==value && (!game.user?.isGM || game.settings.get(scope,"labGM")!==game.user.id))
     throw Error("Only the declared content manifest is accepted");
-  const previous=books.find(b=>b.id===sourceBook.id)??[...installed.values()].find(rows=>rows[0].sourceBook.id===sourceBook.id)?.[0].sourceBook;
-  if (previous && (previous.en!==sourceBook.en || previous.cn!==sourceBook.cn)) throw Error("Conflicting book labels");
+  const known=new Map([...books,...[...documents.values()].map(r=>r.sourceBook)].map(b=>[b.id,b]));
+  for (const book of [sourceBook,...entries.flatMap(e=>e.sourceBook??[])]) {
+    const previous=known.get(book.id);
+    if (previous && (previous.en!==book.en || previous.cn!==book.cn)) throw Error("Conflicting book labels");
+    known.set(book.id,book);
+  }
   const ids=new Set<string>(),docs=new Set([...documents.values()].map(e=>e.docId));
   const rows=entries.map(entry=>{
     const {contentId:id,docId,bindings}=entry;
@@ -226,7 +230,8 @@ export function registerContentPack(value:unknown) {
     const spec=entry.archetype??entry.classOption;
     const coreSpell=coreSpells.get(nameKey(entry));
     if (coreSpell && coreSpell!==id && replacesPacks.includes(corePack)) throw Error("Core spell replacement requires its canonical ID");
-    if (!pack || pack.documentName!==family || !override && (ownerId!==sourcePack || reserved.has(id.toLowerCase())) ||
+    if (!pack || pack.documentName!==family || entry.sourceBook && entry.type!=="npc" ||
+        !override && (ownerId!==sourcePack || reserved.has(id.toLowerCase())) ||
         standard && (entry.type!==standard.type || standard.type==="spell" && JSON.stringify(bindings)!==JSON.stringify(standard.bindings.map(({book,level})=>({book,level})))) ||
         registered.get(id)?.some(other=>other.type!==entry.type || entry.type==="spell" && JSON.stringify(other.bindings)!==JSON.stringify(bindings)) ||
         spec && (entry.archetype && entry.classOption || !["class","feat"].includes(entry.type) || ownerId!==sourcePack ||
@@ -239,7 +244,7 @@ export function registerContentPack(value:unknown) {
         [entry.en.name,entry.cn.name,entry.en.description,entry.cn.description].some(s=>s!==publicName(s)))
       throw Error("Invalid module ownership, identity or binding");
     ids.add(id);docs.add(docId);
-    return lock({...entry,sourcePack,sourceBook,priority,replacesPacks,...(entry.type==="gear" && {subtype:entry.subtype??"gear"})});
+    return lock({...entry,sourcePack,sourceBook:entry.sourceBook??sourceBook,priority,replacesPacks,...(entry.type==="gear" && {subtype:entry.subtype??"gear"})});
   });
   // A module can be unloaded independently: do not introduce dependencies on another optional pack.
   const local=new Map<string,string>(catalog.map(row=>[row.contentId,row.type]));

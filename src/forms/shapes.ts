@@ -89,8 +89,8 @@ function selectSenses(senses: readonly string[], limits: SenseLimits): string[] 
 /** Projects core polymorph rules onto the contract's combat fields, not a full stat block. */
 export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | undefined {
   if (!Number.isInteger(tier) || tier < 1) return;
-  // Speed is land speed. Aquatic or landless forms need a manual movement ruling.
-  if (c.aquatic || !c.speed && c.category!=="plant") return;
+  const movement=c.entry?.record.speed;
+  if ((c.aquatic || !c.speed && c.category!=="plant") && !movement?.swim && !movement?.fly) return;
   if (mode === "wild") {
     if (tier > 20) return;
     const rule = wild[c.category];
@@ -98,9 +98,11 @@ export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | unde
     return rule && level ? shapeFor(c, rule.mode, level[1]) : undefined;
   }
   if (tier > 4) return;
+  if (c.entry && (c.entry.mode!==mode || tier<c.entry.level)) return;
   const rank = tier as Tier;
+  const speed=c.speed || (c.category==="plant"?5:mode==="elemental"?60:Math.min(movement?.swim??0,rank*30));
   const build = ([str, dex, con, armor]: Mods, senses: string[], attacks = c.attacks, meld = true) =>
-    ({str, dex, con, armor, speed: c.speed || 5, senses, attacks: attacks.map(attack => ({...attack})), meld,
+    ({str, dex, con, armor, speed, senses, attacks: attacks.map(attack => ({...attack})), meld,
       shape:c.shape??(c.category==="animal"?"long" as const:"tall" as const),
       ...(c.category==="plant" && c.size==="medium" && {conType:"enhancement" as const})});
 

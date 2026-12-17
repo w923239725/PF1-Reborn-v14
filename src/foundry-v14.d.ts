@@ -59,6 +59,7 @@ declare namespace foundry {
       hasPlayerOwner: boolean;
       system: {
         readonly _source:{damage:{flat:number};loadout:import("./rules/loadout").Loadout};
+        summary:string;
         venue:string;
         hazard:import("./core/types").Hazard|null;
         hazardKey:string;
@@ -244,6 +245,7 @@ interface LabSheet {
   minimize():Promise<unknown>;maximize():Promise<unknown>;
 }
 interface LabPack {
+  getDocuments?(query:{_id__in:string[]}):Promise<foundry.documents.Actor[]>;
   ownership?:Record<string,string>;
   indexed?:boolean;
   index?:{has(id:string):boolean;get(id:string):{type?:string;system?:import("./governance/sources").Identity & Partial<import("./character/rules").Gear> & {creature?:import("./governance/sources").Identity}}|undefined};

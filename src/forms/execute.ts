@@ -148,14 +148,14 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
     else if (summon) b.tokens.push(tokenId);
     if (!previous) rows.push(b);
     const art=artwork(c);
-    const name=[plan.template,c.name].filter(Boolean).join(" ");
+    const name=[plan.template,c.name,c.entry?.variant?.label].filter(Boolean).join(" ");
     await save(rows);
     try {
       preflight();
       if (b.template && cell) {
         const template=previous?game.actors.get(b.template):await issue({id:b.template,batch:b.id},()=>foundry.documents.Actor.create({
           _id:b.template,name,type:"npc",img:art.portrait,ownership:{default:0,[user.id]:3},
-          flags:{[scope]:{summonBatchId:b.id}},prototypeToken:{actorLink:false,texture:{src:art.texture}},
+          flags:{[scope]:{summonBatchId:b.id,...(c.entry && {summonProfile:c.entry})}},prototypeToken:{actorLink:false,texture:{src:art.texture}},
           system:summonStats(c,r.options.augment,plan.template)
         },{keepId:true}));
         if (!template || template.id!==b.template || template.getFlag(scope,"summonBatchId")!==b.id ||

@@ -2,6 +2,8 @@ import { sizeStats, sizes } from "../rules/size";
 import { LabError } from "../lab/settlement";
 import { defaultLoadout, type Loadout, type Scheme } from "../rules/loadout";
 import type { Creature, FormData, Options, Alignment } from "./contract";
+import { printedProfiles, recordSummary } from "./bestiary";
+import type { DefenseArray } from "../defense/model";
 
 export function quantity(tier:number,rank:number) {
   if (!Number.isInteger(rank) || !Number.isInteger(tier) || rank<1 || rank>tier || tier>9) return;
@@ -50,22 +52,34 @@ export function formLoadout(raw:Loadout,data:FormData,str:number,choice:unknown)
   return {...raw,active,profiles};
 }
 export function summonStats(c:Creature,augment:boolean,template?:Template) {
+  const record=c.entry?.record;
   const str=c.str+(augment?4:0),con=c.con+(augment?4:0),hp=c.hp+(augment?2*c.hd:0);
   const size=sizeStats(sizes.indexOf(c.size)).attack;
   const power=Math.floor((str-10)/2),dex=Math.floor((c.dex-10)/2);
-  const profiles=naturalProfiles(c.attacks,power,c.bab+size);
+  const profiles=record?printedProfiles(record,augment):naturalProfiles(c.attacks,power,c.bab+size);
   const resistance=c.hd<5?5:c.hd<11?10:15;
   const types=template==="celestial"?["cold","acid","electricity"]:template?["cold","fire"]:[];
   const sr=template?Math.floor(c.cr)+5+Number(c.hd>=5):0;
   const senses=[...new Set([...c.senses,...(template?["darkvision 60 ft"]:[])])];
   const maneuver=c.bab+(sizes.indexOf(c.size)<=2?dex:power)-size;
-  return {npcScores:{str,dex:c.dex,con},hp:{max:hp,value:hp},ac:c.ac,initiative:dex,speed:c.speed,
+  const defenseArray:DefenseArray=record?structuredClone(record.defenseArray):{dr:[],energy:[],conceal:0,trueSight:false,seeInvisible:false};
+  if (template && c.hd>=5) defenseArray.dr.push({amount:resistance-5,requires:[template==="celestial"?"evil":"good"],match:"any"});
+  for (const type of types) {
+    const prior=defenseArray.energy.find(v=>v.type===type);
+    if (prior) prior.resistance=Math.max(prior.resistance,resistance);
+    else if (type==="acid" || type==="cold" || type==="electricity" || type==="fire")
+      defenseArray.energy.push({type,resistance,immune:false,vulnerable:false});
+  }
+  const cmbUp=augment && record && record.abilities.str!==null && sizes.indexOf(c.size)>2?2:0;
+  return {npcScores:record?{...(record.abilities.str!==null && {str}),dex:c.dex,con,
+      ...(record.abilities.int!==null && {int:record.abilities.int}),wis:record.abilities.wis,cha:record.abilities.cha}:{str,dex:c.dex,con},
+    hp:{max:hp,value:hp},ac:c.ac,initiative:record?.initiative??dex,speed:c.speed,
     stature:{base:c.size,shape:c.shape??(c.category==="animal"?"long":"tall")},
-    summary:[...senses,...(template?[smiteHint(template)]:[])].join(", "),
+    summary:[...senses,...(template?[smiteHint(template)]:[]),...(record?[recordSummary(record,c.entry?.variant)]:[])].join(", "),
     loadout:{...defaultLoadout,profiles,active:profiles[0]?.id??"",bab:c.bab},
-    attack:{base:profiles[0]?.bonus??0,cmb:maneuver},defenses:{touch:c.touch,flat:c.flat,maneuver:10+c.bab+power-size+dex},
-    battle:{fort:c.fort+(augment?2:0),ref:c.ref,will:c.will,sr,level:Math.min(c.hd,20),threatens:!!profiles.length},
-    defenseArray:{conceal:0,trueSight:false,seeInvisible:false,
-      dr:template && c.hd>=5?[{amount:resistance-5,requires:[template==="celestial"?"evil":"good"],match:"any"}]:[],
-      energy:types.map(type=>({type,resistance,immune:false,vulnerable:false}))}};
+    attack:{base:profiles[0]?.bonus??0,cmb:record?record.cmb+cmbUp:maneuver},
+    defenses:{touch:c.touch,flat:c.flat,...(record && {flatTouch:record.flatTouch}),
+      maneuver:record?record.cmd+Number(augment && record.abilities.str!==null)*2:10+c.bab+power-size+dex},
+    battle:{fort:c.fort+(augment?2:0),ref:c.ref,will:c.will,sr:Math.max(sr,record?.sr??0),level:Math.min(c.hd,20),threatens:!!profiles.length},
+    ...(record && !profiles.length && {damage:{count:0}}),defenseArray};
 }

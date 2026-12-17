@@ -1,7 +1,7 @@
 import { requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 
-const keys=new Set(["alignment","summonBatchId","summon","summoner","expires","formAttack","formTemplate"]);
+const keys=new Set(["alignment","summonBatchId","summon","summoner","expires","formAttack","formTemplate","summonProfile"]);
 type Issuance={id:string;batch:string;scene?:LabScene;actor?:string};
 let issuing:Issuance|undefined;
 

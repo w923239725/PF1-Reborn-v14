@@ -117,11 +117,14 @@ async function edit(pet:Actor,request?:LabMessage) {
   mayBind(pet);
   if (request) verifyRequest(request,pet);
   const expected=stamp(pet),v=pet.system.masterLink;
+  const roles=pet.system.creature?.traits??[];
+  const suggested=v?.kind??(roles.includes("familiar")?"familiar":"companion");
   const masters=[...game.actors].filter(a=>validMaster(a) && (!request || !!request.author && a.testUserPermission(request.author,"OWNER")));
   const data=await input(say("随从绑定","Follower link"),
     `<label>${say("主人","Master")}<select name="master"><option value="">${say("解除","Unlink")}</option>`+
     masters.map(m=>`<option value="${m.id}" ${v?.master===m.id?"selected":""}>${esc(m.name)}</option>`).join("")+
-    `</select></label><select name="kind">${kinds.map(k=>`<option value="${k}" ${k===v?.kind?"selected":""}>${name(k)}</option>`).join("")}</select>
+    `</select></label><select name="kind">${kinds.map(k=>`<option value="${k}" ${k===suggested?"selected":""}>${name(k)}</option>`).join("")}</select>
+    ${roles.includes("companion") || roles.includes("familiar")?`<small>${say("原卡并非随从成长表；请核对伙伴成长或特殊魔宠资格。","Check companion progression or familiar eligibility separately from the base creature.")}</small>`:""}
     <label>${say("有效等级调整","Effective level offset")} <input type="number" min="-20" max="20" name="offset" value="${v?.offset??0}"></label>
     <label>${say("动物伙伴成长","Animal progression")}<select name="growth"><option value="7">${say("狼 · 7级","Wolf · 7")}</option>
     <option value="4" ${v?.growth===4?"selected":""}>${say("小型猫科 · 4级","Small cat · 4")}</option></select></label>

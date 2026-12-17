@@ -1,0 +1,169 @@
+import {afterEach,expect,it,vi} from "vitest";
+import {readFileSync} from "node:fs";
+import {validatedCore,verifyCore,checkCoreDocument,checkCoreLicense,dataHash} from "../tools/validate-creatures.mjs";
+import {nativeActor} from "../integrations/pf1-reborn-creatures-core/actors";
+import {roles} from "../src/forms/statblock";
+import {icon} from "../src/forms/contract";
+import {routes,readTemplate} from "../src/forms/bestiary";
+import {shapeFor} from "../src/forms/shapes";
+import {summonStats} from "../src/forms/mechanics";
+import {artwork,createMenu,evaluate,sources} from "../src/forms/catalog";
+import {registerContentPack} from "../src/governance/registry";
+import {registerArtMap} from "../src/sdk/display";
+import {emptyPolicy} from "../src/governance/policy";
+
+const root="integrations/pf1-reborn-creatures-core/",scope="pf1-reborn";
+const read=name=>JSON.parse(readFileSync(root+name+".json","utf8"));
+const input={creatures:read("creatures"),links:read("mappings"),hashes:read("hashes"),notices:readFileSync(root+"section15.txt","utf8")};
+const {templates,manifest,license,credits}=await validatedCore();
+const pack=manifest.flags[scope].contentPack;
+const choices=templates.flatMap(routes).map(v=>v.c);
+const stop=[];
+afterEach(()=>{while(stop.length)stop.pop()();vi.unstubAllGlobals();});
+
+it("links every mechanical record to the canonical and registered IDs and a usable native NPC",()=>{
+  const totals=new Map();
+  for (const [i,t] of templates.entries()) {
+    const a=nativeActor(t),id=t.registration.coreId;
+    checkCoreDocument(a,t);
+    expect(a.img).toBe(icon(t.record.category));
+    expect(pack.entries[i]).toMatchObject({type:"npc",contentId:id,docId:a._id,en:{name:t.record.name},sourceBook:t.record.sourceBook});
+    expect(a.system).toMatchObject({hp:{value:t.record.hp},attack:{cmb:t.record.cmb},defenses:{maneuver:t.record.cmd},
+      initiative:t.record.initiative,battle:{sr:t.record.sr??0}});
+    expect(a.system.defenseArray.energy).toEqual(expect.arrayContaining(t.record.defenseArray.energy));
+    expect(a.system.defenseArray.dr).toEqual(t.record.defenseArray.dr);
+    if (t.record.category==="plant") expect(a.system.summary).toContain("Immune: plant traits");
+    if (t.record.subtypes.includes("fire")) expect(a.system.defenseArray.energy.find(v=>v.type==="cold")?.vulnerable).toBe(true);
+    expect(input.hashes[t.record.contentId]).toBe(dataHash(t.record));
+    for (const role of roles) if (t.uses[role].length) {
+      expect(a.system.creature.traits).toContain(role);
+      totals.set(role,(totals.get(role)??0)+t.uses[role].length);
+    }
+    expect(readTemplate(a.flags[scope].formTemplate,id).rows).toEqual(routes(t));
+  }
+  expect([...roles.map(k=>totals.get(k))]).toEqual([122,117,17,16,6,30,31,20]);
+  expect(license.match(/Pathfinder Roleplaying Game Bestiary(?: [2-4])?\./g)).toHaveLength(4);
+  expect(()=>checkCoreLicense(license.replace("Bestiary 3","Bestiary 5"),credits)).toThrow(/section15/);
+  expect(()=>checkCoreLicense(license.replace("market or advertise","omit"),credits)).toThrow(/license/);
+});
+
+it("resolves both summon lists by tier and all 69 explicit shapes without inventing eligibility",()=>{
+  vi.stubGlobal("game",{i18n:{lang:"en"}});
+  const p={alignment:"n",augment:false,natural:true},options={template:"auto",water:true,augment:false};
+  for (const mode of ["monster","ally"]) {
+    const list=choices.filter(c=>c.entry.mode===mode);
+    expect(new Set(list.map(c=>c.entry.record.contentId)).size).toBe(mode==="monster"?111:106);
+    for(const c of list) {
+      const cast={mode,tier:c.entry.level,book:mode==="monster"?"wizard":"druid"};
+      expect(evaluate(c,cast,p,options)).toMatchObject({formula:"1",reason:undefined});
+      expect(evaluate(c,{...cast,tier:cast.tier-1},p,options).reason).toBeTruthy();
+      expect(shapeFor(c,"beast",4)).toBeUndefined();
+    }
+  }
+  const forms=choices.filter(v=>!v.monster&&!v.ally);
+  expect(forms).toHaveLength(69);
+  for(const c of forms) {
+    expect(shapeFor(c,c.entry.mode,c.entry.level),c.name).toBeDefined();
+    expect(shapeFor(c,c.entry.mode,c.entry.level-1)).toBeUndefined();
+    expect(evaluate(c,{mode:"monster",tier:9},p,options).reason).toBeTruthy();
+  }
+  const red=forms.filter(v=>v.name==="Young Red Dragon");
+  expect(red.map(c=>[c.size,shapeFor(c,"dragon",3).armor])).toEqual([["medium",4],["large",6],["huge",8]]);
+});
+
+it("applies all 25 variant rows to isolated data before augment and alignment templates",()=>{
+  const variants=choices.filter(c=>c.entry.variant);
+  expect(variants).toHaveLength(25);
+  for(const mode of ["monster","ally"]) {
+    const list=variants.filter(c=>c.entry.mode===mode);
+    const variant=key=>list.find(c=>c.entry.variant.key===key);
+    const worker=summonStats(variant("worker"),false);
+    expect(worker.loadout.profiles).toMatchObject([{name:"bite",bonus:3,flat:3}]);
+    expect(worker.summary).not.toMatch(/grab|poison/);
+    const drone=variant("drone");
+    expect(drone.entry.record).toMatchObject({cr:3,speed:{fly:30},ac:19,touch:12,flat:17,abilities:{int:null,str:18,con:21}});
+    expect(summonStats(drone,true,"celestial")).toMatchObject({hp:{value:26},npcScores:{str:22,con:25},battle:{sr:8,fort:10}});
+    const mephits=list.filter(c=>c.name==="Mephit");
+    expect(new Set(mephits.map(c=>c.entry.variant.key)).size).toBe(10);
+    for (const c of mephits) {
+      const {breath,healing,key}=c.entry.variant;
+      expect(breath).toMatchObject({cone:15,cooldown:4,dc:13});
+      expect(breath.sickened).toBe(["dust","ice","ooze","salt","steam"].includes(key)?3:0);
+      expect(healing.amount).toBe(2);
+      expect(summonStats(c,false).summary).toContain(healing.condition.replaceAll("-"," "));
+    }
+    expect(variant("air").entry.record.speed).toMatchObject({fly:60,maneuverability:"perfect"});
+    expect(variant("air").entry.record.skills.find(s=>s.ref==="skill-fly").bonus).toBe(18);
+    expect(variant("air").entry.record.spellLike).toContainEqual({ref:"blur",frequency:"hour",uses:1,cl:6});
+    expect(variant("ice").entry.record.subtypes).toContain("cold");
+    expect(variant("water").entry.record.skills.find(s=>s.ref==="skill-swim").bonus).toBe(9);
+    expect(variant("water").entry.record.speed.swim).toBe(30);
+    expect(summonStats(variant("ice"),false).defenseArray.energy).toMatchObject([
+      {type:"fire",vulnerable:true},{type:"cold",immune:true}]);
+    expect(variant("magma").entry.variant.power.id).toBe("magma-form");
+    expect(variant("steam").entry.variant.power.id).toBe("boiling-rain");
+    expect(variant("salt").entry.variant.power.id).toBe("dehydrate");
+  }
+  const pixie=variants.find(c=>c.name==="Pixie");
+  expect(pixie.entry.variant.arrows).toEqual({pool:16,dc:15,minutes:5,damage:0});
+  expect(pixie.entry.record.spellLike.at(-1)).toMatchObject({ref:"irresistible-dance",uses:1,cl:8,dc:21});
+  expect(input.creatures.find(c=>c.name==="Mephit").defenseArray.energy).toEqual([]);
+});
+
+it.each([
+  ["unregistered field",v=>v.creatures[0].attacks[0].actions[0].script="invalid"],
+  ["unknown artwork",v=>v.creatures[0].img="other.svg"],
+  ["lore",v=>v.creatures[0].name="n".repeat(100)],
+  ["PI",v=>v.creatures[0].name="Gola\u0072ion"],
+  ["duplicate ID",v=>v.creatures[0].contentId=v.creatures[1].contentId],
+  ["missing target",v=>v.links.companion[0].contentId="bestiary-1--m0000000000000000"],
+  ["wrong option",v=>v.links.summonMonster[0].option=42],
+  ["missing variant",v=>v.links.summonMonster.find(r=>r.requiresVariant).requiresVariant=false],
+  ["numeric drift",v=>v.creatures[0].ac++],
+  ["missing notice",v=>v.notices=v.notices.replace("Bestiary 4","Bestiary")]
+])("blocks %s in the data gate",(_,mutate)=>{
+  const v=structuredClone(input);
+  mutate(v);
+  expect(()=>verifyCore(v)).toThrow();
+});
+
+it("filters by document, book and active overlay; restores the underlying identity on unload",async()=>{
+  const user={id:"pc",isGM:false},policy=emptyPolicy(),packs=[],modules=new Map();
+  packs.get=k=>packs.find(p=>p.collection===k);
+  vi.stubGlobal("game",{user,users:new Map([[user.id,user]]),packs,modules,i18n:{lang:"en"},
+    settings:{settings:new Map([[`${scope}.governance`,{}]]),get:(_,k)=>k==="governance"?policy:undefined}});
+  function install(data,rows) {
+    const docs=new Map(rows.map(d=>[d._id,{...d,id:d._id,visible:true,testUserPermission:()=>true,
+      prototypeToken:{...d.prototypeToken,hidden:false},getFlag:(s,k)=>d.flags[s]?.[k]}]));
+    const collection=data.sourcePack+".actors";
+    packs.push({collection,visible:true,index:docs,documentName:"Actor",testUserPermission:()=>true,
+      getIndex:async()=>docs.values(),getDocument:async id=>docs.get(id),
+      getDocuments:async({_id__in})=>_id__in.map(id=>docs.get(id))});
+    modules.set(data.sourcePack,{id:data.sourcePack,active:true,flags:{[scope]:{contentPack:data}}});
+    const dispose=registerContentPack(data);stop.push(dispose);
+    return dispose;
+  }
+  const docs=templates.map(nativeActor);
+  install(pack,docs);
+  const wolf=docs.find(a=>a.name==="Wolf"),entry=pack.entries.find(e=>e.docId===wolf._id);
+  const list=async()=>createMenu({casts:[{id:"cast",mode:"monster",book:"wizard",tier:9}],alignment:"n"},
+    await sources(user)).rows("cast",{template:"auto",water:true,augment:false}).filter(e=>e.label==="Wolf");
+  expect((await list()).map(v=>v.id)).toEqual([expect.stringContaining(manifest.id+".actors:")]);
+  policy.disabledBooks=["bestiary-1"];
+  expect((await list())[0].reason).toBeTruthy();
+  policy.disabledBooks=[];
+  const newId="other-volume",docId="OtherVolumeWolf1";
+  const next={...pack,sourcePack:newId,priority:200,replacesPacks:[manifest.id],entries:[{...entry,docId}]};
+  const copy=structuredClone(wolf);
+  copy._id=docId;copy.system.creature.sourcePack=newId;
+  const unload=install(next,[copy]);
+  expect((await list()).map(v=>v.id)).toEqual([expect.stringContaining("other-volume.actors:")]);
+  unload();
+  expect((await list()).map(v=>v.id)).toEqual([expect.stringContaining(manifest.id+".actors:")]);
+  const c=choices.find(c=>c.name==="Wolf");
+  const original=artwork(c);
+  const off=registerArtMap({id:`${manifest.id}--art`,moduleId:manifest.id,priority:2,lookup:q=>q.contentId===c.contentId?{token:`modules/${manifest.id}/wolf.webp`}:null});
+  stop.push(off);
+  expect(artwork(c).texture).toMatch(/wolf\.webp$/);
+  off();expect(artwork(c)).toEqual(original);
+});
