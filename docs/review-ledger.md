@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.37** | **P16.8B-MultiplayerAndLocks 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P16.8B-R3-M1`～`M3`（仅对实际近战且近战威胁目标的子击采样夹击依赖、不误冻结 60 尺远程/法术卡，混合/投掷转近战重算同步刷新；涉及魔法提案在 `claim()` 前前置 `ensureSettled()` 且迟到未决保留审核卡、覆盖专注失败直通；`submit()` 在 `claim()` 后仅拦 `"expired"` 遇 `"changed"` 保留原骰与草案供 GM 重算）及 `P16.8B-R3-L1`～`L2`（`switch` 重复切同方案前移拦截、分击 `put()` 后复查 `matchesRecord` 与 `writerEpoch()`）（新增 19 项回归） | 89 文件 / 3,295 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 待审核 |
+| **v1.4.37** | **P16.8B-MultiplayerAndLocks 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P16.8B-R3-M1`～`M3`（仅对实际近战且近战威胁目标的子击采样夹击依赖、不误冻结 60 尺远程/法术卡，混合/投掷转近战重算同步刷新；涉及魔法提案在 `claim()` 前前置 `ensureSettled()` 且迟到未决保留审核卡、覆盖专注失败直通；`submit()` 在 `claim()` 后仅拦 `"expired"` 遇 `"changed"` 保留原骰与草案供 GM 重算）及 `P16.8B-R3-L1`～`L2`（`switch` 重复切同方案前移拦截、分击 `put()` 后复查 `matchesRecord` 与 `writerEpoch()`）（新增 19 项回归） | 89 文件 / 3,295 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.36** | **P16.8B-MultiplayerAndLocks 复审补丁** | 闭环 `v1.4.35` 双盲复审全部 8 项：`P16.8B-R2-M1`～`M5`（独立于当前选弓样式按实际近战方案计算夹击依赖、`detachDeletedCard()` 校验私账就绪/无未决或预留收据并按实际终态区分已写/手裁/撤回、`cleanArchive()` 同账更新固化终态草案防复活且收据并发消失拒写、`selfTarget` `casterInputs()` 纳入方案/穿戴装备/魔杖充能/卷轴数量、全部意图与资源消耗路径前置校验提前至 `claim()` 前并认领后复核）及 `P16.8B-R2-L1`～`L3`（公开先攻 `veil` 成员允许 `delay`、治疗改判/重算更新明细文案、对齐交接标题）（新增 25 项回归） | 89 文件 / 3,276 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.35** | **P16.8B-MultiplayerAndLocks 返工** | 闭环 `v1.4.34` 双盲审查全部 16 项：`P16.8B-H1`～`H6`（无活动视野回退同层几何视线与 `delay` 独立公开先攻判定、多目标重复分配全力攻击去重、精准指纹纳入第三方夹击/擒抱/`worldTime` 计时与 `selfTarget` 独立资格快照、模态交互移出 `turnWrite` 且取消不占位、治疗重算复核 `undead` 与最新伤病快照、手动结案/删卡解绑不再死锁归档）、`P16.8B-M1`～`M5`（`chargeState`/`reservation` 放行 `issuedSummon`、`owner()` 校验随从主人 `OWNER` 与 `!suspended`、油腻术等 `assist` 改判失败清 `magic.end`、被挤出 20 场战报保留 `finalPhase` 映射、危害索引读失败有限退避与事件唤醒重建）及 `P16.8B-L1`～`L5`（另修同值治疗重算空更新误报；新增 41 项回归及 14.360 八组双端真机复验） | 89 文件 / 3,251 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
 | **v1.4.34** | **P16.8B-MultiplayerAndLocks** | 跨阶段一致性清零下篇（多人战斗自治 + 聊天卡抗微移与治疗改判 + 跨模块死锁解除与首跑 `B05` 五轮对账）：玩家 HUD/角色卡意图自治通道（切武器/姿态/单打含关联 Boss/全力/施法/特技/资源池/延迟预备/结束回合，严守 GM 单写锁与单审批）、开放关联 Boss 与 `masterLink` 伙伴/`issuedSummon` 召唤物攻击、世界×个人自动化降级上限；聊天卡精准指纹抗旁观者微移与 `combatPrivate` 草案持久化、治疗法术绿字预览与改判防反扣血、共享原骰事实改判与全力换目标及超时查账；拆分 `containerId`/`appraiserId` 解除未鉴定跨人/宝箱死锁与密封转交、变形跨图保留与仅活动场景冲突校验、召唤物踩陷阱与 50 异图零账本读场景内存索引、限次奇物与商贸货转手保真、GM 交接/20 场归档/编年史跨设备去噪与生产除“测试”字样；完成 `B05` 固定五轮手算对账（91→91→79→71→66） | 87 文件 / 3,210 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
@@ -92,7 +92,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.37 · P16.8B-MultiplayerAndLocks 特批极窄定向收口补丁
+### [需返工] v1.4.37 · P16.8B-MultiplayerAndLocks 特批极窄定向收口补丁
 - **交付版本**：`v1.4.37`（基于 `087ef99`；请用 `git diff 087ef99..HEAD` 核验）
 - **本轮补丁范围（按监督会话特批严格限定 4 业务文件闭环 5 项）**：
   - `P16.8B-R3-M1`（`src/lab/{battle-state,card-snapshot,cards}.ts`）：仅对实际近战且具备近战威胁范围的目标采样夹击依赖，相邻或 60 尺远程弓击与无 `refresh` 法术卡不再因友军换位误翻 `"changed"`，混合攻击与投掷转近战重算/续卡同步更新；
@@ -102,7 +102,17 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 89 个测试文件、**3,295 项全部通过**（较 `v1.4.36` 新增 19 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核补充边界并复查关闭；未启动临时服或浏览器。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `087ef99..f481463`，17 文件 +319/-34；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test` 89 文件 / 3,295 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，业务源码严格限定 4 文件 + `contract.ts`，清单对齐 `1.4.37`，`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 3 Medium / 1 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 1 Medium / 0 Low）；
+    - 经主管逐条核验源码仲裁，确认 `P16.8B-R3-L1`、`P16.8B-R3-L2`、`P16.8B-R3-M2`（主体）、范围与版本边界已闭环，但在单文件 `src/lab/cards.ts` 确认 **`0 Critical / 0 High / 2 Medium / 2 Low`**（均为本轮新增代码直接引入的精准逻辑缺陷），未达 `0 Critical / 0 High / 0 Medium` 封板门槛，建议仅限单文件 `src/lab/cards.ts` 极小补丁一次收口封板。
+  - **Medium（2 项，均位于 `src/lab/cards.ts`，须封板前闭环）**：
+    1. **`P16.8B-R4-M1`（`meleeTargets()` 单独切片探测 `ranged` 时透传 `edits`，脱离前置击上下文触发 `InvalidRoll` 误删活卡或跳过续卡持久化）**：`src/lab/cards.ts:72-82, 263, 384`、`src/lab/volley.ts:78-96, 117-120` — `meleeTargets()` 仅需读取 `hit.ranged === false`（只与原骰事实相关），但第 78 行调用 `plan.build(first + index, 1, edits.map(e => ({ ...e })))` 透传完整 GM `edits`。当多击全力中前置击已击倒目标触发 `stopped` 或前置击破除镜像使后续击命中（完整 `preview()` 合法通过），后续击在单击切片里脱离前置上下文会判 `!result.hit && edit.damage !== undefined` 抛 `InvalidRoll`，导致 `recalculate()` 直接删掉合法活卡、`apply()` 跳过 `await put(card, updated)` 与 `cards.set()` 丢失分击进度与剩余活卡。**修复**：第 78 行改为 `edits.map(() => ({}))`（传空编辑数组）。
+    2. **`P16.8B-R4-M2`（`submit()` 放宽 `claim()` 后 `"changed"` 检查但未锁存变更，A→B→A 竞态下 `liveContext()` 误返 `"ready"` 导致自动落账陈旧事实）**：`src/lab/cards.ts:291-316` — 掷骰前状态 A（`before`）→ 掷骰/预览时状态 B（`now`，`lines` 基于 B 生成）→ `claim()` 期间状态恢复 A；第 303 行忽略 `compare(now, afterClaim) === "changed"`，随后第 314 行 `liveContext(card)` 拿 `card.before`（A）与当前（A）比对返 `"ready"`，自动模式直接用基于状态 B 的结果对状态 A 落账。**修复**：`card.before` 仅在 `before` 与 `now` 一致时以 `before` 为准，否则当 `compare(before, now) !== "ready"` 或 `claim()` 后 `compare(now, afterClaim) !== "ready"` 时，将 `card.before` 设为实际生成 `lines` 时的快照 `now`（使恢复 A 后 `liveContext(card)` 明确判 `"changed"` 停卡供 GM 重算）并禁止直接自动应用。
+  - **Low（2 项，非阻断记录）**：
+    1. **`P16.8B-R4-L1`**：`src/lab/battle-state.ts:197-214`、`src/lab/card-snapshot.ts:82-88` — 攻方失明等不可夹击状态下 `flankSupport()` 仍可能触发 `"changed"` 误报；以及非当前激活方案的 10 尺长柄武器触及沿用当前方案 `threat()`（与既有 `tactics()` 同源边界）。
+    2. **`P16.8B-R4-L2`**：`src/lab/cards.ts:245-248, 325-327` — 极窄微秒跨端窗口下，若 `apply()` 刚过 `ensureSettled()` 而进入 `commit()` 前另一写者置经济账未决，`commit()` 抛 `Pending` 仍会被 `submit()` `catch` 删掉内存活卡。
 
 ---
 
