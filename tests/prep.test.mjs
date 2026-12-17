@@ -35,6 +35,7 @@ function fixture(){
     const a=actors.add({...tagged(data),name:"Actor "+n,id:n,uuid:`Actor.${n}`,type,
       prototypeToken:{width:1,height:1},items:new Collection(),getTokenDocument:async()=>({toObject:()=>({})}),
       system:{initiative:2,venue:"none",secret:false,...data.system},delete:async()=>actors.delete(n)});
+    for (const item of data.items??[]) a.items.add(tagged(structuredClone(item)));
     return a;
   };
   const npc=makeActor(id(3),"npc",{system:{creature:{challengeRating:4,traits:["stone"],contentId:"fixture"}}});
@@ -252,6 +253,25 @@ it("P16R1 checks the party portrait before touching the active scene or combat a
   await undoPrep(batch,clearEncounter,checkClear);
   expect(hero.img).toBe(data.before.portrait);
   expect(saved).toBeUndefined();
+});
+it("P16R2 protects extra units in an existing stack before cleanup and accepts legacy chest IDs",async()=>{
+  const {draft,target,storage}=fixture(),api=tools(await menuData());
+  await api.generate(api.preview({...draft,budget:20,loot:["gems"]}));
+  const [b]=(await readPrep()).batches;
+  const chest=game.actors.get(b.chest),[item]=chest.items;
+  expect(item.system.quantity).toBe(2);
+  item.system.quantity++;
+  await expect(undoPrep(b,clearEncounter,checkClear)).rejects.toThrow("Conflict");
+  expect((await readPrep()).batches[0].phase).toBe("done");
+  expect(game.scenes.active).toBe(target);
+  expect(game.combats.get(b.combat)).toBeDefined();
+  item.system.quantity=1;
+  expect(()=>checkClear(b)).not.toThrow();
+  const old=JSON.parse(storage.prepV1);
+  old.batches[0].chestItems=[item.id];
+  storage.prepV1=JSON.stringify(old);
+  await undoPrep((await readPrep()).batches[0],clearEncounter,checkClear);
+  expect(game.actors.get(chest.id)).toBeUndefined();
 });
 it.each(["wallet","reference"])("P16R1 refuses to clear a generated chest with changed %s before deleting anything",async kind=>{
   const {draft,target,storage}=fixture(),api=tools(await menuData());

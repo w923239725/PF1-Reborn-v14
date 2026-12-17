@@ -346,6 +346,40 @@ it.each(["hazard","loot"])("P16R1 guards %s on token creation, delta edits and d
     expect(t.hidden).toBe(true);
   }
 });
+it.each([{"flags.pf1-reborn":null},{flags:{"pf1-reborn":null}},{flags:null},{"-=flags":null},{"==flags":{}}])(
+  "P16R2 protects both form receipt owners from assistant flag reset %#",patch=>{
+    const {actor,gm}=fixture(),h=hooks();
+    vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;
+    vi.spyOn(console,"warn").mockImplementation(()=>{});
+    const t={actorId:actor.id,actor,actorLink:true,toObject:()=>({flags:{"pf1-reborn":{polymorph:{}}},delta:null})};
+    actor.toObject=()=>({flags:{"pf1-reborn":{formBackup:{}}},system:actor.system});
+    expect([h.preUpdateToken(t,patch,{},gm.id),h.preUpdateActor(actor,patch,{},gm.id)]).toEqual([false,false]);
+    actor.toObject=()=>({flags:{},system:{}});
+    t.toObject=()=>({flags:{},delta:null});
+    expect(h.preCreateActor(actor,{flags:{}},{},gm.id)).toBeUndefined();
+    expect(h.preCreateToken(t,{flags:{}},{},gm.id)).toBeUndefined();
+  });
+it("P16R2 only accepts sealed hazard ownership and empty token deltas, including dormant ones",()=>{
+  const {actor,gm,player}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=4;
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  actor.type="hazard";actor.system={secret:true,hazard:null,hazardKey:"z".repeat(32)};
+  const ownership={default:0,[gm.id]:3};
+  actor.toObject=()=>({system:actor.system,ownership});
+  const empty={_id:"token",system:null,name:null,img:null,flags:{},items:[],effects:[]};
+  const t={actorId:actor.id,actorLink:false,actor,baseActor:actor,hidden:true,toObject:()=>({hidden:true,delta:empty})};
+  const d={parent:t,syntheticActor:actor,toObject:()=>empty};
+  expect(h.preCreateToken(t,{}, {},gm.id)).toBeUndefined();
+  expect(h.preUpdateToken(t,{x:50},{},gm.id)).toBeUndefined();
+  for (const delta of [{ownership:{default:2}},{ownership:{[player.id]:3}},{system:{hp:{value:3}}},
+    {name:"Other"},{items:[{_id:"i",system:{}}]},{flags:{extra:{a:1}}}]) {
+    expect(h.preUpdateToken(t,{delta},{},gm.id)).toBe(false);
+    expect(h.preUpdateActorDelta(d,delta,{},gm.id)).toBe(false);
+    expect(h.preCreateToken({...t,actorLink:true,toObject:()=>({hidden:true,delta})},{}, {},gm.id)).toBe(false);
+  }
+  ownership[player.id]=2;
+  expect(h.preCreateToken(t,{}, {},gm.id)).toBe(false);
+});
 it("P16R1 protects form receipts on entire flag replacement and on prototypes",()=>{
   const {actor,gm}=fixture(),h=hooks();
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});gm.role=3;

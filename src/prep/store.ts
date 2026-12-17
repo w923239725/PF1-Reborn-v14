@@ -30,7 +30,7 @@ export type Frame=z.infer<typeof grid>;
 const batch=z.strictObject({
   id,kind:z.enum(["encounter","pair","grid"]),title:z.string().max(512),phase:z.enum(["building","done","clearing"]),
   scene:id,copy:z.boolean().optional(),priorScene:id.optional(),combat:id.optional(),combatants:z.array(id).optional(),
-  chest:id.optional(),chestItems:z.array(id).optional(),
+  chest:id.optional(),chestItems:z.union([z.array(id),z.array(z.strictObject({id,quantity:z.int().min(1).max(1000000)}))]).optional(),
   chestWallet:z.record(z.enum(["pp","gp","sp","cp"]),z.int().min(0).max(100000000)).optional(),copyStamp:z.string().optional(),
   actors:z.array(id).max(65),tokens:z.array(id).max(96),
   regions:z.array(z.strictObject({scene:id,id,stamp:z.string().regex(/^[a-f0-9]{64}$/).optional()})).max(2),

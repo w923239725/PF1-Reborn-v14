@@ -49,7 +49,8 @@ export function checkClear(b:Batch) {
     owned(actor,b);
     if (actor?.hasPlayerOwner || key===b.chest && actor && (hasLiveReference(key) ||
         !equal({...actor.system.wallet},b.chestWallet??{pp:0,gp:0,sp:0,cp:0}) ||
-        [...actor.items].some(i=>!b.chestItems?.includes(i.id))))
+        [...actor.items].some(i=>!b.chestItems?.some(saved=>typeof saved==="string"?saved===i.id:
+          saved.id===i.id && i.system.quantity<=saved.quantity))))
       throw new LabError("Conflict");
   }
   for (const s of game.scenes) for (const t of s.tokens) {
@@ -194,10 +195,15 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
   b.actors=[...external.values()];
   const npcCount=p.roster.reduce((n,r)=>n+r.count,0);
   const party=d.bring?d.party:[];
+  const stacks=p.treasure.items.map(item=>{
+    const quantity=item.system.quantity;
+    if (typeof quantity!=="number") throw new LabError("Invalid");
+    return {id:id(),quantity};
+  });
   if (p.treasure.total) {
     b.chest=id();b.actors.push(b.chest);
     b.chestWallet={...p.treasure.wallet};
-    b.chestItems=p.treasure.items.map(id);
+    b.chestItems=stacks;
   }
   b.tokens=Array.from({length:npcCount+Number(!!b.chest)+party.length},id);
   if (d.initiative) {
@@ -244,9 +250,9 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
       verify();
       const chest=await foundry.documents.Actor.create({_id:b.chest,type:"loot",name:say("遭遇宝箱","Encounter chest"),
         ownership:{default:0},system:{venue:"loot",wallet:p.treasure.wallet},prototypeToken:{actorLink:true},
-        items:p.treasure.items.map((v,i)=>({...v,_id:b.chestItems![i]})),flags:tag(b)},keep);
+        items:p.treasure.items.map((v,i)=>({...v,_id:stacks[i].id})),flags:tag(b)},keep);
       if (!chest || chest.id!==b.chest || chest.type!=="loot" || chest.system.venue!=="loot" ||
-          b.chestItems!.some(key=>!chest.items.get(key))) throw new LabError("Uncertain");
+          stacks.some(({id,quantity})=>chest.items.get(id)?.system.quantity!==quantity)) throw new LabError("Uncertain");
       owned(chest,b);npcs.push(chest);
     }
     const cells=place(scene,scene.initialLevel.id,[...npcs,...pcs].map(a=>({

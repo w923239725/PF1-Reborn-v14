@@ -127,7 +127,7 @@ it("prioritizes Item Piles roles and creates only inert, GM-owned containers and
   expect(JSON.stringify(t.rows)).not.toContain(sentinel);
 });
 
-it("converts safe foreign cores without importing creature stats, foreign rule payloads or macros",async()=>{
+it("P16R2 converts safe foreign cores without importing creature stats, foreign rule payloads or macros",async()=>{
   const guard=actor("Guard","Guard",{attributes:{hp:{value:800,max:999},resistances:[{type:"fire",value:5,exceptions:[]}],
     immunities:[{type:"acid"},{type:"cold",exceptions:["magic"]}],weaknesses:[{type:"sonic",value:9}]},afflictions:[poison]},
   {items:[{_id:"OldSpell",name:"Old spell",type:"spell",system:{level:9,actions:[{script:sentinel}]}}]});
@@ -143,8 +143,9 @@ it("converts safe foreign cores without importing creature stats, foreign rule p
   expect(mapped("Guard").system).not.toHaveProperty("hp");
   expect(mapped("Guard").system.defenseArray.energy).toEqual([
     {type:"acid",resistance:0,immune:true,vulnerable:false},{type:"fire",resistance:5,immune:false,vulnerable:false}]);
-  // The token inherits an unresolved qualified immunity. Do not silently drop it on a whole-array replacement.
-  expect(mapped("Scoped").delta).toBeUndefined();
+  // A qualified cold immunity stays manual without suppressing the verified fire change.
+  expect(mapped("Scoped").delta.system).toEqual({defenseArray:{...mapped("Guard").system.defenseArray,energy:[
+    {type:"acid",resistance:0,immune:true,vulnerable:false},{type:"fire",resistance:7,immune:false,vulnerable:false}]}});
   expect(mapped("Clear").delta.system).toEqual({survival:{afflictions:[]}});
   expect(mapped("Hazard")).toMatchObject({type:"hazard",system:{hazard:{cr:1,trigger:"manual",disabled:true}}});
   expect(mapped("Loot")).toMatchObject({type:"loot",system:{wallet:{}}});
@@ -226,6 +227,47 @@ it("P16R1 marks unknown HD on fixed PCs and independent drained tokens",async()=
   expect(mapped("PC").system.creature?.level).toBe(0);
   expect(mapped("Independent").delta.system.creature?.level).toBe(0);
 });
+it.each([false,true])("P16R2 uses independent HD for a drained token, inherited drain=%s",async inherited=>{
+  const negativeLevels={temp:1,permanent:0};
+  const hd={_id:"HD",name:"HD",type:"class",system:{level:1,hp:10}};
+  const base=actor("Base","Base",{attributes:{hp},...(inherited && {negativeLevels})},{items:[hd]});
+  const changed=token("Changed","Base",{system:{negativeLevels},items:[{_id:"HD",system:{level:4}}]});
+  const unknown=token("Unknown","Base",{system:{negativeLevels},items:[{_id:"HD",_deleted:true}]});
+  const {mapped}=await findings(await readImport(database("pf1",[base],{"data/scenes.db":encode(scene([changed,unknown]))})));
+  expect(mapped("Changed").delta?.system.creature?.level).toBe(4);
+  expect(mapped("Unknown").delta?.system.creature?.level).toBe(0);
+  expect(mapped("Base").system.creature?.level).toBe(inherited?1:undefined);
+});
+it.each(["",{}, {formula:""},{formula:"",total:0},null])("P16R2 fills empty SR slot %# without a conflict",async sr=>{
+  const base=actor("Base","Base",{attributes:{hp,sr},traits:{defenses:"DR 5/magic; SR 18"}});
+  const {plan,mapped}=await findings(await readImport(database("pf1",[base])));
+  expect(mapped("Base").system.battle.sr).toBe(18);
+  expect(plan("Base").notes.join(" ")).not.toMatch(/SR (?:结构字段|缺少可靠|公式字面值)/);
+});
+it("P16R2 merges independent energy and DR changes around unresolved source fields",async()=>{
+  const base=actor("Base","Base",{attributes:{hp},traits:{dr:"5/magic",eres:{value:{acid:4,cold:3}},di:{value:["fire"]}}});
+  const energy=token("Energy","Base",{system:{traits:{dr:"5/conditional",eres:{value:{cold:7,sonic:9}}}}});
+  const physical=token("Physical","Base",{system:{traits:{dr:"8/silver",eres:{value:{cold:"special",electric:5}}}}});
+  const {mapped,plan}=await findings(await readImport(database("pf1",[base],{"data/scenes.db":encode(scene([energy,physical]))})));
+  for (const [name,amount,bypass,cold,type,n] of [["Energy",5,"magic",7,"sonic",9],["Physical",8,"silver",3,"electricity",5]]) {
+    const d=mapped(name).delta.system.defenseArray;
+    expect(d.dr).toMatchObject([{amount,requires:[bypass]}]);
+    expect(d.energy).toEqual(expect.arrayContaining([expect.objectContaining({type:"acid",resistance:4}),
+      expect.objectContaining({type:"fire",immune:true}),expect.objectContaining({type:"cold",resistance:cold}),
+      expect.objectContaining({type,resistance:n})]));
+    expect(plan(name).notes.join(" ")).toMatch(/核对/);
+  }
+});
+it("P16R2 keeps verified native array rows when another inherited row is invalid",async()=>{
+  const dr={amount:5,requires:["magic"],match:"all"};
+  const fire={type:"fire",resistance:5,immune:false,vulnerable:false};
+  const bad={type:"cold",resistance:"conditional",immune:false,vulnerable:false};
+  const base=actor("Native","Native",{attributes:{hp},defenseArray:{dr:[dr],energy:[bad,fire],conceal:20}});
+  const mark=token("Mark","Native",{system:{defenseArray:{energy:[bad,fire,{...fire,type:"sonic",resistance:8}]}}});
+  const {mapped}=await findings(await readImport(database("pf1",[base],{"data/scenes.db":encode(scene([mark]))})));
+  expect(mapped("Native").system.defenseArray).toMatchObject({dr:[dr],energy:[fire],conceal:20});
+  expect(mapped("Mark").delta?.system.defenseArray).toMatchObject({dr:[dr],energy:[fire,{type:"sonic",resistance:8}],conceal:20});
+});
 it("P16R1 fills blank SR from defense text and flags conflicting explicit SR",async()=>{
   const docs=[{formula:"",total:0},{formula:"15",total:15}].map((sr,i)=>actor(`SR${i}`,`SR${i}`,
     {attributes:{hp,sr},traits:{defenses:"DR 5/magic; SR 18"}}));
@@ -287,6 +329,8 @@ it("P16R1 M2 redacts an online PF1 unidentified item before collecting text, ref
   expect(hidden.type).toBe("Archive");
   expect(paths.size).toBe(0);
   const older={...transferHeader,exporter:"1.4.18"};
+  const previous=await readImport(await makeZip({...transferHeader,exporter:"1.4.19"},rows,{}));
+  expectHiddenShell(previous.rows.find(r=>r.unidentified),liveItem.uuid);
   await expect(makeZip(older,rows,{})).rejects.toThrow("Invalid unidentified item");
   const prior=await readImport(await makeZip(older,rows.filter(r=>!r.unidentified),{}));
   expect(prior.rows[0].core).toEqual({kind:"loot"});

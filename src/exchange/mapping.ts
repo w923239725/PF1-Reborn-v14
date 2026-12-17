@@ -455,7 +455,8 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       if (r.core?.kind) notes.push("棋子不能改写角色类型或危害配置，已隔离");
       const core=actualOrigin && prototype?.mapping.action!=="skip" && !r.core?.kind?r.core:undefined;
       const levels=core?.negativeLevels??(actualOrigin?coreOrigin?.negativeLevels:undefined);
-      const hd=core?.negativeLevels && prototype?drainedLevel(prototype.row,prototype.mapping,levels):undefined;
+      const hd=prototype && actualOrigin && !special && (r.actor || core?.negativeLevels)
+        ?drainedLevel(r.actor?r:prototype.row,prototype.mapping,levels):undefined;
       const inheritedHD=prototype?drainedLevel(prototype.row,prototype.mapping,coreOrigin?.negativeLevels):undefined;
       const tokenHD=hd!==undefined && hd!==inheritedHD?{creature:{level:hd}}:{};
       if ((token.linked || special || !core) && r.core) notes.push("未向链接、特殊类型或未确认原型写入核心差异");
