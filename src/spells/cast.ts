@@ -1,4 +1,6 @@
 import { battleSignal, localDice } from "../lifecycle";
+import { eligibleOrigin, enabled as workbenchEnabled, family } from "../forms/catalog";
+import { workbench } from "../forms";
 import { cardMode } from "../chronicle/record";
 import { liveInput } from "../flow";
 import { evidence, levelOf, regionContains, requireLine, spatialLabel } from "../lab/space";
@@ -549,6 +551,10 @@ export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell
   if (!choices.length) throw new LabError("NoSlots");
   const expected = signature(turn);
   let selected = choices[0];
+  const opensWorkbench=()=>!requireApproval && !selected.meta && family(selected.spell.id) && workbenchEnabled() &&
+    game.user.role===CONST.USER_ROLES.GAMEMASTER && eligibleOrigin(selected.source.actor,selected.source.token);
+  const enter=()=>workbench(selected.source.actor,`${selected.book}:${selected.spell.id}`,selected.source.token);
+  if (choices.length===1 && opensWorkbench()) return enter();
   const defaults = mode === "auto" && choices.length === 1 && !selected.meta && fastSelfCast(selected) &&
     (!selected.source.token.parent.tokenVision || !!selected.source.token.object?.vision?.active) &&
     !grapple(turn.combat,selected.source.id) && !veil(turn.combat,selected.source.id) &&
@@ -565,6 +571,7 @@ export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell
       const pick = await input(tr("cast"),choiceForm);
       if (!pick) return;
       selected = choices[number(pick.choice,choices.length-1)];
+      if (opensWorkbench()) return enter();
       data = await input(text(selected.spell).name,targetsForm(turn,selected));
     } else {
       data = await liveInput(tr("cast"),`${choiceForm}<div data-reborn-cast-params>${targetsForm(turn,selected)}</div>`,
@@ -580,6 +587,7 @@ export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell
     }
   }
   if (!data) return;
+  if (opensWorkbench()) return enter();
   const params = data;
   await turnWrite(async () => {
     checkGM();

@@ -50,6 +50,8 @@ function readStature(a:Actor,names?:Map<SizeChange,string>):Body {
   }
   const b=body(base,s.stature?.shape==="long" || (pet && s.stature?.base==="auto")?"long":"tall",
     s.activePolymorph?changes.filter(change=>change.kind!=="actual"):changes);
+  const form=s.activePolymorph?.mechanics;
+  if (form) {b.str=form.str;b.dex=form.dex;}
   if (combatChanges.get(a.uuid)===null) b.conflict=true;
   if (!s.build && !pet && (b.current.index<=2)!==(b.original.index<=2) &&
       (s.npcScores?.str==null || s.npcScores?.dex==null)) b.conflict=true;

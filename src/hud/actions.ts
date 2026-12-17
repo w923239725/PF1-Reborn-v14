@@ -68,7 +68,7 @@ function attackTip(turn:ActiveTurn,scheme:Scheme|undefined,full:boolean) {
   const timing=`${label("cost")} · ${cost(full?"full":"standard")}`;
   if ([...actor.items].some(undisclosedGear)) return [timing,label("pointer")].join("\n");
   const source=scheme && scheme.id!==actor.system.loadout.active?
-    actor.clone({"system.loadout.active":scheme.id},{keepId:true}):actor;
+    actor.clone({[actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):actor;
   const p=current(turn);
   const from={...p,id:p.id,actor:source,token:p.token};
   // Keep the initiative indices without giving the tooltip rules private token/actor documents.

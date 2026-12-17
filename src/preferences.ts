@@ -9,6 +9,7 @@ export const chronicleSettings={
 export const switches=[
   ["hudRangeRing","client",true],["fantasyCursor","client",false],
   ["gmPrep","world",true],
+  ["formsSummons","world",true],
   ["sbc","world",true],
   ["crafting","world",true],["economy","world",true],["externalTrade","world",false],
   ["fx","client",true],["camera","client",false],["nativeHUD","client",true],

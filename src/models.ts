@@ -10,6 +10,7 @@ import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
 import { manualMax } from "./depth/health";
 import { sealHazard } from "./core/hazard-store";
+import { formLoadout } from "./forms/mechanics";
 
 const { NumberField, SchemaField } = foundry.data.fields;
 const house = () => new foundry.data.fields.ObjectField({required:true,nullable:false,initial:{entries:[]}});
@@ -131,11 +132,22 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     const raw=this._source;
     const body=stature(actor);
     const drain=5*drainedLevels(actor);
+    const form=s.activePolymorph?.mechanics;
+    if (form && s.build) {
+      const base=raw.loadout;
+      s.loadout=formLoadout(base,form,0,actor.getFlag("pf1-reborn","formAttack"));
+      const str=character(actor,body).mods.str;
+      s.loadout=formLoadout(base,form,str,s.loadout.active);
+    }
     const scheme=selected(actor);
     if (raw) {
       Object.assign(s.damage,raw.damage);
       Object.assign(s.magic,raw.magic);
       Object.assign(s.battle,{reach:raw.battle.reach,minimum:raw.battle.minimum,threatens:raw.battle.threatens});
+    }
+    if (form?.meld && !scheme) {
+      s.damage.count=0;
+      Object.assign(s.magic,{bow:false,natural:true,enhancement:0});
     }
     if (scheme) {
       Object.assign(s.magic,{bow:scheme.style==="bow",natural:["natural","secondary"].includes(scheme.style),enhancement:scheme.enhancement});
@@ -205,7 +217,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       s.magic.natural = true;
     }
     const before=hero?.originalStrength??companion?.originalStrength??0;
-    const change=hero?flat(hero.mods.str)-flat(before):scheme?flat(before+str)-flat(before):0;
+    const change=form && scheme?.id.startsWith("naturalAttack")?0:hero?flat(hero.mods.str)-flat(before):scheme?flat(before+str)-flat(before):0;
     prepareProfile(actor,body,s.magic.bow?0:change);
   }
 }

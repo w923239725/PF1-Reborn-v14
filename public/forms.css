@@ -1,0 +1,209 @@
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme] {
+  --forms-bg: var(--pf1-theme-background, #222630);
+  --forms-surface: var(--pf1-theme-surface, #303642);
+  --forms-control: var(--pf1-theme-control, #191e29);
+  --forms-text: var(--pf1-theme-text, #f5f2ea);
+  --forms-muted: var(--pf1-theme-muted, #bec6d5);
+  --forms-border: var(--pf1-theme-border, #667185);
+  --forms-accent: var(--pf1-theme-accent, #bbd4ff);
+  --forms-danger: var(--pf1-theme-danger, #ffb9b3);
+  --forms-warning: #ffe196;
+  --forms-radius: .25rem;
+  color-scheme: dark;
+  color: var(--forms-text);
+  background: var(--forms-bg);
+  border: 1px solid var(--forms-border);
+  border-radius: var(--forms-radius);
+  padding: .7rem;
+  overflow-wrap: anywhere;
+}
+
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme="classic"] {
+  --forms-radius: .2rem;
+}
+
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme="fantasy"] {
+  --forms-bg: #1a2922;
+  --forms-surface: #253a30;
+  --forms-control: #14241d;
+  --forms-text: #fff3dc;
+  --forms-muted: #dad8c2;
+  --forms-border: #8d7c55;
+  --forms-accent: #efd08b;
+  --forms-danger: #ffada1;
+  --forms-radius: .55rem;
+}
+
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme="legacy"] {
+  --forms-bg: #f0e1bd;
+  --forms-surface: #f9edcf;
+  --forms-control: #fdf3db;
+  --forms-text: #302417;
+  --forms-muted: #605243;
+  --forms-border: #a28765;
+  --forms-accent: #734422;
+  --forms-danger: #8e2d26;
+  --forms-warning: #754600;
+  --forms-radius: .15rem;
+  color-scheme: light;
+}
+
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme] :is(button, select, input:not([type="checkbox"])) {
+  min-width: 0;
+  color: var(--forms-text);
+  background: var(--forms-control);
+  border: 1px solid var(--forms-border);
+  border-radius: var(--forms-radius);
+}
+
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme] :is(button, select, input):focus-visible {
+  outline: 2px solid var(--pf1-theme-focus, var(--forms-accent));
+  outline-offset: 2px;
+}
+
+:is(.pf1-reborn-forms, .pf1-reborn-placement)[data-pf1-theme] button {
+  width: auto;
+  margin: 0;
+  padding: .2rem .45rem;
+  line-height: 1.3;
+}
+
+.pf1-reborn-forms[data-pf1-theme] {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  max-height: min(70vh, 55rem);
+  overflow-y: auto;
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is([data-forms-controls], [data-forms-quick]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem .65rem;
+}
+
+.pf1-reborn-forms[data-pf1-theme] label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  min-width: 0;
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is(select, [data-forms-filter]) {
+  width: 100%;
+}
+
+.pf1-reborn-forms[data-pf1-theme] input[type="checkbox"] {
+  accent-color: var(--forms-accent);
+  margin: 0;
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is(h3, p) {
+  margin: 0;
+}
+
+.pf1-reborn-forms[data-pf1-theme] h3 {
+  color: var(--forms-accent);
+  border: 0;
+  font-size: 1em;
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is([data-forms-favorites], [data-forms-recommended], [data-forms-rows]) {
+  display: grid;
+  list-style: none;
+  gap: .28rem;
+  margin: .25rem 0 0;
+  padding: 0;
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-row] {
+  display: grid;
+  gap: .25rem;
+  padding: .3rem;
+  background: var(--forms-surface);
+  border: 1px solid var(--forms-border);
+  border-radius: var(--forms-radius);
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-row-controls] {
+  display: grid;
+  grid-template-columns: 1.35rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .28rem;
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-row-controls] img {
+  width: 1.35rem;
+  height: 1.35rem;
+  object-fit: contain;
+  border: 0;
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-choose] {
+  text-align: start;
+  white-space: normal;
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is(button:hover:enabled, button[aria-pressed="true"]) {
+  color: var(--forms-accent);
+  border-color: var(--forms-accent);
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is([data-forms-unavailable], button:disabled, [data-forms-hints]) {
+  color: var(--forms-muted);
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-unavailable] img {
+  filter: grayscale(1);
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is([data-forms-reason], [data-forms-cast-reason]) {
+  color: var(--forms-danger);
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-warning] {
+  color: var(--forms-warning);
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-detail] {
+  white-space: pre-wrap;
+}
+
+.pf1-reborn-forms[data-pf1-theme] [data-forms-pager] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+}
+
+.pf1-reborn-forms[data-pf1-theme] :is([data-forms-cast-reason], [data-forms-hints], [data-forms-detail])[hidden] {
+  display: none;
+}
+
+.pf1-reborn-placement[data-pf1-theme] {
+  position: fixed;
+  z-index: 100;
+  inset: 1rem auto auto 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  width: max-content;
+  max-width: min(34rem, 90vw);
+  box-shadow: 0 .15rem .65rem #0009;
+}
+
+.pf1-reborn-placement[data-pf1-theme] p {
+  margin: .1rem 0;
+}
+
+canvas.pf1-reborn-placement-active {
+  cursor: crosshair !important;
+}
+
+@media (max-width: 580px) {
+  .pf1-reborn-forms[data-pf1-theme] :is([data-forms-controls], [data-forms-quick]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

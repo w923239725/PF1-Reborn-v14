@@ -41,6 +41,7 @@ export interface Change {
 }
 
 export interface Event {
+  formBatch?:boolean;
   trap?:import("../core/hazard-store").TrapStep;
   binding?:{slot:import("../defense/model").TargetSlot;owner:string;recipient:string;scheme:string};
   images?:{count:number;end:Clock;owner:string};

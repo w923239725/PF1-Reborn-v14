@@ -1,6 +1,7 @@
 import { cn, designated } from "../character/actor";
 import { readPolicy, savePolicy, type Policy } from "./policy";
 import { resources } from "./registry";
+import { sampleRefs } from "../forms/library";
 import { resourceId } from "./sources";
 
 type Ban = Policy["bans"][number];
@@ -43,7 +44,7 @@ function catalog() {
     gear: say("装备", "Gear"), feat: say("专长", "Feat"), spell: say("法术", "Spell"),
     trait: say("特性", "Trait"), skill: say("技能", "Skill")
   };
-  for (const r of resources()) {
+  for (const r of [...resources(),...sampleRefs]) {
     const book = bilingual(r.sourceBook.cn, r.sourceBook.en);
     if (!groups.book.has(r.sourceBook.id)) {
       groups.book.set(r.sourceBook.id, target("book", r.sourceBook.id, book, ""));

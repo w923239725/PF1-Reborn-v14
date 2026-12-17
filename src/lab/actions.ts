@@ -17,6 +17,7 @@ import { bonuses, liveGrants, pool, pools, saveBonus } from "../spells/effects";
 import { stacked } from "../spells/engine";
 import { defenseModifier } from "../spells/profile";
 import { checkGM, scope } from "./authority";
+import { issuedSummon } from "../forms/batches";
 import { costFor, runCommand, signature, start } from "./battle";
 import { change } from "./battle-ledger";
 import { disabled, member, participants, pending, statuses } from "./battle-state";
@@ -48,7 +49,7 @@ function current(actor:Actor) {
   const turn=activeTurn();
   if (!turn || turn.actor!==actor || !turn.combat.combatant || pending(turn.combat)) throw new LabError("StaleTurn");
   const source=member(turn.combat,turn.combat.combatant.id);
-  if (disabled(turn.combat,source) || (!source.token.actorLink && actor.hasPlayerOwner)) throw new LabError("Blocked");
+  if (disabled(turn.combat,source) || (!source.token.actorLink && actor.hasPlayerOwner && !issuedSummon(source.token))) throw new LabError("Blocked");
   return {turn,source};
 }
 function picked(turn:ActiveTurn) {

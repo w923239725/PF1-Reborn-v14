@@ -146,7 +146,7 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
     const p=targets[i%targets.length];
     requireLine(source.token,p.token);
     const actor=scheme && scheme.id!==selected(source.actor)?.id?
-      source.actor.clone({"system.loadout.active":scheme.id},{keepId:true}):source.actor;
+      source.actor.clone({[source.actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):source.actor;
     if (selected(actor)?.id!==scheme?.id) throw new LabError("Conflict");
     const from={...source,id:source.id,actor,token:source.token};
     const profile=damageProfile(actor,bonuses(c,from),rangedAttack(source.token,p.token,scheme));

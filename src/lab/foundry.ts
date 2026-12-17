@@ -1,6 +1,7 @@
 import { LabError, plan, remaining, testLoss, undoValue } from "./settlement";
 import { missed, quick } from "../chronicle/record";
 import { checkGM, report, scope, writer } from "./authority";
+import { issuedSummon } from "../forms/batches";
 import { writeHealth } from "./health-write";
 import type { Receipt, Snapshot } from "./settlement";
 import { adjudicate, attackFacts, breakdown, localReport } from "./attack";
@@ -34,7 +35,7 @@ const validId = (id: unknown): id is string => typeof id === "string" && /^[A-Za
 
 function snapshot(actor: foundry.documents.Actor, forUndo = false): Snapshot {
   const token = actor.token;
-  if (!token || !actor.isToken || token.actorLink || actor.type !== "npc" || actor.hasPlayerOwner ||
+  if (!token || !actor.isToken || token.actorLink || actor.type !== "npc" || actor.hasPlayerOwner && !issuedSummon(token) ||
       (!forUndo && (token.hidden || token.parent !== game.scenes.active)) ||
       game.scenes.get(token.parent.id)?.tokens.get(token.id)?.actor !== actor) {
     throw new LabError("Invalid");

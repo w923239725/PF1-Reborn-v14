@@ -1,0 +1,168 @@
+import { z } from "zod";
+import { type Actor, designated } from "../character/actor";
+import { changeForm, recoverForm, restoreDetached } from "../core/forms";
+import { ensureSettled, formRecord } from "../economy/ledger";
+import { report, requireDirector, scope } from "../lab/authority";
+import { events, pending } from "../lab/battle-state";
+import { reached } from "../lab/clock";
+import { LabError } from "../lab/settlement";
+import { turnWrite } from "../lab/turn";
+import { slotKey, spendSlot } from "../spells/books";
+import { classes } from "../spells/schema";
+
+export const id=z.string().regex(/^[a-zA-Z0-9]{16}$/);
+export const wildKey="crb-wild-shape";
+const batch=z.strictObject({
+  id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","active","clearing","reversing"]),
+  combat:id.optional(),anchor:id.optional(),round:z.int().optional(),turn:z.int().optional(),time:z.number(),
+  debit:z.strictObject({id,book:z.enum(classes),level:z.int().min(1).max(9),spell:z.string()}).optional(),
+  wild:z.strictObject({day:z.number().nullable(),before:z.int().nonnegative(),existed:z.boolean()}).optional(),
+  template:id.optional(),tokens:z.array(id).max(6),count:z.int().min(1).max(6),signature:z.string()
+}).refine(b=>(!b.debit || b.debit.id===b.id) && (!b.template || b.debit) && b.tokens.length<=b.count);
+export type Batch=z.infer<typeof batch>;
+const log=z.array(batch).max(128).refine(list=>new Set(list.map(b=>b.id)).size===list.length);
+// Player ownership alone never authorizes writes to an unlinked actor.
+// Bind the exception to the exact GM-recorded documents, not just copied flags.
+const issued=new WeakMap<LabToken,{template:Actor;batch:string;gm:string}>();
+export function trust(b:Batch) {
+  requireDirector();
+  if (!b.template || b.phase!=="active") return;
+  const template=game.actors.get(b.template),scene=game.scenes.get(b.scene);
+  if (!template || !scene || template.getFlag(scope,"summonBatchId")!==b.id) return;
+  for (const key of b.tokens) {
+    const t=scene.tokens.get(key);
+    if (t && ownedToken(b,t)) issued.set(t,{template,batch:b.id,gm:game.user.id});
+  }
+}
+export function issuedSummon(t:LabToken) {
+  const receipt=issued.get(t);
+  return !!receipt && designated() && receipt.gm===game.user.id && t.parent.tokens.get(t.id)===t &&
+    !t.actorLink && t.actor?.type==="npc" && t.baseActor===receipt.template &&
+    t.actorId===receipt.template.id && game.actors.get(t.actorId)===receipt.template &&
+    t.getFlag(scope,"summonBatchId")===receipt.batch && receipt.template.getFlag(scope,"summonBatchId")===receipt.batch;
+}
+export async function batches():Promise<Batch[]> {
+  const data=await formRecord();
+  const rows=data?log.parse(JSON.parse(data)):[];
+  for (const b of rows) trust(b);
+  return rows;
+}
+export async function save(rows:Batch[]) {
+  requireDirector();
+  await formRecord(rows.length?JSON.stringify(log.parse(rows)):null);
+  for (const b of rows) trust(b);
+}
+export function expired(b:Batch) {
+  if (!b.combat || b.round===undefined) return game.time.worldTime>=b.time;
+  const c=[...game.combats].find(v=>v.id===b.combat);
+  if (!c?.started) return true;
+  return reached(c,{round:b.round,anchor:b.anchor,turn:b.turn??0});
+}
+export async function charge(a:Actor,b:Batch,reverse:boolean) {
+  requireDirector();
+  if (game.actors.get(b.actor)!==a) throw new LabError("Conflict");
+  if (b.debit) {
+    const key=slotKey(b.debit.book,b.debit.level);
+    const row=a.system.spellSlots[key];
+    // Rest can already have released the exact reservation. Never refund a different cast.
+    if (reverse && !row?.spent.some(v=>v.id===b.id)) return;
+    const {spent}=spendSlot(row,b.debit,reverse);
+    if (!await a.update({[`system.spellSlots.${key}.spent`]:spent}) ||
+        JSON.stringify(a.system.spellSlots[key]?.spent)!==JSON.stringify(spent)) throw new LabError("Uncertain");
+  } else if (b.wild) {
+    const {day,before,existed}=b.wild;
+    const pool=a.system.extensions.pools[wildKey];
+    if (reverse && (a.system.lastRest!==day || pool?.spent===before)) return;
+    if (!pool || day!==a.system.lastRest || pool.spent!==before+Number(reverse) ||
+        !reverse && pool.spent>=pool.max) throw new LabError("Conflict");
+    const spent=before+Number(!reverse);
+    const path=`system.extensions.pools`;
+    const patch=existed?{[`${path}.${wildKey}.spent`]:spent}:reverse?{[`${path}.-=${wildKey}`]:null}:
+      {[`${path}.${wildKey}`]:{spent,max:0,refresh:"rest"}};
+    if (!await a.update(patch) || a.system.extensions.pools[wildKey]?.spent!==spent) throw new LabError("Uncertain");
+  }
+}
+export function ownedToken(b:Batch,t:LabToken) {
+  return t.parent.id===b.scene && b.tokens.includes(t.id) && t.actorId===b.template && !t.actorLink &&
+    t.getFlag(scope,"summonBatchId")===b.id;
+}
+function removals(b:Batch) {
+  const scene=game.scenes.get(b.scene);
+  const tokens=b.tokens.flatMap(key=>scene?.tokens.get(key)??[]);
+  const template=b.template && game.actors.get(b.template);
+  if (tokens.some(t=>!ownedToken(b,t)) || template && (template.type!=="npc" || template.getFlag(scope,"summonBatchId")!==b.id ||
+    [...game.scenes].some(s=>[...s.tokens].some(t=>t.actorId===b.template && !ownedToken(b,t)))) ||
+    [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.token && tokens.includes(p.token)))) throw new LabError("Conflict");
+  return {scene,tokens,template};
+}
+export async function clearBatch(rows:Batch[],b:Batch,undo=false) {
+  requireDirector();
+  await ensureSettled();
+  const reverse=undo || b.phase==="building" || b.phase==="reversing";
+  if (b.template) removals(b);
+  b.phase=reverse?"reversing":"clearing";
+  await save(rows);
+  const a=game.actors.get(b.actor);
+  if (b.template) {
+    const {scene,tokens}=removals(b);
+    if (scene && tokens.length) {
+      requireDirector();
+      for (const t of tokens) issued.delete(t);
+      await scene.deleteEmbeddedDocuments("Token",tokens.map(t=>t.id));
+      if (tokens.some(t=>scene.tokens.get(t.id))) throw new LabError("Uncertain");
+    }
+    const {template}=removals(b);
+    if (template) {
+      requireDirector();
+      await template.delete();
+      if (game.actors.get(template.id)) throw new LabError("Uncertain");
+    }
+  } else if (a) {
+    const t=game.scenes.get(b.scene)?.tokens.get(b.origin);
+    if (t?.actor===a && t.getFlag(scope,"formPending")) await recoverForm(t);
+    if (a.system.activePolymorph?.source.split(":").at(-1)===b.id) {
+      if (t?.actor===a && t.actorLink) await changeForm(t,null);
+      else await restoreDetached(a);
+      if (a.system.activePolymorph) throw new LabError("Uncertain");
+    }
+  }
+  if (a && (b.template || reverse)) await charge(a,b,true);
+  const rest=rows.filter(r=>r.id!==b.id);
+  await save(rest);
+  rows.splice(rows.indexOf(b),1);
+}
+export async function reverseBatch(event:string,combat:string) {
+  const rows=await batches(),b=rows.find(row=>row.id===event && row.combat===combat);
+  if (b) await clearBatch(rows,b,true);
+}
+export function initExpiry() {
+  let timer:ReturnType<typeof setTimeout>,tries=0;
+  const run=async()=>{
+    const rows=await batches();
+    for (const b of [...rows]) {
+      if (b.phase==="building" && b.combat) {
+        const combat=[...game.combats].find(c=>c.id===b.combat);
+        if (combat && events(combat).some(e=>e.id===b.id && e.formBatch && e.phase==="done")) {
+          b.phase="active";
+          await save(rows);
+        }
+      }
+      const scene=game.scenes.get(b.scene);
+      if (b.phase==="active" && !expired(b) && game.actors.get(b.actor) && scene?.tokens.get(b.origin)?.actorId===b.actor &&
+          (b.template?b.tokens.some(key=>scene?.tokens.get(key)):scene?.tokens.get(b.origin)?.actorId===b.actor)) continue;
+      try {await clearBatch(rows,b);} catch (error) {report(error);}
+    }
+  };
+  function queue(retry=false) {
+    if (!game.ready || !designated() || game.user.role!==CONST.USER_ROLES.GAMEMASTER) return;
+    if (!retry) tries=0;
+    clearTimeout(timer);
+    timer=setTimeout(()=>void turnWrite(run).catch(error=>{
+      if (error instanceof LabError && error.code==="Conflict" && ++tries<8) queue(true);
+      else report(error);
+    }),80*2**tries);
+  }
+  for (const event of ["ready","deleteToken","deleteActor","deleteScene","updateWorldTime","updateCombat","deleteCombat","updateUser"] as const)
+    Hooks.on(event,()=>queue());
+  Hooks.on("updateSetting",s=>{if (s.key===`${scope}.labGM`) queue();});
+}

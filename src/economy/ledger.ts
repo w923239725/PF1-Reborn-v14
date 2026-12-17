@@ -50,7 +50,7 @@ export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
-  getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"):string|null|undefined;
+  getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"|"formsV1"):string|null|undefined;
   getFlag(scope:string,key:"combatPrivate"|"hazards"):Record<string,string>|undefined;
   update(data:Record<string,unknown>):Promise<unknown>;
 }
@@ -448,8 +448,12 @@ export async function prepRecord(value?:string) {
 export function auditRecord(value?:string) {
   return privateRecord("auditV1",value);
 }
-async function privateRecord(field:"passageV1"|"prepV1"|"auditV1",value?:string|null) {
-  const doc=field==="auditV1"?await restrictedBook(value!==undefined):await book(value!==undefined);
+export async function formRecord(value?:string|null) {
+  requireDirector();
+  return privateRecord("formsV1",value);
+}
+async function privateRecord(field:"passageV1"|"prepV1"|"auditV1"|"formsV1",value?:string|null) {
+  const doc=field==="auditV1" || field==="formsV1"?await restrictedBook(value!==undefined):await book(value!==undefined);
   checkGM();
   const current=doc?.getFlag(scope,field)??null;
   if (value===undefined || value===current) return current;

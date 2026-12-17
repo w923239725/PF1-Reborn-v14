@@ -55,7 +55,7 @@ export interface Extensions {
   pools:Record<string,{max:number;spent:number;refresh:"rest"|"manual"}>;
 }
 export interface Bond { master:string; rank:number; suspended?:boolean }
-export type Inventory = Partial<Injuries> & {penalty?:number;wallet:Wallet; gear:Gear[]; boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
+export type Inventory = Partial<Injuries> & {form?:import("../forms/contract").FormData;penalty?:number;wallet:Wallet; gear:Gear[]; boosts?:{str:number;dex:number}; bow?:boolean; enhancement?:number; scheme?:import("../rules/loadout").Scheme; rules?:Source[]; ruling?:Ruling;body?:Body;feats?:string[]};
 export const emptyBag = ():Inventory => ({wallet:{pp:0,gp:0,sp:0,cp:0},gear:[]});
 export const mod = (score:number) => Math.floor((score-10)/2);
 export const dice:Record<Job,number> = {
@@ -151,6 +151,8 @@ export function choiceList(job:Job,rank:number) {
 }
 
 export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides={}) {
+  if (bag.form?.meld) bag={...bag,gear:bag.gear.map(g=>
+    ["armor","shield","weapon"].includes(g.kind)?{...g,equipped:false}:g)};
   const {steps,race,scores,flexible} = build;
   const level = steps.length;
   if (build.version!==1 || !races.includes(race) || !abilities.includes(flexible) || level>20 ||
@@ -161,12 +163,17 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const baseScore = {...scores};
   const mods = {...scores};
   let originalStrength=0;
+  let hpCon=0;
   for (const k of abilities) {
     score[k] += (changes[k] ?? 0) + steps.filter(s=>s.boost===k).length;
     if (score[k]<1) throw new RangeError("scores");
     if (k==="str") originalStrength=mod(score[k]);
     score[k]+=Math.max(worn[k],k==="str" || k==="dex"?bag.boosts?.[k]??0:0);
     if (bag.body && (k==="str" || k==="dex")) score[k]=Math.max(1,score[k]+bag.body[k]);
+    if (k==="con") {
+      hpCon=mod(Math.max(0,score.con-(bag.abilityDrain?.con??0)))-damagePenalty(bag,"con");
+      if (bag.form) score.con=Math.max(1,score.con+bag.form.con);
+    }
     baseScore[k]=score[k];
     score[k]=Math.max(0,baseScore[k]-(bag.abilityDrain?.[k]??0));
     mods[k] = mod(score[k])-damagePenalty(bag,k);
@@ -198,8 +205,8 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const dodge = Number(taken.includes("dodge"));
   const flat = 10+size+Math.min(0,dex)+monk+worn.deflection;
   const touch = 10+size+dex+monk+dodge+worn.deflection;
-  const armor = enc.armor+enc.shield+worn.naturalEnhancement;
-  const naturalSpeed = small || race==="dwarf" ? 20 : 30;
+  const armor = enc.armor+enc.shield+worn.naturalEnhancement+(bag.form?.armor??0);
+  const naturalSpeed = bag.form?.speed??(small || race==="dwarf" ? 20 : 30);
   const fast=levels.barbarian && !replaced("barbarian","fastMovement") && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0;
   const monkSpeed=!replaced("monk","fastMovement") && !enc.armored && enc.category==="light"?Math.floor(levels.monk/3)*10:0;
   const pace={base:enc.category==="over"?0:naturalSpeed+fast,enhancement:Math.max(worn.speed,monkSpeed),
@@ -208,7 +215,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const save = (k:keyof typeof good,ability:Ability,feat:string) => mods[ability]+
     trained.reduce((sum,job)=>sum+(good[k].includes(job) ? 2+Math.floor(levels[job]/2) : Math.floor(levels[job]/3)),0)+
     (levels.paladin>=2 && !replaced("paladin","divineGrace") ? Math.max(0,mods.cha) : 0)+(taken.includes(feat)?2:0)+Number(race==="halfling")+worn.save;
-  const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+mods.con),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
+  const hp = steps.reduce((sum,s)=>sum+Math.max(1,s.die+hpCon),0)+(taken.includes("toughness") ? Math.max(3,level) : 0);
   const ability=bag.scheme?.ability??(bag.bow?"dex":"str");
   const values = {bab,hp,ac:touch+armor,touch,flat:flat+armor,flatTouch:flat,
     cmb:bab+(actual.index<=2?mods.dex:mods.str)-size,cmd:10+bab+mods.str+mods.dex-size+dodge+monk+worn.deflection,

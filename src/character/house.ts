@@ -75,6 +75,7 @@ export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number)
   for (const i of a.items) {
     const s=i.system;
     if (i.type==="gear") {
+      if (a.system.activePolymorph?.mechanics?.meld && ["armor","shield","weapon"].includes(s.kind)) continue;
       if (s.identified===false) continue;
       const slot=magicSlot(s.contentId);
       if (!s.carried || !s.quantity || s.reserved) continue;

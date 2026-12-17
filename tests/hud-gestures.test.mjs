@@ -139,6 +139,16 @@ it("keeps the native drag source connected across pagination, stores the drop, a
   f.hooks.canvasTearDown();
 });
 
+it("includes the temporary extra footprint in a transformed creature's range ring",async()=>{
+  const f=dockFixture();
+  const {drawRange}=await import("../src/hud/gestures");
+  const token={...state.view.token,width:2,height:2,actor:{system:{activePolymorph:{mechanics:{}}}}};
+  const clear=drawRange(token,{rings:[{feet:5,kind:"melee"}]});
+  expect(f.rings[0].circles[0][2]).toBe(150);
+  clear();
+  expect(f.active.size).toBe(0);
+});
+
 it("updates the open dock and only system cursors, and destroys the graphics on blur and on removal",async()=>{
   const f=dockFixture();
   const {renderHud,initHud,refreshGestures}=await import("../src/hud/dock");

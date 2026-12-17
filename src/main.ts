@@ -2,6 +2,7 @@ import { ClassData, CreatureData, GearData, HazardData, LootData, SpellData, Spe
 import { initCoreSheets } from "./core/sheets";
 import { initHazards } from "./core/hazard";
 import { formControl, initForms } from "./core/forms";
+import { initWorkbench } from "./forms";
 import { followerControl, initFollowers } from "./core/followers";
 import { initLibrary } from "./library";
 import { initRegions } from "./spells/effects";
@@ -135,6 +136,7 @@ Hooks.once("init", () => {
   initCoreSheets();
   initHazards();
   initForms();
+  initWorkbench();
   initFollowers();
   initContentPanel();
   initImport();

@@ -135,7 +135,8 @@ export function drawRange(token:LabToken,preview:RangePreview):(()=>void)|undefi
       return;
     }
     for (const {kind,feet} of preview.rings) {
-      const r=feet*size/distance;
+      const footprint=token.actor?.system.activePolymorph?.mechanics?Math.max(0,Math.max(token.width,token.height)-1)*size/2:0;
+      const r=feet*size/distance+footprint;
       if (!Number.isFinite(r) || r<=0) continue;
       const color=colors[kind],alpha=preview.reference ? .55 : .88,width=Math.max(2,Math.min(4,size/25));
       if (modern) graphic.circle!(x,y,r).stroke!({color,alpha,width});

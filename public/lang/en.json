@@ -85,6 +85,7 @@
       "thorp":"Thorp","hamlet":"Hamlet","village":"Village","smallTown":"Small town",
       "largeTown":"Large town","smallCity":"Small city","largeCity":"Large city","metropolis":"Metropolis",
       "gmPrep":"GM preparation toolkit",
+      "formsSummons":"Summoning and transformation workbench",
       "sbc":"Enable GM statblock importer (SBC)",
       "cash":"Coins only (enter amount next)","payment":"Amount to give","forgeRing":"Forge Ring",
       "blank":"Masterwork base","defense":"Base defense before magic","dexCap":"Maximum Dex (-1 unlimited)","penalty":"Check penalty (positive)","restrictive":"Medium armor","heavy":"Heavy armor","weight":"Finished weight (lb)","fraction":"Fractional copper: GM must set a price with whole copper costs.","startedCancel":"Work started: keep the base, lose invested materials, payment, slots and labor. Use ledger undo to correct mistakes.","refund":"Not started: full refund of payment and materials.",

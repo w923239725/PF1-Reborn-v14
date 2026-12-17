@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { samplePack, sampleRefs } from "../forms/library";
 import { catalog, catalogByDoc, catalogById, normalize, publicName, safeContentText } from "../content/catalog";
 import { archetype, classOption } from "../character/specialization";
 import { decision } from "./policy";
@@ -118,8 +119,9 @@ export function classEntries(job:string,rank:number) {
     readable(r,game.user) && !check(r).reason && currentEntry(r,check));
 }
 export function packEntry(pack:string,docId:string) {return documents.get(`${pack}.${docId}`);}
-export function mounted(pack:string) {return pack===corePack || installed.has(pack) && !!game.modules.get(pack)?.active;}
+export function mounted(pack:string) {return pack===corePack || pack===samplePack || installed.has(pack) && !!game.modules.get(pack)?.active;}
 export function ownsEntry(pack:string,id:string) {
+  if (pack===samplePack) return sampleRefs.some(r=>r.contentId===id);
   return pack===corePack?catalogById.has(id):registered.get(id)?.some(r=>r.sourcePack===pack && active(r));
 }
 export function managedPack(pack:string) {
@@ -206,7 +208,7 @@ export function registerContentPack(value:unknown) {
   dataOnly(value);
   const {sourcePack,sourceBook,entries,priority,replacesPacks}=manifest.parse(value);
   const owner=game.modules.get(sourcePack);
-  if (!owner?.active || sourcePack===corePack || sourcePack===scope || installed.has(sourcePack) ||
+  if (!owner?.active || sourcePack===samplePack || sourcePack===corePack || sourcePack===scope || installed.has(sourcePack) ||
       replacesPacks.includes(sourcePack) || installed.size>=128 || documents.size+entries.length>20000) throw Error("Inactive or duplicate content pack");
   const declared=owner.flags?.[scope]?.contentPack;
   if (declared!==value && (!game.user?.isGM || game.settings.get(scope,"labGM")!==game.user.id))

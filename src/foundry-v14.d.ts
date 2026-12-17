@@ -238,7 +238,11 @@ declare const CONFIG: {
   Actor: { dataModels: Record<"character" | "npc" | "hazard" | "loot", typeof foundry.abstract.TypeDataModel> };
   Item: { dataModels: Record<"gear" | "spell" | "feat" | "buff" | "race" | "class" | "trait" | "skill", typeof foundry.abstract.TypeDataModel> };
 };
-interface LabSheet { element?:HTMLElement; render(options: {force: true}): Promise<unknown> }
+interface LabSheet {
+  element?:HTMLElement;rendered:boolean;minimized:boolean;
+  render(options: {force: true}): Promise<unknown>;
+  minimize():Promise<unknown>;maximize():Promise<unknown>;
+}
 interface LabPack {
   ownership?:Record<string,string>;
   indexed?:boolean;
@@ -247,7 +251,7 @@ interface LabPack {
   visible: boolean;
   documentName: string;
   testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
-  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; system?:import("./governance/sources").Identity & {identified?:boolean;creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string};masterLink?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
+  getIndex(options?:{fields:string[]}): Promise<Iterable<{ _id: string; name: string; type?:string; flags?:Record<string,{formTemplate?:unknown}>;system?:import("./governance/sources").Identity & {identified?:boolean;creature?:NonNullable<foundry.documents.Actor["system"]["creature"]>;venue?:string;secret?:boolean;bond?:{master:string};masterLink?:{master:string}};prototypeToken?:{hidden:boolean} }>>;
   getDocument(id: string): Promise<foundry.documents.Item | foundry.documents.Actor | undefined>;
 }
 interface LabUser {
@@ -259,6 +263,7 @@ interface LabUser {
   targets: Set<{ document: LabToken; isVisible: boolean }>;
 }
 interface LabMessage {
+  delete():Promise<unknown>;
   content:string;
   style:number;
   speaker?:{actor?:string|null;token?:string|null;scene?:string|null;alias?:string|null};
@@ -445,7 +450,8 @@ declare const ui: {
   notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
 };
 declare const Hooks: {
-  on(event:"createChatMessage",callback:(message:LabMessage)=>void):void;
+  on(event:"createChatMessage",callback:(message:LabMessage,options:unknown,userId:string)=>void):void;
+  on(event:"createToken"|"deleteToken",callback:(token:LabToken)=>void):void;
   on(event:"renderApplicationV2"|"renderDialogV2",callback:(app:unknown,html:HTMLElement)=>void):void;
   on(event:"closeApplicationV2",callback:(app:object)=>void):void;
   on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;

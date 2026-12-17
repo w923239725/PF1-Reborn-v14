@@ -20,6 +20,8 @@ import {classPools} from "../src/content/character";
 import {loadGearIndexes,offer} from "../src/economy/shop/catalog";
 import {menuData} from "../src/prep/encounter";
 import {catalogById} from "../src/content/catalog";
+import {sources as formSources} from "../src/forms/catalog";
+import {examples} from "../src/forms/library";
 
 const api={registerContentPack,searchCatalog,registerArtMap,lookupArt};
 let policy,serial;
@@ -59,6 +61,41 @@ function install(sourcePack,definition,extra={}) {
   stops.push(dispose);
   return {pack,mod,dispose,entries};
 }
+it("uses only visible active form templates and restores replaced packs without copying their actors",async()=>{
+  const player={id:"p",isGM:false,active:true};
+  const add=(name,extra)=>{
+    const {pack,entries,dispose}=install(name,[{type:"npc",name:"Dog",slug:"dog"}],extra);
+    const row=pack.index.get(entries[0].docId);
+    row.system.venue="none";
+    row.flags={[scope]:{formTemplate:{...examples.find(c=>c.contentId==="dog"),contentId:entries[0].contentId}}};
+    return {row,pack,dispose};
+  };
+  const old=add("oldpack",{priority:1,replacesPacks:["pf1-reborn-forms"]});
+  const next=add("newpack",{priority:2,replacesPacks:["oldpack","pf1-reborn-forms"]});
+  const dogs=async()=> (await formSources(player)).filter(r=>r.c.name==="Dog"&&!r.reason).map(r=>r.c.contentId);
+  expect(await dogs()).toEqual(["newpack--dog"]);
+  const full={...next.row};
+  delete next.row.prototypeToken;
+  next.pack.getDocument=async()=>full;
+  expect(await dogs()).toEqual(["newpack--dog"]);
+  full.prototypeToken={hidden:undefined,schema:{has:()=>false}};
+  expect(await dogs()).toEqual(["newpack--dog"]);
+  full.prototypeToken.hidden=true;
+  expect(await dogs()).not.toContain("newpack--dog");
+  full.prototypeToken.hidden=false;
+  policy.disabledBooks.push("newpack");
+  expect(await dogs()).toEqual(["oldpack--dog"]);
+  next.dispose();
+  old.pack.testUserPermission=u=>u!==player;
+  expect(await dogs()).toEqual(["dog"]);
+  old.pack.testUserPermission=()=>true;
+  old.row.system.secret=true;
+  expect(await dogs()).toEqual(["dog"]);
+  policy.disabledPacks.push("pf1-reborn-forms");
+  expect(await dogs()).toEqual([]);
+  expect(game.actors).toHaveLength(0);
+});
+
 it("resolves overlapping NPC names only for explicitly replaced packs, restores on bans, visibility loss and unload",async()=>{
   const npc={slug:"moth",type:"npc",name:"Dust Moth"};
   install("original",[npc,{...npc,slug:"ant",name:"Ant"}]);

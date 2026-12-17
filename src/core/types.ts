@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formData } from "../forms/contract";
 import { arraySchema } from "../defense/model";
 import { affliction } from "../depth/rules";
 import { sizes } from "../rules/size";
@@ -44,7 +45,8 @@ export function animal(s:{masterLink?:MasterLink|null;bond?:Bond|null}):Pet|unde
 export const art=z.string().max(2048).regex(/^(?!\/|.*(?:\.\.|:|\\|[<>\p{C}]))[^?#]+\.(?:png|webp|gif|jpg|jpeg|svg|avif)$/iu);
 export const formSchema=z.strictObject({
   size:z.enum(sizes),portrait:art.optional(),texture:art.optional(),
-  name:z.string().trim().max(80),source:z.string().max(128)
+  name:z.string().trim().max(80),source:z.string().max(128),
+  mechanics:formData.optional()
 });
 export type ActivePolymorph=z.infer<typeof formSchema>;
 

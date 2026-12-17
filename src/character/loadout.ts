@@ -64,6 +64,7 @@ function begin(a:Actor) {
 }
 
 async function save(a:Actor,expected:string,draft:unknown) {
+  if (a.system.activePolymorph?.mechanics) throw new LabError("Blocked");
   const parsed = loadout.safeParse(draft);
   if (!parsed.success) throw new LabError("Invalid");
   const next = parsed.data;
@@ -95,6 +96,16 @@ function profiles(bag:Loadout,current:string) {
 
 export async function switchLoadout(a:Actor,id?:string):Promise<void> {
   const {expected,prior} = begin(a);
+  if (a.system.activePolymorph?.mechanics) {
+    const choice=id??(await input(switchTitle(),select("active",profiles(prior,prior.active))))?.active;
+    if (!choice) return;
+    await turnWrite(async()=>{
+      guard(a,expected);
+      if (!prior.profiles.some(p=>p.id===choice) || !await a.update({"flags.pf1-reborn.formAttack":choice}) ||
+          a.system.loadout.active!==choice) throw new LabError("Conflict");
+    });
+    return;
+  }
   if (id!==undefined) {
     if (!prior.profiles.some(p=>p.id===id)) throw new LabError("Invalid");
     if (prior.active!==id) await save(a,expected,{...prior,active:id});

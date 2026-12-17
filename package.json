@@ -1,6 +1,6 @@
 {
   "name": "pf1-reborn",
-  "version": "1.4.24",
+  "version": "1.4.25",
   "description": "Pathfinder 1e native rule system for Foundry VTT v14 with complete Core Rulebook catalog, declarative automation, GM adjudication and undo, offline cross-version world & adventure import, native multi-language Babele integration, and dark-gold fantasy UI.",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -19,7 +19,8 @@
   },
   "scripts": {
     "validate:content": "node tools/validate-content.mjs",
-    "build": "npm run validate:content && tsc --noEmit && vite build && node --experimental-strip-types tools/pack.mjs && node tools/licenses.mjs dist/pf1-reborn",
+    "validate:creatures": "node --experimental-strip-types tools/validate-creatures.mjs",
+    "build": "npm run validate:content && npm run validate:creatures && tsc --noEmit && vite build && node --experimental-strip-types tools/pack.mjs && node tools/licenses.mjs dist/pf1-reborn",
     "build:exporter": "vite build --config vite.exporter.mjs && node tools/licenses.mjs dist/pf1-reborn-export",
     "build:sample": "node integrations/pf1-reborn-sample-pack/build.mjs",
     "inspect:legacy": "node --experimental-strip-types tools/inspect-legacy.mjs",

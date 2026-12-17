@@ -61,7 +61,7 @@ export function inventory(actor:Actor,body=stature(actor)):Inventory {
   const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
   return {wallet,boosts,abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
     bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
-    body,gear:orderedGear(actor)};
+    body,form:actor.system.activePolymorph?.mechanics,gear:orderedGear(actor)};
 }
 
 export function character(actor:Actor,body=stature(actor)) {
@@ -72,7 +72,7 @@ export function character(actor:Actor,body=stature(actor)) {
   // already been selected, so a routine wound need not rebuild every skill.
   const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.scheme,bag.bow,bag.enhancement,
     bag.abilityDamage,bag.abilityDrain,bag.negativeLevels,bag.penalty,
-    bag.ruling,bag.rules,bag.body,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
+    bag.ruling,bag.rules,bag.body,bag.form,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
   const hit=cached.get(actor);
   if (hit?.key===key) return hit.value;

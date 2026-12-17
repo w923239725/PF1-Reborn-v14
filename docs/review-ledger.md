@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 待审核 |
 | **v1.4.24** | **P16B-CoreSDK 特批定向补丁** | 按监督会话特批严格限定 2 文件闭环 `P16B-R3-M1`（`actor-locale.ts` 单文档读取 `try/catch` 隔离与单一定时器指数退避、8 次连续 `Conflict` 上限停轮询及新事件恢复）与 `P16B-R3-M2`（`drop.ts` 全扩展类型复制前统一核对显式 `sourcePack` 及全部角色观察者 `readers(a)` 可读性并保护唯一可读 P10 禁用条目的 GM 特批路径）（新增 8 项回归） | 78 文件 / 2,857 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 已验收封板 |
 | **v1.4.23** | **P16B-CoreSDK 复审补丁** | 闭环 `v1.4.22` 复审全部 7 项 `P16B-R2-H1`（已加载索引缺文档的异 ID 替代法术不再抛 `RangeError: spell` 拖垮虚拟货架，`currentEntry()` 校验唯一条目可读性）、`P16B-R2-M1`（核心 ID 法术豁免链式 `shadows` 同名异 ID 遮蔽）、`P16B-R2-M2`（`forgetSealed()` 串行队列与脏标记重试确保批量转密与写锁重叠零漏清）、`P16B-R2-M3`（法术商品首次询价解析商品键预载纯法术替代包触发回退）、`P16B-R2-M4` & `L1`（世界物品拖放已让位/不可读/已删扩展法术统一拦截入书）与 `P16B-R2-L2`（仅导入物品译文时同步复核已有 `actor:` 译文）（新增 10 项回归） | 78 文件 / 2,849 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
 | **v1.4.22** | **P16B-CoreSDK 返工** | 闭环 `v1.4.21` 审查指出的全部 `P16B-H1`～`H2`（禁止 `replacesPacks` 英文名冒充遮蔽核心法术并分离历史法术 ID 解析与新增候选、贯通配置/自发/造物/货架与单品首次询价让位；`sourceOf()` 显式历史 `sourcePack` 严守原包、省略时按当前权限与策略选活跃胜出者）、`P16B-M1`～`M5`（补齐 `previewLocales`/`ready` 无参 `forgetSealed()`/已开合集窗秘密与失权译文清理、同 ID 核心法术保留原 `tier`/规则/完整 `rank`、已加载索引缺文档回退原包、`grants` 重授 `fastMovement`/`scribeScroll` 贯通速度/前置/制造、战士替换 `bonusFeat` 动态增减专长框并冲突保留）及 `P16B-L1`～`L4`（新增 19 项回归及 14.360 双端真机复验） | 78 文件 / 2,839 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | **需返工** |
@@ -78,6 +79,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.25 · P16.5A-FormsAndSummons（召唤与变形工作台 + 原创分类 SVG + validate:creatures）
+- **交付版本**：`v1.4.25`（基于 `d49cb87`；请用 `git diff d49cb87..HEAD` 核验）
+- **交付范围**：
+  1. **统一召唤与变形工作台**：官方可关闭域，支持手动收藏 + 历史频次自动推荐（仅存轻量本地 ID/计数）及毫秒级虚拟搜索；动态读取已启用生物合集、P10 扩展包与 OGL 形态模板，遵循 `replacesPacks` 优先级互斥、P10 书目/Ban List、CL/自然变身解锁、牧师对立阵营禁召、水生提醒与自然施法提示；
+  2. **高环召唤低环与射程逐点落放**：按 `1 / 1d3 / 1d4+1`（含高等召唤 `+1`、强化召唤 `+4 STR/+4 CON`、天界/炼狱模板）计算，本地高亮射程逐点落放非关联临时棋子（取消不扣位、落怪时在 GM 单写锁内权威扣位掷骰，同批共享 `summonBatchId` 与倒计时），支持整批遣返、时间/轮数到期与战斗撤销清场退位（零残留）；
+  3. **原位变形与模型占格替换**：悬停气泡预览目标体型/属性/天生护甲/移速/感官/天生武器，复用 `P16A` `activePolymorph` 与占格/立绘原子还原原语，自动查询 `P16B` `lookupArt` 并优雅回退至分类 SVG，非人形自动数值融合护甲武器（人形保留），支持主动恢复、到期复原与战斗撤销；
+  4. **14 枚原创分类 SVG + `npm run validate:creatures` 自动化 OGL/PI 脱敏门禁**：覆盖 14 大类原创 SVG 棋子图标（零外链/零可执行脚本）；通用脱敏门禁已接入 `build`/`package` 校验白名单机械字段、SVG 白名单路径、文本长度、Paizo/WotC PI 词表、`contentId` 唯一性与 OGL §15 声明完整性（附 6 个纯 OGL 示范生物模板用于全链路实测）；
+  5. **防返工边界**：未塞入 173 只完整核心生物包（留待 `P16.5B`），未编写 `docs/MODDING.md`、未大改 `README`/`ROADMAP`，仅交付 `docs/p16.5a-forms-summons-acceptance.md`、`docs/p16.5a-forms-summons-deferred-issues.md`、`RELEASE_NOTES_v1.4.25.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 生物 / 14 SVG）、`npm test` 82 个测试文件、**2,919 项全部通过**（较 `d49cb87` 新增 62 项），`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立样板与三 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端三主题全场景实机验收通过（临时服/目录与浏览器已清理，原服 `30360` 健康）；Gemini 4 Neon 复核提出的 3 项已修正并复验放行。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [已验收封板] v1.4.24 · P16B-CoreSDK 特批 2 文件定向收口补丁
 - **交付版本**：`v1.4.24`（基于 `9c7a5c6`；请用 `git diff 9c7a5c6..HEAD` 核验）

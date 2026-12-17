@@ -6,6 +6,7 @@ import { requireTurn } from "./turn";
 import { currentToken, writeHealth } from "./health-write";
 import { changeTrap, trapActor } from "../core/hazard-store";
 import { bodySubjects, preflightForms, reconcileForms } from "../core/forms";
+import { issuedSummon, reverseBatch } from "../forms/batches";
 import { battleSignal } from "../lifecycle";
 import { battle, cardMode, conceal } from "../chronicle/record";
 import { forget } from "../chronicle/service";
@@ -68,7 +69,7 @@ function subject(c: Combat, delta: Change, undo = false) {
   if (!p?.token || !currentToken(p.token) || !p.actor || p.token.actor !== p.actor || p.token.parent !== game.scenes.active) {
     throw new LabError("Conflict");
   }
-  if (p.actor.uuid !== delta.uuid || (!p.token.actorLink && p.actor.hasPlayerOwner)) throw new LabError("Conflict");
+  if (p.actor.uuid !== delta.uuid || (!p.token.actorLink && p.actor.hasPlayerOwner && !issuedSummon(p.token))) throw new LabError("Conflict");
   return { ...p, token: p.token, actor: p.actor };
 }
 
@@ -312,6 +313,7 @@ export async function reverse(c: Combat, expectedId: string) {
     if (resize.size) await reconcileForms(c,remaining,resize);
   }
   const undone:Event={...e,phase:"undone"};
+  if (e.formBatch) await reverseBatch(e.id,c.id);
   await store(c, log.map(row=>row.id===e.id?undone:row), cost && {
     key: cost.key, state: { ...cost.before, revision: (live?.revision??cost.revision)+1 }
   },undone);

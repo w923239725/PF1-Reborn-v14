@@ -12,6 +12,7 @@ import { labels, sizeStats, sizes, type Size } from "../rules/size";
 import { button, confirm, input } from "../spells/display";
 import { liveGrants } from "../spells/effects";
 import { art, formSchema, type ActivePolymorph } from "./types";
+import { issuedSummon } from "../forms/batches";
 
 const key="bodyReceipt";
 const dimensions=z.strictObject({width:z.number().positive(),height:z.number().positive()});
@@ -25,7 +26,7 @@ function live(t:LabToken) {
   requireDirector();
   const a=t.actor;
   if (!a || !["character","npc"].includes(a.type) || game.scenes.get(t.parent.id)!==t.parent ||
-      t.parent.tokens.get(t.id)!==t || !t.actorLink && (a.token!==t || a.hasPlayerOwner)) throw conflict();
+      t.parent.tokens.get(t.id)!==t || !t.actorLink && (a.token!==t || a.hasPlayerOwner && !issuedSummon(t))) throw conflict();
   return a;
 }
 function identity(t:LabToken) {
@@ -153,6 +154,7 @@ export async function preserveLinkedForm(t:LabToken) {
 }
 async function writeActor(t:LabToken,img:string,shape:ActivePolymorph|null,data:z.infer<typeof backup>) {
   const patch:Record<string,unknown>={img,"system.==activePolymorph":shape};
+  if (live(t).getFlag(scope,"formAttack")!=null) patch[`flags.${scope}.-=formAttack`]=null;
   if (t.actorLink) patch[`flags.${scope}.${shape?"==":"-="}${backupKey}`]=shape?data:null;
   if (!unique(t) || !await writeHealth(t,live(t),patch) || live(t).img!==img ||
       !equal(live(t).system.activePolymorph,shape) ||
@@ -172,7 +174,8 @@ export async function restoreDetached(a:foundry.documents.Actor) {
     return;
   }
   checkPortrait(a,data);
-  if (!await a.update({img:data.before.portrait,"system.==activePolymorph":null,[`flags.${scope}.-=${backupKey}`]:null}) ||
+  if (!await a.update({img:data.before.portrait,"system.==activePolymorph":null,[`flags.${scope}.-=${backupKey}`]:null,
+        ...(a.getFlag(scope,"formAttack")!=null && {[`flags.${scope}.-=formAttack`]:null})}) ||
       game.actors.get(a.id)!==a || a.img!==data.before.portrait || a.system.activePolymorph || a.getFlag(scope,backupKey))
     throw new LabError("Uncertain");
 }
@@ -199,9 +202,11 @@ export async function recoverForm(t:LabToken) {
 }
 // Shared actors may not have their world portrait changed from another scene.
 export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
-  await turnWrite(async()=>{
+  await turnWrite(()=>changeForm(t,value));
+}
+export async function changeForm(t:LabToken,value:ActivePolymorph|null) {
     const a=live(t),owner=identity(t),prior=t.getFlag(scope,"polymorph");
-    if (t.parent!==game.scenes.active || read(t) || t.getFlag(scope,pendingKey) || !unique(t) ||
+    if ((value && t.parent!==game.scenes.active) || read(t) || t.getFlag(scope,pendingKey) || !unique(t) ||
         [...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor===a))) throw conflict();
     const current={width:t.width,height:t.height,texture:t.texture.src,portrait:a.img};
     const data=value?backup.parse({...owner,before:current,form:value}):backup.parse(prior);
@@ -229,7 +234,6 @@ export async function setPolymorph(t:LabToken,value:ActivePolymorph|null) {
       if (equal(t.getFlag(scope,pendingKey),marker)) await recoverForm(t);
       throw error;
     }
-  });
 }
 async function editForm(a:foundry.documents.Actor) {
   requireDirector();
@@ -260,6 +264,7 @@ async function editForm(a:foundry.documents.Actor) {
     ...(data.portrait?{portrait:data.portrait}:{}),...(data.texture?{texture:data.texture}:{})}));
 }
 export function formControl(a:foundry.documents.Actor,bar:HTMLElement) {
+  if (a.system.activePolymorph?.mechanics) return;
   if (!designated() || game.user.role!==CONST.USER_ROLES.GAMEMASTER || !a.isOwner || a.system.venue!=="none") return;
   button(bar,"polymorph",()=>editForm(a));
   bar.lastElementChild!.textContent=a.system.activePolymorph?(cn()?"恢复形态":"Restore form"):(cn()?"形态覆写":"Form override");
