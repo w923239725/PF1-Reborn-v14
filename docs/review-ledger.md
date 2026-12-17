@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.41** | **P17A-QuartermasterAndActionBars 返工** | 闭环 `v1.4.40` 双盲审查全部 14 项：`P17A-H1`～`H4`（按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁、`Off` 档不阻断经济操作与正式 GM 回收失联/删除/暂停卸包行囊、按局部差量合并分摊保留不可见队友归属且玩家侧过滤 `!readableItem(i)`、`drafts.ts` 改回原值必检远端冲突且仅推进已回读确认字段支持可空数字字段）、`P17A-M1`～`M5`（旧式 `venue` 宝箱扫库跳过非装备/已装备/预留项、常驻品撤回发关联私密回执并优先于旧成交回执支持跨 GM 撤回、点名/扎营/分账确认与提交绑定 `roster().version`、整袋四币转运解耦单商品定价上限、动作条异步拖放核对布局代次防覆盖恢复默认）及 `P17A-L1`～`L5`（新增 32 项回归及 14.360 双端/冷重载真机复验） | 95 文件 / 3,391 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 待审核 |
+| **v1.4.41** | **P17A-QuartermasterAndActionBars 返工** | 闭环 `v1.4.40` 双盲审查全部 14 项：`P17A-H1`～`H4`（按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁、`Off` 档不阻断经济操作与正式 GM 回收失联/删除/暂停卸包行囊、按局部差量合并分摊保留不可见队友归属且玩家侧过滤 `!readableItem(i)`、`drafts.ts` 改回原值必检远端冲突且仅推进已回读确认字段支持可空数字字段）、`P17A-M1`～`M5`（旧式 `venue` 宝箱扫库跳过非装备/已装备/预留项、常驻品撤回发关联私密回执并优先于旧成交回执支持跨 GM 撤回、点名/扎营/分账确认与提交绑定 `roster().version`、整袋四币转运解耦单商品定价上限、动作条异步拖放核对布局代次防覆盖恢复默认）及 `P17A-L1`～`L5`（新增 32 项回归及 14.360 双端/冷重载真机复验） | 95 文件 / 3,391 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.40** | **P17A-QuartermasterAndActionBars** | 团队大管家与公共物品库/三档负重与实体币 + WoW 风格自由多动作条 + 开战自动回合追踪、系统级 UX 底座与资源目录管理：统一出席小队名册（`G-06`）、原生 `loot` 公共库/金库与大管家权限（`A16` 未鉴定密封延续与 WBL 零剧透）、战利品箱急取与一键扫库及保留收益结案退役遭遇（`G-04`）、三档负重 `Off`/`Light`/`Strict`（`J-01` `Strict` 实体币种 50 枚/磅、次元袋/基地免算、坐骑分摊、战时卸包扣 Move 与离场警示）、幕间批售/金库团购/造物协同看板（`R-01` 重复购买短号查账、`R-02` 活跃流水禁切外部记账方）；多条自定义行列缩放动作条（`(0,0)` 定位、四边与相邻磁吸、锁定/恢复默认、跨世界同步）；开战自动 `turnTracker` 与引导横幅（`AUD-GAP-01`）、4 档 UI 缩放 + 高对比度、5 个原生快捷键（不抢中文输入法、预留 `Ctrl+Space`）、GM 首次 1 页向导与跨世界预设不继承编年史同意（`G-05`）、`data`/`s3` 资源目录安全沙箱（默认 `pf1-media` 兼容 `pf1-reborn-media`）、~35 条术语悬停小百科与工作台代次缓存（`R-04`） | 95 文件 / 3,359 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.39** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R5-H1`（将 `Card.offerRefresh` 改为 `stale: boolean`，涵盖 `initialState`/`settleState`/`postState` 三检查点漂移并在 `liveContext()` 锁存 `"changed"`，重算保存成功方清 `stale` 解锁、保存失败不解锁，无 `plan.refresh` 提案仅留手裁/废弃、彻底杜绝直接应用旧事实）（新增 4 项回归） | 89 文件 / 3,304 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 已验收封板 |
 | **v1.4.38** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R4-M1`（`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))` 防孤立切片抛 `InvalidRoll` 误删活卡或丢进度）与 `P16.8B-R4-M2`（`card.before` 绑定生成 `lines` 时的快照 `now`，校验 `initialState`/`postState`/`state` 均 `"ready"` 方允许 `auto` 自动落账，覆盖 `A→B→A` 往返与保存期漂移）（新增 5 项回归） | 89 文件 / 3,300 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
@@ -96,7 +96,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.41 · P17A-QuartermasterAndActionBars 第一轮双盲审查收口补丁
+### [需返工] v1.4.41 · P17A-QuartermasterAndActionBars 第一轮双盲审查收口补丁
 - **交付版本**：`v1.4.41`（基于 `cb51ff5`；请用 `git diff cb51ff5..HEAD` 核验）
 - **本轮返工范围（闭环 `v1.4.40` 双盲审查全部 4 High + 5 Medium + 5 Low 及复核补充 3 边界）**：
   - `P17A-H1`～`H4`：按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁（撤回对称还原）；`loadMode === "off"` 不阻断经济操作，正式 GM 可在大管家面板回收已删除/离队/暂停/已空/免算下的遗留行囊；负重分摊改为局部差量提交与按申请人权限复核合并（不可见承载人只读不清空、玩家重量排除 `!readableItem(i)`）；`src/ux/drafts.ts` 改回原值必检远端冲突，保存途中继续编辑仅推进已回读确认字段并兼容可空数字字段清空回读；
@@ -105,7 +105,23 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 95 个测试文件、**3,391 项全部通过**（较 `v1.4.40` 新增 32 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端及冷重载复验全通过（含跨 GM 撤回甲→乙→甲→玩家重载均为 `closed`、无互视局部提交、满额四币、失联回收与可空字段继续编辑；临时服/浏览器/目录已清）；Gemini 4 Neon 只读复核补充 3 边界已先红后绿修复。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `cb51ff5..a4ac9a9`，38 文件 +666/-138；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test` 95 文件 / 3,391 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，清单对齐 `1.4.41`、`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 3 High / 4 Medium / 1 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 1 Medium / 1 Low）；
+    - 经主管逐条核验源码仲裁，确认 `v1.4.40` 的 `M4`、`L1`～`L5` 及大部分主路径与版本/防返工边界均已闭环，但在本轮返工实现中新引入或残留 **`0 Critical / 2 High / 5 Medium / 2 Low`**，未达 `0 Critical / 0 High / 0 Medium` 封板门槛。
+  - **High（2 项，须封板前闭环）**：
+    1. **`P17A-R2-H1`（`checkDropped` 过滤 `carrier()` 致失联/主从暂停的卸包承载人有重行囊在回收前提前解锁）**：`src/economy/ledger.ts:339`、`src/quarter/state.ts:47-53` — `checkDropped()` 仅保留 `carrier(game.actors.get(k), r)` 为真的卸包记录；一旦背负实际重量的坐骑主从暂停或承载人离队/删除，在 GM 执行 `recover` 回收前，该批卸包物品即可绕过锁定被转移、出售或改分摊。请保留 `dropped(a).actors` 中全部卸包键参与重量锁定，仅对显式 `recover` 流水与 `loadMode === "off"` 放行。
+    2. **`P17A-R2-H2`（`burden()` 调用按 `game.user` 过滤的 `shares()` 致公库含玩家不可读物品时 GM 与玩家衍生规则数值分裂）**：`src/quarter/state.ts:92-120`、`src/character/actor.ts:54-76`、`src/character/rules.ts:231-244` — `weights()`/`shares()` 按 `game.user` 过滤 `!visible || !OBSERVER` 物品并被 `burden()` 直接复用，导致 GM 端将隐藏物品计入该玩家的负重/移速/敏捷上限/武僧能力，而玩家端算作 `0`，两端规则派生分裂。请将「玩家可见展示统计」与「权威规则负重」彻底解耦（或在 `assign` 禁止将对承载人所有者不可读的隐藏物品分配给玩家承载，使权威规则负重与玩家可见负重严格恒等且零泄露）。
+  - **Medium（5 项，均须封板前闭环）**：
+    1. **`P17A-R2-M1`（本轮新引入回归：切换公库后大管家对旧公库执行 `sweep` / 整组 `move` 必抛 `Conflict`）**：`src/economy/ledger.ts:312-333, 794, 800-802` — `clearEmptyLoads()` 为曾作公库的旧箱 `A` 追加 `{actor: A.id, kind: "packing"}` 清理步骤，随后第 801 行硬校验 `domain === "quarter" && s.actor === roster().vault`（现为新公库 `B`）直接抛 `Conflict`，导致切换公库后大管家无法将旧公库余额或旧扫入物品扫入新公库。请将调用方步骤域校验前移至 `clearEmptyLoads()` 之前，或对 `clearEmptyLoads` 生成的旧箱清理步骤放行。
+    2. **`P17A-R2-M2`（双审独立重合：`domain === "craft"` 未接入 `clearEmptyLoads`，旧版空币幽灵分摊阻断团队造物取消退款）**：`src/economy/ledger.ts:794`、`src/economy/crafting.ts:132-141, 185-192` — 第 794 行漏列 `domain === "craft"`，导致 0 小时公库出资造物取消退款遇遗留 `coins` 幽灵键被 `checkDropped()` 拦截或重挂旧分摊。请纳入 `|| domain === "craft"`。
+    3. **`P17A-R2-M3`（NPC 紧凑卡切完整表单时 `drafts.ts` 采集空控件基线，致 NPC 完整表单丧失草稿与冲突保护）**：`src/main.ts:144, 165`、`src/character/compact.ts:318-334`、`src/ux/drafts.ts:88-134` — 紧凑卡监听先于 `drafts` 注册并将完整表单控件移入 `DocumentFragment`，`drafts` 初次绑定的基线为空；切入完整表单仅 `card.prepend(view.original)` 未重建草稿基线。请在紧凑卡切入完整表单恢复控件时同步触发 `drafts` 重新采集基线并补测。
+    4. **`P17A-R2-M4`（旧式 NPC 宝箱扫库未跳过 0 充能消耗品等不可交易装备，致 `transfer()` 整箱拒扫）**：`src/quarter/orders.ts:135-145`（对比 `src/economy/trade.ts:111`）— 漏过滤 `!tradable(i)`（保留合法密封物品 `i.system.identified === false` 走整件移交），导致箱内含 0 充能魔杖等不可交易物品时整箱拒扫。请跳过不可转运项并保持合法密封件正常扫入。
+    5. **`P17A-R2-M5`（分账 `trade` 流水执行中途遇 `roster.version` 并发冲突缺自动补偿）**：`src/economy/trade.ts:94-136, 182-192`、`src/economy/ledger.ts:838` — 非公库宝箱分账（`domain === "trade"` 无 `packing` 步骤）在逐步 `validateStep()` 遇名册版本变更抛 `Conflict` 时不触发 `undoInTurn` 自动补偿，将半成品留在 `applying` 阻塞账本。请将带 `validateStep` 的分账流水纳入已验证前缀自动补偿。
+  - **Low（2 项，建议顺手收敛）**：
+    1. **`P17A-R2-L1`**：`src/economy/ledger.ts:898`、`src/economy/shop/receipt.ts:20-54` — 撤回已在账本落盘 `undone` 后若私密撤回回执发送失败，原流水已不可再撤、玩家端缺少补发入口，建议补充幂等补发机制。
+    2. **`P17A-R2-L2`**：`src/hud/bars.ts:350-359, 545-546` — `layoutGeneration` 随普通单格槽位写入递增，连续向两独立空格做慢速异步拖放时前者完成会取消后者；可区分结构性代次（重置/删条/导入）与单格签名。
 
 ---
 
