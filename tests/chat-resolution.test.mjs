@@ -5,6 +5,7 @@ import { turnWrite } from "../src/lab/turn";
 import { finish, signature } from "../src/lab/battle";
 import { activeTurn } from "../src/lab/turn";
 import { resolveAttack } from "../src/rules/attack";
+import { volleyRows } from "../src/lab/volley";
 import { projected } from "../src/lab/private-events";
 import * as ledger from "../src/economy/ledger";
 import { LabError } from "../src/lab/settlement";
@@ -235,6 +236,75 @@ it("keeps an auto proposal reviewable when the ledger becomes pending after the 
   expect(finish).toHaveBeenCalledOnce();
   expect(claim).toHaveBeenCalledOnce();
 });
+it.each(["recalculate","split"])("keeps a later damage ruling after an earlier mirror hit during %s",async step=>{
+  const f=fixture(),{target}=opposedTarget(f);
+  target.actor.getFlag=()=>undefined;
+  target.actor.system.hp.temp=0;
+  const read=f.combat.getFlag;
+  f.combat.getFlag=(s,k)=>k==="events"?finish.mock.calls.map(call=>({...call[2],private:false,phase:"done"})):read(s,k);
+  const rows=[1,14,15].map(die=>({p:target,offset:0,facts:{
+    die,ac:10,base:5,morale:0,marked:false,markedMorale:0,mirror:{key:"mirror",count:1,rolls:{1:2}},
+    pool:{profile:{count:1,faces:6,flat:0,threshold:20,multiplier:2,extraD6:0},groups:[[3],[2]],confirmation:10,extra:[]}
+  }}));
+  const plan={title:"Three strikes",size:3,attack:true,refresh:()=>plan,build:(first,count,edits)=>{
+    const {lines,changes,imageHits}=volleyRows(rows.slice(first,first+count),edits.slice(first,first+count));
+    return {event:{id:"series",clock:{round:1,turn:0},source:"p",targets:[target.id],ranged:true,changes,imageHits},lines};
+  }};
+  const record=()=>JSON.parse(privateCards.get(f.combat.id).m0);
+  foundry.applications={api:{DialogV2:{input:async()=>({damage:6,reason:"GM correction"})}}};
+  await f.propose(true,plan);
+  expect(record().original.map(r=>r.damage)).toEqual([0,0,3]);
+  await f.controls.adjust();
+  expect(record().lines[2]).toMatchObject({damage:6,reason:"GM correction"});
+  if (step==="recalculate") {
+    target.actor.system.hp.value=9;
+    await f.render(game.messages.get("m0"));
+    await f.controls.refreshCard();
+    expect(record().lines[2].detail).toContain("HP → 3");
+  } else {
+    await f.controls.applyNext();
+    expect(record()).toMatchObject({first:1,state:"review"});
+  }
+  expect(ui.notifications.error).not.toHaveBeenCalled();
+  await f.controls.applyCard();
+  expect(record()).toMatchObject({first:3,state:"closed"});
+  expect(record().lines[2].damage).toBe(6);
+  expect(finish.mock.calls.at(-1)[2]).toMatchObject({imageHits:["mirror"],changes:[{hp:-6}]});
+});
+
+it.each(["before preview","back during claim","back during persistence"])(
+  "prevents automatic commitment after target drift: %s",async step=>{
+    const f=fixture("auto"),{target}=opposedTarget(f);
+    const hp=target.actor.system.hp;
+    const claim=vi.fn(async()=>{hp.value=step==="back during claim"?10:7});
+    f.turn.intent={id:"player",claim,verify:vi.fn()};
+    const before=cardStamp(f.turn,"p",[target.id]);
+    if (step!=="back during persistence") hp.value=7;
+    else {
+      const save=ledger.saveCardRecord;
+      vi.spyOn(ledger,"saveCardRecord").mockImplementationOnce(async(...args)=>{await save(...args);hp.value=10;});
+    }
+    const make=amount=>({title:"Fixed roll",size:1,refresh:()=>make(hp.value),build:()=>({
+      event:{source:"p",targets:[target.id],changes:[{id:target.id,hp:-amount}]},
+      lines:[{target:target.id,label:"Strike",rolls:"d20 17",detail:`HP ${amount}`,damage:amount}]
+    })});
+    const previewHP=hp.value;
+    await submit(f.turn,before,make(previewHP));
+    expect(finish).not.toHaveBeenCalled();
+    const record=()=>JSON.parse(privateCards.get(f.combat.id).m0);
+    expect(record().original[0]).toMatchObject({rolls:"d20 17",damage:previewHP});
+    if (step==="back during claim") {
+      expect(f.controls.applyCard).toBeUndefined();
+      await f.controls.refreshCard();
+      expect(record().lines[0]).toMatchObject({rolls:"d20 17",damage:10});
+    }
+    expect(f.controls.applyCard).toBeTypeOf("function");
+    await f.controls.applyCard();
+    expect(finish).toHaveBeenCalledOnce();
+    expect(finish.mock.calls[0][2].changes[0].hp).toBe(-hp.value);
+    expect(claim).toHaveBeenCalledOnce();
+  });
+
 it("keeps original dice for manual refresh when the target changes during an auto claim",async()=>{
   const f=fixture("auto"),{target}=opposedTarget(f);
   const claim=vi.fn(async()=>{target.actor.system.hp.value=7});

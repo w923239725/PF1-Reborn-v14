@@ -2,7 +2,7 @@
   "id": "pf1-reborn",
   "title": "PF1 Reborn",
   "description": "Pathfinder 1e native rule system for Foundry VTT v14 — complete Core Rulebook catalog, declarative automation, GM adjudication and undo, native multi-language Babele integration, and dark-gold fantasy UI.",
-  "version": "1.4.37",
+  "version": "1.4.38",
   "authors": [
     {
       "name": "Mr.Joker",
@@ -29,9 +29,9 @@
   "grid": { "distance": 5, "units": "ft" },
   "license": "LICENSE",
   "readme": "README.md",
-  "changelog": "RELEASE_NOTES_v1.4.37.md",
+  "changelog": "RELEASE_NOTES_v1.4.38.md",
   "url": "https://github.com/w923239725/PF1-Reborn-v14",
   "bugs": "https://github.com/w923239725/PF1-Reborn-v14/issues",
   "manifest": "https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json",
-  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.4.37/pf1-reborn.zip"
+  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.4.38/pf1-reborn.zip"
 }

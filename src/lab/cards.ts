@@ -45,7 +45,7 @@ interface Card {
   plan:Proposal; stamp:string; before:CardSnapshot; subjects:Subjects; visibility:string;
   policy:ReturnType<typeof mode>;
   combat:Combat; message:LabMessage; edits:Edit[]; record:CardRecord; busy:boolean; revision:number;
-  saveSubject?:string; intent?:ActiveTurn["intent"];
+  saveSubject?:string; intent?:ActiveTurn["intent"]; offerRefresh:boolean;
 }
 // Untrusted chat HTML/flags never carry an executable plan or secret dice.
 const cards=new Map<string,Card>();
@@ -75,7 +75,7 @@ function meleeTargets(plan:Proposal,{event,lines}:Batch,first:number,edits:Edit[
   // Each slice of a mixed routine reports the mode of its first strike.
   for (const [index,line] of lines.entries()) {
     if (melee.has(line.target)) continue;
-    const hit=index===0?event:plan.build(first+index,1,edits.map(e=>({...e}))).event;
+    const hit=index===0?event:plan.build(first+index,1,edits.map(()=>({}))).event;
     if (hit.ranged===false) melee.add(line.target);
   }
   return melee;
@@ -291,7 +291,9 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
   const now=snapshot(live,subjects), epoch=writerEpoch();
   const before=typeof expected==="string"?now:{...expected,flanks:expected.flanks.map((v,i)=>
     v && melee.has(expected.refs[i+1].id))};
-  if (compare(before,now)==="expired") throw new LabError("StaleTurn");
+  const initialState=compare(before,now);
+  if (initialState==="expired") throw new LabError("StaleTurn");
+  let postState:ReturnType<typeof compare>="ready";
   // Only a complete, validated proposal may consume the request. The turn writer is still held.
   if (turn.intent) {
     if (event.magic) {
@@ -301,9 +303,10 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
       turn.intent.verify();
     }
     await turn.intent.claim();
-    if (compare(now,snapshot(requireTurn(turn.stamp),subjects))==="expired") throw new LabError("StaleTurn");
+    postState=compare(now,snapshot(requireTurn(turn.stamp),subjects));
+    if (postState==="expired") throw new LabError("StaleTurn");
   }
-  const record:CardRecord={version:1,nonce:foundry.utils.randomID(),gm:game.user.id,epoch,boundary:before.boundary,
+  const record:CardRecord={version:1,nonce:foundry.utils.randomID(),gm:game.user.id,epoch,boundary:now.boundary,
     title:plan.title,state:"review",first:0,original:lines,lines,request};
   const message=await foundry.documents.ChatMessage.create({
     whisper:[record.gm],content:`<strong>${say("战斗结算","Combat resolution")}</strong>`,
@@ -311,7 +314,8 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
   });
   if (!message) throw new LabError("Uncertain");
   if (!matchesRecord(message,record) || epoch!==writerEpoch()) throw new LabError("StaleTurn");
-  const card:Card={plan,edits,record,message,before,subjects,visibility,policy,stamp:turn.stamp,combat:live.combat,
+  const offerRefresh=initialState==="changed" || postState==="changed";
+  const card:Card={plan,edits,record,message,before:now,offerRefresh,subjects,visibility,policy,stamp:turn.stamp,combat:live.combat,
     saveSubject:turn.untrackedSave,intent:turn.intent,busy:false,revision:0};
   await put(card,record);
   if (cards.size>=60) cards.delete(cards.keys().next().value!);
@@ -319,7 +323,8 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
   try {
     const {state}=liveContext(card);
     if (state==="expired") cards.delete(message.id);
-    if (state==="ready" && policy==="auto" && allowsAuto() && !plan.requireApproval && !lines.some(line=>line.trip || line.manual)) {
+    if (state==="ready" && initialState==="ready" && postState==="ready" &&
+        policy==="auto" && allowsAuto() && !plan.requireApproval && !lines.some(line=>line.trip || line.manual)) {
       await apply(card,plan.size,true);
     }
   } catch (error) {
@@ -370,7 +375,7 @@ async function projectOwners(turn:ActiveTurn,lines:Line[]) {
 
 async function recalculate(card:Card) {
   const {turn,now,state}=liveContext(card),old=card.plan;
-  if (state!=="changed" || !old.refresh) throw new LabError("StaleTurn");
+  if (state==="expired" || state!=="changed" && !card.offerRefresh || !old.refresh) throw new LabError("StaleTurn");
   const r=card.record;
   let plan:Proposal,lines:Line[],subjects:Subjects;
   try {
@@ -392,7 +397,7 @@ async function recalculate(card:Card) {
   const record={...r,lines:[...r.lines.slice(0,r.first),...lines]};
   await put(card,record);
   const after=liveContext(card);
-  Object.assign(card,{plan,record,before,subjects,revision:card.revision+1});
+  Object.assign(card,{plan,record,before,subjects,offerRefresh:false,revision:card.revision+1});
   if (compare(before,snapshot(after.turn,subjects))==="expired") cards.delete(card.message.id);
 }
 
@@ -636,7 +641,7 @@ function render(message:LabMessage,html:HTMLElement) {
       say("应用伤害／治疗／挂载状态","Apply damage / healing / effects"),()=>send(count));
     if (card.plan.attack && count>1) add(panel,"applyNext",say("只应用下一击","Apply next strike"),()=>send(1));
   }
-  if (card && state==="changed" && card.plan.refresh)
+  if (card && (state==="changed" || editable && card.offerRefresh) && card.plan.refresh)
     add(panel,"refreshCard",say("保留原骰重算","Recalculate with original dice"),()=>run(()=>turnWrite(()=>recalculate(card)),false));
 
   if (record.state==="review" && audit.remaining.length) {
