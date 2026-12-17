@@ -11,7 +11,8 @@ import { t } from "../trade";
 import { intent, marketRevision, order, type Intent, type Listing, type Order, type Shelf } from "./config";
 import { buyRows, listing, loadGearIndexes, offer, resale } from "./catalog";
 import { purchaseStep, saleStep, stockStep } from "./checkout";
-import { marketEnvelope, marketNumber, mergeNote, relatedOrders, sendMarketReceipt, standingOrder } from "./pending";
+import { marketEnvelope, marketNumber, mergeNote, relatedOrders, standingOrder } from "./pending";
+import { receiptFor, sendMarketReceipt } from "./receipt";
 import { access, readOnly, replaceStore, store } from "./store";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
@@ -90,6 +91,7 @@ function recheck(expected:Order,user:LabUser,m?:LabMessage) {
 }
 async function checkout(expected:Order,user:LabUser,m?:LabMessage,guard?:(log:Entry[])=>void) {
   const reviewer=game.user,epoch=m?.getFlag(scope,"writerEpoch");
+  const market=m && guard?receiptFor(user,expected,epoch):undefined;
   await commit("trade",m?.id,log=>{
     const {buyer,shop,quote,row,template,item}=recheck(expected,user,m);
     guard?.(log);
@@ -100,12 +102,12 @@ async function checkout(expected:Order,user:LabUser,m?:LabMessage,guard?:(log:En
       if (row.remaining!==undefined) steps.push(stockStep(shop,quote.key,quote.quantity));
       steps.push(walletStep(buyer,-quote.price),purchaseStep(buyer,template,quote.quantity));
     } else throw new LabError("Invalid");
-    return {steps,summary:terms(quote,row.name),deal:{shop:shop.id,buyer:buyer.id,action:quote.action}};
+    return {steps,summary:terms(quote,row.name),deal:{shop:shop.id,buyer:buyer.id,action:quote.action},...(market && {market})};
   });
   ui.notifications.info(t("settled"));
-  if (m && guard) {
+  if (m && market) {
     if (game.user!==reviewer) throw new LabError("Uncertain");
-    await sendMarketReceipt(m.id,user,expected,epoch);
+    await sendMarketReceipt(m.id,market);
   }
 }
 

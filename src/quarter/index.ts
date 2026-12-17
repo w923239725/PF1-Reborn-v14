@@ -59,10 +59,10 @@ export function guardHandoff(setting:{key:string}) {
   } catch (error) {report(error);return false;}
 }
 export function lootControls(a:Actor,root:HTMLElement) {
-  if (!availableBox(a) || !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) return;
+  if (!availableBox(a)) return;
   add(root,"urgent",say("急用先拿","Take now"),()=>urgent(a));
   add(root,"sweep",say("剩余入库","Sweep to vault"),()=>sweep(a));
-  if (a.getFlag(scope,"prepBatch")) add(root,"retire",say("保留收益结案","Retire encounter"),()=>retire(a));
+  if (designated() && a.getFlag(scope,"prepBatch")) add(root,"retire",say("保留收益结案","Retire encounter"),()=>retire(a));
 }
 export function initHandoff() {
   // Run before private-events, whose handoff refresh performs the authoritative read.

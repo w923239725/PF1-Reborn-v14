@@ -4,14 +4,15 @@ import { LabError } from "../lab/settlement";
 import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
 import { total } from "./pricing";
-import { walletAfter } from "../quarter/load";
-import { chest, dropped, enabled, packing, readPacking, roster } from "../quarter/state";
+import { loadMode, walletAfter } from "../quarter/load";
+import { carrier, chest, dropped, enabled, packing, readPacking, roster, weights } from "../quarter/state";
 import type { Recipe, Quote } from "./pricing";
 import type { Wallet, Gear } from "../character/rules";
 import type { Actor } from "../character/actor";
 import type { Slot } from "../spells/books";
 import { additions, itemRefs, restricted } from "../governance/changes";
 import { sku } from "./shop/config";
+import { notifyReversal, type MarketReceipt } from "./shop/receipt";
 import { economy, type Deal } from "../chronicle/record";
 import { timers, type Timed } from "../time/effects";
 import { carePatch, image, type Care } from "../depth/receipt";
@@ -37,6 +38,7 @@ export type Step = {actor:string} & (
   {kind:"clock";before:number;after:number;proof?:{marker:string;revision:string}} |
   {kind:"wallet";before:Wallet;after:Wallet} |
   {kind:"packing";before:string|null;after:string} |
+  {kind:"packDrops";before:string|null;after:string} |
   {kind:"timed";before:[];after:Timed[]} |
   {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
@@ -46,6 +48,7 @@ export type Impact={hp:number;temp:number;stable:boolean;dead?:true};
 export type Identification={request:string;user:string;day:number;die:number;total:number} &
   ({appraiserActorId:string;containerId:string;itemId:string}|{appraiserActorId?:never;containerId?:never;itemId?:never});
 export interface Entry {
+  market?:MarketReceipt;
   purpose?:"routine"|"identify"|"depth"|"camp"|"hazard"|"quarter";
   mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
   reveal?:string;
@@ -53,7 +56,7 @@ export interface Entry {
   version?:1;
   phase:"applying"|"done"|"undoing"|"undone";cursor:number;
 }
-export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"> & {deal?:Deal;validateStep?:()=>void};
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"> & {deal?:Deal;validateStep?:()=>void};
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
@@ -267,7 +270,7 @@ function impactToken(s:Extract<Step,{kind:"impact"}>) {
 }
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
-  if (s.kind==="packing") return (a.getFlag(scope,"packing")??null)===(after?s.after:s.before);
+  if (s.kind==="packing" || s.kind==="packDrops") return (a.getFlag(scope,s.kind)??null)===(after?s.after:s.before);
   if (s.kind==="trap") return trapActor(s).system.hazardKey===(after?s.after:s.before);
   if (s.kind==="impact") {
     const {token,actor}=impactToken(s),{hp,survival}=actor.system;
@@ -305,17 +308,52 @@ function verify(s:Step,after:boolean) {
 function stepKey(s:Step) {
   return `${s.actor}:${s.kind}:${s.kind==="item"?s.id:"key" in s?s.key:""}`;
 }
+// Work from final ledger images, not individual order lines: a sale can coalesce rows.
+function clearEmptyLoads(steps:Step[]) {
+  const affected=new Set(steps.filter(s=>s.kind==="wallet" || s.kind==="item").map(s=>s.actor));
+  for (const actor of affected) {
+    const a=account(actor);
+    if (a.type!=="loot" || typeof a.getFlag?.(scope,"packing")!=="string") continue;
+    const existing=steps.find(s=>s.actor===actor && s.kind==="packing");
+    const before=String(a.getFlag(scope,"packing"));
+    const pack=readPacking(existing?.kind==="packing"?existing.after:before);
+    const empty=new Set<string>();
+    for (const s of steps) if (s.actor===actor) {
+      if (s.kind==="wallet" && (!total(s.before) || !total(s.after))) empty.add("coins");
+      if (s.kind==="item" && !s.after?.system.quantity) empty.add(s.id);
+    }
+    if (![...empty].some(k=>pack.places[k] || pack.origins[k])) continue;
+    for (const key of empty) {delete pack.places[key];delete pack.origins[key];}
+    if (existing?.kind==="packing") existing.after=JSON.stringify(pack);
+    else {
+      pack.revision=foundry.utils.randomID();
+      steps.push({actor,kind:"packing",before,after:JSON.stringify(pack)});
+    }
+  }
+}
 function checkDropped(steps:Step[]) {
-  for (const s of steps) {
-    if (s.kind!=="packing" && s.kind!=="wallet" && s.kind!=="item") continue;
-    const a=account(s.actor);
+  if (loadMode()==="off") return;
+  const affected=new Set(steps.filter(s=>s.kind==="packing" || s.kind==="wallet" || s.kind==="item").map(s=>s.actor));
+  for (const actor of affected) {
+    const a=account(actor);
     if (a.type!=="loot" || typeof a.getFlag?.(scope,"packDrops")!=="string") continue;
-    const down=dropped(a).actors;
-    if (!Object.keys(down).length) continue;
-    if (s.kind==="packing") {
-      const x=readPacking(s.before).places,y=readPacking(s.after).places;
-      if (Object.keys({...x,...y}).some(k=>x[k]!==y[k] && (down[x[k]] || down[y[k]]))) throw new LabError("Blocked");
-    } else if (down[packing(a).places[s.kind==="wallet"?"coins":s.id]]) throw new LabError("Blocked");
+    const r=roster(),down=new Set(Object.keys(dropped(a).actors).filter(k=>carrier(game.actors.get(k),r)));
+    if (!down.size) continue;
+    const change=steps.find(s=>s.actor===actor && s.kind==="packing");
+    const x=change?.kind==="packing"?readPacking(change.before).places:packing(a).places;
+    const y=change?.kind==="packing"?readPacking(change.after).places:x;
+    // Compare each assignment with the inventory on its own side, including during undo.
+    const unchanged=weights(a);
+    for (const s of steps) {
+      if (s.actor!==actor || s.kind!=="wallet" && s.kind!=="item") continue;
+      const key=s.kind==="wallet"?"coins":s.id;
+      unchanged.delete(key);
+      const carried=(g:Goods|null)=>!!g?.system.quantity && Math.round(Number(g.system.weight)*100)>0;
+      if (down.has(x[key]) && (s.kind==="wallet"?total(s.before)>0:carried(s.before)) ||
+          down.has(y[key]) && (s.kind==="wallet"?total(s.after)>0:carried(s.after))) throw new LabError("Blocked");
+    }
+    for (const [k,n] of unchanged) if (n>0 && x[k]!==y[k] && (down.has(x[k]) || down.has(y[k])))
+      throw new LabError("Blocked");
   }
 }
 function safeActors(steps:Step[]) {
@@ -390,7 +428,7 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     saved=await actor.update({...mark,...carePatch(reverse?s.before:s.after),
       [`flags.${scope}.labHead`]:null,[`flags.${scope}.m1Head`]:null});
   }
-  else if (s.kind==="packing") saved=await writePack(actor,"packing",reverse?s.before:s.after,proof);
+  else if (s.kind==="packing" || s.kind==="packDrops") saved=await writePack(actor,s.kind,reverse?s.before:s.after,proof);
   else if (s.kind==="wallet") {
     walletWrite={actor,proof};
     try { saved=await actor.update({...mark,"system.wallet":reverse?s.before:s.after}); }
@@ -753,10 +791,13 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     const {deal,validateStep,...draft}=build(log);
     const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
+    if (domain==="trade" || domain==="quarter") clearEmptyLoads(e.steps);
     safeActors(e.steps);
     checkDropped(e.steps);
     if (e.steps.some(s=>(s.kind==="trap" || s.kind==="impact")!==(domain==="hazard") ||
-        s.kind==="packing" && (!chest(account(s.actor)) || !(domain==="quarter" && s.actor===roster().vault ||
+        s.kind==="packDrops" && (domain!=="quarter" || s.actor!==roster().vault) ||
+        s.kind==="packing" && (!chest(account(s.actor)) || !(domain==="trade" ||
+          domain==="quarter" && s.actor===roster().vault ||
           domain==="craft" && e.job?.funding===s.actor)) ||
         s.kind==="timed" && domain!=="routine" ||
         s.kind==="clock" && (domain!=="camp" || s.after-s.before!==28800 || !Number.isFinite(s.before)) ||
@@ -768,7 +809,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
         ?[s.before,s.after].filter(g=>g?.system.identified===false).map(sealOf):[]));
       for (const k of keys) {
         if (typeof k!=="string" || !/^[a-zA-Z0-9]{16}$/.test(k) ||
-            domain!=="quarter" && (domain!=="trade" || e.steps.length!==2)) throw new LabError("Blocked");
+            domain!=="quarter" && (domain!=="trade" || e.steps.filter(s=>s.kind!=="packing").length!==2)) throw new LabError("Blocked");
         const {step}=sealCustody(log,k),next=sealMove(e.steps,k,step);
         if (!sealRoute(account(step.actor),account(next.actor))) throw new LabError("Blocked");
       }
@@ -802,7 +843,8 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" || e.job?.funding) {
+      if (domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
+          e.job?.funding || e.steps.some(s=>s.kind==="packing")) {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);
@@ -853,4 +895,5 @@ async function undoInTurn(id:string) {
     e.phase="undone";
     await persist(doc,log);
     economy(e);
+    await notifyReversal(e);
 }

@@ -1,5 +1,5 @@
 import { character, stamp, type Actor } from "../character/actor";
-import { attends } from "../quarter/state";
+import { attends, checkRoster, roster } from "../quarter/state";
 import { dailyReset, recoveryMax } from "../character/daily";
 import { drainedLevels } from "../character/stature";
 import { skills } from "../character/skills";
@@ -66,6 +66,7 @@ function members(ids:string[]) {
 const saves:Save[]=["fort","ref","will"];
 export async function callParty(ids:string[],key:string,dc:number|null,blind:boolean,onOmitted?:()=>void) {
   checkGM();
+  const version=roster().version;
   const save=saves.find(s=>s===key),entry=skills.find(s=>s.id===key);
   if ((!save && !entry) || typeof blind!=="boolean" || dc!==null && (!Number.isSafeInteger(dc) || dc<1 || dc>99)) throw new LabError("Invalid");
   const title=entry?say(entry.cn,entry.en):game.i18n.localize(`Reborn.Battle.${key}`);
@@ -86,6 +87,7 @@ export async function callParty(ids:string[],key:string,dc:number|null,blind:boo
       const success=dc===null?null:save?savingThrow(face,r.bonus,dc):total>=dc;
       lines.push(`${r.name} · ${total}${success===null?"":success?" ✓":" ✗"}`);
     }
+    checkRoster(version);
     if (digest(rows)!==digest(prepare())) throw new LabError("Conflict");
     const used=rows.flatMap(r=>r.use && r.participant?[{use:r.use,id:r.participant}]:[]);
     if (used.length) {
@@ -95,6 +97,7 @@ export async function callParty(ids:string[],key:string,dc:number|null,blind:boo
       e.private=true;e.uses=used.map(r=>r.use);e.summary=title;
       await finish(turn,expected,e);
     }
+    checkRoster(version);
     if (rows.some(r=>r.omitted)) onOmitted?.();
     result=lines.join("\n");
     const safe=(line:string)=>esc(line).replaceAll("[","&#91;").replaceAll("@","&#64;");
@@ -140,12 +143,13 @@ export function campPlan(choice:CampChoice) {
   return {summary:lines.join("\n"),steps,revision:digest([choice,facts,steps])};
 }
 export async function camp(choice:CampChoice) {
-  const planned=campPlan(choice);
+  const version=roster().version,planned=campPlan(choice);
   if (!await confirm(say("扎营","Camp"),planned.summary)) return;
   await commit("camp",undefined,()=>{
+    checkRoster(version);
     const live=campPlan(choice);
     if (live.revision!==planned.revision) throw new LabError("Conflict");
-    return {steps:live.steps,summary:live.summary};
+    return {steps:live.steps,summary:live.summary,validateStep:()=>checkRoster(version)};
   });
 }
 export async function undoCamp() {

@@ -10,7 +10,10 @@ export const rosterSchema=z.strictObject({version:z.int().nonnegative(),members:
   .refine(v=>v.stewards.every(k=>v.members.includes(k)));
 export type Roster=z.infer<typeof rosterSchema>;
 export const emptyRoster:Roster={version:0,members:[],stewards:[],vault:""};
-export const allocation=z.record(z.union([id,z.literal("coins")]),z.union([id,z.literal("bag"),z.literal("base")]));
+const slot=z.union([id,z.literal("coins")]);
+const destination=z.union([id,z.literal("bag"),z.literal("base")]);
+export const assignment=z.record(slot,destination.nullable());
+export const allocation=z.record(slot,destination);
 export type Allocation=z.infer<typeof allocation>;
 const commission=z.strictObject({maker:id,to:id,cost:z.int().nonnegative(),saving:z.int().nonnegative(),
   hours:z.int().nonnegative(),duration:z.int().positive(),state:z.enum(["queued","working","paused"])});
@@ -19,7 +22,10 @@ export type Packed=z.infer<typeof packed>;
 const drops=z.strictObject({revision:id,actors:z.record(id,id.or(z.literal("camp")))});
 export const enabled=()=>typeof game!=="undefined" && game.settings?.get?.(scope,"quartermaster")===true;
 export function roster():Roster {
-  return rosterSchema.parse(game.settings.get(scope,"partyRoster")??emptyRoster);
+  return rosterSchema.parse(game.settings?.get?.(scope,"partyRoster")??emptyRoster);
+}
+export function checkRoster(version:number) {
+  if (roster().version!==version) throw new LabError("Conflict");
 }
 export function attends(a:Actor) {
   const r=game.settings?.get?.(scope,"partyRoster");
@@ -44,6 +50,13 @@ export function carrier(a:Actor|undefined,r:Roster):a is Actor {
   if (!link) return pc(a) && r.members.includes(a.id);
   return !link.suspended && (!("kind" in link) || link.kind==="mount" || link.kind==="companion") &&
     r.members.includes(link.master) && pc(game.actors.get(link.master));
+}
+export function currentPlace(key:string|undefined,r:Roster,down:Record<string,string>) {
+  if (!key || key==="base" || key==="bag" || down[key]) return key;
+  const a=game.actors.get(key);
+  // An observer cannot infer that an unreadable carrier has left the party.
+  if (!game.user.isGM && (!a?.visible || !a.testUserPermission(game.user,"OBSERVER"))) return key;
+  return carrier(a,r)?key:undefined;
 }
 export function validateRoster(r:Roster) {
   requireDirector();
@@ -71,18 +84,24 @@ export function dropped(a:Actor) {
   const raw=a.getFlag(scope,"packDrops");
   return raw==null?{revision:"0000000000000000",actors:{} as Record<string,string>}:drops.parse(JSON.parse(String(raw)));
 }
-export function weights(a:Actor) {
+export function canRecover(a:Actor,r:Roster,key:string) {
+  if (!game.user.isGM || !dropped(a).actors[key]) return false;
+  return game.settings.get(scope,"loadMode")==="off" || !carrier(game.actors.get(key),r) ||
+    !shares(a,r,packing(a).places).loads.get(key);
+}
+export function weights(a:Actor,user=game.user) {
   const rows=new Map<string,number>();
-  for (const i of a.items) if (i.type==="gear" && i.system.quantity>0)
+  for (const i of a.items) if (i.type==="gear" && i.system.quantity>0 &&
+      (user.isGM || i.visible && i.testUserPermission(user,"OBSERVER")))
     rows.set(i.id,Math.round(i.system.weight*100)*i.system.quantity);
   const coins=Object.values(a.system.wallet).reduce((n,v)=>n+v,0);
   if (coins) rows.set("coins",coins*2);
   return rows;
 }
-export function shares(vault:Actor,r:Roster,places:Allocation) {
+export function shares(vault:Actor,r:Roster,places:Allocation,user=game.user) {
   const loads=new Map<string,number>();
   let total=0,free=0,exempt=0;
-  for (const [key,n] of weights(vault)) {
+  for (const [key,n] of weights(vault,user)) {
     const dest=places[key];
     if (dest==="bag" || dest==="base") {exempt+=n;continue;}
     total+=n;

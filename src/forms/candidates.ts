@@ -56,7 +56,7 @@ function install() {
   for (const name of ["createSetting","updateSetting","deleteSetting"])
     on(name,setting=>{
       const key=setting && typeof setting==="object" && Reflect.get(setting,"key");
-      if (["core.compendiumConfiguration","pf1-reborn.governance","pf1-reborn.contentLanguage","pf1-reborn.locales"]
+      if (["core.compendiumConfiguration","core.moduleConfiguration","pf1-reborn.governance","pf1-reborn.contentLanguage","pf1-reborn.locales"]
         .includes(key as string)) invalidate();
     });
   watchContentPacks(()=>invalidate(),signal);

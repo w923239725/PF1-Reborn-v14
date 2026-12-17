@@ -505,6 +505,15 @@ it("rechecks the requesting player's rights on both sides at GM approval",async(
   await setMaster(b,stamp(b),choice,request);
   expect(b.system.masterLink).toMatchObject({kind:"eidolon",evolutionPoints:6,rank:6});
 });
+it.each(["call","camp"])("rejects an unchanged member set when the roster version changes during %s",async kind=>{
+  const {choice,confirm,create}=fixture(),base=game.settings.get;
+  const value={version:1,members:choice.ids,stewards:[],vault:""};
+  game.settings.get=(s,k)=>k==="partyRoster"?value:base(s,k);
+  confirm.mockImplementationOnce(async()=>{value.version++;return true;});
+  foundry.dice.Roll=class {async evaluate(){value.version++;return {total:10}}};
+  await expect(kind==="call"?callParty(choice.ids,"fort",null,false):camp(choice)).rejects.toThrow("Conflict");
+  expect(create).not.toHaveBeenCalled();expect(game.time.worldTime).toBe(100);
+});
 it("only the designated full GM sees the matrix; blind calls create no chat and public calls recheck every member",async()=>{
   const {gm,pc,create,choice,a}=fixture();
   expect(party()[0]).toMatchObject({hp:"9/35",ac:12,saves:{fort:2,will:5},initiative:2,public:true});

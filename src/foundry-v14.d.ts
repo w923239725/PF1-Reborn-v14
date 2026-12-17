@@ -405,6 +405,9 @@ declare const game: {
   settings: {
     storage:{get(scope:"world"):{getSetting(key:string):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
     settings:Map<string,unknown>;
+    get(scope:string,key:"marketReversalEpochs"):string[];
+    set(scope:string,key:"marketReversalEpochs",value:string[]):Promise<unknown>;
+    register(scope:string,key:"marketReversalEpochs",config:{scope:"world";config:false;type:ArrayConstructor;default:never[]}):void;
     get(scope:string,key:"partyRoster"):import("./quarter/state").Roster;
     set(scope:string,key:"partyRoster",value:import("./quarter/state").Roster):Promise<unknown>;
     register(scope:string,key:"partyRoster",options:{scope:"world";config:false;type:ObjectConstructor;default:object;onChange:()=>void}):void;

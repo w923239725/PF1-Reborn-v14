@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { emptyPolicy } from "../src/governance/policy";
-import { ledger, sold } from "../src/economy/ledger";
+import { ledger, sold, undo } from "../src/economy/ledger";
 import { openShop } from "../src/economy/shop/browser";
 import { preset } from "../src/economy/shop/config";
 import { approveMarket, quoteVirtualShop, request } from "../src/economy/shop/orders";
@@ -42,6 +42,7 @@ function fixture() {
         this.flags.financeStep=patch[`flags.${scope}.financeStep`];
         return this;
       },
+      async deleteEmbeddedDocuments(_,ids){return ids.map(id=>{const i=this.items.get(id);this.items.delete(id);return i;});},
       async createEmbeddedDocuments(_,rows){return rows.map(data=>{const i=new Item(data);i.parent=this;this.items.set(i.id,i);return i;});}};
     actors.set(a.id,a);
     return a;
@@ -98,6 +99,28 @@ it("looks up reloaded private order numbers without reusing another author's mes
   expect((await pendingMarket(shop.id,buyer.id)).map(x=>x.number)).toEqual([repeat.number]);
 });
 
+it("closes a standing order on both clients after reversal despite the original settlement receipt",async()=>{
+  const {pc,shop,buyer,send}=fixture(),{message,number}=await send();
+  await approveMarket(message);
+  await undo((await ledger()).at(-1).id);
+  const lookup=async()=>(await pendingMarket(shop.id,buyer.id,number))[0]?.status;
+  const gm=await lookup();game.user=pc;
+  expect([gm,await lookup()]).toEqual(["closed","closed"]);
+  expect(await pendingMarket(shop.id,buyer.id)).toEqual([]);
+});
+it("keeps a cross-GM reversal closed after another handoff and reload",async()=>{
+  const {pc,gm,settings,shop,buyer,send}=fixture();
+  game.settings.set=async(_,k,v)=>{settings[k]=structuredClone(v)};
+  const {message,number}=await send();
+  await approveMarket(message);
+  const next={...gm,id:id(90)};
+  game.users.set(next.id,next);
+  game.user=next;settings.labGM=next.id;
+  await undo((await ledger()).at(-1).id);
+  settings.labGM=gm.id;game.user=pc;
+  game.messages=new Map([...game.messages].map(([k,m])=>[k,{...m}]));
+  expect((await pendingMarket(shop.id,buyer.id,number))[0].status).toBe("closed");
+});
 it("does not settle two overlapping GM confirmations without re-review",async()=>{
   const {buyer,send,confirm}=fixture();
   const a=await send(),b=await send();

@@ -176,3 +176,33 @@ it("registers the client Object setting once and persists lock/reset without cha
   expect(value).toEqual(defaultBars());
   expect(settings.set.mock.calls.map(args=>args.slice(0,2))).toEqual([["pf1-reborn","actionBars"],["pf1-reborn","actionBars"]]);
 });
+
+it("discards a slow compendium drop after reset even with the same bar ID and empty destination",async()=>{
+  vi.resetModules();
+  let value=defaultBars(),onChange,finish;
+  const uuid="Compendium.world.test.Macro.Macro0123456789A";
+  const pack={collection:"world.test",documentName:"Macro",visible:true,testUserPermission:()=>true};
+  const elems=[];
+  const createElement=()=>{
+    const el=Object.assign(new EventTarget(),{style:{setProperty(){}},dataset:{},isConnected:true,
+      append(){},replaceChildren(){},setAttribute(){},remove(){this.isConnected=false},
+      getBoundingClientRect:()=>({left:0,top:0,width:250,height:75}),ownerDocument:document});
+    elems.push(el);return el;
+  };
+  vi.stubGlobal("document",Object.assign(new EventTarget(),{createElement}));
+  document.body=createElement();
+  vi.stubGlobal("window",Object.assign(new EventTarget(),{innerWidth:1000,innerHeight:700}));
+  vi.stubGlobal("Hooks",{on:vi.fn()});
+  vi.stubGlobal("foundry",{utils:{fromUuid:()=>new Promise(resolve=>{finish=resolve})}});
+  const settings={register:(_,k,c)=>{onChange=c.onChange},get:()=>value,set:async(_,k,state)=>{value=state;onChange()}};
+  vi.stubGlobal("game",{ready:true,i18n:{lang:"en"},world:{id:world},user:{id:user},settings,packs:new Map([["world.test",pack]])});
+  const {initBars,resetBars}=await import("../src/hud/bars");
+  initBars();
+  const cell=elems.find(e=>e.className==="pf1-ab-cell");
+  cell.dispatchEvent(Object.assign(new Event("drop"),{dataTransfer:{getData:()=>JSON.stringify({type:"Macro",uuid})}}));
+  expect(finish).toBeTypeOf("function");
+  await resetBars();
+  finish({documentName:"Macro",uuid,visible:true,canExecute:true,execute:vi.fn(),name:"Late"});
+  await new Promise(resolve=>setImmediate(resolve));
+  expect(value).toEqual(defaultBars());
+});

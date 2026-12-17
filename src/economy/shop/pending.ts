@@ -3,7 +3,7 @@ import { decision } from "../../governance/policy";
 import { currentRequest, scope } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { digest } from "../../lab/stamp";
-import { esc } from "../../spells/display";
+import { authorizedReversal, marketNumber } from "./receipt";
 import { ledger, type Entry } from "../ledger";
 import { gold } from "../pricing";
 import { guaranteed, listing, loadGearIndexes, offer } from "./catalog";
@@ -11,7 +11,7 @@ import { id, marketRevision, order, type Order, type Shop, type Listing } from "
 import { access, marketAccess } from "./store";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
-export const marketNumber=(id:string)=>`#${digest(id).slice(0,8).toUpperCase()}`;
+export { marketNumber };
 const pair=(m:LabMessage,a:string,b:string)=>a!==b && m.whisper.length===2 && m.whisper.includes(a) && m.whisper.includes(b);
 const privateMessage=(m:LabMessage)=>!m.blind && m.isContentVisible && !m.rolls?.length &&
   game.messages.get(m.id)===m && m.whisper.includes(game.user.id);
@@ -58,12 +58,13 @@ function records(filter:Filter,log:Entry[]|undefined,onlyPending:boolean):Pendin
       const standing=row && standingOrder(config,row,template);
       if (!standing && v.message.getFlag(scope,"marketStanding")!==true) continue;
       const phase=spent.get(v.message.id);
-      const receipt=receipts.get(v.message.id)?.some(m=>m.author===v.gm && pair(m,v.author.id,v.gm.id) &&
+      const matching=receipts.get(v.message.id)?.filter(m=>m.author && pair(m,v.author.id,m.author.id) &&
+        (m.author===v.gm || m.getFlag(scope,"marketReversed")===true && authorizedReversal(m)) &&
         m.getFlag(scope,"marketReceiptTerms")===digest(o) &&
-        m.getFlag(scope,"writerEpoch")===v.message.getFlag(scope,"writerEpoch"));
+        m.getFlag(scope,"writerEpoch")===(v.message.getFlag(scope,"writerEpoch")??""));
       let status:Status="expired";
-      if (phase==="done" || receipt) status="settled";
-      else if (phase==="undone") status="closed";
+      if (phase==="undone" || matching?.some(m=>m.getFlag(scope,"marketReversed")===true)) status="closed";
+      else if (phase==="done" || matching?.length) status="settled";
       else if (phase) status="processing";
       else if (v.gm.id===game.settings.get(scope,"labGM") && template && row && standing &&
         config.cycle===o.cycle && row.price*o.quantity===o.price && (row.category!=="wand" || o.quantity===1) &&
@@ -121,11 +122,4 @@ export function mergeNote(peers:PendingOrder[],gm=false) {
     :say(
       `\n该角色已有同款待批申请：${counts}。请优先核对原申请；继续会发独立新单，不会合并。`,
       `\nThis character already has pending orders for this item: ${counts}. Check those first. Continuing sends a separate order; it will not merge them.`);
-}
-
-export async function sendMarketReceipt(messageId:string,user:LabUser,expected:Order,epoch:unknown) {
-  const sent=await foundry.documents.ChatMessage.create({whisper:[user.id,game.user.id],
-    content:`<p>${esc(`${marketNumber(messageId)} · ${say("已成交","Settled")}`)}</p>`,
-    flags:{[scope]:{marketReceipt:messageId,marketReceiptTerms:digest(expected),writerEpoch:epoch}}});
-  if (!sent) throw new LabError("Uncertain");
 }

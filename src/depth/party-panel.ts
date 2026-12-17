@@ -4,6 +4,7 @@ import { LabError } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
 import type { CampChoice, PartyRow } from "./contract";
 import { callParty, camp, party, undoCamp } from "./party";
+import { roster } from "../quarter/state";
 import { openDepth } from "./panel";
 import { oneShotRollHint } from "./service";
 
@@ -268,6 +269,7 @@ function mount(
   root.append(toolbar, status, matrix, empty, calls, result, camping);
 
   let rows: PartyRow[] = [];
+  let version=0;
   let read = false;
   const controls = new Map<string, { call: HTMLInputElement; camp: HTMLInputElement; depth: HTMLButtonElement }>();
   const eligible = (row: PartyRow, key: Pick) => key === "call" ? blind.checked || row.public === true : row.canCamp === true;
@@ -342,6 +344,7 @@ function mount(
     theme();
     try {
       rows = party();
+      version=roster().version;
       read = true;
     } catch {
       rows = [];
@@ -355,7 +358,7 @@ function mount(
     if (!ids.length) return null;
     const latest = new Map(party().map(row => [row.actor.id, row]));
     if (!guard()) return null;
-    if (ids.some(id => {
+    if (version!==roster().version || ids.some(id => {
       const row = latest.get(id);
       return !row || !eligible(row, key);
     })) {

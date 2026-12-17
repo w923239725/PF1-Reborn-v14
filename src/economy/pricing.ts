@@ -8,6 +8,7 @@ import { featLevel } from "../character/craft-feats";
 export const denominations = {pp:1000,gp:100,sp:10,cp:1} as const;
 export const cp = z.int().min(0).max(100_000_000_000);
 const maxCoins=100_000_000;
+export const cashAmount=z.int().positive().max(maxCoins*Object.values(denominations).reduce((sum,n)=>sum+n,0));
 const coin = z.int().min(0).max(maxCoins);
 export const wallet = z.strictObject({pp:coin,gp:coin,sp:coin,cp:coin});
 const faces=["pp","gp","sp","cp"] as const;
@@ -62,11 +63,11 @@ export function physicalPayment(from:Wallet,to:Wallet,amount:number):[Wallet,Wal
   for (const k of faces) received[k]+=paid[k];
   return [left,wallet.parse(received)];
 }
-export function copper(input:unknown) {
+export function copper(input:unknown,limit=cp) {
   const v=String(input).trim();
   if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(v)) throw new RangeError("amount");
   const [units,fraction=""]=v.split(".");
-  return cp.parse(Number(units)*100+Number(fraction.padEnd(2,"0")));
+  return limit.parse(Number(units)*100+Number(fraction.padEnd(2,"0")));
 }
 export const gold=(n:number)=>`${(n/100).toFixed(2)} gp`;
 export const categories=["armor","shield","weapon","scroll","potion","wand","custom"] as const;

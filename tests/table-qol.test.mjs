@@ -27,8 +27,10 @@ import { tradable, transfer } from "../src/economy/trade";
 import { emptyPolicy } from "../src/governance/policy";
 import { initialSurvival } from "../src/depth/rules";
 import { approve as approveTeam, configure, propose } from "../src/quarter/orders";
-import { assets } from "../src/quarter/panel";
-import { attends, burden, packing, roster } from "../src/quarter/state";
+import { assets, availableBox, loadPreview } from "../src/quarter/panel";
+import { attends, burden, dropped, packing, roster, shares, weights } from "../src/quarter/state";
+import { decide, pay, split } from "../src/economy/trade";
+import { preset } from "../src/economy/shop/config";
 import { progress } from "../src/economy/crafting";
 import { allowHandoff, sealCustody } from "../src/economy/ledger";
 
@@ -137,6 +139,141 @@ function team() {
   };
   return {...f,vault,box,spare,add,send};
 }
+it.each(["cash","craft","pay"])("removes an empty coin assignment in the same receipt and restores it on undo: %s",async kind=>{
+  const {vault,caster,ally}=team();vault.system.wallet.cp=100;
+  await propose({kind:"assign",places:{coins:caster.id}});
+  if(kind==="cash")await propose({kind,to:ally.id,amount:100});
+  if(kind==="craft")await propose({kind,maker:caster.id,to:ally.id,name:"Token",cl:3,price:200});
+  if(kind==="pay")await commit("trade",undefined,()=>pay(vault,ally,100));
+  expect(vault.system.wallet.cp).toBe(0);
+  expect(packing(vault).places).not.toHaveProperty("coins");
+  await undo((await ledger()).at(-1).id);
+  expect(packing(vault).places.coins).toBe(caster.id);
+  expect(vault.system.wallet.cp).toBe(100);
+});
+it("clears a last-coin purchase, reports insufficient funds and rejects invalid aggregate quantities without charging",async()=>{
+  const {vault,caster,actor}=team(),shop=actor(22);
+  shop.type="npc";shop.system.venue="market";shop.flags={virtualShop:preset("smallTown",id(43))};
+  game.actors.push(shop);
+  const original=game.packs.get;
+  game.packs.get=key=>key===`${scope}.content`?{documentName:"Item",visible:true,testUserPermission:()=>true}:original(key);
+  vault.system.wallet.cp=200;
+  await propose({kind:"assign",places:{coins:caster.id}});
+  const line={key:"gear-backpack",actor:caster.id,quantity:1},op={kind:"buy",shop:shop.id,lines:[line]};
+  await propose(op);
+  expect(packing(vault).places.coins).toBeUndefined();
+  await expect(propose(op)).rejects.toMatchObject({code:"Blocked"});
+  await expect(propose({...op,lines:[line,{...line,quantity:1000000}]})).rejects.toMatchObject({code:"InvalidNumber"});
+  await undo((await ledger()).at(-1).id);
+  expect(packing(vault).places.coins).toBe(caster.id);
+  expect(vault.system.wallet.cp).toBe(200);
+});
+it("cleans the assignment and origin of aggregated sale lines and reverses both",async()=>{
+  const {vault,caster,box,add,actor}=team(),shop=actor(22);
+  shop.type="npc";shop.system.venue="market";shop.flags={virtualShop:preset("smallTown",id(43))};
+  game.actors.push(shop);
+  add(box,"Bandage",{quantity:2,price:50});
+  await propose({kind:"sweep",box:box.id});
+  const i=vault.items[0].id;
+  await propose({kind:"assign",places:{[i]:caster.id}});
+  const before=packing(vault),line={item:i,actor:vault.id,quantity:1};
+  await propose({kind:"sell",shop:shop.id,split:false,lines:[line,line]});
+  expect(packing(vault)).toMatchObject({places:{},origins:{}});
+  expect([packing(vault).places[i],packing(vault).origins[i]]).toEqual([undefined,undefined]);
+  await undo((await ledger()).at(-1).id);
+  expect(packing(vault)).toEqual(before);
+});
+it("does not let a legacy ghost coin assignment block the next deposit or a different assignment",async()=>{
+  const {vault,caster,ally,box,add}=team();
+  const i=add(vault,"Pack"),j=add(vault,"Parcel");
+  vault.flags={packing:JSON.stringify({revision:id(210),places:{[i.id]:caster.id,coins:caster.id},origins:{}})};
+  await propose({kind:"pack",actor:caster.id,drop:true});
+  await propose({kind:"assign",places:{[j.id]:ally.id}});
+  await propose({kind:"sweep",box:box.id});
+  expect(packing(vault).places).toEqual({[i.id]:caster.id,[j.id]:ally.id});
+  expect(burden(ally.id)).toBe(1);
+  await undo((await ledger()).at(-1).id);
+  expect(box.system.wallet.cp).toBe(2000);
+  expect(vault.system.wallet.cp).toBe(0);
+});
+it.each(["missing","suspended","off"])("allows GM recovery of a dropped pack when %s",async kind=>{
+  const {vault,caster,actor,add,values,send,box}=team();
+  const pet=actor(45);pet.type="npc";pet.system.bond={master:caster.id,rank:2};game.actors.push(pet);
+  const key=add(vault,"Pack").id;
+  await propose({kind:"assign",places:{[key]:pet.id}});
+  await propose({kind:"pack",actor:pet.id,drop:true});
+  if(kind==="missing")game.actors.splice(game.actors.indexOf(pet),1);
+  if(kind==="suspended")pet.system.bond.suspended=true;
+  if(kind==="off"){
+    values.loadMode="off";
+    await propose({kind:"move",lines:[{actor:vault.id,item:key,to:caster.id,quantity:1}]});
+  }
+  await expect(send({kind:"recover",actor:pet.id})).rejects.toThrow();
+  await propose({kind:"recover",actor:pet.id});
+  expect(dropped(vault).actors[pet.id]).toBeUndefined();
+  expect(packing(vault).places[key]).toBeUndefined();
+  expect((await ledger()).at(-1).purpose).toBe("quarter");
+  box.type="loot";await configure(roster(),{...roster(),vault:box.id});
+});
+it.each([true,false])("preserves unobservable carriers and excludes hidden weights for a steward=%s",async manage=>{
+  const {vault,add,send,caster,ally,pc,gm,values}=team();
+  const first=add(vault,"Others"),second=add(vault,"Free"),hidden=add(vault,"Hidden",{weight:777});
+  await propose({kind:"assign",places:{[first.id]:ally.id,[hidden.id]:ally.id}});
+  hidden.testUserPermission=u=>u.isGM;ally.testUserPermission=u=>u.isGM;
+  if(!manage)values.partyRoster.stewards=[];
+  const order=await send({kind:"assign",places:{[second.id]:caster.id}});
+  await approveTeam(order);
+  expect(packing(vault).places).toEqual({[first.id]:ally.id,[second.id]:caster.id,[hidden.id]:ally.id});
+  game.user=pc;
+  expect(weights(vault).has(hidden.id)).toBe(false);
+  expect(shares(vault,roster(),packing(vault).places).total).toBe(200);
+  game.user=gm;
+  await expect(send({kind:"assign",places:{[first.id]:caster.id}})).rejects.toThrow("Blocked");
+  await expect(send({kind:"assign",places:{[hidden.id]:caster.id}})).rejects.toThrow();
+  await approveTeam(await send({kind:"assign",places:{[second.id]:null}}));
+  expect(packing(vault).places[second.id]).toBeUndefined();
+});
+it("sweeps spendable legacy rows and a legal full wallet without including reserved, worn or non-gear rows",async()=>{
+  const {vault,box,add}=team();
+  add(box,"Talent").type="feat";add(box,"Worn",{equipped:true});add(box,"Reserved",{reserved:"recipe"});
+  add(box,"Gone",{quantity:0});add(box,"Parcel");
+  const coins={pp:100000000,gp:100000000,sp:100000000,cp:100000000};
+  box.system.wallet={...coins};
+  await propose({kind:"sweep",box:box.id});
+  expect(vault.system.wallet).toEqual(coins);expect(vault.items.map(i=>i.name)).toEqual(["Parcel"]);
+  await expect(propose({kind:"sweep",box:box.id})).rejects.toThrow("Blocked");
+});
+it("supports legacy non-gear and reserved rows without hiding the ordinary remaining loot",async()=>{
+  const {vault,box,add}=team();add(box,"Trait").type="feat";add(box,"In use",{reserved:"job"});add(box,"Free");
+  await propose({kind:"sweep",box:box.id});
+  expect(vault.items.map(i=>i.name)).toEqual(["Free"]);
+});
+it("rechecks the roster version on confirmed split, including an edit with no membership difference",async()=>{
+  const {box,caster,values}=team();
+  foundry.applications.api.DialogV2.confirm=async()=>{values.partyRoster.version++;return true};
+  await expect(decide(()=>split(box,[caster]))).rejects.toThrow("Conflict");
+  expect(box.system.wallet.cp).toBe(2000);
+});
+it("shows no extra weight for a dropped mount with no recorded strength",()=>{
+  const {actor,caster}=team();
+  const pet=actor(79);
+  pet.type="npc";pet.system.build=null;
+  pet.system.masterLink={master:caster.id,kind:"mount",rank:5};
+  expect(loadPreview(pet,42,true)).toContain("+0 lb");
+  expect(loadPreview(pet,42,false)).toContain("+42 lb");
+});
+it("lets only authorized, observing player stewards request a chest sweep",()=>{
+  const {pc,box,values}=team();game.user=pc;
+  expect(availableBox(box)).toBe(true);
+  box.testUserPermission=()=>false;expect(availableBox(box)).toBe(false);
+  box.testUserPermission=()=>true;values.partyRoster.stewards=[];expect(availableBox(box)).toBe(false);
+});
+it.each([0,1,100])("reports a controlled error on invalid or unfunded commissions: %s",async price=>{
+  const {caster,ally}=team();
+  await expect(propose({kind:"craft",maker:caster.id,to:ally.id,price,cl:1,name:"Token"}))
+    .rejects.toMatchObject({code:price===100?"Blocked":"InvalidNumber"});
+  await expect(propose({kind:"cash",amount:1,to:ally.id})).rejects.toMatchObject({code:"Blocked"});
+});
 it("only allows scoped pack updates and requires pickup before reassignment, transfer or undo",async()=>{
   const {vault,caster,ally,send,add,pc,gm}=team(),hooks={};
   vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
@@ -173,6 +310,14 @@ it("lets a member take a free load after a prior carrier left the roster",async(
   await configure(roster(),{...roster(),members:[caster.id],stewards:[]});
   await approveTeam(await send({kind:"assign",places:{[j.id]:caster.id}}));
   expect(packing(vault).places).toEqual({[j.id]:caster.id});
+});
+it("lets an ordinary member claim the previously assigned row itself after its former carrier leaves",async()=>{
+  const {vault,add,ally,caster,send}=team();
+  const i=add(vault,"Former load");
+  await propose({kind:"assign",places:{[i.id]:ally.id}});
+  await configure(roster(),{...roster(),members:[caster.id],stewards:[]});
+  await approveTeam(await send({kind:"assign",places:{[i.id]:caster.id}}));
+  expect(packing(vault).places[i.id]).toBe(caster.id);
 });
 it("sweeps a legacy chest with two seals, coins and ordinary goods, preserves chain of custody and reverses atomically",async()=>{
   const {vault,box,add,send,caster,spare}=team();

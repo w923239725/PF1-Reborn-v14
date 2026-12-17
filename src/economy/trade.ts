@@ -7,9 +7,9 @@ import { appearance } from "../qol/appearance";
 import { disclosed, searchable } from "../library";
 import { assertInventory, assertNative, account, addGoods, commit, equal, goods, quantityStep, sealRoute } from "./ledger";
 import type { Draft, Step } from "./ledger";
-import { cp, gold, total } from "./pricing";
+import { cashAmount, cp, gold, total } from "./pricing";
 import { payCoins } from "../quarter/load";
-import { attends } from "../quarter/state";
+import { attends, checkRoster, roster } from "../quarter/state";
 import type { Actor } from "../character/actor";
 import { confirm, esc } from "../spells/display";
 
@@ -84,14 +84,15 @@ export function transfer(from:Actor,to:Actor,itemId:string,quantity:number,price
 export function pay(from:Actor,to:Actor,amount:number):Draft {
   assertInventory(from);assertInventory(to);
   if (from.id===to.id || !amount) throw new LabError("Invalid");
-  cp.parse(amount);
+  if (!cashAmount.safeParse(amount).success) throw new LabError("InvalidNumber");
   const [out,incoming]=payCoins(from.system.wallet,to.system.wallet,amount);
   return {summary:`${from.name} → ${to.name} · ${gold(amount)}`,steps:[
     {kind:"wallet",actor:from.id,before:{...from.system.wallet},after:out},
     {kind:"wallet",actor:to.id,before:{...to.system.wallet},after:incoming}]};
 }
 
-export function split(from:Actor,players:Actor[]):Draft {
+export function split(from:Actor,players:Actor[],version=roster().version):Draft {
+  checkRoster(version);
   venue(from,"loot");
   if (!players.length || new Set(players.map(p=>p.id)).size!==players.length ||
       players.some(p=>p.type!=="character" || p===from || !attends(p))) throw new LabError("Invalid");
@@ -132,7 +133,7 @@ export function split(from:Actor,players:Actor[]):Draft {
     for (const player of players) steps.push(addGoods(player,{...value,system:{...value.system,quantity:n,carried:true}}));
   }
   if (!steps.length) throw new LabError("Blocked");
-  return {steps,summary:lines.join("\n"),deal:"split"};
+  return {steps,summary:lines.join("\n"),deal:"split",validateStep:()=>checkRoster(version)};
 }
 
 function authenticated(m:LabMessage) {
@@ -183,6 +184,7 @@ export async function decide(preview:()=>Draft,reviewed?:Draft) {
   const original=reviewed??preview();
   if (!reviewed && !await confirm(t("confirm"),original.summary)) return;
   await commit("trade",undefined,()=>{
+    original.validateStep?.();
     const live=preview();
     const normalize=(d:Draft)=>d.steps.map(s=>s.kind==="item" && !s.before?{...s,id:"new"}:s);
     if (!equal(normalize(original),normalize(live)) || original.summary!==live.summary) throw new LabError("Conflict");

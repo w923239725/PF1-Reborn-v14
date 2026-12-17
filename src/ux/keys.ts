@@ -12,10 +12,10 @@ type Keybindings = {
   get(namespace: string, id: string): Binding[];
 };
 const keyboard = () => (game as unknown as {keybindings: Keybindings}).keybindings;
-const key = (code: string, modifier: "Alt" | "Control"): Binding => ({key: code, modifiers: [modifier]});
+const key = (code: string): Binding[] => [{key: code, modifiers: ["Alt"]}];
 const bindings = {
-  currentCard: key("KeyC", "Alt"), endCurrentTurn: key("KeyE", "Alt"), toggleBarsLock: key("KeyL", "Alt"),
-  publicLibrary: key("KeyB", "Alt"), reservedSearch: key("Space", "Control")
+  currentCard: key("KeyC"), endCurrentTurn: key("KeyE"), toggleBarsLock: key("KeyL"),
+  publicLibrary: key("KeyB"), reservedSearch: []
 };
 type Action = keyof typeof bindings;
 
@@ -38,7 +38,7 @@ export function initKeys(actions: {openParty: () => void; toggleBarsLock: () => 
   };
   for (const id of Object.keys(bindings) as Action[]) {
     keyboard().register(scope, id, {
-      name: `PF1 Reborn · ${names[id]}`, editable: [structuredClone(bindings[id])],
+      name: `PF1 Reborn · ${names[id]}`, editable: structuredClone(bindings[id]),
       hint: id === "reservedSearch" ? say("尚未实现；不会截获按键。", "Not implemented; does not consume the keypress.") : undefined,
       onDown: ({event}) => {
         const doc = (event.target as Node | null)?.ownerDocument ?? document;
@@ -53,7 +53,7 @@ export function initKeys(actions: {openParty: () => void; toggleBarsLock: () => 
 export async function resetKeys() {
   for (const id of Object.keys(bindings) as Action[]) {
     const next = bindings[id], current = keyboard().get(scope, id) ?? [];
-    if (current.length === 1 && current[0].key === next.key && current[0].modifiers?.join() === next.modifiers.join()) continue;
-    await keyboard().set(scope, id, [structuredClone(next)]);
+    if (current.length===next.length && current.every((b,i)=>b.key===next[i].key && b.modifiers?.join()===next[i].modifiers.join())) continue;
+    await keyboard().set(scope, id, structuredClone(next));
   }
 }

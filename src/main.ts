@@ -130,6 +130,7 @@ Hooks.once("init", () => {
   initReactions();
   initRoutine(openRoutines);
   initSbc();
+  game.settings.register(systemId,"marketReversalEpochs",{scope:"world",config:false,type:Array,default:[]});
   initEconomy();
   initQuarter();
   initChronicle();
@@ -140,7 +141,7 @@ Hooks.once("init", () => {
   initArchives();
   initSizes();
   initMediaPicker();
-  initCompact((actor,bar)=>{formControl(actor,bar);followerControl(actor,bar);intentBar(actor,bar);lootControls(actor,bar);});
+  initCompact((actor,bar)=>{formControl(actor,bar);followerControl(actor,bar);intentBar(actor,bar);lootControls(actor,bar);},lootControls);
   initDashboard();
   initIntents();
   initDepth();

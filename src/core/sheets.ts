@@ -339,6 +339,11 @@ function loot(view:View,mode:Mode) {
     }
   } else line(panel,"p",say("没有可见物品。","No visible items."));
 
+  if (mode==="read" && view.worldActor && !game.user.isGM && availableBox(a)) {
+    const bar=actions(panel);
+    action(view,bar,"urgent",say("申请急取","Request item"),()=>urgent(a));
+    action(view,bar,"sweep",say("申请剩余入库","Request sweep"),()=>sweep(a));
+  }
   if (editable(mode)) {
     const bar = actions(panel);
     action(view,bar,"add-item",say("添加普通物品","Add ordinary item"),()=>{
@@ -440,6 +445,7 @@ export function initCoreSheets():void {
     for (const view of views.values()) if (sync(view)) updateRegionLabel(view);
   });
   for (const event of ["createSetting","updateSetting","deleteSetting"] as const) Hooks.on(event,({key})=>{
+    if ([`${scope}.partyRoster`,`${scope}.quartermaster`].includes(key)) refresh(view=>view.actor.type==="loot");
     if ([`${scope}.labGM`,`${scope}.theme`,`${scope}.economy`,`${scope}.externalTrade`].includes(key)) refresh();
   });
   const socket = game.socket as typeof game.socket & {on?(event:"connect"|"disconnect",listener:()=>void):void};

@@ -14,7 +14,7 @@ import { applyAppearance } from "../sdk/skin";
 import { confirm, esc, input } from "../spells/display";
 import { previewLoad, loadMode } from "./load";
 import { configure, memberIds, propose, publicLabel, say, supervisor } from "./orders";
-import { carrier, chest, dropped, enabled, packing, pc, roster, shares, vaultFor, weights, type Roster } from "./state";
+import { canRecover, carrier, chest, currentPlace, dropped, enabled, packing, pc, roster, shares, vaultFor, weights, type Allocation, type Roster } from "./state";
 
 type Item=foundry.documents.Item;
 const title=()=>say("团队大管家","Quartermaster");
@@ -71,7 +71,21 @@ export async function retire(box:Actor) {
   await closeLootEncounter(box.id);
 }
 export function availableBox(a:Actor) {
-  return enabled() && chest(a) && roster().vault!==a.id && designated();
+  if (!enabled() || !chest(a) || !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) return false;
+  const r=roster();
+  return r.vault!==a.id && (designated() || !game.user.isGM && !!r.vault && searchable(a) && supervisor(game.user,r));
+}
+export function loadPreview(a:Actor,assigned:number,down:boolean) {
+  const extra=down?0:assigned;
+  const prefix=`${a.name} · +${extra} lb · `;
+  try {
+    const view=previewLoad(a,extra);
+    const band=cn()?{light:"轻载",medium:"中载",heavy:"重载",over:"超载"}[view.band]:view.band;
+    return `${prefix}${view.weight} lb · ${band} · ${say("轻载余量","Light margin")} ${Math.round((view.light-view.weight)*100)/100} lb`;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return prefix+say("缺少力量或角色资料","Strength or build unavailable");
+  }
 }
 export async function sweep(a:Actor) {
   const done=await propose({kind:"sweep",box:a.id});
@@ -125,7 +139,13 @@ async function commission(members:Actor[],r:Roster) {
     });
   if (!data) return;
   requireFresh(r);
-  await propose({kind:"craft",maker:String(data.maker),to:String(data.to),name:String(data.title),price:copper(data.price),cl:Number(data.cl)});
+  let price:number;
+  try {price=copper(data.price);}
+  catch (error) {
+    if (error instanceof RangeError || error instanceof Error && error.name==="ZodError") throw new LabError("InvalidNumber");
+    throw error;
+  }
+  await propose({kind:"craft",maker:String(data.maker),to:String(data.to),name:String(data.title),price,cl:Number(data.cl)});
 }
 function render(root:HTMLElement) {
   const r=roster(),gm=designated();
@@ -236,27 +256,31 @@ function render(root:HTMLElement) {
         lines:picked().map(s=>({actor:s.actor,item:s.item,quantity:s.count.valueAsNumber}))}));
     }
   }
+  const drop=dropped(vault);
+  if (gm) for (const key of Object.keys(drop.actors)) if (canRecover(vault,r,key)) {
+    button(tools,"recover",`${say("收回遗留行囊","Reclaim pack")} · ${game.actors.get(key)?.name??key}`,
+      ()=>propose({kind:"recover",actor:key}));
+  }
   if (loadMode()==="off") return;
   const carriers=[...game.actors].filter(a=>carrier(a,r) && searchable(a));
   const area=document.createElement("section");root.append(area);
   area.innerHTML=`<h3>${say("公共负重分摊","Shared load")} · ${loadMode()}</h3>`;
-  const fields=new Map<string,HTMLSelectElement>(),drop=dropped(vault);
+  const fields=new Map<string,HTMLSelectElement>();
   const preview=document.createElement("div");area.append(preview);
-  const places=()=>Object.fromEntries([...fields].filter(([,el])=>el.value).map(([key,el])=>[key,el.value]));
+  const changes=()=>Object.fromEntries([...fields].filter(([,el])=>!el.disabled && el.value!==el.dataset.prior)
+    .map(([key,el])=>[key,el.value||null]));
   const draw=()=>{
-    const {loads,total,exempt,free}=shares(vault,r,places());
+    const places:Allocation={...pack.places};
+    for (const [key,value] of Object.entries(changes())) {
+      if (value) places[key]=value;
+      else delete places[key];
+    }
+    const {loads,total,exempt,free}=shares(vault,r,places);
     preview.innerHTML=`${total/100} lb · ${say("免算","Exempt")} ${exempt/100} lb · <b class="${free && loadMode()==="strict"?"qm-alert":""}">${say("未分配","Unassigned")} ${free/100} lb</b>`;
     for (const a of carriers) {
       const row=document.createElement("div"),down=!!drop.actors[a.id],extra=(loads.get(a.id)??0)/100;
       row.className="qm-tools";
-      try {
-        const view=previewLoad(a,down?0:extra);
-        const band=cn()?{light:"轻载",medium:"中载",heavy:"重载",over:"超载"}[view.band]:view.band;
-        row.textContent=`${a.name} · +${down?0:extra} lb · ${view.weight} lb · ${band} · ${say("轻载余量","Light margin")} ${Math.round((view.light-view.weight)*100)/100} lb`;
-      } catch (e) {
-        if (!(e instanceof RangeError)) throw e;
-        row.textContent=`${a.name} · +${extra} lb · ${say("缺少力量或角色资料","Strength or build unavailable")}`;
-      }
+      row.textContent=loadPreview(a,extra,down);
       if (down) row.classList.add("qm-alert");
       if (gm || a.isOwner) button(row,"pack",down?say("拾回","Pick up"):say("卸包","Drop"),()=>propose({kind:"pack",actor:a.id,drop:!down}));
       preview.append(row);
@@ -268,11 +292,17 @@ function render(root:HTMLElement) {
     if (i && !readableItem(i)) continue;
     field.textContent=`${i?label(i):say("硬币","Coins")} · ${n/100} lb`;
     select.innerHTML=option("","—")+choices(carriers)+option("bag",say("次元袋","Bag"))+option("base",say("基地","Base"));
-    select.value=pack.places[k]??"";select.onchange=draw;select.dataset.load=k;
+    const prior=currentPlace(pack.places[k],r,drop.actors);
+    if (prior && prior!=="base" && prior!=="bag" && (drop.actors[prior] || !carriers.some(a=>a.id===prior))) {
+      select.innerHTML=option("",drop.actors[prior]?say("已卸包 · 待拾回","Dropped · awaiting pickup"):say("已分配 · 只读","Assigned · read only"));
+      select.disabled=true;
+    } else select.value=prior??"";
+    select.dataset.prior=select.value;
+    select.onchange=draw;select.dataset.load=k;
     fields.set(k,select);field.append(select);area.append(field);
   }
   draw();
-  button(area,"assign",say("提交负重分摊","Submit load plan"),()=>propose({kind:"assign",places:places()}));
+  button(area,"assign",say("提交负重分摊","Submit load plan"),()=>propose({kind:"assign",places:changes()}));
 }
 export async function openParty() {
   if (!enabled()) throw new LabError("Blocked");

@@ -40,6 +40,7 @@ interface BarView {bar:ActionBar;el:HTMLElement;cells:SlotView[]}
 const bars=new Map<number,BarView>();
 let initialized=false,launcher:HTMLButtonElement|undefined,panel:HTMLElement|undefined,open=false;
 let rendered="",layout=defaultBars(),observer:ResizeObserver|undefined;
+let layoutGeneration=0;
 let refreshQueued=false,refreshVersion=0,executing=false;
 let dragging:{cell:BarCell;slot:BarSlot;button:HTMLButtonElement}|undefined;
 let pointer:{id:number;cancel:()=>void}|undefined;
@@ -76,7 +77,10 @@ function change(edit:(state:BarsState)=>boolean):Promise<void> {
 }
 
 export const toggleBarsLock=():Promise<void>=>change(state=>{state.locked=!state.locked;return true;});
-export const resetBars=():Promise<void>=>change(state=>{Object.assign(state,defaultBars());return true;});
+export function resetBars():Promise<void> {
+  layoutGeneration++;
+  return change(state=>{Object.assign(state,defaultBars());return true;});
+}
 const submit=(edit:(state:BarsState)=>boolean)=>void change(edit).catch(report);
 
 function clearRing() {
@@ -343,13 +347,14 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
     }
     const ref=decodeBarDrag(data.getData("text/plain"),world(),user());
     if (!ref) {ui.notifications.warn(unavailable());return;}
-    const prior=signature(v.slot);
+    const prior=signature(v.slot),generation=layoutGeneration;
     void resolveBarReference(ref,ref.kind==="item").catch(()=>undefined).then(result=>{
+      if (generation!==layoutGeneration || !host.isConnected) return;
       if (!result) {ui.notifications.warn(unavailable());return;}
       if (context!==identity()) return;
       submit(state=>{
         const target=editableCell(state,cell);
-        if (!target || context!==identity() || signature(slotAt(target,cell))!==prior) return false;
+        if (!target || generation!==layoutGeneration || context!==identity() || signature(slotAt(target,cell))!==prior) return false;
         putSlot(target,cell,{world:world(),user:user(),ref:result.ref});return true;
       });
     });
@@ -537,7 +542,8 @@ function sheetSources({actor}:foundry.applications.sheets.ActorSheetV2,html:HTML
 
 export function initBars():void {
   if (initialized) return;
-  settings().register(scope,key,{name:"Action bars",scope:"client",type:Object,config:false,default:defaultBars(),onChange:render});
+  settings().register(scope,key,{name:"Action bars",scope:"client",type:Object,config:false,default:defaultBars(),
+    onChange:()=>{layoutGeneration++;render();}});
   initialized=true;
   Hooks.on("ready",render);
   Hooks.on("renderCreatureSheet",sheetSources);

@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.41** | **P17A-QuartermasterAndActionBars 返工** | 闭环 `v1.4.40` 双盲审查全部 14 项：`P17A-H1`～`H4`（按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁、`Off` 档不阻断经济操作与正式 GM 回收失联/删除/暂停卸包行囊、按局部差量合并分摊保留不可见队友归属且玩家侧过滤 `!readableItem(i)`、`drafts.ts` 改回原值必检远端冲突且仅推进已回读确认字段支持可空数字字段）、`P17A-M1`～`M5`（旧式 `venue` 宝箱扫库跳过非装备/已装备/预留项、常驻品撤回发关联私密回执并优先于旧成交回执支持跨 GM 撤回、点名/扎营/分账确认与提交绑定 `roster().version`、整袋四币转运解耦单商品定价上限、动作条异步拖放核对布局代次防覆盖恢复默认）及 `P17A-L1`～`L5`（新增 32 项回归及 14.360 双端/冷重载真机复验） | 95 文件 / 3,391 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 待审核 |
 | **v1.4.40** | **P17A-QuartermasterAndActionBars** | 团队大管家与公共物品库/三档负重与实体币 + WoW 风格自由多动作条 + 开战自动回合追踪、系统级 UX 底座与资源目录管理：统一出席小队名册（`G-06`）、原生 `loot` 公共库/金库与大管家权限（`A16` 未鉴定密封延续与 WBL 零剧透）、战利品箱急取与一键扫库及保留收益结案退役遭遇（`G-04`）、三档负重 `Off`/`Light`/`Strict`（`J-01` `Strict` 实体币种 50 枚/磅、次元袋/基地免算、坐骑分摊、战时卸包扣 Move 与离场警示）、幕间批售/金库团购/造物协同看板（`R-01` 重复购买短号查账、`R-02` 活跃流水禁切外部记账方）；多条自定义行列缩放动作条（`(0,0)` 定位、四边与相邻磁吸、锁定/恢复默认、跨世界同步）；开战自动 `turnTracker` 与引导横幅（`AUD-GAP-01`）、4 档 UI 缩放 + 高对比度、5 个原生快捷键（不抢中文输入法、预留 `Ctrl+Space`）、GM 首次 1 页向导与跨世界预设不继承编年史同意（`G-05`）、`data`/`s3` 资源目录安全沙箱（默认 `pf1-media` 兼容 `pf1-reborn-media`）、~35 条术语悬停小百科与工作台代次缓存（`R-04`） | 95 文件 / 3,359 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.39** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R5-H1`（将 `Card.offerRefresh` 改为 `stale: boolean`，涵盖 `initialState`/`settleState`/`postState` 三检查点漂移并在 `liveContext()` 锁存 `"changed"`，重算保存成功方清 `stale` 解锁、保存失败不解锁，无 `plan.refresh` 提案仅留手裁/废弃、彻底杜绝直接应用旧事实）（新增 4 项回归） | 89 文件 / 3,304 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | 已验收封板 |
 | **v1.4.38** | **P16.8B-MultiplayerAndLocks 单文件收口** | 按监督会话批准严格限定单业务文件 `src/lab/cards.ts` 闭环 `P16.8B-R4-M1`（`meleeTargets()` 探测 `hit.ranged` 改传空编辑数组 `edits.map(() => ({}))` 防孤立切片抛 `InvalidRoll` 误删活卡或丢进度）与 `P16.8B-R4-M2`（`card.before` 绑定生成 `lines` 时的快照 `now`，校验 `initialState`/`postState`/`state` 均 `"ready"` 方允许 `auto` 自动落账，覆盖 `A→B→A` 往返与保存期漂移）（新增 5 项回归） | 89 文件 / 3,300 项 | [验收](p16.8b-multiplayer-locks-acceptance.md) · [边界](p16.8b-multiplayer-locks-deferred-issues.md) | **需返工** |
@@ -94,6 +95,19 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.41 · P17A-QuartermasterAndActionBars 第一轮双盲审查收口补丁
+- **交付版本**：`v1.4.41`（基于 `cb51ff5`；请用 `git diff cb51ff5..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.4.40` 双盲审查全部 4 High + 5 Medium + 5 Low 及复核补充 3 边界）**：
+  - `P17A-H1`～`H4`：按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁（撤回对称还原）；`loadMode === "off"` 不阻断经济操作，正式 GM 可在大管家面板回收已删除/离队/暂停/已空/免算下的遗留行囊；负重分摊改为局部差量提交与按申请人权限复核合并（不可见承载人只读不清空、玩家重量排除 `!readableItem(i)`）；`src/ux/drafts.ts` 改回原值必检远端冲突，保存途中继续编辑仅推进已回读确认字段并兼容可空数字字段清空回读；
+  - `P17A-M1`～`M5`：旧式 `venue` NPC 宝箱一键扫库跳过非装备/已装备/预留/零数量项；新增 `src/economy/shop/receipt.ts`，常驻品撤回发关联私密回执（跨 GM 仅记签发代次摘要）且短号查账优先识别撤回不再被旧成交回执覆盖；点名、扎营、分账确认弹窗与提交统一绑定 `roster().version`；整袋四币转运使用独立钱包容量与单商品定价上限解耦；自由动作条异步拖放核对布局代次防止重置/删除/导入后旧拖放回填；
+  - `P17A-L1`～`L5`：余额不足/非法造物价/超额合并改抛明确业务错误；向玩家大管家开放原生箱与旧 NPC 箱急取/扫库申请入口；`candidates.ts` 监听 `core.moduleConfiguration` 立即失效缓存；`keys.ts` `reservedSearch` 设 `editable: []` 不占 `Ctrl+Space`；缺力量坐骑卸包提示不再显示 `+extra lb`；版本统一 `1.4.41`（兼容 `1.4.40`，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），新增 `RELEASE_NOTES_v1.4.41.md`，未触碰 `P17B`/`P17C`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 95 个测试文件、**3,391 项全部通过**（较 `v1.4.40` 新增 32 项回归），禁止痕迹与本机端口扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Foundry 14.360 无头双端及冷重载复验全通过（含跨 GM 撤回甲→乙→甲→玩家重载均为 `closed`、无互视局部提交、满额四币、失联回收与可空字段继续编辑；临时服/浏览器/目录已清）；Gemini 4 Neon 只读复核补充 3 边界已先红后绿修复。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [需返工] v1.4.40 · P17A-QuartermasterAndActionBars（团队大管家/公共库三档负重 + 自由多动作条 + 系统 UX 与资源目录）
 - **交付版本**：`v1.4.40`（基于 `bcf4c47`；请用 `git diff bcf4c47..HEAD` 核验）

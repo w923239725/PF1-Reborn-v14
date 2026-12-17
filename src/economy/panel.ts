@@ -1,6 +1,6 @@
 import { checkGM, scope } from "../lab/authority";
 import { cn, designated, stamp, write } from "../character/actor";
-import { attends } from "../quarter/state";
+import { attends, roster } from "../quarter/state";
 import type { Actor } from "../character/actor";
 import { integer, numeric } from "../character/wizard";
 import { gear, gearLabel, wallet } from "../character/sheet";
@@ -10,7 +10,7 @@ import { confirm, esc, input, text, tr } from "../spells/display";
 import { classes, isBook } from "../spells/schema";
 import { liveSpells } from "../spells/catalog";
 import { searchable } from "../library";
-import { categories, copper, gold, recipe, slots, total, validCircle } from "./pricing";
+import { cashAmount, categories, copper, gold, recipe, slots, total, validCircle } from "./pricing";
 import { estimate, newComparison, progress, schedule, validBase } from "./crafting";
 import type { Design } from "./crafting";
 import { account, assertInventory, assertNative, commit, equal, interrupted, jobs, ledger, sealRoute, undo } from "./ledger";
@@ -138,7 +138,7 @@ async function deal(from:Actor) {
   if (!to) throw new LabError("Invalid");
   if (data.stock==="cash") {
     const amount=await input(t("cash"),gp("payment"));
-    if (amount) await decide(()=>pay(account(from.id),account(to.id),copper(amount.payment)));
+    if (amount) await decide(()=>pay(account(from.id),account(to.id),copper(amount.payment,cashAmount)));
     return;
   }
   await decide(()=>transfer(account(from.id),account(to.id),String(data.stock),
@@ -147,10 +147,10 @@ async function deal(from:Actor) {
 
 export async function divide(from:Actor) {
   assertNative("trade");checkGM();
-  const party=actors(a=>a.type==="character" && attends(a));
+  const version=roster().version,party=actors(a=>a.type==="character" && attends(a));
   const html=`<p>${esc(money(from))}\n${esc(items(from).map(itemLabel).join("\n"))}</p>
     <p>${t("splitHint")}</p>`+party.map(a=>`<label><input type="checkbox" name="p${a.id}">${esc(a.name)}</label>`).join("");
-  const build=(data:Form)=>split(account(from.id),party.filter(a=>data[`p${a.id}`]===true).map(a=>account(a.id)));
+  const build=(data:Form)=>split(account(from.id),party.filter(a=>data[`p${a.id}`]===true).map(a=>account(a.id)),version);
   if (flow()!=="manual") {
     const result=await inline(t("split"),html,data=>{
       const value=build(data);
@@ -287,7 +287,7 @@ export async function queue(a:Actor) {
 function detail(e:Draft) {
   return e.steps.map(s=>{
     const name=game.actors.get(s.actor)?.name??s.actor;
-    if (s.kind==="trap" || s.kind==="packing") return name;
+    if (s.kind==="trap" || s.kind==="packing" || s.kind==="packDrops") return name;
     if (s.kind==="impact") return `${name} · HP ${s.before.hp} → ${s.after.hp}`;
     if (s.kind==="clock") return `${s.before}s → ${s.after}s`;
     if (s.kind==="care") return `${name} · HP ${s.before.vitals.hp} → ${s.after.vitals.hp}`;

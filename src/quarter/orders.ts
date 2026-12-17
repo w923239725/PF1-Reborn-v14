@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cn, type Actor } from "../character/actor";
 import { account, assertNative, commit, ensureSettled, equal, jobs, ledger, savePackDrops, walletStep, type Draft, type Step } from "../economy/ledger";
-import { basic, cp, gold, total, wallet } from "../economy/pricing";
+import { basic, cashAmount, cp, gold, total, wallet } from "../economy/pricing";
 import { pay, transfer } from "../economy/trade";
 import { schedule } from "../economy/crafting";
 import { quantity, sku } from "../economy/shop/config";
@@ -15,7 +15,7 @@ import { disclosed } from "../library";
 import { confirm, esc } from "../spells/display";
 import { appearance } from "../qol/appearance";
 import { loadMode, payCoins } from "./load";
-import { allocation, carrier, chest, dropped, enabled, id, packing, pc, projectJob, roster, rosterSchema,
+import { assignment, canRecover, carrier, chest, currentPlace, dropped, enabled, id, packing, pc, projectJob, roster, rosterSchema,
   shares, validateRoster, vaultFor, weights, type Roster } from "./state";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
@@ -27,9 +27,10 @@ const action=z.discriminatedUnion("kind",[
   z.strictObject({kind:z.literal("buy"),shop:id,lines:z.array(z.strictObject({actor:id,key:sku,quantity})).min(1).max(100)}),
   z.strictObject({kind:z.literal("craft"),maker:id,to:id,name:z.string().trim().min(1).max(80).regex(/^[^<>\p{C}@[\]]+$/u),price:cp,cl:z.int().min(1).max(20)}),
   z.strictObject({kind:z.literal("exchange"),actor:id,coins:wallet}),
-  z.strictObject({kind:z.literal("assign"),places:allocation}),
+  z.strictObject({kind:z.literal("assign"),places:assignment}),
   z.strictObject({kind:z.literal("pack"),actor:id,drop:z.boolean()}),
-  z.strictObject({kind:z.literal("cash"),amount:cp,to:id.or(z.literal("all"))})
+  z.strictObject({kind:z.literal("recover"),actor:id}),
+  z.strictObject({kind:z.literal("cash"),amount:cashAmount,to:id.or(z.literal("all"))})
 ]);
 export type Action=z.infer<typeof action>;
 const ticket=z.strictObject({op:action,version:z.int().nonnegative(),ref:z.string().regex(/^[0-9a-f]{64}$/)});
@@ -72,7 +73,9 @@ function authorize(op:Action,u:LabUser,version:number) {
   if (r.version!==version) throw conflict();
   const vault=visible(vaultFor(r),u);
   if (u.isGM) requireDirector();
-  if (op.kind==="pack") {
+  if (op.kind==="recover") {
+    if (!u.isGM) throw reject();
+  } else if (op.kind==="pack") {
     const owner=visible(account(op.actor),u);
     if (!carrier(owner,r) || !u.isGM && (!memberIds(u,r).length || !owner.testUserPermission(u,"OWNER"))) throw reject();
   } else if (!supervisor(u,r) && !(op.kind==="assign" && memberIds(u,r).length)) throw reject();
@@ -96,6 +99,15 @@ function packTurn(a:Actor) {
   return turn;
 }
 function plan(op:Action,user:LabUser,version:number,nonce:string) {
+  try {return buildPlan(op,user,version,nonce);}
+  catch (error) {
+    if (error instanceof z.ZodError && error.issues.every(i=>i.code==="too_big" || i.code==="too_small"))
+      throw new LabError("InvalidNumber");
+    if (error instanceof RangeError && ["funds","wallet capacity"].includes(error.message)) throw reject();
+    throw error;
+  }
+}
+function buildPlan(op:Action,user:LabUser,version:number,nonce:string) {
   const {r,vault}=authorize(op,user,version);
   const holder=(key:string)=>{
     if (key===vault.id) return vault;
@@ -119,7 +131,6 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
     notes.push(`${source.name} → ${to.name} · ${publicLabel(i)} × ${n}`);
     const target=draft.steps.at(-1);
     if (target?.kind==="item" && to===vault) pack.origins[target.id]=nonce;
-    if (source===vault && n===i.system.quantity) {delete pack.places[key];delete pack.origins[key];}
   };
   if (op.kind==="sweep") {
     const box=fromBox(op.box),money=total(box.system.wallet);
@@ -128,8 +139,9 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
       steps.push(...d.steps);notes.push(d.summary);
     }
     for (const i of box.items) {
-      if (i.type!=="gear") throw reject();
-      if (i.system.quantity>0) move(box,vault,i.id,i.system.quantity);
+      if (i.type!=="gear" || i.system.equipped || i.system.reserved || !i.system.quantity ||
+          !i.visible || !i.testUserPermission(user,"OBSERVER")) continue;
+      move(box,vault,i.id,i.system.quantity);
     }
     deal="split";
   } else if (op.kind==="move") {
@@ -144,10 +156,10 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
       if ("item" in line) {
         const i=item(owner,line.item,user);
         if (i.system.identified===false || i.system.seal) throw reject();
-        if (owner===vault && line.quantity===i.system.quantity) {delete pack.places[line.item];delete pack.origins[line.item];}
       }
     }
     const q=teamQuote(op.shop,op.kind==="sell"?op.lines:[],op.kind==="buy"?op.lines:[],user);
+    if (q.cost>total(vault.system.wallet)) throw reject();
     steps.push(...q.steps);notes.push(q.summary);quote=q.revision;
     if (op.kind==="sell" && op.split) {
       if (!r.members.length) throw reject();
@@ -162,7 +174,7 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
     }
   } else if (op.kind==="cash") {
     const targets=op.to==="all"?r.members.map(holder):[holder(op.to)];
-    if (!targets.length || targets.includes(vault) || op.amount<targets.length) throw reject();
+    if (!targets.length || targets.includes(vault) || op.amount<targets.length || op.amount>total(vault.system.wallet)) throw reject();
     const amount=Math.floor(op.amount/targets.length);
     let cash={...vault.system.wallet};
     for (const a of targets) {
@@ -175,6 +187,8 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
   } else if (op.kind==="craft") {
     const a=holder(op.maker),target=holder(op.to);
     if (a===vault || target===vault) throw reject();
+    if (!op.price || op.price%2) throw new LabError("InvalidNumber");
+    if (op.price/2>total(vault.system.wallet)) throw reject();
     const draft=schedule(a,{name:op.name,recipe:{...basic,kind:"custom",slot:"none",custom:op.price,enhancement:0,cl:op.cl},
       start:Math.floor(game.time.worldTime/86400),reason:say("GM 核准团队定制","GM approved team commission"),
       masterwork:false,eligibleTarget:false},nonce,{vault,recipient:target});
@@ -188,33 +202,45 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
     steps.push({kind:"wallet",actor:a.id,before,after:op.coins});
     notes.push(`${a.name} · ${JSON.stringify(before)} → ${JSON.stringify(op.coins)}`);
   } else if (op.kind==="assign") {
-    const available=weights(vault),down=dropped(vault);
-    quote=digest(down);
-    if (loadMode()==="off" || equal(op.places,pack.places)) throw reject();
+    const available=weights(vault,user),down=dropped(vault);
+    if (loadMode()==="off") throw reject();
+    quote=digest([down,Object.keys(op.places).map(k=>[k,pack.places[k],available.get(k)])]);
     for (const [key,to] of Object.entries(op.places)) {
       if (!available.has(key)) throw conflict();
-      if (to!=="base" && to!=="bag" && !carrier(visible(account(to),user),r)) throw reject();
-    }
-    for (const key of available.keys()) {
-      const raw=pack.places[key],to=op.places[key];
-      const prev=raw==="base" || raw==="bag" || raw && carrier(game.actors.get(raw),r)?raw:undefined;
-      if (prev===to) continue;
+      if (to && to!=="base" && to!=="bag" && !carrier(visible(account(to),user),r)) throw reject();
+      const prev=currentPlace(pack.places[key],r,down.actors);
+      if (prev && prev!=="base" && prev!=="bag" && carrier(game.actors.get(prev),r)) visible(account(prev),user);
+      if ((prev??null)===to) continue;
       if (prev && down.actors[prev] || to && down.actors[to]) throw reject();
       if (!supervisor(user,r) && [prev,to].some(v=>v && (v==="base" || v==="bag" || !account(v).testUserPermission(user,"OWNER")))) throw reject();
       notes.push(`${key==="coins"?say("硬币","Coins"):publicLabel(item(vault,key,user))} → ${to==="bag"?say("次元袋","Bag"):to==="base"?say("基地","Base"):to?account(to).name:"—"}`);
+      if (to) pack.places[key]=to;
+      else delete pack.places[key];
     }
-    pack.places=op.places;
+    // Only the writer sees the full roster. Never interpret a player's missing document as a vacant assignment.
+    if (game.user.isGM) for (const [key,dest] of Object.entries(pack.places))
+      if (dest!=="base" && dest!=="bag" && !down.actors[dest] && !carrier(game.actors.get(dest),r)) delete pack.places[key];
+  } else if (op.kind==="recover") {
+    const before=vault.getFlag(scope,"packDrops");
+    if (typeof before!=="string" || !canRecover(vault,r,op.actor)) throw reject();
+    const d=dropped(vault);
+    quote=digest([d,pack.places]);
+    delete d.actors[op.actor];
+    d.revision=nonce;
+    for (const [k,dest] of Object.entries(pack.places)) if (dest===op.actor) delete pack.places[k];
+    steps.push({kind:"packDrops",actor:vault.id,before,after:JSON.stringify(d)});
+    notes.push(`${say("GM 收回遗留行囊并解除分摊","GM reclaim pack and release its assignments")} · ${op.actor}`);
   } else {
     const actor=account(op.actor),d=dropped(vault),turn=packTurn(actor);
-    if (loadMode()==="off" || !!d.actors[actor.id]===op.drop || op.drop && !shares(vault,r,pack.places).loads.get(actor.id)) throw reject();
+    if (loadMode()==="off" || !!d.actors[actor.id]===op.drop || op.drop && !shares(vault,r,pack.places,user).loads.get(actor.id)) throw reject();
     quote=digest([d,turn?.stamp,sceneKey()]);
     notes.push(`${actor.name} · ${op.drop?say("卸包","Drop"):say("拾回","Pick up")}${turn?" · Move":""}`);
   }
   if (!notes.length) throw reject();
   // Generated item and job IDs differ between preview and approval. Bind only their source facts.
   const ref=digest([r,old,loadMode(),op,quote,job?.quote,job?.start,
-    steps.map(s=>s.kind==="item"?(s.before?[s.actor,s.id,s.before,s.after]:[s.actor]):s),
-    op.kind==="assign" || op.kind==="pack"?[...weights(vault)]:null]);
+    steps.map(s=>s.kind==="packDrops"?[s.actor,s.before]:s.kind==="item"?(s.before?[s.actor,s.id,s.before,s.after]:[s.actor]):s),
+    op.kind==="pack"?[...weights(vault,user)]:null]);
   if (op.kind!=="pack") {
     pack.revision=nonce;
     const before=vault.getFlag(scope,"packing")??null;
@@ -226,7 +252,9 @@ function plan(op:Action,user:LabUser,version:number,nonce:string) {
 }
 
 export async function propose(value:Action) {
-  const op=action.parse(value),user=game.user,gm=writer(),epoch=writerEpoch(),version=roster().version;
+  const parsed=action.safeParse(value);
+  if (!parsed.success) throw new LabError("InvalidNumber");
+  const op=parsed.data,user=game.user,gm=writer(),epoch=writerEpoch(),version=roster().version;
   if (op.kind==="buy") await teamListings(op.shop,user);
   const {ref,summary}=plan(op,user,version,foundry.utils.randomID());
   const order={op,ref,version};

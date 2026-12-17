@@ -182,6 +182,14 @@ it("caches form candidates per readable pack and refreshes only the submitted or
   lifetime.abort();
 });
 
+it("invalidates warmed candidates on module configuration changes even when the pack object survives",async()=>{
+  const {fire,player}=world(),{pack}=actorPack("beasts",101);
+  const before=await sourceSnapshot(player);
+  fire("updateSetting",{key:"core.moduleConfiguration"});
+  expect(before.verify).toThrow("Conflict");
+  await sourceSnapshot(player);
+  expect(pack.getDocuments).toHaveBeenCalledTimes(2);
+});
 it("reuses prep indexes but does not generate from a changed original or a newly unreadable pack",async()=>{
   const {fire}=world(),{pack,docs}=actorPack("prep",101);
   const scene=game.scenes.add({id:id(80),name:"Test scene",grid:{type:1,units:"ft",size:50,distance:5},getFlag:()=>undefined});

@@ -295,7 +295,7 @@ function conditionButtons(panel: HTMLElement, actor: Actor, run?: Run) {
   if (!row.hasChildNodes()) node(row, "span", "", "—");
 }
 
-export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void) {
+export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,observerLoot?:(actor:Actor,toolbar:HTMLElement)=>void) {
   const views = new Map<Sheet, View>();
   const forms = new WeakSet<HTMLFormElement>();
 
@@ -343,6 +343,7 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void) {
     const visible = canRead(actor);
     node(toolbar, "h2", "", visible ? actor.name : text("NPC 战斗视图", "NPC combat view"));
     if (!visible) {
+      if (actor.system.venue==="loot") observerLoot?.(actor,toolbar);
       node(panel, "p", "", text("无权查看战斗数据。", "Combat details are not available."));
       return;
     }
@@ -416,7 +417,11 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void) {
   for (const event of ["updateCombat", "deleteCombat", "updateCombatant", "deleteCombatant", "updateUser", "updateWorldTime"] as const) {
     Hooks.on(event, () => refresh());
   }
-  Hooks.on("updateSetting", setting => { if (setting.key === "pf1-reborn.labGM") refresh(); });
+  for (const event of ["createSetting","updateSetting","deleteSetting"] as const) Hooks.on(event,({key})=>{
+    if (key==="pf1-reborn.labGM") refresh();
+    if (["partyRoster","quartermaster","economy","externalTrade"].some(k=>key===`pf1-reborn.${k}`))
+      refresh(view=>view.actor.system.venue==="loot");
+  });
   const hooks = Hooks as typeof Hooks & {
     on(event: "closeCreatureSheet", callback: (sheet: Sheet) => void): void;
     on(event: "createItem" | "updateItem" | "deleteItem", callback: (item: Item) => void): void;

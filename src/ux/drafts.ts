@@ -80,7 +80,7 @@ function guardClose(sheet: Sheet, mayPrompt: () => boolean) {
 }
 
 type NativeDraft = Draft & {
-  root: HTMLElement; source: Map<string, string>; live: () => Map<string, string>;
+  root: HTMLElement; source: Map<string, string>; baseline: Map<string, string>; live: () => Map<string, string>;
 };
 const native = new WeakMap<Sheet, NativeDraft>();
 const nativeBound = new WeakSet<Sheet>();
@@ -98,7 +98,7 @@ function bindNative(sheet: Sheet, doc: Source, html: HTMLElement) {
     }
     return values(controlsNow);
   };
-  const state: NativeDraft = {root, source, live, dirty: () => changedFields(baseline, live()).length > 0};
+  const state: NativeDraft = {root, source, baseline, live, dirty: () => changedFields(baseline, live()).length > 0};
   native.set(sheet, state);
   current.set(sheet, state);
   if (nativeBound.has(sheet)) return;
@@ -121,7 +121,7 @@ function bindNative(sheet: Sheet, doc: Source, html: HTMLElement) {
       current.delete(sheet);
       return draw.apply(sheet, args);
     }
-    if (draft.dirty()) {
+    if (submitting || draft.dirty()) {
       if (!submitting && conflicts(draft)) showConflict(draft);
       return sheet;
     }
@@ -130,19 +130,35 @@ function bindNative(sheet: Sheet, doc: Source, html: HTMLElement) {
   sheet._processSubmitData = async (...args) => {
     const draft = native.get(sheet);
     if (submitting) return;
-    if (!draft?.dirty() || !authorized(sheet, doc)) return submit.apply(sheet, args);
+    if (!draft || !authorized(sheet, doc)) return submit.apply(sheet, args);
     if (conflicts(draft)) {showConflict(draft); return;}
     submitting = true;
     const submitted = draft.live();
     try {
       const result = await submit.apply(sheet, args);
-      const saved = !!(result as {updated?: Source} | undefined)?.updated;
       const editedDuringSave = changedFields(submitted, draft.live()).length > 0;
-      if (saved && !editedDuringSave) {
+      // v14 resolves with void even for a vetoed update. Advance only edits confirmed by readback.
+      const sent=changedFields(draft.baseline,submitted);
+      const now=dataValues(doc,sent);
+      let saved=true;
+      for (const key of sent) {
+        const value=submitted.get(key)!,raw=now.get(key)!;
+        const control=JSON.parse(value),recorded=raw?JSON.parse(raw):undefined;
+        const cleared=control==="" && recorded==null;
+        const normalized=typeof control==="string" && control.trim()!=="" && typeof recorded==="number" && Number(control)===recorded;
+        if (value!==raw && !cleared && !normalized) {
+          saved=false;
+          continue;
+        }
+        draft.source.set(key,raw);
+        draft.baseline.set(key,value);
+      }
+      if (conflicts(draft)) showConflict(draft);
+      else if (saved && !editedDuringSave) {
         native.delete(sheet);
         current.delete(sheet);
         await draw.apply(sheet, [{force: true}]);
-      } else if (conflicts(draft)) showConflict(draft);
+      }
       return result;
     } finally { submitting = false; }
   };

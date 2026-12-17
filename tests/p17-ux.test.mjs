@@ -61,7 +61,7 @@ it("routes Alt+B straight to Quartermaster and leaves Ctrl+Space reserved but un
   expect(party).toHaveBeenCalledOnce();
   expect(library.onDown({event: {isComposing: true}})).toBe(false);
   expect(library.onDown({event: {keyCode: 229}})).toBe(false);
-  expect(reserved.editable).toEqual([{key: "Space", modifiers: ["Control"]}]);
+  expect(reserved.editable).toEqual([]);
   expect(reserved.onDown({event: {}})).toBe(false);
   expect(party).toHaveBeenCalledOnce();
 });
@@ -126,7 +126,7 @@ function nativeForm() {
   vi.stubGlobal("foundry", {applications: {api: {DialogV2: {confirm}}}});
   initDraftGuards();
   listeners.get("renderCreatureSheet")(app, root);
-  return {app, name, data, root, confirm, submit, draw, close};
+  return {app, name, hp, data, root, confirm, submit, draw, close};
 }
 
 it("prompts for unsaved close but does not warn after a successful native submit", async () => {
@@ -154,4 +154,51 @@ it("keeps a dirty sheet open and refuses a stale full-form submit after a remote
   expect(draw).not.toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();
   expect(data.system.hp.value).toBe(3);
+});
+it("does not overwrite a remote update after reverting all local edits",async()=>{
+  const {app,name,data,submit,root}=nativeForm();
+  name.value="Editing";data.system.hp.value=4;
+  await app.render();name.value="Original";
+  await app._processSubmitData();
+  expect(submit).not.toHaveBeenCalled();
+  expect(root.prepend).toHaveBeenCalled();
+});
+it.each([null,undefined])("accepts clearing an optional number saved as %s without consuming later typing",async empty=>{
+  const {app,hp,name,data,submit,root}=nativeForm();
+  hp.value="";
+  submit.mockImplementationOnce(async()=>{data.system.hp.value=empty});
+  const saving=app._processSubmitData();
+  name.value="Next draft";await saving;
+  expect(root.prepend).not.toHaveBeenCalled();
+  await app._processSubmitData();
+  expect(data.name).toBe("Next draft");
+});
+it("uses the live document when native v14 returns void, without accepting an unpersisted edit",async()=>{
+  const {app,name,data,submit,root,confirm}=nativeForm();
+  submit.mockImplementationOnce(async()=>{data.name=name.value;});
+  name.value="Saved";
+  const first=app._processSubmitData();
+  name.value="Later";await first;
+  expect(root.prepend).not.toHaveBeenCalled();
+  submit.mockImplementationOnce(async()=>{});
+  await app._processSubmitData();
+  await app.close();
+  expect(confirm).toHaveBeenCalledOnce();
+  await app._processSubmitData();
+  expect(data.name).toBe("Later");
+});
+it.each([false,true])("advances only saved fields while editing during save, remote change=%s",async remote=>{
+  const {app,name,data,submit,root,confirm}=nativeForm();
+  name.value="Submitted";
+  const first=app._processSubmitData();
+  name.value="Original";
+  if(remote)data.system.hp.value=7;
+  await first;
+  expect(name.value).toBe("Original");
+  expect(data.name).toBe("Submitted");
+  await app.close();
+  expect(confirm).toHaveBeenCalledOnce();
+  await app._processSubmitData();
+  expect(submit).toHaveBeenCalledTimes(remote?1:2);
+  expect(root.prepend.mock.calls.length>0).toBe(remote);
 });
