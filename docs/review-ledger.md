@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.28** | **P16.5B-CoreBestiary** | 核心 173 只纯 OGL 脱敏生物独立 P10 扩展模块 `pf1-reborn-creatures-core`（独立版本 1.0.0，`priority: 100`）：覆盖 B1–B4（165/3/3/2，0 条 B5/B6）、359 条用途映射（召怪 95/95、自然盟友 90/90、形态 69、动物伙伴 31、魔宠 20）、25 条变体规则（13 种独立变体机械差量：巨蚁工蚁/雄蚁、10 种 Mephit、Pixie）、全量映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖）、模块发行层内嵌完整 `OGL-1.0a.txt` 与 Bestiary 1–4 §15 声明、全量接入 `npm run validate:creatures` 强校验并固化 173 条规范 `contentId` + 纯数据 SHA-256 摘要基线（需强制高级子模型双盲脱敏与脱版权终审） | 83 文件 / 2,986 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | 待审核 |
+| **v1.4.28** | **P16.5B-CoreBestiary** | 核心 173 只纯 OGL 脱敏生物独立 P10 扩展模块 `pf1-reborn-creatures-core`（独立版本 1.0.0，`priority: 100`）：覆盖 B1–B4（165/3/3/2，0 条 B5/B6）、359 条用途映射（召怪 95/95、自然盟友 90/90、形态 69、动物伙伴 31、魔宠 20）、25 条变体规则（13 种独立变体机械差量：巨蚁工蚁/雄蚁、10 种 Mephit、Pixie）、全量映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖）、模块发行层内嵌完整 `OGL-1.0a.txt` 与 Bestiary 1–4 §15 声明、全量接入 `npm run validate:creatures` 强校验并固化 173 条规范 `contentId` + 纯数据 SHA-256 摘要基线（需强制高级子模型双盲脱敏与脱版权终审） | 83 文件 / 2,986 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | **需返工** |
 | **v1.4.27** | **P16.5A-FormsAndSummons 复审补丁** | 闭环 `v1.4.26` 复审唯一阻断项 `P16.5A-R2-H1`（关联战斗私密缓存未就绪 `!readyForPrivate(combat)` 时跳过该批次过期/收据裁剪与清理，待私有事件就绪后合并重扫防误删 `released`/`refunded` 撤销收据或误清场回滚 `building` 批次）及 `P16.5A-R2-L1`～`L3`（脱图恢复补精确 `undo` 豁免参数、后续落图校验施法者位置与新棋子六字段异常仅补偿本次落放、补齐创建快照/整块 `flags`/`issue()` 生命周期矩阵单测）（新增 12 项回归） | 82 文件 / 2,972 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 已验收封板 |
 | **v1.4.26** | **P16.5A-FormsAndSummons 返工** | 闭环 `v1.4.25` 审查指出的全部 `P16.5A-H1`～`H5`（7 个新增 GM 权威旗标纳入全四路守卫、`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀、`formBatch` 纳入持久化 `undoing` 状态机与先恢复再撤战斗精确退位、多只召唤第 2+ 棋子失回执仅补偿删新建棋子、普通施法与工作台统一变形/自然施法资格及放行 `alter-self`）、`P16.5A-M1`～`M8`（真实文档权检与 `formTemplate` 读取、视线+移动+大体型内部穿墙校验、元素/巨龙按实际体型取阶梯、0.2–3 格施法者占格算射程、`dismiss` 校验玩家状态与战斗回合、非人形屏蔽普通装备护甲及植物增强体质/5 尺移速、同步 `long`/`tall` 触及与超小型敏捷 CMB、异步 `preflight()` 重算）及 `P16.5A-L1`～`L5`（新增 41 项回归及 14.360 双端真机复验） | 82 文件 / 2,960 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
@@ -83,7 +83,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.28 · P16.5B-CoreBestiary（核心 173 只纯 OGL 脱敏生物独立模块 `pf1-reborn-creatures-core`）
+### [已审 · 需返工] v1.4.28 · P16.5B-CoreBestiary（核心 173 只纯 OGL 脱敏生物独立模块 `pf1-reborn-creatures-core`）
 - **交付版本**：`v1.4.28`（独立生物模块 `pf1-reborn-creatures-core` `1.0.0`，基于 `7b3c8eb`；请用 `git diff 7b3c8eb..HEAD` 核验）
 - **交付范围**：
   1. **独立可插拔官方模块 `pf1-reborn-creatures-core`（`priority: 100`）**：含 173 只纯 OGL 机械生物（B1–B4 为 165/3/3/2，0 条 B5/B6），注册键采用 `pf1-reborn-creatures-core--m...`、`type: "npc"`、`en.name` 严格对齐，原生 LevelDB 合集仅存基卡、零重复复制，全部映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖与高优先级包 `replacesPacks` 让位）；
@@ -94,7 +94,30 @@
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 83 个测试文件、**2,986 项全部通过**（较 `7b3c8eb` 新增 14 项），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立生物构建、4 份 ZIP `unzip -tq` 与逐成员核验、LevelDB 回读 173/173 逐字段一致与哈希重算 173/173 全绿；Foundry 14.360 无头双端实装验收通过（工蚁 2 只同批、火系 Mephit 免疫/易伤/每小时 SLA、虎形 2×2 换图复原、priority 200 替代包狼 HP 13→41→13 让位回退，临时服与浏览器已清，原服 `30360` 健康）；Gemini 4 Neon 已完成开发侧初审。
 - **专项审查要求**：**强制由高级子模型（`gpt-6.3-astra` 与 `gemini-4-neon`）执行专门的双盲脱敏与脱版权专项终审**，发现任何脱敏或版权瑕疵直接判 High 阻断返工。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（`0 Critical / 1 High / 6 Medium / 2 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `7b3c8eb..e11433b`（37 文件，+2,031 / -54 行）；`npm run validate:content` 通过（1,304 条）、`npm run validate:creatures` 通过（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（83 文件 / 2,986 项，+14 新增回归）、`npm run build` / `build:exporter` / `build:creatures` 与 `unzip -tq dist/pf1-reborn-creatures-core.zip`（6 成员含 `OGL-1.0a.txt`）全部通过；`git ls-files resource` 为 `0`。
+  - **🚨 强制双盲脱敏与脱版权专项终审结论（`gpt-6.3-astra` 与 `gemini-4-neon`，均 `xhigh` + `long_context`）**：
+    - **数据与代码脱敏本体：通过**——双模型全量独立审查全部 173 条 `creatures.json`、359 条 `mappings.json`、`module.json`、`hashes.json`、编译后 LevelDB 与全部新增代码/文档，确认：**零 Paizo/WotC PI 专名、零版权背景/风味/生态散文、173/173 仅使用 14 枚原创分类 SVG 白名单路径（支持 `lookupArt()` 覆盖）、零本机绝对路径或隐私泄露**；分册严格为 B1–B4（165/3/3/2，0 条 B5/B6），173 条递归排序 SHA-256 摘要与 LevelDB 回读 100% 一致，25 条变体（13 种独立差量）均先于强化/阵营模板应用；
+    - **独立模块发行许可文件：存在 1 项需收口 High（`P16.5B-H1`）**，按版权红线阻断返工（详见下方 High）；本批哈希须待返工通过复审后再作为免审基线。
+  - **High（1 项，版权与许可红线阻断）**：
+    - **`P16.5B-H1`（`integrations/pf1-reborn-creatures-core/OGL-1.0a.txt:33-67`、`section15.txt:1-23`、`tools/validate-creatures.mjs:115-133`）**：① 独立模块随 ZIP 发行的 `OGL-1.0a.txt` 第 67 行仅声明了 `Designation of Open Game Content`，未明确写出独立模块的 **Designation of Product Identity** 声明（独立 ZIP 不依赖主系统根目录的许可声明）；② `section15.txt` 仅含第 15 节中间 12 条（省略了 OGL 1.0a、SRD 3.5、PF1 Reborn 与 PF1 Reborn Core Creatures 四条），与 `OGL-1.0a.txt` 第 15 节全文不完全对应，且 `validate-creatures.mjs` 靠片段拼接而非完整 §15 精确比对（注：仅收录实际涉及的 B1–B4 与 4 只 ToH 生物 `Basidirond`/`Mite`/`Shadow Demon`/`Vegepygmy` 版权声明符合 OGL §6，无须虚列未收录生物或 B5/B6）。
+      - **整改要求**：在 `integrations/pf1-reborn-creatures-core/OGL-1.0a.txt` 中明确分节列出 `Designation of Open Game Content` 与 `Designation of Product Identity`（声明模块名称/标识、原创分类 SVG 与 UI 资产归属且不含第三方 PI），将完整 §15 统一收敛至 `section15.txt` 作为单一事实来源，并令 `validate-creatures.mjs` 对 `OGL-1.0a.txt` 提取出的完整 §15 与 `section15.txt` 做严格一致校验，同步更新校验摘要与单测。
+  - **Medium（6 项，阻断封板）**：
+    - **`P16.5B-M1`（`src/forms/catalog.ts:154-158`）**：`sources()` 在 `listed()` 与 `check()` 之前硬编码 `if (source?.sourcePack === "pf1-reborn-creatures-core") shadow.add(...)`——既违反系统公开代码零硬编码外部模块 ID 的约定，又导致 GM 在 P10 中将 `pf1-reborn-creatures-core` 整包禁用（`disabledPacks`）时 6 个内置示例无法回退恢复，且第三方传递替代链 `packA → packB` 会使内置示例复活重复。
+      - **整改要求**：移除硬编码 `"pf1-reborn-creatures-core"`，改为按通用 `source.priority > 0 && source.replacesPacks.includes(samplePack)` 判定（仅当该包未被 `policy.disabledPacks` 或 `kind: "pack"` 整包禁用时遮蔽同名示例，整包禁用则恢复内置示例），补 P10 整包禁用回退与传递替代链单测。
+    - **`P16.5B-M2`（`src/forms/bestiary.ts:18`）**：`baseCreature()` 生成变形用自然攻击列表时写死 `secondary: secondary.has(v.kind)`（漏加第 88 行已有的 `&& g.actions.length > 1`），导致 *Plant Shape I* 变形 `Violet Fungus`（仅有单一类型 `4× tentacle`）按次要攻击错扣 `-5` 命中且力量增伤减半。
+      - **整改要求**：改为 `secondary: secondary.has(v.kind) && g.actions.length > 1`，补 Violet Fungus *Plant Shape I* 主攻回归测试。
+    - **`P16.5B-M3`（`src/forms/bestiary.ts:25`）**：`baseCreature()` 仅凭 `r.subtypes.includes("aquatic")` 判定水生，导致不含 `aquatic` 亚种的纯游泳海洋哺乳动物 `Dolphin`（SM I / SNA I）与 `Orca`（SM V / SNA V）`aquatic: false` 绕过水生环境确认门禁并可落于陆地（`speed: 0`）。
+      - **整改要求**：补充纯游泳生物判定 `|| (!r.speed.land && !r.speed.fly && !r.speed.burrow && !!r.speed.swim)`，补 Dolphin/Orca 陆地拦截单测。
+    - **`P16.5B-M4`（`src/forms/variants.ts:59, 78`、`src/forms/mechanics.ts:54-59, 73-78`、`src/forms/bestiary.ts:62-69, 87-106`）**：强化召唤（`+4 STR / +4 CON`）存在 4 处数值精度偏差：① 未同步提高依赖 CON 的变体 DC（Mephit 喷吐 DC 13→15、巨蚁雄蚁毒素 DC 16→18）；② `printedProfiles()` 未处理双手武器 1.5× 力量倍率（火巨人等 14 只双手武器生物强化少算 1 伤）；③ `weaponFinesse` 仅判 `dex > str`，强化后力量反超敏捷的 7 只生物（如 Cheetah/Leopard/Satyr）命中少算 +1/+2；④ `mechanics.ts:73` 未判 `agileManeuvers`（Succubus 强化后 CMB 误 +2）。
+      - **整改要求**：变体应用后对 CON 依赖 DC 随强化 `+2` 联动更新；`printedProfiles()` 为双手武器使用 1.5× 倍率，对 `weaponFinesse` 与 `agileManeuvers` 采用 `Math.max(mod(str + 4), mod(dex)) - Math.max(mod(str), mod(dex))`，补对应单测。
+    - **`P16.5B-M5`（`src/forms/bestiary.ts:73-83`、`src/forms/mechanics.ts:76-78`）**：召唤实例能力摘要仍照常列出 PF1 召唤法术明文禁止使用的传送（`greater-teleport`）、再次召唤（`summon`）与许愿（`wish`）等能力（如 Glabrezu、Mephit），易误导 GM。
+      - **整改要求**：保留合集原始基卡不变，仅在召唤实例摘要中剔除或显式标注禁用提示（如 `[disabled while summoned]`），补 Glabrezu/Mephit 召唤摘要单测。
+    - **`P16.5B-M6`（`src/forms/catalog.ts:155-197`、`src/forms/samples.json:30-36`）**：启用核心生物包后按生物名整体遮蔽内置示例，但核心包 `Aurochs` 未提供 `beastShape` 映射，致使原本内置示例支持的 `Aurochs` 野兽形态 II / 自然变身选项在安装核心包后反而消失。
+      - **整改要求**：按 `(name, mode)`（生物名与用途模式）判定示例遮蔽（仅遮蔽同用途同名示例，或为核心包 `Aurochs` 补齐对应形态映射；同时确保 GM 禁用条目不被示例绕过），补回归测试。
+  - **Low（2 项，顺手收口）**：
+    - **`P16.5B-L1`（`src/forms/shapes.ts:95`）**：*Elemental Body IV*（Huge Air Elemental）飞行速度改为 `120 ft`（I–III 为 `60 ft`）。
+    - **`P16.5B-L2`（`docs/review-ledger.md`）**：清理验收摘要中的本机原服端口号等无关运行环境字样。
 
 ---
 
