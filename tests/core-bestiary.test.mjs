@@ -4,9 +4,9 @@ import {validatedCore,verifyCore,checkCoreDocument,checkCoreLicense,dataHash} fr
 import {nativeActor} from "../integrations/pf1-reborn-creatures-core/actors";
 import {roles} from "../src/forms/statblock";
 import {icon} from "../src/forms/contract";
-import {routes,readTemplate} from "../src/forms/bestiary";
+import {routes,readTemplate,summonProfile} from "../src/forms/bestiary";
 import {shapeFor} from "../src/forms/shapes";
-import {summonStats} from "../src/forms/mechanics";
+import {naturalProfiles,summonStats} from "../src/forms/mechanics";
 import {artwork,createMenu,evaluate,sources} from "../src/forms/catalog";
 import {registerContentPack} from "../src/governance/registry";
 import {registerArtMap} from "../src/sdk/display";
@@ -20,6 +20,74 @@ const pack=manifest.flags[scope].contentPack;
 const choices=templates.flatMap(routes).map(v=>v.c);
 const stop=[];
 afterEach(()=>{while(stop.length)stop.pop()();vi.unstubAllGlobals();});
+
+it("P16.5B-R1 distributes the complete Section 15 and both independent designations",()=>{
+  const [before,after]=license.split("\n15. COPYRIGHT NOTICE\n\n");
+  expect(before).toContain("14. Reformation");
+  const [section,designations]=after.split("\n\nDesignation of Open Game Content");
+  expect(section+"\n").toBe(input.notices);
+  expect(designations).toContain("Designation of Product Identity");
+  for (const line of ["Open Game License v 1.0a","System Reference Document.","PF1 Reborn for Foundry VTT.",
+    "PF1 Reborn Core Creatures.","Basidirond from","Mite from","Shadow Demon from","Vegepygmy from"])
+    expect(input.notices).toContain(line);
+  expect(()=>checkCoreLicense(license.replace("Designation of Product Identity",""),credits)).toThrow();
+  expect(()=>checkCoreLicense(license.replace("PF1 Reborn Core Creatures.",""),credits)).toThrow();
+});
+
+const byName=name=>choices.find(c=>c.name===name && (c.monster || c.ally));
+it("P16.5B-R1 treats four identical tentacles as primary attacks in Plant Shape I",()=>{
+  const c=choices.find(v=>v.name==="Violet Fungus" && v.entry.mode==="plant");
+  const form=shapeFor(c,"plant",1);
+  expect(naturalProfiles(form.attacks,4)[0]).toMatchObject({style:"natural",bonus:0,flat:4,routine:[0,0,0,0]});
+});
+it.each(["Dolphin","Orca"])("P16.5B-R1 requires water confirmation for swim-only %s",name=>{
+  vi.stubGlobal("game",{i18n:{lang:"en"}});
+  const c=byName(name),cast={mode:"monster",tier:9,book:"wizard"},p={alignment:"n"};
+  expect(evaluate(c,cast,p,{template:"auto",water:false}).reason).toMatch(/aquatic/i);
+  expect(evaluate(c,cast,p,{template:"auto",water:true}).reason).toBeUndefined();
+});
+it("P16.5B-R1 adjusts only the augmented instance's CON-based DCs, including its preview",()=>{
+  vi.stubGlobal("game",{i18n:{lang:"en"}});
+  const mephit=choices.find(c=>c.entry.variant?.key==="fire");
+  const drone=choices.find(c=>c.entry.variant?.key==="drone");
+  for (const [c,normal,augmented] of [[mephit,"Ref 13","Ref 15"],[drone,"Fort 16","Fort 18"]]) {
+    const cast={mode:c.entry.mode,tier:5,book:"wizard"};
+    expect(evaluate(c,cast,{alignment:"n",augment:true},{augment:true,template:"auto"}).detail).toContain(augmented);
+    expect(summonStats(c,true).summary).toContain(augmented);
+    expect(summonStats(c,false).summary).toContain(normal);
+  }
+  expect(summonStats(mephit,true).summary).toContain("heat metal CL 6 1/day DC 14");
+  expect(summonProfile(mephit.entry,true).variant.breath.dc).toBe(15);
+  expect(summonProfile(drone.entry,true).variant.poison.dc).toBe(18);
+});
+it("P16.5B-R1 applies two-handed damage without boosting a separate slam or double counting enhancement",()=>{
+  const fire=summonStats(byName("Fire Giant"),true);
+  expect(fire.loadout.profiles.map(p=>[p.name,p.flat])).toEqual([["greatsword",18],["slam",12]]);
+  expect(summonStats(byName("Astral Deva"),true).loadout.profiles[0]).toMatchObject({flat:15,enhancement:2});
+  expect(summonStats(byName("Ettin"),true).loadout.profiles[0].flat).toBe(8);
+});
+it.each([["Cheetah",1],["Leopard",1],["Dolphin",1],["Satyr",2],["Small Fire Elemental",1],
+  ["Greater Fire Elemental",1],["Elder Fire Elemental",1]])("P16.5B-R1 recalculates finesse crossover for %s",(name,delta)=>{
+  const c=byName(name),base=summonStats(c,false),next=summonStats(c,true);
+  expect(next.attack.base-base.attack.base).toBe(delta);
+});
+it("P16.5B-R1 keeps agile CMB when enhanced STR only ties DEX",()=>{
+  const c=byName("Succubus");
+  expect(summonStats(c,true)).toMatchObject({attack:{cmb:11},defenses:{maneuver:24}});
+});
+it.each([["Glabrezu","teleport greater"],["Glabrezu","wish"],["Mephit","monster summon"],
+  ["Satyr","summon natures ally iii"],["Astral Deva","plane shift"]])("P16.5B-R1 keeps %s %s on the original card only",(name,ability)=>{
+  const base=templates.find(t=>t.record.name===name);
+  expect(nativeActor(base).system.summary).toContain(ability);
+  const summary=summonStats(byName(name),false).summary;
+  expect(summary).not.toContain(ability);
+  if(name==="Glabrezu") expect(summary).toContain("chaos hammer");
+});
+it("P16.5B-R1 reserves 120 ft flight for the Huge air form",()=>{
+  const air=choices.filter(c=>c.entry.mode==="elemental"&&c.subtypes.includes("air"));
+  expect(Object.fromEntries(air.map(c=>[c.size,shapeFor(c,"elemental",c.entry.level).speed])))
+    .toEqual({small:60,medium:60,large:60,huge:120});
+});
 
 it("links every mechanical record to the canonical and registered IDs and a usable native NPC",()=>{
   const totals=new Map();
@@ -149,6 +217,24 @@ it("filters by document, book and active overlay; restores the underlying identi
   const list=async()=>createMenu({casts:[{id:"cast",mode:"monster",book:"wizard",tier:9}],alignment:"n"},
     await sources(user)).rows("cast",{template:"auto",water:true,augment:false}).filter(e=>e.label==="Wolf");
   expect((await list()).map(v=>v.id)).toEqual([expect.stringContaining(manifest.id+".actors:")]);
+  const active=async(mode,name)=>createMenu({casts:[{id:"cast",mode,book:"wizard",tier:mode==="wild"?6:3}],alignment:"n"},
+    await sources(user)).rows("cast",{template:"auto",water:true,augment:false}).filter(e=>e.label===name&&!e.reason);
+  expect(await active("beast","Aurochs")).toHaveLength(1);
+  expect(await active("wild","Aurochs")).toHaveLength(1);
+  expect(await active("monster","Aurochs")).toHaveLength(1);
+  const ox=pack.entries.find(e=>e.en.name==="Aurochs");
+  policy.bans=[{kind:"content",id:ox.contentId,reason:"table"}];
+  expect(await active("wild","Aurochs")).toHaveLength(0);
+  expect(await active("monster","Aurochs")).toHaveLength(0);
+  policy.bans=[{kind:"pack",id:manifest.id,reason:"table"}];
+  expect((await active("monster","Wolf")).map(v=>v.id)).toEqual(["pf1-reborn-forms:wolf"]);
+  policy.bans=[];
+  policy.disabledPacks=[manifest.id];
+  expect((await sources(user)).filter(v=>v.id.startsWith("pf1-reborn-forms:"))).toHaveLength(6);
+  policy.bans=[{kind:"content",id:ox.contentId,reason:"table"}];
+  expect(await active("wild","Aurochs")).toHaveLength(0);
+  policy.bans=[];
+  policy.disabledPacks=[];
   policy.disabledBooks=["bestiary-1"];
   expect((await list())[0].reason).toBeTruthy();
   policy.disabledBooks=[];

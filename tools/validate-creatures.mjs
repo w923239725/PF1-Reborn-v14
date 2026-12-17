@@ -114,23 +114,23 @@ export function verifyCore({creatures,links,hashes,notices}) {
   assert([...map.summonMonster,...map.summonNaturesAlly].filter(r=>r.requiresVariant).length===25,"expected 25 variants");
   assert(dataHash(hashes)==="cab825c2beb73316f07f7290abd7cd617cc788c4a737b355dc806ec8d25d43d4","baseline changed");
   assert(dataHash(links)==="53582b00c785f3b45958f5e2518c0350f8bb545ce8ec12b42f7c18d41c975edd","mapping baseline changed");
-  assert(hash(notices)==="13d3474b5dd18d07eb9842ee28862e021a712b61ecf0eefc59ddd5ca0630ae9e","section15 changed");
-  const credits=notices+"\n"+requiredSection15.at(-1)+
-    "\n\nPF1 Reborn Core Creatures. Copyright 2026, PF1 Reborn Contributors.\n\n"+
-    "Designation of Open Game Content: the structured creature statistics, mechanical abilities and selection tables are Open Game Content. Artwork and user interface assets are excluded.\n";
+  assert(hash(notices)==="b480765faa487482e7902726c8ddf3b919593c78295551d7216879b89f15244c","section15 changed");
   const entries=templates.map(({registration,record,uses})=>{
     const description=[`CR ${record.cr}`,record.size,record.creatureType,...roles.filter(k=>uses[k].length)].join(" · ");
     const label={name:record.name,description};
     return {pack:"actors",type:"npc",contentId:registration.coreId,docId:registration.coreId.slice(-16),
       sourceBook:record.sourceBook,en:label,cn:label};
   });
-  return {templates,entries,credits};
+  return {templates,entries,credits:notices};
 }
 export function checkCoreLicense(license,credits) {
-  // The module carries the PRD license verbatim, independently of the system notice.
-  assert(license.endsWith(credits) && hash(license.slice(0,-credits.length))===
-    "73f428144c2c6e67c68c59a415fe7f66c4565487ba54449b59f69fe4d41360a6" &&
-    !/Bestiary [56]\b/.test(license),"invalid distributed license or section15");
+  const heading="\n15. COPYRIGHT NOTICE\n\n";
+  const start=license.indexOf(heading)+heading.length;
+  const end=license.indexOf("\nDesignation of Open Game Content\n\n",start);
+  assert(end>start && hash(license.slice(0,start))==="47d6e0c81fdbdff1c6c88d8285b0477f382e92155ba2f40afa1a0ed730f86a7e" &&
+    license.slice(start,end)===credits,"invalid distributed license or section15");
+  assert(hash(license.slice(end))==="964edd775699727d74c2bdd40a1f0ebe0b636cfcc0d045282f0270b56e164235",
+    "invalid license designations");
 }
 export async function validatedCore() {
   const read=async file=>readBounded(new URL(file,coreRoot),JSON_BYTES,file,true);

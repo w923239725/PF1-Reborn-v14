@@ -100,7 +100,7 @@ export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | unde
   if (tier > 4) return;
   if (c.entry && (c.entry.mode!==mode || tier<c.entry.level)) return;
   const rank = tier as Tier;
-  const speed=c.speed || (c.category==="plant"?5:mode==="elemental"?60:Math.min(movement?.swim??0,rank*30));
+  const speed=c.speed || (c.category==="plant"?5:Math.min(movement?.swim??0,rank*30));
   const build = ([str, dex, con, armor]: Mods, senses: string[], attacks = c.attacks, meld = true) =>
     ({str, dex, con, armor, speed, senses, attacks: attacks.map(attack => ({...attack})), meld,
       shape:c.shape??(c.category==="animal"?"long" as const:"tall" as const),
@@ -111,7 +111,10 @@ export function shapeFor(c: Creature, mode: Mode, tier: number): FormData | unde
     if (c.category !== "elemental" || !minimum || rank < minimum) return;
     // An elemental subtype alone also matches non-core forms such as lightning elementals.
     const kind = elements.find(e => c.name.toLowerCase() === `${c.size} ${e} elemental` && c.subtypes.includes(e));
-    return kind ? build(elemental[kind][minimum - 1], ["darkvision 60 ft"]) : undefined;
+    if (!kind) return;
+    const form=build(elemental[kind][minimum - 1], ["darkvision 60 ft"]);
+    if (kind==="air") form.speed=minimum===4?120:60;
+    return form;
   }
   if (mode === "dragon") {
     const minimum = dragonSizes[c.size];

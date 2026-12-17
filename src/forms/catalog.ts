@@ -17,6 +17,7 @@ import { text, tr } from "../spells/display";
 import type { Book } from "../spells/schema";
 import { alignments, type Cast, type Creature, type Entry, type Menu, type Mode, type Options } from "./contract";
 import { readTemplate, variantSummary } from "./bestiary";
+import { adjustedVariant } from "./variants";
 import { wildKey } from "./batches";
 import { examples, samplePack, sampleRefs } from "./library";
 import { opposed, quantity, smiteHint, templateFor } from "./mechanics";
@@ -104,7 +105,7 @@ export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
   const model=form??c;
   const detail=[c.size,form?`STR ${form.str} / DEX ${form.dex} / CON ${form.con} · ${say("天生护甲","Natural AC")} +${form.armor}`:
     `HP ${c.hp+(p.augment && opt.augment?2*c.hd:0)} · AC ${c.ac} · ${formula??"—"} ${template??""}`,
-    c.entry?.variant?variantSummary(c.entry.variant):"",
+    c.entry?.variant?variantSummary(adjustedVariant(c.entry.variant,p.augment && opt.augment)):"",
     `${model.speed} ft`,...model.senses,...model.attacks.map(v=>`${v.number}× ${v.name} ${v.count}d${v.faces}`),
     template?smiteHint(template,cn()):"",form?.meld?say("普通武器与护甲融合","Arms and armor meld"):""].filter(Boolean).join(" · ");
   const warning=c.aquatic?say("仅限适宜水域","Suitable water only"):cast.mode==="wild" && !p.natural?
@@ -112,10 +113,19 @@ export function evaluate(c:Creature,cast:Offer,p:Powers,opt:Options) {
   return {formula,form,template,reason,detail,warning};
 }
 
-type Source={c:Creature;id:string;local?:string;reason?:string};
+type Source={c:Creature;id:string;local?:string;reason?:string;modes?:Set<Mode>};
+function supportedModes(c:Creature) {
+  const modes=new Set<Mode>();
+  if (c.monster) modes.add("monster");
+  if (c.ally) modes.add("ally");
+  for (const [mode,tier] of [["beast",4],["plant",3],["elemental",4],["dragon",3],["alter",1],["wild",20]] as const)
+    if (shapeFor(c,mode,tier)) modes.add(mode);
+  return modes;
+}
 export async function sources(user:LabUser):Promise<Source[]> {
   const policy=readPolicy(),check=decision(policy,undefined,user);
-  const rows:Source[]=[],shadow=new Set<string>();
+  const rows:Source[]=[];
+  const disabled=new Set([...policy.disabledPacks,...policy.bans.filter(b=>b.kind==="pack").map(b=>b.id)]);
   const readable=(pack:LabPack)=>game.packs.get(pack.collection)===pack && pack.visible &&
     pack.testUserPermission(game.user,"OBSERVER") && pack.testUserPermission(user,"OBSERVER");
   const pending=new Map<LabPack,string[]>();
@@ -164,12 +174,24 @@ export async function sources(user:LabUser):Promise<Source[]> {
       candidates.push({pack:pack.collection,id:doc.id,template,ref:ref.data,source});
     }
   }
+  // Follow replacement ancestry before filtering out the intermediate pack.
+  const remaining=new Map(examples.map(c=>[normalize(c.name),{modes:supportedModes(c),packs:new Map([[samplePack,0]])}]));
+  for (const {template,source} of [...candidates].sort((a,b)=>(a.source?.priority??0)-(b.source?.priority??0))) {
+    const sample=remaining.get(normalize(template.name));
+    if (!sample || !source || !source.replacesPacks.some(k=>(sample.packs.get(k)??Infinity)<source.priority)) continue;
+    sample.packs.set(source.sourcePack,source.priority);
+    if (disabled.has(source.sourcePack)) {
+      if (policy.bans.some(b=>b.kind==="content" && b.id===source.contentId)) sample.modes.clear();
+      continue;
+    }
+    // A book or entry ban must not be bypassed via a differently keyed sample.
+    if (check(source).reason) sample.modes.clear();
+    else for (const {c} of template.rows) for (const mode of supportedModes(c)) sample.modes.delete(mode);
+  }
   for (const {pack,id,template,ref,source} of candidates) {
-    // When another volume supersedes a core entry it must not resurrect the demo copy.
-    if (source?.sourcePack==="pf1-reborn-creatures-core") shadow.add(normalize(template.name));
+    if (source && disabled.has(source.sourcePack) && remaining.get(normalize(template.name))?.packs.has(source.sourcePack)) continue;
     if (!listed(pack,id,ref,check,user,e=>allowed.has(e))) continue;
     const reason=check(source??ref).reason;
-    if (!reason && source && source.priority>0 && source.replacesPacks.includes(samplePack)) shadow.add(normalize(template.name));
     const label=actorLocale(pack,id);
     for (const {key,c,suffix} of template.rows) {
       const local=label?.displayName??label?.name??(cn()?source?.cn.name:undefined);
@@ -177,8 +199,11 @@ export async function sources(user:LabUser):Promise<Source[]> {
     }
   }
   if (JSON.stringify(policy)!==JSON.stringify(readPolicy())) throw new LabError("Conflict");
-  for (const [i,c] of examples.entries()) if (!shadow.has(normalize(c.name)))
-    rows.push({c,id:`${samplePack}:${c.contentId}`,reason:check(sampleRefs[i]).reason});
+  for (const [i,c] of examples.entries()) {
+    const {modes,packs}=remaining.get(normalize(c.name))!;
+    if (modes.size) rows.push({c,id:`${samplePack}:${c.contentId}`,reason:check(sampleRefs[i]).reason,
+      ...(packs.size>1 && {modes})});
+  }
   return rows;
 }
 export function artwork(c:Creature) {
@@ -191,7 +216,8 @@ export function createMenu(p:Powers,rows:Source[]):Menu {
   return {...p,rows(id,opt):Entry[]{
     const cast=p.casts.find(v=>v.id===id);
     if (!cast) return [];
-    return rows.flatMap(({c,reason},i)=>{
+    return rows.flatMap(({c,reason,modes},i)=>{
+      if (modes && !modes.has(cast.mode)) return [];
       if (c.entry && (cast.mode==="wild"?!["beast","plant","elemental"].includes(c.entry.mode):c.entry.mode!==cast.mode)) return [];
       const v=evaluate(c,cast,p,opt);
       return [{...labels[i],detail:v.detail,reason:reason||v.reason,warning:v.warning}];

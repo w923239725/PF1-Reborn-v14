@@ -1,9 +1,18 @@
 import { creature, icon, type Creature, type Mode } from "./contract";
 import { coreTemplate, typeRules, type CoreTemplate, type RecordData } from "./statblock";
-import { variantFor, type Variant } from "./variants";
+import { adjustedVariant, variantFor, type Variant } from "./variants";
 import type { Scheme } from "../rules/loadout";
 
 export type FormEntry={record:RecordData;mode:Mode;level:number;variant?:Variant};
+// Both summoning lists prohibit further summons, planar travel and costly-component spells.
+const unavailable=new Set(["summon","monster-summon","teleport","greater-teleport","teleport-greater","plane-shift",
+  "planewalk","ethereal-jaunt","dimension-door","wish","true-seeing","continual-flame","commune","augury"]);
+export function summonProfile(entry:FormEntry,augment:boolean):FormEntry {
+  const {record,variant}=entry;
+  const allowed=(ref:string)=>!unavailable.has(ref) && !ref.startsWith("summon-");
+  return {...entry,record:{...record,spellLike:record.spellLike.filter(s=>allowed(s.ref)),special:record.special.filter(allowed)},
+    ...(variant && {variant:adjustedVariant(variant,augment)})};
+}
 const subtypes=["good","evil","lawful","chaotic","earth","fire","water","air"];
 const secondary=new Set(["arm","hoof","tail","tail-slap","tentacle","wing"]);
 const physical=(name:string)=>["claw","foreclaws","talon","greatsword","greataxe","glaive","scimitar","longsword"].includes(name)?"slashing":
@@ -16,13 +25,16 @@ export function baseCreature(r:RecordData,contentId:string) {
   const attacks=r.attacks.filter(g=>g.mode==="melee").slice(0,1).flatMap(g=>g.actions.flatMap(v=>{
     const d=v.damage[0];
     if (!v.natural || !d?.dice || d.energy) return [];
-    return [{name:label(v.kind),type:physical(v.kind),count:d.dice,faces:d.faces,number:v.count,secondary:secondary.has(v.kind)}];
+    return [{name:label(v.kind),type:physical(v.kind),count:d.dice,faces:d.faces,number:v.count,
+      secondary:secondary.has(v.kind) && g.actions.length>1}];
   }));
   const senses=r.senses.map(s=>`${s.type==="low-light-vision"?"low-light vision":label(s.type)}${s.feet?` ${s.feet} ft`:""}`);
   return creature.parse({contentId,name:r.name,cn:r.name,img:icon(r.category),size:r.size,category:r.category,shape:shape(r),
     str:a.str??1,dex:a.dex,con:a.con,hd:r.hd,cr:r.cr,hp:r.hp,bab:r.bab,ac:r.ac,touch:r.touch,flat:r.flat,
     fort:r.saves.fort,ref:r.saves.ref,will:r.saves.will,speed:r.speed.land??0,senses,attacks,
-    aquatic:r.subtypes.includes("aquatic") && !r.special.includes("amphibious"),subtypes:r.subtypes.filter(s=>subtypes.includes(s))});
+    aquatic:r.subtypes.includes("aquatic") && !r.special.includes("amphibious") ||
+      (!r.speed.land && !r.speed.fly && !r.speed.burrow && !!r.speed.swim),
+    subtypes:r.subtypes.filter(s=>subtypes.includes(s))});
 }
 
 export function routes(t:CoreTemplate) {
@@ -83,20 +95,31 @@ export function recordSummary(r:RecordData,v?:Variant) {
     ...spells].filter(Boolean).join(" · ");
 }
 
+const mod=(n:number)=>Math.floor((n-10)/2);
+export function strengthGain(r:RecordData,feat:"weaponFinesse"|"agileManeuvers") {
+  const {str,dex}=r.abilities;
+  if (str===null) return 0;
+  if (!r.feats.some(f=>f.ref===feat)) return 2;
+  return Math.max(mod(str+4),mod(dex))-Math.max(mod(str),mod(dex));
+}
+const twoHanded=new Set(["longspear","spear","glaive","greatclub","greataxe","greatsword"]);
+
 // Printed totals already include size, feats, enhancement and ability modifiers.
 export function printedProfiles(r:RecordData,augment:boolean) {
   const profiles:Scheme[]=[];
+  const attackUp=augment?strengthGain(r,"weaponFinesse"):0;
   for (const [group,g] of r.attacks.entries()) for (const [i,a] of g.actions.entries()) {
     const [d,...extra]=a.damage;
     if (g.mode!=="melee" || a.touch || !d?.dice || !d.faces || d.energy) continue;
     const weak=a.natural && secondary.has(a.kind) && g.actions.length>1;
     const str=r.abilities.str;
     const boost=augment && str!==null;
-    const attackUp=boost && !(r.feats.some(f=>f.ref==="weaponFinesse") && r.abilities.dex>str)?2:0;
-    const factor=weak?0.5:a.natural && g.actions.length===1 && a.count===1?1.5:1;
-    const mod=(n:number)=>Math.floor((n-10)/2);
-    const damage=(n:number)=>Math.floor(mod(n)*(mod(n)<0?1:factor));
     const enhance=a.enhancement??0;
+    // A one-handed weapon can be wielded with two hands; use the printed pre-enhancement bonus.
+    const both=!a.natural && (twoHanded.has(a.kind) || a.count===1 && str!==null && mod(str)>1 &&
+      d.flat-enhance===Math.floor(1.5*mod(str)));
+    const factor=weak?0.5:both || a.natural && g.actions.length===1 && a.count===1?1.5:1;
+    const damage=(n:number)=>Math.floor(mod(n)*(mod(n)<0?1:factor));
     const routine=Array.from({length:a.count},()=>a.hits.map(n=>n-a.hits[0])).flat();
     profiles.push({id:`creatureHit${group}${String(i).padStart(4,"0")}`,name:label(a.kind),style:a.natural?weak?"secondary":"natural":"main",
       ability:"manual",type:physical(a.kind),bonus:a.hits[0]+attackUp-enhance,count:d.dice,faces:d.faces,

@@ -16,6 +16,7 @@ import { separation } from "../rules/geometry";
 import { abilities, artwork, eligibleOrigin, enabled, evaluate, fingerprint, sources, summoning } from "./catalog";
 import { batches, cancelPlacement, charge, clearBatch, expired, id, ownedToken, save, wildKey, type Batch } from "./batches";
 import { fitsForm, summonStats, total } from "./mechanics";
+import { summonProfile } from "./bestiary";
 import { issue } from "./authority";
 import type { Point } from "./contract";
 
@@ -102,7 +103,8 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
       conscious(a);
       // Exempt only this batch's original preparation, never another receipt.
       const powers=abilities(a,user,previous?.id),cast=powers.casts.find(v=>v.id===r.cast);
-      if (!cast || fingerprint(c,cast,powers)!==r.key || r.options.augment && !powers.augment) throw new LabError("Blocked");
+      if (!cast || row.modes && !row.modes.has(cast.mode) || fingerprint(c,cast,powers)!==r.key ||
+          r.options.augment && !powers.augment) throw new LabError("Blocked");
       if (previous && (expired(previous) || !previous.debit ||
           !previous.tokens.every(k=>{const token=scene.tokens.get(k);return token && ownedToken(previous,token);}) ||
           !a.system.spellSlots[`${cast.book}-${cast.level}`]?.spent.some(s=>s.id===previous.id && s.spell===cast.spell)))
@@ -155,7 +157,8 @@ export async function execute(input:Request,user:LabUser,verify:()=>void=()=>{})
       if (b.template && cell) {
         const template=previous?game.actors.get(b.template):await issue({id:b.template,batch:b.id},()=>foundry.documents.Actor.create({
           _id:b.template,name,type:"npc",img:art.portrait,ownership:{default:0,[user.id]:3},
-          flags:{[scope]:{summonBatchId:b.id,...(c.entry && {summonProfile:c.entry})}},prototypeToken:{actorLink:false,texture:{src:art.texture}},
+          flags:{[scope]:{summonBatchId:b.id,...(c.entry && {summonProfile:summonProfile(c.entry,r.options.augment)})}},
+          prototypeToken:{actorLink:false,texture:{src:art.texture}},
           system:summonStats(c,r.options.augment,plan.template)
         },{keepId:true}));
         if (!template || template.id!==b.template || template.getFlag(scope,"summonBatchId")!==b.id ||

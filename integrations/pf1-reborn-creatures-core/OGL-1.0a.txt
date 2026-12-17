@@ -64,4 +64,10 @@ PF1 Reborn for Foundry VTT. Copyright 2026, PF1 Reborn Contributors.
 
 PF1 Reborn Core Creatures. Copyright 2026, PF1 Reborn Contributors.
 
-Designation of Open Game Content: the structured creature statistics, mechanical abilities and selection tables are Open Game Content. Artwork and user interface assets are excluded.
+Designation of Open Game Content
+
+The structured creature statistics, mechanical abilities and selection tables in this module are Open Game Content under the Open Game License Version 1.0a.
+
+Designation of Product Identity
+
+The PF1 Reborn Core Creatures name and module identifier, original category SVG artwork and original user interface assets are designated as Product Identity of the PF1 Reborn Contributors, not Open Game Content. This designation does not change any separate licenses for those assets. No third-party Product Identity is included or claimed.

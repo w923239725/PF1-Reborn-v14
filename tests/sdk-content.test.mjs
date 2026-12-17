@@ -72,7 +72,7 @@ it("uses only visible active form templates and restores replaced packs without 
     return {row,pack,dispose};
   };
   const old=add("oldpack",{priority:1,replacesPacks:["pf1-reborn-forms"]});
-  const next=add("newpack",{priority:2,replacesPacks:["oldpack","pf1-reborn-forms"]});
+  const next=add("newpack",{priority:2,replacesPacks:["oldpack"]});
   const dogs=async()=> (await formSources(player)).filter(r=>r.c.name==="Dog"&&!r.reason).map(r=>r.c.contentId);
   expect(await dogs()).toEqual(["newpack--dog"]);
   const full={...next.row};

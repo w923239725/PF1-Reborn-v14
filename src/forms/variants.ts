@@ -29,6 +29,13 @@ export type Variant={
   arrows?:{pool:number;dc:number;minutes:number;damage:number};
 };
 
+export function adjustedVariant(v:Variant,augment:boolean):Variant {
+  if (!augment) return v;
+  return {...v,
+    ...(v.breath && {breath:{...v.breath,dc:v.breath.dc+2}}),
+    ...(v.poison && {poison:{...v.poison,dc:v.poison.dc+2}})};
+}
+
 export function variantFor(base:RecordData,use:Summon) {
   const key=use.variant;
   if (!use.requiresVariant) {

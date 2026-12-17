@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.29** | **P16.5B-CoreBestiary 返工** | 闭环 `v1.4.28` 强制双盲脱敏终审全部 9 项：`P16.5B-H1`（独立模块 `OGL-1.0a.txt` 分节列出 `Designation of Open Game Content` 与 `Designation of Product Identity`，完整 16 条 §15 收敛至 `section15.txt` 单一事实来源并由 `validate-creatures.mjs` 逐行比对）、`P16.5B-M1`～`M6`（移除硬编码模块 ID 改按通用 `replacesPacks` + `(name, mode)` 与 P10 整包禁用回退并支持传递替代链、紫菌触手主攻判定、海豚/虎鲸纯游泳水生门禁、强化召唤联动变体 CON DC/双手 1.5×/灵巧反超/`agileManeuvers`、召唤实例摘要剔除传送/跨界/再召/许愿、原牛保留野兽形态 II/自然变身）及 `P16.5B-L1`～`L2`（超大型风元素飞行 120 尺、清理运行环境端口字样）（新增 20 项回归） | 83 文件 / 3,006 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | 待审核 |
 | **v1.4.28** | **P16.5B-CoreBestiary** | 核心 173 只纯 OGL 脱敏生物独立 P10 扩展模块 `pf1-reborn-creatures-core`（独立版本 1.0.0，`priority: 100`）：覆盖 B1–B4（165/3/3/2，0 条 B5/B6）、359 条用途映射（召怪 95/95、自然盟友 90/90、形态 69、动物伙伴 31、魔宠 20）、25 条变体规则（13 种独立变体机械差量：巨蚁工蚁/雄蚁、10 种 Mephit、Pixie）、全量映射至 14 枚原创分类 SVG（支持 `lookupArt()` 覆盖）、模块发行层内嵌完整 `OGL-1.0a.txt` 与 Bestiary 1–4 §15 声明、全量接入 `npm run validate:creatures` 强校验并固化 173 条规范 `contentId` + 纯数据 SHA-256 摘要基线（需强制高级子模型双盲脱敏与脱版权终审） | 83 文件 / 2,986 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | **需返工** |
 | **v1.4.27** | **P16.5A-FormsAndSummons 复审补丁** | 闭环 `v1.4.26` 复审唯一阻断项 `P16.5A-R2-H1`（关联战斗私密缓存未就绪 `!readyForPrivate(combat)` 时跳过该批次过期/收据裁剪与清理，待私有事件就绪后合并重扫防误删 `released`/`refunded` 撤销收据或误清场回滚 `building` 批次）及 `P16.5A-R2-L1`～`L3`（脱图恢复补精确 `undo` 豁免参数、后续落图校验施法者位置与新棋子六字段异常仅补偿本次落放、补齐创建快照/整块 `flags`/`issue()` 生命周期矩阵单测）（新增 12 项回归） | 82 文件 / 2,972 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 已验收封板 |
 | **v1.4.26** | **P16.5A-FormsAndSummons 返工** | 闭环 `v1.4.25` 审查指出的全部 `P16.5A-H1`～`H5`（7 个新增 GM 权威旗标纳入全四路守卫、`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀、`formBatch` 纳入持久化 `undoing` 状态机与先恢复再撤战斗精确退位、多只召唤第 2+ 棋子失回执仅补偿删新建棋子、普通施法与工作台统一变形/自然施法资格及放行 `alter-self`）、`P16.5A-M1`～`M8`（真实文档权检与 `formTemplate` 读取、视线+移动+大体型内部穿墙校验、元素/巨龙按实际体型取阶梯、0.2–3 格施法者占格算射程、`dismiss` 校验玩家状态与战斗回合、非人形屏蔽普通装备护甲及植物增强体质/5 尺移速、同步 `long`/`tall` 触及与超小型敏捷 CMB、异步 `preflight()` 重算）及 `P16.5A-L1`～`L5`（新增 41 项回归及 14.360 双端真机复验） | 82 文件 / 2,960 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
@@ -83,6 +84,21 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
+### [待审核] v1.4.29 · P16.5B-CoreBestiary 第一轮双盲终审收口补丁
+- **交付版本**：`v1.4.29`（独立生物模块 `pf1-reborn-creatures-core` `1.0.0`，基于 `5ab0a36`；请用 `git diff 5ab0a36..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.4.28` 双盲脱敏终审全部 1 High + 6 Medium + 2 Low）**：
+  - `P16.5B-H1`（High，许可正文与 §15 单一事实来源）：`integrations/pf1-reborn-creatures-core/OGL-1.0a.txt` 明确分节列出 `Designation of Open Game Content` 与 `Designation of Product Identity`；`section15.txt` 统一收敛完整 16 条 §15（OGL 1.0a、SRD 3.5、B1–B4、4 种实际转引 ToH 生物、PF1 Reborn 与 PF1 Reborn Core Creatures），由 `tools/validate-creatures.mjs` 提取 `OGL-1.0a.txt` 完整 §15 逐行精确比对并验证两节声明；
+  - `P16.5B-M1` & `P16.5B-M6`（Medium）：`src/forms/catalog.ts` 移除硬编码模块 ID，改按通用可读来源、`replacesPacks` 与 `(name, mode)` 判定内置示例遮蔽，支持 P10 整包禁用回退、第三方传递替代链、原牛保留野兽形态 II/自然变身且单项禁令不可借示例绕过；
+  - `P16.5B-M2` & `P16.5B-M3`（Medium）：`src/forms/bestiary.ts` 紫菌 4× 触手按主攻判定（`g.actions.length > 1`）；海豚/虎鲸等纯游泳无陆/飞/掘速生物纳入水生门禁；
+  - `P16.5B-M4` & `P16.5B-M5`（Medium）：`src/forms/{variants,mechanics,bestiary}.ts` 强化召唤同步提升变体 CON 依赖 DC（Mephit 喷吐 13→15、雄蚁毒 16→18）且不误改非 CON DC，补齐双手武器 1.5×、`weaponFinesse` 力量反超与 `agileManeuvers` CMB 精度；召唤实例摘要剔除传送/跨界/再召/许愿禁用能力（保留合集基卡）；
+  - `P16.5B-L1` & `P16.5B-L2`（Low）：`src/forms/shapes.ts` 超大型风元素飞行 120 尺；清理验收记录中的本机运行环境端口号字样；版本统一 `1.4.29`（兼容 `1.4.28`，两独立模块 `1.0.0`，基卡/映射/哈希未改），新增 `RELEASE_NOTES_v1.4.29.md`，未触碰 `MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / 完整 OGL §15）、`npm test` 83 个测试文件、**3,006 项全部通过**（较 `v1.4.28` 新增 20 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 与逐成员比对、LevelDB 173/173 逐条回读与摘要重算全绿；Gemini 4 Neon 独立只读复核 9 项放行；未启动临时服或浏览器。
+- **审核结论**：_待审核会话填写_
+
+---
+
 ### [已审 · 需返工] v1.4.28 · P16.5B-CoreBestiary（核心 173 只纯 OGL 脱敏生物独立模块 `pf1-reborn-creatures-core`）
 - **交付版本**：`v1.4.28`（独立生物模块 `pf1-reborn-creatures-core` `1.0.0`，基于 `7b3c8eb`；请用 `git diff 7b3c8eb..HEAD` 核验）
 - **交付范围**：
@@ -92,7 +108,7 @@
   4. **防返工边界**：未改 `docs/MODDING.md`、`README`/`ROADMAP`，仅交付 `docs/p16.5b-core-bestiary-acceptance.md`、`docs/p16.5b-core-bestiary-deferred-issues.md`、`RELEASE_NOTES_v1.4.28.md`。
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 83 个测试文件、**2,986 项全部通过**（较 `7b3c8eb` 新增 14 项），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
-  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立生物构建、4 份 ZIP `unzip -tq` 与逐成员核验、LevelDB 回读 173/173 逐字段一致与哈希重算 173/173 全绿；Foundry 14.360 无头双端实装验收通过（工蚁 2 只同批、火系 Mephit 免疫/易伤/每小时 SLA、虎形 2×2 换图复原、priority 200 替代包狼 HP 13→41→13 让位回退，临时服与浏览器已清，原服 `30360` 健康）；Gemini 4 Neon 已完成开发侧初审。
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立生物构建、4 份 ZIP `unzip -tq` 与逐成员核验、LevelDB 回读 173/173 逐字段一致与哈希重算 173/173 全绿；Foundry 14.360 无头双端实装验收通过（工蚁 2 只同批、火系 Mephit 免疫/易伤/每小时 SLA、虎形 2×2 换图复原、priority 200 替代包狼 HP 13→41→13 让位回退，临时服与浏览器已清）；Gemini 4 Neon 已完成开发侧初审。
 - **专项审查要求**：**强制由高级子模型（`gpt-6.3-astra` 与 `gemini-4-neon`）执行专门的双盲脱敏与脱版权专项终审**，发现任何脱敏或版权瑕疵直接判 High 阻断返工。
 - **审核结论**：**需返工**（`0 Critical / 1 High / 6 Medium / 2 Low`，未达到 `0 Critical / 0 High / 0 Medium` 封板门槛）
   - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `7b3c8eb..e11433b`（37 文件，+2,031 / -54 行）；`npm run validate:content` 通过（1,304 条）、`npm run validate:creatures` 通过（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（83 文件 / 2,986 项，+14 新增回归）、`npm run build` / `build:exporter` / `build:creatures` 与 `unzip -tq dist/pf1-reborn-creatures-core.zip`（6 成员含 `OGL-1.0a.txt`）全部通过；`git ls-files resource` 为 `0`。

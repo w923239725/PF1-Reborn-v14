@@ -2,7 +2,7 @@ import { sizeStats, sizes } from "../rules/size";
 import { LabError } from "../lab/settlement";
 import { defaultLoadout, type Loadout, type Scheme } from "../rules/loadout";
 import type { Creature, FormData, Options, Alignment } from "./contract";
-import { printedProfiles, recordSummary } from "./bestiary";
+import { printedProfiles, recordSummary, strengthGain, summonProfile } from "./bestiary";
 import type { DefenseArray } from "../defense/model";
 
 export function quantity(tier:number,rank:number) {
@@ -51,8 +51,9 @@ export function formLoadout(raw:Loadout,data:FormData,str:number,choice:unknown)
   const active=profiles.find(p=>p.id===choice)?.id??(data.meld?profiles[0]?.id??"":raw.active);
   return {...raw,active,profiles};
 }
-export function summonStats(c:Creature,augment:boolean,template?:Template) {
-  const record=c.entry?.record;
+export function summonStats(c:Creature,augment:boolean,template?:Template,baseCard=false) {
+  const entry=c.entry && !baseCard?summonProfile(c.entry,augment):c.entry;
+  const record=entry?.record;
   const str=c.str+(augment?4:0),con=c.con+(augment?4:0),hp=c.hp+(augment?2*c.hd:0);
   const size=sizeStats(sizes.indexOf(c.size)).attack;
   const power=Math.floor((str-10)/2),dex=Math.floor((c.dex-10)/2);
@@ -70,12 +71,12 @@ export function summonStats(c:Creature,augment:boolean,template?:Template) {
     else if (type==="acid" || type==="cold" || type==="electricity" || type==="fire")
       defenseArray.energy.push({type,resistance,immune:false,vulnerable:false});
   }
-  const cmbUp=augment && record && record.abilities.str!==null && sizes.indexOf(c.size)>2?2:0;
+  const cmbUp=augment && record && sizes.indexOf(c.size)>2?strengthGain(record,"agileManeuvers"):0;
   return {npcScores:record?{...(record.abilities.str!==null && {str}),dex:c.dex,con,
       ...(record.abilities.int!==null && {int:record.abilities.int}),wis:record.abilities.wis,cha:record.abilities.cha}:{str,dex:c.dex,con},
     hp:{max:hp,value:hp},ac:c.ac,initiative:record?.initiative??dex,speed:c.speed,
     stature:{base:c.size,shape:c.shape??(c.category==="animal"?"long":"tall")},
-    summary:[...senses,...(template?[smiteHint(template)]:[]),...(record?[recordSummary(record,c.entry?.variant)]:[])].join(", "),
+    summary:[...senses,...(template?[smiteHint(template)]:[]),...(record?[recordSummary(record,entry?.variant)]:[])].join(", "),
     loadout:{...defaultLoadout,profiles,active:profiles[0]?.id??"",bab:c.bab},
     attack:{base:profiles[0]?.bonus??0,cmb:record?record.cmb+cmbUp:maneuver},
     defenses:{touch:c.touch,flat:c.flat,...(record && {flatTouch:record.flatTouch}),

@@ -9,7 +9,7 @@ import { creatureSchema } from "../../src/content/character";
 export function nativeActor(t:CoreTemplate) {
   const {registration:{coreId},uses}=t,r=typeRules(t.record);
   const c=baseCreature(r,coreId);
-  const stats=summonStats({...c,entry:{record:r,mode:"monster",level:0}},false);
+  const stats=summonStats({...c,entry:{record:r,mode:"monster",level:0}},false,undefined,true);
   const width=r.space/5;
   const traits=[...r.subtypes,...roles.filter(k=>uses[k].length),
     ...uses.familiar.map(v=>`familiar-${v.tier}`),...uses.companion.map(v=>`companion-${v.tier}`)];
