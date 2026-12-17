@@ -1,6 +1,6 @@
 import { attackVitals, LabError, plan, remaining, sharedAttack, testLoss, undoValue } from "./settlement";
 import { missed, quick } from "../chronicle/record";
-import { checkGM, report, requireDirector, scope, writer } from "./authority";
+import { checkGM, report, requireDirector, scope, writer, writerEpoch } from "./authority";
 import { issuedSummon } from "../forms/batches";
 import { writeHealth } from "./health-write";
 import type { HealthWrite, Receipt, Snapshot } from "./settlement";
@@ -10,7 +10,7 @@ import type { AttackFacts, AttackMode } from "../rules/attack";
 import { readMode, rollAttack } from "./rolls";
 import { isDamageType } from "../rules/mitigation";
 import type { DamageType } from "../rules/mitigation";
-import { attackIntent, turnWrite as run } from "./turn";
+import { turnWrite as run } from "./turn";
 import { participants, pending, statuses, tactics } from "./battle-state";
 import { applyMagic } from "../spells/profile";
 import { mapStamp, rangedAttack, requireLine, spatialLabel } from "./space";
@@ -60,6 +60,7 @@ function snapshot(actor: foundry.documents.Actor, forUndo = false): Snapshot {
 }
 
 interface RequestData {
+  epoch?:string;
   spatial?:string;
   kind?: "attack";
   mode?: AttackMode;
@@ -87,6 +88,8 @@ function readRequest(message: LabMessage) {
   checkGM();
   const data = message.getFlag(scope, "labRequest") as Partial<RequestData> | undefined;
   const user = message.author;
+  if ((data?.epoch!==undefined || game.settings.storage?.get("world")?.getSetting(`${scope}.labGM`)) &&
+      data?.epoch!==writerEpoch()) throw new LabError("StaleTurn");
   if (!user || user.isGM || game.users.get(user.id) !== user || !validId(message.id) ||
       game.messages.get(message.id) !== message || !message.whisper.includes(game.user.id) ||
       !data || (data.kind !== undefined && data.kind !== "attack") ||
@@ -96,7 +99,7 @@ function readRequest(message: LabMessage) {
   const token = game.scenes.active?.tokens.get(data.token);
   if (source?.type !== "character" || !source.testUserPermission(user, "OWNER") ||
       !token?.actor || token.actor.id !== data.base) throw new LabError("Invalid");
-  if (!data.kind && (data.mode !== undefined || message.rolls?.length)) throw new LabError("Invalid");
+  if (!data.kind && (game.settings.storage || data.mode !== undefined || message.rolls?.length)) throw new LabError("Invalid");
   const mode = data.mode === undefined ? undefined : readMode(data.mode);
   if ((!mode || mode === "maneuver") && data.damageType !== undefined) throw new LabError("InvalidRoll");
   const facts = data.kind === "attack" ? attackFacts(message, source, token.actor, mode, data.damageType) : null;
@@ -354,7 +357,7 @@ async function reviewLocked(message: LabMessage) {
       e.uses=result.uses;
       if (result.loss || result.minimumNonlethal)
         e.changes.push(hitChange(recipient,remaining(live.state,result.loss),Number(result.minimumNonlethal)));
-      await finish(turn,before,e,window?costFor(turn,origin,e,"standard"):undefined);
+      await finish(turn,before,e,window || turn.actor===origin.actor?costFor(turn,origin,e,"standard"):undefined);
       await publishAttack(e,origin.token.name,recipient.token.name,result);
       return true;
     }
@@ -392,9 +395,13 @@ async function mark(source: foundry.documents.Actor) {
 
 export async function request(source: foundry.documents.Actor, mode?: AttackMode, damageType?: string) {
   const gm = writer();
+  if (mode==="normal" && game.combat?.started && activeTurn()?.actor===source && damageType==="physical") {
+    const {sendIntent}=await import("./intents");
+    return sendIntent(source,{kind:"strike",scheme:selected(source)?.id??""});
+  }
   const { target } = selectedTarget(source);
   const data: RequestData = {
-    source: source.id, scene: target.parent.id, token: target.id, base: target.actorId
+    source: source.id, scene: target.parent.id, token: target.id, base: target.actorId,epoch:writerEpoch()
   };
   const summary = game.i18n.format(mode ? "Reborn.Attack.Summary" : "Reborn.Lab.Summary", {
     mode: mode && game.i18n.localize(`Reborn.Attack.Mode.${mode}`),
@@ -415,12 +422,11 @@ export async function request(source: foundry.documents.Actor, mode?: AttackMode
   const rolls = mode && await rollAttack(mode, source, target);
   if (space && shot(source,target).spatial!==space) throw new LabError("Conflict");
   if (writer() !== gm || selectedTarget(source).target !== target) throw new LabError("Conflict");
-  const turnRequest = mode && attackIntent(source);
   const message = await foundry.documents.ChatMessage.create({
     ...(rolls ? {
       flavor: summary, content: `<p>${game.i18n.localize("Reborn.Attack.Original")}: <b>${rolls[0].total}</b></p>`, rolls
     } : { content: summary }),
-    whisper: [gm.id, game.user.id], flags: { [scope]: { labRequest: data, ...(turnRequest && { turnRequest }) } }
+    whisper: [gm.id, game.user.id], flags: { [scope]: { labRequest: data } }
   });
   if (!message) throw new LabError("Uncertain");
   notify(() => declaration(message,source,target,mode,game.user.id,gm.id));
@@ -529,7 +535,6 @@ export function initLab() {
     }
     addButton(card, "Attack", () => request(actor, readMode(select?.value), damageType?.value));
     addButton(card, "Mark", () => mark(actor));
-    addButton(card, "Request", () => request(actor));
   });
 
   Hooks.on("updateActor", (_actor, changes) => refreshCards(changes));

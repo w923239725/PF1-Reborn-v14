@@ -8,7 +8,7 @@ import { flow } from "../flow";
 import { difficulty, displayUsesLeft, useScheme, useTechnique } from "../lab/actions";
 import { battleMenu, quickStrike } from "../lab/battle";
 import { disabled } from "../lab/battle-state";
-import { request } from "../lab/foundry";
+import { chooseSpell, sendIntent } from "../lab/intents";
 import { toggle } from "../lab/options";
 import { activeStances, committedStances, stance } from "../lab/relations";
 import { LabError } from "../lab/settlement";
@@ -94,17 +94,16 @@ function attackTip(turn:ActiveTurn,scheme:Scheme|undefined,full:boolean) {
 }
 function attacks({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
   const weapon=selected(actor),id=weapon?.id??"";
-  const strike=gm?()=>quickStrike(turn,flow()):turn.token.actorLink && !actor.isToken &&
-    actor.type==="character" && game.actors.get(actor.id)===actor?()=>request(actor,"normal","physical"):undefined;
+  const strike=gm?()=>quickStrike(turn,flow()):()=>sendIntent(actor,{kind:"strike",scheme:id});
   const rows:Tile[]=[{key:"strike",name:`${gm?"":label("request")+" · "}${label("attack")}`,icon:"strike",
     reference:id,hint:()=>attackTip(turn,weapon,false),range:()=>attackRange(actor,weapon),run:canSpend(turn,"standard")?strike:undefined},
     {key:"full",name:label("full"),icon:"full",reference:id,hint:()=>attackTip(turn,weapon,true),
-      range:()=>attackRange(actor,weapon),run:gm && canSpend(turn,"full")?()=>useScheme(actor,id,true):undefined}];
+      range:()=>attackRange(actor,weapon),run:canSpend(turn,"full")?()=>useScheme(actor,id,true):undefined}];
   for (const s of actor.system.loadout.profiles) {
     const active=s.id===id,range=()=>attackRange(actor,s);
     rows.push({key:`scheme:${s.id}`,name:s.name,icon:s.style==="bow"?"ranged":"scheme",pressed:active,
       hint:()=>`${turnText("Scheme")}\n${attackTip(turn,s,false)}`,range,
-      run:gm && turn.token.actorLink && !active?()=>switchLoadout(actor,s.id):undefined});
+      run:active?undefined:!gm?()=>sendIntent(actor,{kind:"switch",scheme:s.id}):turn.token.actorLink?()=>switchLoadout(actor,s.id):undefined});
     if (gm && !turn.token.actorLink && !active) {
       rows.push({key:`single:${s.id}`,name:`${s.name} · ${label("attack")}`,icon:"strike",hint:()=>attackTip(turn,s,false),range,
         run:canSpend(turn,"standard")?()=>useScheme(actor,s.id,false):undefined},
@@ -162,7 +161,8 @@ function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string):Tile[] {
           }
         }
         return [...lines,text(s).summary].join("\n");
-      },run:gm && allowed?()=>castMenu(turn,flow(),id,false,{book,variant:meta}):undefined});
+      },run:!allowed?undefined:gm?()=>castMenu(turn,flow(),id,false,{book,variant:meta}):
+        ()=>sendIntent(actor,{kind:"spell",spell:id,book,level,meta})});
   }
   for (const id of ids) if (byId.get(id)?.bindings.some(b=>b.book===book && b.level===level)) add(id);
   for (const p of row.metamagic??[]) add(p.spell,p.meta);
@@ -196,7 +196,7 @@ function items({actor,gm}:Focus,turn:ActiveTurn) {
       hint:()=>[cost(t.action),t.attack!=="none"?`${label("base")} ${signed(t.bonus)}`:"",
         t.save!=="none" || spell?`${t.save!=="none"?battle(t.save):""} DC ${difficulty(previewActor(actor),t)}`:"",
         ...t.parts.map(p=>`${p.count}d${p.faces}${signed(p.flat)} ${p.type}`),t.manual || !supported?label("manual"):""].filter(Boolean).join("\n"),
-      run:gm && left && supported && canSpend(turn,t.action)?()=>useTechnique(actor,item.id):undefined});
+      run:left && supported && canSpend(turn,t.action)?()=>useTechnique(actor,item.id):undefined});
   }
   return rows;
 }
@@ -219,19 +219,20 @@ function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
   const c=turn.combat,id=current(turn).id;
   const active=activeStances(c,id),committed=committedStances(c,id);
   const rows:Tile[]=switches.map(key=>({key,name:turnText(key),icon:key,pressed:active.includes(key),
-    hint:`${label("switch")} · ${turnText(key)}`,run:gm && !committed.includes(key)?()=>toggle(turn,key):undefined}));
-  if (gm && Object.keys(actor.system.spellSlots).length) {
+    hint:`${label("switch")} · ${turnText(key)}`,run:committed.includes(key)?undefined:gm?()=>toggle(turn,key):
+      ()=>sendIntent(actor,{kind:"stance",key,enabled:!active.includes(key)})}));
+  if (Object.keys(actor.system.spellSlots).length) {
     const available=hasMetamagic(turn);
     rows.push({key:"meta",name:label("meta"),icon:"spells",
       hint:available?["extend","empower","maximize","quicken"].map(tr).join(" · "):label("noMeta"),
-      run:available?()=>castMenu(turn,flow(),undefined,false,{metaOnly:true}):undefined});
+      run:available?gm?()=>castMenu(turn,flow(),undefined,false,{metaOnly:true}):()=>chooseSpell(actor,true):undefined});
   }
   const preview=previewActor(actor),d=actor.system.build?character(preview):undefined;
   for (const p of classPools(preview,d)) {
     const item=actor.items.get(p.itemId),v=actor.system.extensions.pools[p.key];
     if (!item || !hudItem(item) || !p.available || !v && !p.atWill) continue;
     const name=cn()?p.cn:p.en;
-    const controls=gm && !actor.isToken && !p.atWill?poolControls(actor,p):undefined;
+    const controls=!actor.isToken && !p.atWill?poolControls(actor,p):undefined;
     if (controls===null) {
       rows.push({key:`pool:${p.key}`,name,icon:"pool",count:"?",hint:label("manual")});
       continue;
@@ -240,8 +241,8 @@ function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
     const use=(undo:boolean)=>spendResource(actor,p.key,undo,stamp(actor),controls?.round,controls?.step);
     rows.push({key:`pool:${p.key}`,name,icon:"pool",count,reference:p.itemId,
       hint:`${itemView(item).name} · ${count}\n${label("debit")} ${p.unit==="foot"?5:1} ${poolUnit(p.unit)}`,
-      run:controls?.spend?()=>use(false):undefined});
-    if (controls?.undo) rows.push({key:`refund:${p.key}`,name:label("refund"),icon:"undo",hint:name,reference:`${p.itemId}:${v.spent}`,run:()=>use(true)});
+      run:controls?.spend?gm?()=>use(false):()=>sendIntent(actor,{kind:"pool",key:p.key}):undefined});
+    if (gm && controls?.undo) rows.push({key:`refund:${p.key}`,name:label("refund"),icon:"undo",hint:name,reference:`${p.itemId}:${v.spent}`,run:()=>use(true)});
   }
   return rows;
 }
@@ -251,5 +252,7 @@ export function tiles(view:Focus,tab:Tab,circle:string):Tile[] {
   const rows=tab==="spells"?spells(view,turn,circle):tab==="items"?items(view,turn):
     tab==="powers"?powers(view,turn):attacks(view,turn);
   if (disabled(turn.combat,current(turn))) for (const row of rows) row.run=undefined;
+  if (!view.gm && turn.token.actorLink && turn.actor.type==="npc" &&
+      !turn.actor.system.masterLink && !turn.actor.system.bond) for (const row of rows) row.run=undefined;
   return rows;
 }

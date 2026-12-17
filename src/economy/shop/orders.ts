@@ -1,8 +1,9 @@
 import { cn } from "../../character/actor";
 import { decision } from "../../governance/policy";
-import { checkGM, scope, writer } from "../../lab/authority";
+import { checkGM, currentRequest, scope, writer, writerEpoch } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { turnWrite } from "../../lab/turn";
+import { limitedGear, requireWholeGear } from "../../lab/capacity";
 import { digest } from "../../prereq/records";
 import { confirm, esc, input } from "../../spells/display";
 import { addGoods, assertNative, commit, ensureSettled, equal, goods, quantityStep, sold, walletStep, type Step } from "../ledger";
@@ -50,6 +51,7 @@ function resolve(v:Intent,user:LabUser) {
   const row=item?resale(item,user,config,check):template && listing(shop,config,template);
   if (!row || row.state!==v.action || v.quantity>(row.remaining??1000000) ||
       (v.action==="probe" || row.category==="wand") && v.quantity!==1) throw new LabError("Blocked");
+  if (item) requireWholeGear(item,v.quantity);
   const price=cp.parse(row.price*v.quantity);
   if (!price || v.action==="sell" && price>config.purchaseLimit || v.action==="buy" && price>total(buyer.system.wallet))
     throw new LabError("Blocked");
@@ -72,6 +74,7 @@ export async function quoteVirtualShop(raw:Intent) {
 
 function authenticated(m:LabMessage) {
   checkGM();assertNative("trade");
+  currentRequest(m);
   const user=m.author;
   if (!user || user.isGM || game.users.get(user.id)!==user || game.messages.get(m.id)!==m || m.blind ||
       !m.isContentVisible || !m.whisper.includes(user.id) || !m.whisper.includes(game.user.id)) throw new LabError("Unavailable");
@@ -90,10 +93,12 @@ function recheck(expected:Order,user:LabUser,m?:LabMessage) {
 }
 async function checkout(expected:Order,user:LabUser,m?:LabMessage) {
   await commit("trade",m?.id,()=>{
-    const {buyer,shop,quote,row,template}=recheck(expected,user,m);
+    const {buyer,shop,quote,row,template,item}=recheck(expected,user,m);
     const steps:Step[]=[];
     if (quote.action==="sell") {
-      steps.push(quantityStep(buyer,quote.key,-quote.quantity),walletStep(buyer,quote.price));
+      const source=quantityStep(buyer,quote.key,-quote.quantity);
+      if (item && limitedGear(item)) source.after=null;
+      steps.push(source,walletStep(buyer,quote.price));
     } else if (quote.action==="buy" && template) {
       if (row.remaining!==undefined) {
         const before=sold(shop,quote.key);
@@ -155,7 +160,7 @@ export async function request(raw:Intent,expected:{cycle:string;unit:number}):Pr
   if (user!==game.user || writer()!==gm || !equal(resolve(values(quote),user).quote,quote)) throw new LabError("Conflict");
   if (user.isGM) return quote.action==="probe"?probe(quote,user):checkout(quote,user);
   const sent=await foundry.documents.ChatMessage.create({whisper:[gm.id,user.id],content:`<p>${esc(text)}</p>`,
-    flags:{[scope]:{marketOrder:quote}}});
+    flags:{[scope]:{marketOrder:quote,writerEpoch:writerEpoch()}}});
   if (!sent) throw new LabError("Uncertain");
   ui.notifications.info(t("sent"));
 }

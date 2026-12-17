@@ -9,6 +9,7 @@ import { concentration, focusForm, resolveFocus } from "../src/depth/concentrati
 import { healthState, highlight, manualMax, profile, restRisk, restVitals, syncCon } from "../src/depth/health";
 import { restPatch } from "../src/character/sheet";
 import { difficulty } from "../src/lab/actions";
+import { writerEpoch } from "../src/lab/authority";
 import { activeHold, recordedHold } from "../src/lab/relations";
 import { ledger, undo } from "../src/economy/ledger";
 import { canSpend, activeTurn } from "../src/lab/turn";
@@ -24,8 +25,9 @@ import { wolf } from "../src/character/companion";
 import { emptyPolicy } from "../src/governance/policy";
 import { defaultLoadout } from "../src/rules/loadout";
 import { emptyHazard } from "../src/core/types";
-import { initHazards,readHazard,triggerHazard,undoHazard } from "../src/core/hazard";
+import { initHazards,readHazard,saveHazard,triggerHazard,undoHazard } from "../src/core/hazard";
 import { saveSecret } from "../src/core/hazard-store";
+import { issuedSummon,trust } from "../src/forms/batches";
 import { deriveLink,setMaster,syncFollower } from "../src/core/followers";
 import { familiarSkills } from "../src/character/companion";
 import { stamp } from "../src/character/actor";
@@ -94,7 +96,7 @@ function fixture() {
     dice:{Roll:class{async evaluate(){return {total:rolls.shift()??10}}}},applications:{api:{DialogV2:{confirm,input:async()=>({choice:"lose"})}}}});
   const start=()=>{game.combat=c;game.combats=[c]};
   const choice={ids:actors.map(a=>a.id),care:true,watch:"A / B"};
-  return {gm,pc,actors,a:actors[0],b:actors[1],rolls,create,c,turns,start,choice,confirm,pack};
+  return {gm,pc,actors,a:actors[0],b:actors[1],rolls,create,c,turns,start,choice,confirm,pack,book,callbacks};
 }
 const adjust=(target,amount,drain=false)=>({kind:"adjust",target,amount,drain,dc:17});
 const affliction=(unit="day")=>({kind:"afflict",entry:{kind:"disease",name:"Fever",interval:1,unit,onset:1,save:"fort",dc:15,cures:2,target:"str",amount:2}});
@@ -106,6 +108,7 @@ async function trapFixture(combat=false) {
   const t=turns[0].token;
   t.actorId=a.id;t.object.document=t;
   c.scene.tokens.get=k=>c.scene.tokens.find(t=>t.id===k);
+  c.scene.regions[Symbol.iterator]=c.scene.regions.values;
   game.scenes.get=k=>k===c.scene.id?c.scene:undefined;
   gm.targets=new Set([t.object]);
   const h={...b,id:id(45),uuid:`Actor.${id(45)}`,hasPlayerOwner:false,type:"hazard",
@@ -113,6 +116,52 @@ async function trapFixture(combat=false) {
   actors.push(h);
   if(combat)f.start();
   return {...f,h};
+}
+const entryTrap=(scene,region)=>({...emptyHazard,trigger:"entry",region:{scene,id:region},
+  count:0,flat:2,save:"none"});
+const trapRegion=(n,x=100)=>({id:id(n),levels:new Set(),tokens:new Set(),testPoint:vi.fn(p=>p.x>=x && p.x<x+100)});
+const leg=(key,x=0,y=100)=>({id:key,origin:{level:"base",x,y:0},destination:{level:"base",x:y,y:0}});
+const flushMoves=()=>new Promise(resolve=>setTimeout(resolve,0));
+function autoTraps() {
+  const get=game.settings.get;
+  game.settings.get=(s,k)=>k==="settlement"?"auto":get(s,k);
+}
+async function summonedTrap(combat) {
+  const f=await trapFixture(combat),{a,actors,c,gm,h,pc,turns}=f;
+  const batch=id(71),template={...a,type:"npc",system:copy(a.system),flags:{[scope]:{summonBatchId:batch}}};
+  template.update=vi.fn(a.update.getMockImplementation());
+  actors[0]=template;
+  const attach=(t,actor)=>{
+    const local={system:{}},update=actor.update.getMockImplementation();
+    Object.assign(actor,{isToken:true,type:"npc",token:t,uuid:`Scene.${c.scene.id}.Token.${t.id}.Actor.${template.id}`,
+      system:copy(template.system),flags:{[scope]:{}}});
+    Object.assign(t,{actor,actorId:template.id,baseActor:template,actorLink:false,
+      getFlag:(ns,key)=>ns===scope && key==="summonBatchId"?batch:undefined,
+      delta:{toObject:()=>copy(local)},toObject:()=>({delta:copy(local)}),
+      update:vi.fn(async patch=>{
+        for(const [path,value] of Object.entries(patch)) {
+          const field=path.slice("delta.".length);
+          await update.call(field.startsWith("system.")?local:actor,{[field]:value});
+        }
+        actor.system={...copy(template.system),...copy(local.system),
+          hp:{...template.system.hp,...local.system.hp},survival:{...template.system.survival,...local.system.survival}};
+        return t;
+      })});
+    t.object={isVisible:true,document:t};
+    return t;
+  };
+  const t=attach(turns[0].token,a);
+  const sibling=attach({...t,id:id(72)},{...a,update:vi.fn(a.update.getMockImplementation())});
+  const forged=attach({...t,id:id(73)},{...a,update:vi.fn(a.update.getMockImplementation())});
+  c.scene.tokens.push(sibling,forged);
+  turns.push({id:id(74),token:sibling,actor:sibling.actor},{id:id(75),token:forged,actor:forged.actor});
+  trust({id:batch,scene:c.scene.id,origin:turns[1].token.id,actor:f.b.id,user:pc.id,phase:"active",
+    time:200,template:template.id,tokens:[t.id,sibling.id],count:2,signature:""});
+  const region=trapRegion(76);
+  c.scene.regions.set(region.id,region);
+  h.system.hazardKey=await saveSecret(entryTrap(c.scene.id,region.id));
+  gm.targets=new Set([t.object]);
+  return {...f,t,sibling,forged,template};
 }
 it.each([false,true])("records a trap save, temp HP and reset state in one reversible operation (combat %s)",async combat=>{
   const {a,h,rolls,c,create}=await trapFixture(combat);
@@ -258,6 +307,126 @@ it("keeps a crossed region even when the next leg arrives first and ignores a du
   expect(await ledger()).toHaveLength(1);
   expect(rolls).toEqual([]);
 });
+it("reads no ledger on an untrapped scene with 50 hazards on other scenes, and loads only crossed hazards",async()=>{
+  const {a,h,c,actors,turns,gm,book,callbacks}=await trapFixture();
+  const t=turns[0].token,region=trapRegion(99),other=trapRegion(98,300),unbound=trapRegion(97);
+  for(const r of [region,other,unbound])c.scene.regions.set(r.id,r);
+  const keys=[];
+  for(let i=0;i<50;i++){
+    const hazardKey=await saveSecret(entryTrap(id(500+i),region.id));
+    keys.push(hazardKey);
+    actors.push({...h,id:id(600+i),system:{secret:true,hazardKey}});
+  }
+  const accesses=vi.fn(),get=book.getFlag;
+  const reads=vi.spyOn(book,"getFlag").mockImplementation(function(ns,k){
+    const value=get.call(this,ns,k);
+    return k==="hazards" && value?new Proxy(value,{get(row,key){accesses(key);return row[key]}}):value;
+  });
+  autoTraps();initHazards();await flushMoves();
+  const move=callbacks.get("moveToken");
+  reads.mockClear();
+  move(t,leg("empty"),{},gm);await flushMoves();
+  expect(reads).not.toHaveBeenCalled();
+  expect(region.testPoint).not.toHaveBeenCalled();
+  await saveHazard(h,stamp(h),entryTrap(c.scene.id,region.id));
+  const otherKey=await saveSecret(entryTrap(c.scene.id,other.id));
+  const otherHazard={...h,id:id(700),system:{secret:true,hazardKey:otherKey}};
+  actors.push(otherHazard);callbacks.get("createActor")(otherHazard);
+  await flushMoves();
+  accesses.mockClear();
+  move(t,leg("crossed"),{},gm);
+  await vi.waitFor(()=>expect(a.system.hp.value).toBe(7));
+  const accessed=accesses.mock.calls.map(([k])=>k);
+  expect(accessed).not.toContain(otherKey);
+  expect(accessed.some(k=>keys.includes(k))).toBe(false);
+  expect(unbound.testPoint).not.toHaveBeenCalled();
+  expect(other.testPoint).toHaveBeenCalled();
+});
+it("keeps the first movement across handoff while an older key is being loaded, and refreshes reset, undo and deletion",async()=>{
+  const {a,h,c,actors,turns,gm,book,pack,callbacks}=await trapFixture();
+  const t=turns[0].token,old=trapRegion(97,300),region=trapRegion(99);
+  for(const r of [old,region])c.scene.regions.set(r.id,r);
+  h.system.hazardKey=await saveSecret(entryTrap(c.scene.id,old.id));
+  const rebound=await saveSecret(entryTrap(c.scene.id,region.id));
+  const next={...gm,id:id(98)};
+  game.users.set(next.id,next);
+  game.user=next;
+  let owner=gm.id,release;
+  const gate=new Promise(resolve=>{release=resolve});
+  const get=game.settings.get;
+  game.settings.get=(s,k)=>k==="labGM"?owner:get(s,k);
+  const getDocument=vi.fn(async()=>{await gate;return book;});
+  game.packs.set("world.rebornledger",{...pack,getDocument});
+  autoTraps();initHazards();await flushMoves();
+  expect(getDocument).not.toHaveBeenCalled();
+  owner=next.id;
+  callbacks.get("updateSetting")({key:`${scope}.labGM`});
+  await vi.waitFor(()=>expect(getDocument).toHaveBeenCalledOnce());
+  const move=callbacks.get("moveToken");
+  move(t,leg("handoff"),{},next);move(t,leg("handoff",100,200),{},next);
+  h.system.hazardKey=rebound;
+  callbacks.get("updateActor")(h,{"system.hazardKey":rebound});
+  release();
+  await vi.waitFor(()=>expect(a.system.hp.value).toBe(7));
+  const reads=vi.spyOn(book,"getFlag");
+  move(t,leg("disabled"),{},next);await flushMoves();
+  expect(reads).not.toHaveBeenCalled();
+  await undoHazard(h);await flushMoves();
+  move(t,leg("undone"),{},next);
+  await vi.waitFor(()=>expect(a.system.hp.value).toBe(7));
+  await undoHazard(h);await flushMoves();
+  actors.splice(actors.indexOf(h),1);
+  callbacks.get("deleteActor")(h);
+  reads.mockClear();
+  move(t,leg("deleted"),{},next);await flushMoves();
+  expect(a.system.hp.value).toBe(9);
+  expect(reads).not.toHaveBeenCalled();
+});
+it.each([false,true])("triggers and reverses hazards only for issued player summons (combat %s)",async combat=>{
+  const {a,c,h,gm,pc,t,sibling,forged,template,callbacks}=await summonedTrap(combat);
+  expect([t,sibling,forged].map(issuedSummon)).toEqual([true,true,false]);
+  gm.targets=new Set([forged.object]);
+  await expect(triggerHazard(h)).rejects.toThrow("Conflict");
+  autoTraps();initHazards();
+  const move=callbacks.get("moveToken");
+  move(forged,leg("forged"),{},pc);
+  move(t,leg("issued"),{},pc);
+  await vi.waitFor(()=>expect(a.system.hp.value).toBe(7));
+  expect(t.delta.toObject().system.hp).toEqual({value:7});
+  if(combat)await reverse(c,events(c).at(-1).id);else await undoHazard(h);
+  expect([a,sibling.actor,forged.actor,template].map(actor=>actor.system.hp.value)).toEqual([9,9,9,9]);
+  expect(t.delta.toObject().system.hp?.value).toBeUndefined();
+  expect(sibling.update).not.toHaveBeenCalled();expect(forged.update).not.toHaveBeenCalled();
+  expect(template.update).not.toHaveBeenCalled();
+});
+it("rejects unissued injury edits and undo, skips a dead summon and explicitly revives only the selected token",async()=>{
+  const {a,h,gm,pc,t,sibling,forged,template,callbacks}=await summonedTrap(true);
+  expect(()=>view(forged.actor)).toThrow("Blocked");
+  await expect(undoDepth(forged.actor)).rejects.toThrow("Blocked");
+  await treat(view(a),adjust("nonlethal",2));
+  expect(a.system.nonlethal).toBe(2);
+  await expect(undoDepth(sibling.actor)).rejects.toThrow("Conflict");
+  await undoDepth(a);
+  expect(a.system.nonlethal).toBe(0);
+  expect(t.delta.toObject().system.nonlethal).toBeUndefined();
+  await t.update({"delta.system.hp.value":-12,"delta.system.survival.dead":true});
+  const key=h.system.hazardKey;
+  autoTraps();initHazards();
+  callbacks.get("moveToken")(t,leg("corpse"),{},pc);
+  await flushMoves();
+  expect(h.system.hazardKey).toBe(key);
+  gm.targets=new Set([t.object]);
+  await expect(triggerHazard(h)).rejects.toThrow("Blocked");
+  await treat(view(a),{kind:"revive"});
+  expect(view(a).dead).toBe(false);
+  expect(a.system.hp.value).toBe(1);
+  await undoDepth(a);
+  expect(view(a).dead).toBe(true);
+  expect(a.system.hp.value).toBe(-12);
+  expect([sibling.actor,forged.actor,template].map(actor=>actor.system.hp.value)).toEqual([9,9,9]);
+  expect(sibling.update).not.toHaveBeenCalled();expect(forged.update).not.toHaveBeenCalled();
+  expect(template.update).not.toHaveBeenCalled();
+});
 it("synchronizes half maximum HP and ranks without copying the master's ability score",async()=>{
   const {a,b,pc,start}=fixture();
   a.visible=b.visible=true;
@@ -290,7 +459,9 @@ it("rechecks the requesting player's rights on both sides at GM approval",async(
   const {a,b,gm,pc}=fixture();
   a.visible=b.visible=true;b.type="npc";b.system.build=null;
   const choice={master:a.id,kind:"eidolon",growth:7,offset:1,evolutionPoints:6};
-  const request={id:"review",author:pc,isContentVisible:true,whisper:[gm.id,pc.id],getFlag:()=>b.id};
+  const epoch=writerEpoch();
+  const request={id:"review",author:pc,isContentVisible:true,whisper:[gm.id,pc.id],
+    getFlag:(_,key)=>key==="writerEpoch"?epoch:key==="linkRequest"?b.id:undefined};
   game.messages.set(request.id,request);
   a.testUserPermission=u=>u===gm;
   await expect(setMaster(b,stamp(b),choice,request)).rejects.toThrow("Blocked");
@@ -1005,7 +1176,7 @@ it("releases both sides of a grapple when a new combat grant reaches HD before t
   const grant={subject:target.id,caster:caster.id,spell:"enervation",rounds:10,bonuses:[
     {stat:"negativeLevels",source:"enervation",type:"drain",value:1}
   ]};
-  const event={id:id(82),gm:game.user.id,kind:"cast",phase:"done",source:caster.id,targets:[target.id],clock:{round:2,turn:0},
+  const event={id:id(82),gm:game.user.id,kind:"cast",phase:"done",source:caster.id,targets:[target.id],clock:{round:2,turn:0},summary:"Enervation",
     changes:[change(target,{value:15,temp:0})],magic:{spell:"enervation",owner:a.uuid,grants:[grant],
       debit:{id:id(82),book:"wizard",level:4,spell:"enervation"}}};
   await commit(activeTurn(),event);

@@ -20,8 +20,8 @@ import { checkGM, scope } from "./authority";
 import { issuedSummon } from "../forms/batches";
 import { costFor, runCommand, signature, start } from "./battle";
 import { change } from "./battle-ledger";
-import { disabled, member, participants, pending, statuses } from "./battle-state";
-import { mode, say } from "./cards";
+import { disabled, member, participants, pending, statuses, type Participant } from "./battle-state";
+import { cardStamp, mode, say } from "./cards";
 import { charge, usesLeft } from "./capacity";
 import { submitEffects, type TargetRoll } from "./outcomes";
 import { dexLoss, grapple, stance, unseen, veil } from "./relations";
@@ -63,6 +63,10 @@ function picked(turn:ActiveTurn) {
   return targets;
 }
 export async function useScheme(actor:Actor,id:string,full:boolean) {
+  if (!game.user.isGM) {
+    const {sendIntent}=await import("./intents");
+    return sendIntent(actor,{kind:full?"full":"strike",scheme:id});
+  }
   const {turn,source}=current(actor);
   const before=signature(turn);
   let targets=picked(turn);
@@ -103,9 +107,11 @@ async function refreshDaily(actor:Actor) {
     if (actor.system.build || (actor.isToken?(!token || token.actor!==actor || token.actorLink || actor.hasPlayerOwner ||
         game.scenes.get(token.parent.id)?.tokens.get(token.id)!==token):game.actors.get(actor.id)!==actor) ||
         [...game.combats].some(c=>pending(c) && c.turns.some(t=>t.actor===actor))) throw new LabError("Conflict");
-    const patch={[`flags.${scope}.==techniqueUses`]:{}};
+    const reset=Object.fromEntries([...actor.items].filter(i=>i.type==="gear" && i.getFlag(scope,"techniqueUses"))
+      .map(i=>[i.id,{rest:actor.system.lastRest??null,ids:[]}]));
+    const patch={[`flags.${scope}.==techniqueUses`]:reset};
     const saved=token && actor.isToken?await writeHealth(token,actor,patch):await actor.update(patch);
-    if (!saved || JSON.stringify((token?.actor??actor).getFlag(scope,"techniqueUses"))!=="{}") throw new LabError("Uncertain");
+    if (!saved || JSON.stringify((token?.actor??actor).getFlag(scope,"techniqueUses"))!==JSON.stringify(reset)) throw new LabError("Uncertain");
     actor.render(false);
     ui.combat?.render();
   });
@@ -124,8 +130,13 @@ export function difficulty(actor:Actor,t:Technique) {
   if (!Number.isSafeInteger(dc) || dc<1 || dc>100) throw new LabError("Manual");
   return dc;
 }
-export async function useTechnique(actor:Actor,itemId:string,requireApproval=false) {
-  const {turn,source}=current(actor),c=turn.combat;
+export async function useTechnique(actor:Actor,itemId:string,requireApproval=false,requested?:{turn:ActiveTurn;targets:Participant[]}) {
+  if (!game.user.isGM) {
+    const {sendIntent}=await import("./intents");
+    return sendIntent(actor,{kind:"technique",item:itemId});
+  }
+  const {turn:live,source}=current(actor),turn=requested?.turn??live,c=turn.combat;
+  if (turn.stamp!==live.stamp) throw new LabError("StaleTurn");
   const item=actor.items.get(itemId);
   if (!item || item.parent!==actor || !usesLeft(actor,item)) throw new LabError("NoSlots");
   const t=technique.parse(item.system.technique);
@@ -138,8 +149,9 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
   if (t.spell && !spell) throw new LabError("Manual");
   const dc=difficulty(actor,t),expected=signature(turn);
   const self=spell?.rule.kind==="auto" && spell.rule.target==="self";
-  const targets=self?[source]:picked(turn);
+  const targets=self?[source]:requested?.targets.slice()??picked(turn);
   if (!targets.length && t.template==="buff") targets.push(source);
+  const stamp=cardStamp(turn,source.id,targets.map(p=>p.id));
   if (!targets.length || targets.some(p=>p.actor===actor && t.attack!=="none")) throw new LabError("Manual");
   if (grapple(c,source.id) && !await confirm(item.name,say("确认擒抱中可发动且已通过必要的专注检定？","Confirm eligibility and concentration while grappled?"))) return;
   const hidden=veil(c,source.id)==="invisible";
@@ -152,6 +164,7 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
   }
   await turnWrite(async()=>{
     checkGM();
+    turn.intent?.verify();
     if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
         JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
     const cl=t.cl-levelPenalty(actor)-(warded(actor)?0:drainedLevels(actor));
@@ -202,8 +215,21 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const concealed=!!miss && miss<=chance;
       const primary=Math.max(0,t.parts.findIndex(part=>part.type==="physical"));
       const adjusted=bonus?amounts.map((n,i)=>i===primary?Math.max(0,n+bonus.damage):n):amounts;
-      const out=resolveTechnique({...t,cl},{key,caster:source.id,subject:p.id,amounts:adjusted,dc,attackDie,attack,ac,miss:concealed,
-        sr:stats.battle.sr,penetration,penetrationBonus:pierce,saveDie,save:mod});
+      const replay=(saved?:boolean)=>{
+        const live=p.actor.system;
+        const held=grapple(c,p.id),cover=requireLine(source.token,p.token)==="cover";
+        const base=t.save==="none"?null:live.battle[t.save];
+        const save=base===null?null:base+saveBonus(bonuses(c,p),t.save)+penalty(statuses(c,p.id))+
+          (t.save==="ref"?2*(Number(cover)-Number(!!held)):0);
+        if (t.sr && (live.battle.sr>0)!==(sr>0)) throw new LabError("Manual");
+        const out=resolveTechnique({...t,cl},{key,caster:source.id,subject:p.id,amounts:adjusted,dc,attackDie,attack,ac,miss:concealed,
+          sr:live.battle.sr,penetration,penetrationBonus:pierce,saveDie,save},saved);
+        if (!bonus?.smite && !["touch","rangedTouch"].includes(t.attack))
+          for (const d of out.damage) if (d.type==="physical") d.amount=Math.max(0,d.amount-physicalDR(live.dr,guards(p.actor).dr).amount);
+        return out;
+      };
+      const sr=stats.battle.sr;
+      const out=replay();
       const notes=bonus?.notes??[];
       const imageHit=out.hit!==undefined && ac!==null?await intercept(c,source,p,out.hit,attackDie+attack-ac,concealed,attackDie):undefined;
       if (imageHit) {
@@ -224,21 +250,22 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
         if (energy) {
           const reduced=energyPacket(p.actor,energy,raw,stacked(list,"resist",{energy}),uses,pool(grants,"absorb",energy));
           damage.amount=reduced.net;notes.push(reduced.detail);
-        } else if (damage.type==="physical" && !bonus?.smite && !["touch","rangedTouch"].includes(t.attack))
-          damage.amount=Math.max(0,raw-physicalDR(stats.dr,guards(p.actor).dr).amount);
+        }
         notes.push(`${damage.type} ${raw} → ${damage.amount}`);
       }
       const loss=afterTemporary(uses,pools(grants,"temp"),stats.hp.temp,out.damage.reduce((n,d)=>n+d.amount,0));
       if (loss) e.changes.push(change(p,remaining({hp:stats.hp.value,temp:stats.hp.temp,target:p.actor.uuid,
         inherited:false,tempInherited:false,head:null},loss)));
       e.results[p.id]={hit:out.hit,saved:out.saved,resisted:out.resisted,damage:out.damage};
-      rows.push({p,detail:notes.join(" · "),uses,imageHit,smiteHit});
+      rows.push({p,detail:notes.join(" · "),uses,imageHit,smiteHit,
+        manualRefresh:t.attack!=="none",
+        ...(out.saved!==undefined && {replaySave:replay,facts:`d20 ${saveDie} / DC ${dc} · ${t.check}`})});
     }
     battleSignal(c,e,"actionRolled");
     const values=t.parts.map((v,i)=>`${v.type} ${v.count}d${v.faces} ${v.flat>=0?"+":""}${v.flat} = ${amounts[i]}`);
     const left=usesLeft(actor,item);
     const title=[source.token.name,item.name,turnText(t.action),...values,...(t.uses?[`${left} → ${left-1}`]:[])].join(" · ");
-    await submitEffects(turn,expected,title,e,cost,rows,requireApproval);
+    await submitEffects(turn,stamp,title,e,cost,rows,requireApproval);
   });
 }
 

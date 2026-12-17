@@ -251,8 +251,7 @@ export function initCombat() {
     const data = message.getFlag(scope, "turnRequest");
     if (!data || !game.user.isGM || game.settings.get(scope, "labGM") !== game.user.id ||
         message.blind || !message.isContentVisible || !message.whisper.includes(game.user.id)) return;
-    if (message.getFlag(scope,"labRequest") && game.combat?.combatant &&
-        (!readyForPrivate(game.combat) || interrupt(game.combat,game.combat.combatant.id))) return;
+    if (message.getFlag(scope,"labRequest") || message.getFlag(scope,"combatIntent")) return;
     let intent: Intent;
     try {
       intent = readIntent(data);

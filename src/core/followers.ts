@@ -3,7 +3,7 @@ import { animal, animalStats, companionHP } from "../character/companion";
 import { drainedLevels } from "../character/stature";
 import { healthState, manualMax } from "../depth/health";
 import { equal } from "../economy/ledger";
-import { requireDirector, scope, writer } from "../lab/authority";
+import { currentRequest, requireDirector, scope, writer, writerEpoch } from "../lab/authority";
 import { pending } from "../lab/battle-state";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
@@ -120,6 +120,7 @@ export async function syncFollower(pet:Actor) {
 }
 function verifyRequest(m:LabMessage,pet:Actor,master?:Actor) {
   requireDirector();
+  currentRequest(m);
   const author=m.author,old=pet.system.masterLink;
   if (!author || author.isGM || game.users.get(author.id)!==author || game.messages.get(m.id)!==m || m.blind ||
       !m.isContentVisible || !m.whisper.includes(game.user.id) || m.getFlag(scope,"linkRequest")!==pet.id ||
@@ -131,7 +132,7 @@ async function requestLink(a:Actor) {
   if (game.user.isGM || !a.isOwner || !searchable(a) || occupied(a) ||
       a.system.masterLink && !game.actors.get(a.system.masterLink.master)?.isOwner) throw new LabError("Blocked");
   const message=await foundry.documents.ChatMessage.create({whisper:[gm.id,game.user.id],
-    content:esc(say("申请调整随从绑定","Request follower link review")),flags:{[scope]:{linkRequest:a.id}}});
+    content:esc(say("申请调整随从绑定","Request follower link review")),flags:{[scope]:{linkRequest:a.id,writerEpoch:writerEpoch()}}});
   if (!message) throw new LabError("Uncertain");
 }
 export function initFollowers() {

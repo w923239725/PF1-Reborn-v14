@@ -6,7 +6,7 @@ import { missed } from "../chronicle/record";
 import { mapStamp, requireLine, threat } from "./space";
 import { budget, spend } from "../rules/turn";
 import type { Action, Turn } from "../rules/turn";
-import { checkGM, scope } from "./authority";
+import { checkGM, requireDirector, scope, writerEpoch } from "./authority";
 import { adjudicate, attackFacts, breakdown, publishAttack } from "./attack";
 import { rollAttack } from "./rolls";
 import { battleSignal, localDice } from "../lifecycle";
@@ -34,6 +34,7 @@ import { selected } from "../rules/loadout";
 import { providerRevision } from "../providers";
 import { attackDefense, trackHit } from "../defense/resolution";
 import { cardMode } from "../chronicle/record";
+import { saveBattleArchive } from "./archives";
 
 const tr = (k: string) => game.i18n.localize(`Reborn.Battle.${k}`);
 const esc = (s: string) => foundry.utils.escapeHTML(s);
@@ -99,28 +100,22 @@ export async function quickStrike(turn: ActiveTurn, mode: Flow = "manual") {
 }
 
 export async function archive(c: ActiveTurn["combat"]) {
-  checkGM();
-  if (!await confirm("archive", tr("archiveHint"))) return;
+  requireDirector();
+  const epoch=writerEpoch();
+  if (!await confirm("archive",cn()
+    ?"将本战斗保存到仅正式 GM 可访问的最近 20 场战报，再确认结束。未结单时不会归档；结束后不能撤销。"
+    :"Save this encounter in the last 20 full-GM-only reports, then confirm ending combat. Open settlements block archiving; ending combat disables undo.")) return;
   await turnWrite(async () => {
-    checkGM();
-    if (game.combat !== c || pending(c) || !c.started) throw new LabError("StaleTurn");
-    const lines = participants(c).map(p => {
+    await saveBattleArchive(c,()=>participants(c).map(p => {
       const hp = p.actor.system.hp;
       const spent = Object.entries(p.actor.system.spellSlots).map(([key, row]) =>
         `${key}: ${key.endsWith("-0") ? 0 : row.spent.length}`).join(", ");
       return `${describe(p)} · HP ${hp.value}/${hp.max} · ${tr("temp")} ${hp.temp} · ${tr("slots")} ${spent || "—"}`;
-    });
-    for (const e of events(c)) lines.push(`#${e.clock.round} · ${tr(e.kind)} · ${tr(e.phase)}\n${e.summary}`);
-    const saved = await foundry.documents.JournalEntry.create({
-      name: `${tr("archive")} · ${c.id}`, ownership: { default: 0 },
-      pages: [{ name: tr("title"), type: "text", text: {
-        content: lines.map(line => `<p>${esc(line).replaceAll("\n", "<br>")}</p>`).join("")
-      } }]
-    });
-    if (!saved) throw new LabError("Uncertain");
+    }),epoch);
+    requireDirector();
+    if (epoch!==writerEpoch() || game.combat!==c || !c.started) throw new LabError("StaleTurn");
     ui.notifications.info(tr("archived"));
-    checkGM();
-    if (game.combat === c && !pending(c)) await c.endCombat();
+    await c.endCombat();
   });
 }
 
@@ -155,7 +150,8 @@ function verify(turn: ActiveTurn, expected: string) {
 export function start(turn: ActiveTurn, source: Participant, targets: Participant[], kind: Command): Event {
   return {
     id: foundry.utils.randomID(), source: source.id, targets: targets.map(t => t.id),
-    gm: game.user.id, clock: clock(turn.combat), changes: [], kind, phase: "done", summary: ""
+    gm: game.user.id, clock: clock(turn.combat), changes: [], kind, phase: "done", summary: "",
+    ...(turn.intent && {request:turn.intent.id,private:true})
   };
 }
 
@@ -186,7 +182,7 @@ async function strike(turn: ActiveTurn, source: Participant, target: Participant
   const c = turn.combat;
   const line=requireLine(source.token,target.token);
   if ((kind==="strike" || kind==="series") && settlement() && source.actor.system.damage.count) {
-    return volley(turn,source,[target],selected(source.actor)?.id??"",kind==="series");
+    return volley(turn,source,[target],selected(source.actor)?.id??"",kind==="series",mode!=="auto");
   }
   if (kind==="rush" && (line!=="clear" || source.actor.system.magic.bow || (source.actor.system.battle.reach??5)!==5 ||
       (source.actor.system.battle.minimum??5)!==5 ||

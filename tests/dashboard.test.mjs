@@ -6,6 +6,7 @@ import { advance } from "../src/character/rules";
 import { castMenu } from "../src/spells/cast";
 import { useScheme } from "../src/lab/actions";
 import { syncParchment } from "../src/character/parchment";
+import { initIntents } from "../src/lab/intents";
 
 const runtime = vi.hoisted(()=>({turn:null}));
 vi.mock("../src/lab/actions",()=>({useScheme:vi.fn(),useTechnique:vi.fn(),usesLeft:()=>2}));
@@ -198,8 +199,30 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
     };
     return {card,form,field,flat,derived,save,stature,stance,approve,hit,rule,book,query,panel,toggle};
   }
-  return {actor,game,item,render,error};
+  return {actor,game,item,render,error,calls};
 }
+
+it("keeps player actions in the dashboard combat section and updates an already open sheet on turn changes",()=>{
+  const {actor,game,render,calls}=setup({gm:false});
+  actor.system.loadout={active:"",profiles:[]};
+  actor.testUserPermission=()=>true;
+  const scene={tokens:new Map()};
+  const token={actor,id:"source",actorLink:true,parent:scene,object:{isVisible:true}};
+  scene.tokens.set(token.id,token);
+  game.scenes={active:scene};
+  const p={id:"one",token,actor};
+  game.combat={turns:[p],combatant:p,getFlag:()=>undefined};
+  initIntents();
+  const {query}=render();
+  const update=()=>calls.get("updateCombat").forEach(f=>f(game.combat,{}));
+  expect(query("[data-intent-bar]")).toBeNull();
+  runtime.turn={combat:game.combat,actor,token};
+  update();update();
+  expect(query("[data-dashboard-combat]").querySelectorAll("[data-intent-bar]")).toHaveLength(1);
+  runtime.turn=null;
+  update();
+  expect(query("[data-intent-bar]")).toBeNull();
+});
 
 afterEach(()=>{
   runtime.turn=null;

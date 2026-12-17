@@ -2,7 +2,7 @@ import { budget, isAction, readTurn, spend } from "../rules/turn";
 import type { Action, Turn } from "../rules/turn";
 import { isRoute } from "../rules/movement";
 import type { Route } from "../rules/movement";
-import { checkGM, scope, writer } from "./authority";
+import { checkGM, requireDirector, scope, writer, writerEpoch } from "./authority";
 import { LabError, singleWriter } from "./settlement";
 import { pending } from "./battle-state";
 import { bonuses } from "../spells/effects";
@@ -17,6 +17,7 @@ export const turnText = (key: string) => game.i18n.localize(`Reborn.Turn.${key}`
 export const turnWrite = singleWriter();
 
 export interface ActiveTurn {
+  intent?:{id:string;verify:()=>void};
   untrackedSave?:string;
   combat: foundry.documents.Combat;
   token: LabToken;
@@ -43,7 +44,7 @@ export function activeTurn(saveSubject?:string): ActiveTurn | null {
     console.error(error);
     throw new LabError("InvalidTurn");
   }
-  const identity = `${combat.id}:${enabled}:${key}:${token.id}:${token.actor.id}:${token.level??""}:${token.elevation}:${combat.getFlag(scope,"orderRevision")??""}`;
+  const identity = `${combat.id}:${enabled}:${key}:${token.id}:${token.actor.id}:${token.level??""}:${token.elevation}:${combat.getFlag(scope,"orderRevision")??""}:${writerEpoch()}`;
   const stamp = `${identity}:${state.revision}`;
   return { combat, token, actor: token.actor, key, identity, stamp, state, ...(!enabled && {untrackedSave:current.id}) };
 }
@@ -96,7 +97,7 @@ export function readIntent(value: unknown): Intent {
 }
 
 export function reviewIntent(message: LabMessage): Intent {
-  checkGM();
+  requireDirector();
   const intent = readIntent(message.getFlag(scope, "turnRequest"));
   const turn = requireTurn(intent.stamp);
   const author = message.author;

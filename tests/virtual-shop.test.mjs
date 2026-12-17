@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import sample from "../integrations/pf1-reborn-sample-pack/module.json";
 import { registerContentPack } from "../src/governance/registry";
 import { emptyPolicy } from "../src/governance/policy";
-import { commit, ledger, sold, undo, walletStep } from "../src/economy/ledger";
-import { pay, transfer } from "../src/economy/trade";
+import { commit, goods, ledger, sold, undo, walletStep } from "../src/economy/ledger";
+import { decide, pay, split, transfer } from "../src/economy/trade";
+import { charge, usesLeft, writeCharge } from "../src/lab/capacity";
 import { gear, initCharacter, wallet } from "../src/character/sheet";
 import { initRules } from "../src/character/editor";
 import { openShop } from "../src/economy/shop/browser";
@@ -39,7 +40,9 @@ function fixture() {
       for (const [key,v] of Object.entries(patch)){
         if(key.startsWith("flags.")){
           const parts=key.split(".").slice(2),end=parts.pop().replace(/^==/,"");
-          parts.reduce((o,k)=>o[k]??={},this.flags)[end]=copy(v);
+          const target=parts.reduce((o,k)=>o[k]??={},this.flags);
+          if(end.startsWith("-="))delete target[end.slice(2)];
+          else target[end]=copy(v);
         }else if(key==="system.wallet")this.system.wallet=copy(v);
         else this[key.replace(/^==/,"")]=copy(v);
       }
@@ -55,7 +58,7 @@ function fixture() {
     toObject(){return {system:copy(this.system)};}
   }
   const actor=(n,type="character")=>{
-    const a={...flags,id:id(n),type,name:`Actor ${n}`,flags:{},visible:true,isOwner:true,prototypeToken:{hidden:false},
+    const a={...flags,id:id(n),uuid:`Actor.${id(n)}`,type,name:`Actor ${n}`,flags:{},visible:true,isOwner:true,prototypeToken:{hidden:false},
       testUserPermission:(u,v)=>u.isGM || v==="OBSERVER" || n===3,items:[],
       system:{wallet:{pp:0,gp:15000,sp:0,cp:0},venue:type==="npc"?"market":"none"},
       createEmbeddedDocuments:vi.fn(async(_,rows)=>rows.map(row=>{
@@ -93,7 +96,7 @@ function fixture() {
   const order=async v=>{game.user=pc;try{return await send(v);}finally{game.user=gm;}};
   const list=()=>shelf(shop.id,buyer.id);
   const latest=async()=>(await ledger()).at(-1);
-  return {buyer,shop,other,config,gm,pc,list,intent,send,order,latest,settings,confirm,input,roll,create,doc,Item};
+  return {buyer,shop,other,actor,config,gm,pc,list,intent,send,order,latest,settings,confirm,input,roll,create,doc,Item};
 }
 
 it("applies all eight settlement defaults in integer cp and creates an empty carrier",async()=>{
@@ -542,6 +545,77 @@ it("prices buybacks in whole cp, only pays full trade value on a GM flag and enf
   item.flags.locked=true;expect((await list()).sell).toEqual([]);
   item.flags.locked=false;item.system.reserved="pending";expect((await list()).sell).toEqual([]);
   item.system.reserved="";item.system.equipped=true;expect((await list()).sell).toEqual([]);
+});
+it("keeps a 2300 gp trade-good quote across handoff and equal loot division without copying arbitrary flags",async()=>{
+  const {Item,buyer,other,actor,intent,latest}=fixture(),loot=actor(6,"loot");
+  loot.system.venue="loot";loot.system.wallet.gp=0;
+  const lot=(await buyer.createEmbeddedDocuments("Item",[{name:"Trade bullion",system:{quantity:5,price:230000},
+    flags:{[scope]:{tradeGood:true,arbitrary:"private"}}}]))[0];
+  const price=async(a,item)=>(await quoteVirtualShop({...intent(item.id,"sell"),buyer:a.id})).unit;
+  expect(await price(buyer,lot)).toBe(230000);
+  const preview=()=>transfer(buyer,loot,lot.id,4,0),reviewed=preview();
+  lot.flags.tradeGood=false;
+  await expect(decide(preview,reviewed)).rejects.toThrow("Conflict");
+  expect(await ledger()).toHaveLength(0);
+  lot.flags.tradeGood=true;
+  await decide(preview,reviewed);
+  const handed=loot.items[0];
+  expect(handed.flags).not.toHaveProperty("arbitrary");
+  expect(goods(handed).flags).toEqual({tradeGood:true});
+  await commit("trade",undefined,()=>split(loot,[buyer,other]));
+  const portion=other.items[0],entry=await latest();
+  expect([buyer.items.at(-1),portion].map(i=>[i.system.quantity,i.flags.tradeGood])).toEqual([[2,true],[2,true]]);
+  expect(await price(other,portion)).toBe(230000);
+  portion.flags.tradeGood=false;
+  await expect(undo(entry.id)).rejects.toThrow("Conflict");
+  portion.flags.tradeGood=true;
+  await undo(entry.id);
+  expect([loot.items[0].system.quantity,loot.items[0].flags.tradeGood]).toEqual([4,true]);
+  expect(other.items).toHaveLength(0);
+});
+it("moves a limited physical instance without a second rest, and refuses finance undo across an unmatched use",async()=>{
+  const {buyer,other,latest}=fixture();
+  buyer.system.lastRest=0;other.system.lastRest=1000;game.time.worldTime=2000;
+  const scene={};game.scenes.active=scene;
+  const [charm]=await buyer.createEmbeddedDocuments("Item",[{name:"Pulse charm",system:{kind:"gear",
+    technique:{template:"wondrous",uses:2,parts:[{type:"force",count:0,faces:2,flat:1}]}}}]);
+  const use=(actor,item,eventId)=>{
+    const p={id:"source",actor,token:{actor,actorLink:true,parent:scene}};
+    const clock={round:1,turn:0},combat={...clock,turns:[p]};
+    const event={id:eventId,source:p.id,phase:"done",clock,magic:{owner:actor.uuid},technique:charge(actor,item)};
+    return undo=>writeCharge(combat,event,undo);
+  };
+  await use(buyer,charm,"first")(false);
+  const before=goods(charm).flags.techniqueUses;
+  const move=()=>commit("trade",undefined,()=>transfer(buyer,other,charm.id,1,0));
+  await move();
+  const moved=other.items[0],entry=await latest();
+  expect(buyer.items).toHaveLength(0);
+  expect(goods(moved).flags.techniqueUses).toEqual({...before,owner:other.id,rest:1000});
+  expect(usesLeft(other,moved)).toBe(1);
+  const second=use(other,moved,"second");await second(false);
+  expect(usesLeft(other,moved)).toBe(0);
+  await expect(undo(entry.id)).rejects.toThrow("Conflict");
+  await second(true);await undo(entry.id);
+  const returned=buyer.items.get(charm.id);
+  expect(usesLeft(buyer,returned)).toBe(1);
+  expect(goods(returned).flags.techniqueUses.instance).toBe(before.instance);
+  await move();
+  expect(usesLeft(other,other.items[0])).toBe(1);
+  other.system.lastRest=87400;
+  expect(usesLeft(other,other.items[0])).toBe(2);
+});
+it("rejects ambiguous limited-use stacks with a reconciliation message, even if the whole stack is selected",async()=>{
+  const {buyer,other,actor,intent}=fixture(),loot=actor(6,"loot");
+  loot.system.venue="loot";
+  const [stack]=await buyer.createEmbeddedDocuments("Item",[{name:"Stacked charms",system:{kind:"gear",price:100,
+    quantity:3,technique:{template:"wondrous",uses:2,manual:"Sound the charm"}}}]);
+  for(const quantity of [1,3])expect(()=>transfer(buyer,other,stack.id,quantity,0)).toThrow(/per-item usage/);
+  await expect(quoteVirtualShop(intent(stack.id,"sell"))).rejects.toThrow(/per-item usage/);
+  await loot.createEmbeddedDocuments("Item",[{name:stack.name,system:stack.system}]);
+  expect(()=>split(loot,[buyer,other])).toThrow(/per-item usage/);
+  expect(usesLeft(buyer,stack)).toBe(0);
+  expect(await ledger()).toHaveLength(0);
 });
 it.each([["economy",false],["externalTrade",true]])("keeps read-only estimates and refuses native writes when %s changes",async(key,value)=>{
   const {settings,intent,order,shop,buyer,list,send}=fixture();

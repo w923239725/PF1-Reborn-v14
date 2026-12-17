@@ -8,6 +8,7 @@ import {creature, formData, icon} from "../src/forms/contract";
 import {formLoadout, summonStats} from "../src/forms/mechanics";
 import samples from "../src/forms/samples.json";
 import {shapeFor} from "../src/forms/shapes";
+import {changeForm} from "../src/core/forms";
 import {LabError} from "../src/lab/settlement";
 import {defaultLoadout, loadout} from "../src/rules/loadout";
 
@@ -292,4 +293,46 @@ it("fails closed on summon modes, unsupported mobility, and invalid tiers withou
   form.attacks[0].faces = 12;
   form.senses.length = 0;
   expect(shapeFor(dog, "beast", 1)).toMatchObject({senses: ["low-light vision", "scent"], attacks: [{faces: 4}]});
+});
+
+it("uses the world actor's backup and only rejects duplicate projections in the active scene",async()=>{
+  const gm={id:"gm",role:4,isGM:true,active:true};
+  const flags={},aFlags={},a={id:"hero",uuid:"Actor.hero",type:"character",img:"icons/hero.svg",
+    system:{activePolymorph:null},getFlag:(_,k)=>aFlags[k]};
+  const scene={id:"battle",name:"North Gate",tokens:new Map()},town={id:"town",name:"Town",tokens:new Map()};
+  const t={id:"body",parent:scene,actor:a,actorId:a.id,actorLink:true,width:1,height:1,texture:{src:"icons/token.svg"},getFlag:(_,k)=>flags[k]};
+  const copy={...t,id:"town-body",parent:town,texture:{...t.texture}};
+  scene.tokens.set(t.id,t);town.tokens.set(copy.id,copy);
+  scene.tokens[Symbol.iterator]=scene.tokens.values;town.tokens[Symbol.iterator]=town.tokens.values;
+  const form={source:"gm",size:"large",name:"Aurochs",texture:"icons/horns.svg"};
+  const apply=(patch,bag)=>{
+    for (const [k,v] of Object.entries(patch)) {
+      const leaf=k.split(".").at(-1).slice(2);
+      if (k.startsWith("flags.pf1-reborn.==")) bag[leaf]=v;
+      if (k.startsWith("flags.pf1-reborn.-=")) delete bag[leaf];
+    }
+  };
+  a.update=vi.fn(async patch=>{
+    a.img=patch.img;a.system.activePolymorph=patch["system.==activePolymorph"];apply(patch,aFlags);return a;
+  });
+  t.update=vi.fn(async patch=>{
+    if ("width" in patch) {t.width=patch.width;t.height=patch.height;t.texture.src=patch["texture.src"];}
+    apply(patch,flags);return t;
+  });
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.stubGlobal("game",{user:gm,users:new Map([[gm.id,gm]]),combats:[],settings:{get:()=>gm.id},i18n:{lang:"en"},socket:{connected:true},
+    actors:new Map([[a.id,a]]),scenes:Object.assign(new Map([[scene.id,scene],[town.id,town]]),{active:scene})});
+  try {
+    scene.tokens.set("extra",{...t,id:"extra"});
+    await expect(changeForm(t,form)).rejects.toThrow("North Gate");
+    expect(t.update).not.toHaveBeenCalled();expect(a.update).not.toHaveBeenCalled();
+    scene.tokens.delete("extra");
+    await changeForm(t,form);
+    expect(aFlags.formBackup).toMatchObject({scene:scene.id,token:t.id,form});
+    expect(t.width).toBe(2);expect(copy).toMatchObject({width:1,texture:{src:"icons/token.svg"}});
+    delete flags.polymorph;
+    await changeForm(t,null);
+    expect(t).toMatchObject({width:1,texture:{src:"icons/token.svg"}});
+    expect(a.system.activePolymorph).toBeNull();expect(aFlags).toEqual({});
+  } finally {vi.unstubAllGlobals();}
 });

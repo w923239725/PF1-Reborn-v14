@@ -1,16 +1,26 @@
 import { afterTemporary, type Use } from "../rules/pools";
-import { liveGrants, pools } from "../spells/effects";
+import { liveGrants, pool, pools, bonuses } from "../spells/effects";
+import { stacked, type Outcome } from "../spells/engine";
+import { energyPacket } from "../defense/guards";
+import { energyTypes } from "../rules/mitigation";
+import { applyHealing, snapshot } from "../depth/rules";
+import { healingCap, healthState, syncCon } from "../depth/health";
 import type { Result } from "../lifecycle";
 import type { Event, Participant } from "./battle-state";
 import { events } from "./battle-state";
-import { change } from "./battle-ledger";
+import { careChange, change } from "./battle-ledger";
 import { say, submit, type Edit, type Line, type Proposal } from "./cards";
-import { remaining } from "./settlement";
+import { LabError, remaining } from "./settlement";
+import { requireLine } from "./space";
 import type { ActiveTurn } from "./turn";
 
 export interface TargetRoll {
   p:Participant;detail:string;uses:Use[];
   imageHit?:string;smiteHit?:string;
+  healingRoll?:number;
+  replaySave?:(saved?:boolean)=>Outcome;
+  manualRefresh?:boolean;
+  facts?:string;
 }
 export function verdict(r:Result) {
   return [r.hit===undefined?"":r.hit?say("命中","Hit"):say("未命中","Miss"),
@@ -19,11 +29,44 @@ export function verdict(r:Result) {
     r.saved===undefined?"":r.saved?say("豁免成功","Saved"):say("豁免失败","Failed save")].filter(Boolean).join(" · ");
 }
 
-export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Edit):Line {
-  const {p,detail}=row;
+function recalculate(turn:ActiveTurn,event:Event,row:TargetRoll,saved?:boolean) {
+  if (!row.replaySave) throw new LabError("Manual");
+  const {p}=row,id=p.id,grants=liveGrants(turn.combat,id),list=bonuses(turn.combat,p);
+  const out=row.replaySave(saved),uses=row.uses.filter(u=>u.stat==="guidance"),notes=[row.facts];
+  if (out.saved===undefined || out.resisted || out.cleanse || out.counter || out.healing ||
+      out.damage.some(d=>d.type==="drain")) throw new LabError("Manual");
+  const magic=event.magic!;
+  magic.grants=magic.grants.filter(g=>g.subject!==id);
+  if (out.grant) magic.grants.push({...out.grant,recipient:p.actor.uuid});
+  for (const d of out.damage) {
+    const energy=energyTypes.find(k=>k===d.type);
+    if (!energy) continue;
+    const hit=energyPacket(p.actor,energy,d.amount,stacked(list,"resist",{energy}),uses,pool(grants,"absorb",energy));
+    d.amount=hit.net;
+    notes.push(hit.detail);
+  }
+  const hp=p.actor.system.hp;
+  const loss=afterTemporary(uses,pools(grants,"temp"),hp.temp,out.damage.reduce((sum,d)=>sum+d.amount,0));
+  event.changes=event.changes.filter(d=>d.id!==id);
+  if (loss) event.changes.push(change(p,remaining({hp:hp.value,temp:hp.temp,target:p.actor.uuid,
+    head:null,inherited:false,tempInherited:false},loss)));
+  Object.assign(event.results![id],{saved:out.saved,damage:out.damage});
+  return {...row,uses,detail:notes.join(" · ")};
+}
+
+export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Edit,refresh=false):Line {
+  const {p}=row;
   const id=p.id,hp=p.actor.system.hp;
   const result=event.results![id];
   const magic=event.magic!;
+  const healing=row.healingRoll!==undefined || !!result.healing;
+  if (healing && edit.damage!==undefined || !healing && edit.healing!==undefined ||
+      edit.saved!==undefined && (edit.damage!==undefined || edit.healing!==undefined || edit.noEffect || edit.skip))
+    throw new LabError("Invalid");
+  if (refresh && row.manualRefresh) throw new LabError("Manual");
+  if (refresh) requireLine(turn.token,p.token);
+  if (edit.saved!==undefined || refresh && !healing) row=recalculate(turn,event,row,edit.saved);
+  const detail=row.detail;
   const omit=edit.noEffect || edit.skip;
   if (omit) {
     magic.grants=magic.grants.filter(g=>g.subject!==id);
@@ -49,6 +92,22 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
     return {target:id,label:`${p.token.name} · ${say("改判无效","Ignored")}`,damage:0,detail};
   }
   const uses=row.uses.filter(u=>edit.damage===undefined || u.stat==="guidance");
+  if (edit.healing!==undefined || refresh && healing) {
+    const amount=edit.healing??row.healingRoll;
+    if (amount===undefined || !Number.isSafeInteger(amount) || amount<0 || healthState(p.actor)==="dead") throw new LabError("Invalid");
+    const old=event.changes.find(d=>d.id===id),before=snapshot(p.actor),next=structuredClone(before);
+    if (old?.care) {
+      next.abilityDamage=structuredClone(old.care.after.abilityDamage);
+      next.survival.afflictions=structuredClone(old.care.after.survival.afflictions);
+    }
+    const cap=syncCon(p.actor,before,next)??healingCap(p.actor);
+    applyHealing(next,amount,cap);
+    const delta=careChange(p,next);
+    if (old?.timers) delta.timers=old.timers;
+    event.changes=event.changes.filter(d=>d.id!==id);
+    if (amount || old?.care) event.changes.push(delta);
+    result.healing=next.hp-before.hp;
+  }
   if (edit.damage!==undefined) {
     event.changes=event.changes.filter(d=>d.id!==id);
     const loss=afterTemporary(uses,pools(liveGrants(turn.combat,id),"temp"),hp.temp,edit.damage);
@@ -60,16 +119,21 @@ export function adjustOutcome(turn:ActiveTurn,event:Event,row:TargetRoll,edit:Ed
   event.uses!.push(...uses);
   const d=event.changes.find(d=>d.id===id);
   const damage=result.damage?.reduce((n,v)=>n+v.amount,0)??0;
-  return {target:id,label:`${p.token.name} · ${status}${edit.damage!==undefined || omit?" · GM":""}`,damage,success,effect,
+  return {target:id,label:`${p.token.name} · ${status}${edit.damage!==undefined || edit.healing!==undefined || edit.saved!==undefined || omit?" · GM":""}`,damage,success,effect,
+    ...(healing && {healing:result.healing??0}),...(row.replaySave && {saved:result.saved,canChangeSave:true}),
+    ...(edit.reason && {reason:edit.reason}),
     detail:`${detail}\nHP ${hp.value} → ${hp.value+(d?.hp??0)} · ${say("临时","Temp")} ${hp.temp} → ${hp.temp+(d?.temp??0)}`};
 }
 
-export function submitEffects(turn:ActiveTurn,expected:string,title:string,base:Event,cost:Proposal["cost"],rows:TargetRoll[],
+export function submitEffects(turn:ActiveTurn,expected:Parameters<typeof submit>[1],title:string,base:Event,cost:Proposal["cost"],rows:TargetRoll[],
                               requireApproval=false) {
-  return submit(turn,expected,{title,cost,requireApproval,size:rows.length,build:(_first,_count,edits)=>{
+  const plan=(live:ActiveTurn,refresh=false):Proposal=>({title,cost,requireApproval,size:rows.length,
+    refresh:rows.every(r=>!r.manualRefresh && (r.replaySave || r.healingRoll!==undefined))?
+      next=>plan(next,true):undefined,build:(_first,_count,edits)=>{
     const event=structuredClone(base);
     event.uses=[];
-    const lines=rows.map((r,i)=>adjustOutcome(turn,event,r,edits[i]));
+    const lines=rows.map((r,i)=>adjustOutcome(live,event,r,edits[i],refresh));
     return {event,lines};
   }});
+  return submit(turn,expected,plan(turn));
 }

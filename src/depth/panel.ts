@@ -5,7 +5,7 @@ import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
 import type { AfflictionInput, DepthView, Save, Treatment } from "./contract";
-import { fight, reviveHint, treat, undoDepth, view } from "./service";
+import { eligibleDepthActor, reviveHint, treat, undoDepth, view } from "./service";
 
 type Adjust = Extract<Treatment, { kind: "adjust" }>;
 type Action = Treatment | { kind: "undo" };
@@ -22,8 +22,7 @@ function permitted(actor: Actor) {
   try {
     checkGM();
     const role = game.user.role ?? game.data.users.find(user => user._id === game.user.id)?.role;
-    return game.ready && role === CONST.USER_ROLES.GAMEMASTER &&
-      (actor.isToken ? !!fight(actor) && !actor.hasPlayerOwner : game.actors.get(actor.id) === actor);
+    return game.ready && role === CONST.USER_ROLES.GAMEMASTER && eligibleDepthActor(actor);
   } catch { return false; }
 }
 

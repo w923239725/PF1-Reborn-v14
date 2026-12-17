@@ -98,7 +98,7 @@ function fixture(settlement = "auto") {
     id: String(++combatNumber).padStart(16, "0"), active: true, started: true, round: 1,
     turn: 0, combatant: source, turns: [source, target]
   }, { turnTracker: "test", events: [] });
-  const gm = { id: "gm", isGM: true, active: true, targets: new Set([target.token.object]) };
+  const gm = { id: "gm", role:4, isGM: true, active: true, targets: new Set([target.token.object]) };
   const player = { id: "player", isGM: false, active: true, targets: new Set() };
   const vault = documentData({ id: "RebornLedger0001" }, { economyV1: [], combatPrivate: {} });
   const pack = {
@@ -116,7 +116,7 @@ function fixture(settlement = "auto") {
     settings: { register() {}, get: (namespace, key) => settings[`${namespace}.${key}`] },
     i18n: { lang: "en", localize: key => key }
   });
-  vi.stubGlobal("CONST", { GRID_TYPES: { SQUARE: 1 } });
+  vi.stubGlobal("CONST", { USER_ROLES:{GAMEMASTER:4}, GRID_TYPES: { SQUARE: 1 } });
   vi.stubGlobal("Hooks", { on: (name, listener) => hooks.set(name, listener) });
   function render(message) {
     const html = dom.createElement();
@@ -167,7 +167,11 @@ function fixture(settlement = "auto") {
 }
 
 function expectUnwritten(f) {
-  for (const doc of [f.combat, f.vault, f.source.actor, f.target.actor]) expect(doc.writes).toEqual([]);
+  for (const doc of [f.combat, f.source.actor, f.target.actor]) expect(doc.writes).toEqual([]);
+  for (const patch of f.vault.writes) for (const [key,raw] of Object.entries(patch)) {
+    expect(key).toMatch(/^flags\.pf1-reborn\.combatPrivate\.card_[a-zA-Z0-9]{16}_[a-zA-Z0-9]{16}$/);
+    expect(JSON.parse(raw)).toMatchObject({state:"review",first:0});
+  }
   expect(events(f.combat)).toEqual([]);
   expect(f.target.actor.system.hp.value).toBe(20);
 }

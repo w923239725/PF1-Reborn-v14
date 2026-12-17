@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { character } from "../src/character/actor";
 import { defaultLoadout } from "../src/rules/loadout";
-import { adjudicate, appraisal, attempt, initIdentification, maskItem, reveal } from "../src/qol/identify";
+import { adjudicate, appraisal, attempt, canAttempt, initIdentification, maskItem, reveal } from "../src/qol/identify";
 import { planRoutine, settleRoutine, undoRoutine } from "../src/qol/routine";
 import { fitsStorage } from "../src/qol/routine-panel";
 import { fxPreset } from "../src/qol/fx";
@@ -9,9 +9,10 @@ import { eligible, initReactions } from "../src/qol/reactions";
 import { bindingFx, playPreset } from "../src/qol/presentation";
 import { projected } from "../src/lab/private-events";
 import { opportunities } from "../src/lab/battle-state";
+import { usesLeft } from "../src/lab/capacity";
 import { device } from "../src/spells/consumable";
 import { skillModifier } from "../src/spells/cast";
-import { ledger, undo } from "../src/economy/ledger";
+import { commit, ledger, undo } from "../src/economy/ledger";
 import { basic } from "../src/economy/pricing";
 import { getActorSummary } from "../src/summaries";
 import { searchCatalog } from "../src/content/search";
@@ -22,7 +23,7 @@ import { project } from "../src/lifecycle";
 import { timedBonuses, timedSpells } from "../src/time/effects";
 import { plan, advance } from "../src/time/panel";
 import { energyTypes } from "../src/rules/mitigation";
-import { tradable } from "../src/economy/trade";
+import { tradable, transfer } from "../src/economy/trade";
 import { emptyPolicy } from "../src/governance/policy";
 import { initialSurvival } from "../src/depth/rules";
 
@@ -42,11 +43,16 @@ function fixture(){
   const packs=collection([]);packs.get=key=>key==="world.rebornledger"?pack:undefined;
   const common={
     visible:true,isOwner:true,prototypeToken:{hidden:false},testUserPermission:()=>true,
-    getFlag(_,key){return key==="financeStep"?this.proof:undefined},
-    toObject(){return {system:copy(this.system)}},
+    getFlag(_,key){return key==="financeStep"?this.proof:this.flags?.[key]},
+    toObject(){return {system:copy(this.system),flags:this.flags?{[scope]:copy(this.flags)}:{}}},
     async update(data){
       this.proof=data[`flags.${scope}.financeStep`];
       if(data["==system"])Object.assign(this,{name:data.name,img:data.img,system:copy(data["==system"])});
+      for(const [key,value] of Object.entries(data))if(key.startsWith(`flags.${scope}.`) && key!==`flags.${scope}.financeStep`){
+        const k=key.slice(`flags.${scope}.`.length);
+        if(k.startsWith("-="))delete this.flags?.[k.slice(2)];
+        else (this.flags??={})[k]=copy(value);
+      }
       if(data["system.timed.entries"])this.system.timed.entries=copy(data["system.timed.entries"]);
       for(const k of Object.keys(data))if(k.startsWith("system.spellSlots."))this.system.spellSlots[k.split(".")[2]].spent=copy(data[k]);
       return this;
@@ -54,7 +60,7 @@ function fixture(){
   };
   class Item {
     constructor({name,type="gear",img="item.svg",_id=randomID(),system,flags}){
-      Object.assign(this,common,{name,type,id:_id,img,proof:flags?.[scope]?.financeStep,_stats:{modifiedTime:123},
+      Object.assign(this,common,{name,type,id:_id,img,proof:flags?.[scope]?.financeStep,flags:copy(flags?.[scope]??{}),_stats:{modifiedTime:123},
         system:{kind:"gear",equipped:false,carried:true,reserved:"",weight:1,price:0,quantity:1,identified:true,...system}});
     }
   }
@@ -92,7 +98,7 @@ function fixture(){
   vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}});
   const state=()=>[caster.system.spellSlots["wizard-1"].spent.length,wand.system.product.charges,
     scroll.system.quantity,...actors.map(a=>a.system.timed.entries.length)];
-  return {caster,ally,gm,pc,Item,wand,scroll,queue,state,values,chat,doc};
+  return {caster,ally,actor,gm,pc,Item,wand,scroll,queue,state,values,chat,doc};
 }
 
 it("counts mixed-language routine storage in UTF-8 bytes rather than JS code units",()=>{
@@ -285,8 +291,9 @@ it("keeps the true image and DC in GM storage only, reveals and re-seals by undo
   await maskItem(original,caster,"Grey shawl",39);
   const item=caster.items.at(-1);
   item._stats.modifiedTime=null;
-  game.user=pc;await attempt(item);
+  game.user=pc;await attempt(item,caster.id);
   expect(chat.mock.calls[0][0].rolls).toBeUndefined();
+  expect(chat.mock.calls[0][0].flags[scope].identify).toMatchObject({containerId:caster.id,appraiserId:caster.id});
   expect(item.system).not.toHaveProperty("identifySkill");
   expect(chat.mock.calls[0][0].flags[scope].identify.revision).toBe(0);
   const summary=getActorSummary(caster.id).items.at(-1);
@@ -304,15 +311,120 @@ async function inspection(dc=99) {
   game.items.push(original);values.settlement="auto";
   await maskItem(original,caster,"Wrapped",dc);
   const item=caster.items.at(-1),roll=vi.spyOn(foundry.dice.Roll.prototype,"evaluate");
-  async function send(){
-    game.user=pc;await attempt(item);
+  async function send(target=item,appraiserId=caster.id,user=pc){
+    game.user=user;await attempt(target,appraiserId);
     const m=await chat.mock.results.at(-1).value;
-    Object.assign(m,{author:pc,isContentVisible:true,blind:false,rolls:[],getFlag:(s,k)=>m.flags[s][k]});
+    Object.assign(m,{author:user,isContentVisible:true,blind:false,rolls:[],getFlag:(s,k)=>m.flags[s][k]});
     game.messages.set(m.id,m);game.user=gm;
     return m;
   }
   return {...f,item,roll,send};
 }
+it("follows a sealed lot between observable loot and a fighter, locking each PC (not each owner or container)",async()=>{
+  const {caster,ally:fighter,actor,pc,gm,Item,chat,send,doc,roll}=await inspection();
+  const coOwner={id:id(8),active:true,isGM:false};
+  game.users.set(coOwner.id,coOwner);
+  const box=actor(5),backup=actor(6);
+  game.actors.push(box,backup);
+  box.type="loot";box.system.venue="loot";
+  for(const container of [box,fighter])container.testUserPermission=(u,level)=>u.isGM || level==="OBSERVER";
+  const original=new Item({name:"Secret Blade",system:{price:230000,quantity:2,
+    contentId:"magic-cloak-of-resistance-1"},flags:{[scope]:{tradeGood:true}}});
+  original.parent=box;box.items.push(original);
+  await maskItem(original,box,"Bound parcel",99);
+  expect(original.getFlag(scope,"tradeGood")).toBeUndefined();
+  game.user=pc;
+  expect(canAttempt(original)).toBe(true);
+  await expect(attempt(original,fighter.id)).rejects.toThrow("Blocked");
+  await expect(attempt(original,box.id)).rejects.toThrow("Blocked");
+  box.system.secret=true;
+  await expect(attempt(original,caster.id)).rejects.toThrow("Blocked");
+  box.system.secret=false;
+  game.user=gm;
+  const first=await send(original,caster.id),stale=await send(original,backup.id);
+  await adjudicate(first);
+  expect(first.flags[scope].identify).toMatchObject({containerId:box.id,appraiserId:caster.id});
+  expect(()=>transfer(box,fighter,original.id,1,0)).toThrow("Blocked");
+  expect(()=>transfer(box,fighter,original.id,2,1)).toThrow("Blocked");
+  await commit("trade",undefined,()=>transfer(box,fighter,original.id,2,0));
+  const outbound=(await ledger()).at(-1),parcel=fighter.items.at(-1);
+  expect(box.items.get(original.id)).toBeUndefined();
+  expect(parcel.system.seal).toBe(original.system.seal);
+  await expect(adjudicate(stale)).rejects.toThrow("Conflict");
+  const shared=await send(parcel,caster.id,coOwner);
+  await expect(adjudicate(shared)).rejects.toThrow("Duplicate");
+  const second=await send(parcel,backup.id);
+  backup.testUserPermission=(u,level)=>u.isGM || level==="OBSERVER";
+  await expect(adjudicate(second)).rejects.toThrow("Blocked");
+  backup.testUserPermission=()=>true;
+  await adjudicate(second);
+  expect(roll).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify([parcel.system,parcel.flags,chat.mock.calls,outbound])).not.toMatch(/Secret Blade|230000|magic-cloak|tradeGood/);
+  expect(doc.getFlag(scope,"economyV1").find(e=>e.mask?.key===parcel.system.seal).mask.checks)
+    .toMatchObject([{appraiserActorId:caster.id,containerId:box.id},{appraiserActorId:backup.id,containerId:fighter.id}]);
+  await commit("trade",undefined,()=>transfer(fighter,box,parcel.id,2,0));
+  const inbound=(await ledger()).at(-1);
+  await undo(inbound.id);
+  const returned=fighter.items.get(parcel.id);
+  await reveal(returned);
+  expect(returned.name).toBe("Secret Blade");
+  expect(returned.getFlag(scope,"tradeGood")).toBe(true);
+  await undo((await ledger()).at(-1).id);
+  expect(returned.getFlag(scope,"tradeGood")).toBeUndefined();
+  await undo(outbound.id);
+  const restored=box.items.get(original.id);
+  expect(restored.name).toBe("Bound parcel");
+  await expect(adjudicate(await send(restored,caster.id))).rejects.toThrow("Duplicate");
+});
+it("treats a legacy check as the original container PC's attempt even when another PC can now inspect it",async()=>{
+  const {caster,ally,doc,item,send,roll}=await inspection();
+  const first=await send();
+  const flag=first.flags[scope].identify;
+  first.flags[scope].identify={actor:flag.containerId,item:flag.item,seal:flag.seal,revision:flag.revision,day:flag.day};
+  const rows=await ledger();
+  rows[0].mask.checks=[{request:first.id,user:first.author.id,day:flag.day,die:5,total:10}];
+  await doc.update({ledger:rows});
+  await expect(adjudicate(await send())).rejects.toThrow("Duplicate");
+  ally.testUserPermission=()=>true;
+  await adjudicate(await send(item,ally.id));
+  expect(roll).toHaveBeenCalledOnce();
+  expect((await ledger())[0].mask.checks.at(-1).appraiserActorId).toBe(ally.id);
+  expect((await ledger())[0].steps[0].actor).toBe(caster.id);
+});
+it("offers only eligible appraisers and verifies the selected actor before the whisper",async()=>{
+  const {caster,ally,pc,item,chat}=await inspection();
+  game.user=pc;
+  const input=vi.fn(async()=>({appraiser:ally.id}));
+  foundry.applications.api.DialogV2.input=input;
+  await attempt(item);
+  expect(input.mock.calls[0][0].content).toContain(ally.name);
+  expect(chat.mock.calls[0][0].flags[scope].identify).toMatchObject({containerId:caster.id,appraiserId:ally.id});
+  input.mockImplementationOnce(async()=>{
+    ally.testUserPermission=(u,level)=>u.isGM || level==="OBSERVER";
+    return {appraiser:ally.id};
+  });
+  await expect(attempt(item)).rejects.toThrow("Conflict");
+  expect(chat).toHaveBeenCalledOnce();
+});
+it("keeps a spent technique private while sealed and preserves its remaining uses on reveal to a new holder",async()=>{
+  const {caster,actor,Item}=fixture(),box=actor(5);
+  box.type="loot";box.system.venue="loot";game.actors.push(box);
+  caster.system.lastRest=90;
+  const charm=new Item({name:"Quiet halo",system:{technique:{template:"wondrous",uses:2,manual:"Light the halo"}}});
+  charm.parent=box;box.items.push(charm);
+  box.flags={[`techniqueUses.${charm.id}`]:{rest:null,ids:["spent"]}};
+  expect(usesLeft(box,charm)).toBe(1);
+  await maskItem(charm,box,"Pouch",90);
+  expect(charm.getFlag(scope,"techniqueUses")).toBeUndefined();
+  await commit("trade",undefined,()=>transfer(box,caster,charm.id,1,0));
+  const pouch=caster.items.at(-1);
+  expect(JSON.stringify(pouch.toObject())).not.toMatch(/techniqueUses|Quiet halo|Light the halo|spent/);
+  await reveal(pouch);
+  expect(usesLeft(caster,pouch)).toBe(1);
+  await undo((await ledger()).at(-1).id);
+  expect(pouch.getFlag(scope,"techniqueUses")).toBeUndefined();
+  expect(usesLeft(caster,pouch)).toBe(0);
+});
 it("P16R1 does not accept identification requests on a hazard",async()=>{
   const {caster,item,chat}=await inspection();
   caster.type="hazard";

@@ -50,7 +50,7 @@ export interface Checks {
   dc:number;sr:number;penetration:number;save:number|null;saveDie:number;
   attack:number;attackDie:number;ac:number|null;miss:boolean;
 }
-export function resolveTechnique(t:Technique,x:Checks):Outcome {
+export function resolveTechnique(t:Technique,x:Checks,saveRuling?:boolean):Outcome {
   const out:Outcome={subject:x.subject,healing:0,damage:[]};
   if (t.manual || t.spell || x.amounts.length!==t.parts.length ||
       !x.amounts.every(v=>Number.isSafeInteger(v) && v>=0) || !Number.isInteger(x.dc) || x.dc<1 ||
@@ -66,7 +66,7 @@ export function resolveTechnique(t:Technique,x:Checks):Outcome {
   }
   if (t.save!=="none") {
     if (x.save===null || !Number.isInteger(x.save)) throw new RangeError("Missing save");
-    out.saved=x.saveDie===20 || x.saveDie!==1 && x.saveDie+x.save>=x.dc;
+    out.saved=saveRuling??(x.saveDie===20 || x.saveDie!==1 && x.saveDie+x.save>=x.dc);
   }
   const grouped=new Map<string,number>();
   for (const [i,p] of t.parts.entries()) grouped.set(p.type,(grouped.get(p.type)??0)+x.amounts[i]);

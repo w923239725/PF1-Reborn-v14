@@ -200,6 +200,7 @@ async function apply(c: Combat, e: Event, d: Change, undo: boolean) {
 // interrupted casts can only be compensated, never automatically replayed.
 export async function commit(turn: ActiveTurn, event: Event, cost?: { key: string; state: Turn }) {
   const c = turn.combat;
+  turn.intent?.verify();
   const verifyTokens=watchTokens(c,event);
   if (event.trap && (!event.private || trapActor(event.trap).system.hazardKey!==event.trap.before)) throw new LabError("Conflict");
   if (event.magic) await ensureSettled();
@@ -300,6 +301,7 @@ export async function commit(turn: ActiveTurn, event: Event, cost?: { key: strin
   const completed:Event[]=[...log,{...event,phase:"done"}];
   preflightForms(c,completed,resize);
   await secure(c,event);
+  turn.intent?.verify();
   requireTurn(turn.stamp,turn.untrackedSave);
   verifyTokens("Conflict");
   const phase = event.changes.length || event.magic || event.trap || resize.size ? "applying" : "done";

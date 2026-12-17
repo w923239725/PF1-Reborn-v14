@@ -12,6 +12,7 @@ import { byId } from "../spells/catalog";
 import { text as spellText } from "../spells/display";
 import { bindRegion, openCalculator, readHazard, saveHazard, triggerHazard, undoHazard } from "./hazard";
 import { saveWallet } from "./loot";
+import { attempt, canAttempt } from "../qol/identify";
 import { hazardSchema, type Hazard } from "./types";
 
 const { api, apps, sheets } = foundry.applications;
@@ -325,6 +326,7 @@ function loot(view:View,mode:Mode) {
       if (sealed(item)) {
         node(row,"span",appearance(item.system));
         line(row,"small",say("未鉴定","Unidentified"));
+        if (canAttempt(item)) action(view,row,"identify",say("申请鉴定","Request appraisal"),()=>attempt(item));
       } else {
         const {name} = itemView(item);
         node(row,"span",item.type==="gear" ? `${name} × ${item.system.quantity}` : name);

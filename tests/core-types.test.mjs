@@ -136,10 +136,12 @@ it.each([true,false])("restores artwork and exact nonstandard dimensions, linked
   expect(t).toMatchObject({width:1,height:1.5,texture:{src:"icons/b.svg"}});
   expect(actor.img).toBe("icons/a.svg");expect(flags).toEqual({});
 });
-it("rejects a second scene, manual artwork conflicts and a refused token update",async()=>{
+it("allows an inactive scene copy, but rejects same-scene duplicates, artwork conflicts and a refused update",async()=>{
   const {t,scenes,actor}=scene();
   scenes.push({tokens:[{...t}]});
-  await expect(setPolymorph(t,shape)).rejects.toThrow("Conflict");scenes.pop();
+  t.parent.tokens.push({...t,id:"duplicate"});
+  await expect(setPolymorph(t,shape)).rejects.toThrow();
+  t.parent.tokens.pop();
   t.update.mockImplementationOnce(t.update.getMockImplementation()).mockResolvedValueOnce(undefined);
   await expect(setPolymorph(t,shape)).rejects.toThrow("Uncertain");
   expect(actor.img).toBe("icons/a.svg");expect(actor.system.activePolymorph).toBeNull();

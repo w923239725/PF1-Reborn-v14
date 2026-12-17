@@ -1,4 +1,5 @@
-import { checkGM, requireDirector, scope } from "../lab/authority";
+import { checkGM, requireDirector, scope, writerEpoch } from "../lab/authority";
+import { issuedSummon } from "../forms/batches";
 import { LabError } from "../lab/settlement";
 import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
@@ -14,9 +15,10 @@ import { timers, type Timed } from "../time/effects";
 import { carePatch, image, type Care } from "../depth/receipt";
 import { changeTrap, trapActor, type TrapStep } from "../core/hazard-store";
 import { writeHealth } from "../lab/health-write";
+import { inventoryUses, physicalUses, requireWholeGear, type PhysicalUses } from "../lab/capacity";
 
 export type Product = {recipe:Recipe;charges:number;dc?:number};
-export type Goods = {name:string;img:string;system:Record<string,unknown>};
+export type Goods = {name:string;img:string;system:Record<string,unknown>;flags?:{tradeGood?:true;techniqueUses?:PhysicalUses}};
 export interface Job {
   id:string;actor:string;name:string;recipe:Recipe;quote:Quote;reason:string;
   state:"queued"|"working"|"paused"|"complete"|"cancelled"|"failed";
@@ -37,7 +39,8 @@ export type Step = {actor:string} & (
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
 );
 export type Impact={hp:number;temp:number;stable:boolean;dead?:true};
-export type Identification={request:string;user:string;day:number;die:number;total:number};
+export type Identification={request:string;user:string;day:number;die:number;total:number} &
+  ({appraiserActorId:string;containerId:string;itemId:string}|{appraiserActorId?:never;containerId?:never;itemId?:never});
 export interface Entry {
   purpose?:"routine"|"identify"|"depth"|"camp"|"hazard";
   mask?:{key:string;dc:number;skill:"spellcraft"|"appraise";original:Goods;checks?:Identification[]};
@@ -50,7 +53,7 @@ export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
-  getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"|"formsV1"):string|null|undefined;
+  getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"|"formsV1"|"archives"|"corrections"):string|null|undefined;
   getFlag(scope:string,key:"combatPrivate"|"hazards"):Record<string,string>|undefined;
   update(data:Record<string,unknown>):Promise<unknown>;
 }
@@ -151,11 +154,20 @@ function normalized(system:object) {
 }
 export function goods(item:foundry.documents.Item):Goods {
   if (item.type!=="gear") throw fail();
-  return {name:item.name,img:item.img,system:normalized(item.toObject().system)};
+  const system=normalized(item.toObject().system);
+  const flags=goodsFlags({
+    tradeGood:item.getFlag?.(scope,"tradeGood")===true?true:undefined,
+    techniqueUses:inventoryUses(item)
+  });
+  return {name:item.name,img:item.img,system,...(flags && {flags})};
+}
+function goodsFlags(raw:Goods["flags"]):Goods["flags"] {
+  const tradeGood=raw?.tradeGood===true?true:undefined,techniqueUses=physicalUses(raw?.techniqueUses);
+  return tradeGood || techniqueUses?{...(tradeGood && {tradeGood}),...(techniqueUses && {techniqueUses})}:undefined;
 }
 // Earlier receipts predate the optional display fields. Never ignore a populated field.
 export function sameGoods(a:Goods|null,b:Goods|null) {
-  const image=(g:Goods|null)=>g && {...g,system:{contentId:"",summary:"",technique:null,
+  const image=(g:Goods|null)=>g && {name:g.name,img:g.img,flags:goodsFlags(g.flags),system:{contentId:"",summary:"",technique:null,
     identified:true,unidentifiedName:"",identifyDC:null,seal:"",fxPreset:null,
     sourceBook:null,sourcePack:"",sourcePage:"",...normalized(g.system)}};
   return equal(image(a),image(b));
@@ -169,11 +181,42 @@ export function quantityStep(a:Actor,id:string,delta:number,reserve="",release="
   if (!item || item.system.identified===false || item.system.equipped || (item.system.reserved??"")!==release) throw fail();
   const quantity=item.system.quantity+delta;
   if (!Number.isSafeInteger(quantity) || quantity<0 || quantity>1_000_000) throw fail();
+  if (delta<0) requireWholeGear(item,-delta);
   const before=goods(item);
   return {kind:"item",actor:a.id,id,before,after:{...before,system:{...before.system,quantity,reserved:reserve}}};
 }
 export function addGoods(actor:Actor,product:Goods):Step {
   return {kind:"item",actor:actor.id,id:foundry.utils.randomID(),before:null,after:product};
+}
+type ItemStep=Extract<Step,{kind:"item"}>;
+export function sealRoute(from:Actor,to:Actor) {
+  const loot=(a:Actor)=>(a.type==="loot" || a.type==="npc") && a.system.venue==="loot" && !a.hasPlayerOwner;
+  const pc=(a:Actor)=>a.type==="character" && a.system.venue!=="market" && !a.system.bond && !a.system.masterLink;
+  return !from.isToken && !to.isToken && (loot(from) && pc(to) || pc(from) && loot(to));
+}
+function sealOf(g:Goods|null) {
+  return g?.system.identified===false?g.system.seal:undefined;
+}
+function sealMove(steps:Step[],key:string,prior:ItemStep) {
+  const relevant=steps.filter((s):s is ItemStep=>s.kind==="item" && (sealOf(s.before)===key || sealOf(s.after)===key));
+  const [out,incoming]=relevant;
+  if (relevant.length!==2 || out.actor!==prior.actor || out.id!==prior.id || out.after!==null ||
+      incoming.before!==null || incoming.actor===out.actor || !sameGoods(out.before,prior.after) ||
+      !sameGoods(out.before,incoming.after)) throw fail();
+  return incoming;
+}
+export function sealCustody(log:Entry[],key:string) {
+  const index=log.findIndex(e=>e.phase==="done" && e.mask?.key===key);
+  const entry=log[index],initial=entry?.steps[0];
+  if (!entry?.mask || initial?.kind!=="item" || sealOf(initial.after)!==key) throw fail();
+  let step=initial;
+  for (const e of log.slice(index+1)) {
+    if (e.phase!=="done") continue;
+    if (e.reveal===key) throw fail();
+    if (e.steps.some(s=>s.kind==="item" && (sealOf(s.before)===key || sealOf(s.after)===key)))
+      step=sealMove(e.steps,key,step);
+  }
+  return {record:entry.mask,initial,step};
 }
 export function sold(actor:Actor,key:string) {
   const value=actor.getFlag(scope,`virtualSold.${sku.parse(key)}`)??0;
@@ -189,7 +232,8 @@ function impactToken(s:Extract<Step,{kind:"impact"}>) {
   requireDirector();
   const token=game.scenes.get(s.scene)?.tokens.get(s.token),actor=token?.actor;
   if (!token || !actor || actor.uuid!==s.uuid || token.actorId!==s.actor || token.actorLink!==s.linked ||
-      !token.actorLink && actor.hasPlayerOwner || [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===actor))) throw fail();
+      !token.actorLink && actor.hasPlayerOwner && !issuedSummon(token) ||
+      [...game.combats].some(c=>c.started && c.turns.some(p=>p.actor===actor))) throw fail();
   return {token,actor};
 }
 function matches(s:Step,after:boolean) {
@@ -241,7 +285,10 @@ function safeActors(steps:Step[]) {
     if (s.kind==="stock" && (!sku.safeParse(s.key).success || !Number.isSafeInteger(s.before) ||
         !Number.isSafeInteger(s.after) || s.before<0 || s.after<=s.before || s.after>1000000)) throw fail();
     if (s.kind==="spell" && !/^(bard|cleric|druid|paladin|ranger|sorcerer|wizard)-[0-9]$/.test(s.key)) throw fail();
-    if (s.kind==="item" && !/^[a-zA-Z0-9]{16}$/.test(s.id)) throw fail();
+    if (s.kind==="item") {
+      if (!/^[a-zA-Z0-9]{16}$/.test(s.id)) throw fail();
+      for (const g of [s.before,s.after]) if (g?.flags && !equal(g.flags,goodsFlags(g.flags)??{})) throw fail();
+    }
   }
 }
 function marker(e:Entry,index:number,reverse:boolean) {
@@ -321,12 +368,24 @@ async function apply(e:Entry,index:number,reverse:boolean) {
   }
   else {
     const value=reverse?s.before:s.after;
+    const flags=goodsFlags(value?.flags);
     applying=s;
     try {
       if (!value) saved=(await actor.deleteEmbeddedDocuments("Item",[s.id],{rebornLedger:true}))[0];
       else if (!actor.items.get(s.id)) saved=(await actor.createEmbeddedDocuments("Item",
-        [{...value,system:normalized(value.system),_id:s.id,type:"gear",flags:{[scope]:{financeStep:proof}}}],{keepId:true,rebornLedger:true}))[0];
-      else saved=await actor.items.get(s.id)!.update({...mark,name:value.name,img:value.img,"==system":normalized(value.system)},{rebornLedger:true});
+        [{name:value.name,img:value.img,system:normalized(value.system),_id:s.id,type:"gear",
+          flags:{[scope]:{...flags,financeStep:proof}}}],{keepId:true,rebornLedger:true}))[0];
+      else {
+        const item=actor.items.get(s.id)!;
+        const prior=goodsFlags((reverse?s.after:s.before)?.flags);
+        const patch:Record<string,unknown>={...mark,name:value.name,img:value.img,"==system":normalized(value.system)};
+        for (const k of ["tradeGood","techniqueUses"] as const) {
+          if (equal(item.getFlag?.(scope,k),flags?.[k]) ||
+              !prior?.[k] && !flags?.[k] && value.system.identified!==false) continue;
+          patch[`flags.${scope}.${flags?.[k]===undefined?"-=":""}${k}`]=flags?.[k]??null;
+        }
+        saved=await item.update(patch,{rebornLedger:true});
+      }
     } finally { applying=undefined; }
   }
   if (!saved || !landed(e,index,reverse)) throw new LabError("Uncertain");
@@ -427,10 +486,12 @@ function records(doc:Book) {
 }
 async function ledgerBook(create:boolean) {
   const doc=await book(create);
-  if (doc?.getFlag(scope,key)?.some(e=>e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard")) {
-    requireDirector();
+  const rows=doc?.getFlag(scope,key);
+  const director=rows?.some(e=>e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard");
+  if (director || rows?.some(e=>e.mask)) {
+    if (director) requireDirector();
     await restrictAssistant();
-    requireDirector();
+    if (director) requireDirector();
     if (existing()?.ownership.ASSISTANT!=="NONE") throw new LabError("Unavailable");
   }
   return doc;
@@ -453,9 +514,11 @@ export async function formRecord(value?:string|null) {
   requireDirector();
   return privateRecord("formsV1",value);
 }
-async function privateRecord(field:"passageV1"|"prepV1"|"auditV1"|"formsV1",value?:string|null) {
-  const doc=field==="auditV1" || field==="formsV1"?await restrictedBook(value!==undefined):await book(value!==undefined);
+async function privateRecord(field:"passageV1"|"prepV1"|"auditV1"|"formsV1"|"archives"|"corrections",value?:string|null) {
+  const epoch=writerEpoch();
+  const doc=field==="passageV1" || field==="prepV1"?await book(value!==undefined):await restrictedBook(value!==undefined);
   checkGM();
+  if (epoch!==writerEpoch()) throw new LabError("Conflict");
   const current=doc?.getFlag(scope,field)??null;
   if (value===undefined || value===current) return current;
   if (!doc) throw new LabError("Uncertain");
@@ -514,6 +577,49 @@ export async function combatPrivate(id?:string,value?:string) {
   }
   return doc?.getFlag(scope,"combatPrivate")??{};
 }
+
+export async function opsRecord(field:"archives"|"corrections",value?:string|null) {
+  requireDirector();
+  return privateRecord(field,value);
+}
+
+const recordId=/^[A-Za-z0-9]{16}$/;
+async function combatStore(combatId:string,create=false) {
+  requireDirector();
+  if (!recordId.test(combatId)) throw new LabError("Invalid");
+  const epoch=writerEpoch(),doc=await restrictedBook(create);
+  requireDirector();
+  if (epoch!==writerEpoch() || doc && existing()?.ownership.ASSISTANT!=="NONE") throw new LabError("Unavailable");
+  return doc;
+}
+
+// Card keys deliberately cannot be mistaken for immutable 32-character receipts.
+export async function cardRecords(combatId:string) {
+  const doc=await combatStore(combatId),prefix=`card_${combatId}_`;
+  const records:Record<string,string>={};
+  for (const [key,value] of Object.entries(doc?.getFlag(scope,"combatPrivate")??{})) {
+    if (!key.startsWith(prefix)) continue;
+    const id=key.slice(prefix.length);
+    if (!recordId.test(id) || typeof value!=="string") throw new LabError("Uncertain");
+    records[id]=value;
+  }
+  return records;
+}
+export async function saveCardRecord(combatId:string,messageId:string,value:string|null) {
+  if (!recordId.test(messageId)) throw new LabError("Invalid");
+  const doc=await combatStore(combatId,true),key=`card_${combatId}_${messageId}`;
+  if (!doc) throw new LabError("Uncertain");
+  await writeBook(doc,{[`flags.${scope}.combatPrivate.${value===null?"-=":""}${key}`]:value},
+    ()=>(doc.getFlag(scope,"combatPrivate")?.[key]??null)===value);
+}
+export async function pruneCombatPrivate(combatId:string) {
+  const doc=await combatStore(combatId);
+  if (!doc) return;
+  const keys=Object.keys(doc.getFlag(scope,"combatPrivate")??{})
+    .filter(k=>k.startsWith(combatId) && recordId.test(k.slice(16)));
+  if (keys.length) await writeBook(doc,Object.fromEntries(keys.map(k=>[`flags.${scope}.combatPrivate.-=${k}`,null])),
+    ()=>keys.every(k=>doc.getFlag(scope,"combatPrivate")?.[k]===undefined));
+}
 export function jobs(log:Entry[]) {
   const list=new Map<string,Job>();
   for (const e of log) if (e.phase==="done" && e.job) list.set(e.job.id,e.job);
@@ -544,8 +650,7 @@ function persist(doc:Book,log:Entry[]) {
   return writeBook(doc,{[`flags.${scope}.${key}`]:log},()=>equal(records(doc),log));
 }
 
-// The mask is bound to one actor/item. Keeping attempts on it avoids introducing
-// a new undoable transaction (undoing a reveal must not refund a failed check).
+// Attempts belong to the seal, not a document or an undoable transaction.
 export async function identifyInTurn(adjudicate:(log:Entry[])=>Promise<void>) {
   const doc=await restrictedBook(false);
   if (!doc) throw fail();
@@ -582,6 +687,16 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
         s.kind==="care" && (domain!=="camp" && domain!=="depth" || !!s.before.daily!==!!s.after.daily)) ||
         (e.mask || e.reveal) && domain!=="identify") throw fail();
     for (const s of e.steps) if (s.kind!=="stock" && s.kind!=="trap") assertInventory(account(s.actor));
+    if (domain!=="identify" || !e.mask && !e.reveal) {
+      const keys=new Set(e.steps.flatMap(s=>s.kind==="item"
+        ?[s.before,s.after].filter(g=>g?.system.identified===false).map(sealOf):[]));
+      for (const k of keys) {
+        if (domain!=="trade" || typeof k!=="string" || !/^[a-zA-Z0-9]{16}$/.test(k) ||
+            e.steps.length!==2) throw new LabError("Blocked");
+        const {step}=sealCustody(log,k),next=sealMove(e.steps,k,step);
+        if (!sealRoute(account(step.actor),account(next.actor))) throw new LabError("Blocked");
+      }
+    }
     for (const s of e.steps) if (s.kind==="item" && s.after) {
       const j=e.job;
       if (domain==="craft" && j?.state==="cancelled" && !j.hours && j.actor===s.actor &&

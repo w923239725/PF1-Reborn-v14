@@ -1,8 +1,11 @@
 import { z } from "zod";
-import { checkGM, scope, writer } from "../lab/authority";
+import { checkGM, currentRequest, scope, writer, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
+import { AmbiguousGear, limitedGear, movedUses, requireWholeGear } from "../lab/capacity";
+import { cn } from "../character/actor";
+import { appearance } from "../qol/appearance";
 import { disclosed, searchable } from "../library";
-import { assertInventory, assertNative, account, addGoods, commit, equal, goods, quantityStep, walletStep } from "./ledger";
+import { assertInventory, assertNative, account, addGoods, commit, equal, goods, quantityStep, sealRoute, walletStep } from "./ledger";
 import type { Draft, Step } from "./ledger";
 import { cp, gold, total } from "./pricing";
 import type { Actor } from "../character/actor";
@@ -11,7 +14,8 @@ import { confirm, esc } from "../spells/display";
 const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
 export const intent=z.strictObject({shop:id,buyer:id,item:id,quantity:z.int().min(1).max(1000000)});
 export type Intent=z.infer<typeof intent>;
-const order=intent.extend({price:cp,stock:z.int().positive(),name:z.string().max(256),revision:z.int().nonnegative()});
+const order=intent.extend({price:cp,stock:z.int().positive(),name:z.string().max(256),revision:z.int().nonnegative(),
+  tradeGood:z.literal(true).optional()});
 export type Order=z.infer<typeof order>;
 export const t=(k:string)=>game.i18n.localize(`Reborn.Economy.${k}`);
 export function tradable(item:foundry.documents.Item) {
@@ -35,9 +39,11 @@ function publicOrder(input:Intent,user:LabUser):Order {
   const item=shop.items.get(v.item);
   if (!item || item.type!=="gear" || !tradable(item) || item.system.equipped || item.system.reserved || item.system.quantity<v.quantity ||
       !item.testUserPermission(user,"OBSERVER")) throw new LabError("Conflict");
+  requireWholeGear(item,v.quantity);
   const price=cp.parse(item.system.price*v.quantity);
   if (!price || total(buyer.system.wallet)<price) throw new LabError("Blocked");
-  return order.parse({...v,price,stock:item.system.quantity,name:item.name,revision:item._stats.modifiedTime??0});
+  return order.parse({...v,price,stock:item.system.quantity,name:item.name,revision:item._stats.modifiedTime??0,
+    ...(item.getFlag(scope,"tradeGood")===true && {tradeGood:true})});
 }
 export function quoteTransfer(input:Intent) {
   if (!game.settings.get(scope,"economy")) throw new LabError("Blocked");
@@ -52,13 +58,24 @@ export function transfer(from:Actor,to:Actor,itemId:string,quantity:number,price
   assertInventory(from);assertInventory(to);
   if (from===to || from.id===to.id || !Number.isSafeInteger(quantity) || quantity<=0) throw new LabError("Invalid");
   cp.parse(price);
+  const item=from.items.get(itemId);
+  if (!item || item.type!=="gear") throw new LabError("Conflict");
+  if (item.system.identified===false) {
+    if (price || item.parent!==from || !sealRoute(from,to) || !id.safeParse(item.system.seal).success || item.system.equipped || item.system.reserved ||
+        item.system.quantity!==quantity) throw new LabError("Blocked");
+    const shell=goods(item);
+    return {steps:[{kind:"item",actor:from.id,id:itemId,before:shell,after:null},addGoods(to,shell)],
+      summary:`${from.name} → ${to.name} · ${appearance(item.system)} × ${quantity}`};
+  }
   const source=quantityStep(from,itemId,-quantity);
-  const item=from.items.get(itemId)!;
   if (!tradable(item)) throw new LabError("Blocked");
-  const value=goods(item);
+  const value=source.before!;
+  const techniqueUses=movedUses(item,to);
+  if (techniqueUses) source.after=null;
   const steps:Step[]=[source];
   if (price) steps.push(walletStep(to,-price),walletStep(from,price));
-  steps.push(addGoods(to,{...value,system:{...value.system,quantity,equipped:false,carried:true}}));
+  steps.push(addGoods(to,{...value,...(techniqueUses && {flags:{...value.flags,techniqueUses}}),
+    system:{...value.system,quantity,equipped:false,carried:true}}));
   return {steps,summary:`${from.name} → ${to.name} · ${item.name} × ${quantity} · ${gold(price)}`};
 }
 
@@ -78,7 +95,21 @@ export function split(from:Actor,players:Actor[]):Draft {
   const steps:Step[]=share?[walletStep(from,-share*players.length),...players.map(p=>walletStep(p,share))]:[];
   const lines=[`${from.name} → ${players.map(p=>p.name).join(", ")} · ${t("each")} ${gold(share)} · ${t("remainder")} ${value%players.length} cp`];
   for (const item of from.items) {
-    if (item.type!=="gear" || item.system.equipped || item.system.reserved || !item.system.quantity || !tradable(item)) continue;
+    if (item.type!=="gear" || item.system.equipped || item.system.reserved || !item.system.quantity) continue;
+    if (!tradable(item)) {
+      if (item.system.identified===false) lines.push(`${appearance(item.system)} · ${cn()?"密封物品请整件转交":"Sealed goods require a separate whole transfer"}`);
+      continue;
+    }
+    if (limitedGear(item)) {
+      if (players.length>1) {
+        if (item.system.quantity>1) throw new AmbiguousGear();
+        lines.push(`${item.name} · ${t("remainder")} 1`);
+        continue;
+      }
+      const {steps:moved,summary}=transfer(from,players[0],item.id,item.system.quantity,0);
+      steps.push(...moved);lines.push(summary);
+      continue;
+    }
     const n=Math.floor(item.system.quantity/players.length);
     lines.push(`${item.name} · ${t("each")} ${n} · ${t("remainder")} ${item.system.quantity%players.length}`);
     if (!n) continue;
@@ -92,6 +123,7 @@ export function split(from:Actor,players:Actor[]):Draft {
 
 function authenticated(m:LabMessage) {
   checkGM();
+  currentRequest(m);
   assertNative("trade");
   const user=m.author;
   if (!user || user.isGM || game.users.get(user.id)!==user || game.messages.get(m.id)!==m ||
@@ -123,7 +155,7 @@ export async function buy(value:Intent,reviewed?:Order) {
   if (!equal(original,quoteTransfer(value)) || writer()!==gm) throw new LabError("Conflict");
   if (game.user.isGM) return checkout(original);
   const sent=await foundry.documents.ChatMessage.create({whisper:[gm.id,game.user.id],
-    content:`<p>${esc(t("order"))} · ${esc(terms(original))}</p>`,flags:{[scope]:{purchase:original}}});
+    content:`<p>${esc(t("order"))} · ${esc(terms(original))}</p>`,flags:{[scope]:{purchase:original,writerEpoch:writerEpoch()}}});
   if (!sent) throw new LabError("Uncertain");
   ui.notifications.info(t("sent"));
 }

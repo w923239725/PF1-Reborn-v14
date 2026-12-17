@@ -1,5 +1,6 @@
 import { cn } from "../../character/actor";
 import { LabError } from "../../lab/settlement";
+import { AmbiguousGear } from "../../lab/capacity";
 import { applyAppearance } from "../../sdk/skin";
 import { watchContentPacks } from "../../governance/registry";
 import { copper, gold } from "../pricing";
@@ -42,6 +43,7 @@ function availability(row: Listing, sheet: Shelf, tab: Tab) {
 }
 
 function reason(error: unknown) {
+  if (error instanceof AmbiguousGear) return error.message;
   if (error instanceof LabError) {
     switch (error.code) {
       case "Conflict": return say("报价或库存已变化，请查看刷新后的货架。", "Price or stock changed. Check the refreshed shelf.");

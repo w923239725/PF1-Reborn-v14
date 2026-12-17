@@ -1,9 +1,10 @@
-import { checkGM, scope } from "../lab/authority";
+import { checkGM, scope, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
 import { row, type Row } from "./model";
 
 const name="rebornchronicle",collection=`world.${name}`,key="chronicleV1";
+const reviewId="ChronicleReview1",reviewKey="reviewV1";
 const ownership={PLAYER:"NONE",TRUSTED:"NONE",ASSISTANT:"NONE"};
 const capacity=128;
 interface Page {
@@ -37,6 +38,14 @@ function fullGM(user:LabUser) {
 export function authorize() {
   checkGM();
   if (!fullGM(game.user)) throw new LabError("Unavailable");
+}
+export function guardWriter() {
+  authorize();
+  const epoch=writerEpoch();
+  return ()=>{
+    authorize();
+    if (writerEpoch()!==epoch) throw new LabError("Conflict");
+  };
 }
 function verify(p:Pack) {
   authorize();
@@ -75,7 +84,7 @@ async function open(create:boolean) {
   }
 }
 function ids(pack:Pack) {
-  const ids=[...pack.index.keys()].sort();
+  const ids=[...pack.index.keys()].filter(id=>id!==reviewId).sort();
   if (ids.some(id=>!/^Chronicle\d{7}$/.test(id))) throw new LabError("Conflict");
   return ids;
 }
@@ -115,22 +124,27 @@ async function write(p:Pack,id:string,rows:Row[],existing?:Page) {
   verify(p);
   if (!doc || doc.id!==id || doc.getFlag(scope,key)!==data) throw new LabError("Uncertain");
 }
-export async function append(rows:Row[]) {
+export async function append(rows:Row[],guard=guardWriter()) {
+  guard();
   if (!rows.length) return;
   const pending=rows.map(r=>row.parse(r));
   const pack=await open(true);
+  guard();
   if (!pack) throw new LabError("Unavailable");
   const tail=ids(pack).at(-1);
   let n=tail?Number(tail.slice(9)):0;
   if (tail) {
     const current=await read(pack,tail);
+    guard();
     if (current.rows.length<capacity) await write(pack,tail,
       current.rows.concat(pending.splice(0,capacity-current.rows.length)),current.doc);
   }
   while (pending.length) {
+    guard();
     const id=`Chronicle${String(++n).padStart(7,"0")}`;
     await write(pack,id,pending.splice(0,capacity));
   }
+  guard();
 }
 async function pages() {
   const pack=await open(false);
@@ -142,8 +156,42 @@ async function pages() {
 export async function readAll() {
   return (await pages()).pages.flatMap(p=>p.rows);
 }
-export async function erase(selection:{rows:readonly Row[];revision:string}|string) {
+export async function readReview() {
+  const guard=guardWriter();
+  const pack=await open(false);
+  guard();
+  if (!pack?.index.has(reviewId)) return null;
+  const doc=await pack.getDocument(reviewId);
+  guard();
+  verify(pack);
+  const raw=doc?.id===reviewId && doc.getFlag(scope,reviewKey);
+  if (typeof raw!=="string") throw new LabError("Uncertain");
+  return raw;
+}
+export async function writeReview(raw:string,expected:string|null,guard:()=>void) {
+  guard();
+  const pack=await open(true);
+  guard();
+  if (!pack) throw new LabError("Unavailable");
+  const doc=pack.index.has(reviewId)?await pack.getDocument(reviewId):undefined;
+  guard();
+  verify(pack);
+  if (doc ? doc.id!==reviewId || doc.getFlag(scope,reviewKey)!==expected : expected!==null || pack.index.has(reviewId))
+    throw new LabError("Conflict");
+  const saved=doc?await doc.update({[`flags.${scope}.${reviewKey}`]:raw}):
+    await foundry.documents.JournalEntry.create({
+      _id:reviewId,name:reviewId,ownership:{default:0},flags:{[scope]:{[reviewKey]:raw}}
+    },{pack:collection,keepId:true});
+  guard();
+  verify(pack);
+  const stored=doc??saved as Page|undefined;
+  if (!saved || !stored || stored.id!==reviewId || stored.getFlag(scope,reviewKey)!==raw)
+    throw new LabError("Uncertain");
+}
+export async function erase(selection:{rows:readonly Row[];revision:string}|string,guard=guardWriter()) {
+  guard();
   const {pack,pages:all}=await pages();
+  guard();
   const rows=all.flatMap(p=>p.rows);
   if (typeof selection!=="string" && selection.revision!==digest(rows)) throw new LabError("Conflict");
   const selected=typeof selection==="string"?rows.filter(r=>r.ref===selection):selection.rows;
@@ -152,6 +200,7 @@ export async function erase(selection:{rows:readonly Row[];revision:string}|stri
   if (!pack || ids.size!==selected.length || encode(rows.filter(r=>ids.has(r.id)))!==encode([...selected]))
     throw new LabError("Conflict");
   for (const page of all) {
+    guard();
     const keep=page.rows.filter(r=>!ids.has(r.id));
     if (keep.length===page.rows.length) continue;
     if (page.doc.getFlag(scope,key)!==page.raw) throw new LabError("Conflict");
@@ -163,4 +212,5 @@ export async function erase(selection:{rows:readonly Row[];revision:string}|stri
       if (pack.index.has(page.doc.id)) throw new LabError("Uncertain");
     }
   }
+  guard();
 }

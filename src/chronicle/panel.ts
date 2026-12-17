@@ -1,8 +1,8 @@
-import { scope } from "../lab/authority";
+import { scope, writerEpoch } from "../lab/authority";
 import { applyAppearance } from "../sdk/skin";
 import { projection } from "./export";
 import { channels, type Filter, type Format, type Options, type Row, type View } from "./model";
-import { insert, load, options, remove, saveOptions } from "./service";
+import { chronicleReview, finishChronicleBatch, insert, load, options, remove, saveOptions } from "./service";
 import { authorize } from "./store";
 
 type Say = (zh: string, en: string) => string;
@@ -38,6 +38,7 @@ export async function openChronicle(): Promise<void> {
     return;
   }
   if (active) return;
+  const epoch=writerEpoch();
   const lifetime = active = new AbortController();
   const { signal } = lifetime;
   let dialog: foundry.applications.api.DialogV2 | undefined;
@@ -62,8 +63,11 @@ export async function openChronicle(): Promise<void> {
   };
   const guard = () => {
     if (signal.aborted) return false;
-    try { authorize(); return true; }
+    try { authorize(); if (writerEpoch()===epoch) return true; }
     catch { close(); ui.notifications.warn(denied); return false; }
+    close();
+    ui.notifications.warn(denied);
+    return false;
   };
   const theme = () => {
     if (!root || signal.aborted) return;
@@ -353,7 +357,15 @@ function mount(
       "The complete backup ignores filters and includes private content. Store it securely. Public previews never delete private entries; summaries count and delete their selected source entries.")),
     confirmation
   );
-  root.append(capture, manual, slicing, status);
+  const review = group(say("待核对与撤回", "Pending review & withdrawals"));
+  const reviewRows = el("div");
+  reviewRows.setAttribute("data-chronicle-review", "");
+  const reviewFailure = say("待核对状态不可读；请刷新核对，不要重复录入。", "Review status unavailable. Refresh before entering anything again.");
+  review.append(hint(say(
+    "未确认批次暂不导出。核对原 GM、代际及写入状态后，可补记缺失行；已撤回的记录不会补记。",
+    "Unconfirmed batches are excluded from exports. After checking the original GM, epoch, and write statuses, confirm the missing entries. Withdrawn entries will not be restored."
+  )), button("review", say("刷新待核对", "Refresh review"), () => void run(reviewFailure, refreshReview)), reviewRows);
+  root.append(capture, manual, review, slicing, status);
   signal.addEventListener("abort", () => {
     preview = undefined;
     chapters = [];
@@ -379,7 +391,7 @@ function mount(
   function sync() {
     root.setAttribute("aria-busy", String(working));
     capture.disabled = working || !saved;
-    manual.disabled = slicing.disabled = working;
+    manual.disabled = slicing.disabled = review.disabled = working;
     save.disabled = !saved || !toggles.some(({ key, node }) => node.checked !== saved?.[key]);
     add.disabled = !text.value.trim();
     clearChapters.disabled = !chapter.selectedOptions.length;
@@ -401,6 +413,39 @@ function mount(
       busy(false);
       if (!signal.aborted) sync();
     }
+  }
+
+  async function refreshReview() {
+    reviewRows.replaceChildren();
+    const data=await chronicleReview();
+    if (!guard()) return;
+    const states:Record<string,string>={
+      written:say("已写","Written"),unwritten:say("未写","Unwritten"),
+      withdrawn:say("已撤回","Withdrawn"),conflict:say("冲突","Conflict")
+    };
+    if (!data.pending.length && !data.withdrawals.length)
+      reviewRows.append(hint(say("暂无待核对项。","Nothing pending review.")));
+    for (const batch of data.pending) {
+      const box=el("details");
+      box.append(el("summary", `${batch.id} · GM ${batch.gm} · ${batch.epoch}${batch.durable?"":` · ${say("仅本窗口","This window only")}`}`));
+      const list=el("ul");
+      for (const r of batch.entries) list.append(el("li",`${r.id}${r.ref?` · ${r.ref}`:""} · ${states[r.status]}`));
+      const confirmWrite=button("verify-batch",say("确认并补记缺失行", "Confirm & write missing entries"),()=>void run(
+        reviewFailure, async()=>{
+          clearPreview();
+          await finishChronicleBatch(batch.id);
+          if (!guard()) return;
+          await refreshReview();
+          if (guard()) feedback(say("该批次已核对。","Batch reconciled."));
+        }
+      ));
+      confirmWrite.disabled=batch.entries.some(r=>r.status==="conflict");
+      box.append(list,confirmWrite);
+      reviewRows.append(box);
+    }
+    for (const r of data.withdrawals) reviewRows.append(hint(`${r.ref} · GM ${r.gm} · ${r.epoch} · ${say(
+      "已停止导出，旧行尚待清除。","Suppressed from export; stale rows still need removal."
+    )}`));
   }
 
   function showChapters(keepMissing = true) {

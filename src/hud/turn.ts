@@ -3,6 +3,7 @@ import { itemView, readableItem } from "../content/view";
 import { checkGM, scope, writer } from "../lab/authority";
 import { canReact, disabled, effects, history, member, opportunities, pending, statuses, undoCandidate } from "../lab/battle-state";
 import { interrupt } from "../lab/clock";
+import { requestSequence, sendIntent } from "../lab/intents";
 import { declare } from "../lab/combat";
 import { initiative, resumeReady, undoLast } from "../lab/options";
 import { readyForPrivate } from "../lab/private-events";
@@ -126,9 +127,17 @@ export function economy(view:Focus):Tile[] {
 
 export function controls(view:Focus):Tile[] {
   const {turn,gm}=view;
-  if (!turn || !gm) return [];
+  if (!turn) return [];
   const c=turn.combat,p=member(c,c.combatant!.id),window=interrupt(c,p.id);
   const rows:Tile[]=[];
+  if (!gm) {
+    if (window) return [];
+    return [
+      {key:"end",name:label("end"),icon:"next",hint:label("endConfirm"),run:()=>sendIntent(turn.actor,{kind:"end"})},
+      {key:"delay",name:label("delay"),icon:"delay",hint:turnText("delay"),run:()=>requestSequence(turn,"delay")},
+      {key:"ready",name:label("ready"),icon:"ready",hint:turnText("readyHint"),run:()=>requestSequence(turn,"ready")}
+    ];
+  }
   if (window) rows.push({key:"resume",name:turnText("Resume"),icon:"next",hint:turnText("resumeHint"),run:()=>resumeReady(turn)});
   else {
     rows.push({key:"end",name:label("end"),icon:"next",hint:label("endConfirm"),run:async()=>{

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Actor, designated } from "../character/actor";
-import { changeForm, recoverForm, restoreDetached } from "../core/forms";
+import { changeForm, formProjection, recoverForm, restoreDetached, type FormBackup } from "../core/forms";
 import { ensureSettled, formRecord } from "../economy/ledger";
 import { report, requireDirector, scope } from "../lab/authority";
 import { events, pending, undoCandidate, type Combat } from "../lab/battle-state";
@@ -16,6 +16,7 @@ export const wildKey="crb-wild-shape";
 const batch=z.strictObject({
   id,scene:id,origin:id,actor:id,user:id,phase:z.enum(["building","committing","active","clearing","reversing","released","refunded"]),
   placing:id.optional(),
+  request:id.optional(),
   combat:id.optional(),anchor:id.optional(),round:z.int().optional(),turn:z.int().optional(),time:z.number(),
   debit:z.strictObject({id,book:z.enum(classes),level:z.int().min(1).max(9),spell:z.string()}).optional(),
   wild:z.strictObject({day:z.number().nullable(),before:z.int().nonnegative(),existed:z.boolean()}).optional(),
@@ -43,9 +44,12 @@ export function issuedSummon(t:LabToken) {
     t.actorId===receipt.template.id && game.actors.get(t.actorId)===receipt.template &&
     t.getFlag(scope,"summonBatchId")===receipt.batch && receipt.template.getFlag(scope,"summonBatchId")===receipt.batch;
 }
-export async function batches():Promise<Batch[]> {
+async function readRows():Promise<Batch[]> {
   const data=await formRecord();
-  const rows=data?log.parse(JSON.parse(data)):[];
+  return data?log.parse(JSON.parse(data)):[];
+}
+export async function batches():Promise<Batch[]> {
+  const rows=await readRows();
   for (const b of rows) trust(b);
   return rows;
 }
@@ -53,6 +57,41 @@ export async function save(rows:Batch[]) {
   requireDirector();
   await formRecord(rows.length?JSON.stringify(log.parse(rows)):null);
   for (const b of rows) trust(b);
+}
+export async function summonProgress(actor:string,user:LabUser,key:{batch:string}|{request:string},verify:()=>void) {
+  requireDirector();
+  // formRecord can repair legacy assistant permissions. A status request must never trigger that repair.
+  const pack=game.packs.get("world.rebornledger");
+  if (!pack) return;
+  if (pack.ownership?.ASSISTANT!=="NONE") throw new LabError("Unavailable");
+  const rows=await readRows();
+  verify();
+  const a=game.actors.get(actor);
+  if (!a || a.system.secret || a.prototypeToken.hidden || game.users.get(user.id)!==user ||
+      !user.active || !a.testUserPermission(user,"OWNER")) throw new LabError("Blocked");
+  const b=rows.find(b=>b.actor===actor && b.user===user.id && ("batch" in key?b.id===key.batch:b.request===key.request));
+  const scene=b && game.scenes.get(b.scene);
+  if (!b?.template || !scene || b.phase!=="active" || (!user.isGM && !scene.testUserPermission(user,"OBSERVER"))) return;
+  if (!b.tokens.every(k=>{
+    const t=scene.tokens.get(k);
+    return t && ownedToken(b,t) && !t.hidden && !t.actor?.system.secret && t.actor?.testUserPermission(user,"OWNER");
+  })) return;
+  return {count:b.count,placed:b.tokens.length};
+}
+export async function moveFormBatch(actor:string,form:FormBackup,from:LabToken,to:{scene:string;token:string},checkOnly=false) {
+  requireDirector();
+  const key=form.form.source.split(":").at(-1)!;
+  if (!form.form.mechanics && !id.safeParse(key).success) return;
+  const rows=await batches(),b=rows.find(b=>b.id===key && b.actor===actor);
+  if (!b || b.phase!=="active" || b.template || b.placing || b.round!==undefined ||
+      !(b.scene===from.parent.id && b.origin===from.id || b.scene===to.scene && b.origin===to.token))
+    throw new LabError("Conflict");
+  if (checkOnly && (b.scene!==from.parent.id || b.origin!==from.id)) throw new LabError("Conflict");
+  if (checkOnly || b.scene===to.scene && b.origin===to.token) return;
+  // The absolute deadline, debit and original combat/event identity are unchanged.
+  b.scene=to.scene;
+  b.origin=to.token;
+  await save(rows);
 }
 export function expired(b:Batch) {
   if (b.round===undefined) return game.time.worldTime>=b.time;
@@ -65,7 +104,7 @@ function canResume(b:Batch) {
   return !b.placing && ![...game.combats].some(c=>(!expiredOwner || c.id!==expiredOwner) &&
     c.turns.some(p=>b.template
       ? (p.token?.parent.id??p.sceneId)===b.scene && b.tokens.includes(p.token?.id??p.tokenId??"")
-      : (p.actor?.id??p.actorId)===b.actor));
+      : (p.actor?.id??p.actorId)===b.actor && (p.token?.parent.id??p.sceneId??c.scene?.id??b.scene)===b.scene));
 }
 // A combat ID records where the cast was made, not how its duration is measured.
 function canSettle(b:Batch) {
@@ -198,7 +237,7 @@ export async function clearBatch(rows:Batch[],b:Batch,undo=false,mode:"clock"|"b
       if (game.actors.get(template.id)) throw new LabError("Uncertain");
     }
   } else if (!released && a) {
-    const t=game.scenes.get(b.scene)?.tokens.get(b.origin);
+    const t=formProjection(a)??(!a.getFlag(scope,"formBackup")?game.scenes.get(b.scene)?.tokens.get(b.origin):undefined);
     if (t?.actor===a && t.getFlag(scope,"formPending")) await recoverForm(t);
     if (a.system.activePolymorph?.source.split(":").at(-1)===b.id) {
       if (t?.actor===a && t.actorLink) await changeForm(t,null,reverse?b:undefined);
@@ -229,7 +268,13 @@ export function initExpiry() {
   let timer:ReturnType<typeof setTimeout>,tries=0;
   const resume=()=>queue();
   const run=async()=>{
-    const rows=await batches();
+    let rows:Batch[];
+    try {rows=await batches();}
+    catch (error) {
+      // A concurrent private journal write can delay this read. Never retry a partially executed cleanup.
+      if (error instanceof LabError && error.code==="Pending" && ++tries<8) return queue(true);
+      throw error;
+    }
     for (const b of [...rows]) {
       const combat=b.combat && [...game.combats].find(c=>c.id===b.combat);
       // A public projection cannot establish whether a private form committed.

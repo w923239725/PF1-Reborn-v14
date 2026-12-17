@@ -403,7 +403,7 @@ declare const game: {
   socket: { connected: boolean };
   i18n: { lang: string; localize(key: string): string; format(key: string, data: Record<string, unknown>): string };
   settings: {
-    storage:{get(scope:"world"):{getSetting(key:"core.time"):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
+    storage:{get(scope:"world"):{getSetting(key:string):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
     settings:Map<string,unknown>;
     get(scope:string,key:keyof typeof import("./preferences").chronicleSettings):boolean;
     set(scope:string,key:keyof typeof import("./preferences").chronicleSettings,value:boolean):Promise<unknown>;
@@ -462,6 +462,7 @@ declare const ui: {
 declare const Hooks: {
   on(event:"createChatMessage",callback:(message:LabMessage,options:unknown,userId:string)=>void):void;
   on(event:"createToken"|"deleteToken",callback:(token:LabToken)=>void):void;
+  on(event:"createActor"|"deleteActor",callback:(actor:foundry.documents.Actor)=>void):void;
   on(event:"renderApplicationV2"|"renderDialogV2",callback:(app:unknown,html:HTMLElement)=>void):void;
   on(event:"closeApplicationV2",callback:(app:object)=>void):void;
   on(event:"renderSceneConfig",callback:(app:{document:LabScene},html:HTMLElement)=>void):void;
@@ -483,7 +484,7 @@ declare const Hooks: {
     "deleteCombat" | "updateWorldTime" | "deleteToken" | "deleteScene" | "deleteActor" | "createUser" | "updateUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
   on(event:"createSetting"|"updateSetting"|"deleteSetting",callback:(setting:{key:string})=>void):void;
   on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
-  on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|
+  on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|"ready"|"updateUser"|"canvasReady"|
     "createCombat"|"collapseSidebar"|"renderSidebar"|"renderHotbar"|"updateActorDelta",callback:()=>void):void;
   on(event:"updateJournalEntry",callback:(doc:{id:string;pack?:string;getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined})=>void):void;
   on(event:"updateWorldTime",callback:(time:number,delta:number,options?:{rebornClock?:boolean})=>void):void;

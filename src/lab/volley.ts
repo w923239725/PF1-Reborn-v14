@@ -10,11 +10,14 @@ import type { Grant } from "../spells/engine";
 import { confirm } from "../spells/display";
 import { battleSignal, localDice } from "../lifecycle";
 import { attackFacts, breakdown } from "./attack";
-import { costFor, signature, start } from "./battle";
+import { costFor, start } from "./battle";
 import { hitChange } from "./battle-ledger";
-import { disabled, events, statuses, tactics, type Event, type Participant } from "./battle-state";
+import { disabled, events, member, statuses, tactics, type Combat, type Event, type Participant } from "./battle-state";
 import { attackDefense, trackHit } from "../defense/resolution";
-import { say, submit, type Edit, type Line } from "./cards";
+import { obscurity, smiteDefense, targetBonuses } from "../defense/state";
+import { healthState, profile as healthProfile } from "../depth/health";
+import { changeHP, snapshot as vitals } from "../depth/rules";
+import { cardStamp, say, submit, type Edit, type Line, type Proposal } from "./cards";
 import { verdict } from "./outcomes";
 import { grapple, veil } from "./relations";
 import { rollAttack } from "./rolls";
@@ -23,7 +26,7 @@ import { rangedAttack, requireLine } from "./space";
 import type { ActiveTurn } from "./turn";
 
 interface Strike {scheme?:Scheme;offset:number;extra?:boolean}
-interface Rolled extends Strike {p:Participant;facts:AttackFacts;trip?:AttackFacts}
+interface Rolled extends Strike {p:Participant;facts:AttackFacts;trip?:AttackFacts;rolls?:string}
 export function routine(source:Participant,id:string,full:boolean,extra:boolean):Strike[] {
   const bag=loadout.parse(source.actor.system.loadout);
   const scheme=bag.profiles.find(s=>s.id===id);
@@ -44,26 +47,56 @@ function available(u:Use|undefined,prior:Use[]) {
   return u.amount?u:undefined;
 }
 
+function originalDice(f:AttackFacts) {
+  const pool=f.pool;
+  return [`d20 ${f.die}`,pool && `Confirm d20 ${pool.confirmation}`,f.percentile && `d100 ${f.percentile}`,
+    ...(pool?.groups.map(group=>`[${group.join(", ")}]`)??[]),pool?.extra.length && `Extra [${pool.extra.join(", ")}]`,
+    ...(pool?.components?.map(group=>`[${group.join(", ")}]`)??[]),f.bane && `Bane [${f.bane.join(", ")}]`,
+    ...(Object.entries(f.mirror?.rolls??{}).map(([n,die])=>`Image d${Number(n)+1} ${die}`))].filter(Boolean).join(" · ");
+}
+
+const grounded=(state:ReturnType<typeof healthState>)=>["unconscious","dead","dying","stable"].includes(state);
+
+function falls(p:Participant,hp:number,nonlethal:number) {
+  const a=p.actor;
+  if (!a.system.survival) return hp<0;
+  const next=vitals(a);
+  changeHP(next,hp-next.hp);
+  next.nonlethal+=nonlethal;
+  return grounded(healthProfile(a,next).status);
+}
+
 // Replay the original dice against a local copy of resource pools, never the documents.
 export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new Set<string>(),earlier:Event[]=[]) {
-  const balances=new Map<string,{p:Participant;value:number;temp:number}>();
+  const balances=new Map<string,{p:Participant;value:number;temp:number;nonlethal:number;fallen:boolean}>();
   const uses:Use[]=[],lines:Line[]=[];
   const hits=new Map<string,ReturnType<typeof resolveAttack>[]>();
   const trips=new Set<string>();
   const spentDefense:Pick<Event,"imageHits"|"smites">={};
   const images=earlier.flatMap(e=>e.imageHits??[]),smites=new Set(earlier.flatMap(e=>e.smites??[]));
+  let stopped=false;
   for (const [i,row] of rows.entries()) {
     const {p,scheme,offset}=row;
+    const extra=row.extra?say("（额外一击）"," (extra attack)"):"";
+    const title=`${scheme?.name??say("攻击","Attack")}${extra} ${offset>=0?"+":""}${offset} → ${p.token.name}`;
+    const rolls=row.rolls??originalDice(row.facts);
+    const hp=balances.get(p.id)??{p,value:p.actor.system.hp.value,temp:p.actor.system.hp.temp,nonlethal:0,
+      fallen:p.defeated || grounded(healthState(p.actor))};
+    if (stopped || hp.fallen) {
+      stopped=true;
+      lines.push({label:title,target:p.id,damage:0,rolls,manual:true,
+        detail:say("剩余击需手裁，保留原骰。","Remaining strikes require manual adjudication. Keep the original dice.")});
+      continue;
+    }
     const f=structuredClone(row.facts);
     if (f.mirror) {
       const key=f.mirror.key;
       f.mirror.count-=images.filter(k=>k===key).length;
-      if (!f.mirror.count) delete f.mirror;
+      if (f.mirror.count<=0) delete f.mirror;
     }
     if (f.firstSmite && smites.has(f.firstSmite.key)) delete f.firstSmite;
     const down=prone.has(p.id) || trips.has(p.id) || f.tactics?.targetProne;
     if (down && f.tactics) f.tactics.targetProne=true;
-    const hp=balances.get(p.id)??{p,value:p.actor.system.hp.value,temp:p.actor.system.hp.temp};
     f.sheetTemp=hp.temp;
     const spent=prior.concat(uses);
     f.guidance=available(f.guidance,spent);
@@ -76,8 +109,7 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
       precisionImmune:edit.precisionImmune,criticalImmune:edit.criticalImmune,damage:edit.damage??null});
     if (!result.hit && !edit.skip && edit.damage!==undefined) throw new LabError("InvalidRoll");
     const damage=edit.skip?0:result.override??result.automatic;
-    const extra=row.extra?say("（额外一击）"," (extra attack)"):"";
-    const label=`${scheme?.name??say("攻击","Attack")}${extra} ${offset>=0?"+":""}${offset} → ${p.token.name} · ${edit.skip?say("无效","Ignored"):verdict({hit:result.hit,critical:result.confirmation?.hit})}`;
+    const label=`${title} · ${edit.skip?say("无效","Ignored"):verdict({hit:result.hit,critical:result.confirmation?.hit})}`;
     if (!edit.skip) {
       trackHit(spentDefense,result);
       if (result.imageHit) images.push(result.imageHit);
@@ -86,14 +118,17 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
       const absorbed=Math.min(hp.temp,result.loss);
       hp.temp-=absorbed;
       hp.value-=result.loss-absorbed;
+      if (result.minimumNonlethal) hp.nonlethal++;
+      if (result.loss>absorbed || result.minimumNonlethal) hp.fallen=falls(p,hp.value,hp.nonlethal);
+      if (hp.fallen) stopped=true;
       balances.set(p.id,hp);
       hits.set(p.id,[...(hits.get(p.id)??[]),result]);
     }
     const detail=[...breakdown(result).children].map(n=>n.textContent).join("\n");
-    lines.push({label,target:p.id,damage,detail:`${detail}\nHP → ${hp.value} · ${say("临时","Temp")} ${hp.temp}`,success:!edit.skip && result.hit,
+    lines.push({label,target:p.id,damage,rolls,detail:`${detail}\nHP → ${hp.value} · ${say("临时","Temp")} ${hp.temp}`,success:!edit.skip && result.hit,
       precisionImmune:edit.precisionImmune??f.components?.precisionImmune,criticalImmune:edit.criticalImmune??f.criticalImmune});
     const line=lines[i];
-    if (!line.success || !row.trip || down) continue;
+    if (!line.success || !row.trip || down || hp.fallen) continue;
     line.trip=true;
     const trip=structuredClone(row.trip);
     line.tripConceal=!!trip.tactics?.conceal;
@@ -116,9 +151,8 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
     }
   }
   const changes=[...balances.values()].flatMap(h=>{
-    const nonlethal=hits.get(h.p.id)!.filter(r=>r.minimumNonlethal).length;
-    const d=hitChange(h.p,h,nonlethal);
-    return d.hp || d.temp || nonlethal?[d]:[];
+    const d=hitChange(h.p,h,h.nonlethal);
+    return d.hp || d.temp || h.nonlethal?[d]:[];
   });
   const results=Object.fromEntries([...hits].map(([id,group])=>[id,{
     hit:group.some(r=>r.hit),critical:group.some(r=>r.confirmation?.hit),
@@ -129,59 +163,138 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
   return {uses,changes,results,lines,trips,...spentDefense};
 }
 
-export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean) {
-  const c=turn.combat;
+function strikeOrder(c:Combat,source:Participant,targets:Participant[],id:string,full:boolean) {
   if (source.id!==c.combatant?.id || disabled(c,source) || !targets.length ||
-      targets.some(t=>t.actor.uuid===source.actor.uuid || t.defeated || !t.token.object?.isVisible)) throw new LabError("Manual");
+      targets.some(t=>t.actor.uuid===source.actor.uuid)) throw new LabError("Manual");
   const strikes=routine(source,id,full,stacked(bonuses(c,source),"extraAttack")>0);
   if (grapple(c,source.id) && strikes.some(s=>s.scheme?.style==="twoHanded" || s.scheme?.style==="bow")) throw new LabError("Blocked");
   if (targets.length>strikes.length) throw new LabError("Manual");
-  const expected=signature(turn);
+  return strikes;
+}
+
+function shot(c:Combat,source:Participant,p:Participant,{scheme,offset,extra}:Strike) {
+  if (p.defeated || !p.token.object?.isVisible) throw new LabError("Manual");
+  requireLine(source.token,p.token);
+  const actor=scheme && scheme.id!==selected(source.actor)?.id?
+    source.actor.clone({[source.actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):source.actor;
+  if (selected(actor)?.id!==scheme?.id) throw new LabError("Conflict");
+  const from={...source,id:source.id,actor,token:source.token};
+  const profile=damageProfile(actor,bonuses(c,from),rangedAttack(source.token,p.token,scheme));
+  if (!profile.count) throw new LabError("Manual");
+  return {p,from,scheme,offset,profile,extra};
+}
+
+type Shot=ReturnType<typeof shot>;
+type Rolls=Awaited<ReturnType<typeof rollAttack>>;
+function shotFacts(c:Combat,{p,from,offset,profile}:Shot,rolls:Rolls,revealed:boolean) {
+  const facts=attackFacts({rolls},from.actor,p.actor,"normal","physical",p.token,profile);
+  if (!facts.percentile) throw new LabError("InvalidRoll");
+  facts.tactics=tactics(c,from,p,facts.percentile);
+  facts.base+=offset;
+  applyMagic(c,from,p,facts,revealed);
+  return facts;
+}
+
+function tripFacts(c:Combat,{p,from,scheme}:Shot,facts:AttackFacts,revealed:boolean) {
+  if (!scheme?.trip || !facts.tactics || facts.tactics.ranged || facts.tactics.targetProne) return;
+  const cmb=from.actor.system.attack.cmb,cmd=p.actor.system.defenses.maneuver;
+  if (cmb==null || cmd==null) throw new LabError("Manual");
+  const trip:AttackFacts={mode:"maneuver",base:cmb,ac:cmd,die:1,marked:facts.marked,markedMorale:facts.markedMorale,
+    morale:from.actor.system.attack.morale,tactics:tactics(c,from,p,facts.tactics.percentile)};
+  applyMagic(c,from,p,trip,revealed);
+  return trip;
+}
+
+// Recompute the same defense pipeline without calling its die supplier.
+function replayDefense(c:Combat,{from,p}:Shot,f:AttackFacts,original:AttackFacts|undefined,prior:number) {
+  const {conceal,mirror}=obscurity(c,from,p,statuses(c,from.id).has("blind"));
+  if (f.tactics) f.tactics.conceal=conceal;
+  const ac=smiteDefense(c,from,p);
+  if (ac) {
+    f.ac+=ac;
+    (f.notes??=[]).push(`${say("制裁偏斜","Smite deflection")} · ${f.mode==="maneuver"?"CMD":"AC"} +${ac}`);
+  }
+  if (f.mode==="maneuver") return;
+  const bonus=targetBonuses(c,from,p);
+  if (bonus.notes.length) {
+    f.base+=bonus.attack;
+    (f.notes??=[]).push(...bonus.notes);
+    if (f.pool) f.pool.profile.flat+=bonus.damage;
+    if (bonus.smite) {
+      if (f.components) f.components.ignoreDR=true;
+      if (f.guard?.type==="physical") f.guard.amount=0;
+      if (bonus.first) f.firstSmite={key:bonus.smite,amount:bonus.first};
+    }
+    if (bonus.bane) {
+      if (!original?.bane) throw new LabError("Manual");
+      if (f.components) f.components.enhancement+=2;
+      f.bane=original.bane;
+    }
+  }
+  if (mirror) {
+    const saved=original?.mirror;
+    if (saved?.key!==mirror.key) throw new LabError("Manual");
+    for (let n=mirror.count;n>=Math.max(1,mirror.count-prior);n--)
+      if (!saved.rolls[n]) throw new LabError("Manual");
+    f.mirror={...mirror,rolls:saved.rolls};
+  }
+}
+
+export async function volley(turn:ActiveTurn,source:Participant,targets:Participant[],id:string,full:boolean,requireApproval=false) {
+  const c=turn.combat;
+  const strikes=strikeOrder(c,source,targets,id,full);
   const base=start(turn,source,targets,full?"series":"strike");
+  const targetIds=targets.map(p=>p.id);
+  const expected=cardStamp(turn,source.id,targetIds,base.request);
   const cost=costFor(turn,source,base,full?"full":"standard");
   if (veil(c,source.id)==="invisible") {
     if (!await confirm(say("破隐","Reveal"),game.i18n.localize("Reborn.Battle.breakAttack"))) return;
     base.reveal=true;
   }
-  const shots=strikes.map(({scheme,offset,extra},i)=>{
-    const p=targets[i%targets.length];
-    requireLine(source.token,p.token);
-    const actor=scheme && scheme.id!==selected(source.actor)?.id?
-      source.actor.clone({[source.actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):source.actor;
-    if (selected(actor)?.id!==scheme?.id) throw new LabError("Conflict");
-    const from={...source,id:source.id,actor,token:source.token};
-    const profile=damageProfile(actor,bonuses(c,from),rangedAttack(source.token,p.token,scheme));
-    if (!profile.count) throw new LabError("Manual");
-    return {p,from,scheme,offset,profile,extra};
-  });
+  const shots=strikes.map((strike,i)=>shot(c,source,targets[i%targets.length],strike));
   battleSignal(c,base,"actionDeclared");
-  const rolled:Rolled[]=[];
-  for (const {from,p,scheme,offset,profile,extra} of shots) {
+  const original:(Rolled & {dice:Rolls})[]=[];
+  for (const current of shots) {
+    const {from,p,scheme,offset,profile,extra}=current;
     const rolls=await rollAttack("normal",from.actor,p.token,profile);
     localDice(rolls[0]);
-    const facts=attackFacts({rolls},from.actor,p.actor,"normal","physical",p.token,profile);
-    if (!facts.percentile) throw new LabError("InvalidRoll");
-    facts.tactics=tactics(c,from,p,facts.percentile);
-    facts.base+=offset;
-    applyMagic(c,from,p,facts,!!base.reveal && rolled.length>0);
-    await attackDefense(c,from,p,facts,rolled.filter(row=>row.p.id===p.id).length);
-    let trip:AttackFacts|undefined;
-    if (scheme?.trip && !facts.tactics.ranged && !facts.tactics.targetProne) {
-      const cmb=from.actor.system.attack.cmb,cmd=p.actor.system.defenses.maneuver;
-      if (cmb==null || cmd==null) throw new LabError("Manual");
-      trip={mode:"maneuver",base:cmb,ac:cmd,die:1,marked:facts.marked,markedMorale:facts.markedMorale,
-        morale:from.actor.system.attack.morale,tactics:tactics(c,from,p,facts.percentile)};
-      applyMagic(c,from,p,trip,!!base.reveal);
-      await attackDefense(c,from,p,trip);
-    }
-    rolled.push({p,scheme,offset,facts,extra,trip});
+    const facts=shotFacts(c,current,rolls,!!base.reveal && original.length>0);
+    await attackDefense(c,from,p,facts,original.filter(row=>row.p.id===p.id).length);
+    const trip=tripFacts(c,current,facts,!!base.reveal);
+    if (trip) await attackDefense(c,from,p,trip);
+    original.push({p,scheme,offset,facts,extra,trip,dice:rolls,rolls:originalDice(facts)});
   }
   battleSignal(c,base,"actionRolled");
   const title=`${source.token.name} · ${say(full?"全力攻击":"攻击",full?"Full attack":"Strike")}`;
-  await submit(turn,expected,{title,cost,attack:true,size:rolled.length,build:(first,count,edits)=>{
-    const log=first?events(c):[];
+  function written() {
+    const log=events(c);
     const ref=log.find(e=>e.id===base.id)?.card?.id;
-    const earlier=ref?log.filter(e=>e.card?.id===ref && e.phase==="done"):[];
+    return ref?log.filter(e=>e.card?.id===ref && e.phase==="done"):[];
+  }
+  const plan=(rolled:Rolled[],rebasedAt=0):Proposal=>({title,cost,attack:true,size:rolled.length,requireApproval,request:base.request,
+    refresh:live=>{
+      if (live.combat!==c) throw new LabError("StaleTurn");
+      const current=member(c,source.id),fresh=targetIds.map(id=>member(c,id));
+      const order=strikeOrder(c,current,fresh,id,full);
+      if (order.length!==strikes.length || order.some((s,i)=>s.scheme?.id!==strikes[i].scheme?.id ||
+          s.offset!==strikes[i].offset || s.extra!==strikes[i].extra)) throw new LabError("Manual");
+      const next=written().reduce((n,e)=>n+e.card!.count,0);
+      return plan(original.map((saved,i)=>{
+        if (i<next) return saved;
+        const p=fresh[i%fresh.length];
+        if (p.token!==saved.p.token || p.actor!==saved.p.actor) throw new LabError("StaleTurn");
+        const s=shot(c,current,p,order[i]);
+        const revealed=!!base.reveal && i>0;
+        const facts=shotFacts(c,s,saved.dice,revealed);
+        const prior=original.slice(next,i).filter(row=>row.p.id===p.id).length;
+        replayDefense(c,s,facts,saved.facts,prior);
+        const trip=tripFacts(c,s,facts,!!base.reveal);
+        if (trip) replayDefense(c,s,trip,saved.trip,0);
+        return {...saved,p,scheme:s.scheme,facts,trip};
+      }),next);
+    },
+    build:(first,count,edits)=>{
+    const earlier=first?written().filter(e=>e.card!.first>=rebasedAt):[];
     const prior=earlier.flatMap(e=>e.uses??[]);
     const prone=new Set(first?targets.filter(p=>statuses(c,p.id).has("prone")).map(p=>p.id):[]);
     const {lines,trips,...details}=volleyRows(rolled.slice(first,first+count),edits.slice(first,first+count),prior,prone,earlier);
@@ -194,4 +307,5 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
     }
     return {event,lines};
   }});
+  await submit(turn,expected,plan(original));
 }

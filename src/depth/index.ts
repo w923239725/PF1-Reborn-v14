@@ -3,7 +3,7 @@ import { report } from "../lab/authority";
 import { button, esc } from "../spells/display";
 import { openDepth } from "./panel";
 import { openParty } from "./party-panel";
-import { dueLabels, fight, say, view } from "./service";
+import { dueLabels, eligibleDepthActor, say, view } from "./service";
 import { healthState, lifeLabel } from "./health";
 import { levelCount } from "./rules";
 
@@ -16,7 +16,7 @@ function control(root:HTMLElement,key:string,label:string,run:()=>Promise<void>)
   root.lastElementChild!.textContent=label;
 }
 function due(a:Actor) {
-  if (!director() || !a.system.survival || a.system.venue!=="none" || a.isToken && (!fight(a) || a.hasPlayerOwner)) return;
+  if (!director() || !a.system.survival || a.system.venue!=="none" || !eligibleDepthActor(a)) return;
   const labels=dueLabels(view(a));
   if (labels.length) ui.notifications.warn(esc(`${a.name} · ${labels.join(" / ")} · ${say("打开生存面板","Open survival panel")}`));
 }
@@ -28,7 +28,7 @@ export function initDepth() {
     const root=html.querySelector<HTMLElement>(".reborn-card");
     if (!root || root.hasAttribute("data-reborn-restricted") || !a.system.survival || a.system.venue!=="none") return;
     const bar=root.querySelector<HTMLElement>("[data-dashboard-overview],.reborn-compact-toolbar")??root;
-    if (!a.isToken || !a.hasPlayerOwner && fight(a)) control(bar,"depth",say("生存面板","Survival"),()=>openDepth(a));
+    if (eligibleDepthActor(a)) control(bar,"depth",say("生存面板","Survival"),()=>openDepth(a));
     if (!a.isOwner) return;
     const s=a.system,life=healthState(a);
     root.querySelector("[data-vital-state]")?.remove();
@@ -46,7 +46,7 @@ export function initDepth() {
   });
   Hooks.on("renderCombatTracker",(_,html)=>{
     const a=game.combat?.combatant?.actor;
-    if (a && (!a.isToken || !a.hasPlayerOwner && fight(a)) && a.system.venue==="none")
+    if (a && a.system.venue==="none" && eligibleDepthActor(a))
       control(html.querySelector<HTMLElement>(".reborn-turn")??html,"depth",say("本回合伤情","Turn health"),()=>openDepth(a));
   });
   Hooks.on("combatTurnChange",c=>{

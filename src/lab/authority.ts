@@ -2,6 +2,17 @@ import { LabError, requireWriter } from "./settlement";
 
 export const scope = "pf1-reborn";
 
+// The world setting's revision survives reload and an A → B → A handoff.
+export function writerEpoch() {
+  const setting=game.settings.storage?.get("world")?.getSetting(`${scope}.labGM`);
+  return `${game.settings.get(scope,"labGM")}:${setting?.id??""}:${setting?._stats?.modifiedTime??0}`;
+}
+
+export function currentRequest(m:LabMessage) {
+  const revision=game.settings.storage?.get("world")?.getSetting(`${scope}.labGM`);
+  if (revision && m.getFlag(scope,"writerEpoch")!==writerEpoch()) throw new LabError("StaleTurn");
+}
+
 export function writer() {
   const id = game.settings.get(scope, "labGM");
   const user = game.users.get(id);

@@ -1,9 +1,14 @@
-import { requireDirector, scope } from "../lab/authority";
+import { requireDirector, scope, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 
 const keys=new Set(["alignment","summonBatchId","summon","summoner","expires","formAttack","formTemplate","summonProfile"]);
 type Issuance={id:string;batch:string;scene?:LabScene;actor?:string};
 let issuing:Issuance|undefined;
+
+export function verifyFormEpoch(epoch:string) {
+  requireDirector();
+  if (epoch!==writerEpoch()) throw new LabError("Conflict");
+}
 
 export async function issue<T>(expected:Issuance,create:()=>Promise<T>) {
   requireDirector();

@@ -1,11 +1,12 @@
-import { cn, designated, guard, stamp, type Actor } from "../character/actor";
+import { cn, guard, stamp, type Actor } from "../character/actor";
 import { energyPacket, guards } from "../defense/guards";
 import { die, modifiers, savingThrow } from "../depth/service";
 import { snapshot as vitals } from "../depth/rules";
-import { sealDeath } from "../depth/health";
+import { healthState, sealDeath } from "../depth/health";
 import { commitInTurn, ensureSettled, ledger, undo, type Impact } from "../economy/ledger";
+import { issuedSummon } from "../forms/batches";
 import { decision } from "../governance/policy";
-import { report, requireDirector, scope } from "../lab/authority";
+import { report, requireDirector } from "../lab/authority";
 import { finish, signature, start } from "../lab/battle";
 import { change } from "../lab/battle-ledger";
 import { participants } from "../lab/battle-state";
@@ -19,8 +20,8 @@ import { confirm, esc, input } from "../spells/display";
 import { liveGrants, pool, pools } from "../spells/effects";
 import { stacked } from "../spells/engine";
 import { defenseModifier } from "../spells/profile";
-import { changeTrap, readHazard, saveSecret, usableHazard } from "./hazard-store";
-import { hazardSchema, type Hazard } from "./types";
+import { changeTrap, hazardEpoch, initHazardIndex, readHazard, saveSecret, usableHazard } from "./hazard-store";
+import type { Hazard } from "./types";
 export { readHazard } from "./hazard-store";
 export { openCalculator } from "./calculator";
 
@@ -57,14 +58,22 @@ export function entered(r:LabRegion,t:LabToken,from:LabPoint,to:LabPoint) {
     r.testPoint({...p,x:p.x+t.width*s/2,y:p.y+t.height*s/2});
   return !inside(from) && inside(to);
 }
-function target(t:LabToken) {
+function recipient(t:LabToken) {
   const a=t.actor;
-  if (!a || !["npc","character"].includes(a.type) || a.system.venue!=="none" ||
-      (!t.actorLink && a.hasPlayerOwner) || t.parent!==game.scenes.active || t.parent.tokens.get(t.id)!==t) throw stale();
+  if (a && ["npc","character"].includes(a.type) && a.system.venue==="none" &&
+      t.parent===game.scenes.active && t.parent.tokens.get(t.id)===t &&
+      (t.actorLink || !a.hasPlayerOwner || a.isToken && a.token===t && issuedSummon(t))) return a;
+}
+function target(t:LabToken) {
+  const a=recipient(t);
+  if (!a) throw stale();
+  if (healthState(a)==="dead") throw new LabError("Blocked");
   return a;
 }
-async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,region?:LabRegion) {
+type Entry={region:LabRegion;epoch:string};
+async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,entry?:Entry) {
   const recipient=target(t),prior=stamp(recipient);
+  const region=entry?.region;
   const c=game.combat?.started?game.combat:undefined;
   const turn=c?activeTurn():null,p=c && participants(c).find(p=>p.token===t);
   if (c && (!turn || !p)) throw new LabError("Manual");
@@ -73,6 +82,7 @@ async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,region?:LabReg
     verify(a,expected);usableHazard(h);
     if (h.disabled || decision()(a.system.creature??{}).availability!=="allowed") throw new LabError("Blocked");
     if (target(t)!==recipient || prior!==stamp(recipient) || (game.combat?.started?game.combat:undefined)!==c ||
+        entry && hazardEpoch()!==entry.epoch ||
         region && (h.region?.scene!==t.parent.id || t.parent.regions.get(h.region.id)!==region) ||
         turn && snapshot!==signature(turn)) throw stale();
   };
@@ -144,33 +154,32 @@ async function settle(a:Actor,t:LabToken,h:Hazard,expected:string,region?:LabReg
   }
   ui.notifications.info(esc(summary));
 }
-async function trigger(a:Actor,t:LabToken,move?:{id:string;origin:LabPoint;destination:LabPoint}) {
-  const expected=stamp(a),h=hazardSchema.parse(await readHazard(a));
-  let region:LabRegion|undefined;
-  if (move) {
-    if (h.disabled || h.trigger!=="entry" || h.region?.scene!==t.parent.id) return;
-    region=t.parent.regions.get(h.region.id);
-    if (!region || !entered(region,t,move.origin,move.destination)) return;
-  }
+async function trigger(a:Actor,t:LabToken,entry?:Entry) {
+  const current=target(t),revision=stamp(current);
+  const expected=stamp(a),h=await readHazard(a);
+  if (entry && (hazardEpoch()!==entry.epoch || h.disabled || h.trigger!=="entry" ||
+      h.region?.scene!==t.parent.id || h.region.id!==entry.region.id || t.parent.regions.get(entry.region.id)!==entry.region)) return;
   verify(a,expected);
   if (h.disabled) throw new LabError("Blocked");
-  const current=target(t),revision=stamp(current);
-  if ((!move || mode()!=="auto") && !await confirm(say("触发危害","Trigger hazard"),
+  if (current!==target(t) || stamp(current)!==revision) throw stale();
+  if ((!entry || mode()!=="auto") && !await confirm(say("触发危害","Trigger hazard"),
     `${a.name} → ${t.name} · ${h.save} DC ${h.dc} · ${h.count}d${h.faces}+${h.flat} ${h.damage} ${h.spell}`)) return;
   const combat=game.combat;
   // Guided movement owns the writer until its last cell. Only retry admission;
   // a roll or write that already started must never be replayed.
   for (let i=0;;i++) {
+    if (entry && hazardEpoch()!==entry.epoch) return;
     let started=false;
     try {
       return await turnWrite(async()=>{
         started=true;
         await ensureSettled();
+        if (entry && hazardEpoch()!==entry.epoch) return;
         if (game.combat!==combat || current!==target(t) || stamp(current)!==revision) throw stale();
-        await settle(a,t,h,expected,region);
+        await settle(a,t,h,expected,entry);
       });
     } catch (error) {
-      if (started || !move || i>=100 || !(error instanceof LabError) || error.code!=="Conflict") throw error;
+      if (started || !entry || i>=100 || !(error instanceof LabError) || error.code!=="Conflict") throw error;
       await new Promise(resolve=>setTimeout(resolve,50));
     }
   }
@@ -189,12 +198,15 @@ export async function undoHazard(a:Actor) {
   if (await confirm(say("撤回危害","Undo hazard"),e.summary)) await undo(e.id);
 }
 export function initHazards() {
-  const seen=new WeakMap<LabToken,Set<string>>();
-  let queue=Promise.resolve();
+  const candidates=initHazardIndex();
+  let seen=new WeakMap<LabToken,Set<string>>(),queue=Promise.resolve(),owner:string|undefined;
   Hooks.on("moveToken",(token,move,options,user)=>{
-    if (!designated() || game.user.role!==CONST.USER_ROLES.GAMEMASTER || !move.id ||
+    const epoch=hazardEpoch();
+    if (epoch===undefined || !move.id ||
         options?.isUndo || options?.rebornPassage || move.method==="undo") return;
-    if (!user || !token.actor || !user.isGM && !token.actor.testUserPermission(user,"OWNER")) return;
+    const actor=recipient(token);
+    if (!user || !actor || !user.isGM && !actor.testUserPermission(user,"OWNER")) return;
+    if (owner!==epoch) {owner=epoch;seen=new WeakMap();queue=Promise.resolve();}
     const segment={id:move.id,origin:{...move.origin},destination:{...move.destination}};
     const key=JSON.stringify(segment);
     const recent=seen.get(token)??new Set<string>();
@@ -202,12 +214,16 @@ export function initHazards() {
     recent.add(key);
     if (recent.size>64) recent.delete([...recent][0]);
     seen.set(token,recent);
-    const actor=token.actor;
+    const live=()=>hazardEpoch()===epoch && recipient(token)===actor &&
+      (user.isGM || actor.testUserPermission(user,"OWNER")) && healthState(actor)!=="dead";
     queue=queue.then(async()=>{
-      if (!designated() || actor!==token.actor || token.parent.tokens.get(token.id)!==token ||
-          !user.isGM && !actor.testUserPermission(user,"OWNER")) return;
-      for (const a of game.actors) if (a.type==="hazard") {
-        try {await trigger(a,token,segment);}
+      if (!live()) return;
+      const traps=await candidates(token.parent,epoch,r=>entered(r,token,segment.origin,segment.destination));
+      for (const {id,region} of traps) {
+        if (!live()) return;
+        const a=game.actors.get(id);
+        if (!a || a.type!=="hazard") continue;
+        try {await trigger(a,token,{region,epoch});}
         catch (error) {report(error);}
       }
     }).catch(report);

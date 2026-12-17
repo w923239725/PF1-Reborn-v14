@@ -1,9 +1,10 @@
 import { checkGM, scope } from "../lab/authority";
-import { designated, stamp, write } from "../character/actor";
+import { cn, designated, stamp, write } from "../character/actor";
 import type { Actor } from "../character/actor";
 import { integer, numeric } from "../character/wizard";
-import { gear, wallet } from "../character/sheet";
+import { gear, gearLabel, wallet } from "../character/sheet";
 import { LabError } from "../lab/settlement";
+import { AmbiguousGear } from "../lab/capacity";
 import { confirm, esc, input, text, tr } from "../spells/display";
 import { classes, isBook } from "../spells/schema";
 import { liveSpells } from "../spells/catalog";
@@ -11,7 +12,7 @@ import { searchable } from "../library";
 import { categories, copper, gold, recipe, slots, total, validCircle } from "./pricing";
 import { estimate, newComparison, progress, schedule, validBase } from "./crafting";
 import type { Design } from "./crafting";
-import { account, assertInventory, assertNative, commit, equal, interrupted, jobs, ledger, undo } from "./ledger";
+import { account, assertInventory, assertNative, commit, equal, interrupted, jobs, ledger, sealRoute, undo } from "./ledger";
 import type { Draft, Entry, Job } from "./ledger";
 import { approve, buy, decide, pay, quoteTransfer, split, t, terms, tradable, transfer } from "./trade";
 import { flow, liveInput } from "../flow";
@@ -37,7 +38,7 @@ async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;
       } catch (error) {
         reviewed=undefined;
         ok.disabled=true;
-        output.textContent=game.i18n.localize("Reborn.Flow.refresh");
+        output.textContent=error instanceof AmbiguousGear?error.message:game.i18n.localize("Reborn.Flow.refresh");
         if (!(error instanceof RangeError || error instanceof LabError)) console.warn("Reborn | Preview",error);
       }
     };
@@ -61,7 +62,8 @@ function button(node:HTMLElement,key:string,run:()=>Promise<unknown>) {
       console.error("PF1 Reborn | Economy",error);
       const reason=error instanceof RangeError ? error.message : error instanceof LabError ? error.code : "invalid";
       const key=`Reborn.Economy.${reason}`;
-      ui.notifications.error(reason==="difference"?t("upgrade"):game.i18n.localize(key)===key?t("invalid"):t(reason));
+      ui.notifications.error(error instanceof AmbiguousGear?error.message:
+        reason==="difference"?t("upgrade"):game.i18n.localize(key)===key?t("invalid"):t(reason));
     } finally { b.disabled=false; }
   };
   node.append(b);
@@ -77,8 +79,10 @@ const itemLabel=(i:foundry.documents.Item)=>`${itemView(i).name} × ${i.system.q
   (i.system.product?.recipe.kind==="wand"?` · ${t("charges")} ${i.system.product.charges}/50`:"");
 const money=(a:Actor)=>`${a.name} · ${gold(total(a.system.wallet))}`;
 const none=()=>ui.notifications.info(t("none"));
-const rowOptions=(a:Actor)=>items(a).map(i=>option(i.id,itemLabel(i))).join("");
-
+function stackWarning(error:unknown) {
+  if (!(error instanceof AmbiguousGear)) throw error;
+  ui.notifications.warn(error.message);
+}
 async function setup(a:Actor) {
   checkGM();assertNative("trade");
   if (a.hasPlayerOwner || a.type!=="npc") throw new LabError("Invalid");
@@ -121,7 +125,12 @@ async function deal(from:Actor) {
   assertNative("trade");checkGM();assertInventory(from);
   const targets=actors(a=>a!==from && a.type!=="hazard" && !a.system.bond && !a.system.masterLink && a.system.venue!=="market");
   if (!targets.length) return none();
-  const data=await input(t("transfer"),`<p>${esc(money(from))}</p>`+select("stock",rowOptions(from)+option("cash",t("cash")))+
+  const sealed=[...from.items].filter(i=>i.type==="gear" && i.system.identified===false &&
+    i.system.quantity>0 && !i.system.equipped && !i.system.reserved && i.system.seal && targets.some(a=>sealRoute(from,a)));
+  const rows=[...items(from).map(i=>option(i.id,itemLabel(i))),...sealed.map(i=>option(i.id,`${gearLabel(i)} ×${i.system.quantity}`))].join("");
+  const note=sealed.length?`<p>${cn()?"密封物品仅可在战利品箱与角色之间整批、无价转交。":
+    "Transfer sealed lots whole and at no price between loot and a character."}</p>`:"";
+  const data=await input(t("transfer"),`<p>${esc(money(from))}</p>`+note+select("stock",rows+option("cash",t("cash")))+
     select("recipient",targets.map(a=>option(a.id,money(a))).join(""))+count("quantity",1,1,1000000)+gp("total"));
   if (!data) return;
   const to=targets.find(a=>a.id===data.recipient);
@@ -132,7 +141,7 @@ async function deal(from:Actor) {
     return;
   }
   await decide(()=>transfer(account(from.id),account(to.id),String(data.stock),
-    integer(data.quantity,1,1000000),copper(data.total)));
+    integer(data.quantity,1,1000000),copper(data.total))).catch(stackWarning);
 }
 
 export async function divide(from:Actor) {
@@ -146,12 +155,12 @@ export async function divide(from:Actor) {
       const value=build(data);
       return {value,summary:value.summary};
     });
-    if (result) await decide(()=>build(result.data),result.reviewed);
+    if (result) await decide(()=>build(result.data),result.reviewed).catch(stackWarning);
     return;
   }
   const data=await input(t("split"),html);
   if (!data) return;
-  await decide(()=>build(data));
+  await decide(()=>build(data)).catch(stackWarning);
 }
 
 const now=()=>Math.floor(game.time.worldTime/86400);

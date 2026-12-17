@@ -46,7 +46,7 @@ import { rounds, supportsInnate } from "./schema";
 import type { SpellDefinition } from "./schema";
 import type { Stat } from "./schema";
 import { deviceAction, type Device } from "./consumable";
-import { mode as resolution } from "../lab/cards";
+import { cardStamp, mode as resolution } from "../lab/cards";
 import { submitEffects, type TargetRoll } from "../lab/outcomes";
 import { charge } from "../lab/capacity";
 import { branchGrant, technique, type Technique } from "../rules/technique";
@@ -73,10 +73,10 @@ interface Selection {
   source:Participant;spell:SpellDefinition;book:Book;level:number;left:number;
   device?:Device;qualification?:string;meta?:Meta[];
 }
-function options(turn: ActiveTurn,onlySpell?:string):Selection[] {
+function options(turn: ActiveTurn,onlySpell?:string,ownOnly=false):Selection[] {
   const candidates=new Set(liveSpells());
   const pool=onlySpell?allSpells.filter(s=>s.id===onlySpell):allSpells;
-  return participants(turn.combat).filter(p=>canCastInForm(p.actor)).flatMap(source => pool.flatMap(spell => {
+  return participants(turn.combat).filter(p=>(!ownOnly || p.id===turn.combat.combatant?.id) && canCastInForm(p.actor)).flatMap(source => pool.flatMap(spell => {
     if (onlySpell && source.actor!==turn.actor) return [];
     if (source.id !== turn.combat.combatant?.id && spell.rule.action !== "immediate") return [];
     return spell.bindings.flatMap(({book,level}) => {
@@ -94,6 +94,47 @@ function options(turn: ActiveTurn,onlySpell?:string):Selection[] {
       return entries;
     });
   }));
+}
+
+type SpellIntent=Extract<import("../lab/intents").Declaration,{kind:"spell"}>;
+function circle(s:Selection) {
+  return s.meta?planSpell(s.spell,s.book,1,s.meta).level:s.level;
+}
+export function spellChoices(turn:ActiveTurn) {
+  return options(turn,undefined,true).map(s=>({
+    choice:{kind:"spell" as const,spell:s.spell.id,book:s.book,level:circle(s),meta:s.meta},
+    label:`${tr(s.book)} ${circle(s)} · ${text(s.spell).name}${variant(s)}`
+  }));
+}
+export async function castRequested(turn:ActiveTurn,choice:SpellIntent,targets:Participant[],approval:boolean) {
+  checkGM();
+  const selection=options(turn,choice.spell,true).find(s=>s.book===choice.book && sameMeta(s.meta,choice.meta) &&
+    circle(s)===choice.level && s.left>0);
+  if (!selection) throw new LabError("NoSlots");
+  const {source,spell,level}=selection,r=spell.rule;
+  if (!resolution() || !(r.kind==="auto" || r.kind==="assist" && r.onFailedSave) ||
+      r.action==="manual" || r.action==="immediate" || family(spell.id) ||
+      r.kind==="auto" && (r.body || r.chooseEnergy) || veil(turn.combat,source.id)) throw new LabError("Manual");
+  const stats=spellStats(selection),focus=concentration(turn.combat,source,level);
+  const expected=signature(turn);
+  const data:Record<string,unknown>={...stats};
+  if (focus.held || focus.damage || focus.threatened || source.token.parent.tokenVision && !source.token.object?.vision?.active) {
+    const ruling=await input(text(spell).name,focusForm(turn.combat,source,choice.book,level));
+    if (!ruling) return;
+    Object.assign(data,ruling);
+    approval=true;
+  }
+  for (const p of targets) {
+    data[`t${p.id}`]=true;
+    data[`a${p.id}`]=p.id===source.id || p.token.disposition*source.token.disposition===1;
+    if (r.kind==="auto" && r.missiles && r.dice) {
+      if (targets.length!==1) throw new LabError("Manual");
+      data[`m${p.id}`]=scale(r.dice.count,stats.cl);
+    }
+  }
+  turn.intent?.verify();
+  if (expected!==signature(requireTurn(turn.stamp))) throw new LabError("StaleTurn");
+  return resolve(turn,{...selection,requireApproval:approval},data,expected);
 }
 
 function variant(s:Selection) {
@@ -212,6 +253,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
   const missiles = r.kind === "auto" && r.missiles && r.dice ? scale(r.dice.count,cl) : 0;
   if (missiles && targets.reduce((sum,p) => sum + number(data[`m${p.id}`],5,1),0) !== missiles) throw new LabError("Manual");
   const e = start(turn,source,targets,"cast");
+  const stamp=automated?cardStamp(turn,source.id,targets.map(p=>p.id)):expected;
   if (innate) e.technique=charge(source.actor,innate);
   const duration = plan?.duration??rounds(r.duration,cl);
   const magic: MagicCast = {
@@ -347,14 +389,15 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
         (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0)+(row.attack?smiteDefense(c,source,p):0);
     const attack=row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) + (bonus?.attack??0) +
         penalty(statuses(c,source.id))+(denied?2:0)-(grapple(c,source.id)?(r.kind==="auto" && r.touch?4:2):0) : 0;
-    const out = resolveSpell(willing?{...spell,rule:{...r,save:undefined}}:spell,{
+    const spellInput = {
       cl,dc,caster:source.id,subject:id,allied:data[`a${id}`] === true,
       hp:stats.hp.value,max,undead:stats.magic.undead,sr:stats.battle.sr,save:mod,touch,attack,
       penetration,penetrationBonus:pierce,saveDie:die,attackDie,attackDamage:bonus?.damage,
       amount:row.n ? number(edits[`amount${id}`],10000) : amount,
       partial:shared.partial ? number(edits.partial,30) : 0, energy, resist:0, immune:false,
       missileImmune:!!stacked(list,"missileImmunity"), favored:source.actor.system.magic.favored
-    });
+    };
+    const out = resolveSpell(willing?{...spell,rule:{...r,save:undefined}}:spell,spellInput);
     const concealed=!!row.miss && row.miss<=row.chance;
     const imageHit=row.attack && touch!==null?await intercept(c,source,p,!!out.hit,attackDie+attack-touch,concealed,attackDie):undefined;
     if (row.miss) notes.push(`${row.chance}% · d100 ${row.miss}`);
@@ -379,7 +422,8 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
         notes.push(`${battle(condition)} · ${out.grant.rounds??tr("manualTime")}`);
       }
     }
-    if (innate && linked && out.hit!==false && !out.resisted) {
+    function attachBranch(out:ReturnType<typeof resolveSpell>) {
+      if (!innate || !linked || out.hit===false || out.resisted) return;
       const branch=out.saved?linked.success:linked.fail;
       if (branch) {
         if (out.grant && (out.grant.rounds!==branch.rounds ||
@@ -389,9 +433,10 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
           out.grant.bonuses.push(...extra.bonuses);
           out.grant.condition??=extra.condition;
         } else out.grant=extra;
-        delete magic.end;
+        return true;
       }
     }
+    if (attachBranch(out)) delete magic.end;
     if (out.hit !== undefined) {
       notes.push(out.hit ? tr("hit") : tr("miss"));
       consume(uses,pool(liveGrants(c,source.id),"guidance"),1);
@@ -483,14 +528,40 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     }
     const {hit,saved,resisted,damage,healing} = out;
     e.results[id] = {hit,saved,resisted,damage,healing};
-    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · "),imageHit,smiteHit});
+    const replaySave=(saved?:boolean)=>{
+      const live=p.actor.system;
+      if (!save || live.battle[save]===null || live.magic.undead!==spellInput.undead ||
+          (live.battle.sr>0)!==(spellInput.sr>0)) throw new LabError("Manual");
+      const cover=requireLine(source.token,p.token)==="cover";
+      const modifier=live.battle[save]+saveBonus(bonuses(c,p),save)+penalty(statuses(c,p.id))+
+        (save==="ref"?2*(Number(cover)-Number(!!grapple(c,p.id))):0);
+      const revised=resolveSpell(spell,{...spellInput,save:modifier,hp:live.hp.value,max:live.hp.max,sr:live.battle.sr},saved);
+      if (r.kind==="assist") {
+        if (row.sr && penetration+cl+pierce<live.battle.sr) throw new LabError("Manual");
+        revised.saved=saved??(die===20 || die!==1 && die+modifier>=dc);
+        delete revised.grant;
+        if (!revised.saved && r.onFailedSave) revised.grant={caster:source.id,subject:id,spell:spell.id,
+          rounds:r.onFailedSave==="prone"?null:duration,bonuses:[],condition:r.onFailedSave};
+      }
+      if (plan?.meta.includes("extend") && revised.grant) revised.grant.rounds=duration;
+      attachBranch(revised);
+      return revised;
+    };
+    rolls.push({p,uses:uses.slice(startUse),detail:notes.join(" · "),imageHit,smiteHit,
+      manualRefresh:!!row.attack || !!out.cleanse || !!region || !!data.recovery || !!row.n ||
+        r.kind==="auto" && (!!r.body || !!r.modifiers?.some(m=>m.filter==="ally" || m.filter==="enemy")),
+      ...(r.kind==="auto" && r.healing && !(r.undead && stats.magic.undead) && out.hit!==false && !out.resisted &&
+        {healingRoll:r.healing==="dice"?amount:scale(r.healing,cl)}),
+      ...(saved!==undefined && !data.recovery && (r.kind==="assist" || r.kind==="auto" &&
+        !r.counter && !r.cleanse && r.damage!=="negative") && {replaySave,facts:`d20 ${die} / DC ${dc} · ${amount}`})});
     summary.push(notes.join(" · "));
   }
   for (const use of uses) summary.push(`${tr(use.stat)} −${use.amount}`);
   e.summary = summary.join("\n");
   if (automated) {
+    if (linked?.fail || linked?.success) delete magic.end;
     if (singleStep) battleSignal(c,e,"actionDeclared");
-    return submitEffects(turn,expected,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls,selection.requireApproval);
+    return submitEffects(turn,stamp,`${label(source)} · ${title} · ${turnText(action)}${shared.formula?` · ${shared.formula} → ${amount}`:""}`,e,cost,rolls,selection.requireApproval);
   }
   if (!e.private && (e.images || rows.some(r=>r.sr || r.attack) || r.kind==="auto" && r.damage ||
       ["blur","displacement","true-seeing","see-invisibility"].includes(spell.id))) {
@@ -613,7 +684,7 @@ export async function castMenu(turn: ActiveTurn, mode: Flow = "manual",onlySpell
     checkGM();
     const live = requireTurn(turn.stamp);
     if (pending(live.combat) || signature(live) !== expected || disabled(live.combat,selected.source)) throw new LabError("StaleTurn");
-    await resolve(live,{...selected,requireApproval},params,expected,singleStep);
+    await resolve(live,{...selected,requireApproval:requireApproval || mode!=="auto"},params,expected,singleStep);
   });
 }
 

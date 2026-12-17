@@ -4,8 +4,12 @@ import { batches, clearBatch, expired, initExpiry, issuedSummon, save, reverseBa
 import { initPrivateEvents, projected, readyForPrivate } from "../src/lab/private-events";
 import * as ledger from "../src/economy/ledger";
 import {reverse} from "../src/lab/battle-ledger";
-import {initWorkbench} from "../src/forms";
-import { execute, legal, position, range } from "../src/forms/execute";
+import {initWorkbench,workbench} from "../src/forms";
+import * as formPanel from "../src/forms/panel";
+import * as placement from "../src/forms/placement";
+import { execute, inspectSummon, legal, position, range } from "../src/forms/execute";
+import { writerEpoch } from "../src/lab/authority";
+import { LabError } from "../src/lab/settlement";
 import { examples } from "../src/forms/library";
 import { formLoadout, opposed, quantity, summonStats, total } from "../src/forms/mechanics";
 import { shapeFor } from "../src/forms/shapes";
@@ -89,6 +93,21 @@ class Collection extends Map {
   [Symbol.iterator](){return this.values();}
   add(v){this.set(v.id,v);return v;}
 }
+it("reschedules a busy pre-cleanup ledger read without replaying a mutation",async()=>{
+  fixture();
+  game.ready=true;
+  let schedule;
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{if(name==="deleteToken")schedule=fn;}});
+  vi.stubGlobal("ui",{notifications:{error:vi.fn()}});
+  const read=vi.spyOn(ledger,"formRecord").mockRejectedValueOnce(new LabError("Pending")).mockResolvedValue(null);
+  vi.useFakeTimers();
+  try {
+    initExpiry();schedule();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(read.mock.calls).toEqual([[],[]]);
+    expect(ui.notifications.error).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();read.mockRestore();}
+});
 function fixture(){
   let seq=100;
   const gm={id:id(1),active:true,isGM:true,role:4},user={id:id(2),active:true,isGM:false,role:1};
@@ -103,7 +122,7 @@ function fixture(){
   const data=d=>({...d,id:d._id,getFlag:(s,k)=>d.flags?.[s]?.[k]});
   const template=async d=>actors.add({...data(d),testUserPermission:u=>d.ownership[u.id]===3,
     getTokenDocument:async v=>({toObject:()=>({...v,actorId:d._id})}),delete:async()=>actors.delete(d._id)});
-  const scene={id:id(3),grid:{size:100,type:1,distance:5,units:"ft"},levels:new Map([["one",{id:"one",elevation:{}}]]),
+  const scene={id:id(3),testUserPermission:()=>true,grid:{size:100,type:1,distance:5,units:"ft"},levels:new Map([["one",{id:"one",elevation:{}}]]),
     walls:[],tokens,dimensions:{sceneRect:{contains:(x,y)=>x>=0&&y>=0&&x<5000&&y<5000}},
     createEmbeddedDocuments:async(_,arr)=>arr.map(v=>tokens.add({...data(v),actor:actors.get(v.actorId),baseActor:actors.get(v.actorId),parent:scene})),
     deleteEmbeddedDocuments:async(_,keys)=>keys.forEach(k=>tokens.delete(k))};
@@ -367,6 +386,80 @@ it("P16.5A-R1 resumes only paired whisper cleanup after GM reload without replay
     await vi.advanceTimersByTimeAsync(6500);
     expect(request.delete).toHaveBeenCalledOnce();expect(reply.delete).toHaveBeenCalledOnce();
     expect(orphan.delete).not.toHaveBeenCalled();expect(f.roll).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();}
+});
+it("reports only the authorized original summon progress without writing, rolling or placing again",async()=>{
+  const f=fixture(),nonce=id(486),reply=await execute(f.action,f.user,undefined,nonce);
+  const pack=f.packs.get("world.rebornledger"),doc=await pack.getDocument();
+  const write=vi.spyOn(doc,"update"),before=doc.getFlag("pf1-reborn","formsV1");
+  const r={kind:"status",actor:f.actor.id,key:{request:nonce}};
+  expect(await inspectSummon(r,f.user)).toEqual({count:reply.count,placed:1});
+  expect(await inspectSummon({...r,key:{batch:reply.id}},f.user)).toEqual({count:reply.count,placed:1});
+  expect(await inspectSummon(r,game.user)).toBeUndefined();
+  expect(await inspectSummon({...r,key:{request:id(487)}},f.user)).toBeUndefined();
+  f.tokens.get((await batches())[0].tokens[0]).hidden=true;
+  expect(await inspectSummon(r,f.user)).toBeUndefined();
+  pack.ownership.ASSISTANT="LIMITED";pack.configure=vi.fn();
+  await expect(inspectSummon(r,f.user)).rejects.toMatchObject({code:"Unavailable"});
+  expect(pack.configure).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+  expect(doc.getFlag("pf1-reborn","formsV1")).toBe(before);
+  expect(f.roll).toHaveBeenCalledOnce();expect(f.tokens.size).toBe(2);expect(f.row.spent).toHaveLength(1);
+});
+it("does not execute a legacy whisper or a request whose writer epoch changed during execution",async()=>{
+  const f=fixture(),hooks={};
+  let version=1;
+  game.settings.storage=new Map([["world",{getSetting:()=>({id:"gm-setting",_stats:{modifiedTime:version}})}]]);
+  game.messages=new Map();
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{hooks[name]=fn;}});
+  vi.stubGlobal("ui",{notifications:{error:vi.fn()}});
+  foundry.documents.ChatMessage={create:vi.fn(async()=>({}))};
+  const send=(n,data)=>{
+    const m={id:id(n),author:f.user,isContentVisible:true,whisper:[game.user.id,f.user.id],
+      getFlag:(_,k)=>k==="formRequest"?{nonce:id(n+50),action:f.action,...data}:undefined};
+    game.messages.set(m.id,m);
+    hooks.createChatMessage(m,{},f.user.id);
+  };
+  vi.useFakeTimers();
+  try {
+    initWorkbench();
+    send(420,{});
+    send(421,{epoch:"obsolete"});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.roll).not.toHaveBeenCalled();
+    f.roll.mockImplementationOnce(async()=>{version+=2;return {total:2};});
+    send(422,{epoch:writerEpoch()});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.roll).toHaveBeenCalledOnce();
+    expect(foundry.documents.ChatMessage.create).not.toHaveBeenCalled();
+    expect(await batches()).toEqual([]);
+    expect(f.row.spent).toEqual([]);expect(f.tokens.size).toBe(1);
+  } finally {vi.useRealTimers();}
+});
+it("times out even if sending never acknowledges and retains the original request for lookup instead of replaying",async()=>{
+  const f=fixture(),gm=game.user,store=new Map();
+  game.user=f.user;game.world={id:"form-timeout"};
+  f.actor.isOwner=true;f.actor.sheet={rendered:false};f.actor.render=vi.fn();
+  const {entry,cast,options}=f.action;
+  vi.spyOn(formPanel,"chooseCreature").mockResolvedValue({entry,cast,options});
+  vi.spyOn(placement,"pickCell").mockResolvedValue(f.action.cell);
+  vi.stubGlobal("localStorage",{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)});
+  vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn()}});
+  const create=foundry.documents.ChatMessage={create:vi.fn(()=>new Promise(()=>{}))};
+  vi.useFakeTimers();
+  try {
+    const pending=workbench(f.actor);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ui.notifications.info).toHaveBeenCalledWith(expect.stringContaining("Request pending"));
+    expect(create.create).toHaveBeenCalledOnce();
+    const [post]=create.create.mock.calls[0];
+    const sent=post.flags["pf1-reborn"].formRequest;
+    expect(post.whisper).toEqual([f.user.id,gm.id]);expect(sent.epoch).toBe(writerEpoch());
+    await vi.advanceTimersByTimeAsync(30000);
+    await pending;
+    expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("Outcome unknown"));
+    expect(JSON.parse([...store.values()][0])).toEqual({kind:"status",actor:f.actor.id,key:{request:sent.nonce}});
+    await workbench(f.actor);
+    expect(create.create).toHaveBeenCalledOnce();expect(f.row.spent).toEqual([]);
   } finally {vi.useRealTimers();}
 });
 it("rechecks scene, authorization and P10 before rolling, even after a valid preview",async()=>{

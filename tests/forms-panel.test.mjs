@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { chooseCreature, rememberChoice } from "../src/forms/panel";
+import { chooseCreature, formRequestNotice, rememberChoice } from "../src/forms/panel";
 import { pickCell } from "../src/forms/placement";
 
 const dataKey = name => name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
@@ -122,6 +122,20 @@ function panel(env, overrides = {}) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("distinguishes a pending request, a named explicit denial, and an unknown outcome from checked progress",()=>{
+  environment("zh");
+  const info=vi.fn(),warn=vi.fn();
+  vi.stubGlobal("ui",{notifications:{info,warn}});
+  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s.replaceAll("<","&lt;")}});
+  formRequestNotice("pending");
+  formRequestNotice("rejected","<北门>");
+  formRequestNotice("unknown");
+  formRequestNotice({placed:1,count:3});
+  expect(info.mock.calls.flat()).toEqual([expect.stringContaining("申请中"),expect.stringContaining("原批已落 1/3")]);
+  expect(warn.mock.calls.flat()).toEqual([expect.stringContaining("申请被拒绝：场景「&lt;北门>」"),
+    expect.stringContaining("结果未知，请查原批次")]);
+});
 
 it("renders bounded pages, filters only the supplied rows, and confirms the refreshed options without recording usage", async () => {
   const env = environment("zh-CN");

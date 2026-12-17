@@ -43,7 +43,7 @@ it("respects PF1 alternating diagonal costs and the slow creature step restricti
 });
 
 function encounter() {
-  const gm = { id: "gm", isGM: true, active: true };
+  const gm = { id: "gm", role:4, isGM: true, active: true };
   const pc = { id: "pc", isGM: false };
   const scene = {
     grid: { type: 1, size: 100, distance: 5, units: "ft" },
@@ -75,7 +75,7 @@ function encounter() {
     })
   };
   const confirm = vi.fn(async () => true);
-  vi.stubGlobal("CONST", { GRID_TYPES: { SQUARE: 1 } });
+  vi.stubGlobal("CONST", { USER_ROLES:{GAMEMASTER:4}, GRID_TYPES: { SQUARE: 1 } });
   vi.stubGlobal("foundry", { applications: { api: { DialogV2: { confirm } } }, utils: { escapeHTML: v => v } });
   vi.stubGlobal("ui", { notifications: { warn: vi.fn(), info: vi.fn() } });
   vi.stubGlobal("game", {

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { initCards, submit } from "../src/lab/cards";
+import { cardStamp, initCards, pendingCards, submit } from "../src/lab/cards";
 import { localReport, publishAttack } from "../src/lab/attack";
 import { turnWrite } from "../src/lab/turn";
 import { finish, signature } from "../src/lab/battle";
@@ -11,7 +11,18 @@ vi.mock("../src/lab/battle",()=>({
   finish:vi.fn(),
   signature:turn=>JSON.stringify([turn.stamp,turn.actor.system.hp])
 }));
-afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks()});
+const privateCards=new Map();
+vi.mock("../src/economy/ledger",async importOriginal=>({
+  ...await importOriginal(),
+  cardRecords:async combatId=>({...privateCards.get(combatId)}),
+  saveCardRecord:async (combatId,id,value)=>{
+    const records=privateCards.get(combatId)??{};
+    if (value===null) delete records[id];
+    else records[id]=value;
+    privateCards.set(combatId,records);
+  }
+}));
+afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();privateCards.clear()});
 
 function fixture(policy="chat"){
   const hooks={},gm={id:"writer",isGM:true,active:true},messages=new Map();
@@ -50,7 +61,7 @@ function fixture(policy="chat"){
     {target:"p",label:"Secret roll",detail:"1d20",damage:4}
   ]})};
   const propose=(attack=false,options={})=>submit(turn,signature(turn),{...plan,attack,...options});
-  return {actor,controls,create,hooks,settings,propose,render};
+  return {actor,controls,create,hooks,settings,propose,render,combat,turn,p};
 }
 it.each(["chat","auto"])("projects only a public reaction cue for ranged and spell cards in %s mode",async policy=>{
   const {propose,controls,settings,actor}=fixture(policy);
@@ -108,7 +119,7 @@ it.each([false,true])("ignores stale/double discards and honors the remaining-st
   foundry.applications={api:{DialogV2:{confirm}}};
   const read=game.combat.getFlag;
   game.combat.getFlag=(s,k)=>k==="events"?finish.mock.calls.map(call=>({...call[2],private:false,phase:"done"})):read(s,k);
-  await propose(true,{size:2,build:(first,count)=>({event:{id:"attack",changes:[]},lines:Array.from({length:count},(_,i)=>
+  await propose(true,{size:2,build:(first,count)=>({event:{id:"attack",clock:{round:1,turn:0},changes:[]},lines:Array.from({length:count},(_,i)=>
     ({target:"p",label:`Strike ${first+i}`,detail:"roll",damage:1,success:true}))})});
   const stale=controls.discardCard;
   await controls.applyNext();
@@ -149,6 +160,114 @@ it("submits a deterministic automatic plan once without publishing blind results
   expect(finish).toHaveBeenCalledOnce();
   expect(create).toHaveBeenCalledOnce();
   expect(create.mock.calls[0][0].whisper).toEqual(["writer"]);
+});
+it.each(["manual","assisted","auto"])("respects personal %s when the world permits auto",async flow=>{
+  const {propose,controls,settings}=fixture("auto");
+  settings.flow=flow;
+  game.settings.settings=new Map([["pf1-reborn.flow",{}]]);
+  await propose();
+  if (flow!=="auto") {
+    expect(finish).not.toHaveBeenCalled();
+    await controls.applyCard();
+  }
+  expect(finish).toHaveBeenCalledOnce();
+});
+it("rechecks the original player authorization immediately before any mechanical write",async()=>{
+  const {controls,turn}=fixture("auto");
+  let authorized=true;
+  turn.intent={id:"playerIntent",verify:vi.fn(()=>{
+    if (!authorized) throw new Error("Permission revoked");
+  })};
+  await submit(turn,signature(turn),{title:"Private",size:1,requireApproval:true,request:turn.intent.id,
+    build:()=>({event:{source:"p",targets:["p"]},lines:[{target:"p",label:"Attack",detail:"Original d20: 13",damage:3}]})});
+  expect(turn.intent.verify).toHaveBeenCalled();
+  expect(finish).not.toHaveBeenCalled();
+  authorized=false;
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await controls.applyCard();} finally {log.mockRestore();}
+  expect(finish).not.toHaveBeenCalled();
+  expect(privateCards.get(game.combat.id).m0).not.toMatch(/verify|Permission revoked/);
+});
+it("ignores an unrelated spectator, but stops a changed target until explicitly refreshed without dice",async()=>{
+  const {actor,combat,turn,p,controls,render}=fixture();
+  const target={...p,id:"target",actor:{...actor,id:"targetActor",system:{hp:{value:12},ac:11}},
+    token:{...p.token,id:"targetToken",x:100}};
+  const observer={...p,id:"observer",actor:{...actor,id:"onlooker",items:[]},
+    token:{...p.token,id:"observerToken",x:300}};
+  target.token.actor=target.actor;
+  observer.token.actor=observer.actor;
+  combat.turns.push(target,observer);
+  const make=ac=>({title:"Strike",size:1,attack:true,refresh:refreshPlan,
+    build:()=>({event:{source:p.id,targets:[target.id]},lines:[
+      {target:target.id,label:"Strike",detail:`AC ${ac}`,rolls:"d20 13",damage:ac<=13?4:0}
+    ]})});
+  const refreshPlan=vi.fn(()=>make(target.actor.system.ac));
+  const before=cardStamp(turn,p.id,[target.id]);
+  observer.token.x=400;
+  observer.actor.items.push({id:"unrelated",name:"Inventory",system:{}});
+  await submit(turn,before,make(11));
+  const apply=controls.applyCard;
+  target.actor.system.ac=18;
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await apply();} finally {log.mockRestore();}
+  expect(finish).not.toHaveBeenCalled();
+  expect(refreshPlan).not.toHaveBeenCalled();
+  await controls.refreshCard();
+  expect(refreshPlan).toHaveBeenCalledOnce();
+  const html=await render(game.messages.get("m0"));
+  const text=JSON.stringify(html,(key,value)=>key==="ownerDocument"?undefined:value);
+  expect(text).toContain("d20 13");
+  expect(text).toContain("AC 18");
+  observer.token.x=500;
+  await controls.applyCard();
+  expect(finish).toHaveBeenCalledOnce();
+});
+it("keeps healing, save facts, and reasons separate and private",async()=>{
+  const {controls,create,propose,render}=fixture();
+  const change={saved:"yes",healing:"7"};
+  foundry.applications={api:{DialogV2:{input:vi.fn(async()=>change)}}};
+  await propose(false,{build:(_a,_b,[edit])=>({event:{source:"p",targets:["p"]},
+    lines:[{target:"p",label:"Healing",detail:"Original save d20 11",canChangeSave:true,
+      saved:edit.saved??false,damage:0,healing:edit.healing??4}]})});
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await controls.adjust();} finally {log.mockRestore();}
+  expect(JSON.parse(privateCards.get(game.combat.id).m0).lines[0].healing).toBe(4);
+  change.reason="Corrected target save";
+  await controls.adjust();
+  expect(JSON.parse(privateCards.get(game.combat.id).m0).lines[0]).toMatchObject({
+    damage:0,healing:7,saved:true,reason:change.reason
+  });
+  const root=await render(game.messages.get("m0"));
+  const nodes=n=>[n,...n.children.flatMap(nodes)];
+  expect(nodes(root).find(n=>n.className==="reborn-resolution-healing")).toMatchObject({textContent:"+7 HP"});
+  expect(JSON.stringify(create.mock.calls)).not.toMatch(/Original save|Corrected target save|\+7 HP/);
+});
+it("retains a partial audit when the live plan is lost, and can hand off the remaining strike without replaying it",async()=>{
+  const {combat,hooks,propose,controls,render}=fixture();
+  const read=combat.getFlag;
+  combat.getFlag=(s,k)=>k==="events"?finish.mock.calls.map(call=>({...call[2],private:false,phase:"done"})):read(s,k);
+  foundry.applications={api:{DialogV2:{confirm:vi.fn(async()=>true)}}};
+  await propose(true,{size:2,build:(first,count)=>({event:{id:"volley",clock:{round:1,turn:0},changes:[]},
+    lines:Array.from({length:count},(_,i)=>({target:"p",label:`Strike ${first+i+1}`,detail:`d20 ${first+i+12}`,damage:1}))
+  })});
+  expect(await pendingCards(combat.id)).toBe(1);
+  await controls.applyNext();
+  const old=controls.applyCard;
+  hooks.updateSetting({key:"pf1-reborn.labGM"});
+  await render(game.messages.get("m0"));
+  await new Promise(resolve=>setImmediate(resolve));
+  const html=await render(game.messages.get("m0"));
+  const nodes=n=>[n,...n.children.flatMap(nodes)];
+  expect(nodes(html).some(n=>n.dataset.reborn==="applyCard")).toBe(false);
+  expect(nodes(html).map(n=>n.textContent)).toEqual(expect.arrayContaining([
+    "Applied 1 · Not applied 1 · Uncertain 0","Remaining strikes / rows: #2","d20 12","d20 13"
+  ]));
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await old();} finally {log.mockRestore();}
+  await controls.manualCard();
+  expect(JSON.parse(privateCards.get(combat.id).m0)).toMatchObject({first:1,state:"manual"});
+  expect(await pendingCards(combat.id)).toBe(0);
+  expect(finish).toHaveBeenCalledOnce();
 });
 it("offers die overrides for a single attack without offering an extra strike or an effect toggle",async()=>{
   const {propose,controls}=fixture();

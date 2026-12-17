@@ -139,6 +139,19 @@ it("replays the same attack and confirmation with local corrections and suppress
   Object.assign(facts,{ac:19,morale:2});
   expect(volleyRows([row],[{morale:1}]).results.two.hit).toBe(false);
 });
+it("leaves ordered original dice for manual adjudication once a volley drops its target",()=>{
+  const {p}=lab();
+  p.actor.system.hp={value:2,temp:0};
+  vi.stubGlobal("document",{createElement:()=>({children:[],append(el){this.children.push(el)}})});
+  const facts={die:18,base:8,ac:14,morale:0,marked:false,markedMorale:0,percentile:75,
+    pool:{profile:{count:1,faces:6,flat:2,threshold:20,multiplier:2,extraD6:0},groups:[[4],[3]],confirmation:13,extra:[]}};
+  const rows=[{p,offset:0,facts},{p,offset:-5,facts:{...facts,die:17}}];
+  const {lines,changes}=volleyRows(rows,[{},{}]);
+  expect(lines.map(r=>[r.damage,r.manual])).toEqual([[6,undefined],[0,true]]);
+  expect(lines[1].rolls).toContain("d20 17");
+  expect(lines[1].rolls).toContain("Confirm d20 13");
+  expect(changes).toMatchObject([{hp:-6}]);
+});
 it("gates free trips on the hit, applies concealment to a separate check and accounts for prone on subsequent attacks",()=>{
   const {p}=lab();
   vi.stubGlobal("document",{createElement:()=>({children:[],append(el){this.children.push(el)}})});

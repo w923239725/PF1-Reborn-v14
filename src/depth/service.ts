@@ -1,5 +1,6 @@
 import { cn, stamp, type Actor } from "../character/actor";
 import { commitInTurn, ensureSettled, equal, ledger, undo } from "../economy/ledger";
+import { issuedSummon } from "../forms/batches";
 import { requireDirector } from "../lab/authority";
 import { finish, signature, start } from "../lab/battle";
 import { careChange, reverse } from "../lab/battle-ledger";
@@ -29,6 +30,12 @@ export function fight(a:Actor) {
   const active=participants(c).filter(p=>p.actor===a);
   if (active.length===1) return {c,p:active[0]};
 }
+export function eligibleDepthActor(a:Actor) {
+  if (!a.isOwner || a.system.venue && a.system.venue!=="none") return false;
+  if (!a.isToken) return game.actors.get(a.id)===a;
+  const current=fight(a);
+  return !!current && (!a.hasPlayerOwner || a.token===current.p.token && issuedSummon(current.p.token));
+}
 function clock(a:Actor):Clock {
   const current=fight(a);
   const now=Math.floor(game.time.worldTime);
@@ -38,8 +45,7 @@ function clock(a:Actor):Clock {
 }
 export function view(actor:Actor):DepthView {
   requireDirector();
-  if (!actor.isOwner || actor.system.venue && actor.system.venue!=="none" ||
-      (actor.isToken?actor.hasPlayerOwner || !fight(actor):game.actors.get(actor.id)!==actor)) throw new LabError("Blocked");
+  if (!eligibleDepthActor(actor)) throw new LabError("Blocked");
   const v=snapshot(actor),s=v.survival,t=clock(actor);
   const {con,hd,status,diehard}=profile(actor,v);
   const dead=status==="dead";
@@ -162,14 +168,21 @@ export async function treat(v:DepthView,input:Treatment) {
 }
 export async function undoDepth(a:Actor) {
   requireDirector();
+  if (!eligibleDepthActor(a)) throw new LabError("Blocked");
   const current=fight(a);
   if (current) {
     const event=undoCandidate(current.c);
-    if (!event?.changes.some(d=>d.uuid===a.uuid && d.care)) throw new LabError("Conflict");
-    if (await confirm(say("撤回","Undo"),event.summary)) await turnWrite(()=>reverse(current.c,event.id));
+    if (!event?.changes.some(d=>d.id===current.p.id && d.uuid===a.uuid && d.care)) throw new LabError("Conflict");
+    if (await confirm(say("撤回","Undo"),event.summary)) await turnWrite(()=>{
+      if (!eligibleDepthActor(a) || fight(a)?.p!==current.p) throw new LabError("Conflict");
+      return reverse(current.c,event.id);
+    });
   } else {
     const row=(await ledger()).filter(e=>e.phase!=="undone").at(-1);
     if (row?.purpose!=="depth" || row.steps[0]?.actor!==a.id) throw new LabError("Conflict");
-    if (await confirm(say("撤回","Undo"),row.summary)) await undo(row.id);
+    if (await confirm(say("撤回","Undo"),row.summary)) {
+      if (!eligibleDepthActor(a) || fight(a)) throw new LabError("Conflict");
+      await undo(row.id);
+    }
   }
 }

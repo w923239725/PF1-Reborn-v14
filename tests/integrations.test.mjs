@@ -99,7 +99,7 @@ it("rechecks the current turn after the end-turn dialog, including loss of write
 it("player lights only whisper to the designated GM; no direct writes, targets or private details",async()=>{
   const f=await dockFixture(true);
   const view=f.focus();
-  expect(f.controls(view)).toEqual([]);
+  expect(f.controls(view).map(t=>t.key)).toEqual(["end","delay","ready"]);
   const create=vi.fn(async()=>({}));
   foundry.documents.ChatMessage={create};
   vi.stubGlobal("ui",{notifications:{info:vi.fn()}});
@@ -109,7 +109,7 @@ it("player lights only whisper to the designated GM; no direct writes, targets o
   game.user.targets.add(target);
   const entries=f.tiles(view,"attacks","");
   expect(entries.map(t=>t.key)).toEqual(["strike","full"]);
-  expect(entries.find(t=>t.key==="full").run).toBeUndefined();
+  expect(entries.find(t=>t.key==="full").run).toBeTypeOf("function");
   expect(entries[0].hint()).toContain("1d6+2");
   expect(JSON.stringify(f.badges(view))).not.toMatch(/Hidden|secret|97/);
   const action=f.economy(view)[0];
@@ -126,11 +126,14 @@ it("shows only readable, active badges, using remaining clock time rather than f
   expect(badges.map(b=>b.name)).toEqual(["Live","Reborn.Battle.prone"]);
   expect(badges[1].detail).toContain("9 ");
 });
-it("never offers the PC attack request for a linked companion NPC",async()=>{
+it("only offers player attacks on linked NPCs with a companion bond",async()=>{
   const f=await dockFixture(true);
   expect(f.tiles(f.focus(),"attacks","")[0].run).toBeTypeOf("function");
   f.actor.type="npc";
   expect(f.tiles(f.focus(),"attacks","")[0].run).toBeUndefined();
+  f.actor.system.masterLink={master:"hero"};
+  game.actors.set("hero",{...f.actor,id:"hero",type:"character",system:{...f.actor.system,masterLink:null}});
+  expect(f.tiles(f.focus(),"attacks","")[0].run).toBeTypeOf("function");
 });
 it("does not requeue rendering or issue notifications for a preview needing a GM ruling",async()=>{
   await dockFixture();

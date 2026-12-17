@@ -37,7 +37,7 @@ export function assistedFormula(roll:NonNullable<Assisted["roll"]>,cl:number) {
   return `${scale(roll.count,cl)}d${roll.faces}${extra?` + ${extra}`:""}`;
 }
 
-export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
+export function resolveSpell(spell: SpellDefinition, t: SpellInput, saveRuling?:boolean): Outcome {
   const r = spell.rule;
   const out: Outcome = { subject: t.subject, healing: 0, damage: [] };
   if (!t.subject || !t.caster || !Number.isInteger(t.cl) || t.cl < 1 || t.cl > 20) throw new RangeError("Invalid target");
@@ -63,7 +63,7 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput): Outcome {
   }
   if (r.save && (!r.healing || hostileHealing)) {
     if (t.save === null || !Number.isSafeInteger(t.save)) throw new RangeError("Missing save");
-    out.saved = t.saveDie === 20 || (t.saveDie !== 1 && t.saveDie + t.save >= t.dc);
+    out.saved = saveRuling ?? (t.saveDie === 20 || (t.saveDie !== 1 && t.saveDie + t.save >= t.dc));
     if (out.saved && r.check === "negate") return out;
   }
   if (r.counter) out.counter = r.counter;

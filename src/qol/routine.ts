@@ -4,7 +4,7 @@ import { casting } from "../character/daily";
 import { healthState } from "../depth/health";
 import { passiveConditions } from "../spells/effects";
 import { canCastInForm } from "../forms/catalog";
-import { checkGM, scope, writer } from "../lab/authority";
+import { checkGM, currentRequest, scope, writer, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
 import { disclosed } from "../library";
@@ -172,6 +172,7 @@ export function planRoutine(input:Routine,user:LabUser=game.user) {
 const title=()=>say("一键早操","Daily buffs");
 function authenticate(m:LabMessage) {
   checkGM();
+  currentRequest(m);
   if (!m.author || m.author.isGM || game.users.get(m.author.id)!==m.author || game.messages.get(m.id)!==m ||
       m.blind || !m.isContentVisible || ![m.author.id,game.user.id].every(id=>m.whisper.includes(id))) throw blocked();
   return {user:m.author,...request.parse(m.getFlag(scope,"routine"))};
@@ -201,7 +202,7 @@ export async function runRoutine(value:Routine) {
   if (designated()) return settleRoutine(value,plan.revision);
   if (game.user.isGM) throw blocked();
   const sent=await foundry.documents.ChatMessage.create({whisper:[gm.id,game.user.id],content:`<p>${title()} · ${esc(plan.queue.name)}</p>`,
-    flags:{[scope]:{routine:{queue:plan.queue,revision:plan.revision}}}});
+    flags:{[scope]:{routine:{queue:plan.queue,revision:plan.revision},writerEpoch:writerEpoch()}}});
   if (!sent) throw new LabError("Uncertain");
   ui.notifications.info(game.i18n.localize("Reborn.Economy.sent"));
 }

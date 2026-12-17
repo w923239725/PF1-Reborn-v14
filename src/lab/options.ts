@@ -88,13 +88,14 @@ export async function relations(turn:ActiveTurn) {
   await turnWrite(()=>finish(turn,before,e));
 }
 
-export async function initiative(turn:ActiveTurn,initial:"delay"|"ready"="delay") {
+export async function initiative(turn:ActiveTurn,initial:"delay"|"ready"="delay",
+  requested?:{kind:"delay";after:string}|{kind:"ready";note:string}) {
   const p=origin(turn),c=turn.combat,before=signature(turn);
   const list=participants(c);
   const used=history(c).filter(e=>e.kind==="trigger").map(e=>e.ready);
   const ready=history(c).filter(e=>e.kind==="ready" && !used.includes(e.id) &&
     !reached(c,{...e.clock,round:e.clock.round+1}) && e.source!==p.id && list.some(x=>x.id===e.source));
-  const data=await input(optionText("Sequence"),`<p>${optionText("readyHint")}</p>
+  const data:Record<string,unknown>|null=requested??await input(optionText("Sequence"),`<p>${optionText("readyHint")}</p>
     <select name="kind">${["delay","ready","trigger"].map(k=>`<option value="${k}"${initial===k?" selected":""}>${optionText(k)}</option>`).join("")}</select>
     <label>${optionText("delayAfter")}<select name="after">${roster(list.filter(x=>!x.defeated && c.turns.indexOf(x)>c.turn))}</select></label>
     <label>${optionText("trigger")}<select name="ready">${ready.map(e=>`<option value="${e.id}">${esc(e.summary)}</option>`).join("")}</select></label>
@@ -108,6 +109,7 @@ export async function initiative(turn:ActiveTurn,initial:"delay"|"ready"="delay"
   const source=kind==="trigger"?member(c,held!.source):p;
   if (disabled(c,source)) throw new LabError("Blocked");
   const e=start(turn,source,[],kind);
+  if (requested) e.private=true;
   let cost:ReturnType<typeof costFor>|undefined;
   if (kind==="ready") {
     const note=String(data.note??"").trim();
@@ -122,7 +124,7 @@ export async function initiative(turn:ActiveTurn,initial:"delay"|"ready"="delay"
     const order=e.order.after.list.map(x=>show(member(c,x._id))).join(" → ");
     e.summary=`${optionText(kind)} · ${held && kind==="trigger"?held.summary:show(p)}\n${order}`;
   }
-  if (!await confirm(optionText("Sequence"),e.summary)) return;
+  if (!requested && !await confirm(optionText("Sequence"),e.summary)) return;
   await turnWrite(()=>finish(turn,before,e,cost));
 }
 

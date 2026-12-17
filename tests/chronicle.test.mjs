@@ -2,27 +2,36 @@ import { afterEach, expect, it, vi } from "vitest";
 import { channels } from "../src/chronicle/model";
 import { chronicleSettings } from "../src/preferences";
 import { battle, cardMode, conceal, chat, economy, elapsed, missed, quick, rested, sceneChange, travel } from "../src/chronicle/record";
-import { capture, forget, insert, load, options, registerChronicleSettings, remove, saveOptions, sync } from "../src/chronicle/service";
+import { capture, chronicleReview, finishChronicleBatch, forget, insert, load, options, registerChronicleSettings, remove, saveOptions, sync } from "../src/chronicle/service";
 import { projection, render, select } from "../src/chronicle/export";
 import { initChronicle } from "../src/chronicle/index";
 import { digest } from "../src/lab/stamp";
 
+const {ops}=vi.hoisted(()=>({ops:vi.fn()}));
+vi.mock("../src/economy/ledger",async actual=>({...await actual(),opsRecord:ops}));
 const scope="pf1-reborn",collection="world.rebornchronicle";
 afterEach(()=>{game.ready=false;sync();vi.unstubAllGlobals();vi.restoreAllMocks();});
 function fixture(){
   const gm={id:"gm",isGM:true,active:true},pc={id:"pc",isGM:false,active:true};
   const settings={...chronicleSettings,labGM:gm.id,messageMode:"public"};
-  const docs=new Map(),packs=new Map(),users=new Map([[gm.id,gm],[pc.id,pc]]);
+  const docs=new Map(),packs=new Map(),users=new Map([[gm.id,gm],[pc.id,pc]]),records=new Map();
+  const pages=()=>[...docs.values()].filter(d=>d.id!=="ChronicleReview1");
+  ops.mockReset().mockImplementation(async (key,value)=>{
+    if(value!==undefined) records.set(key,value);
+    return records.get(key)??null;
+  });
   const pack={collection,metadata:{packageType:"world"},locked:false,documentName:"JournalEntry",index:docs,getIndex:vi.fn(async()=>docs),
     folders:new Map(),deleteCompendium:vi.fn(async()=>packs.delete(collection)),
     getDocument:vi.fn(async id=>docs.get(id)),testUserPermission:u=>u===gm};
-  const create=vi.fn(async data=>{
-    let current=data.flags[scope].chronicleV1;
-    const doc={id:data._id,getFlag:()=>current,delete:vi.fn(async()=>docs.delete(doc.id)),update:vi.fn(async changes=>{
-      current=changes[`flags.${scope}.chronicleV1`];return doc;
+  const createDocument=async data=>{
+    const flags={...data.flags[scope]};
+    const doc={id:data._id,getFlag:(_,key="chronicleV1")=>flags[key],delete:vi.fn(async()=>docs.delete(doc.id)),update:vi.fn(async changes=>{
+      for(const [key,value] of Object.entries(changes)) flags[key.split(".").at(-1)]=value;
+      return doc;
     })};
     docs.set(doc.id,doc);return doc;
-  });
+  };
+  const create=vi.fn(createDocument);
   let n=0;
   vi.stubGlobal("foundry",{utils:{randomID:()=>String(++n).padStart(16,"0")},documents:{JournalEntry:{create},
     collections:{CompendiumCollection:{createCompendium:async({ownership})=>{
@@ -49,7 +58,7 @@ function fixture(){
     id:String(++n),isContentVisible:true,...extra});
   const strike={id:"hit",source:"p0",targets:["p1"],kind:"strike",changes:[{id:"p1",hp:-9}],
     summary:"d20 AC 99 HP 123",results:{p1:{hit:true,critical:true,damage:[{amount:999}]}}};
-  return {gm,pc,enable,settings,scene,combat,turns,pack,docs,create,say,strike};
+  return {gm,pc,enable,settings,scene,combat,turns,pack,docs,pages,create,createDocument,say,strike,records};
 }
 
 it("highlights dying, stable and dead without leaking hidden participants; undo removes the linked highlight",async()=>{
@@ -108,7 +117,7 @@ it("records full GM prose and only IC/emotes, never cards, rolls, OOC players or
 });
 
 it("projects four outcomes, saves and only a downward zero crossing, with queued undo of all linked rows",async()=>{
-  const {enable,combat,strike,settings,turns,docs}=fixture();await enable("battle","loot");
+  const {enable,combat,strike,settings,turns,pages}=fixture();await enable("battle","loot");
   for(const [i,result] of [{hit:true,critical:true},{hit:false},{hit:false},{hit:true}].entries()){
     if(i===2)missed(result);
     battle(combat,{...strike,id:`a${i}`,changes:i?[]:strike.changes,results:{p1:result}});
@@ -116,7 +125,7 @@ it("projects four outcomes, saves and only a downward zero crossing, with queued
   const first=await load();
   expect(first.filter(r=>r.kind==="battle").map(r=>r.outcome)).toEqual(["crit_success","failure","crit_failure","success"]);
   expect(first.filter(r=>r.kind==="loot")).toHaveLength(1);
-  const raw=[...docs.values()][0].getFlag();
+  const raw=pages()[0].getFlag();
   expect(raw).not.toMatch(/Prototype|d20|AC 99|HP 123|damage|999\]/);
   expect(new TextEncoder().encode(raw).length/first.length).toBeLessThan(200);
   forget("b:a0");
@@ -166,8 +175,8 @@ it("guards every read and deletion, including after an asynchronous loss of auth
   game.user=gm;expect(await load()).toEqual(first);
 });
 
-it("persists corrections after stopping capture without reopening combat or the economy book",async()=>{
-  const {enable,combat,strike,pack}=fixture();
+it("persists corrections after stopping capture without reopening combat or reading economic receipts",async()=>{
+  const {enable,combat,strike,pack,records}=fixture();
   await enable("battle","craft","travel");
   battle(combat,strike);
   economy({id:"work",phase:"done",job:{state:"complete",actor:"p0",name:"Charm"}});
@@ -181,6 +190,7 @@ it("persists corrections after stopping capture without reopening combat or the 
   economy({phase:"undone",id:"work"});forget("p:test");
   expect(pack.getDocument).not.toHaveBeenCalled();
   expect(await load()).toEqual([]);
+  expect(JSON.parse(records.get("corrections")).withdrawn.map(r=>r.ref)).toEqual([`b:${strike.id}`,"e:work","p:test"]);
   expect(game.packs.get("world.rebornledger").getDocument).not.toHaveBeenCalled();
 });
 
@@ -232,10 +242,10 @@ it("resumes capture after reconnect and checks the current GM role",async()=>{
 });
 
 it("deletes only verified rows across chunk boundaries and rejects stale selections",async()=>{
-  const {docs,enable}=fixture();await enable("gm");
+  const {pages,enable}=fixture();await enable("gm");
   await insert("chapter","Act",false);
   capture("gm",()=>Array.from({length:130},(_,i)=>({kind:"gm",text:`Line ${i}`,secret:i===20})));
-  const rows=await load();expect(docs.size).toBe(2);
+  const rows=await load();expect(pages()).toHaveLength(2);
   const targets=select(rows,{chapters:[rows[0].id]}).filter(r=>r.kind==="gm"&&!r.secret);
   await expect(remove([{...targets[0],text:"altered"}],digest(rows))).rejects.toThrow("Conflict");
   await insert("note","late",false);
@@ -326,16 +336,16 @@ it("rejects an assistant with LIMITED access and removes only freshly created em
 });
 
 it("retries a failed undo before a read and reclaims only the fully removed page",async()=>{
-  const {enable,docs}=fixture();await enable("battle");
+  const {enable,pages}=fixture();await enable("battle");
   vi.spyOn(console,"warn").mockImplementation(()=>{});
   capture("battle",()=>Array.from({length:128},()=>({kind:"battle",text:"hit",secret:false,ref:"b:prior"})));
   await insert("note","keep",false);
-  const [first,second]=[...docs.values()];
+  const [first,second]=pages();
   first.delete.mockRejectedValueOnce(Error("unavailable"));
   forget("b:prior");
   expect((await load()).map(r=>r.text)).toEqual(["keep"]);
   expect(first.delete).toHaveBeenCalledTimes(2);
-  expect(second.delete).not.toHaveBeenCalled();expect(docs.size).toBe(1);
+  expect(second.delete).not.toHaveBeenCalled();expect(pages()).toHaveLength(1);
   expect(ui.notifications.warn).toHaveBeenCalledOnce();
 });
 
@@ -349,8 +359,8 @@ it("removes a stale directory button immediately on local rerender after permiss
 });
 
 it("quarantines automatic 1.4.5 records whose visibility markup was lost without losing manual notes",async()=>{
-  const {docs}=fixture();await insert("note","first",false);
-  const doc=[...docs.values()][0];
+  const {pages}=fixture();await insert("note","first",false);
+  const doc=pages()[0];
   const old=["old",1,1,"gm",false,"LegacySpoiler",null,null,null,null,null,null];
   await doc.update({[`flags.${scope}.chronicleV1`]:JSON.stringify([old,["note",1,1,"note",false,"Manual",null,null,null,null,null,null]])});
   const rows=await load();
@@ -365,5 +375,64 @@ it("isolates a rejected background write and does not block the following event"
   create.mockRejectedValueOnce(Error("offline"));
   expect(()=>say("lost")).not.toThrow();say("next");
   expect((await load()).map(r=>r.text)).toEqual(["next"]);
+  expect(ui.notifications.warn).toHaveBeenCalled();
+});
+
+it("keeps a partially written batch out of exports across windows and fills only missing rows on review",async()=>{
+  const {enable,create,createDocument,pages,settings,pc}=fixture();
+  await enable("battle");vi.spyOn(console,"warn").mockImplementation(()=>{});
+  create.mockImplementation(async data=>{
+    if(data._id==="Chronicle0000002") throw Error("offline after the first page");
+    return createDocument(data);
+  });
+  capture("battle",()=>Array.from({length:129},(_,i)=>({kind:"battle",text:`hit ${i}`,secret:false,ref:"b:one"})));
+  expect(await load()).toEqual([]);
+  expect(pages()).toHaveLength(1);
+  expect(ui.notifications.warn).toHaveBeenCalled();
+  game.packs=new Map(game.packs);
+  pc.isGM=true;pc.role=4;game.user=pc;settings.labGM=pc.id;
+  const [{id,gm,entries,durable}]=(await chronicleReview()).pending;
+  expect({gm,durable}).toEqual({gm:"gm",durable:true});
+  expect(entries.map(e=>e.status)).toEqual([...Array(128).fill("written"),"unwritten"]);
+  create.mockImplementation(createDocument);
+  await finishChronicleBatch(id);
+  expect((await load()).map(r=>r.text)).toEqual(Array.from({length:129},(_,i)=>`hit ${i}`));
+  expect((await chronicleReview()).pending).toEqual([]);
+});
+
+it("suppresses stale withdrawn rows on the next window, even when both physical deletes fail",async()=>{
+  const {enable,pages,records}=fixture();
+  await enable("battle");vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const item=()=>[{kind:"battle",text:"withdrawn",secret:false,ref:"b:undo"}];
+  capture("battle",item);
+  await load();
+  const [page]=pages();
+  page.delete.mockRejectedValue(Error("could not delete page"));
+  forget("b:undo");
+  expect((await chronicleReview()).withdrawals).toMatchObject([{ref:"b:undo",gm:"gm"}]);
+  expect(JSON.parse(records.get("corrections")).withdrawn).toMatchObject([{ref:"b:undo",gm:"gm"}]);
+  game.packs=new Map(game.packs);
+  expect(await load()).toEqual([]);
+  expect(pages()[0]).toBe(page);
+  capture("battle",item);
+  expect(await load()).toEqual([]);
+  expect(JSON.parse(page.getFlag())).toHaveLength(1);
+});
+
+it("falls back to a durable restricted marker if writing the corrections key fails",async()=>{
+  const {enable,pages,records}=fixture();
+  await enable("battle");vi.spyOn(console,"warn").mockImplementation(()=>{});
+  capture("battle",()=>[{kind:"battle",text:"withdrawn",secret:true,ref:"b:fallback"}]);
+  await load();
+  pages()[0].delete.mockRejectedValue(Error("offline"));
+  ops.mockImplementation(async (_,value)=>{
+    if(value!==undefined) throw Error("ledger busy");
+    return null;
+  });
+  forget("b:fallback");
+  expect((await chronicleReview()).withdrawals).toMatchObject([{ref:"b:fallback",gm:"gm"}]);
+  expect(records.has("corrections")).toBe(false);
+  game.packs=new Map(game.packs);
+  expect(await load()).toEqual([]);
   expect(ui.notifications.warn).toHaveBeenCalled();
 });
