@@ -2,6 +2,7 @@ import { z } from "zod";
 import { requireDirector, scope } from "../lab/authority";
 import type { Job } from "../economy/ledger";
 import { LabError } from "../lab/settlement";
+import { disclosed } from "../library";
 import type { Actor } from "../character/actor";
 
 export const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
@@ -108,7 +109,7 @@ export function readableLoad(vault:Actor,actor:Actor,key:string) {
   const master=link && game.actors.get(link.master);
   for (const u of game.users.values()) {
     if (u.isGM || !actor.testUserPermission(u,"OWNER") && !master?.testUserPermission(u,"OWNER")) continue;
-    if (!vault.testUserPermission(u,"OBSERVER") || item && !item.testUserPermission(u,"OBSERVER")) return false;
+    if (!disclosed(vault,u) || item && !item.testUserPermission(u,"OBSERVER")) return false;
   }
   return true;
 }

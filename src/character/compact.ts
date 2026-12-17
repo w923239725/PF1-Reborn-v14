@@ -10,7 +10,7 @@ import type { Loadout, Scheme } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
 import { technique } from "../rules/technique";
 import { workbench } from "./workbench";
-import { bindNPCDraft } from "../ux/drafts";
+import { bindNPCDraft, syncNPCDraft } from "../ux/drafts";
 
 type Actor = foundry.documents.Actor;
 type Item = foundry.documents.Item;
@@ -74,16 +74,17 @@ function stat(grid: HTMLElement, key: string, title: string, value: string | num
   node(pair, "dd", "", String(value ?? "—"));
 }
 
-function syncHealth(view: View, force?: Health) {
+function syncHealth(view: View) {
+  const synced: Health[] = [];
   for (const key of ["value", "temp"] as const) {
     const field = view.original.querySelector<HTMLInputElement>(`[name="system.hp.${key}"]`);
-    if (!field) continue;
+    if (!field || field.value !== field.defaultValue) continue;
     const value = String(view.actor.system.hp[key]);
-    const keepDraft = key !== force && field.value !== field.defaultValue;
-    const draft = field.value;
     field.defaultValue = value;
-    field.value = keepDraft ? draft : value;
+    field.value = value;
+    synced.push(key);
   }
+  syncNPCDraft(view.sheet,synced,view.actor);
 }
 
 async function writeHP(view: View, key: Health, next: number, expected: number) {
@@ -98,7 +99,7 @@ async function writeHP(view: View, key: Health, next: number, expected: number) 
       : await actor.update(patch);
     const live = actor.isToken ? token?.actor : actor;
     if (!saved || live?.system.hp[key] !== next) throw new LabError("Uncertain");
-    syncHealth(view, key);
+    syncHealth(view);
   });
 }
 

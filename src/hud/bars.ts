@@ -41,6 +41,13 @@ const bars=new Map<number,BarView>();
 let initialized=false,launcher:HTMLButtonElement|undefined,panel:HTMLElement|undefined,open=false;
 let rendered="",layout=defaultBars(),observer:ResizeObserver|undefined;
 let layoutGeneration=0;
+const cellRevisions=new Map<string,number>();
+const cellKey=({id,row,column}:BarCell)=>`${id}:${row}:${column}`;
+function revise(cell:BarCell) {
+  const key=cellKey(cell),next=(cellRevisions.get(key)??0)+1;
+  cellRevisions.set(key,next);
+  return next;
+}
 let slotWrite:string|undefined;
 let refreshQueued=false,refreshVersion=0,executing=false;
 let dragging:{cell:BarCell;slot:BarSlot;button:HTMLButtonElement}|undefined;
@@ -284,6 +291,7 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
     editSlots(state=>{
       const target=editableCell(state,cell);
       if (!target || signature(slotAt(target,cell))!==prior) return false;
+      revise(cell);
       putSlot(target,cell);return true;
     });
   };
@@ -346,19 +354,23 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
     event.preventDefault();event.stopPropagation();
     clearDrag();clearHover();
     if (source && data.getData(cellDrag)==="move") {
-      editSlots(state=>context===identity() && moveSlot(state,source.cell,cell,source.slot,world(),user()));
+      editSlots(state=>{
+        if (context!==identity() || !moveSlot(state,source.cell,cell,source.slot,world(),user())) return false;
+        revise(source.cell);revise(cell);
+        return true;
+      });
       return;
     }
     const ref=decodeBarDrag(data.getData("text/plain"),world(),user());
     if (!ref) {ui.notifications.warn(unavailable());return;}
-    const prior=signature(v.slot),generation=layoutGeneration;
+    const prior=signature(v.slot),generation=layoutGeneration,revision=revise(cell);
+    const fresh=()=>generation===layoutGeneration && revision===cellRevisions.get(cellKey(cell)) && context===identity();
     void resolveBarReference(ref,ref.kind==="item").catch(()=>undefined).then(result=>{
-      if (generation!==layoutGeneration) return;
+      if (!fresh()) return;
       if (!result) {ui.notifications.warn(unavailable());return;}
-      if (context!==identity()) return;
       editSlots(state=>{
         const target=editableCell(state,cell);
-        if (!target || generation!==layoutGeneration || context!==identity() || signature(slotAt(target,cell))!==prior) return false;
+        if (!target || !fresh() || signature(slotAt(target,cell))!==prior) return false;
         putSlot(target,cell,{world:world(),user:user(),ref:result.ref});return true;
       });
     });

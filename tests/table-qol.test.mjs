@@ -27,6 +27,7 @@ import { tradable, transfer } from "../src/economy/trade";
 import { emptyPolicy } from "../src/governance/policy";
 import { initialSurvival } from "../src/depth/rules";
 import { approve as approveTeam, configure, propose } from "../src/quarter/orders";
+import { initQuarter } from "../src/quarter/index";
 import { assets, availableBox, loadPreview } from "../src/quarter/panel";
 import { attends, burden, dropped, packing, roster, shares, weights } from "../src/quarter/state";
 import { decide, pay, split } from "../src/economy/trade";
@@ -219,6 +220,68 @@ it.each(["missing","suspended","off"])("allows GM recovery of a dropped pack whe
   expect(packing(vault).places[key]).toBeUndefined();
   expect((await ledger()).at(-1).purpose).toBe("quarter");
   box.type="loot";await configure(roster(),{...roster(),vault:box.id});
+});
+it("refuses to undo pack recovery after switching vaults without changing either vault or the journal",async()=>{
+  const {vault,caster,box,add,values}=team();
+  const item=add(vault,"Pack");
+  await propose({kind:"assign",places:{[item.id]:caster.id}});
+  await propose({kind:"pack",actor:caster.id,drop:true});
+  values.loadMode="off";
+  await propose({kind:"recover",actor:caster.id});
+  const log=await ledger(),clean=copy(vault.flags),next=copy(box.flags);
+  box.type="loot";await configure(roster(),{...roster(),vault:box.id});
+  await expect(undo(log.at(-1).id)).rejects.toThrow("Blocked");
+  expect(vault.flags).toEqual(clean);
+  expect(box.flags).toEqual(next);
+  expect(await ledger()).toEqual(log);
+});
+it.each(["secret","hidden token"])("removes the burden for both viewers when the vault becomes %s",async reason=>{
+  const {vault,caster,add,gm,pc}=team();
+  const item=add(vault,"Pack",{weight:55});
+  vault.system.wallet.cp=50;
+  const op={kind:"assign",places:{[item.id]:caster.id,coins:caster.id}};
+  await propose(op);expect(burden(caster.id)).toBe(56);
+  if (reason==="secret")vault.system.secret=true;
+  else game.scenes.push({tokens:[{actorId:vault.id,hidden:true}]});
+  for(const u of [pc,gm]){game.user=u;expect(burden(caster.id)).toBe(0);}
+  await undo((await ledger()).at(-1).id);
+  await expect(propose(op)).rejects.toThrow();
+});
+it("refreshes already prepared carrier speed when a hidden vault token or combatant appears and disappears",async()=>{
+  const {vault,caster,add}=team(),hooks=new Map();
+  await propose({kind:"assign",places:{[add(vault,"Pack",{weight:80}).id]:caster.id}});
+  const fire=async(event,...args)=>{
+    for(const fn of hooks.get(event)??[])fn(...args);
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  for (const a of game.actors) {
+    a.reset=vi.fn(()=>{if(a===caster)a.system.speed=character(a).values.speed;});
+    a.render=vi.fn();
+  }
+  game.settings.register=vi.fn();
+  vi.stubGlobal("Hooks",{on:(k,f)=>hooks.set(k,[...hooks.get(k)??[],f])});
+  initQuarter();
+  await fire("ready");
+  expect(caster.system.speed).toBe(20);
+  const token={actorId:vault.id,hidden:true},scene={tokens:[token]};
+  game.scenes.push(scene);
+  await fire("createToken",token);
+  expect(caster.system.speed).toBe(30);
+  token.hidden=false;await fire("updateToken",token,{hidden:false});
+  expect(caster.system.speed).toBe(20);
+  caster.reset.mockClear();
+  await fire("updateToken",{actorId:caster.id},{x:100});
+  expect(caster.reset).not.toHaveBeenCalled();
+  token.hidden=true;await fire("updateToken",token,{hidden:true});
+  expect(caster.system.speed).toBe(30);
+  game.scenes.length=0;await fire("deleteScene",scene);
+  expect(caster.system.speed).toBe(20);
+  const member={actorId:vault.id,hidden:true};
+  const combat={turns:[member]};
+  game.combats.push(combat);await fire("createCombatant",member);
+  expect(caster.system.speed).toBe(30);
+  game.combats.length=0;await fire("deleteCombat",combat);
+  expect(caster.system.speed).toBe(20);
 });
 it.each(["wizard","monk"])("keeps GM and player load, speed and defenses identical after permission loss: %s",async job=>{
   const {vault,caster,add,pc,gm}=team();

@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { catalog } from "../src/content/catalog";
 import { advance, derive, planLevel } from "../src/character/rules";
 import { revert, wizard } from "../src/character/wizard";
@@ -15,12 +15,17 @@ import { auditButton } from "../src/prereq/panel";
 import { readReceipt } from "../src/prereq/records";
 import { filterChoices } from "../src/prereq/selector";
 import { turnWrite } from "../src/lab/turn";
+import * as economy from "../src/economy/ledger";
 
-const ledger=vi.hoisted(()=>({value:null}));
-vi.mock("../src/economy/ledger",async load=>({...await load(),ensureSettled:vi.fn(),auditRecord:async value=>{
-  if(value!==undefined) ledger.value=value;
-  return ledger.value;
-}}));
+const ledger={value:null};
+// Install the two test ports after the ledger → load visibility → prerequisites cycle has initialized.
+beforeEach(()=>{
+  vi.spyOn(economy,"ensureSettled").mockResolvedValue(undefined);
+  vi.spyOn(economy,"auditRecord").mockImplementation(async value=>{
+    if(value!==undefined) ledger.value=value;
+    return ledger.value;
+  });
+});
 afterEach(()=>{ledger.value=null;vi.unstubAllGlobals();vi.restoreAllMocks();});
 const step=(job="fighter")=>({job,die:10,ranks:{},choice:"",variants:[],feats:[]});
 const build=(n=4,job="fighter")=>({version:1,race:"human",flexible:"wis",

@@ -888,7 +888,13 @@ async function deliverReversal(doc:Book,log:Entry[],entry:Entry) {
     return;
   }
   entry.reversalSent=true;
-  await persist(doc,log);
+  try {await persist(doc,log);}
+  catch (error) {
+    console.warn("PF1 Reborn | Reversal delivered; marker unconfirmed",error);
+    ui.notifications.warn(game.i18n.lang==="cn"?"已撤回并送达私密回执，但送达标记未确认。请查询商店订单核对，无需再次撤回。":
+      "Reversed and private receipt delivered. Delivery marker unconfirmed; check market orders instead of reversing again.");
+    return false;
+  }
 }
 export async function retryReversals(rows:Entry[]) {
   if (!rows.some(needsReversal)) return;
@@ -898,7 +904,7 @@ export async function retryReversals(rows:Entry[]) {
     if (!doc) return;
     const log=records(doc);
     if (interrupted(log)) return;
-    for (const entry of log) if (needsReversal(entry)) await deliverReversal(doc,log,entry);
+    for (const entry of log) if (needsReversal(entry) && await deliverReversal(doc,log,entry)===false) break;
   });
 }
 async function undoInTurn(id:string) {
@@ -909,6 +915,11 @@ async function undoInTurn(id:string) {
     if (!e || e.id!==id) throw fail();
     const domain=e.purpose??(e.job?"craft":"trade");
     assertNative(domain);
+    const recoveries=e.steps.filter(s=>s.kind==="packDrops");
+    const requireActiveVault=()=>{
+      if (recoveries.some(s=>s.actor!==roster().vault)) throw new LabError("Blocked");
+    };
+    requireActiveVault();
     safeActors(e.steps);
     if (e.phase==="done") checkDropped(e);
     // At most the operation immediately after the last confirmed cursor
@@ -923,6 +934,7 @@ async function undoInTurn(id:string) {
     }
     while (e.cursor>0) {
       assertNative(domain);
+      requireActiveVault();
       await apply(e,e.cursor-1,true);
       e.cursor--;
       await persist(doc,log);

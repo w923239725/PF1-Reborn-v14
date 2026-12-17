@@ -91,6 +91,16 @@ export function initQuarter() {
   Hooks.on("updateToken",invalidatePanel);
   Hooks.on("deleteToken",invalidatePanel);
   Hooks.on("updateCombat",invalidatePanel);
+  const visibility=Hooks as typeof Hooks & {on<T>(key:string,fn:(doc:T,changes:object)=>void):void};
+  const affectsVault=(rows:Iterable<LabToken|LabCombatant>,delta?:object)=>{
+    if (delta && !("hidden" in delta || "actorId" in delta || "tokenId" in delta)) return;
+    const id=enabled() && roster().vault;
+    if (id && (delta && ("actorId" in delta || "tokenId" in delta) || [...rows].some(p=>p.actorId===id || p.actor?.id===id || "token" in p && p.token?.actorId===id))) refreshLoads();
+  };
+  for (const key of ["createToken","updateToken","deleteToken","createCombatant","updateCombatant","deleteCombatant"])
+    visibility.on<LabToken|LabCombatant>(key,(p,delta)=>affectsVault([p],key.startsWith("update")?delta:undefined));
+  for (const key of ["createScene","deleteScene"]) visibility.on<LabScene>(key,s=>affectsVault(s.tokens));
+  for (const key of ["createCombat","deleteCombat","updateCombat"]) visibility.on<foundry.documents.Combat>(key,c=>affectsVault(c.combatants??c.turns));
   Hooks.on("canvasTearDown",notice);
   Hooks.on("deleteCombat",notice);
   Hooks.on("updateCombat",(c,changes)=>{if ("round" in changes && !c.started) notice();});

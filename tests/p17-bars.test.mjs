@@ -177,7 +177,7 @@ it("registers the client Object setting once and persists lock/reset without cha
   expect(settings.set.mock.calls.map(args=>args.slice(0,2))).toEqual([["pf1-reborn","actionBars"],["pf1-reborn","actionBars"]]);
 });
 
-it.each(["reset","other cell","import"])("settles a slow compendium drop against the latest layout: %s",async branch=>{
+it.each(["reset","other cell","import","same cell ABA"])("settles a slow compendium drop against the latest layout: %s",async branch=>{
   vi.resetModules();
   let value=defaultBars(),onChange,finish;
   const uuid="Compendium.world.test.Macro.Macro0123456789A";
@@ -209,6 +209,13 @@ it.each(["reset","other cell","import"])("settles a slow compendium drop against
   if(branch==="other cell"){
     drop(cells[1]);finish(resolved);await new Promise(resolve=>setImmediate(resolve));
     cells[0].isConnected=false;
+  }
+  if(branch==="same cell ABA"){
+    drop(cells[0]);finish(resolved);await new Promise(resolve=>setImmediate(resolve));
+    expect(value.bars[0].slots).toHaveLength(1);
+    elems.find(e=>e.className==="pf1-ab-clear").dispatchEvent(new Event("click"));
+    await new Promise(resolve=>setImmediate(resolve));
+    expect(value).toEqual(defaultBars());
   }
   first(resolved);
   await new Promise(resolve=>setImmediate(resolve));

@@ -89,12 +89,37 @@ export function bindNPCDraft(sheet:foundry.applications.sheets.ActorSheetV2,card
   bindNative(sheet as unknown as Sheet,sheet.actor,card);
 }
 
+export function syncNPCDraft(sheet:foundry.applications.sheets.ActorSheetV2,keys:readonly ("value"|"temp")[],doc:foundry.documents.Actor) {
+  const draft=native.get(sheet as unknown as Sheet);
+  if (!draft || sheet.actor!==doc || !keys.length) return;
+  const paths=keys.map(k=>`system.hp.${k}`);
+  const source=dataValues(doc,paths);
+  for (const key of keys) {
+    const path=`system.hp.${key}`;
+    if (!draft.baseline.has(path)) continue;
+    draft.baseline.set(path,JSON.stringify(String(doc.system.hp[key])));
+    draft.source.set(path,source.get(path)!);
+  }
+}
+
 function bindNative(sheet: Sheet, doc: Source, html: HTMLElement) {
   if (!sheet._processSubmitData || !authorized(sheet, doc)) return;
   const root = html.matches(".reborn-card") ? html : html.querySelector<HTMLElement>(".reborn-card");
   if (!root || !root.closest("form")) return;
+  // The initial compact render has parked the full form. Bind only once the controls are restored.
+  if (doc.type==="npc" && root.querySelector(".reborn-compact")) return;
+  const conflicts = (draft: NativeDraft) =>
+    changedFields(draft.source, dataValues(doc, draft.live().keys())).length > 0;
+  const showConflict = (draft: NativeDraft) => notice(draft.root, () => {
+    native.delete(sheet);
+    current.delete(sheet);
+    void sheet.render({force:true}).catch(report);
+  });
   const prior = native.get(sheet);
-  if (prior?.root === root && prior.dirty()) return;
+  if (prior?.root===root) {
+    if (conflicts(prior)) showConflict(prior);
+    return;
+  }
   const controls = controlsOf(root), baseline = values(controls), source = dataValues(doc, baseline.keys());
   const live = () => {
     const controlsNow = controlsOf(root);
@@ -112,13 +137,6 @@ function bindNative(sheet: Sheet, doc: Source, html: HTMLElement) {
   const draw = sheet.render;
   const submit = sheet._processSubmitData;
   let submitting = false;
-  const conflicts = (draft: NativeDraft) =>
-    changedFields(draft.source, dataValues(doc, draft.live().keys())).length > 0;
-  const showConflict = (draft: NativeDraft) => notice(draft.root, () => {
-    native.delete(sheet);
-    current.delete(sheet);
-    void draw.call(sheet, {force: true}).catch(report);
-  });
   sheet.render = async (...args) => {
     const draft = native.get(sheet);
     if (!draft?.root.isConnected || !authorized(sheet, doc)) {

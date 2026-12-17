@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.43** | **P17A-QuartermasterAndActionBars 特批定向补丁** | 按监督会话特批严格限定闭环 `P17A-R3-M1`（`drafts.ts`/`compact.ts` 导出 `syncNPCDraft` 同步非草稿 HP/临时 HP `baseline`/`source` 并收紧 `bindNative()` 同 `root` 守卫杜绝未重绘陈旧 DOM 覆盖远端）、`P17A-R3-M2`（`ledger.ts` 撤回含 `packDrops` 流水强检目标为现役 `roster().vault` 拦截跨库 `Blocked`）及 `P17A-R3-L1`～`L3`（`readableLoad()` 改用 `disclosed(vault, u)` 并获批于 `src/quarter/index.ts` 净增 10 行接入公库棋子/场景/参战者 `refreshLoads()` 缓存联动、`deliverReversal()` 标记写盘独立异常提示、同格慢拖放 ABA 单格修订号）（新增 11 项回归） | 95 文件 / 3,414 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 待审核 |
 | **v1.4.42** | **P17A-QuartermasterAndActionBars 复审补丁** | 闭环 `v1.4.41` 双盲复审全部 9 项：`P17A-R2-H1`～`H2`（保留全部 `dropped(a).actors` 参与重量锁定仅放行显式 `recover` 与 `Off` 杜绝失联/暂停卸包提前解锁；解耦可见重量与权威规则负重、禁止分配对承载人所有者不可读物品且失权后两端衍生规则恒等且零泄露）、`P17A-R2-M1`～`M5`（`clearEmptyLoads()` 仅针对现役公库并接入 `domain === "craft"` 解决换库清扫与造物取消退款冲突、NPC 紧凑卡切完整表单重建草稿基线并保留关窗/冲突保护、旧式宝箱扫库跳过零充能等 `!tradable` 物品同时保留未鉴定密封件、非公库宝箱分账遇 `roster.version` 并发冲突自动 `undoInTurn` 补偿）及 `P17A-R2-L1`～`L2`（撤回回执发送失败幂等补发、区分结构性重置代次支持独立格并发慢拖放）（新增 12 项回归） | 95 文件 / 3,403 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.41** | **P17A-QuartermasterAndActionBars 返工** | 闭环 `v1.4.40` 双盲审查全部 14 项：`P17A-H1`～`H4`（按账本最终库存原子清理空币/空物品 `pack.places`/`pack.origins` 并忽略 0 重量幽灵键防死锁、`Off` 档不阻断经济操作与正式 GM 回收失联/删除/暂停卸包行囊、按局部差量合并分摊保留不可见队友归属且玩家侧过滤 `!readableItem(i)`、`drafts.ts` 改回原值必检远端冲突且仅推进已回读确认字段支持可空数字字段）、`P17A-M1`～`M5`（旧式 `venue` 宝箱扫库跳过非装备/已装备/预留项、常驻品撤回发关联私密回执并优先于旧成交回执支持跨 GM 撤回、点名/扎营/分账确认与提交绑定 `roster().version`、整袋四币转运解耦单商品定价上限、动作条异步拖放核对布局代次防覆盖恢复默认）及 `P17A-L1`～`L5`（新增 32 项回归及 14.360 双端/冷重载真机复验） | 95 文件 / 3,391 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
 | **v1.4.40** | **P17A-QuartermasterAndActionBars** | 团队大管家与公共物品库/三档负重与实体币 + WoW 风格自由多动作条 + 开战自动回合追踪、系统级 UX 底座与资源目录管理：统一出席小队名册（`G-06`）、原生 `loot` 公共库/金库与大管家权限（`A16` 未鉴定密封延续与 WBL 零剧透）、战利品箱急取与一键扫库及保留收益结案退役遭遇（`G-04`）、三档负重 `Off`/`Light`/`Strict`（`J-01` `Strict` 实体币种 50 枚/磅、次元袋/基地免算、坐骑分摊、战时卸包扣 Move 与离场警示）、幕间批售/金库团购/造物协同看板（`R-01` 重复购买短号查账、`R-02` 活跃流水禁切外部记账方）；多条自定义行列缩放动作条（`(0,0)` 定位、四边与相邻磁吸、锁定/恢复默认、跨世界同步）；开战自动 `turnTracker` 与引导横幅（`AUD-GAP-01`）、4 档 UI 缩放 + 高对比度、5 个原生快捷键（不抢中文输入法、预留 `Ctrl+Space`）、GM 首次 1 页向导与跨世界预设不继承编年史同意（`G-05`）、`data`/`s3` 资源目录安全沙箱（默认 `pf1-media` 兼容 `pf1-reborn-media`）、~35 条术语悬停小百科与工作台代次缓存（`R-04`） | 95 文件 / 3,359 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | **需返工** |
@@ -96,6 +97,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审核] v1.4.43 · P17A-QuartermasterAndActionBars 特批极窄定向收口补丁
+- **交付版本**：`v1.4.43`（基于 `87b7984`；请用 `git diff 87b7984..HEAD` 核验）
+- **本轮补丁范围（按监督会话特批严格限定 6 个业务文件 + `contract.ts` 闭环 5 项）**：
+  - `P17A-R3-M1`（`src/ux/drafts.ts`、`src/character/compact.ts`）：导出 `syncNPCDraft()` 在 `syncHealth()` 非草稿写入时同步推进 HP/临时 HP `baseline`/`source`（有用户草稿绝不覆盖），收紧 `bindNative()` 同 `root` 保护防止远端改字段抑制重绘后切换紧凑↔完整视图以陈旧 DOM 覆写远端；
+  - `P17A-R3-M2`（`src/economy/ledger.ts`）：撤回含 `packDrops` 流水时强制校验目标仍为现役 `roster().vault`，跨库撤回 `recover` 直接抛 `LabError("Blocked")` 拒撤；
+  - `P17A-R3-L1`（`src/quarter/state.ts` + 获批连带 `src/quarter/index.ts` 净增 10 行）：`readableLoad()` 改用 `!disclosed(vault, u)` 排除秘密及隐藏公库棋子，将公库棋子/场景/参战者生命周期事件过滤接入已有 `refreshLoads()` 去重刷新承载人派生属性（无关棋子普通移动零触发）；
+  - `P17A-R3-L2` & `P17A-R3-L3`（`src/economy/ledger.ts`、`src/hud/bars.ts`）：`deliverReversal()` `persist()` 独立异常提示避免撤回已成却误导失败；自由动作条单格修订号防同格慢拖放 ABA 覆盖；版本统一 `1.4.43`（兼容 `1.4.42`，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），新增 `RELEASE_NOTES_v1.4.43.md`，未触碰 `P17B`/`P17C`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 95 个测试文件、**3,414 项全部通过**（较 `v1.4.42` 新增 11 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核与连带刷新补验均通过；未启动临时服或浏览器。
+- **审核结论**：_待审核会话填写_
+
+---
 
 ### [需返工] v1.4.42 · P17A-QuartermasterAndActionBars 第二轮双盲复审收口补丁
 - **交付版本**：`v1.4.42`（基于 `1fc9c60`；请用 `git diff 1fc9c60..HEAD` 核验）

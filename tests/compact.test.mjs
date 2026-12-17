@@ -176,9 +176,12 @@ function fixture() {
     save.type = "submit";
     const submit = vi.fn();
     form.addEventListener("submit", submit);
-    card.append(field, save);
+    const temp=doc.createElement("input"),name=doc.createElement("input");
+    temp.name="system.hp.temp";temp.value=temp.defaultValue=String(actor.system.hp.temp);
+    name.name="name";name.value=name.defaultValue=actor.name;
+    card.append(field,temp,name,save);
     callbacks.get("renderCreatureSheet")(sheet, form);
-    return { form, card, field, save, submit, sheet,
+    return { form, card, field, temp, name, save, submit, sheet,
       find: (key, value, root = card) => root.querySelector(`[data-compact-${key}="${value}"]`) };
   }
   return { npc, open, put, game, user, emit: (hook, ...args) => callbacks.get(hook)(...args) };
@@ -210,6 +213,50 @@ it("parks the original form, keeps the full-mode draft and save handler, and iso
   expect(open({ ...actor, type: "character" }).form.querySelector(".reborn-compact")).toBeUndefined();
 });
 
+function guardedNPC(){
+  const {npc,open}=fixture(),actor=npc();
+  actor.toObject=()=>({name:actor.name,system:{hp:{...actor.system.hp}}});
+  const confirm=vi.fn(async()=>false);
+  vi.stubGlobal("foundry",{applications:{api:{DialogV2:{confirm}}}});
+  const close=vi.fn(),submit=vi.fn(),draw=vi.fn();
+  const sheet={actor,render:draw,close,_processSubmitData:submit};
+  const view=open(actor,sheet);
+  // The host invokes the ordinary draft hook with the full controls already parked.
+  drafts.bindNPCDraft(sheet,view.card);
+  const toggle=mode=>view.find("action",`show-${mode}`).fire("click");
+  return {actor,view,sheet,confirm,close,submit,draw,toggle};
+}
+it.each(["value","temp"])("advances the parked baseline on a compact %s write without reporting a conflict",async key=>{
+  const {actor,view,sheet,confirm,submit,toggle}=guardedNPC();
+  await toggle("full");await toggle("compact");
+  const field=view.find("hp",key);field.value="7";await field.fire("change");
+  expect(actor.system.hp[key]).toBe(7);
+  await toggle("full");
+  expect(view.card.querySelector(".reborn-ux-conflict")).toBeUndefined();
+  await sheet._processSubmitData();
+  expect(submit).toHaveBeenCalledOnce();
+  await sheet.close();expect(confirm).not.toHaveBeenCalled();
+});
+it("does not warn when closing after a compact-only HP update",async()=>{
+  const {view,sheet,confirm,close,toggle}=guardedNPC();
+  await toggle("full");await toggle("compact");
+  const hp=view.find("hp","value");hp.value="6";await hp.fire("change");
+  await toggle("full");await sheet.close();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+});
+it("does not adopt a remote name edit as the baseline on a clean-looking same-DOM view switch",async()=>{
+  const {actor,view,sheet,submit,draw,toggle}=guardedNPC();
+  await toggle("full");
+  view.field.value="16";actor.name="Remote";
+  await sheet.render();expect(draw).not.toHaveBeenCalled();
+  view.field.value=view.field.defaultValue;
+  await toggle("compact");await toggle("full");
+  expect(view.name.value).not.toBe(actor.name);
+  expect(view.card.querySelector(".reborn-ux-conflict")).toBeTruthy();
+  await sheet._processSubmitData();
+  expect(submit).not.toHaveBeenCalled();
+});
 it("protects the restored NPC form after parking it twice, including unsaved close and a remote change",async()=>{
   const {npc,open}=fixture(),actor=npc();
   actor.toObject=()=>({system:{hp:{...actor.system.hp}}});

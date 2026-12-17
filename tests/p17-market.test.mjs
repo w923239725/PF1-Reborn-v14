@@ -123,6 +123,27 @@ it.each([false,true])("repairs failed private reversal delivery on GM lookup wit
   expect((await pendingMarket(shop.id,buyer.id,number))[0].status).toBe("closed");
   warn.mockRestore();
 });
+it.each([false,true])("keeps a delivered refund terminal when saving its notification marker fails, landed=%s",async landed=>{
+  const {shop,buyer,send}=fixture(),{message,number}=await send();
+  await approveMarket(message);
+  const pack=game.packs.get("world.rebornledger"),doc=await pack.getDocument(),update=doc.update.bind(doc);
+  pack.getDocuments=async()=>[doc];pack.set=vi.fn();
+  let failed=false;
+  doc.update=async patch=>{
+    if(!failed && patch[`flags.${scope}.economyV1`].at(-1).reversalSent){
+      failed=true;if(landed)await update(patch);throw Error("Receipt marker failed");
+    }
+    return update(patch);
+  };
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const entry=(await ledger()).at(-1);
+  await expect(undo(entry.id)).resolves.toBeUndefined();
+  expect(failed).toBe(true);
+  expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringMatching(/delivered/i));
+  expect((await pendingMarket(shop.id,buyer.id,number))[0].status).toBe("closed");
+  expect((await ledger()).at(-1)).toMatchObject({phase:"undone",reversalSent:true});
+  expect([...game.messages.values()].filter(m=>m.getFlag(scope,"marketReversed"))).toHaveLength(1);
+});
 it("keeps a cross-GM reversal closed after another handoff and reload",async()=>{
   const {pc,gm,settings,shop,buyer,send}=fixture();
   game.settings.set=async(_,k,v)=>{settings[k]=structuredClone(v)};
