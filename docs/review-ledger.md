@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.32** | **P16.8A-CoreConsistency 复审补丁** | 闭环 `v1.4.31` 复审全部 10 项：`P16.8A-R2-H1`（关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及撤回，旧回执无法对称表达的制裁首击与未提交防御姿态明确停下手裁）、`P16.8A-R2-M1`～`M6`（按 `b.round === undefined` 统一区分按秒变形批次并保护脱战跳过/扎营/新遭遇、`drainClock()` 冻结失败窗口 + 有界批处理最多 8 窗口 + 回拨安全重扫、`minimumNonlethal` 清 `m1Head` 并监听 `nonlethal`/`stable`/`dead`、战外/关追踪真实掉血解除稳定并对称撤回、`treat()` 创建事件预设 `e.private = true` 杜绝战报泄露、关追踪豁免与当前行动者倒地解耦）及 `P16.8A-R2-L1`～`L3`（新增 30 项回归） | 85 文件 / 3,142 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | 待审核 |
+| **v1.4.32** | **P16.8A-CoreConsistency 复审补丁** | 闭环 `v1.4.31` 复审全部 10 项：`P16.8A-R2-H1`（关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及撤回，旧回执无法对称表达的制裁首击与未提交防御姿态明确停下手裁）、`P16.8A-R2-M1`～`M6`（按 `b.round === undefined` 统一区分按秒变形批次并保护脱战跳过/扎营/新遭遇、`drainClock()` 冻结失败窗口 + 有界批处理最多 8 窗口 + 回拨安全重扫、`minimumNonlethal` 清 `m1Head` 并监听 `nonlethal`/`stable`/`dead`、战外/关追踪真实掉血解除稳定并对称撤回、`treat()` 创建事件预设 `e.private = true` 杜绝战报泄露、关追踪豁免与当前行动者倒地解耦）及 `P16.8A-R2-L1`～`L3`（新增 30 项回归） | 85 文件 / 3,142 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.31** | **P16.8A-CoreConsistency 返工** | 闭环 `v1.4.30` 审查指出的全部 `P16.8A-H1`～`H5`（战斗防死结界回归单一真源移除墙钟比较、`castingIssue()` 纳入 `passiveConditions(a)` 昏迷/震慑、`time/panel.ts` 原生推进区间写完出队且单条失败不阻塞后续、战外/关追踪玩家回执持久化并对称撤回 `minimumNonlethal` 与 `survival.dead`、`pf1-reborn-creatures-core` 升至 `1.1.0` 且 `minimum: "1.4.30"`）、`P16.8A-M1`～`M8`（战外按秒变形纳入受控跳过与扎营豁免、`printedProfiles()` 透传 `ability`、`restRisk()` 纳入按轮毒药、NPC/魔宠/伙伴措手不及 AC 保留敏伤罚值、DR 去重与 17 条超限双语阻断、旧 `bond` 按真实伤情差额同步、关追踪确认豁免走私有战斗记录、战内召唤提交前落中间阶段防删战斗误返位）及 `P16.8A-L1`/`L2`/`L4`（新增 45 项回归及 14.360 八组双端真机复验；`L3` 留归 `P16.8B`） | 85 文件 / 3,112 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.30** | **P16.8A-CoreConsistency** | 跨阶段一致性清零上篇（时钟/到期真源 + 召唤不返位原典裁决 + 生物契约扩容与实例类型 + 生死/资格/一次性来源与生存精度闭环）：统一 `time/panel.ts` 跳过/勾选/自然推进与 `effects`/`warded`/`sight`/`hud` 单一到期真源（扎营不清召唤、回拨不复活已结算项）；召唤返位收敛为仅取消/补偿/GM 战斗撤销退位（`AUD-DEC-01`）；扩展 `forms/contract.ts` 可选字段（`trip`/`ability`/`defenseArray`/`sr`/`criticalImmune`/`speeds`）、补全 239 条召唤映射实例 `creatureType`（`F-07`）并同步核心生物包与 `hashes.json`；根治 `F-01`～`F-06`、`G-01` 与 `AUD-BUG-10`（负级致死持久化、死魔宠/死伙伴不随涨血或升级复活、早操双次资格复核、医疗术清属性伤/毒病/失明保留吸取与负级并可撤回、神导术一次消耗不白嫖、0 HP 标准动作 -1 HP、长休/扎营濒死流血途中豁免前置停顿及 4 处精确规则修正） | 85 文件 / 3,067 项 | [验收](p16.8a-core-consistency-acceptance.md) · [边界](p16.8a-core-consistency-deferred-issues.md) | **需返工** |
 | **v1.4.29** | **P16.5B-CoreBestiary 返工** | 闭环 `v1.4.28` 强制双盲脱敏终审全部 9 项：`P16.5B-H1`（独立模块 `OGL-1.0a.txt` 分节列出 `Designation of Open Game Content` 与 `Designation of Product Identity`，完整 16 条 §15 收敛至 `section15.txt` 单一事实来源并由 `validate-creatures.mjs` 逐行比对）、`P16.5B-M1`～`M6`（移除硬编码模块 ID 改按通用 `replacesPacks` + `(name, mode)` 与 P10 整包禁用回退并支持传递替代链、紫菌触手主攻判定、海豚/虎鲸纯游泳水生门禁、强化召唤联动变体 CON DC/双手 1.5×/灵巧反超/`agileManeuvers`、召唤实例摘要剔除传送/跨界/再召/许愿、原牛保留野兽形态 II/自然变身）及 `P16.5B-L1`～`L2`（超大型风元素飞行 120 尺、清理运行环境端口字样）（新增 20 项回归） | 83 文件 / 3,006 项 | [验收](p16.5b-core-bestiary-acceptance.md) · [边界](p16.5b-core-bestiary-deferred-issues.md) | 已验收封板 |
@@ -87,7 +87,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.32 · P16.8A-CoreConsistency 第二轮复审收口补丁
+### [需返工] v1.4.32 · P16.8A-CoreConsistency 第二轮复审收口补丁
 - **交付版本**：`v1.4.32`（基于 `e107754`；请用 `git diff e107754..HEAD` 核验）
 - **本轮补丁范围（闭环 `v1.4.31` 复审全部 1 High + 6 Medium + 3 Low）**：
   - `P16.8A-R2-H1`（High）：`src/lab/foundry.ts`、`src/spells/profile.ts` 关追踪战斗攻击完整接入战术/法术防护/抗力/吸收池及对称撤回，审批期变绑拒绝旧结果，旧回执无法对称记录的制裁首击与未提交防御姿态明确停下手裁；
@@ -99,7 +99,16 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`npm test` 85 个测试文件、**3,142 项全部通过**（较 `v1.4.31` 新增 30 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 复核补充边界并二次确认关闭；未启动临时服或浏览器。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `e107754..fbf5ae7`；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=2 npm test` 85 文件 / 3,142 项、`build`、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，`git ls-files resource` 为 0；经双盲只读复审 `gpt-6.3-astra` + `gemini-4-neon` 与主管逐条核验源码仲裁，确认 `P16.8A-R2-M1`～`M6`、`R2-L2` 及防返工/版本边界已**全部闭环**，仅在 `P16.8A-R2-H1` 关追踪战斗攻击旧回执路径集中残留 **`0 Critical / 1 High / 3 Medium`** 阻断项与 2 Low，未达 `0 Critical / 0 High / 0 Medium` 封板门槛，建议以极窄定向补丁一次性收口）：
+  - **High（1 项，须封板前闭环）**：
+    1. **`P16.8A-R3-H1`（关追踪攻击把攻方 `guidance` 及 GM 私有战斗资源池消耗写入目标 NPC 共享 `labReceipts`，移出目标后神导术复活且私有池键泄露给观察者）**：`src/lab/foundry.ts:114-122, 256-271, 348-358`、`src/lab/settlement.ts:95-111`、`src/spells/effects.ts:31-42` — 关追踪路径（`!privateHit`）将 `result.uses` 写入受击独立 NPC 的共享 `flags.pf1-reborn.labReceipts`：① 当攻方携带 `guidance` 命中 NPC B 且随后将 NPC B 从 `combat.turns` 中移除时，`playerUses(c)` 仅遍历当前参战列表，攻方已耗 `guidance` 余量自动复活为 1 可再次白嫖（违反 `F-05`），且原施法撤销的 `playerUses(c)` 冲突校验同步失效；② 共享 `labReceipts` 同步至全体观察者客户端，保留 `uses`（含 GM 私有事件 ID/池键）与 `attack.tactics` 会暴露 GM 私有施法池状态。请在关追踪路径（`!privateHit`）对涉及跨参战者资源（如攻方 `guidance`）或 GM 私有战斗事件池/状态（或任意 `result.uses.length > 0`）直接停下手裁（`LabError("Manual")`），并禁止将私有战斗信息写入共享 `Receipt`。
+  - **Medium（3 项，均在 `src/lab/foundry.ts` 同一关追踪守卫块，须封板前闭环）**：
+    1. **`P16.8A-R3-M1`（非当前行动者绕过未提交防御姿态保护）**：`src/lab/foundry.ts:266-270`、`src/lab/relations.ts:72-119` — `combatAdjustments()` 对任何开启 `defensive`/近战 `expertise` 的攻方均施加命中罚值，不区分是否当前行动者；`foundry.ts:266` 的 `if (origin.id === current.id)` 导致非当前行动者绕过未提交姿态拦截，再次出现只扣命中不获闪避收益。请移除 `origin.id === current.id` 限制，按实际攻方 `origin.id` 统一检查。
+    2. **`P16.8A-R3-M2`（关追踪攻击打倒擒抱目标后撤回无法恢复已解除的擒抱）**：`src/lab/foundry.ts:256-271`、`src/lab/options.ts:158-183` — 目标处于有效擒抱时，关追踪攻击使其负血/昏迷会经 `reconcileHolds()` 永久写入 `endedHolds`，随后撤销独立回执无法还原擒抱。请在关追踪守卫中对处于有效擒抱（`grapple(combat, recipient.id)` / `recordedHold(combat, recipient.id)`）的目标直接 `throw new LabError("Manual")` 停下手裁。
+    3. **`P16.8A-R3-M3`（审批提交前复核未覆盖 `attackDefense()` 依赖的目标特征快照）**：`src/lab/foundry.ts:283-292, 318-328` — `original` 在 `attackDefense()` 前生成，提交复核仅比对 `readRequest` 基础 `facts` 与 `events(combat)` 指纹，未复核目标 `creatureType`/`traits` 等 `targetBonuses()` 读取字段（审批期间修改目标特征可致旧宿敌加值或漏拦新出现的 `firstSmite`）。请在 `route` 指纹或提交复核中纳入目标生物特征与非随机 `attackDefense` 静态状态校验。
+  - **Low（2 项，建议顺手一并收敛）**：
+    1. **`P16.8A-R3-L1`**：`src/forms/batches.ts:163-164`、`src/forms/execute.ts:76-85` — 已过期的按轮召唤物进入新遭遇后，显式点击主动遣返（`dismiss`）调用 `clearBatch` 时被 `protectCombat && !canResume(b)` 静默 `return`，未删棋子却返回成功；请区分自动到期恢复与显式 `dismiss`（或显式遣返遇保护抛 `Blocked`）。
+    2. **`P16.8A-R3-L2`**：`src/lab/foundry.ts:348-355`、`src/lab/settlement.ts:91-92` — 生产入口仅在 `result.loss > live.state.temp` 时调用 `sealDeath()`，致使零实际 HP 损失但补写 `survival.dead` 的回执分支仅纯单测可达；如验收要求命中即补封死可在 `result.hit` 时同步判定。
 
 ---
 
