@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.27** | **P16.5A-FormsAndSummons 复审补丁** | 闭环 `v1.4.26` 复审唯一阻断项 `P16.5A-R2-H1`（关联战斗私密缓存未就绪 `!readyForPrivate(combat)` 时跳过该批次过期/收据裁剪与清理，待私有事件就绪后合并重扫防误删 `released`/`refunded` 撤销收据或误清场回滚 `building` 批次）及 `P16.5A-R2-L1`～`L3`（脱图恢复补精确 `undo` 豁免参数、后续落图校验施法者位置与新棋子六字段异常仅补偿本次落放、补齐创建快照/整块 `flags`/`issue()` 生命周期矩阵单测）（新增 12 项回归） | 82 文件 / 2,972 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 待审核 |
+| **v1.4.27** | **P16.5A-FormsAndSummons 复审补丁** | 闭环 `v1.4.26` 复审唯一阻断项 `P16.5A-R2-H1`（关联战斗私密缓存未就绪 `!readyForPrivate(combat)` 时跳过该批次过期/收据裁剪与清理，待私有事件就绪后合并重扫防误删 `released`/`refunded` 撤销收据或误清场回滚 `building` 批次）及 `P16.5A-R2-L1`～`L3`（脱图恢复补精确 `undo` 豁免参数、后续落图校验施法者位置与新棋子六字段异常仅补偿本次落放、补齐创建快照/整块 `flags`/`issue()` 生命周期矩阵单测）（新增 12 项回归） | 82 文件 / 2,972 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | 已验收封板 |
 | **v1.4.26** | **P16.5A-FormsAndSummons 返工** | 闭环 `v1.4.25` 审查指出的全部 `P16.5A-H1`～`H5`（7 个新增 GM 权威旗标纳入全四路守卫、`listed()`/`visibleSource()` 透传 `user` 杜绝 GM 私有替代包错杀、`formBatch` 纳入持久化 `undoing` 状态机与先恢复再撤战斗精确退位、多只召唤第 2+ 棋子失回执仅补偿删新建棋子、普通施法与工作台统一变形/自然施法资格及放行 `alter-self`）、`P16.5A-M1`～`M8`（真实文档权检与 `formTemplate` 读取、视线+移动+大体型内部穿墙校验、元素/巨龙按实际体型取阶梯、0.2–3 格施法者占格算射程、`dismiss` 校验玩家状态与战斗回合、非人形屏蔽普通装备护甲及植物增强体质/5 尺移速、同步 `long`/`tall` 触及与超小型敏捷 CMB、异步 `preflight()` 重算）及 `P16.5A-L1`～`L5`（新增 41 项回归及 14.360 双端真机复验） | 82 文件 / 2,960 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.25** | **P16.5A-FormsAndSummons** | 召唤与变形工作台核心引擎 + 14 枚原创生物分类 SVG 棋子图标 + 自动化 OGL/PI 脱敏门禁脚本（`npm run validate:creatures`）：统一释放面板（收藏/频次推荐 + 毫秒虚拟检索、遵循 P10 书目/Ban List 与 `replacesPacks` 优先级互斥、校验 CL/自然变身/对立阵营/水生/自然施法）；高环召低环（1 / `1d3` / `1d4+1` + 高等召唤/强化召唤/天界炼狱模板）、本地射程高亮逐点落放（取消不扣位、落怪权威扣位掷骰）与整批遣返/到期/战斗撤销；原位变形悬停属性预览、`activePolymorph` 覆写（装备融合/人形保留）与 `lookupArt`/分类 SVG 替模改占格原子还原；附 6 个纯 OGL 示范生物模板用于全链路实测（不含 173 只全量生物包） | 82 文件 / 2,919 项 | [验收](p16.5a-forms-summons-acceptance.md) · [边界](p16.5a-forms-summons-deferred-issues.md) | **需返工** |
 | **v1.4.24** | **P16B-CoreSDK 特批定向补丁** | 按监督会话特批严格限定 2 文件闭环 `P16B-R3-M1`（`actor-locale.ts` 单文档读取 `try/catch` 隔离与单一定时器指数退避、8 次连续 `Conflict` 上限停轮询及新事件恢复）与 `P16B-R3-M2`（`drop.ts` 全扩展类型复制前统一核对显式 `sourcePack` 及全部角色观察者 `readers(a)` 可读性并保护唯一可读 P10 禁用条目的 GM 特批路径）（新增 8 项回归） | 78 文件 / 2,857 项 | [验收](p16b-core-sdk-acceptance.md) · [边界](p16b-core-sdk-deferred-issues.md) | 已验收封板 |
@@ -82,7 +82,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.27 · P16.5A-FormsAndSummons 第二轮复审收口补丁
+### [已验收封板] v1.4.27 · P16.5A-FormsAndSummons 第二轮复审收口补丁
 - **交付版本**：`v1.4.27`（基于 `15cefa0`；请用 `git diff 15cefa0..HEAD` 核验）
 - **本轮补丁范围（闭环 `v1.4.26` 复审 1 High + 3 Low）**：
   - `P16.5A-R2-H1`（High）：`src/forms/batches.ts`、`src/lab/private-events.ts` 在关联战斗私密缓存未就绪（`!readyForPrivate(combat)`）时保留该批次（跳过过期、收据裁剪与清理），待私密缓存刷新完成后合并触发重扫，防止冷加载期间误删 `released`/`refunded` 撤销收据或误清场回滚已提交的私密 `building` 批次；
@@ -92,7 +92,16 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 生物 / 14 SVG）、`npm test` 82 个测试文件、**2,972 项全部通过**（较 `v1.4.26` 新增 12 项回归），`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=2 npm run package`、独立样板与三份 ZIP `unzip -tq` 及清单核验全绿；Gemini 4 Neon 独立只读复核 4 项放行；未启动浏览器或临时测试服。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**通过（正式验收封板）**（`0 Critical / 0 High / 0 Medium`，仅 3 项非阻断 Low 备忘，满足 `0 Critical / 0 High / 0 Medium` 封板门槛）
+  - **独立门禁复跑（审查主管实测，严格单路串行）**：基线 `15cefa0..777b436`（19 文件，+235 / -36 行，业务源码限定 4 个文件 + `contract.ts`）；`npm run validate:content` 通过（1,304 条）、`npm run validate:creatures` 通过（6 生物 / 14 SVG）、`npx tsc --noEmit` 通过、`VITEST_MAX_WORKERS=2 npm test` 通过（82 文件 / 2,972 项，+12 新增回归）、`npm run build` 与 `npm run build:exporter` 通过；`git ls-files resource` 为 `0`。
+  - **双盲审与主审源码核验闭环**：`gpt-6.3-astra` 与 `gemini-4-neon`（均 `xhigh` + `long_context`）并行独立复审并经主审源码复核确认：
+    - `P16.5A-R2-H1`（`src/forms/batches.ts:177-208`、`src/lab/private-events.ts:10-13, 82-104`）：`initExpiry()` 在任何收据裁剪、放置取消与过期清场之前先校验 `readyForPrivate(combat)`，未就绪时跳过该批次并经单一稳定 `resume` 回调注册 `{ once: true }` 监听，待私有事件缓存刷新后自动重扫，彻底保护 `released`/`refunded`/`building`/`active` 四态不被误删或误回滚，正常冷加载期间不阻塞战外与其他就绪战斗；
+    - `P16.5A-R2-L1`（`src/core/forms.ts:113-127, 216-220`、`src/forms/batches.ts:154`）：统一抽离 `blockedByCombat(a, undo)`，严格核对战斗 ID、事件 ID、`formBatch`、`undoing` 及形态来源后缀，不放宽其他挂起战斗事件，亦不弱化手工改图保护；
+    - `P16.5A-R2-L2`（`src/forms/execute.ts:169-173, 187-193`）：新建召唤棋子后置复核施法者 `position(t)` 及棋子 `x/y/width/height/level/elevation` 六字段，不符即走 `cancelPlacement()` 仅补偿本次新棋子；
+    - `P16.5A-R2-L3`（`tests/governance.test.mjs:383-435`）：完整覆盖创建快照、整块 `flags` 替换删除与 `issue()` 凭据生命周期/异常释放矩阵；
+    - 防返工边界（未塞入 173 只全量生物包，未触碰 `MODDING.md`/`README`/`ROADMAP`）与 `1.4.27` 全清单（保留 `1.4.26` 兼容、独立样板 `1.0.0`）完全一致。
+  - **非阻断 Low 备忘（留待后续顺手优化）**：① `batches.ts:121` 与 `forms.ts:115` 可将 `c.turns.some(...)` 置于 `pending(c)` 之前（降低极端损坏私密账本对无关战斗的影响）；② `clearBatch()` 入口可补 `if (combat && !readyForPrivate(combat)) throw new LabError("Unavailable");` 防极窄手动窗口；③ `governance.test.mjs:47` 可改用带 `.get()` 的 Collection 夹具并补正向对照。
+  - **阶段签收**：`P16.5A-FormsAndSummons` 统一召唤与变形工作台引擎、14 枚原创分类 SVG 与 `validate:creatures` 自动化 OGL/PI 脱敏门禁（`v1.4.25`～`v1.4.27`）正式验收封板。
 
 ---
 
