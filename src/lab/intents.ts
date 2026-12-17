@@ -5,6 +5,7 @@ import { poolControls, spendResource } from "../content/panel";
 import { itemView, readableItem } from "../content/view";
 import { disclosed } from "../library";
 import { flow } from "../flow";
+import { ensureSettled } from "../economy/ledger";
 import { issuedSummon } from "../forms/batches";
 import { loadout, switches } from "../rules/loadout";
 import { classes } from "../spells/schema";
@@ -137,6 +138,11 @@ export function authorizeIntent(m:LabMessage) {
   const claim=async()=>{
     const check=()=>{requireTurn(turn.stamp);verify();if(pending(c))throw new LabError("Pending")};
     check();
+    // A lost spell can finish directly after concentration, without creating a card.
+    if (choice.kind==="spell" || choice.kind==="technique") {
+      await ensureSettled();
+      check();
+    }
     const key=keyFor(m);
     if (c.getFlag(scope,key)!=null) throw new LabError("Duplicate");
     if (!await c.update({[`flags.${scope}.${key}`]:true}) || c.getFlag(scope,key)!==true) throw new LabError("Uncertain");
@@ -163,6 +169,7 @@ async function resolveIntent(m:LabMessage) {
   switch(choice.kind) {
     case "switch":return turnWrite(async()=>{
       const bag=loadout.parse(a.system.loadout);
+      if (bag.active===choice.scheme) throw new LabError("Conflict");
       if (!bag.profiles.some(v=>v.id===choice.scheme)) throw new LabError("Invalid");
       const before=JSON.stringify(a.system.loadout);
       const formed=!!a.system.activePolymorph?.mechanics;

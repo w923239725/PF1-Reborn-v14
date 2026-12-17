@@ -16,7 +16,7 @@ import { mapStamp } from "./space";
 import { digest } from "./stamp";
 import type { ActiveTurn } from "./turn";
 
-export interface Subjects {source:string;targets:string[];request?:string}
+export interface Subjects {source:string;targets:string[];request?:string;melee?:ReadonlySet<string>}
 
 export function boundary(turn:ActiveTurn,request?:string,log=events(turn.combat)) {
   return digest([turn.combat.id,turn.identity,turn.stamp,turn.combat.turn,turn.combat.round,writerEpoch(),
@@ -66,10 +66,10 @@ function subject(c:Combat,id:string,p:LabCombatant|undefined,log:ReturnType<type
     Array.from(a?.items??[],itemImage),liveGrants(c,id,log)]);
   // The target image still sees routine HP updates; the caster check sees eligibility and cast inputs.
   const sourceImage=selfSource && participant(p) ? digest([identity,token,hold,timers,casterInputs(c,p)]) : image;
-  return {a,t,live,image,sourceImage};
+  return {id,a,t,live,image,sourceImage};
 }
 
-export function snapshot(turn:ActiveTurn,{source,targets,request}:Subjects) {
+export function snapshot(turn:ActiveTurn,{source,targets,request,melee}:Subjects) {
   const c=turn.combat,log=events(c),scene=turn.token.parent;
   const head=boundary(turn,request,log);
   // Do not incorporate the rest of the roster or a region's dynamic token membership.
@@ -79,10 +79,13 @@ export function snapshot(turn:ActiveTurn,{source,targets,request}:Subjects) {
   const subjects=ids.map(id=>c.turns.find(p=>p.id===id));
   const refs=ids.map((id,i)=>subject(c,id,subjects[i],log,i===0 && selfTarget));
   const from=subjects[0];
-  const flanks=subjects.slice(1).map(to=>participant(from) && participant(to) && flankSupport(c,from,to));
+  // Before dice are rolled the mode is unknown. Keep the potential support separate
+  // from the fingerprint so submission can select just the actual melee targets.
+  const flanks=subjects.slice(1).map(to=>participant(from) && participant(to) &&
+    (!melee || melee.has(to.id)) && flankSupport(c,from,to));
   const selection=digest(ids);
-  return {boundary:head,rules,refs,selection,selfTarget,
-    fingerprint:digest([head,rules,selection,refs.map(p=>p.image),flanks])};
+  return {boundary:head,rules,refs,selection,selfTarget,flanks,
+    fingerprint:digest([head,rules,selection,refs.map(p=>p.image)])};
 }
 
 export type CardSnapshot=ReturnType<typeof snapshot>;
@@ -92,5 +95,5 @@ export function compare(before:CardSnapshot,after:CardSnapshot):"expired"|"ready
       before.refs.length!==after.refs.length ||
       before.refs.some((p,i)=>p.a!==after.refs[i].a || p.t!==after.refs[i].t || p.live!==after.refs[i].live) ||
       before.selfTarget!==after.selfTarget || before.refs[0]?.sourceImage!==after.refs[0]?.sourceImage) return "expired";
-  return before.fingerprint===after.fingerprint?"ready":"changed";
+  return before.fingerprint===after.fingerprint && before.flanks.every((v,i)=>v===after.flanks[i])?"ready":"changed";
 }

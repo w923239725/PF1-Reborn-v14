@@ -11,6 +11,8 @@ import {statuses} from "../src/lab/battle-state";
 import {after} from "../src/lab/clock";
 import {costFor} from "../src/lab/battle";
 import {currentRequest,writerEpoch} from "../src/lab/authority";
+import * as ledger from "../src/economy/ledger";
+import {LabError} from "../src/lab/settlement";
 
 afterEach(()=>vi.unstubAllGlobals());
 const id=n=>String(n).padStart(16,"0"),scope="pf1-reborn";
@@ -94,6 +96,25 @@ it("rejects nonexistent weapon switches before claiming the request",async()=>{
   const {send,combat}=table(),m=await send({kind:"switch",scheme:id(73)});
   await expect(settleIntent(m)).rejects.toThrow("Invalid");
   expect(combat.getFlag(scope,`intentReceipts.${m.id}`)).toBeUndefined();
+});
+it("rejects an already active scheme without claiming or sending an empty update",async()=>{
+  const {send,combat,source}=table(),scheme=id(73);
+  source.actor.system.loadout={active:scheme,bab:4,bypass:"none",profiles:[{id:scheme,name:"Main",style:"main",ability:"str",
+    bonus:0,count:1,faces:8,flat:4,threshold:19,multiplier:2,reach:5,minimum:5,range:0,type:"slashing",enhancement:0,tags:[],parts:[]}]};
+  source.actor.update=vi.fn();
+  const m=await send({kind:"switch",scheme});
+  await expect(settleIntent(m)).rejects.toThrow("Conflict");
+  expect(combat.getFlag(scope,`intentReceipts.${m.id}`)).toBeUndefined();
+  expect(source.actor.update).not.toHaveBeenCalled();
+});
+it("keeps failed-concentration direct settlement unclaimed while the economy ledger is pending",async()=>{
+  const {send,combat}=table(),m=await send({kind:"spell",spell:"magic-missile",book:"wizard",level:1});
+  const {turn}=authorizeIntent(m);
+  const check=vi.spyOn(ledger,"ensureSettled").mockRejectedValueOnce(new LabError("Pending"));
+  try {
+    await expect(turn.intent.claim()).rejects.toThrow("Pending");
+    expect(combat.getFlag(scope,`intentReceipts.${m.id}`)).toBeUndefined();
+  } finally {check.mockRestore();}
 });
 it.each(["attack","spell","technique"])("does not claim a rejected %s before deterministic checks",async kind=>{
   const {send,source,target,combat}=table(),a=source.actor;

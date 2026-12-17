@@ -6,6 +6,8 @@ import { finish, signature } from "../src/lab/battle";
 import { activeTurn } from "../src/lab/turn";
 import { resolveAttack } from "../src/rules/attack";
 import { projected } from "../src/lab/private-events";
+import * as ledger from "../src/economy/ledger";
+import { LabError } from "../src/lab/settlement";
 
 vi.mock("../src/lab/battle",()=>({
   finish:vi.fn(),
@@ -24,7 +26,7 @@ vi.mock("../src/economy/ledger",async importOriginal=>({
     privateCards.set(combatId,records);
   }
 }));
-afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();privateCards.clear()});
+afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();vi.clearAllMocks();privateCards.clear()});
 
 function fixture(policy="chat",{combatId="combat",messageId=n=>`m${n}`}={}){
   const hooks={},gm={id:"writer",role:4,isGM:true,active:true},messages=new Map();
@@ -102,6 +104,182 @@ it("rolls the trip and its GM-only concealment check under one lock, then replay
   await controls.applyCard();
   expect(build.mock.calls.at(-1)[2][0]).toMatchObject({tripDie:12,tripChance:73});
   expect(dice).toHaveLength(2);
+});
+function opposedTarget(f,distance=100) {
+  const {p,actor,combat}=f,scene=p.token.parent;
+  CONST.GRID_TYPES={SQUARE:1};
+  Object.assign(scene,{grid:{type:1,size:100,distance:5,units:"ft"},levels:{size:1},walls:new Set(),regions:new Set(),tokens:new Map()});
+  actor.system.battle={threatens:true};
+  Object.assign(p.token,{x:0,y:0,elevation:0,width:1,height:1,level:"floor",disposition:1,actorLink:true});
+  const add=(id,x,disposition)=>{
+    const a={...actor,id,uuid:id,system:{hp:{value:10},battle:{threatens:true}}};
+    const token={...p.token,id,actor:a,x,disposition};
+    const row={id,token,actor:a};
+    combat.turns.push(row);
+    return row;
+  };
+  const target=add("enemy",distance,-1),ally=add("friend",distance+300,1);
+  for(const row of combat.turns)scene.tokens.set(row.token.id,row.token);
+  Object.assign(f.turn,activeTurn());
+  return {target,ally};
+}
+
+it.each([["spell",false,false,100],["distant spell",false,false,1200],["bow",true,true,100],
+  ["distant bow",true,true,1200],["outside melee reach",true,false,1200]])(
+  "keeps unrelated ally movement out of the %s preview",async(_,attack,ranged,distance)=>{
+    const f=fixture(),{target,ally}=opposedTarget(f,distance);
+    const before=cardStamp(f.turn,f.p.id,[target.id]);
+    await submit(f.turn,before,{title:"Test",size:1,attack,build:()=>({
+      event:{source:f.p.id,targets:[target.id],kind:attack?"strike":"cast",ranged},
+      lines:[{target:target.id,label:"Test",detail:"original",damage:4}]
+    })});
+    ally.token.x=distance+100;
+    await f.render(game.messages.get("m0"));
+    await f.controls.applyCard();
+    expect(finish).toHaveBeenCalledOnce();
+  });
+it("requires fresh adjudication if a reachable melee strike gains an opposing ally",async()=>{
+  const f=fixture(),{target,ally}=opposedTarget(f);
+  const plan={title:"Melee",size:1,attack:true,refresh:()=>plan,build:()=>({
+    event:{source:f.p.id,targets:[target.id],ranged:false,kind:"strike"},
+    lines:[{target:target.id,label:"Strike",detail:"original",damage:4}]
+  })};
+  await submit(f.turn,cardStamp(f.turn,f.p.id,[target.id]),plan);
+  ally.token.x=200;
+  delete f.controls.applyCard;
+  await f.render(game.messages.get("m0"));
+  expect(f.controls.applyCard).toBeUndefined();
+  expect(f.controls.refreshCard).toBeTypeOf("function");
+});
+it.each([false,true])("preserves melee flank drift while dice are being rolled (deferred line: %s)",async manual=>{
+  const f=fixture("auto"),{target,ally}=opposedTarget(f);
+  const before=cardStamp(f.turn,f.p.id,[target.id]);
+  ally.token.x=200;
+  const plan={title:"Melee",size:1,attack:true,refresh:()=>plan,build:()=>({
+    event:{source:f.p.id,targets:[target.id],ranged:false,kind:"strike"},
+    lines:[{target:target.id,label:"Strike",detail:"d20 12",damage:4,manual}]
+  })};
+  await submit(f.turn,before,plan);
+  expect(finish).not.toHaveBeenCalled();
+  expect(f.controls.refreshCard).toBeTypeOf("function");
+});
+it("refreshes flank dependencies when a thrown strike becomes melee on recalculation",async()=>{
+  const f=fixture(),{target,ally}=opposedTarget(f,300);
+  const plan=()=>({title:"Thrown",attack:true,size:1,refresh:plan,build:()=>({
+    event:{source:"p",targets:[target.id],ranged:target.token.x>100},
+    lines:[{target:target.id,label:"Strike",detail:"d20 14",damage:6}]
+  })});
+  await submit(f.turn,cardStamp(f.turn,"p",[target.id]),plan());
+  target.token.x=100;
+  await f.render(game.messages.get("m0"));
+  await f.controls.refreshCard();
+  const apply=f.controls.applyCard;
+  expect(apply).toBeTypeOf("function");
+  ally.token.x=200;
+  delete f.controls.applyCard;
+  await f.render(game.messages.get("m0"));
+  expect(f.controls.applyCard).toBeUndefined();
+});
+it("only tracks support on melee targets in a mixed attack",async()=>{
+  const f=fixture(),{target,ally}=opposedTarget(f);
+  const second={...target,id:"other",actor:{...target.actor,id:"otherActor",uuid:"otherActor"},
+    token:{...target.token,id:"otherToken",x:0,y:100}};
+  second.token.actor=second.actor;
+  f.combat.turns.push(second);
+  second.token.parent.tokens.set(second.token.id,second.token);
+  const ids=[target.id,second.id],plan={title:"Mixed",size:2,attack:true,refresh:()=>plan,
+    build:(first,count)=>({event:{source:"p",targets:ids.slice(first,first+count),ranged:first===0},
+      lines:ids.slice(first,first+count).map(target=>({target,label:"Strike",detail:"d20 14",damage:6}))})};
+  await submit(f.turn,cardStamp(f.turn,"p",ids),plan);
+  ally.token.x=200;
+  delete f.controls.applyCard;
+  await f.render(game.messages.get("m0"));
+  expect(f.controls.applyCard).toBeTypeOf("function");
+  Object.assign(ally.token,{x:0,y:200});
+  delete f.controls.applyCard;
+  await f.render(game.messages.get("m0"));
+  expect(f.controls.applyCard).toBeUndefined();
+});
+it.each(["chat","auto"])("blocks a pending magic ledger before claiming or creating a %s card",async policy=>{
+  const f=fixture(policy);
+  const claim=vi.fn(async()=>{});
+  f.turn.intent={id:"player",claim,verify:vi.fn()};
+  vi.spyOn(ledger,"ensureSettled").mockRejectedValue(new LabError("Pending"));
+  await expect(f.propose(false,{build:()=>({event:{source:"p",targets:["p"],magic:{grants:[]}},
+    lines:[{target:"p",label:"Spell",damage:1,detail:"1d6"}]})})).rejects.toThrow("Pending");
+  expect(claim).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+  expect(privateCards.size).toBe(0);
+  expect(finish).not.toHaveBeenCalled();
+});
+it("rechecks the turn after the economy preflight before taking a claim",async()=>{
+  const f=fixture("auto"),claim=vi.fn(async()=>{});
+  f.turn.intent={id:"player",claim,verify:vi.fn()};
+  vi.spyOn(ledger,"ensureSettled").mockImplementationOnce(async()=>{f.combat.round++});
+  await expect(f.propose(false,{build:()=>({event:{source:"p",targets:["p"],magic:{grants:[]}},
+    lines:[{target:"p",label:"Spell",damage:1,detail:"1d6"}]})})).rejects.toThrow("StaleTurn");
+  expect(claim).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+});
+it("keeps an auto proposal reviewable when the ledger becomes pending after the claim",async()=>{
+  const f=fixture("auto"),claim=vi.fn(async()=>{});
+  f.turn.intent={id:"player",claim,verify:vi.fn()};
+  const check=vi.spyOn(ledger,"ensureSettled").mockResolvedValueOnce(undefined).mockRejectedValueOnce(new LabError("Pending"));
+  await f.propose(false,{build:()=>({event:{source:"p",targets:["p"],magic:{grants:[]}},
+    lines:[{target:"p",label:"Spell",damage:1,detail:"1d6"}]})});
+  expect(claim).toHaveBeenCalledOnce();
+  expect(finish).not.toHaveBeenCalled();
+  expect(f.controls.applyCard).toBeTypeOf("function");
+  check.mockResolvedValue(undefined);
+  await f.controls.applyCard();
+  expect(finish).toHaveBeenCalledOnce();
+  expect(claim).toHaveBeenCalledOnce();
+});
+it("keeps original dice for manual refresh when the target changes during an auto claim",async()=>{
+  const f=fixture("auto"),{target}=opposedTarget(f);
+  const claim=vi.fn(async()=>{target.actor.system.hp.value=7});
+  f.turn.intent={id:"player",claim,verify:vi.fn()};
+  const plan={title:"Attack",size:1,attack:true,refresh:()=>plan,build:()=>({
+    event:{source:"p",targets:[target.id],ranged:false},lines:[{target:target.id,label:"Strike",damage:2,detail:"d20 14"}]
+  })};
+  await submit(f.turn,cardStamp(f.turn,"p",[target.id]),plan);
+  expect(finish).not.toHaveBeenCalled();
+  expect(JSON.parse(privateCards.get(f.combat.id).m0).original[0].detail).toBe("d20 14");
+  expect(f.controls.applyCard).toBeUndefined();
+  await f.controls.refreshCard();
+  await f.controls.applyCard();
+  expect(finish).toHaveBeenCalledOnce();
+  expect(claim).toHaveBeenCalledOnce();
+});
+it("retains an editable draft when the target changes during the final auto ledger read",async()=>{
+  const f=fixture("auto"),{target}=opposedTarget(f);
+  vi.spyOn(ledger,"ensureSettled").mockImplementationOnce(async()=>{target.actor.system.hp.value=7});
+  const plan={title:"Spell",size:1,refresh:()=>plan,build:()=>({
+    event:{source:"p",targets:[target.id],magic:{grants:[]}},lines:[{target:target.id,label:"Spell",damage:2,detail:"d20 14"}]
+  })};
+  await submit(f.turn,cardStamp(f.turn,"p",[target.id]),plan);
+  expect(finish).not.toHaveBeenCalled();
+  expect(f.controls.refreshCard).toBeTypeOf("function");
+  await f.controls.refreshCard();
+  await f.controls.applyCard();
+  expect(finish).toHaveBeenCalledOnce();
+});
+it("does not reinsert the live split card when its private chat message vanishes during persistence",async()=>{
+  const f=fixture(),read=f.combat.getFlag;
+  f.combat.getFlag=(s,k)=>k==="events"?finish.mock.calls.map(call=>({...call[2],private:false,phase:"done"})):read(s,k);
+  await f.propose(true,{size:2,build:(first,count)=>({event:{id:"strike",changes:[],clock:{round:1,turn:0}},
+    lines:Array.from({length:count},(_,i)=>({target:"p",label:`Hit ${first+i}`,damage:3,detail:"d20 18"}))})});
+  const m=game.messages.get("m0"),save=ledger.saveCardRecord;
+  vi.spyOn(ledger,"saveCardRecord").mockImplementationOnce(async(...args)=>{
+    await save(...args);
+    game.messages.delete(m.id);
+    f.hooks.deleteChatMessage(m);
+  });
+  await f.controls.applyNext();
+  expect(finish).toHaveBeenCalledOnce();
+  ui.chat.updateMessage=vi.fn(async()=>{});
+  f.hooks.updateSetting({key:"pf1-reborn.settlement"});
+  expect(ui.chat.updateMessage).not.toHaveBeenCalledWith(m);
 });
 it("keeps previews unposted until authorized confirmation and rejects replay from retained controls",async()=>{
   const {propose,controls,create}=fixture();

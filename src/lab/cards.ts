@@ -2,7 +2,7 @@ import { cn, designated } from "../character/actor";
 import { cardMode } from "../chronicle/record";
 import { authorityDie } from "../defense/resolution";
 import { button, confirm, esc, input } from "../spells/display";
-import { cardRecords, combatPrivate } from "../economy/ledger";
+import { cardRecords, combatPrivate, ensureSettled } from "../economy/ledger";
 import { checkGM, report, requireDirector, scope, writerEpoch } from "./authority";
 import { finish, signature } from "./battle";
 import { reverse } from "./battle-ledger";
@@ -67,6 +67,18 @@ function preview(plan:Proposal,first:number,count:number,edits:Edit[]):Batch {
     if (result) targetResults.set(line,result);
     return line;
   })};
+}
+
+function meleeTargets(plan:Proposal,{event,lines}:Batch,first:number,edits:Edit[]) {
+  const melee=new Set<string>();
+  if (!plan.attack || event.ranged===undefined) return melee;
+  // Each slice of a mixed routine reports the mode of its first strike.
+  for (const [index,line] of lines.entries()) {
+    if (melee.has(line.target)) continue;
+    const hit=index===0?event:plan.build(first+index,1,edits.map(e=>({...e}))).event;
+    if (hit.ranged===false) melee.add(line.target);
+  }
+  return melee;
 }
 
 function allowsAuto() {
@@ -198,6 +210,19 @@ async function apply(card:Card,count:number,automatic=false) {
       event.targets?.some(id=>!card.subjects.targets.includes(id)) ||
       event.request!==undefined && event.request!==card.subjects.request ||
       JSON.stringify(lines)!==JSON.stringify(record.lines.slice(first,first+count))) throw new LabError("Conflict");
+  if (event.magic) {
+    try {await ensureSettled();}
+    catch (error) {
+      if (!automatic || !(error instanceof LabError && error.code==="Pending")) throw error;
+      report(error);
+      return;
+    }
+    if (automatic) {
+      const {state}=liveContext(card);
+      if (state==="expired") cards.delete(message.id);
+      if (state!=="ready" || !allowsAuto() || mode()!=="auto" || plan.requireApproval) return;
+    } else validate(card);
+  }
   const publiclyDeclared=card.visibility==="public" && !event.private && !event.request && !card.subjects.request;
   cardMode(event,card.visibility);
   if (publiclyDeclared && !event.defensive && !first && (event.kind==="cast" || event.ranged)) event.publicReaction=true;
@@ -228,17 +253,20 @@ async function apply(card:Card,count:number,automatic=false) {
     const live=activeTurn(card.saveSubject);
     if (next<plan.size && live?.identity===turn.identity && card.record.epoch===writerEpoch() &&
         matchesRecord(message,record) && card.policy===mode() && card.visibility===game.settings.get("core","messageMode")) {
-      const now=snapshot(live,card.subjects);
       // Rebase only over this write. A target/source refresh is still a separate GM decision.
       const log=cardLog(live.combat,message.id);
       if (log.at(-1)?.id!==event.id || log.at(-1)?.phase!=="done" || events(live.combat).at(-1)?.id!==event.id)
         throw new LabError("Conflict");
       const continuation=next===limit?plan:plan.refresh?.({...live,intent:card.intent})??plan;
-      const following=next===limit?record.lines.slice(next):preview(continuation,next,plan.size-next,card.edits).lines;
+      const batch=next===limit?undefined:preview(continuation,next,plan.size-next,card.edits);
+      const following=batch?.lines??record.lines.slice(next);
+      const subjects={...card.subjects,melee:batch?meleeTargets(continuation,batch,next,card.edits):card.subjects.melee};
+      const now=snapshot(live,subjects);
       updated={...updated,boundary:now.boundary,lines:[...record.lines.slice(0,next),...following]};
       await put(card,updated);
-      Object.assign(card,{plan:continuation,stamp:live.stamp,before:now,record:updated});
-      if (compare(now,snapshot(requireTurn(live.stamp,card.saveSubject),card.subjects))==="ready") cards.set(message.id,card);
+      Object.assign(card,{plan:continuation,stamp:live.stamp,before:now,record:updated,subjects});
+      if (matchesRecord(card.message,card.record) && card.record.epoch===writerEpoch() &&
+          compare(now,snapshot(requireTurn(live.stamp,card.saveSubject),card.subjects))==="ready") cards.set(message.id,card);
     } else await put(card,updated);
   } catch (error) {report(error);}
   if (publiclyDeclared) void projectOwners(turn,lines.filter((_,i)=>!card.edits[first+i].skip)).catch(report);
@@ -257,14 +285,23 @@ export async function submit(turn:ActiveTurn,expected:string|CardSnapshot,plan:P
   const {event,lines}=preview(plan,0,plan.size,edits);
   const request=turn.intent?.id??plan.request??event.request;
   if ([plan.request,event.request].some(id=>id!==undefined && id!==request)) throw new LabError("Conflict");
+  const melee=meleeTargets(plan,{event,lines},0,edits);
   const subjects={source:event.source??live.combat.combatant?.id??"",
-    targets:[...(event.targets??new Set(lines.map(r=>r.target)))],request};
-  const now=snapshot(live,subjects), before=typeof expected==="string"?now:expected, epoch=writerEpoch();
+    targets:[...(event.targets??new Set(lines.map(r=>r.target)))],request,melee};
+  const now=snapshot(live,subjects), epoch=writerEpoch();
+  const before=typeof expected==="string"?now:{...expected,flanks:expected.flanks.map((v,i)=>
+    v && melee.has(expected.refs[i+1].id))};
   if (compare(before,now)==="expired") throw new LabError("StaleTurn");
   // Only a complete, validated proposal may consume the request. The turn writer is still held.
   if (turn.intent) {
+    if (event.magic) {
+      await ensureSettled();
+      const checked=requireTurn(turn.stamp);
+      if (pending(checked.combat) || compare(now,snapshot(checked,subjects))==="expired") throw new LabError("StaleTurn");
+      turn.intent.verify();
+    }
     await turn.intent.claim();
-    if (compare(now,snapshot(requireTurn(turn.stamp),subjects))!=="ready") throw new LabError("StaleTurn");
+    if (compare(now,snapshot(requireTurn(turn.stamp),subjects))==="expired") throw new LabError("StaleTurn");
   }
   const record:CardRecord={version:1,nonce:foundry.utils.randomID(),gm:game.user.id,epoch,boundary:before.boundary,
     title:plan.title,state:"review",first:0,original:lines,lines,request};
@@ -335,7 +372,7 @@ async function recalculate(card:Card) {
   const {turn,now,state}=liveContext(card),old=card.plan;
   if (state!=="changed" || !old.refresh) throw new LabError("StaleTurn");
   const r=card.record;
-  let plan:Proposal,lines:Line[];
+  let plan:Proposal,lines:Line[],subjects:Subjects;
   try {
     plan=old.refresh(turn);
     if (plan.size!==old.size || plan.attack!==old.attack || plan.request!==old.request ||
@@ -344,17 +381,19 @@ async function recalculate(card:Card) {
     if (batch.event.source!==card.subjects.source || batch.lines.some((row,i)=>row.target!==r.original[r.first+i].target))
       throw new LabError("Conflict");
     lines=batch.lines;
+    subjects={...card.subjects,melee:meleeTargets(plan,batch,r.first,card.edits)};
   } catch (error) {
     // Missing dice or a changed strike routine must be resolved from the original audit, never rolled again.
     cards.delete(card.message.id);
     throw error;
   }
   if (compare(now,liveContext(card).now)!=="ready") throw new LabError("StaleTurn");
+  const before=snapshot(turn,subjects);
   const record={...r,lines:[...r.lines.slice(0,r.first),...lines]};
   await put(card,record);
   const after=liveContext(card);
-  Object.assign(card,{plan,record,before:now,revision:card.revision+1});
-  if (compare(now,after.now)==="expired") cards.delete(card.message.id);
+  Object.assign(card,{plan,record,before,subjects,revision:card.revision+1});
+  if (compare(before,snapshot(after.turn,subjects))==="expired") cards.delete(card.message.id);
 }
 
 async function changeEdits(card:Card,index:number,edit:Edit) {

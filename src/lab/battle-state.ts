@@ -203,14 +203,14 @@ export function flankSupport(c: Combat, from: Participant, to: Participant) {
   const scene=from.token.parent;
   const ordinary=(t:LabToken)=>t.width===1 && t.height===1;
   return from.token.disposition*to.token.disposition===-1 && ordinary(from.token) && ordinary(to.token) &&
-    !!scene.grid && !!scene.walls &&
+    !!scene.grid && !!scene.walls && threat(from.token,to.token) &&
     participants(c).some(p=>p.id!==from.id && p.token.disposition===from.token.disposition &&
       ordinary(p.token) && opposed(from.token,to.token,p.token,scene.grid.size) &&
       threat(p.token,to.token) && canFlank(c,p));
 }
 
 export function flanking(c:Combat,from:Participant,to:Participant) {
-  return flankSupport(c,from,to) && canFlank(c,from) && threat(from.token,to.token);
+  return flankSupport(c,from,to) && canFlank(c,from);
 }
 
 export function slots(c: Combat, p: Participant) {
