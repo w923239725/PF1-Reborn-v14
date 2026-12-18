@@ -1,6 +1,7 @@
 import { character, designated, label, stamp, type Actor } from "../character/actor";
 import { defenseBadges, sheetBreakdowns, type Stat } from "../character/breakdown";
 import { threshold } from "../character/experience";
+import { manualHD } from "../character/daily";
 import { ages, alignments, maneuverability, profileLabel, profileView } from "../character/profile";
 import { canEditProfile, profileActions } from "../character/profile-panel";
 import { abilities, jobs } from "../character/rules";
@@ -65,7 +66,7 @@ function context(sheet:Source,refresh:()=>void,current:()=>boolean):SheetContext
   const breakdowns=a.type==="loot"?undefined:sheetBreakdowns(a,hero);
   const effects=a.type==="loot" || game.combat?.started && !readyForPrivate(game.combat)?undefined:modifiers(a,true);
   return {actor:a,viewer,hero,breakdowns,effects,items,mode,editable,gm,say,verify,refresh,
-    browse:(type,book,level)=>openLibrarySearch(type==="spell"?a:undefined,{type,book,level,target:a}),
+    browse:(type,book,level)=>openLibrarySearch(type==="spell" && !a.isToken?a:undefined,{type,book,level,target:a}),
     async roll(name,bonus,detail) {
       verify();
       if (!editable || !Number.isFinite(bonus)) throw new LabError("Blocked");
@@ -88,7 +89,10 @@ function person(ctx:SheetContext,sheet:Source):Model {
   const canEdit=editable && controls.editableTier!=="gm" && (!ctx.viewer.isGM || ctx.gm);
   function health(key:"hp"|"temp"|"nonlethal",value:number):Cell {
     return {text:String(value),detail:canEdit?say("输入数值或 +5 / -3；滚轮步进，回车提交。","Enter a value or +5 / -3. Wheel to step, Enter to apply."):undefined,
-      ...canEdit && {input:"number",run:v=>controls.submit(key,v??"")}};
+      ...canEdit && {input:"number",min:key==="hp"?-1000000:0,run:async v=>{
+        await controls.submit(key,v??"");
+        if (a.isToken) ctx.refresh();
+      }}};
   }
   const w=wounds(a),levels=say("健康 轻伤 受伤 重伤","Healthy Grazed Wounded Critical").split(" ");
   const badges=defenseBadges(a),stats=ctx.breakdowns!,effects=ctx.effects;
@@ -125,7 +129,7 @@ function person(ctx:SheetContext,sheet:Source):Model {
   const hpDetail=dice==null?say("录入或模板生命值","Entered or template HP"):
     `HD ${dice} · FCB +${fcb} · ${say("体质及其他修正","Constitution and other modifiers")} ${signed(s.hp.max-dice-fcb)} = ${s.hp.max}`;
   return {
-    "header-identity":{fields:{portrait:{text:a.name,image:a.img},name:text(a.name),level:text(d?.level??s.manualHD??s.battle.level),
+    "header-identity":{fields:{portrait:{text:a.name,image:a.img},name:text(a.name),level:text(d?.level??manualHD(s)??say("待核定","Unverified")),
       classes:text(d?jobs.filter(k=>d.levels[k]).map(k=>`${label(k)} ${d.levels[k]}`).join(" / "):s.creature?.creatureType),
       race:text(build?label(build.race):s.creature?.traits?.join(", ")),size,
       alignment:text(p.alignment?profileLabel(alignments[p.alignment]):null),faith:text(p.faith),gender:text(p.gender),

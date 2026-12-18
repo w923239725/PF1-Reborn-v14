@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.10** | **P18.5B-DecoupledSheetAndClassicUI 返工** | 闭环 `v1.5.9` 双盲审查全部 13 项（2 High + 7 Medium + 4 Low 及实机追加独立棋子首写定向刷新）：`P18.5B-H1`～`H2`（非关联 NPC 棋子 `tokenHealthControl()` 复用 `plan()` 执行 `sealDeath()` 与 `survival.stable` 不变量单次提交回读并补本地/远端 Delta 刷新；显式 `preset.target` 不可写时置空目标进纯浏览，严禁隐式回退其他 PC）、`P18.5B-M1`～`M7`（`carriedInventory()` 仅对真实世界角色累加公共库负重、`sheet/index.ts` 热更新正则纳入 `hpPermission`/`woundsPC`/`woundsNPC`/`encounterEpoch`、HP 审批纳入 `encounterEpoch()` 与 `explorationRequest` 遭遇失效、拆分只读查看校验并按世界角色门控玩家申请鉴定、`progression.ts` 过滤 `sealedLocaleItem`、`render.ts` 修复负血同等扣减与非负字段滚轮下界夹紧、`header-identity.level` 复用 `manualHD(s)` 不再以 CL 冒充 HD）及 `P18.5B-L1`～`L4`（新增 `tests/p185-controls.test.mjs` 等 25 项回归及 14.360 无头双端复验） | 127 文件 / 4,059 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | 待独立审核 |
 | **v1.5.9** | **P18.5B-DecoupledSheetAndClassicUI** | `P18.5-UIReborn` 第二段四层完全解耦声明式 UI 底座 + 高还原经典 PF1 10 页签角色卡 + 全自建面板经典 PF1 重搓与更名（内部 `v1.5.9`）：① 四层解耦底座（`buildActorViewModel()` 唯一真源、22 个可组合格子与声明式 Slot 显隐/重排/复原持久化、`classic-pf1` 10 页签与 `modern-dashboard` 双蓝图及 `api.v1.registerLayoutBlueprint()` 纯数据注册卸载、四维正交属性 `data-pf1-layout`/`theme`［5 内置+自定义调色盘含 WCAG AA+11 Token 兼容+`legacy` 无损迁移］/`shape`/`density`，`layout-classic.css` 零硬编码色值）；② 完整还原经典 PF1 模块 1–8（HP 原位直改与相对加减/滚轮遵守三档权限、伤势阈值四档徽章、显式多打 BAB、措手不及 CMD、5 速移动、六维/68 语言与名额/熟练/感官/DR 抗性、战斗直投条与攻击组、全列技能表与动态多子项、0→9 环自然序法术书与脱战自由施法、特性 6 分栏、背包 6 大类与四币/三段负重、状态网格与背景笔记）；③ 全局将「队伍大管家/大管家」正式更名为「团队经济管理面板」（`Party Economy Manager`，保持内部 `quarter/` 路径与键值 100% 兼容）并成套以四层 Token 重搓全部 11 个自建工具窗 | 126 文件 / 4,034 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | **需返工** |
 | **v1.5.8** | **P18.5A-CoreUXAndData 特批定向补丁** | 按监督会话特批严格限定 `ledger.ts`、`narrative.ts` 与可选 `archives.ts` 闭环全部阻断项：`P18.5A-R3-H1`（`ledger.ts` 对已派发未确认步骤 `uncertainStep` 在标 `undone` 前复查 `!landed && verify`，延迟落地绝不误标已撤回且覆盖游标保存/未保存双恢复路径）、`P18.5A-R3-M1`（`ledger.ts` 游标保存前置 `confirmedPrefix = e.cursor` 防误探未派发下一步，`confirmedPrefix === 0` 提前返回前补调 `deliverReversal()` 防玩家端商店单滞留 `pending`）、`P18.5A-R3-M2`（`narrative.ts` `move()` 将 `guard()` 移至 `game.time.advance()` 之前，推进获确认后仅校验 `proof`/`worldTime`/`writerEpoch` 不再误抛 `Blocked`）及 `P18.5A-R3-L1`/`L3`（`archives.ts` 交接视图尊重 `r.rollbackLimit`、验收文案精确表述省略 `bindings` 内 `rank`）（新增 10 项回归） | 120 文件 / 3,999 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | 已验收封板 |
 | **v1.5.7** | **P18.5A-CoreUXAndData 复审补丁** | 闭环 `v1.5.6` 双盲复审全部 8 项及复核追加照明中断补偿：`P18.5A-R2-H1`～`H2`（`ledger.ts` 严格区分未执行首步失败直接释放预约与已落地前缀补偿，杜绝并发改动使账本卡死 `phase: "applying"`；`requireSafeSkip()` 纳入各场景非链接 NPC 棋子按 UUID 去重检查世界时间折磨/负级豁免）、`P18.5A-R2-M1`～`M4`（已死亡角色残留计时/折磨不再死锁扎营与叙事跳时、`narrative.ts` 跨方式推进后安全接管过期照明覆盖并在跳时/纯切时段/撤回三入口共用中断恢复逻辑、`requests.ts` 按边界隔离旧单并持久化防刷新复活且不误杀新单、`rules.ts`/`vitals.ts` 施加流血清除 `stable` 并维护流血不得稳定不变量）及 `P18.5A-R2-L1`～`L2`（`library.ts` 热门法术过滤与覆写回退、`table-depth.test.mjs` 递增 `modifiedTime` 成功写入与撤回回归）（新增 21 项回归） | 120 文件 / 3,989 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
@@ -117,6 +118,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.10 · P18.5B-DecoupledSheetAndClassicUI 第一轮双盲审查收口补丁
+- **交付版本**：`v1.5.10`（内部开发版，基于 `73dd531`；请用 `git diff 73dd531..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.5.9` 双盲审查全部 2 High + 7 Medium + 4 Low 及实机追补独立棋子刷新）**：
+  - `P18.5B-H1`（High）：`src/ux/vitals.ts`、`src/sheet/index.ts` 非关联 NPC 棋子 `tokenHealthControl()` 复用 `plan()` 生命状态转换（`sealDeath()` 永久死亡封印与负血破稳/治疗稳定/流血禁稳不变量），单次 `writeHealth()` 提交并回读校验，并补齐本地写后与远端 Delta 定向刷新；
+  - `P18.5B-H2`（High）：`src/content/quick.ts`、`src/content/quick-actions.ts`、`src/sheet/{actor,inventory}.ts` 传入显式 `preset.target` 不可写时置 `initial.actor = ""` 进入纯浏览模式，杜绝从非关联棋子/NPC/宝箱打开检索隐式代选其他世界 PC；
+  - `P18.5B-M1`～`M7`（Medium）：`quarter/load.ts` 仅对真实世界角色累加公共库 `burden()`；`sheet/index.ts` 热更新监听补齐 `hpPermission`/`woundsPC`/`woundsNPC`/`encounterEpoch`；`vitals.ts`/`requests.ts` 将 `encounterEpoch()` 与 `"health"` 纳入遭遇边界失效；`inventory-actions.ts`/`inventory.ts` 拆分只读查看校验供 `open()` 使用并按世界角色门控玩家申请鉴定；`progression.ts` 过滤 `sealedLocaleItem(item)`；`render.ts`/`contract.ts` 修复负血同等相对扣减被吞没与非负字段滚轮下界夹紧；`actor.ts` `header-identity.level` 复用 `manualHD(s)` 不再以施法者等级冒充 HD；
+  - `P18.5B-L1`～`L4`（Low）：`sdk/skin.ts` 浅色主题亮度识别扩展支持 `#rgb`/命名色/`rgb(...)`、`sdk/style.ts` 明确并覆盖辅助文字 `muted` 对比度、`sheet/layout.ts` 显式拦截 `"prototype"` 字面键、`docs/USER_GUIDE.md`/`.en.md` 清理团队授权机械替换残留与同步法术书受限法术匿名占位说明；系统与导出助手对齐 `1.5.10`（保留 `1.5.9` 等兼容白名单，`integrations/` 零改动），新增 `docs/releases/RELEASE_NOTES_v1.5.10.md` 与 `tests/p185-controls.test.mjs`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 127 个测试文件、**4,059 项全部通过**（较 `v1.5.9` 新增 1 文件 / 25 项）；`integrations/` 零改动，公开文件零私有路径/本机绝对路径/本地端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、APG/样板/生物顺序重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 两次独立只读复核均通过无阻断；14.360 隔离无头 GM/PC 实测覆盖负血同值再扣、独立棋子稳定/受伤/过零/−CON 死亡与冷重载且原型不变、权限与伤势热刷新、只读物品、宝箱/棋子禁代选、四币下界、浅色主题与辅助色对比度，零页面/控制台/HTTP 错误，已关浏览器停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.5.9 · P18.5B-DecoupledSheetAndClassicUI（四层解耦声明式 UI 底座 + 经典 PF1 10 页签角色卡 + 全自建面板统一重搓与「团队经济管理面板」更名）
 - **交付版本**：`v1.5.9`（内部开发版，**请务必以完整范围 `git diff 6dfa915..HEAD` 核验**；期间含中间工作区保存提交 `2b2004d`，切勿仅看 `2b2004d..HEAD`）

@@ -12,6 +12,8 @@ import { extension } from "../governance/registry";
 import { freeItem } from "../hud/free";
 import { scope } from "../lab/authority";
 import { appearance } from "../qol/appearance";
+import { canAttempt } from "../qol/identify";
+import { dropTarget } from "../character/drop";
 import { carriedInventory, followerLoad, loadMode } from "../quarter/load";
 import type { Cell, Cells, SheetContext, SheetGroup, SheetRow, WidgetData, WidgetDef } from "./contract";
 import { inventoryActions, unique } from "./inventory-actions";
@@ -100,7 +102,7 @@ function wealth(ctx:SheetContext,cash:Wallet,actions:Commands):Cells {
     "coin-weight":{text:`${coins.reduce((sum,k)=>sum+cash[k],0)/50} lb`,detail:ctx.say("50 枚 = 1 磅","50 coins = 1 lb")}};
   for (const k of coins) {
     const text=String(cash[k]);
-    fields[k]=actions.mutable?{text,input:"number",value:text,run:v=>actions.coin(k,v)}:{text};
+    fields[k]=actions.mutable?{text,input:"number",min:0,value:text,run:v=>actions.coin(k,v)}:{text};
     if (k!=="pp" && actions.mutable && game.settings.get(scope,"economy") && !game.settings.get(scope,"externalTrade"))
       fields[`${k}-up`]={text:`↑ ${k.toUpperCase()}`,disabled:cash[k]<10,run:()=>actions.convert(k)};
   }
@@ -180,7 +182,7 @@ export function inventoryWidgets(ctx:SheetContext):Record<string,WidgetData> {
     return {text,run:()=>{ctx.verify();return ctx.browse(type);}};
   }
   for (const [id,cn,en,type] of categories) {
-    const tools:Cells={browse:browse(type,ctx.editable?say("+ 添加 / 浏览","+ Add / browse"):say("浏览","Browse"))};
+    const tools:Cells={browse:browse(type,ctx.editable && dropTarget(a)?say("+ 添加 / 浏览","+ Add / browse"):say("浏览","Browse"))};
     if (id==="armor") {
       tools.shields=browse("shield",say("盾牌","Shields"));
       tools.accessories=browse("accessory",say("附件","Accessories"));
@@ -198,7 +200,7 @@ export function inventoryWidgets(ctx:SheetContext):Record<string,WidgetData> {
   function row(item:Item):SheetRow {
     const id=item.id,s=item.system;
     if (sealedLocaleItem(item)) {
-      const canIdentify=s.identified===false && !!s.seal && (ctx.gm?actions.mutable:!viewer.isGM);
+      const canIdentify=s.identified===false && !!s.seal && (ctx.gm?actions.mutable:!viewer.isGM && canAttempt(item));
       return {id:`masked-${items.indexOf(item)}`,cells:{name:{text:appearance(s)},identified:{text:canIdentify?
         ctx.gm?say("揭示","Reveal"):say("申请鉴定","Request appraisal"):say("未鉴定","Unidentified"),
         run:canIdentify?()=>actions.identify(item):undefined}}};
@@ -213,7 +215,7 @@ export function inventoryWidgets(ctx:SheetContext):Record<string,WidgetData> {
       bags.weightless.has(id)?say("容器内免重","Weightless in container"):undefined;
     const cells:Cells={
       name:{text:name(item),image:item.img,run:()=>actions.open(item),detail:s.reserved?say("已保留","Reserved"):undefined},
-      quantity:stack?{text:quantity,value:quantity,input:"number",run:v=>actions.quantity(item,v)}:{text:quantity},
+      quantity:stack?{text:quantity,value:quantity,input:"number",min:0,run:v=>actions.quantity(item,v)}:{text:quantity},
       slot:slot(ctx,item),value:{text:money(worth(item))},weight:{text:pounds(weight(item)/100),detail,tone:bags.overloaded.has(id)?"danger":undefined},
       carried:{text:carried?say("随身","Carried"):say("卸下","Dropped"),active:carried,
         run:writable && actions.canPack && !packed && movable(item)?()=>actions.carry([item],!carried):undefined},

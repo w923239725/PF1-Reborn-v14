@@ -55,6 +55,7 @@ async function carrier(system,items) {
     ac:15,defenses:{touch:15,flat:10},attack:{base:0},battle:{reach:5,minimum:5},
     damage:{count:1,faces:6,flat:0},extensions:{tracks:{},pools:{}},spellSlots:{},...system};
   const actor={id:"carrier",uuid:"Actor.carrier",type:system.build?"character":"npc",items,system:structuredClone(raw)};
+  game.actors=new Map([[actor.id,actor]]);
   return {actor,prepare:()=>CreatureData.prototype.prepareDerivedData.call({parent:actor,_source:raw})};
 }
 

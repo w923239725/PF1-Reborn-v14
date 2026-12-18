@@ -22,7 +22,11 @@ const paintedSurfaces = new Set<WeakRef<HTMLElement>>();
 const references = new WeakMap<HTMLElement, WeakRef<HTMLElement>>();
 const moduleIdPattern = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 const slugPattern = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
-const palette = new Set("transparent black silver gray white maroon red purple fuchsia green lime olive yellow navy blue teal aqua orange rebeccapurple".split(" "));
+const palette = new Map(Object.entries({
+  transparent:"#00000000",black:"#000000",silver:"#c0c0c0",gray:"#808080",white:"#ffffff",maroon:"#800000",
+  red:"#ff0000",purple:"#800080",fuchsia:"#ff00ff",green:"#008000",lime:"#00ff00",olive:"#808000",
+  yellow:"#ffff00",navy:"#000080",blue:"#0000ff",teal:"#008080",aqua:"#00ffff",orange:"#ffa500",rebeccapurple:"#663399"
+}));
 const hexColor = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const numeric = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)`;
 const alpha = `${numeric}%?`;
@@ -94,12 +98,37 @@ export function validPalette(value: unknown): value is CustomPalette {
   } catch { return false; }
 }
 
-function luminance(hex: string) {
-  const [r, g, b] = [1, 3, 5].map(index => {
-    const x = parseInt(hex.slice(index, index + 2), 16) / 255;
+const hexChannels=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+const clamp=(n:number)=>Math.min(1,Math.max(0,n));
+
+// The registration whitelist admits hex, named colors and RGB/HSL functions.
+// As with six-digit colors, use the foreground channels, not the host backdrop.
+function channelsOf(color:string) {
+  const value=palette.get(color.toLowerCase())??color;
+  if (value.startsWith("#")) return hexChannels(value.length<=5?value.replace(/[\da-f]/gi,"$&$&"):value);
+  const parts=value.slice(value.indexOf("(")+1,-1).trim().split(/[\s,/]+/).slice(0,3);
+  if (/^rgb/i.test(value)) return parts.map(v=>255*clamp(parseFloat(v)/(v.endsWith("%")?100:255)));
+  const [angle,saturation,lightness]=parts;
+  const full=/turn$/i.test(angle)?1:/grad$/i.test(angle)?400:/rad$/i.test(angle)?2*Math.PI:360;
+  const hue=((parseFloat(angle)%full)/full+1)%1;
+  const l=clamp(parseFloat(lightness)/100),a=clamp(parseFloat(saturation)/100)*Math.min(l,1-l);
+  return [0,8,4].map(n=>{
+    const k=(n+hue*12)%12;
+    return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)));
+  });
+}
+
+function luminance(color:string) {
+  const [r, g, b] = channelsOf(color).map(channel => {
+    const x = channel / 255;
     return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
   });
   return .2126 * r + .7152 * g + .0722 * b;
+}
+
+export function mutedColor({text,surface}:CustomPalette) {
+  const base=hexChannels(surface);
+  return "#"+hexChannels(text).map((v,i)=>Math.round(v*.82+base[i]*.18).toString(16).padStart(2,"0")).join("");
 }
 
 export function contrast(a: string, b: string) {
@@ -123,7 +152,7 @@ function customTheme(): Theme {
     ...palette, control: surface, focus: accent,
     "accent-text": contrast(accent, "#000000") >= 4.5 ? "#000000" : "#ffffff",
     border: "color-mix(in srgb, var(--pf1-theme-text) 55%, var(--pf1-theme-surface))",
-    muted: "color-mix(in srgb, var(--pf1-theme-text) 82%, var(--pf1-theme-surface))",
+    muted: mutedColor(palette),
     success: light ? "#265635" : "#a4e1ad",
     danger: light ? "#8a252a" : "#ffad9f"
   };
@@ -409,7 +438,7 @@ export function applyTheme(el: HTMLElement, value = currentTheme()) {
   const id = value === "legacy" && resolveLayout ? "parchment" : value;
   const background = next?.tokens.find(([token]) => token === "background")?.[1];
   const effective = next || validTheme(id) ? id : themes[0];
-  const light = background && rgb.test(background) ? luminance(background) > .179 : effective === "parchment" || effective === "legacy";
+  const light = background ? luminance(background) > .179 : effective === "parchment" || effective === "legacy";
   el.dataset.pf1Theme = effective;
   el.dataset.pf1ColorMode = light ? "light" : "dark";
   el.dataset.pf1Shape = currentShape();

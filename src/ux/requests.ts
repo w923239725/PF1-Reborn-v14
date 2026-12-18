@@ -13,7 +13,7 @@ const expired=new Set<string>();
 let pendingEpoch=0,saving=Promise.resolve();
 const boundary=z.strictObject({epoch:z.int().positive(),until:z.int().positive(),ids:z.array(z.string())});
 const boundaryKey=()=>`${scope}.encounterBoundary:${game.world.id}:${game.user.id}`;
-const explorationRequest=(kind?:string)=>kind==="pool" || kind==="exploration" || kind==="spell-preparation" || kind==="sheetEffect";
+const explorationRequest=(kind?:string)=>kind==="pool" || kind==="exploration" || kind==="spell-preparation" || kind==="sheetEffect" || kind==="health";
 export function encounterEpoch() {
   return Math.max(game.user.isGM?pendingEpoch:0,game.settings.get(scope,"encounterEpoch")??0);
 }

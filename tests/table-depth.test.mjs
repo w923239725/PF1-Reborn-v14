@@ -36,7 +36,7 @@ import { bind,initDaily } from "../src/character/lifecycle";
 import { animal } from "../src/core/types";
 import { explore, playMode, initExploration } from "../src/ux/exploration";
 import { encounterEpoch, initRequests, review } from "../src/ux/requests";
-import { healthValue, initVitals, settleHealth } from "../src/ux/vitals";
+import { healthControl, healthValue, initVitals, settleHealth, tokenHealthControl } from "../src/ux/vitals";
 import { digest } from "../src/lab/stamp";
 import { narrative } from "../src/time/narrative";
 import { assertNative, ensureSettled } from "../src/economy/ledger";
@@ -151,6 +151,109 @@ it("projects one permission-checked sheet without a DOM, and invalidates callbac
   expect(create).not.toHaveBeenCalled();
   expect(a.update).not.toHaveBeenCalled();
 });
+it.each([
+  [2,"-2",false,0,0,false,false],
+  [2,"-5",false,0,-3,false,false],
+  [-3,"-3",true,0,-6,false,false],
+  [-5,"+2",false,0,-3,true,false],
+  [-5,"+2",false,1,-3,false,false],
+  [-3,"+3",true,0,0,false,false],
+  [-11,"-1",true,0,-12,false,true],
+  [3,"-16",false,0,-13,false,true]
+])("R1-H1 applies token HP %i %s and the stable/death transition in one delta",async(hp,amount,stable,bleed,next,expectedStable,dead)=>{
+  const {a,turns}=fixture(),token=turns[0].token;
+  const npc={...a,type:"npc",isToken:true,token,system:copy(a.system)};
+  npc.system.hp.value=hp;
+  Object.assign(npc.system.survival,{stable,bleed});
+  token.parent.tokens.get=k=>token.parent.tokens.find(t=>t.id===k);
+  Object.assign(token,{actorLink:false,actor:npc,toObject:()=>({delta:{}}),update:vi.fn(async patch=>{
+    npc.system.hp.value=patch["delta.system.hp.==value"];
+    for (const [k,v] of Object.entries(patch)) if (k.includes("survival")) {
+      if (k.endsWith("survival")) npc.system.survival=copy(v);
+      else npc.system.survival[k.split(".").at(-1).replace("==","")]=v;
+    }
+    return token;
+  })});
+  await tokenHealthControl(npc,()=>{}).submit("hp",amount);
+  expect(token.update).toHaveBeenCalledTimes(1);
+  expect(npc.system.hp.value).toBe(next);
+  expect(npc.system.survival).toMatchObject({stable:expectedStable,bleed});
+  expect(!!npc.system.survival.dead).toBe(dead);
+  if (dead) {
+    npc.system.build.scores.con=18;
+    expect(healthState(npc)).toBe("dead");
+  }
+  expect(a.system.hp.value).toBe(9);
+});
+it("R1-H1 rejects a partial token acknowledgement when the survival change did not land",async()=>{
+  const {a,turns}=fixture(),token=turns[0].token;
+  Object.assign(a,{type:"npc",isToken:true,token});
+  token.parent.tokens.get=k=>token.parent.tokens.find(t=>t.id===k);
+  Object.assign(token,{actorLink:false,toObject:()=>({delta:{}}),update:async()=>{a.system.hp.value=-12;return token;}});
+  await expect(tokenHealthControl(a,()=>{}).submit("hp","=-12")).rejects.toThrow("Uncertain");
+});
+it.each(["temp","nonlethal"])("R1-H1 clears stable on a bleeding token while changing %s",async key=>{
+  const {a,turns}=fixture(),token=turns[0].token;
+  Object.assign(a,{type:"npc",isToken:true,token});
+  Object.assign(a.system.survival,{stable:true,bleed:1});
+  token.parent.tokens.get=k=>token.parent.tokens.find(t=>t.id===k);
+  Object.assign(token,{actorLink:false,toObject:()=>({delta:null})});
+  await tokenHealthControl(a,()=>{}).submit(key,"+1");
+  expect(a.system.survival.stable).toBe(false);
+  expect(a.update).toHaveBeenCalledOnce();
+});
+it("R1-M3 invalidates a health command when an intervening encounter leaves HP and turn unchanged",async()=>{
+  const {a,settings}=fixture();
+  settings.encounterEpoch=10;
+  const prior=healthControl(a);
+  settings.encounterEpoch++;
+  await expect(prior.submit("hp","-1")).rejects.toThrow("Conflict");
+  expect(a.update).not.toHaveBeenCalled();
+});
+it("R1-M3 expires a health whisper even if the encounter epoch cannot be saved",async()=>{
+  const {a,gm,pc,settings,create,start,callbacks,c}=fixture();
+  vi.resetModules();
+  const requests=await import("../src/ux/requests");
+  const vitals=await import("../src/ux/vitals");
+  game.settings.register=(_,key,cfg)=>{settings[key]=cfg.default;};
+  game.settings.set=vi.fn(async()=>{throw Error("offline");});
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  requests.initRequests();vitals.initVitals();
+  game.scenes=Object.assign([game.scenes.active],game.scenes);
+  settings.hpPermission="approval";game.user=pc;
+  await vitals.healthControl(a).submit("hp","-1");
+  const raw=create.mock.calls.at(-1)[0];
+  const message={...raw,id:id(72),author:pc,timestamp:Date.now(),isContentVisible:true,getFlag:(ns,k)=>raw.flags[ns][k]};
+  game.messages.set(message.id,message);game.user=gm;
+  start();await callbacks.get("updateCombat")(c,{round:1});
+  game.combats=[];game.combat=null;await callbacks.get("deleteCombat")(c);
+  expect(requests.encounterEpoch()).toBe(0);
+  await expect(requests.review(message,true)).rejects.toThrow("Conflict");
+  expect(a.update).not.toHaveBeenCalled();
+});
+it("R1-M7 distinguishes manual HD, imported creature levels and casting level",async()=>{
+  const {a}=fixture();
+  const {buildActorViewModel}=await import("../src/sheet/actor");
+  a.visible=true;
+  Object.assign(a.system,{build:null,defenses:{},spellSlots:{},manualSkills:[],npcScores:{con:12},creature:{level:7}});
+  const level=()=>buildActorViewModel({actor:a},vi.fn(),()=>true)["header-identity"].fields.level.text;
+  expect(level()).toBe("7");
+  a.system.manualHD=4;
+  expect(level()).toBe("4");
+  a.system.manualHD=null;a.system.creature=null;
+  expect(level()).not.toBe("5");
+});
+it("R1-M5 conceals sealed features and their resource pools, retaining ordinary features",async()=>{
+  const {a}=fixture();
+  const {featuresWidget}=await import("../src/sheet/progression");
+  a.system.build.steps.forEach(s=>s.job="barbarian");
+  for (const type of ["class","feat","trait","race"]) a.items.push({id:`hidden-${type}`,name:`secret-${type}`,type,parent:a,
+    system:{contentId:type==="class"?"class-barbarian":"",seal:"sealed",enabled:true}});
+  a.items.push({id:"visible",type:"feat",name:"Visible feat",parent:a,system:{}});
+  const view=featuresWidget({items:a.items,actor:a,viewer:game.user,hero:character(a),say:(_,en)=>en});
+  expect(JSON.stringify(view)).toContain("Visible feat");
+  expect(JSON.stringify(view)).not.toMatch(/hidden-|secret-|crb-rage/);
+});
 it("enables independent token controls only for the designated GM and writes through the token, not its prototype",async()=>{
   const {a,turns}=fixture();
   const {buildActorViewModel}=await import("../src/sheet/actor");
@@ -161,11 +264,13 @@ it("enables independent token controls only for the designated GM and writes thr
     npc.system.hp.value=patch["delta.system.hp.==value"];return token;
   })});
   token.parent.tokens.get=k=>token.parent.tokens.find(t=>t.id===k);
-  const vm=buildActorViewModel({actor:npc},vi.fn(),()=>true);
+  const refresh=vi.fn();
+  const vm=buildActorViewModel({actor:npc},refresh,()=>true);
   expect(vm["header-identity"].fields.advance).toBeUndefined();
   expect(vm["skills-table"].fields.craft).toBeUndefined();
   expect(vm["combat-core"].fields.babIteratives.run).toBeTypeOf("function");
   await vm["vitals-hp"].fields.hpCurrent.run("-2");
+  expect(refresh).toHaveBeenCalledOnce();
   expect(token.update).toHaveBeenCalledWith({"delta.system.hp.==value":7});
   expect(npc.system.hp.value).toBe(7);
   expect(a.system.hp.value).toBe(9);
@@ -309,7 +414,7 @@ const opts={max:35,canStabilize:true,canBleed:true,ward:false};
 function healthEdit(a,key,amount) {
   const s=a.system;
   return settleHealth({actor:a.id,key,amount,revision:digest([a.uuid,s.hp.value,s.hp.temp,s.hp.max,s.nonlethal,
-    a._stats?.modifiedTime,game.settings.get(scope,"hpPermission"),game.combat?.id,game.combat?.round,game.combat?.turn])});
+    a._stats?.modifiedTime,game.settings.get(scope,"hpPermission"),game.combat?.id,game.combat?.round,game.combat?.turn,encounterEpoch()])});
 }
 it.each(["hp","temp","nonlethal"])("H1 rejects direct %s changes after death, even by the writer",async key=>{
   const {a}=fixture();

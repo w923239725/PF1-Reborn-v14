@@ -12,7 +12,7 @@ function fixture(gm=true) {
   const items=[];
   items.get=id=>items.find(i=>i.id===id);
   const flags={};
-  const actor={id:"pc",type:"character",name:"Bard",isOwner:true,visible:true,items,
+  const actor={id:"pc",type:"character",name:"Bard",isOwner:true,visible:true,items,testUserPermission:()=>true,
     system:{wallet:{pp:0,gp:0,sp:0,cp:50},npcScores:{str:10}},
     toObject(){return {system:this.system};},
     getFlag:(_,key)=>flags[key],
@@ -26,7 +26,7 @@ function fixture(gm=true) {
       return Promise.all(rows.map(r=>items.get(r._id).update(r)));
     }};
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
-  vi.stubGlobal("game",{user:viewer,users:new Map([[viewer.id,viewer]]),i18n:{lang:"en"},combats:[],
+  vi.stubGlobal("game",{user:viewer,users:new Map([[viewer.id,viewer]]),i18n:{lang:"en"},combats:[],scenes:[],
     actors:new Map([[actor.id,actor]]),settings:{get:(_,key)=>settings[key]},socket:{connected:true}});
   function add(id,contentId,system={}) {
     const item={id,type:"gear",name:id,parent:actor,isOwner:true,visible:true,img:`${id}.svg`,
@@ -64,6 +64,22 @@ it("edits only the requested denomination, rejects stale, out-of-range and unaut
   expect(actor.system.wallet.cp).toBe(100);
 });
 
+it.each(["token","pack"])("R1-M4 lets a %s sheet inspect readable items but not appraise or change them",async origin=>{
+  const {actor,group,add}=fixture(false);
+  game.actors=new Map([[actor.id,{...actor}]]);
+  if (origin==="token") actor.isToken=true;else actor.pack="test.actors";
+  const item=add("rope","");
+  item.sheet={render:vi.fn()};
+  add("seal","",{identified:false,seal:"Seal000000000001",unidentifiedName:"Parcel"});
+  const row=id=>group("loot").rows.find(r=>r.id===id);
+  expect.soft(group("loot").rows.find(r=>r.id.startsWith("masked-")).cells.identified.run).toBeUndefined();
+  const open=row("rope").cells.name.run;
+  await open();
+  expect(item.sheet.render).toHaveBeenCalledOnce();
+  item.visible=false;
+  await expect(open()).rejects.toThrow("Conflict");
+  expect(item.sheet.render).toHaveBeenCalledOnce();
+});
 it("does not leak a sealed loot stack via category, cells, totals, progress, search or container choices",()=>{
   const {actor,add,widgets,group,bag}=fixture(false);
   actor.type="loot";

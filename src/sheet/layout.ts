@@ -3,7 +3,8 @@ import { scope } from "../lab/authority";
 import { say } from "../ux/settings";
 import type { SlotDef, WidgetDef } from "./contract";
 
-const key=z.string().max(64).regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/).refine(v=>!(v in Object.prototype));
+const safeKey=(k:string)=>k!=="prototype" && !(k in Object.prototype);
+const key=z.string().max(64).regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/).refine(safeKey);
 const title=z.string().trim().min(1).max(80).regex(/^[^<>\p{C}]+$/u);
 const keys=z.array(key).max(96).refine(v=>new Set(v).size===v.length);
 const placement=z.strictObject({id:key,colSpan:z.int().min(1).max(4).default(1),collapsed:z.boolean().default(false)});
@@ -85,7 +86,7 @@ function plain(value:unknown) {
     for (const [i,k] of fields.entries()) {
       if (array && k==="length") continue;
       const d=Object.getOwnPropertyDescriptor(v,k);
-      if (typeof k!=="string" || k in Object.prototype || array && k!==String(i) ||
+      if (typeof k!=="string" || !safeKey(k) || array && k!==String(i) ||
           !d?.enumerable || !("value" in d)) throw Error("Invalid layout field");
       result[k]=visit(d.value,depth+1);
     }

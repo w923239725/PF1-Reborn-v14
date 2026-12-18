@@ -93,6 +93,14 @@ it("previews WCAG AA on input, commits just one axis at a time and restores the 
   await vi.waitFor(()=>expect(fields.hidden).toBe(false));
   expect(set).toHaveBeenCalledExactlyOnceWith(scope,"theme","custom");
   expect(contrast("#ffffff","#000000")).toBe(21);
+  control('input[name="text"]').value="#767676";
+  control('input[name="surface"]').value="#ffffff";
+  control('input[name="background"]').value="#ffffff";
+  fields.dispatchEvent(new Event("input"));
+  expect(status.textContent).toContain("Reborn.Style.muted");
+  expect(status.dataset.low).toBe("true");
+  control('input[name="background"]').value=defaultPalette.background;
+  control('input[name="surface"]').value=defaultPalette.surface;
   control('input[name="text"]').value=defaultPalette.background;
   fields.dispatchEvent(new Event("input"));
   expect(status.textContent).toContain("1.00:1");

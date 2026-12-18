@@ -84,7 +84,11 @@ export function initSheetBlueprints() {
     "updateWorldTime","createToken","deleteToken","deleteScene","updateScene","updateUser","deleteActor"] as const)
     Hooks.on(event,redraw);
   Hooks.on("createCombat",redraw);
-  Hooks.on("updateToken",(_,changes)=>{if ("hidden" in changes || "actorLink" in changes || "actorId" in changes) redraw();});
+  Hooks.on("updateToken",(token,changes)=>{
+    if ("hidden" in changes || "actorLink" in changes || "actorId" in changes) return redraw();
+    if ("delta" in changes) for (const [sheet,view] of views)
+      if (view.actor.token===token && view.root.isConnected) draw(sheet,view);
+  });
   Hooks.on("updateActor",(_,changes)=>{
     // Foundry redraws a changed Actor itself. Changes to another Actor can
     // revoke disclosure of a bound follower, but not ordinary inventory edits.
@@ -98,5 +102,5 @@ export function initSheetBlueprints() {
       (view.actor===item.parent || view.actor.token?.baseActor===item.parent)) draw(sheet,view);
   });
   for (const event of ["createSetting","updateSetting","deleteSetting"] as const)
-    Hooks.on(event,({key})=>{if (/^pf1-reborn\.(labGM|house|xpMode|governance|loadMode|partyRoster|economy|externalTrade|crafting|quartermaster|contentLanguage|locales)$/.test(key)) redraw();});
+    Hooks.on(event,({key})=>{if (/^pf1-reborn\.(labGM|house|xpMode|governance|loadMode|partyRoster|economy|externalTrade|crafting|quartermaster|contentLanguage|locales|hpPermission|woundsPC|woundsNPC|encounterEpoch)$/.test(key)) redraw();});
 }

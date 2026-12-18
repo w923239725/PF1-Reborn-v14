@@ -31,7 +31,8 @@ import { quickCardTarget } from "./quick-key";
 type Item=foundry.documents.Item;
 type Market={shop:string;key:string};
 export type QuickHit=Readonly<CatalogHit & {market?:Market}>;
-export type QuickContext={actor?:Actor;book?:Book;level?:number};
+// Undefined permits the global search shortcut. Null is a deliberate browse-only selection.
+export type QuickContext={actor?:Actor|null;book?:Book;level?:number};
 const itemSet=new Set<string>(itemTypes);
 export const quickSay=(cn:string,en:string)=>game.i18n.lang==="cn"?cn:en;
 export const rowName=(row:QuickHit)=>row.label??row.name;
@@ -70,7 +71,11 @@ export function currentQuickBook(a?:Actor):Book|undefined {
   return classes.find(book=>Object.keys(a.system.spellSlots).some(key=>key.startsWith(`${book}-`)));
 }
 
-async function chooseActor(preferred?:Actor) {
+async function chooseActor(preferred?:Actor|null) {
+  if (preferred===null) {
+    ui.notifications.info(quickSay("请先在检索窗口选择操作角色。","Select an acting character in the search window first."));
+    return;
+  }
   if (preferred) {
     if (!owned(preferred)) throw deny();
     return preferred;
@@ -175,7 +180,7 @@ export async function marketMatches(query:string,a:Actor|undefined,limit:number,
   return rows.flat().sort(catalogOrder).slice(0,limit);
 }
 
-export async function purchaseDraft(hit:QuickHit,preferred?:Actor) {
+export async function purchaseDraft(hit:QuickHit,preferred?:Actor|null) {
   const buyer=await chooseActor(preferred);
   if (!buyer) return;
   assertNative("trade");
@@ -273,7 +278,7 @@ export async function acquireQuick(hit:QuickHit,mode:"book"|"card",context:Quick
   return addDropTemplate(a,row.uuid,{mode,book:selected.book,level:selected.level});
 }
 
-export async function shareQuick(hit:QuickHit,preferred?:Actor) {
+export async function shareQuick(hit:QuickHit,preferred?:Actor|null) {
   if (hit.market) {
     const buyer=await chooseActor(preferred);
     if (!buyer) return;
@@ -315,7 +320,7 @@ const board=()=> (globalThis as typeof globalThis & {canvas?:Board}).canvas;
 const creaturePreview=(a:Actor)=>a.type==="npc" && !a.system.bond && !a.system.masterLink &&
   !a.getFlag(scope,"prepBatch") && !a.getFlag(scope,"summonBatchId") && (!a.system.venue || a.system.venue==="none");
 
-export async function openSummons(hit:QuickHit,preferred?:Actor) {
+export async function openSummons(hit:QuickHit,preferred?:Actor|null) {
   const a=await chooseActor(preferred);
   if (!a) return;
   const {row,item,actor}=await live(hit);

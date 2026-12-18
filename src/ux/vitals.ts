@@ -3,16 +3,16 @@ import { designated, stamp, write, type Actor } from "../character/actor";
 import { healthState, sealDeath } from "../depth/health";
 import { image } from "../depth/receipt";
 import { wounds } from "../depth/wounds";
-import { commit, ledger, undo } from "../economy/ledger";
+import { commit, equal, ledger, undo } from "../economy/ledger";
 import { requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
-import { writeHealth } from "../lab/health-write";
+import { currentToken, writeHealth } from "../lab/health-write";
 import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
 import { digest } from "../lab/stamp";
 import { disclosed } from "../library";
 import { button, confirm, input } from "../spells/display";
-import { registerRequest, sendRequest, type Review } from "./requests";
+import { encounterEpoch, registerRequest, sendRequest, type Review } from "./requests";
 import { say } from "./settings";
 
 const edit=z.strictObject({actor:z.string().regex(/^[a-zA-Z0-9]{16}$/),revision:z.string().length(64),
@@ -20,7 +20,7 @@ const edit=z.strictObject({actor:z.string().regex(/^[a-zA-Z0-9]{16}$/),revision:
 type Edit=z.infer<typeof edit>;
 const title=()=>say("调整生命","Edit health");
 const policy=()=>game.settings.get(scope,"hpPermission");
-const turnContext=()=>[game.combat?.id,game.combat?.round,game.combat?.turn];
+const turnContext=()=>[game.combat?.id,game.combat?.round,game.combat?.turn,encounterEpoch()];
 const revision=(a:Actor)=>digest([a.uuid,a.system.hp.value,a.system.hp.temp,a.system.hp.max,a.system.nonlethal,
   a._stats?.modifiedTime,policy(),...turnContext()]);
 const label=(k:Edit["key"])=>k==="hp"?"HP":k==="temp"?say("临时 HP","Temp HP"):say("非致命伤","Nonlethal");
@@ -38,10 +38,13 @@ export function healthValue(key:Edit["key"],before:number,text:string,max:number
 function plan(row:Edit,user:LabUser) {
   const a=game.actors.get(row.actor);
   if (!a || !allowed(a,user) || revision(a)!==row.revision) throw new LabError("Conflict");
+  return transition(a,row.key,row.amount);
+}
+function transition(a:Actor,key:Edit["key"],amount:string) {
   if (healthState(a)==="dead") throw new LabError("Blocked");
-  const before=image(a,false,true),after=structuredClone(before),key=row.key;
+  const before=image(a,false,true),after=structuredClone(before);
   const current=key==="temp"?before.tempHP!:before.vitals[key];
-  const next=healthValue(key,current,row.amount,a.system.hp.max);
+  const next=healthValue(key,current,amount,a.system.hp.max);
   if (key==="temp") after.tempHP=next;
   else after.vitals[key]=next;
   const state=after.vitals.survival;
@@ -50,7 +53,7 @@ function plan(row:Edit,user:LabUser) {
     state.stable=next<0 && next>current;
   }
   if (state.dead || state.bleed>0) state.stable=false;
-  return {a,before,after,summary:`${a.name} · ${label(key)} ${current} → ${next}`};
+  return {a,before,after,next,summary:`${a.name} · ${label(key)} ${current} → ${next}`};
 }
 export async function settleHealth(data:unknown,ctx?:Review) {
   requireDirector();
@@ -76,13 +79,15 @@ export function tokenHealthControl(a:Actor,verify:()=>void) {
   return {editableTier:healthState(a)==="dead"?"gm":"direct",submit:(key:Edit["key"],amount:string)=>turnWrite(async()=>{
     requireDirector();
     verify();
-    if (a.type!=="npc" || !a.isToken || !token || token.actorLink || token.actor!==a || !a.isOwner ||
-        healthState(a)==="dead") throw new LabError("Blocked");
+    if (a.type!=="npc" || !a.isToken || !token || token.actorLink || token.actor!==a || !a.isOwner)
+      throw new LabError("Blocked");
     if ([...game.combats].some(c=>c.turns.some(p=>p.actor===a) && pending(c))) throw new LabError("Pending");
-    const read=(actor:Actor)=>key==="nonlethal"?actor.system.nonlethal:actor.system.hp[key==="hp"?"value":"temp"];
-    const next=healthValue(key,read(a),amount,a.system.hp.max);
+    const {before,after,next}=transition(a,key,amount);
     const path=key==="nonlethal"?"nonlethal":key==="hp"?"hp.value":"hp.temp";
-    if (!await writeHealth(token,a,{[`system.${path}`]:next}) || !token.actor || read(token.actor)!==next)
+    const patch:Record<string,unknown>={[`system.${path}`]:next};
+    if (!equal(before.vitals.survival,after.vitals.survival)) patch["system.==survival"]=after.vitals.survival;
+    if (!await writeHealth(token,a,patch) || !currentToken(token) || token.actorLink || !token.actor ||
+        !equal(image(token.actor,false,true),after))
       throw new LabError("Uncertain");
   })};
 }

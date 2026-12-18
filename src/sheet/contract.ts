@@ -11,6 +11,7 @@ export interface Cell {
   active?:boolean;
   disabled?:boolean;
   input?:"number"|"text"|"notes"|"select";
+  min?:number;
   options?:readonly {value:string;label:string}[];
   value?:string;
   tone?:"muted"|"success"|"danger";

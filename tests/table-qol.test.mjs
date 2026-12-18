@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { character } from "../src/character/actor";
+import { carriedInventory } from "../src/quarter/load";
 import { defaultLoadout } from "../src/rules/loadout";
 import { adjudicate, appraisal, attempt, canAttempt, initIdentification, maskItem, reveal } from "../src/qol/identify";
 import { planRoutine, settleRoutine, undoRoutine } from "../src/qol/routine";
@@ -243,6 +244,9 @@ it.each(["secret","hidden token"])("removes the burden for both viewers when the
   vault.system.wallet.cp=50;
   const op={kind:"assign",places:{[item.id]:caster.id,coins:caster.id}};
   await propose(op);expect(burden(caster.id)).toBe(56);
+  expect(carriedInventory(caster).extraWeight).toBe(56);
+  expect(carriedInventory({...caster,isToken:true}).extraWeight).toBe(0);
+  expect(carriedInventory({...caster,pack:"world.heroes"}).extraWeight).toBe(0);
   if (reason==="secret")vault.system.secret=true;
   else game.scenes.push({tokens:[{actorId:vault.id,hidden:true}]});
   for(const u of [pc,gm]){game.user=u;expect(burden(caster.id)).toBe(0);}

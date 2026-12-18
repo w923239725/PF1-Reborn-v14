@@ -36,6 +36,13 @@ function fixture() {
   return {module,values,warn,root,css};
 }
 
+it.each(["white","#fff","#fffd","rgb(250, 250, 250)","rgb(100% 100% 100%)","hsl(0 0% 95%)"])("R1-L1 detects light extension color %s",background=>{
+  const {root,values}=fixture();
+  values.theme=theme.id;
+  keep(registerTheme({...theme,tokens:{background}}));
+  expect(root.dataset.pf1ColorMode).toBe("light");
+});
+
 function picker() {
   return {value:"",children:[],ownerDocument:{createElement:()=>({})},
     replaceChildren(...options){this.children=options;}};

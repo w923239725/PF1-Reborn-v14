@@ -6,6 +6,7 @@ import { featSlots, rankBudget } from "../character/rules";
 import { skills } from "../character/skills";
 import { wizard } from "../character/wizard";
 import { classPools, traits } from "../content/character";
+import { sealedLocaleItem } from "../content/actor-locale";
 import { featureGroup } from "../content/ordering";
 import { poolControls, poolUnit, rollSkill, spendFreePool, spendResource } from "../content/panel";
 import { growthLabel, itemView, skillLabels, visibleRanks } from "../content/view";
@@ -67,7 +68,8 @@ export function skillsWidget(ctx:SheetContext,effects:ReturnType<typeof modifier
 }
 
 export function featuresWidget(ctx:SheetContext):WidgetData {
-  const {actor:a,hero:d,say,editable,gm,mode,items}=ctx;
+  const {actor:a,hero:d,say,editable,gm,mode}=ctx;
+  const items=ctx.items.filter(i=>!sealedLocaleItem(i));
   const sections=[
     ["classFeat","职业特性","Class features"],["feat","专长","Feats"],["trait","特征","Traits"],
     ["racial","种族特性","Racial features"],["template","模板","Templates"],["other","杂项","Other"]

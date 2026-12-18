@@ -112,7 +112,7 @@ function authority(row:QuickHit) {
 function acquisition(root:HTMLElement,row:QuickHit,context:()=>QuickContext) {
   const doc=root.ownerDocument;
   const {actor}=context();
-  if (actor && !usable(actor)) return;
+  if (actor===null || actor && !usable(actor)) return;
   if (game.user.isGM && !designated() || quickBlocked(row) && !designated() || row.missingSource) return;
   const gm=designated();
   if (row.type==="spell" && row.bindings?.length)
@@ -157,20 +157,22 @@ function composition(event:KeyboardEvent) {
 
 export async function openQuickSearch(actor?:Actor,preset?:{type:string;book?:string;level?:number;target?:Actor}) {
   if (!game.ready) return;
+  const target=preset?.target;
+  const selected=target?(usable(target)?target:undefined):actor??currentQuickActor();
+  if (target && actor!==selected) actor=undefined;
   const library=!!actor,viewer=game.user;
-  const key=JSON.stringify([game.world?.id,viewer.id,actor?.id,...(preset?[preset.type,preset.book,preset.level,preset.target?.id]:[])]);
+  const key=JSON.stringify([game.world?.id,viewer.id,actor?.id,...(preset?[preset.type,preset.book,preset.level,target?.uuid??target?.id,selected?.id]:[])]);
   const old=active.get(key);
   if (old) {if (preset) await old.redraw();else old.focus();return;}
   const lifetime=new AbortController(),{signal}=lifetime;
   const defaultBook=currentQuickBook(actor);
   const initial:Filter={q:"",kind:library?"spell":"",source:library?"pack":"",book:defaultBook??"",level:"",
-    mode:"all",actor:actor?.id??currentQuickActor()?.id??"",qualified:false,page:0};
+    mode:"all",actor:selected?.id??"",qualified:false,page:0};
   if (preset) {
     initial.kind=kinds.find((k):k is Kind=>k===preset.type && Object.hasOwn(kindLabels,k))??"";
     initial.source="pack";
     initial.book=classes.find(k=>k===preset.book)??"";
     initial.level=preset.level==null?"":String(preset.level);
-    if (preset.target && usable(preset.target)) initial.actor=preset.target.id;
   }
   const saved=preset?initial:memory.get(key)??initial;
   const state=quickFilters(saved,library);
@@ -209,7 +211,7 @@ export async function openQuickSearch(actor?:Actor,preset?:{type:string;book?:st
       dispose();
       return;
     }
-    focus=mount(root,saved,actor,viewer,signal,()=>{void dialog?.close({animate:false}).catch(report);});
+    focus=mount(root,saved,actor,viewer,signal,()=>{void dialog?.close({animate:false}).catch(report);},!!target);
     focus();
   } catch (error) {
     dispose();
@@ -222,7 +224,7 @@ export async function redrawQuickSearch() {
   await Promise.all([...active.values()].map(window=>window.redraw()));
 }
 
-function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUser,signal:AbortSignal,close:()=>void) {
+function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUser,signal:AbortSignal,close:()=>void,explicit:boolean) {
   const doc=root.ownerDocument,library=!!actor;
   const bar=node(doc,"div"),q=node(doc,"input"),tip=node(doc,"p"),status=node(doc,"p"),list=node(doc,"ul");
   bar.className="reborn-quick-filters";
@@ -294,7 +296,8 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
 
   const context=():QuickContext=>{
     const {book,level}=quickFilters(filter,library);
-    return {actor:actor??(target.value?game.actors.get(target.value):undefined),book,level};
+    const chosen=actor??(target.value?game.actors.get(target.value):undefined);
+    return {actor:chosen??(explicit?null:undefined),book,level};
   };
   const selectRow=(next:number,scroll=false)=>{
     if (!titles.length) return;
@@ -378,7 +381,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
       const limit=quickLimit(game.settings.get(scope,"searchLimit"));
       const {args,mode,market,compatible,gear}=quickFilters(filter,library);
       if (mode==="circle") args.level??=classLevel(acting,args.book);
-      tip.textContent=library?(mode==="all"?
+      tip.textContent=explicit && !acting?say("仅浏览。要添加条目，请先选择操作角色。","Browse only. Select an acting character before adding items."):library?(mode==="all"?
         say("按环级及英文原名排序；未选职业时取最低环级。","Sorted by circle and English name. With no class selected, the lowest circle applies."):
         say("热门榜仅供参考；加书不改变准备和消耗。","Favorites are suggestions. Adding never prepares or spends a spell.")):
         say("↑ ↓ 选择，回车打开；按结果类型可拖放或申请。","↑ ↓ select, Enter opens; drop or request according to result type.");

@@ -33,7 +33,7 @@
     "Style": {
       "title":"Appearance & layout","sheetLayout":"Layout blueprint","theme":"Color scheme","sheetShape":"Shape","sheetDensity":"Information density",
       "classic":"Classic · square","rounded":"Rounded","chamfered":"Chamfered","compact":"Compact","comfortable":"Comfortable","spacious":"Spacious",
-      "custom":"Custom palette","accent":"Accent","background":"Background","surface":"Surface","text":"Text",
+      "custom":"Custom palette","accent":"Accent","background":"Background","surface":"Surface","text":"Text","muted":"Secondary text",
       "warning":"Below 4.5:1. Increase contrast for normal text.","pass":"All pairs meet 4.5:1 for normal text.",
       "invalid":"Use exactly four #rrggbb colors.","reset":"Restore palette defaults","widgets":"Customize widgets & fields","close":"Close"
     },

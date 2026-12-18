@@ -62,11 +62,14 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
         item.type!=="gear" || !readableItem(item) || revisions.get(item)!==item._stats?.modifiedTime ||
         sealedLocaleItem(item)!==masked || Reflect.get(item.system,"private") || Reflect.get(item.system,"secret")) throw conflict();
   }
-  function current(item?:Item,masked=false) {
+  function inspect(item?:Item,masked=false) {
     ctx.verify();
-    if (game.user!==viewer || a.isToken || game.actors.get(a.id)!==a || packingFlag(a)!==raw ||
-        stamp(a)!==expected || ctx.mode!==playMode(a)) throw conflict();
+    if (game.user!==viewer || stamp(a)!==expected) throw conflict();
     if (item) checkItem(item,masked);
+  }
+  function current(item?:Item,masked=false) {
+    inspect(item,masked);
+    if (a.isToken || game.actors.get(a.id)!==a || packingFlag(a)!==raw || ctx.mode!==playMode(a)) throw conflict();
   }
   function available(item?:Item) {
     if (item && (!item.isOwner || item.system.reserved || item.getFlag?.(scope,"locked"))) throw blocked();
@@ -228,5 +231,5 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     ctx.refresh();
   }
   return {mutable:mutable(),canPack:canPack(),coin,convert,quantity,wear,carry,move,identify,mask,editor,use,
-    open:async(item:Item)=>{current(item);await item.sheet.render({force:true});}};
+    open:async(item:Item)=>{inspect(item);await item.sheet.render({force:true});}};
 }

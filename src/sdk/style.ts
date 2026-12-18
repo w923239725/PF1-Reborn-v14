@@ -3,7 +3,7 @@ import { defaultPalette, sheetDensities, sheetShapes } from "../preferences";
 import { currentLayoutId, layoutChoices, onLayoutChange, openCustomization } from "../sheet/layout";
 import { read, settings, write } from "../ux/settings";
 import { appearanceChoices, applyAppearance, bindSheetLayout, contrast, currentDensity, currentPalette,
-  currentShape, paletteKeys, populateAppearanceSelect, refreshStyle, validPalette, type CustomPalette } from "./skin";
+  currentShape, mutedColor, paletteKeys, populateAppearanceSelect, refreshStyle, validPalette, type CustomPalette } from "./skin";
 
 const text = (key: string) => game.i18n.localize(`Reborn.Style.${key}`);
 const choices = (keys: readonly string[]) => Object.fromEntries(keys.map(key => [key, `Reborn.Style.${key}`]));
@@ -78,9 +78,10 @@ export function initStyle() {
 
 function ratios(panel: HTMLElement, palette: CustomPalette) {
   const status = panel.querySelector<HTMLOutputElement>("output")!;
-  const rows = (["text", "accent"] as const).flatMap(fg =>
+  const colors={...palette,muted:mutedColor(palette)};
+  const rows = (["text", "accent","muted"] as const).flatMap(fg =>
     (["background", "surface"] as const).map(bg => ({
-      name:`${text(fg)} / ${text(bg)}`, ratio:contrast(palette[fg], palette[bg])
+      name:`${text(fg)} / ${text(bg)}`, ratio:contrast(colors[fg], colors[bg])
     })));
   const low = rows.some(row => row.ratio < 4.5);
   status.dataset.low = String(low);

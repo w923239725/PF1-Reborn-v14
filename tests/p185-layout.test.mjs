@@ -51,6 +51,7 @@ it("applies per-layout slot and widget choices without mutating the definitions 
     expect(arrange(active.tabs[0].widgets,w=>w.id,prefs.zones.summary).map(w=>w.id))
       .toEqual(["speeds-senses","combat-core","defenses-table"]);
     expect(()=>parseBlueprint({...spec,defaults:{"combat-core":{hidden:["__proto__"]}}})).toThrow();
+    expect(()=>parseBlueprint({...spec,header:{...spec.header,id:"prototype"}})).toThrow();
     mod.active=false;
     vi.advanceTimersByTime(501);
     mod.active=true;

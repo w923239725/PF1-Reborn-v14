@@ -33,7 +33,7 @@
     "Style": {
       "title":"外观与布局","sheetLayout":"布局蓝图","theme":"配色方案","sheetShape":"几何形状","sheetDensity":"信息密度",
       "classic":"经典方角","rounded":"现代圆角","chamfered":"奇幻切角","compact":"紧凑","comfortable":"舒适","spacious":"宽松",
-      "custom":"自定义调色盘","accent":"主色","background":"底色","surface":"表面色","text":"文字色",
+      "custom":"自定义调色盘","accent":"主色","background":"底色","surface":"表面色","text":"文字色","muted":"辅助文字色",
       "warning":"对比度低于 4.5:1，建议调高正文对比度。","pass":"所有组合均达到正文 4.5:1 标准。",
       "invalid":"请使用四个 #rrggbb 格式的颜色值。","reset":"恢复默认调色盘","widgets":"自定义格子与元素","close":"关闭"
     },

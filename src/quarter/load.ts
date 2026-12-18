@@ -40,8 +40,9 @@ function personalGear(actor:Actor) {
 export function carriedInventory(actor:Actor,extraWeight?:number):Inventory {
   const s=actor.system;
   const mode=loadMode();
+  const worldActor=!actor.isToken && actor.id && typeof game!=="undefined" && game.actors?.get?.(actor.id)===actor;
   return {wallet:s.wallet??emptyBag().wallet,gear:personalGear(actor),boosts:timedAbilityBoosts(actor),loadMode:mode,
-    extraWeight:mode==="off"?0:extraWeight??(actor.id?burden(actor.id):0)};
+    extraWeight:mode==="off"?0:extraWeight??(worldActor?burden(actor.id):0)};
 }
 
 export function followerLoad(actor:Actor,body:Body,companionStrength?:number,extraWeight?:number) {

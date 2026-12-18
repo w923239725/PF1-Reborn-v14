@@ -42,10 +42,12 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
     if (c.input==="select") for (const opt of c.options??[]) el(control,"option",opt.label).value=opt.value;
     control.value=initial;
     control.disabled=c.disabled || !c.run;
+    let typed=false;
     const commit=async()=>{
       if (control.disabled || !control.isConnected || !c.run) return;
       const value=control.value;
-      if (value===initial) return;
+      if (value===initial && !(typed && /^[+-]/.test(value))) return;
+      typed=false;
       control.disabled=true;
       try {
         await c.run(value);
@@ -71,13 +73,16 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
     } else {
       if (c.input==="number") {
         control.inputMode="text";
+        control.addEventListener("input",()=>{typed=true;});
         (control as HTMLElement).addEventListener("wheel",event=>{
           if (control.ownerDocument.activeElement!==control || !event.deltaY || control.disabled) return;
           event.preventDefault();
           const v=control.value.trim();
           if (!/^(?:[+-]|=-?)?\d+$/.test(v)) return;
-          const n=(/^[+-]/.test(v) && v!==initial?Number(initial):0)+Number(v.replace(/^=/,""))-Math.sign(event.deltaY);
-          control.value=n<0?`=${n}`:String(n);
+          const base=/^[+-]/.test(v) && (typed || v!==initial)?Number(initial):0;
+          const n=Math.max(c.min??-Infinity,base+Number(v.replace(/^=/,""))-Math.sign(event.deltaY));
+          typed=false;
+          control.value=n===Number(initial)?initial:n<0?`=${n}`:String(n);
         },{passive:false});
         control.addEventListener("blur",()=>void commit());
       }
@@ -86,7 +91,7 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
     (control as HTMLElement).addEventListener("keydown",event=>{
       event.stopPropagation();
       if (event.isComposing) return;
-      if (event.key==="Escape" && c.input!=="notes") control.value=initial;
+      if (event.key==="Escape" && c.input!=="notes") {control.value=initial;typed=false;}
       if (event.key==="Enter" && (c.input!=="notes" || event.ctrlKey || event.metaKey)) {event.preventDefault();void commit();}
     });
   }
