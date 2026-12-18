@@ -1,4 +1,6 @@
-import { groups, makeZip, offlineExporter, readZip, validReference, type Data, type Manifest } from "../contract";
+import { groups, offlineExporter, readZip, readTransferFiles, transferFiles, validReference, type Data, type Manifest } from "../contract";
+import { planBundle } from "../bundle";
+import { mediaCategories } from "../visual";
 import { decodeSourceZip, sourceZipKind } from "../zip";
 import { assets, plain } from "./assets";
 import { actorData, dict, int, itemData, list, number, string, system, title, tokenActor, tokenHealthFields,
@@ -8,6 +10,7 @@ import { legacyLinks, textResult, type Generation } from "./generations";
 import { prototypeVisual, texture } from "../visual";
 import { id, NeedsCli, readSource, type DocumentType, type LevelReader } from "./source";
 import { actorCore, isSpecialActor, tokenCore } from "../core";
+import { actorOverrides } from "../pf1-actor";
 
 const group:Record<DocumentType,Data["group"]>={
   Actor:"actors",Item:"items",Scene:"scenes",JournalEntry:"journals",RollTable:"tables",
@@ -17,7 +20,7 @@ function referenceValue(value:unknown):string {
   const v=dict(value).value??value;
   return (typeof v==="number"?String(v):string(v)).slice(0,80);
 }
-export async function convertSource(files:Map<string,Uint8Array>,include=false,readLevel?:LevelReader,override?:Generation) {
+async function projectSource(files:Map<string,Uint8Array>,include=false,readLevel?:LevelReader,override?:Generation) {
   const source=await readSource(files,readLevel,override);
   const cross=source.sourceSystem!=="pf1";
   const orphaned=new Set<string>();
@@ -116,7 +119,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
       }
       case "Scene":
         row.img=mediaPath(dict(doc.background).src??doc.img);
-        row.scene=sceneData(doc,notes,mediaPath);
+        row.scene=sceneData(doc,notes,mediaPath,undefined,source.generation);
         for (const key of ["lights","tiles","walls","drawings","notes","regions"]) for (const node of list(doc[key])) inventory(node);
         for (const token of list(doc.tokens)) project("Token",token,pack,row,doc);
         break;
@@ -152,6 +155,7 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
             row.core=tokenCore(actor,merged,source.sourceSystem,notes);
             if (!cross) {
               row.token.hpFields=tokenHealthFields(change);
+              row.token.overrides=actorOverrides(system(change));
               row.actor=actorData(merged,notes,{base:actor,change});
             }
           }
@@ -210,12 +214,28 @@ export async function convertSource(files:Map<string,Uint8Array>,include=false,r
     systemVersion:source.systemVersion,exporter:offlineExporter,created:new Date().toISOString(),
     groups:groups.filter(g=>rows.some(r=>r.group===g)),modules:[...modules].map(([id,version])=>({id,version})),
     media:manifestMedia,whispers:false};
-  return makeZip(header,rows,content);
+  const categories=mediaCategories(rows);
+  const priority=(path:string)=>["actors","tokens"].includes(categories.get(path)??"")?0:1;
+  manifestMedia.sort((a,b)=>priority(a.path)-priority(b.path));
+  return {header,rows,content};
+}
+
+export async function convertVolumes(...args:Parameters<typeof projectSource>) {
+  const {header,rows,content}=await projectSource(...args);
+  return planBundle(header,rows,async key=>content[key]);
+}
+
+export async function convertSource(...args:Parameters<typeof projectSource>) {
+  const plan=await convertVolumes(...args);
+  if (plan.count!==1) throw new NeedsCli();
+  for await (const part of plan.parts()) return part;
+  throw new Error("Missing transfer ZIP");
 }
 
 export async function readImport(bytes:Uint8Array) {
   const kind=sourceZipKind(bytes);
   if (kind==="leveldb") throw new NeedsCli();
   if (kind==="transfer") return readZip(bytes);
-  return readZip(await convertSource(await decodeSourceZip(bytes),true));
+  const {header,rows,content}=await projectSource(await decodeSourceZip(bytes),true);
+  return readTransferFiles({...await transferFiles(header,rows),...content});
 }

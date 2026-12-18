@@ -4,20 +4,22 @@ import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
 import { character, cn, designated, guard, invalidateHealth, label as t, protectedPath, stamp, write } from "./actor";
 import { vitalPatch } from "../depth/rules";
-import { healthState, lifeLabel, restVitals, requireSafeParty } from "../depth/health";
+import { healthState, lifeLabel, requireManualHD, restVitals, requireSafeParty, requireSettledAbilities, verifyHDLabel } from "../depth/health";
+import { image, restedImage } from "../depth/receipt";
 import type { Actor } from "./actor";
-import { dailyReset } from "./daily";
+import { dailyReset, manualHD, manualRestActor } from "./daily";
 import { drainedLevels } from "./stature";
 import { abilities, coins, jobs, totals } from "./rules";
 import { integer, numeric, overrideStats, revert, select, wizard } from "./wizard";
 import { animal, animalStats } from "./companion";
 import { bind, summon } from "./lifecycle";
-import { assertInventory, ensureSettled, internalPackWrite, internalStockWrite, internalWalletWrite, inventoryBlocked } from "../economy/ledger";
+import { assertInventory, commit, ensureSettled, internalPackWrite, internalStockWrite, internalWalletWrite, inventoryBlocked, ledger, undo } from "../economy/ledger";
 import { growthLabel, itemView, readableItem, skillLabels, visiblePools, visibleRanks } from "../content/view";
 import { circles } from "./house";
 import { canEquip } from "../content/crb2/gear";
 import { additions, approval, itemRefs } from "../governance/changes";
 import { rested } from "../chronicle/record";
+import { occupied } from "../core/followers";
 
 export function control(node:HTMLElement,key:string,action:()=>Promise<unknown>) {
   button(node,key,action);
@@ -89,9 +91,14 @@ export async function wallet(a:Actor) {
   });
 }
 
+function checkSheetRest(a:Actor) {
+  const until=game.time.worldTime+28800;
+  requireSafeParty([a],until);
+  requireSettledAbilities(a,until);
+}
 async function rest(a:Actor) {
   requireDirector();
-  requireSafeParty([a],game.time.worldTime+28800);
+  checkSheetRest(a);
   const expected = stamp(a);
   const s = a.system;
   const time = Math.floor(game.time.worldTime);
@@ -104,10 +111,95 @@ async function rest(a:Actor) {
     requireDirector();
     guard(a,expected);
     if (Math.floor(game.time.worldTime)!==time) throw new LabError("Conflict");
-    requireSafeParty([a],game.time.worldTime+28800);
+    checkSheetRest(a);
     if (!await a.update({...restPatch(a,time,reset.hp),...invalidateHealth}) || !restored(a,time,hp)) throw new LabError("Uncertain");
     rested(a);
   });
+}
+
+async function restManual(a:Actor) {
+  requireDirector();
+  const expected=stamp(a),now=game.time.worldTime,time=Math.floor(now);
+  guard(a,expected);
+  if (!a.isOwner || !manualRestActor(a) || occupied(a)) throw new LabError("Blocked");
+  requireManualHD(a);
+  checkSheetRest(a);
+  if (a.system.lastRest!=null && time-a.system.lastRest<86400) return ui.notifications.warn(t("tooSoon"));
+  const before=image(a,true),after=restedImage(a,before,time,false,false);
+  const summary=`${a.name} · HP ${before.vitals.hp} → ${after.vitals.hp}`;
+  if (!await confirm(t("rest"),`${t("restHint")}\n${summary}`)) return;
+  await commit("depth",undefined,()=>{
+    guard(a,expected);
+    if (game.time.worldTime!==now) throw new LabError("Conflict");
+    checkSheetRest(a);
+    return {summary,steps:[{kind:"care",actor:a.id,before,after}],validateStep:()=>{
+      if (game.time.worldTime!==now || !a.isOwner || game.actors.get(a.id)!==a || !manualRestActor(a) || occupied(a))
+        throw new LabError("Conflict");
+    }};
+  });
+  rested(a);
+}
+
+export const undoManualRestLabel=()=>cn()?"撤回手填角色休息":"Undo manual character rest";
+export async function undoManualRest(a?:Actor) {
+  requireDirector();
+  if (a && (!a.isOwner || !manualRestActor(a) || game.actors.get(a.id)!==a)) throw new LabError("Blocked");
+  const entry=(await ledger()).filter(row=>row.phase!=="undone").at(-1);
+  if (entry?.purpose!=="depth" || !entry.steps.length ||
+      entry.steps.some(s=>s.kind!=="care" || !s.before.daily || !s.after.daily) ||
+      a && (entry.steps.length!==1 || entry.steps[0].actor!==a.id)) throw new LabError("Conflict");
+  const check=()=>{
+    for (const {actor} of entry.steps) {
+      const current=game.actors.get(actor);
+      if (!current?.isOwner || !manualRestActor(current) || occupied(current)) throw new LabError("Blocked");
+      requireManualHD(current);
+    }
+  };
+  check();
+  if (await confirm(undoManualRestLabel(),entry.summary)) {
+    check();
+    await undo(entry.id);
+  }
+}
+
+async function editManualHD(a:Actor) {
+  requireDirector();
+  if (!a.isOwner || !manualRestActor(a)) throw new LabError("Blocked");
+  const expected=stamp(a);
+  guard(a,expected);
+  const title=cn()?"核定生命骰（HD）":"Verify Hit Dice (HD)";
+  const hint=cn()?"填 1–100；留空沿用可靠导入值，否则保持未核定。施法者等级不计作生命骰。":
+    "Enter 1–100; leave blank to use reliable imported Hit Dice, if any. Caster level is not Hit Dice.";
+  const data=await input(title,`<p>${hint}</p><label>HD <input type="number" name="hd" min="1" max="100" step="1" value="${a.system.manualHD??""}"></label>`);
+  if (!data) return;
+  const hd=data.hd==="" || data.hd==null?null:integer(data.hd,1,100);
+  await write(a,expected,()=>{
+    requireDirector();
+    if (!a.isOwner || !manualRestActor(a)) throw new LabError("Blocked");
+    return {"system.manualHD":hd,...invalidateHealth};
+  },()=>a.system.manualHD===hd);
+}
+
+function manualRestControls(a:Actor,card:HTMLElement) {
+  if (!a.isOwner || !manualRestActor(a) || card.querySelector("[data-reborn=rest]")) return;
+  const hd=manualHD(a.system);
+  if (!designated()) {
+    const note=card.ownerDocument.createElement("small");
+    note.textContent=hd===null?verifyHDLabel():`HD ${hd}`;
+    card.append(note);
+    return;
+  }
+  button(card,"manualHD",()=>editManualHD(a));
+  card.lastElementChild!.textContent=hd===null?verifyHDLabel():`HD ${hd} · ${cn()?"核定":"Verify"}`;
+  control(card,"rest",()=>restManual(a));
+  const dead=healthState(a)==="dead";
+  if (hd===null || dead) {
+    const restButton=card.lastElementChild!;
+    restButton.setAttribute("disabled","");
+    restButton.textContent=`${t("rest")} · ${dead?lifeLabel("dead"):verifyHDLabel()}`;
+  }
+  button(card,"undoManualRest",()=>undoManualRest(a));
+  card.lastElementChild!.textContent=undoManualRestLabel();
 }
 
 export function savedDaily(a:Actor) {
@@ -322,6 +414,7 @@ export function initCharacter({deferGrowth=false}={}) {
       }
     }
     if (!a.system.build && designated() && !a.isToken && !card.querySelector("[data-reborn=secret]")) privacy(card,a);
+    manualRestControls(a,card);
     const pet=animal(a.system);
     if (a.system.masterLink?.kind==="familiar") {
       const max=card.querySelector<HTMLInputElement>('[name="system.hp.max"]');

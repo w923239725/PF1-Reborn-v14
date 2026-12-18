@@ -15,6 +15,11 @@
   --reborn-f-coral: #ffad9f;
   --reborn-f-line: #625541;
   --reborn-f-ring: #91eadb;
+  --reborn-sheet-positive: var(--reborn-f-green);
+  --reborn-sheet-negative: var(--reborn-f-coral);
+  --reborn-sheet-bubble-bg: var(--reborn-f-panel);
+  --reborn-sheet-bubble-ink: var(--reborn-f-ink);
+  --reborn-sheet-bubble-border: var(--reborn-f-gold);
   min-width: 0;
   color: var(--reborn-f-ink);
   color-scheme: dark;

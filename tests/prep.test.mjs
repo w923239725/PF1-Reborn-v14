@@ -447,6 +447,22 @@ it.each(["passage","shape","difficult","hidden","level"])("checks both endpoints
   expect((await readPrep()).batches[0].phase).toBe("done");
   expect([original.regions.size,target.regions.size]).toEqual([1,1]);
 });
+it("loads a verified split-volume image on demand for pre-import calibration",async()=>{
+  fixture();
+  const {sha}=await import("../src/exchange/contract");
+  const bytes=Uint8Array.of(137,80,78,71,13,10,26,10,0);
+  const path="art/scene.png",hash=await sha(bytes);
+  const loadMedia=vi.fn(async()=>bytes);
+  const panel=vi.spyOn(gridView,"gridPanel").mockResolvedValue(undefined);
+  const button={dataset:{prepImport:"0"}};
+  bindImportGrid({isConnected:true,querySelectorAll:()=>[button]},
+    {files:{},loadMedia,manifest:{media:[{path,size:bytes.length,sha256:hash,included:true}]}},
+    [{uuid:"Scene.preview",img:path,name:"Preview",scene:{grid:50,padding:0,width:1000,height:700}}],new Map());
+  expect(loadMedia).not.toHaveBeenCalled();
+  await button.onclick();
+  expect(loadMedia).toHaveBeenCalledWith(`media/${hash}`);
+  expect(panel.mock.calls[0][0].src).toMatch(/^blob:/);
+});
 it("retains unrounded calibration and translation on reopening and lets import return to original dimensions",async()=>{
   fixture();
   const scene={grid:50,padding:0,width:1000,height:700,lights:[{x:350,y:350}],walls:[[400,400,600,400]]};

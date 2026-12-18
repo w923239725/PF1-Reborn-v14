@@ -559,6 +559,7 @@ it("tracks distinct 24-hour saves, failed conversion, restoration and the weekly
 });
 it("keeps odd manual NPC drain integral and applies injury and negative level penalties to companions",async()=>{
   const {a}=fixture();
+  a.type="npc";
   Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
   const {CreatureData}=await import("../src/models");
   const s=a.system;

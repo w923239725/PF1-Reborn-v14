@@ -1,5 +1,5 @@
-import { constants } from "node:fs";
-import { lstat, open, opendir, realpath, writeFile } from "node:fs/promises";
+import { constants, openAsBlob } from "node:fs";
+import { lstat, open, opendir, realpath, unlink } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runnerImport } from "vite";
@@ -10,7 +10,7 @@ const MiB=1024*1024;
 const usage=`npm run convert:world -- <输入.zip或目录> -o <输出迁移包.zip> [--media] [--core-version 9|10|11|12|13|14]
 npm run --silent convert:world -- <已解压世界、模块或Data目录> -o <输出迁移包.zip> --copy-media <v14的Data目录> [--data-root <源Data目录>] [--core-version 9|10|11|12|13|14]
 --copy-media 仅限 Linux/procfs，不与 --media 同用。只复制有权迁移的本地引用；多世界须指定世界目录。
-媒体按分类存入 pf1-reborn-media，也可复用经校验的旧路径。`;
+媒体按分类存入 pf1-reborn-media，也可复用经校验的旧路径。--media 超过 85 MiB 时另写 -media-part2.zip 等分卷，导入时请按顺序选择全部分卷。`;
 const load=async key=>(await runnerImport(`./src/exchange/${key}.ts`,{configFile:false})).module;
 
 async function bytes(path,max) {
@@ -93,12 +93,33 @@ export async function convertWorld(from,to,options=false) {
     throw new Error("Output must be a separate ZIP outside the source");
   const {decodeSourceZip,safeSourcePath}=await load("zip");
   const files=stat.isDirectory()?await readDirectory(input,safeSourcePath):await decodeSourceZip(await bytes(input,512*MiB));
-  const {convertSource}=await load("offline/convert");
-  const archive=await convertSource(files,include,readLevel,coreVersion);
-  const {readZip}=await load("contract");
-  const {manifest:m,rows}=await readZip(archive);
-  await writeFile(output,archive,{flag:"wx",mode:0o600});
-  return summarize(m,rows);
+  const {convertVolumes}=await load("offline/convert");
+  const plan=await convertVolumes(files,include,readLevel,coreVersion);
+  const {readBundle}=await load("bundle");
+  const written=[];
+  try {
+    for await (const archive of plan.parts()) {
+      const path=written.length?output.replace(/\.zip$/i,`-media-part${written.length+1}.zip`):output;
+      const file=await open(path,"wx",0o600);
+      try {
+        const {dev,ino}=await file.stat();
+        written.push({path,dev,ino});
+        await file.writeFile(archive);
+      } finally {await file.close();}
+    }
+    const {manifest,rows}=await readBundle(await Promise.all(written.map(f=>openAsBlob(f.path))));
+    return {...summarize(manifest,rows),volumes:plan.count};
+  } catch (error) {
+    for (const {path,dev,ino} of written) {
+      try {
+        const current=await lstat(path);
+        if (dev===current.dev && ino===current.ino) await unlink(path);
+      } catch (cleanup) {
+        if (cleanup?.code!=="ENOENT") console.warn("未能清理部分分卷，请核对输出目录。",cleanup?.code);
+      }
+    }
+    throw error;
+  }
 }
 
 function parseOptions(args) {
@@ -132,7 +153,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
       console.log(JSON.stringify(report));
       if (report.manualMedia) console.warn(options.copyMedia?
         "有未复制的媒体。请在输出包 manifest.json 的 media 清单核对。" :
-        "有未打包媒体。请在输出包 manifest.json 的 media 清单核对路径、体积和原因（单件 30 MiB，合计 85 MiB）。");
+        "有未打包媒体。请在输出包 manifest.json 的 media 清单核对路径、体积和原因（单件 30 MiB，每卷 85 MiB）。");
     } catch (error) {
       const reason=error?.code==="EEXIST"?"输出文件已存在，拒绝覆盖":error?.code==="ENOENT"?"输入文件或输出目录不存在":
         error?.name==="ZodError"?"数据字段或版本不受支持":

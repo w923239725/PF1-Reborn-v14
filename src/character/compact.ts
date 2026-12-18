@@ -11,6 +11,7 @@ import { energyTypes } from "../rules/mitigation";
 import { technique } from "../rules/technique";
 import { workbench } from "./workbench";
 import { bindNPCDraft, syncNPCDraft } from "../ux/drafts";
+import type { dismissSheetBreakdown, renderBreakdown, renderDefenseBadges, sheetBreakdowns, Stat } from "./breakdown";
 
 type Actor = foundry.documents.Actor;
 type Item = foundry.documents.Item;
@@ -41,6 +42,12 @@ const canWrite = (view: View) => game.user.isGM && game.settings.get("pf1-reborn
 const canReadItem = (item: Item) => game.user.isGM ||
   (item.visible && item.testUserPermission(game.user, "OBSERVER"));
 const busy = new WeakSet<Actor>();
+type Readout={renderBreakdown:typeof renderBreakdown;renderDefenseBadges:typeof renderDefenseBadges;
+  sheetBreakdowns:typeof sheetBreakdowns;dismissSheetBreakdown:typeof dismissSheetBreakdown};
+let readout:Readout|undefined;
+export function setCompactReadout(next:Readout) {
+  readout=next;
+}
 
 function node<K extends keyof HTMLElementTagNameMap>(
   parent: HTMLElement, tag: K, className = "", label = ""
@@ -71,7 +78,7 @@ function stat(grid: HTMLElement, key: string, title: string, value: string | num
   const pair = node(grid, "div", "reborn-compact-stat");
   pair.dataset.compactStat = key;
   node(pair, "dt", "", title);
-  node(pair, "dd", "", String(value ?? "—"));
+  return node(pair, "dd", "", String(value ?? "—"));
 }
 
 function syncHealth(view: View) {
@@ -145,17 +152,29 @@ function health(panel: HTMLElement, view: View, run: Run) {
 function defenses(panel: HTMLElement, actor: Actor) {
   const { ac, defenses, battle, initiative, speed, attack, dr, energy } = actor.system;
   const grid = node(panel, "dl", "reborn-compact-stats");
-  stat(grid, "ac", "AC", ac);
-  stat(grid, "touch", text("接触 AC", "Touch AC"), defenses.touch);
-  stat(grid, "flat", text("措手 AC", "Flat AC"), defenses.flat);
-  stat(grid, "fort", t("Battle.fort"), signed(battle.fort));
-  stat(grid, "ref", t("Battle.ref"), signed(battle.ref));
-  stat(grid, "will", t("Battle.will"), signed(battle.will));
-  stat(grid, "initiative", text("先攻", "Init."), signed(initiative));
+  const values=readout?.sheetBreakdowns(actor);
+  function metric(key:Stat,title:string,fallback:string|number|null) {
+    const value=values?.get(key);
+    const cell=stat(grid,key,title,value?"":fallback);
+    if (value) readout?.renderBreakdown(cell,panel,key,title,value);
+  }
+  metric("ac","AC",ac);
+  metric("touch",text("接触 AC","Touch AC"),defenses.touch);
+  metric("flat",text("措手 AC","Flat AC"),defenses.flat);
+  metric("fort",t("Battle.fort"),signed(battle.fort));
+  metric("ref",t("Battle.ref"),signed(battle.ref));
+  metric("will",t("Battle.will"),signed(battle.will));
+  metric("initiative",text("先攻","Init."),signed(initiative));
   stat(grid, "speed", text("移速", "Speed"), speed == null ? null : `${speed} ${text("尺", "ft")}`);
-  stat(grid, "cmb", "CMB", signed(attack.cmb));
-  stat(grid, "cmd", "CMD", defenses.maneuver);
+  metric("cmb","CMB",signed(attack.cmb));
+  metric("cmd","CMD",defenses.maneuver);
   const bag = loadout.safeParse(actor.system.loadout);
+  if (readout) {
+    stat(grid, "sr", "SR", battle.sr);
+    for (const key of ["str","dex","con","int","wis","cha"] as const) metric(key,t(`Hero.${key}`),null);
+    readout.renderDefenseBadges(panel,actor);
+    return bag.success ? bag.data : null;
+  }
   const bypass = bag.success ? bag.data.bypass : "none";
   const bypassLabel: Record<Exclude<typeof bypass, "none">, [string, string]> = {
     bludgeoning: ["钝击", "bludgeoning"], piercing: ["穿刺", "piercing"], slashing: ["挥砍", "slashing"],
@@ -311,6 +330,7 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
 
   function show(view: View) {
     const { actor, card } = view;
+    readout?.dismissSheetBreakdown(card);
     if (view.back?.parentNode === card) view.back.remove();
     if (view.panel?.parentNode === card) view.panel.remove();
     if (!game.user.isGM) {
@@ -426,11 +446,14 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
       refresh(view=>view.actor.system.venue==="loot");
   });
   const hooks = Hooks as typeof Hooks & {
-    on(event: "closeCreatureSheet", callback: (sheet: Sheet) => void): void;
     on(event: "createItem" | "updateItem" | "deleteItem", callback: (item: Item) => void): void;
     on(event: "createActiveEffect" | "updateActiveEffect" | "deleteActiveEffect", callback: (effect: { parent: object }) => void): void;
   };
-  hooks.on("closeCreatureSheet", sheet => views.delete(sheet));
+  hooks.on("closeCreatureSheet", sheet => {
+    const view=views.get(sheet);
+    if (view) readout?.dismissSheetBreakdown(view.card);
+    views.delete(sheet);
+  });
   for (const event of ["createItem", "updateItem", "deleteItem"] as const) {
     hooks.on(event, item => refresh(v => v.actor === item.parent || v.actor.token?.baseActor === item.parent));
   }

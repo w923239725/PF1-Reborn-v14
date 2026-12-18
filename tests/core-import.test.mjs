@@ -189,6 +189,11 @@ it("uses the GM's v13 actor prototype to export safe online delta provenance wit
   const older={...transferHeader,exporter:"1.4.17"};
   await expect(makeZip(older,rows,{})).rejects.toThrow("Unsupported actor data");
   const withoutCore=rows.map(({core,...row})=>row);
+  for (const row of withoutCore) {
+    if (row.scene) for (const key of ["wallData","lights","sceneX","sceneY","offsetX","offsetY"]) delete row.scene[key];
+    if (row.token) delete row.token.overrides;
+    if (row.actor) delete row.actor.stats.cmb;
+  }
   expect((await readImport(await makeZip(older,withoutCore,{}))).rows.every(row=>!row.core)).toBe(true);
 });
 

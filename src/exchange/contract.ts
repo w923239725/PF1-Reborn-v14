@@ -3,6 +3,8 @@ import { coreImportSchema } from "../core/types";
 import { decodeZip, encodeZip } from "./zip";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { manualSkillsSchema } from "./pf1-actor";
+import { legacyItemSchema } from "./legacy-items";
 
 export const groups = ["folders","actors","items","scenes","journals","tables","playlists","packs","chat","archive"] as const;
 export const kinds = ["Folder","Actor","Item","Scene","Token","JournalEntry","RollTable","Playlist","Pack","ChatMessage","Macro","Module","Unsupported"] as const;
@@ -19,7 +21,8 @@ const amount = z.number().min(0).max(1000000);
 const metrics = z.strictObject({
   hp:score,max:score,temp:score,ac:score,touch:score,flat:score,cmd:score,fort:score,ref:score,will:score,
   bab:score,init:score,speed:score,nonlethal:score,wealth:score,
-  slots:z.array(z.strictObject({book:str,job:str,level:integer,min:score,max:score,cl:score})).max(200)
+  slots:z.array(z.strictObject({book:str,job:str,level:integer,min:score,max:score,cl:score})).max(200),
+  cmb:score.optional()
 });
 const image = z.string().max(2048);
 const systemId=z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
@@ -71,7 +74,8 @@ const actor = z.strictObject({
   prototype,
   stats:metrics,attributes,wallet,race:str,
   classes:z.array(z.strictObject({name:str,level:score,hp:score})).max(100),
-  offline:combat.optional()
+  offline:combat.optional(),hd:z.int().min(1).max(100).nullable().optional(),skills:manualSkillsSchema.optional(),
+  baseAttributes:attributes.optional()
 });
 const sense=z.literal([0,10,20,30,40]).optional();
 const threshold=z.number().positive().nullable().optional();
@@ -88,9 +92,11 @@ const datum = z.strictObject({
   uuid:ref,kind:z.enum(kinds),group:z.enum(groups),name:title,parent:ref.optional(),pack:ref.optional(),
   subtype:str.optional(),img:image.optional(),body:text.optional(),links:z.array(ref),notes:z.array(str),
   actor:actor.optional(),foreign:foreign.optional(),foreignItem:z.literal(true).optional(),
-  item:z.strictObject({count:score,weight:amount.nullable(),equipped:z.boolean(),book:str,level:score,prepared:score,remaining:score}).optional(),
+  item:z.strictObject({count:score,weight:amount.nullable(),equipped:z.boolean(),book:str,level:score,prepared:score,remaining:score,
+    legacy:legacyItemSchema.optional()}).optional(),
   scene:z.strictObject({width:integer,height:integer,padding:z.number().min(0).max(.5),grid:integer,distance:amount,units:str,
     navigation:z.boolean().optional(),shiftX:integer.optional(),shiftY:integer.optional(),textures:transform.optional(),
+    sceneX:z.number().optional(),sceneY:z.number().optional(),offsetX:z.number().optional(),offsetY:z.number().optional(),
     foreground:image.optional(),tiles:z.array(tile).max(10000).optional(),
     levels:z.array(level).min(1).max(256).optional(),regions:z.array(region).max(10000).optional(),
     initialLevel:levelId.optional(),tokenVision:z.boolean().optional(),
@@ -107,7 +113,8 @@ const datum = z.strictObject({
     sight:z.strictObject({enabled:z.boolean(),range:amount.nullable().optional(),angle:z.number().min(0).max(360).optional()}).optional(),
     texture:transform.optional(),
     width:amount,height:amount,elevation:z.number(),disposition:integer,changed:z.array(str),
-    hpFields:z.array(z.enum(["value","max","temp"])).max(3).optional()}).optional(),
+    hpFields:z.array(z.enum(["value","max","temp"])).max(3).optional(),
+    overrides:z.array(z.enum(["nonlethal","cmb","bab","hd","str","dex","con","int","wis","cha","skills"])).max(11).optional()}).optional(),
   pages:z.array(z.strictObject({uuid:ref,name:title,text,img:image.optional(),formatted:z.literal(true).optional()})).optional(),
   results:z.array(z.strictObject({name:text,description:text.optional(),low:integer,high:integer,weight:amount,ref:ref.optional()})).optional(),
   sounds:z.array(z.strictObject({name:title,path:image,volume:z.number().min(0).max(1),repeat:z.boolean()})).optional(),
@@ -119,9 +126,9 @@ export type Snapshot = z.infer<typeof metrics>;
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const onlineExporter="1.4.47";
+export const onlineExporter="1.4.48";
 export const offlineExporter=onlineExporter;
-const maskVersions=["1.4.19","1.4.20","1.4.21","1.4.22","1.4.23","1.4.24","1.4.25","1.4.26","1.4.27","1.4.28","1.4.29","1.4.30","1.4.31","1.4.32","1.4.33","1.4.34","1.4.35","1.4.36","1.4.37","1.4.38","1.4.39","1.4.40","1.4.41","1.4.42","1.4.43","1.4.44","1.4.45","1.4.46",onlineExporter] as const;
+const maskVersions=["1.4.19","1.4.20","1.4.21","1.4.22","1.4.23","1.4.24","1.4.25","1.4.26","1.4.27","1.4.28","1.4.29","1.4.30","1.4.31","1.4.32","1.4.33","1.4.34","1.4.35","1.4.36","1.4.37","1.4.38","1.4.39","1.4.40","1.4.41","1.4.42","1.4.43","1.4.44","1.4.45","1.4.46","1.4.47",onlineExporter] as const;
 const coreVersions=["1.4.18",...maskVersions] as const;
 const universalVersions=["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12","1.4.13","1.4.14","1.4.15","1.4.16","1.4.17",...coreVersions] as const;
 const visualVersions=["1.2.2","1.2.3","1.2.4",...universalVersions] as const;
@@ -149,24 +156,38 @@ const manifest = z.strictObject({
     (m.sourceFormat==="nedb-world"?generation<=10:generation>=11);
 },"Invalid source format or version");
 export type Manifest = z.infer<typeof manifest>;
-export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>};
+export type Transfer = {manifest:Manifest; rows:Row[]; files:Record<string,Uint8Array>;loadMedia?:(key:string)=>Promise<Uint8Array>};
+export async function mediaBytes(transfer:Transfer,media:Manifest["media"][number]) {
+  const key=`media/${media.sha256}`;
+  const bytes=transfer.loadMedia?await transfer.loadMedia(key):transfer.files[key];
+  if (!media.included || !bytes || bytes.length!==media.size || await sha(bytes)!==media.sha256)
+    throw new Error("Media checksum mismatch");
+  return bytes;
+}
 export class VisualVersionError extends Error {}
 function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"sourceSystem">,row:Data) {
-  if (row.unidentified && (!maskVersions.some(v=>v===head.exporter) || row.kind!=="Item" || row.body || row.img || row.links.length))
+  if (row.unidentified && (!maskVersions.some(v=>v===head.exporter) || row.kind!=="Item" || row.body || row.img || row.links.length || row.item?.legacy))
     throw new Error("Invalid unidentified item");
   if (row.core && (!coreVersions.some(v=>v===head.exporter) || !["Actor","Token"].includes(row.kind) ||
       row.core.hazard && row.core.kind!=="hazard")) throw new Error("Unsupported actor data");
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
-  const platform=!legacy && universalVersions.some(v=>v===head.exporter);
+  const modern=head.exporter===onlineExporter;
+  const platform=modern || !legacy && universalVersions.some(v=>v===head.exporter);
+  if (row.item?.legacy && (!modern || row.kind!=="Item") ||
+      row.token?.overrides && (!modern || row.token.linked || !row.actor || row.kind!=="Token") ||
+      !modern && (row.actor?.skills || row.actor?.baseAttributes || row.actor?.hd!==undefined))
+    throw new Error("Invalid migration fields");
   if (!platform && row.pages?.some(page=>page.formatted))
     throw new Error("Unsupported journal format");
   if (head.importMode==="cross-system-adventure") {
     if (row.actor || row.item || row.message || row.token?.linked || row.foreign && row.foreign.system!==head.sourceSystem ||
         row.kind==="Actor" && !row.foreign || row.kind==="Item" && !row.foreignItem) throw new Error("Foreign rule payload");
   } else if (row.foreign || row.foreignItem) throw new Error("Foreign reference in PF1 package");
-  if (legacy && (row.actor?.offline || row.scene?.wallData || row.scene?.lights || row.token?.hpFields))
+  if (legacy && (row.actor?.offline || !modern && (row.scene?.wallData || row.scene?.lights) || row.token?.hpFields))
     throw new Error("Offline fields are not valid in an exporter record");
   const scene=row.scene;
+  if (!modern && scene && [scene.sceneX,scene.sceneY,scene.offsetX,scene.offsetY].some(v=>v!==undefined))
+    throw new VisualVersionError("Visual fields require a 1.4.48 or later exporter");
   if (!platform && (scene?.levels || scene?.initialLevel || scene?.tokenVision!==undefined || scene?.regions || row.token?.level ||
       row.token?.rotation!==undefined || row.token?.sight || scene?.tiles?.some(t=>t.levels) ||
       scene?.wallData?.some(w=>w.levels || w.threshold || [w.light,w.sound,w.sight].some(v=>(v??0)>20)) ||
@@ -201,7 +222,7 @@ export function validate(data:unknown) {
   return row;
 }
 
-export async function makeZip(input:Omit<Manifest,"count"|"recordsHash">,data:Data[],files:Record<string,Uint8Array>) {
+export async function transferFiles(input:Omit<Manifest,"count"|"recordsHash">,data:Data[]):Promise<Record<string,Uint8Array>> {
   const rows = [];
   const seen = new Set<string>();
   for (const value of data) {
@@ -213,11 +234,17 @@ export async function makeZip(input:Omit<Manifest,"count"|"recordsHash">,data:Da
   }
   const records = bytes(rows);
   const header = manifest.parse({...input,count:rows.length,recordsHash:await sha(records)});
-  return encodeZip({...files,"manifest.json":bytes(header),"records.json":records});
+  return {"manifest.json":bytes(header),"records.json":records};
+}
+
+export async function makeZip(input:Omit<Manifest,"count"|"recordsHash">,data:Data[],files:Record<string,Uint8Array>) {
+  return encodeZip({...files,...await transferFiles(input,data)});
 }
 
 export async function readZip(raw:Uint8Array):Promise<Transfer> {
-  const files = await decodeZip(raw);
+  return readTransferFiles(await decodeZip(raw));
+}
+export async function readTransferFiles(files:Record<string,Uint8Array>,loadMedia?:Transfer["loadMedia"]):Promise<Transfer> {
   const parse = (file:string):unknown=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(files[file]));
   const head = manifest.parse(parse("manifest.json"));
   if (await sha(files["records.json"])!==head.recordsHash) throw new Error("Records checksum mismatch");
@@ -241,11 +268,12 @@ export async function readZip(raw:Uint8Array):Promise<Transfer> {
     paths.add(m.path);
     if (!m.included) continue;
     const key = `media/${m.sha256}`;
-    if (!files[key] || files[key].length!==m.size || await sha(files[key])!==m.sha256) throw new Error("Media checksum mismatch");
+    if (!m.sha256 || m.size===null || (!loadMedia && (!files[key] || files[key].length!==m.size ||
+        await sha(files[key])!==m.sha256))) throw new Error("Media checksum mismatch");
     allowed.add(key);
   }
   if (Object.keys(files).some(k=>!allowed.has(k))) throw new Error("Unlisted file");
-  return {manifest:head,rows,files};
+  return {manifest:head,rows,files,...(loadMedia && {loadMedia})};
 }
 
 export function download(name:string,data:Uint8Array|string) {

@@ -32,7 +32,7 @@ afterEach(async()=>{
 it.each(["pf2e","dnd5e","D35E","other-rules"])("imports %s maps and inert references, not foreign rules",async system=>{
   const transfer=await readImport(oldWorld(system));
   const {manifest,rows}=transfer;
-  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.4.47"});
+  expect(manifest).toMatchObject({sourceSystem:system,system,importMode:"cross-system-adventure",exporter:"1.4.48"});
   expect(JSON.stringify(rows)).not.toContain("SECRET_SENTINEL");
   expect(rows.every(r=>!r.actor && !r.item)).toBe(true);
   const scene=rows.find(r=>r.scene?.gridType===2);
@@ -51,8 +51,10 @@ it.each(["pf2e","dnd5e","D35E","other-rules"])("imports %s maps and inert refere
   expect(native(one("Item"))).toMatchObject({type:"feat",system:{enabled:false,contentId:""}});
   expect(one("Archive").row.kind).toBe("Macro");
   const token=native(one("Token"));
-  expect(token).toMatchObject({actorId:one("Actor").id,actorLink:false,x:300,y:400,rotation:75,hidden:true,elevation:12,
+  // Converting staggered hex rows to square changes the grid padding, not the map-relative position.
+  expect(token).toMatchObject({actorId:one("Actor").id,actorLink:false,x:270,rotation:75,hidden:true,elevation:12,
     sight:{enabled:true,range:30},width:2,height:1});
+  expect(token.y).toBeCloseTo(400+240-5*30*Math.sqrt(3));
   expect(token.delta).toBeUndefined();
   const converted=native(plans.find(p=>p.row.uuid===scene.uuid));
   expect(converted.grid).toEqual({type:1,size:60,distance:5,units:"ft"});

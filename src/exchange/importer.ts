@@ -1,5 +1,5 @@
 import { checkGM, scope } from "../lab/authority";
-import { digest, type Transfer } from "./contract";
+import { digest, mediaBytes, type Transfer } from "./contract";
 import { differences, mapDocument, planRows, spellLink, type Mapping, type Plan, type Target } from "./mapping";
 import { actual, createNative, find, lookup, packAllowed, receipt, recordOf, removeIfUntouched, saveReceipt, signature, type Native } from "./native";
 import { restoreMedia } from "./media";
@@ -127,7 +127,6 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
   const result:Result={world:transfer.manifest.world,created:0,paused:false,entries:[],media:[]};
   const assets=new Map<string,string>();
   const pendingMedia=new Set<string>();
-  const seenMedia=new Set<string>();
   const manifest=new Map(transfer.manifest.media.map(m=>[m.path,m]));
   const byRow=new Map<string,Set<string>>();
   const categories=mediaCategories(transfer.rows,byRow);
@@ -180,9 +179,8 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (state==="新增") {
         const paths=p.mapping.template?[]:[...(byRow.get(r.uuid)??[])].map(path=>manifest.has(path)?path:path.replaceAll("%5D","]"));
         for (const path of paths) {
-          if (!path || seenMedia.has(path) || options.stop()) continue;
+          if (!path || assets.has(path) || options.stop()) continue;
           const m=manifest.get(path);
-          seenMedia.add(path);
           if (!m) {
             result.media.push(`清单没有此媒体：${path}`);
             pendingMedia.add(path);
@@ -190,8 +188,9 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
             continue;
           }
           const key=`media/${m.sha256}`;
+          const bytes=options.media && m.included?await mediaBytes(transfer,m):undefined;
           const resolved=await restoreMedia([options.media?m:{...m,included:false}],
-            options.media && m.included?{[key]:transfer.files[key]}:{},checkGM,categories);
+            bytes?{[key]:bytes}:{},checkGM,categories);
           result.media.push(...resolved.issues);
           if (resolved.issues.length) pendingMedia.add(path);
           // Only a missing local reference may be deferred. Do not relink corrupt bytes.
@@ -243,6 +242,12 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       console.error("PF1 Reborn | Migration",p.id,r.message?.private?"Private archive failed":error);
     }
   }
+  const unresolved=new Set<string>();
+  for (const p of plans) {
+    if (accepted.has(p)) continue;
+    unresolved.add(p.dest);
+    for (const page of p.row.pages??[]) unresolved.add(`${p.dest}.JournalEntryPage.${page.uuid.split(".").at(-1)}`);
+  }
   for (const [i,p] of plans.entries()) {
     const entry=result.entries[i];
     if (!entry.target) continue;
@@ -252,9 +257,12 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
         try { checked.set(target,!!await lookup(target)); }
         catch (error) { console.warn("PF1 Reborn | Unresolved link",error);checked.set(target,false); }
       }
-      const valid=!!target && !!checked.get(target);
+      const valid=!!target && !!checked.get(target) && !unresolved.has(target);
       entry.links.push({source:ref,target,valid});
-      if (!valid && entry.status!=="failed") entry.status="review";
+      if (!valid && entry.status!=="failed") {
+        entry.status="review";
+        if (target && unresolved.has(target)) entry.notes.push(`引用待核对：${ref} 未按本次版本导入，保留原件。`);
+      }
     }
   }
   checkGM();

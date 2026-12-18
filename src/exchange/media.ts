@@ -19,7 +19,7 @@ const TOTAL_ISSUE = "媒体合计超过 85 MiB，请单独复制部分文件。"
 const FILE_ISSUE = "文件超过 30 MiB，请单独复制。";
 export const REFERENCE_ISSUE = "内置、软件包或第三方媒体仅保留路径，请自行安装或复制合法副本。";
 export const MANUAL_COPY = "未选择随包媒体，请按清单复制";
-const SVG_REFERENCE = "SVG 仅作图片引用，请单独复制。";
+export const SVG_REFERENCE = "SVG 仅作图片引用，请单独复制。";
 const DECLINED = "未确认打包媒体，已保留路径。";
 const UNKNOWN_SIZE = "无法估算有效文件大小，请单独复制。";
 const deferredIssues=new Set(["",REFERENCE_ISSUE,MANUAL_COPY,SVG_REFERENCE,DECLINED,UNKNOWN_SIZE,ITEM_ISSUE,TOTAL_ISSUE,FILE_ISSUE]);
@@ -284,13 +284,14 @@ async function request(path: string, method: "HEAD" | "GET", svg = false, cloud 
   throw new Error("响应不是允许的媒体，或发生了重定向。");
 }
 
-async function readMedia(path:string,expected:number,consume:(chunk:Uint8Array,offset:number)=>void,svg=false,cloud=false) {
+async function readMedia(path:string,expected:number|null,consume:(chunk:Uint8Array,offset:number)=>void,svg=false,cloud=false) {
   const response = await request(path, "GET",svg,cloud);
   const length = contentLength(response);
-  if (length !== null && length !== expected) {
+  if (length !== null && (expected === null ? length > FILE_LIMIT : length !== expected)) {
     await response.body?.cancel().catch(() => undefined);
-    throw new Error("文件大小不符，请重新检查或单独复制。");
+    throw new Error(expected === null ? FILE_ISSUE : "文件大小不符，请重新检查或单独复制。");
   }
+  const limit = expected ?? length ?? FILE_LIMIT;
   const reader = response.body?.getReader();
   if (!reader) throw new Error("无法读取媒体。");
   let offset = 0;
@@ -298,11 +299,13 @@ async function readMedia(path:string,expected:number,consume:(chunk:Uint8Array,o
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) break;
-      if (chunk.value.length > expected - offset) throw new Error("文件超过预估大小，请单独复制。");
+      if (chunk.value.length > limit - offset)
+        throw new Error(expected === null && length === null ? FILE_ISSUE : "文件超过预估大小，请单独复制。");
       consume(chunk.value,offset);
       offset += chunk.value.length;
     }
-    if (offset !== expected) throw new Error("文件大小不符，请重新检查或单独复制。");
+    if ((expected ?? length) !== null && offset !== limit) throw new Error("文件大小不符，请重新检查或单独复制。");
+    return offset;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
@@ -322,24 +325,23 @@ async function verifyDelivered(path:string,expected:number,digest:string,format:
     const svg=await readBytes(path,expected,true,cloud);
     return passiveSVG(svg) && await sha256(svg)===digest;
   }
-  const hash=streamHash.create(),prefix=new Uint8Array(Math.min(expected,4096));
-  await readMedia(path,expected,(chunk,offset)=>{
+  return (await scanMedia(path,expected,format,cloud)).digest===digest;
+}
+
+async function scanMedia(path:string,expected:number|null,format:Format,cloud:boolean) {
+  const hash=streamHash.create(),prefix=new Uint8Array(Math.min(expected??4096,4096));
+  const size=await readMedia(path,expected,(chunk,offset)=>{
     hash.update(chunk);
     if (offset<prefix.length) prefix.set(chunk.subarray(0,prefix.length-offset),offset);
   },false,cloud);
-  return !!binaryFormat(format,prefix) && bytesToHex(hash.digest())===digest;
+  return {size,digest:binaryFormat(format,prefix.subarray(0,size))?bytesToHex(hash.digest()):null};
 }
 
-export async function collectMedia(
-  paths: string[], include: boolean, confirmSize: (bytes: number) => Promise<boolean>
-): Promise<{ media: Media[]; files: Record<string, Uint8Array> }> {
+async function probeMedia(paths:readonly string[]) {
   const media = [...new Set(paths)].map((path): Media => ({ path, size: null, sha256: null, included: false, issue: "" }));
-  const files: Record<string, Uint8Array> = Object.create(null);
   if (media.length>50000) throw new Error("媒体清单超过 50,000 项，请按类别分批导出。");
   if (media.some(row=>/^https:/i.test(row.path))) await prepareStorage();
-  const pending: { row: Media; url: string; size: number; format: Format; cloud: boolean }[] = [];
   const inspectCloud = cloudInspector();
-  let total = 0;
   let index=0;
   async function inspect(row:Media) {
     const asset = referenceAsset(row.path);
@@ -360,6 +362,16 @@ export async function collectMedia(
   await Promise.all(Array.from({length:Math.min(6,media.length)},async()=>{
     while (index<media.length) await inspect(media[index++]);
   }));
+  return media;
+}
+
+export async function collectMedia(
+  paths: string[], include: boolean, confirmSize: (bytes: number) => Promise<boolean>
+): Promise<{ media: Media[]; files: Record<string, Uint8Array> }> {
+  const media=await probeMedia(paths);
+  const files: Record<string, Uint8Array> = Object.create(null);
+  const pending: { row: Media; url: string; size: number; format: Format; cloud: boolean }[] = [];
+  let total = 0;
   // Network completion order must not displace the caller's portrait/token priority.
   if (include) for (const row of media) {
     if (row.issue) continue;
@@ -397,6 +409,49 @@ export async function collectMedia(
     }
   }
   return { media, files };
+}
+
+export async function prepareExportMedia(paths:readonly string[],include:boolean) {
+  const media=await probeMedia(paths);
+  const entries=new Map<string,{path:string;size:number;digest:string}>();
+  const inspectCloud=cloudInspector();
+  for (const row of media) {
+    if (row.issue) continue;
+    if (!include) {
+      row.issue=MANUAL_COPY;
+      continue;
+    }
+    if (row.size!==null && row.size>FILE_LIMIT) {
+      row.issue=FILE_ISSUE;
+      continue;
+    }
+    try {
+      const asset=referenceAsset(row.path);
+      if (!asset?.format || asset.referenceOnly) throw new Error("不允许的媒体路径或格式。");
+      await inspectCloud(asset);
+      const {size,digest}=await scanMedia(asset.url,row.size,asset.format,!!asset.cloud);
+      if (!digest) throw new Error("文件魔数与媒体格式不符。");
+      row.size=size;
+      row.sha256=digest;
+      row.included=true;
+      const key=`media/${digest}`;
+      if (!entries.has(key)) entries.set(key,{path:row.path,size,digest});
+    } catch (error) {
+      row.issue=message(error).slice(0,512);
+    }
+  }
+  // Store metadata only; revalidate each asset before handing bytes to the current volume.
+  return {media,read:async (key:string)=>{
+    const entry=entries.get(key);
+    if (!entry) throw new Error("媒体不在已校验的清单中。");
+    const asset=referenceAsset(entry.path);
+    if (!asset?.format || asset.referenceOnly) throw new Error("不允许的媒体路径或格式。");
+    await inspectCloud(asset);
+    const bytes=await readBytes(asset.url,entry.size,false,!!asset.cloud);
+    if (!binaryFormat(asset.format,bytes) || await sha256(bytes)!==entry.digest)
+      throw new Error("媒体在预检后发生变化，请重新导出。");
+    return bytes;
+  }};
 }
 
 function hash(value: unknown): value is string {

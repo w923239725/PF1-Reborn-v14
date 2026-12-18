@@ -10,7 +10,7 @@ import { text as spellText, tr } from "../spells/display";
 import { spontaneous } from "../spells/books";
 import { isBook } from "../spells/schema";
 import { cn, designated, guard, label as heroLabel, stamp, type Actor } from "./actor";
-import type { Derived } from "./rules";
+import { abilities, type Derived } from "./rules";
 import { fillHero, gear, gearLabel, lazyDetails } from "./sheet";
 import { restrictedUsed } from "../spells/metamagic";
 import { itemView } from "../content/view";
@@ -18,6 +18,10 @@ import { catalogById } from "../content/catalog";
 import { canEquip, magicSlot } from "../content/crb2/gear";
 import { ensureSettled } from "../economy/ledger";
 import { bindParchment, type TabState } from "./parchment";
+import { dismissSheetBreakdown, renderBreakdown, renderDefenseBadges, sheetBreakdowns, type Stat } from "./breakdown";
+import { setCompactReadout } from "./compact";
+import { renderManualSkills } from "./manual";
+import { stats as rulingStats } from "./house";
 
 type Item = foundry.documents.Item;
 type Sheet = foundry.applications.sheets.ActorSheetV2 & {isEditable?:boolean};
@@ -272,24 +276,27 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   header.dataset.dashboardOverview = "";
   if (portrait) header.append(portrait);
   node(header,"h2",actor.name);
-  const {hp,ac,speed,initiative,battle,rulings} = actor.system;
+  const {hp,speed,rulings} = actor.system;
+  const values=sheetBreakdowns(actor);
   const stats = node(header,"div");
   stats.className = "reborn-dashboard-row";
   stats.dataset.dashboardStats = "";
-  const signed = (n:number|null|undefined) => n==null?"—":`${n>=0?"+":""}${n}`;
   for (const [key,title,value] of [
-    ["hp",label("HP"),hp.value],["ac","AC",ac],
-    ["fort",label("Battle.fort"),signed(battle?.fort)],["ref",label("Battle.ref"),signed(battle?.ref)],
-    ["will",label("Battle.will"),signed(battle?.will)],
-    ["initiative",text("先攻","Initiative"),signed(initiative)],["speed",label("Turn.Speed"),speed]
+    ["hp",label("HP"),hp.value],["ac","AC"],["touch",heroLabel("touch")],["flat",heroLabel("flat")],
+    ["fort",label("Battle.fort")],["ref",label("Battle.ref")],["will",label("Battle.will")],
+    ["initiative",text("先攻","Initiative")],["cmb","CMB"],["cmd","CMD"],["speed",label("Turn.Speed"),speed],
+    ...abilities.map(k=>[k,heroLabel(k)] as const)
   ] as const) {
     const stat = node(stats,"span");
     stat.dataset.dashboardStat = key;
     node(stat,"span",`${title} `).dataset.dashboardStatLabel = "";
-    node(stat,"span",String(value??"—")).dataset.dashboardStatValue = "";
+    const data=values.get(key as Stat);
+    if (data) renderBreakdown(stat,dashboard,key as Stat,title,data).dataset.dashboardStatValue="";
+    else node(stat,"span",String(value??"—")).dataset.dashboardStatValue="";
     if (key==="hp") node(stat,"span",`/${hp.max}${hp.temp?` (+${hp.temp})`:""}`).dataset.dashboardStatDetail = "";
-    if (rulings?.values[key]!=null) node(stat,"strong"," *=");
-    else if (rulings?.adjustments?.[key]!=null) node(stat,"strong",` *Δ${rulings.adjustments[key]}`);
+    const rulingKey=rulingStats.find(v=>v===key);
+    if (rulingKey && rulings?.values[rulingKey]!=null) node(stat,"strong"," *=");
+    else if (rulingKey && rulings?.adjustments?.[rulingKey]!=null) node(stat,"strong",` *Δ${rulings.adjustments[rulingKey]}`);
   }
   if (stature) header.append(stature);
   if (rulings) {
@@ -298,6 +305,22 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
     badge.title = `${heroLabel("set")} (*=) · ${heroLabel("adjust")} (*Δ)`;
   }
 
+  const manualSkills=!actor.system.build?lazyDetails(dashboard,heroLabel("skills"),body=>{
+    body.dataset.manualSkills="";
+    if (!actor.isOwner || actor.system.build) return;
+    if (actor.isToken) {
+      node(body,"small",text("请打开原始角色卡查看手填技能。","Open the original character sheet for manual skills."));
+      return;
+    }
+    renderManualSkills(actor,body);
+    if (sheet.isEditable===false) for (const control of body.querySelectorAll("[data-reborn=manualEdit],[data-reborn=manualBranch]"))
+      control.remove();
+  },state.open.has("manual-skills"),open=>{
+    if (card.dataset.pf1Theme==="legacy") return;
+    if (open) state.open.add("manual-skills");
+    else state.open.delete("manual-skills");
+  }):undefined;
+  if (manualSkills) manualSkills.dataset.dashboardManualSkills="";
   const combat = node(dashboard,"section");
   combat.dataset.dashboardCombat = "";
   node(combat,"h3",text("攻击与常用开关","Attacks & switches"));
@@ -340,7 +363,13 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   const spells:HTMLElement[] = [], buffs:HTMLElement[] = [], tools:HTMLElement[] = [], form:HTMLElement[] = [];
   for (const el of original) {
     if (el===stature || el===hero || el===portrait) continue;
-    if (el.matches("[data-stances],[data-reborn-loadouts],[data-action-list],.reborn-lab") ||
+    if (!actor.system.build && el.matches("[data-reborn=rest],[data-reborn=manualHD],[data-reborn=undoManualRest]")) {
+      const actions=header.querySelector<HTMLElement>("[data-manual-actions]")??node(header,"div");
+      actions.className="reborn-dashboard-row";
+      actions.dataset.manualActions="";
+      if (sheet.isEditable===false) el.setAttribute("disabled","");
+      actions.append(el);
+    } else if (el.matches("[data-stances],[data-reborn-loadouts],[data-action-list],.reborn-lab") ||
         el.querySelector(".reborn-mode")) combat.append(el);
     else if (el.matches("[data-reborn=search],[data-reborn=book],[data-reborn=device]")) {
       spells.push(el);
@@ -406,7 +435,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   editor.open = state.open.has("edit");
   node(editor,"summary",text("完整表单","Full form"));
   editor.append(...form);
-  bindParchment({card,header,dashboard,combat,editor,sections,hero,prepareHero,tools,spells,state,
+  bindParchment({card,header,dashboard,combat,editor,sections,hero,prepareHero,tools,spells,state,manualSkills,
     manageable:()=>canManage(sheet,actor),dirty:()=>dirty(card)});
   editor.addEventListener("toggle",()=>{
     if (editor.closest("[data-legacy-page]")) return;
@@ -427,11 +456,21 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
 }
 
 export function initDashboard() {
+  setCompactReadout({dismissSheetBreakdown,renderBreakdown,renderDefenseBadges,sheetBreakdowns});
   const views = new WeakMap<Sheet,State>();
+  const cards=new WeakMap<Sheet,HTMLElement>();
+  Hooks.on("closeCreatureSheet",sheet=>{
+    const card=cards.get(sheet);
+    if (card) dismissSheetBreakdown(card);
+    cards.delete(sheet);
+    views.delete(sheet);
+  });
   Hooks.on("renderCreatureSheet",(sheet,html)=>{
     if (sheet.actor.type!=="character") return;
     const card = html.querySelector<HTMLElement>(".reborn-card");
     if (!card || card.querySelector("[data-dashboard],.reborn-compact")) return;
+    dismissSheetBreakdown(cards.get(sheet)??card);
+    cards.set(sheet,card);
     const a=sheet.actor;
     if (!game.user.isGM && (!a.isOwner || a.visible===false || a.system.secret || a.token?.hidden ||
         a.prototypeToken?.hidden || game.combat?.turns.some(p=>p.actor===a && (p.hidden || p.token?.hidden)))) {

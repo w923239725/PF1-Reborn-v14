@@ -11,6 +11,7 @@ import { orderedGear } from "../content/crb2/gear";
 import { levelPenalty } from "../depth/rules";
 import { authorityPath } from "../forms/authority";
 import { carriedInventory } from "../quarter/load";
+import { timedAbilityBoosts } from "../time/effects";
 
 export type Actor = foundry.documents.Actor;
 export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
@@ -31,10 +32,11 @@ function baseMax(actor:Actor,extra:string[]) {
   if (!build) return actor.system.hp.max;
   const gear=orderedGear(actor).filter(g=>g.identified!==false && g.equipped && g.carried && !g.reserved && g.quantity>0);
   const {abilityDamage,abilityDrain}=actor.system;
-  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,gear.map(g=>[g.contentId,g.kind,g.identified])]);
+  const boosts=timedAbilityBoosts(actor);
+  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,boosts,gear.map(g=>[g.contentId,g.kind,g.identified])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
-  const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain}).values.hp;
+  const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain,boosts}).values.hp;
   naked.set(actor,{key,max});
   return max;
 }
@@ -118,6 +120,6 @@ export function protectedPath(path:string) {
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
   if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray","masterLink","activePolymorph","hazard","hazardKey"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
-  return parts.length===1 || ["experience","abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
+  return parts.length===1 || ["manualSkills","manualHD","experience","abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));
 }

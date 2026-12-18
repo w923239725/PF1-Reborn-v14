@@ -1,25 +1,32 @@
-import { zipSync, type Zippable } from "fflate";
+import { deflateSync, zipSync, type Zippable } from "fflate";
 
-const ARCHIVE_LIMIT = 128 * 1024 * 1024;
+export const ARCHIVE_LIMIT = 128 * 1024 * 1024;
 const FILE_LIMIT = 32 * 1024 * 1024;
-const ENTRY_LIMIT = 4096;
+export const ENTRY_LIMIT = 4096;
 const SOURCE_ARCHIVE_LIMIT = 512 * 1024 * 1024;
 const SOURCE_FILE_LIMIT = 128 * 1024 * 1024;
 const SOURCE_FILE_COUNT = 20_000;
 const SOURCE_RATIO_LIMIT = 200;
 const LOCAL_SIZE = 30;
 const CENTRAL_SIZE = 46;
-const END_SIZE = 22;
+export const END_SIZE = 22;
 const MANIFEST = "manifest.json";
 const RECORDS = "records.json";
+export const BUNDLE_VOLUME = "bundle-volume.json";
+export const BUNDLE_CHECKSUM = "bundle-sha256.txt";
 
 function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new Error(`Invalid ZIP: ${reason}`);
 }
 
-function allowed(path: string): boolean {
-  return path === MANIFEST || path === RECORDS ||
-    (path.length === 70 && /^media\/[0-9a-f]{64}$/.test(path));
+function metadata(path: string): boolean {
+  return path === MANIFEST || path === RECORDS;
+}
+
+function allowed(path: string, bundle = false): boolean {
+  return metadata(path) ||
+    (path.length === 70 && /^media\/[0-9a-f]{64}$/.test(path)) ||
+    (bundle && (path === BUNDLE_VOLUME || path === BUNDLE_CHECKSUM));
 }
 
 export async function encodeZip(files: Record<string, Uint8Array>): Promise<Uint8Array> {
@@ -37,7 +44,7 @@ export async function encodeZip(files: Record<string, Uint8Array>): Promise<Uint
     check(data.length <= FILE_LIMIT, "file exceeds 32 MiB");
     total += data.length;
     check(total <= ARCHIVE_LIMIT, "uncompressed total exceeds 128 MiB");
-    const level = path === MANIFEST || path === RECORDS ? 6 : 0;
+    const level = metadata(path) ? 6 : 0;
     minimumArchive += LOCAL_SIZE + CENTRAL_SIZE + 2 * path.length + (level === 0 ? data.length : 0);
     entries[path] = [data, { level }];
   }
@@ -48,7 +55,7 @@ export async function encodeZip(files: Record<string, Uint8Array>): Promise<Uint
   return bytes;
 }
 
-type Entry = {
+export type ZipEntry = {
   path: string;
   local: number;
   start: number;
@@ -77,7 +84,7 @@ function directoryBounds({ u16, u32 }: ReturnType<typeof zipReader>, end: number
 }
 
 // ZIP32, single disk, ASCII paths, stored/deflated entries, no optional records or metadata.
-function readEntries(bytes: Uint8Array): Entry[] {
+function readEntries(bytes: Uint8Array, bundle = false): ZipEntry[] {
   check(bytes.length <= ARCHIVE_LIMIT, "archive exceeds 128 MiB");
   const reader = zipReader(bytes);
   const { u16, u32 } = reader;
@@ -88,7 +95,7 @@ function readEntries(bytes: Uint8Array): Entry[] {
   const { central, count } = directoryBounds(reader, end);
   check(count <= ENTRY_LIMIT, "more than 4096 entries");
 
-  const entries: Entry[] = [];
+  const entries: ZipEntry[] = [];
   const seen = new Set<string>();
   let p = central;
   let total = 0;
@@ -99,7 +106,7 @@ function readEntries(bytes: Uint8Array): Entry[] {
     check(length <= 70 && next <= end, "invalid path length");
     check(u32(p + 30) === 0 && u16(p + 34) === 0, "unsupported extra field, comment or disk");
     const path = name(p + CENTRAL_SIZE, length);
-    check(allowed(path), "unexpected path");
+    check(allowed(path, bundle), "unexpected path");
     check(!seen.has(path), "duplicate path");
     seen.add(path);
 
@@ -131,10 +138,12 @@ function readEntries(bytes: Uint8Array): Entry[] {
     p = next;
   }
   check(p === end, "invalid central directory length");
-  check(seen.has(MANIFEST) && seen.has(RECORDS), "missing manifest.json or records.json");
+  if (bundle) check(seen.has(BUNDLE_VOLUME), "missing bundle volume");
+  else check(seen.has(MANIFEST) && seen.has(RECORDS), "missing manifest.json or records.json");
 
   let offset = 0;
-  for (const entry of entries.sort((a, b) => a.local - b.local)) {
+  if (!bundle) entries.sort((a, b) => a.local - b.local);
+  for (const entry of entries) {
     check(entry.local === offset, "overlapping entries or unexpected local data");
     offset = entry.end;
   }
@@ -151,6 +160,92 @@ function crc32(data: Uint8Array): number {
   let crc = -1;
   for (let i = 0; i < data.length; i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ data[i]) & 0xff];
   return (crc ^ -1) >>> 0;
+}
+
+export type ZipMember = {
+  path: string;
+  size: number;
+  packed?: { bytes: Uint8Array; crc: number };
+};
+
+export function prepareZipMember(path: string, data: Uint8Array): ZipMember {
+  check(data.length <= FILE_LIMIT, "file exceeds 32 MiB");
+  return { path, size: data.length, packed: { bytes: metadata(path) ? deflateSync(data, { level: 6 }) : data, crc: crc32(data) } };
+}
+
+export function zipMemberLength({ path, size, packed }: ZipMember): number {
+  return LOCAL_SIZE + CENTRAL_SIZE + 2 * path.length + (packed?.bytes.length ?? size);
+}
+
+// Keep the fixed ZIP headers identical to encodeZip (including its DOS timestamp).
+function zipHeader(entry: ZipEntry, central = false): Uint8Array {
+  const size = central ? CENTRAL_SIZE : LOCAL_SIZE;
+  const header = new Uint8Array(size + entry.path.length);
+  const view = new DataView(header.buffer);
+  const version = central ? 6 : 4;
+  view.setUint32(0, central ? 0x02014b50 : 0x04034b50, true);
+  if (central) {
+    view.setUint16(4, 20, true);
+    view.setUint32(42, entry.local, true);
+  }
+  view.setUint16(version, 20, true);
+  view.setUint16(version + 4, entry.method, true);
+  view.setUint32(version + 6, (20 << 25) | (1 << 21) | (1 << 16), true);
+  view.setUint32(version + 10, entry.crc, true);
+  view.setUint32(version + 14, entry.end - entry.start, true);
+  view.setUint32(version + 18, entry.size, true);
+  view.setUint16(version + 22, entry.path.length, true);
+  for (let i = 0; i < entry.path.length; i++) header[size + i] = entry.path.charCodeAt(i);
+  return header;
+}
+
+function zipEnd(count: number, central: number, end: number): Uint8Array {
+  const footer = new Uint8Array(END_SIZE);
+  const view = new DataView(footer.buffer);
+  view.setUint32(0, 0x06054b50, true);
+  view.setUint16(8, count, true);
+  view.setUint16(10, count, true);
+  view.setUint32(12, end - central, true);
+  view.setUint32(16, central, true);
+  return footer;
+}
+
+/** Writes a measured ZIP without retaining the media separately from the output buffer. */
+export async function writeZipMembers(members: readonly ZipMember[],
+  read: (path: string) => Promise<Uint8Array>, bundle = false): Promise<Uint8Array> {
+  check(members.length <= ENTRY_LIMIT, "more than 4096 entries");
+  const paths = new Set<string>();
+  let total = 0, length = END_SIZE, central = 0;
+  for (const member of members) {
+    check(allowed(member.path, bundle) && !paths.has(member.path), "unexpected or duplicate path");
+    check(Number.isSafeInteger(member.size) && member.size >= 0 && member.size <= FILE_LIMIT, "invalid file size");
+    check(!metadata(member.path) || member.packed, "missing compressed metadata");
+    paths.add(member.path);
+    total += member.size;
+    length += zipMemberLength(member);
+    central += LOCAL_SIZE + member.path.length + (member.packed?.bytes.length ?? member.size);
+  }
+  if (bundle) check(paths.has(BUNDLE_VOLUME), "missing bundle volume");
+  else check(paths.has(MANIFEST) && paths.has(RECORDS), "missing manifest.json or records.json");
+  check(total <= ARCHIVE_LIMIT, "uncompressed total exceeds 128 MiB");
+  check(length <= ARCHIVE_LIMIT, "archive exceeds 128 MiB");
+
+  const bytes = new Uint8Array(length);
+  let local = 0, end = central;
+  for (const { path, size, packed } of members) {
+    const data = packed?.bytes ?? await read(path);
+    check(data instanceof Uint8Array && (metadata(path) || data.length === size), "file size mismatch");
+    const start = local + LOCAL_SIZE + path.length;
+    const entry = { path, size, local, start, end: start + data.length, method: metadata(path) ? 8 : 0,
+      crc: packed?.crc ?? crc32(data) };
+    bytes.set(zipHeader(entry), local);
+    bytes.set(data, start);
+    bytes.set(zipHeader(entry, true), end);
+    local = entry.end;
+    end += CENTRAL_SIZE + path.length;
+  }
+  bytes.set(zipEnd(members.length, central, end), end);
+  return bytes;
 }
 
 async function inflate(data: Uint8Array, size: number): Promise<Uint8Array> {
@@ -195,11 +290,42 @@ export async function decodeZip(bytes: Uint8Array): Promise<Record<string, Uint8
   return files;
 }
 
-async function decodeEntry(bytes: Uint8Array, entry: Entry): Promise<Uint8Array> {
+async function decodeEntry(bytes: Uint8Array, entry: ZipEntry): Promise<Uint8Array> {
   const compressed = bytes.subarray(entry.start, entry.end);
-  const data = entry.method === 0 ? new Uint8Array(compressed) : await inflate(compressed, entry.size);
+  return decodePayload(entry.method === 0 ? new Uint8Array(compressed) : compressed, entry);
+}
+
+async function decodePayload(compressed: Uint8Array, entry: ZipEntry): Promise<Uint8Array> {
+  const data = entry.method === 0 ? compressed : await inflate(compressed, entry.size);
   check(crc32(data) === entry.crc, "CRC mismatch");
   return data;
+}
+
+export function openZipVolume(bytes: Uint8Array, bundle: boolean) {
+  const entries = readEntries(bytes, bundle);
+  if (bundle) {
+    const matches = (at: number, expected: Uint8Array) =>
+      expected.every((byte, i) => byte === bytes[at + i]);
+    const central = entries.at(-1)?.end ?? 0;
+    let end = central;
+    for (const entry of entries) {
+      check(entry.method === (metadata(entry.path) ? 8 : 0) &&
+        matches(entry.local, zipHeader(entry)) && matches(end, zipHeader(entry, true)), "noncanonical bundle header");
+      end += CENTRAL_SIZE + entry.path.length;
+    }
+    check(matches(end, zipEnd(entries.length, central, end)), "noncanonical bundle footer");
+  }
+  return {
+    entries,
+    read: (entry: ZipEntry, retain = false) => decodePayload(
+      retain && entry.method === 0 ? bytes.slice(entry.start, entry.end) : bytes.subarray(entry.start, entry.end),
+      entry
+    )
+  };
+}
+
+export async function readZipVolumeMember(blob: Blob, entry: ZipEntry): Promise<Uint8Array> {
+  return decodePayload(new Uint8Array(await blob.slice(entry.start, entry.end).arrayBuffer()), entry);
 }
 
 /** Validates a virtual source path, not a filesystem extraction destination. */
@@ -210,7 +336,7 @@ export function safeSourcePath(path: string): boolean {
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part));
 }
 
-type SourceEntry = Entry & { directory: boolean; descriptor: boolean };
+type SourceEntry = ZipEntry & { directory: boolean; descriptor: boolean };
 type SourceKind = "transfer" | "nedb" | "leveldb";
 
 const UTF8_PATH = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

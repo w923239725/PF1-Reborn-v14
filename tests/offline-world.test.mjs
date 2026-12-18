@@ -46,7 +46,7 @@ it.each([
   [9,{value:1}],[10,{max:1}],[10,{value:0}],[9,{max:42}],[10,{temp:0}],[10,{value:-2,temp:4}]
 ])("keeps explicit v%i HP fields %j separate from inherited defaults",async(gen,delta)=>{
   const {plan,links,t,actor}=await tokenPlan(delta,gen);
-  expect(t.manifest.exporter).toBe("1.4.47");
+  expect(t.manifest.exporter).toBe("1.4.48");
   expect(actor.system.hp).toMatchObject({value:30,max:30});
   expect(mapDocument(plan,links,new Map()).delta.system.hp).toEqual(delta);
   if(!("value" in delta))expect(plan.row.actor.stats.hp).toBeNull();
@@ -76,9 +76,10 @@ function preVisualRows(rows) {
   return rows.map(({hash,...row})=>{
     const r=structuredClone(row);
     delete r.core;
-    if(r.actor) delete r.actor.prototype;
-    if(r.token) delete r.token.texture;
-    if(r.scene) for(const key of ["navigation","shiftX","shiftY","textures","foreground","tiles"]) delete r.scene[key];
+    if(r.actor) {delete r.actor.prototype;delete r.actor.stats.cmb;delete r.actor.hd;delete r.actor.skills;}
+    if(r.item) delete r.item.legacy;
+    if(r.token) {delete r.token.texture;delete r.token.overrides;}
+    if(r.scene) for(const key of ["navigation","shiftX","shiftY","textures","foreground","tiles","sceneX","sceneY","offsetX","offsetY"]) delete r.scene[key];
     return r;
   });
 }
@@ -455,8 +456,18 @@ async function migrationFixture(omitMedia=false) {
   if (omitMedia) data.manifest.media=[];
   const plan=()=>prepare(data,new Map(),new Map());
   const run=async(options={})=>migrate(data,await plan(),{limit:100,secret:"",stop:()=>false,progress:()=>{},media:false,...options});
-  return {docs,create,run};
+  return {docs,create,run,data};
 }
+it("does not silently omit a shared file after a verified volume becomes unreadable",async()=>{
+  const {create,run,data}=await migrationFixture(true);
+  data.manifest.media=[{path:data.rows[0].img,size:8,sha256:"a".repeat(64),included:true,issue:""}];
+  data.loadMedia=vi.fn().mockRejectedValueOnce(new Error("volume removed")).mockResolvedValue(new Uint8Array(8));
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  const result=await run({media:true});
+  expect(result.entries.map(e=>[e.status,e.reason])).toEqual([["failed","volume removed"],["failed","Media checksum mismatch"]]);
+  expect(data.loadMedia).toHaveBeenCalledTimes(2);
+  expect(create).not.toHaveBeenCalled();
+});
 it("counts a document only after its receipt, and never announces completion for a paused import",async()=>{
   const {docs,run}=await migrationFixture(true);
   const events=[];

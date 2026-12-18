@@ -9,6 +9,7 @@ import { button } from "../spells/display";
 import { character, label, type Actor } from "./actor";
 import { abilities, coins, jobs, type Derived } from "./rules";
 import { wizard } from "./wizard";
+import { dismissSheetBreakdown, renderBreakdown, renderDefenseBadges, sheetBreakdowns, type Stat } from "./breakdown";
 
 const tabs=["summary","combat","inventory","spellbook","features","skills","buffs"] as const;
 type Tab=typeof tabs[number];
@@ -16,7 +17,7 @@ export type TabState={actor:Actor;tab?:Tab;legacyEdit?:boolean};
 interface Parts {
   card:HTMLElement; header:HTMLElement; dashboard:HTMLElement; combat:HTMLElement; editor:HTMLDetailsElement;
   sections:HTMLElement; hero:HTMLElement|null; prepareHero:(derived?:Derived)=>void; tools:HTMLElement[]; spells:HTMLElement[];
-  state:TabState; manageable:()=>boolean; dirty:()=>boolean;
+  state:TabState; manageable:()=>boolean; dirty:()=>boolean; manualSkills?:HTMLDetailsElement;
 }
 const layouts=new WeakMap<HTMLElement,(enabled:boolean,readBadges:typeof badges)=>void>();
 const t=(key:string)=>game.i18n.localize(`Reborn.Parchment.${key}`);
@@ -66,8 +67,9 @@ export function syncSheetThemePicker(card: HTMLElement, value: string) {
 }
 
 function overview(parent:HTMLElement,actor:Actor) {
-  const {hp,ac,defenses,attack,battle,dr,energy,build}=actor.system;
+  const {hp,battle,build}=actor.system;
   const d=build?character(actor):null;
+  const breakdowns=sheetBreakdowns(actor,d??undefined);
   const grid=add(parent,"div");
   grid.dataset.legacySummary="";
   const scores=add(grid,"div"),stats=add(grid,"div");
@@ -78,21 +80,25 @@ function overview(parent:HTMLElement,actor:Actor) {
     add(block,"small",name);
     add(block,"b",String(value??"—"));
   }
-  for (const key of abilities) cell(scores,label(key),d?`${d.score[key]} (${d.mods[key]>=0?"+":""}${d.mods[key]})`:"—");
+  function metric(group:HTMLElement,key:Stat,name:string) {
+    const block=add(group,"span");
+    block.dataset.legacyStat=key;
+    add(block,"small",name);
+    renderBreakdown(block,parent,key,name,breakdowns.get(key)!);
+  }
+  for (const key of abilities) metric(scores,key,label(key));
   cell(stats,"HP",`${hp.value}/${hp.max}`);
   cell(stats,game.i18n.localize("Reborn.TempHP"),hp.temp);
-  cell(stats,"AC",ac);
-  cell(stats,label("touch"),defenses.touch);
-  cell(stats,label("flat"),defenses.flat);
-  for (const key of ["fort","ref","will"] as const) cell(stats,label(key),battle[key]);
+  metric(stats,"ac","AC");
+  metric(stats,"touch",label("touch"));
+  metric(stats,"flat",label("flat"));
+  for (const key of ["fort","ref","will"] as const) metric(stats,key,label(key));
+  metric(stats,"initiative",/^(cn|zh)(-|$)/i.test(game.i18n.lang)?"先攻":"Initiative");
   cell(stats,"BAB",d?.values.bab??actor.system.loadout?.bab);
-  cell(stats,"CMB",attack.cmb);
-  cell(stats,"CMD",defenses.maneuver);
-  cell(stats,"DR",dr);
+  metric(stats,"cmb","CMB");
+  metric(stats,"cmd","CMD");
   cell(stats,"SR",battle.sr);
-  for (const [key,v] of Object.entries(energy)) if (v.immune || v.resistance)
-    cell(stats,game.i18n.localize(`Reborn.Attack.Type.${key}`),v.immune?game.i18n.localize("Reborn.Attack.Immune"):v.resistance);
-  if (!d) add(parent,"small",t("unbuilt"));
+  renderDefenseBadges(parent,actor);
   return d;
 }
 
@@ -100,7 +106,7 @@ type Move=(to:HTMLElement,el?:HTMLElement|null)=>void;
 
 function skills(page:HTMLElement,{state,manageable,dirty}:Parts,catalog:HTMLElement,move:Move) {
   const {actor}=state;
-  if (!actor.system.build) return add(page,"small",t("unbuilt"));
+  if (!actor.system.build) return;
   const names=skillLabels(actor);
   const branches=[...catalog.children] as HTMLElement[];
   add(page,"h3",label("skills"));
@@ -162,7 +168,7 @@ function mount(parts:Parts,readBadges:typeof badges) {
 }
 
 function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
-  const {card,dashboard,header,combat,editor,sections,hero,tools,spells,state}=parts;
+  const {card,dashboard,header,combat,editor,sections,hero,tools,spells,state,manualSkills}=parts;
   const {actor}=state;
   const original=[...dashboard.children];
   // Move live controls, not copies. Restore in reverse order so unsaved values and listeners survive.
@@ -200,6 +206,7 @@ function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   const visited=new Set<Tab>();
   const skillSources=card.ownerDocument.createElement("div");
   function activate(tab:Tab) {
+    dismissSheetBreakdown(card);
     state.tab=tab;
     for (const [key,page] of pages) {
       page.hidden=key!==tab;
@@ -251,6 +258,13 @@ function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   identity.textContent=d && build?[label(build.race),...jobs.filter(k=>d.levels[k]).map(k=>`${label(k)} ${d.levels[k]}`),
     `${label("level")} ${d.level}`].join(" · "):t("manual");
   move(summary,header.querySelector("[data-stature]"));
+  move(summary,header.querySelector("[data-manual-actions]"));
+  if (manualSkills) {
+    const wasOpen=manualSkills.open;
+    restore.push(()=>{manualSkills.open=wasOpen;});
+    move(pages.get("skills")!,manualSkills);
+    manualSkills.open=true;
+  }
   const ruling=hero?.querySelector<HTMLElement>("[data-hero-ruling]");
   move(ruling?sections:buffs,header.querySelector("[data-dashboard-ruling]"));
   move(buffs,ruling);
@@ -316,7 +330,7 @@ export function bindParchment(parts:Parts) {
   let close:(()=>void)|undefined;
   layouts.set(parts.card,(enabled,readBadges)=>{
     if (enabled && !close) close=mount(parts,readBadges);
-    if (!enabled && close) {close();close=undefined;}
+    if (!enabled && close) {dismissSheetBreakdown(parts.card);close();close=undefined;}
   });
 }
 

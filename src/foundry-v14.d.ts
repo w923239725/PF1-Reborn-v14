@@ -1,6 +1,9 @@
 // Narrow declarations for the v14 globals used by this prototype, not runtime shims.
 declare namespace foundry {
   namespace data.fields {
+    class ArrayField {
+      constructor(element:ObjectField,options:{required:boolean;nullable:boolean;initial:object[]});
+    }
     class ObjectField {
       constructor(options: { required: boolean; nullable: boolean; initial: object | null });
     }
@@ -28,7 +31,7 @@ declare namespace foundry {
     class TypeDataModel {
       _preCreate(data:object,options:object,user:LabUser):Promise<boolean|void>;
       prepareDerivedData(): void;
-      static defineSchema(): Record<string, data.fields.NumberField | data.fields.SchemaField | data.fields.StringField | data.fields.ObjectField>;
+      static defineSchema(): Record<string, data.fields.NumberField | data.fields.SchemaField | data.fields.StringField | data.fields.ObjectField | data.fields.ArrayField>;
     }
   }
   namespace documents {
@@ -71,6 +74,8 @@ declare namespace foundry {
         spellFx:Record<string,import("./qol/fx").FxPreset>;
         defenseArray:import("./defense/model").DefenseArray;
         npcScores:Partial<import("./character/rules").Scores>;
+        manualHD:number|null;
+        manualSkills:import("./exchange/pf1-actor").ManualSkill[];
         stature:import("./rules/size").Stature;
         timed:{entries:import("./time/effects").Timed[]};
         abilityDamage:import("./character/rules").Scores;
@@ -510,6 +515,7 @@ declare const Hooks: {
   on(event: "combatTurnChange", callback: (c: foundry.documents.Combat, previous: {round: number; turn: number}, current: {round: number; turn: number}) => void): void;
   once(event: "init", callback: () => void): void;
   on(event: "renderCreatureSheet"|"renderCoreActorSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2, html: HTMLElement) => void): void;
+  on(event: "closeCreatureSheet", callback: (sheet: foundry.applications.sheets.ActorSheetV2) => void): void;
   on(event: "renderChatMessageHTML", callback: (message: LabMessage, html: HTMLElement) => void): void;
   on(event: "renderCombatTracker", callback: (app: { viewed: foundry.documents.Combat | null }, html: HTMLElement) => void): void;
   on(event:"moveToken",callback:(token:LabToken,move:{id:string;method:string;origin:LabPoint;destination:LabPoint;pending:{waypoints:unknown[]}},options:{rebornPassage?:boolean;isUndo?:boolean},user:LabUser)=>void):void;

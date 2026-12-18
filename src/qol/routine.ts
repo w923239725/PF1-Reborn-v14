@@ -1,10 +1,10 @@
 import { activeRules, character, cn, designated } from "../character/actor";
 import { ruleBonuses } from "../character/house";
-import { casting } from "../character/daily";
+import { casting, manualCastingLevel, manualHD, manualRestActor } from "../character/daily";
 import { stature } from "../character/stature";
 import { wornBonuses } from "../content/crb2/gear";
 import { occupied } from "../core/followers";
-import { healthState, linkConHP } from "../depth/health";
+import { healthState, linkConHP, requireManualHD } from "../depth/health";
 import { passiveConditions } from "../spells/effects";
 import { canCastInForm } from "../forms/catalog";
 import { checkGM, currentRequest, scope, writer, writerEpoch } from "../lab/authority";
@@ -35,11 +35,13 @@ const builtPC=(a:Actor)=>a.type==="character" && !!a.system.build && unlinked(a)
 const owns=(a:Actor,user:LabUser)=>game.users.get(user.id)===user && a.testUserPermission(user,"OWNER");
 function ownedCaster(id:string,user:LabUser) {
   const a=game.actors.get(id);
-  return a && builtPC(a) && outOfCombat(a,user) && owns(a,user)?a:undefined;
+  return a && (builtPC(a) || manualRestActor(a) && partyPC(a) && attends(a)) &&
+    outOfCombat(a,user) && owns(a,user)?a:undefined;
 }
 function target(a:Actor,user:LabUser,check:ReturnType<typeof decision>) {
   if (a.type==="character" && unlinked(a)) {
-    if ((builtPC(a) || partyPC(a) && attends(a)) && outOfCombat(a,user)) return {a,proof:[a.name,a.type,!!a.system.build]};
+    if ((builtPC(a) || partyPC(a) && attends(a)) && outOfCombat(a,user))
+      return {a,proof:[a.name,a.type,!!a.system.build,manualRestActor(a)?manualHD(a.system):null]};
     return;
   }
   if (a.type!=="npc" || a.system.build || a.system.masterLink && a.system.bond) return;
@@ -52,6 +54,7 @@ function target(a:Actor,user:LabUser,check:ReturnType<typeof decision>) {
 }
 function spellAllowsTarget(a:Actor,spell:string) {
   return (!livingOnly.includes(spell) || !a.system.magic?.undead) &&
+    (spell!=="bears-endurance" || !manualRestActor(a) || manualHD(a.system)!==null) &&
     (spell!=="air-walk" || stature(a).current.name!=="colossal");
 }
 function castingIssue(a:Actor,user:LabUser) {
@@ -85,19 +88,22 @@ function source(entry:Omit<Cast,"targets"|"energy">,user:LabUser,check:ReturnTyp
   const issue=castingIssue(a,user);
   if (issue) throw row===undefined?blocked():new RoutineCasterError(row,issue);
   if (!spell || !sourceAllowed(entry,check)) throw blocked();
-  const hero=character(a),binding=spell.bindings.find(b=>b.book===entry.book);
-  if (!binding || !hero.levels[entry.book]) throw blocked();
+  const hero=a.system.build?character(a):undefined,binding=spell.bindings.find(b=>b.book===entry.book);
+  if (!binding || hero && !hero.levels[entry.book]) throw blocked();
   const level=binding.level,key=slotKey(entry.book,level),slot=a.system.spellSlots[key];
-  const caster=casting(hero,entry.book,level);
+  const caster=hero?casting(hero,entry.book,level):undefined;
+  const cl=caster?.cl??manualCastingLevel(a,entry.book);
+  const unlocked=caster?.unlocked??!!(slot && slot.capacity>0);
+  if (cl===null) throw blocked();
   if (entry.source==="slot") {
-    if (!caster.unlocked || !available(slot,entry.book,spell)) throw blocked();
-    return {a,spell,cl:caster.cl,slot,key,level};
+    if (!unlocked || !available(slot,entry.book,spell)) throw blocked();
+    return {a,spell,cl,slot,key,level};
   }
   const item=entry.item && a.items.get(entry.item);
   if (!item || !deviceAllowed(item,a,user,check)) throw blocked();
   const d=device(item);
   if (!d || d.spell.id!==spell.id || d.book!==entry.book || d.use.kind!==entry.source ||
-      d.left<1 || d.use.charges<1 || entry.source==="scroll" && (!caster.unlocked || caster.cl<d.use.cl)) throw blocked();
+      d.left<1 || d.use.charges<1 || entry.source==="scroll" && (!unlocked || cl<d.use.cl)) throw blocked();
   return {a,spell,cl:d.use.cl,item,key,level};
 }
 export function roster():Roster {
@@ -168,6 +174,11 @@ function routinePlan(input:Routine,user:LabUser) {
   }));
   const names=actorLabels([...eligible.values()].map(({a})=>a));
   const targetReads=new Map<string,{proof:string;spells:Set<string>}>();
+  const manualCasterReads: {actor:Actor; book:Cast["book"]; key:string; cl:number|null; slot:string|null}[]=[];
+  const slotConfiguration=(a:Actor,key:string)=>{
+    const row=a.system.spellSlots[key];
+    return row?digest({...row,spent:[]}):null;
+  };
   // The confirmation signs the inputs, not the clock; expiry is anchored by the writer.
   const facts:unknown[]=[queue],lines:string[]=[];
   for (const [index,entry] of queue.entries.entries()) {
@@ -178,6 +189,11 @@ function routinePlan(input:Routine,user:LabUser) {
     if (duration<=0) throw blocked();
     const count=entry.targets.length,costKey=`${a.id}:${entry.source}:${item?.id??key}`;
     facts.push([a.name,cl,duration,item?goods(item):slot]);
+    if (!a.system.build) {
+      const read={actor:a,book:entry.book,key,cl:manualCastingLevel(a,entry.book),slot:slotConfiguration(a,key)};
+      manualCasterReads.push(read);
+      facts.push([read.cl,read.slot]);
+    }
     if (item) {
       const existing=charges.get(costKey),before=goods(item);
       const after=existing?.kind==="item"?existing.after:structuredClone(before);
@@ -198,7 +214,9 @@ function routinePlan(input:Routine,user:LabUser) {
     }
     for (const targetId of entry.targets) {
       const allowed=eligible.get(targetId),to=allowed?.a;
-      if (!allowed || !to || !spellAllowsTarget(to,spell.id)) throw blocked();
+      if (!allowed || !to) throw blocked();
+      if (spell.id==="bears-endurance") requireManualHD(to);
+      if (!spellAllowsTarget(to,spell.id)) throw blocked();
       const id=foundry.utils.randomID();
       if (slot && level) {
         const existing=charges.get(costKey);
@@ -226,6 +244,8 @@ function routinePlan(input:Routine,user:LabUser) {
   const plan={queue,revision:digest(facts),steps:[...charges.values(),...effects.values()],summary:lines.join("\n")};
   return {plan,validateInputs(){
     const currentCheck=decision(undefined,undefined,user);
+    for (const {actor,book,key,cl,slot} of manualCasterReads)
+      if (manualCastingLevel(actor,book)!==cl || slotConfiguration(actor,key)!==slot) throw new LabError("Conflict");
     for (const entry of queue.entries) {
       if (!sourceAllowed(entry,currentCheck)) throw blocked();
       if (entry.item) {

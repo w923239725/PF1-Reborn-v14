@@ -8,6 +8,9 @@ import { slot, slotKey, spontaneous } from "../spells/books";
 import type { Books, Slot } from "../spells/books";
 import type { Ability, Derived, Extensions } from "./rules";
 import { ruleValue } from "./house";
+import type { Actor } from "./actor";
+import { drainedLevels } from "./stature";
+import { levelPenalty, warded } from "../depth/rules";
 
 export const castingAbility:Record<Book,Extract<Ability,"int"|"wis"|"cha">> = {
   bard:"cha",cleric:"wis",druid:"wis",paladin:"cha",ranger:"wis",sorcerer:"cha",wizard:"int"
@@ -32,6 +35,25 @@ export function casting(d:Derived,book:Book,level:number) {
     (book==="druid" && d.features.includes("domain")) || (book==="wizard" && d.features.includes("specialist")));
   return {cl:cl-(d.negativePenalty??0),dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
     limit:knownLimit(book,rank)[level],ability:castingAbility[book]};
+}
+
+export function manualHD(s:Actor["system"]) {
+  const hd=s.manualHD,imported=s.creature?.level;
+  if (typeof hd==="number" && Number.isSafeInteger(hd) && hd>=1 && hd<=100) return hd;
+  return typeof imported==="number" && Number.isSafeInteger(imported) && imported>0?imported:null;
+}
+
+export function manualRestActor(a:Actor) {
+  const s=a.system;
+  return a.type==="character" && !a.isToken && !s.build && !s.bond && !s.masterLink && (!s.venue || s.venue==="none");
+}
+
+export function manualCastingLevel(a:Actor,book:Book) {
+  if (!manualRestActor(a) ||
+      !Array.from({length:10},(_,i)=>a.system.spellSlots[slotKey(book,i)]).some(row=>row && row.capacity>0)) return null;
+  // The hand-entered spellbook certifies the class; the battle field is CL, not HD.
+  const cl=a.system.battle.level-levelPenalty(a)-(warded(a)?0:drainedLevels(a));
+  return Number.isSafeInteger(cl) && cl>=1 && cl<=20?cl:null;
 }
 
 export function validateList(book:Book,level:number,capacity:number,limit:number,known:string[],prepared:string[],
@@ -75,7 +97,8 @@ export function recoveryMax(d:Derived,combatDrain:number) {
   return Math.max(1,(d.restedMax??d.values.hp)-5*Math.max(0,combatDrain));
 }
 
-export function dailyReset(time:number,last:number|null,hp:number,d:Derived,books:Books,extensions:Extensions,combatDrain=0) {
+type ManualDay={manualHD:number|null;max:number;care:boolean};
+export function dailyReset(time:number,last:number|null,hp:number,d:Derived|ManualDay,books:Books,extensions:Pick<Extensions,"pools">,combatDrain=0) {
   if (!Number.isFinite(time) || (last!==null && (!Number.isFinite(last) || time-last<86400))) throw new RangeError("tooSoon");
   const slots:Books = {};
   for (const [key,row] of Object.entries(books)) slots[key] = {...row,spent:[]};
@@ -83,8 +106,11 @@ export function dailyReset(time:number,last:number|null,hp:number,d:Derived,book
   for (const [key,pool] of Object.entries(extensions.pools)) {
     pools[key] = {...pool,spent:pool.refresh==="rest" ? 0 : pool.spent};
   }
-  const cap=recoveryMax(d,combatDrain);
-  return {time,hp:hp>=cap ? hp : Math.min(cap,hp+d.level),slots,pools};
+  const manual="manualHD" in d;
+  const hd=manual?d.manualHD:d.level;
+  if (hd===null || !Number.isSafeInteger(hd) || hd<1 || hd>100) throw new RangeError("HD");
+  const cap=manual?d.max:recoveryMax(d,combatDrain);
+  return {time,hp:hp>=cap ? hp : Math.min(cap,hp+hd*(manual && d.care?2:1)),slots,pools};
 }
 
 // The prepared capacity belongs to the class table, never to the saved source.

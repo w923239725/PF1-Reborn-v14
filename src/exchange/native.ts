@@ -81,11 +81,19 @@ function stable(o:unknown):unknown {
   return Object.fromEntries(Object.entries(o).filter(([k])=>k!=="_stats").sort(([a],[b])=>a<b?-1:a>b?1:0)
     .map(([k,v])=>[k,stable(v)]));
 }
+function generatedBranch(item:unknown,source:unknown) {
+  if (!source || !item || typeof item!=="object" || Reflect.get(item,"type")!=="skill") return false;
+  return Reflect.get(item,"flags")?.[scope]?.migrationBranch===source;
+}
 export async function signature(doc:Native) {
   if (!("getFlag" in doc)) return digest([doc.collection,doc.title,doc.documentName]);
   const raw=doc.toObject();
-  // Each child has its own source identity and receipt.
-  if (doc.documentName==="Actor" && !doc.getFlag(scope,"matchedTemplate")) delete raw.items;
+  // Imported children have their own receipts; generated specialties belong to the actor's receipt.
+  if (doc.documentName==="Actor" && !doc.getFlag(scope,"matchedTemplate")) {
+    const branches=Array.isArray(raw.items)?raw.items.filter(item=>generatedBranch(item,doc.getFlag(scope,"source"))):[];
+    if (branches.length) raw.items=branches;
+    else delete raw.items;
+  }
   if (doc.documentName==="Scene") delete raw.tokens;
   const flags=raw.flags as Record<string,Record<string,unknown>>|undefined;
   if (flags?.[scope]) delete flags[scope].receipt;
@@ -186,7 +194,8 @@ export async function removeIfUntouched(p:Plan,created:Native,original:string) {
   } else {
     if (!("getFlag" in created) || live.uuid!==created.uuid || live.getFlag(scope,"source")!==p.id) return false;
     const raw=live.toObject();
-    if (live.documentName==="Actor" && !p.mapping.template && Array.isArray(raw.items) && raw.items.length ||
+    if (live.documentName==="Actor" && !p.mapping.template && Array.isArray(raw.items) &&
+          raw.items.some(item=>p.mapping.action!=="build" || !generatedBranch(item,p.id)) ||
         live.documentName==="Scene" && Array.isArray(raw.tokens) && raw.tokens.length) return false;
     await live.delete();
   }
@@ -201,7 +210,7 @@ export function actual(doc:Native,plan:Plan):Snapshot|null {
   const source=plan.row.actor;
   const fixed=plan.mapping.action==="fixed" ||
     (plan.mapping.action==="create" && plan.row.kind==="Token" && plan.row.token?.linked===false);
-  const restored=fixed && source?.offline && validBab(source.stats.bab) && validBab(s.loadout?.bab);
+  const restored=fixed && validBab(source?.stats.bab) && validBab(s.loadout?.bab);
   const {pp,gp,sp,cp}=s.wallet;
   const slots:Snapshot["slots"]=[];
   for (const [key,row] of Object.entries(s.spellSlots)) {
@@ -210,7 +219,9 @@ export function actual(doc:Native,plan:Plan):Snapshot|null {
     slots.push({book:key,job,level,min:row.capacity-(level?row.spent.length:0),max:row.capacity,
       cl:d?casting(d,job,level).cl:s.battle.level});
   }
-  return {hp:s.hp.value,max:s.hp.max,temp:s.hp.temp,nonlethal:null,ac:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,
+  const nonlethal=source?.stats.nonlethal;
+  return {hp:s.hp.value,max:s.hp.max,temp:s.hp.temp,nonlethal:nonlethal!=null && nonlethal>=0 && nonlethal<=1000000?
+      s.nonlethal??null:null,ac:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,cmb:s.attack?.cmb??null,
     cmd:s.defenses.maneuver,fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will,bab:d?.values.bab??(restored?s.loadout.bab:null),
     init:s.initiative,speed:s.speed,wealth:pp*1000+gp*100+sp*10+cp,slots};
 }

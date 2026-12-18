@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { digest, makeZip, offlineExporter, readZip, sha } from "../src/exchange/contract";
+import { digest, makeZip, offlineExporter, onlineExporter, readZip, sha } from "../src/exchange/contract";
 import { encodeZip } from "../src/exchange/zip";
 import { mapDocument } from "../src/exchange/mapping";
 import { v14 } from "../src/exchange/offline/generations";
@@ -27,7 +27,7 @@ async function rejectBoth(head,record) {
   await expect(readZip(archive)).rejects.toThrow();
 }
 
-it("keeps offline platform data out of online and historical formats, including signed records",async()=>{
+it("allows current scene platform data online and keeps it out of historical exporter formats",async()=>{
   const textures={scaleX:1,scaleY:1,offsetX:0,offsetY:3};
   const record={...base,scene:{...simple,levels:[{_id:ground,name:"Floor",textures,elevation:{bottom:0,top:20}}]}};
   for (const exporter of ["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12","1.4.13","1.4.14","1.4.15","1.4.16","1.4.17","1.4.18","1.4.19","1.4.20","1.4.21","1.4.22","1.4.23","1.4.24","1.4.25","1.4.26","1.4.27","1.4.28","1.4.29","1.4.30","1.4.31","1.4.32",offlineExporter]) {
@@ -38,8 +38,11 @@ it("keeps offline platform data out of online and historical formats, including 
       const online={...current,sourceFormat,core:"13.351"};
       for(const row of [record,{...base,scene:{...simple,regions:[]}},
         {...token,token:{...token.token,rotation:0}},{...token,token:{...token.token,sight:{enabled:false}}},
-        {...token,token:{...token.token,level:ground}},{...base,scene:{...simple,textures}}])
-        await rejectBoth(online,row);
+        {...token,token:{...token.token,level:ground}}]) {
+        if (exporter===onlineExporter) expect((await readZip(await makeZip(online,[row],{}))).rows).toHaveLength(1);
+        else await rejectBoth(online,row);
+      }
+      await rejectBoth(online,{...base,scene:{...simple,textures}});
       expect((await readZip(await makeZip(online,[{...base,scene:simple}],{}))).rows).toHaveLength(1);
     }
   }

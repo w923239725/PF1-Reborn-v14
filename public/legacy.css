@@ -19,6 +19,11 @@
   --legacy-pass: #31523a;
   --legacy-pass-bg: #e5eddc;
   --legacy-fail-bg: #f3dfda;
+  --reborn-sheet-positive: var(--legacy-pass);
+  --reborn-sheet-negative: var(--legacy-red);
+  --reborn-sheet-bubble-bg: var(--legacy-light);
+  --reborn-sheet-bubble-ink: var(--legacy-ink);
+  --reborn-sheet-bubble-border: var(--legacy-bronze);
   box-sizing: border-box;
   min-inline-size: 0;
   color: var(--legacy-ink);
@@ -171,7 +176,7 @@
   margin-block-start: .2rem;
 }
 
-.reborn-card[data-pf1-theme="legacy"] header[data-dashboard-overview] [data-dashboard-stats] :is([data-dashboard-stat="fort"], [data-dashboard-stat="ref"], [data-dashboard-stat="will"]) {
+.reborn-card[data-pf1-theme="legacy"] [data-dashboard]:has(> [data-legacy-page]) header[data-dashboard-overview] [data-dashboard-stat]:has([data-sheet-breakdown]) {
   display: none;
 }
 

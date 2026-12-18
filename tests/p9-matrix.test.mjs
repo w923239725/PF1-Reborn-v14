@@ -145,14 +145,15 @@ describe.sequential("P9 Matrix v1.3.2", () => {
       });
       expect(scene).toMatchObject({
         folder: one("Folder").id, width: 1200, height: 900, padding: 0.25, navigation: true, tokenVision: true,
-        shiftX: 7, shiftY: -4, grid: { type: 2, size: 60, distance: 6, units: "mi" },
+        shiftX: multi ? 7 : 14, shiftY: multi ? -4 : -8, grid: { type: 2, size: 60, distance: 6, units: "mi" },
         walls: [{ c: [60, 60, 120, 60], move: 20, sight: old ? 10 : 20, sound: 10, light: old ? 10 : 0,
           dir: 1, door: 1, ds: 2 }],
         lights: [{ x: 150, y: 200, rotation: 35, hidden: false,
           config: { dim: 15, bright: 5, angle: 120, color: "#ffaa88" } }],
-        tiles: [{ x: 220, y: 260, width: 120, height: 80, rotation: 15, alpha: 0.75, sort: 17,
+        tiles: [{ x: multi ? 220 : 280, y: multi ? 260 : 300, width: 120, height: 80, rotation: 15, alpha: 0.75, sort: 17,
           locked: true, texture: { src: "restored/maps/marker.png" }, levels: [multi ? loft : "defaultLevel0000"] }]
       });
+      if (!multi) expect(scene.levels[0].textures).toMatchObject({offsetX:7,offsetY:-4});
       if (generation >= 12) {
         expect(scene.regions).toMatchObject([{
           name: "Shallows", color: "#447799", elevation: { bottom: null, top: 10 },

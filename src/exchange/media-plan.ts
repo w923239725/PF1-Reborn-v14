@@ -1,5 +1,5 @@
 import type { Media } from "./media";
-import { canDeferMedia, normalizeMedia, REFERENCE_ISSUE } from "./media";
+import { canDeferMedia, normalizeMedia, REFERENCE_ISSUE, SVG_REFERENCE } from "./media";
 
 const MiB = 1024n * 1024n;
 const coreRoots = new Set(["icons", "canvas", "cards", "nue", "sounds", "toolclips", "tours", "ui"]);
@@ -21,11 +21,16 @@ type Location = { scope: Scope; root: string; folder: string; file: string; refe
 type LocatedEntry = { status: Status; size: number | null; location: Location };
 type Entry = LocatedEntry | { status: "unavailable"; size: null; location?: undefined };
 
-function locate(path: string): Location | undefined {
+function locate(path: string, online:boolean): Location | undefined {
   // A root-relative Foundry URL is indistinguishable from an absolute host path here.
   if (path.startsWith("/")) return;
   const normalized = normalizeMedia(path);
   if (!normalized) return;
+  if (online && normalized.startsWith("https://")) {
+    const url=new URL(normalized);
+    return {scope:"custom",root:`${url.origin}/`,folder:normalized.slice(0,normalized.lastIndexOf("/")+1),file:normalized,
+      referenceOnly:false};
+  }
   const parts = normalized.split("/").map(part => decodeURIComponent(part));
   // Keep the text checklist to one physical line per filename.
   if (parts.some(part => /[\p{Zl}\p{Zp}]/u.test(part))) return;
@@ -44,12 +49,12 @@ function locate(path: string): Location | undefined {
   };
 }
 
-function inspect(rows: readonly Media[]): Entry[] {
+function inspect(rows: readonly Media[],online=false): Entry[] {
   return rows.map(row => {
-    const location = locate(row.path);
+    const location = locate(row.path,online);
     if (!location) return { status: "unavailable", size: null };
     const size = row.size !== null && Number.isSafeInteger(row.size) && row.size >= 0 ? row.size : null;
-    const reference = location.referenceOnly || row.issue === REFERENCE_ISSUE;
+    const reference = location.referenceOnly || row.issue === REFERENCE_ISSUE || online && row.issue===SVG_REFERENCE;
     const status = row.included ? "bundled" : !canDeferMedia(row) ? "unavailable" : reference ? "reference" : "manual";
     return { status, size, location };
   });
@@ -162,4 +167,54 @@ export function mediaSummary(rows: readonly Media[]): string {
     (list ? `<details><summary>目录分类汇总 / Directory summary</summary><ul>${list}</ul></details>` : "") +
     (recommendModeA(total) ? `<p>${escapeHtml(recommendation)}</p>` : "") +
     "<p>完整清单仅供本地 GM 使用。 / Full checklist is for local GM use only.</p>";
+}
+
+export function exportMediaEstimate(rows:readonly Media[],volumes:{count:number;size:number},zh:boolean):string {
+  const entries=inspect(rows,true);
+  const {counts}=tally(entries);
+  const copy=zh?[
+    "总体积（全部 ZIP）", "预估总包数", "随包媒体数", "需手动 · 仅引用 · 未命中"
+  ]:[
+    "Total ZIP size", "Estimated volumes", "Bundled media", "Manual · Reference only · Not found or invalid"
+  ];
+  const values=[sizeText(BigInt(volumes.size)),volumes.count,counts.bundled,
+    `${counts.manual} · ${counts.reference} · ${counts.unavailable}`];
+  const cell=(i:number)=>`<td style="width:50%;padding:3px 8px">${copy[i]}<br><strong>${values[i]}</strong></td>`;
+  const groups=groupBy(entries,location=>location.root);
+  const summary=groups.map(([root,group])=>{
+    const {bytes,unknown}=tally(group.entries);
+    const extra=unknown?` · ${unknown} ${zh?"未知":"unknown"}`:"";
+    return `<tr><td style="overflow-wrap:anywhere">${escapeHtml(root)}</td><td>${group.entries.length} · ${sizeText(bytes)}${extra}</td></tr>`;
+  }).join("");
+  return `<table style="margin:0"><tbody><tr>${cell(0)}${cell(1)}</tr><tr>${cell(2)}${cell(3)}</tr></tbody></table>`+
+    (summary?`<div style="max-height:22vh;overflow:auto"><table style="table-layout:fixed"><thead><tr>
+      <th>${zh?"目录分类":"Directory"}</th><th>${zh?"引用数 · 已知体积":"References · known size"}</th>
+      </tr></thead><tbody>${summary}</tbody></table></div>`:"");
+}
+
+export function exportMediaPlan(rows:readonly Media[],zh:boolean):string {
+  const entries=inspect(rows,true);
+  const total=tally(entries);
+  const lines=zh?[
+    "媒体迁移清单（仅供本地 GM）",
+    "清单可能包含世界信息，请勿分享。仅复制本人拥有或获授权的媒体，不要复制整个目录、数据库或宏。",
+    "以两端各自的 Data/ 为根，保持相对路径、文件名和大小写；S3 文件请在授权存储中核对。",
+    "单个媒体文件最多 30 MiB，单个 ZIP 卷最多 85 MiB。内置媒体和 SVG 不随包。"
+  ]:[
+    "Media migration checklist (local GM only)",
+    "Keep this list private. Copy only files you own or are authorized to use—not whole directories, databases, or macros.",
+    "Preserve relative paths, filenames, and case under each Data/ root; check S3 files in authorized storage.",
+    "Up to 30 MiB per media file and 85 MiB per ZIP volume. Built-in media and SVG are reference only."
+  ];
+  const labels=zh?["随包","需手动复制","仅引用","未命中或无效"]:["Bundled","Copy manually","Reference only","Not found or invalid"];
+  const locations=groupBy(entries,location=>location.folder);
+  for (const [i,status] of statuses.entries()) {
+    lines.push("",`${labels[i]}: ${total.counts[status]}`);
+    for (const [,group] of locations) for (const {location,size,status:entryStatus} of group.entries) {
+      if (entryStatus===status) lines.push(`  - ${location.file} — ${size===null?(zh?"体积未知":"Unknown size"):sizeText(BigInt(size))}`);
+    }
+    if (status==="unavailable" && total.counts.unavailable)
+      lines.push(zh?"  请在来源端核对；不安全路径已隐藏。":"  Verify at the source; unsafe paths are omitted.");
+  }
+  return `${lines.join("\n")}\n`;
 }

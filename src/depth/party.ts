@@ -1,4 +1,6 @@
 import { character, stamp, type Actor } from "../character/actor";
+import { manualHD, manualRestActor } from "../character/daily";
+import { manualSkillTotal } from "../character/manual";
 import { attends, checkRoster, roster } from "../quarter/state";
 import { skills } from "../character/skills";
 import { catalogById } from "../content/catalog";
@@ -16,7 +18,7 @@ import { confirm, esc } from "../spells/display";
 import { defenseModifier } from "../spells/profile";
 import { timers } from "../time/effects";
 import type { CampChoice, PartyRow, Save } from "./contract";
-import { healthState, requireSafeParty, syncTimerCon } from "./health";
+import { healthState, requireSafeParty, syncTimerCon, verifyHDLabel } from "./health";
 import { image, restedImage } from "./receipt";
 import { day } from "./rules";
 import { die, dueLabels, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
@@ -29,7 +31,15 @@ export function canShare(a:Actor) {
     (!publicParticipant(p) || !readyForPrivate(c) || veil(c,p.id))));
 }
 function skill(a:Actor,key:string,context=readOnlyModifiers(a)) {
-  if (!a.system.build) return null;
+  if (!a.system.build) {
+    if (!manualRestActor(a)) return null;
+    const skill=skills.find(r=>r.id===key);
+    if (!skill) return null;
+    const total=manualSkillTotal(a,key);
+    if (total===null) return null;
+    const row=a.system.manualSkills?.find(r=>r.id===key);
+    return total+skillModifier({id:key,ability:row?.ability??skill.ability,rank:row?.rank??undefined},context.list,context.conditions);
+  }
   const s=character(a).ranks.find(r=>r.id===key);
   return !s || s.trained && !s.rank?null:s.total+skillModifier(s,context.list,context.conditions);
 }
@@ -40,15 +50,17 @@ export function party():PartyRow[] {
   checkGM();
   return [...game.actors].filter(a=>a.isOwner && partyMember(a)).map(actor=>{
     const s=actor.system,d=s.build && character(actor),v=view(actor),ctx=readOnlyModifiers(actor);
+    const manual=manualRestActor(actor),unverified=manual && manualHD(s)===null;
     const race=s.build && catalogById.get(`race-${s.build.race}`);
     const senses=race?.type==="race"?race.senses.map(k=>k==="lowLight"?say("昏暗视觉","Low-light vision"):say("黑暗视觉 60 尺","Darkvision 60 ft")).join(", "):"";
-    return {actor,name:actor.name,hp:`${s.hp.value}/${s.hp.max}`,state:v.state,
+    return {actor,name:actor.name,hp:`${s.hp.value}/${s.hp.max}`,state:unverified?`${v.state} · ${verifyHDLabel()}`:v.state,
       ac:s.ac+defenseModifier(ctx.list,actor,false,false),
       saves:{fort:ctx.save("fort"),will:ctx.save("will"),ref:ctx.save("ref")},
       perception:skill(actor,"perception",ctx),senseMotive:skill(actor,"senseMotive",ctx),
       initiative:s.initiative,load:d?`${d.enc.weight}/${d.enc.limits[2]} lb`:"—",
       senses:v.senses||senses||"—",languages:v.languages||"—",public:canShare(actor),
-      canCamp:!!d && healthState(actor)!=="dead" && (s.lastRest==null || game.time.worldTime+28800-s.lastRest>=day)};
+      canCamp:(!!d || manual && !unverified) && healthState(actor)!=="dead" &&
+        (s.lastRest==null || game.time.worldTime+28800-s.lastRest>=day)};
   });
 }
 function members(ids:string[]) {

@@ -25,20 +25,18 @@ export function assets(files:Map<string,Uint8Array>,id:string,module:boolean,gen
   }
   async function collect(include:boolean) {
     const media:Media[]=[],content:Record<string,Uint8Array>=Object.create(null);
-    let total=0,included=0;
     for (const [key,bytes] of paths) {
       const entry:Media={path:key,size:bytes?.length??null,sha256:null,included:false,issue:""};
       media.push(entry);
       if (!bytes) {entry.issue=MANUAL_COPY;continue;}
-      entry.issue=offlineMediaIssue(key,bytes,total,included);
+      // Aggregate limits belong to the volume planner, not individual media selection.
+      entry.issue=offlineMediaIssue(key,bytes,0,0);
       if (entry.issue) continue;
       entry.sha256=await sha(bytes);
       if (!include) {entry.issue=MANUAL_COPY;continue;}
       const target=`media/${entry.sha256}`;
-      if (!content[target]) total+=bytes.length;
       content[target]=bytes;
       entry.included=true;
-      included++;
     }
     return {media,content};
   }

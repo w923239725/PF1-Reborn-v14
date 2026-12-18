@@ -6,6 +6,7 @@ import { confirm, esc, input } from "../spells/display";
 import { baseline } from "../spells/schema";
 import { download, VisualVersionError, type Transfer } from "./contract";
 import { readImport } from "./offline/convert";
+import { readBundle } from "./bundle";
 import { NeedsCli } from "./offline/source";
 import { buildHealthHint, checkTokenHealth, HealthInputError, initial, manualHealth, primary, type Mapping, type Plan } from "./mapping";
 import { inspectPlan, migrate, prepare, redact, tally, type Result } from "./importer";
@@ -52,11 +53,17 @@ function bind(root:HTMLElement,key:string,text:string,run:()=>Promise<void>) {
 
 async function choose() {
   const adapters=listImportAdapters();
-  let selected:File|undefined;
+  let files:File[]=[];
   let adapter:(typeof adapters)[number]|undefined;
   let share=false;
   const ok=await api().confirm({window:{title},rejectClose:false,
-    content:`<section class="reborn-battle"><p>仅在备份后的独立世界试导。请勿分享带私聊的原包。单包 ≤128 MiB。</p>
+    content:`<section class="reborn-battle"><p>${say("请在独立备份世界试导，不要分享私聊。旧单包 ≤128 MiB。分卷按主包、2、3…顺序选择，可分次补选；验真失败不写入。",
+      "Use a backup world. Keep private chat private. Legacy ZIP ≤128 MiB. Select the main ZIP, then parts 2, 3… in order. Add files as needed. No writes before verification.")}</p>
+      <table data-fidelity><thead><tr><th>${say("来源","Source")}</th><th>${say("保留","Preserved")}</th><th>${say("需核对","Review")}</th></tr></thead><tbody>
+      <tr><td>PF1 13.351</td><td>${say("实时总值、技能、装备","Live totals, skills, equipment")}</td><td>${say("职业重建、条件效果","Class rebuild, conditional effects")}</td></tr>
+      <tr><td>${say("离线 PF1","Offline PF1")}</td><td>${say("存档明确值与场景","Stored values and scenes")}</td><td>${say("缺少的派生值与 HP","Missing totals and HP")}</td></tr>
+      <tr><td>${say("跨系统","Other systems")}</td><td>${say("地图、日志和媒体","Maps, journals, media")}</td><td>${say("无战斗规则转换","No combat conversion")}</td></tr></tbody></table>
+      <p>${say("未鉴定物品仅保留外壳；不执行旧脚本。未随包的文件需手动补齐。","Unidentified items remain shells. No legacy scripts run. Copy missing media separately.")}</p>
       <p>${say("选择迁移包或 v9–10 NeDB 原包。支持 PF1、PF2e、5e、3.5e 等。v11–14 原包先运行：",
         "Select a transfer ZIP or a v9–10 NeDB package. For v11–14 worlds and adventures run:")}</p>
       <code>npm run convert:world -- "input.zip" -o "transfer.zip" --media</code>
@@ -69,7 +76,8 @@ async function choose() {
           <label><input type="checkbox" name="shareAdapter" disabled> ${say("授权将本次所选文件交给模块：","Authorize sharing this selected file with module:")} <span data-adapter-module></span></label>
         </div>`:""}
       <label data-drop style="border:1px dashed;padding:1em"><span data-file-hint>${say("选择或拖放一个 .zip","Choose or drop one .zip")}</span>
-      <input type="file" name="archive" accept=".zip,application/zip"></label><small data-picked></small></section>`,
+      <input type="file" name="archive" multiple accept=".zip,application/zip"></label><small data-picked></small>
+      <button type="button" data-clear-files>${say("清空重选","Clear files")}</button></section>`,
     render:(_,dialog)=>{
       const input=dialog.element.querySelector<HTMLInputElement>("[name=archive]")!;
       const target=dialog.element.querySelector<HTMLElement>("[data-drop]")!;
@@ -80,41 +88,46 @@ async function choose() {
         adapter=current;
         share=false;
         input.accept=current?current.extensions.map(e=>`.${e}`).join(","):".zip,application/zip";
-        dialog.element.querySelector("[data-picked]")!.textContent=selected?.name??"";
+        input.multiple=!current;
+        dialog.element.querySelector("[data-picked]")!.textContent=files.map((f,i)=>`${i+1}. ${f.name}`).join(" · ");
         dialog.element.querySelector("[data-file-hint]")!.textContent=current
           ?`${say("选择或拖放一个文件","Choose or drop one file")} (${input.accept})`
-          :say("选择或拖放一个 .zip","Choose or drop one .zip");
+          :say("选择或拖放 ZIP（按卷序追加）","Choose or drop ZIPs in order");
         if (consent) {
           dialog.element.querySelector<HTMLElement>("[data-adapter-consent]")!.hidden=!current;
           dialog.element.querySelector("[data-adapter-module]")!.textContent=current?.moduleId??"";
           consent.checked=false;
-          consent.disabled=!current || !selected;
+          consent.disabled=!current || files.length!==1;
         }
       };
-      const pick=(file?:File)=>{
-        selected=file;
+      const pick=(selection?:FileList|null)=>{
+        const added=Array.from(selection??[]);
+        files=adapter?added:files.concat(added);
+        input.value="";
         refresh();
       };
-      method?.addEventListener("change",refresh);
+      const clear=()=>{files=[];input.value="";refresh();};
+      method?.addEventListener("change",clear);
+      dialog.element.querySelector("[data-clear-files]")!.addEventListener("click",clear);
       if (consent) consent.addEventListener("change",()=>{share=consent.checked && !consent.disabled;});
-      input.addEventListener("change",()=>pick(input.files?.[0]));
+      input.addEventListener("change",()=>pick(input.files));
       target.addEventListener("dragover",e=>e.preventDefault());
       target.addEventListener("drop",e=>{
         e.preventDefault();e.stopPropagation();
-        input.value="";
-        const files=e.dataTransfer?.files;
-        pick(files?.length===1?files[0]:undefined);
+        pick(e.dataTransfer?.files);
       });
       refresh();
     }});
   if (!ok) return;
+  const selected=files[0];
   if (adapter) {
-    if (!selected) throw new ImportAdapterError("file");
+    if (files.length!==1) throw new ImportAdapterError("file");
     return readAdaptedImport(adapter,selected,share);
   }
-  if (!selected || !/\.zip$/i.test(selected.name)) throw new Error("ZIP");
-  if (selected.size>IMPORT_FILE_LIMIT) throw new NeedsCli("浏览器上限为 128 MiB。原包请先运行：npm run convert:world -- \"输入.zip\" -o \"迁移.zip\"");
+  if (!selected || files.some(f=>!f.size || !/\.zip$/i.test(f.name))) throw new Error("ZIP");
   checkGM();
+  if (files.length>1) return readBundle(files);
+  if (selected.size>IMPORT_FILE_LIMIT) throw new NeedsCli("浏览器上限为 128 MiB。原包请先运行：npm run convert:world -- \"输入.zip\" -o \"迁移.zip\"");
   return readImport(new Uint8Array(await selected.arrayBuffer()));
 }
 
@@ -196,6 +209,16 @@ async function repair(t:Transfer) {
   const refs=[...missing];
   const offline=!cross && m.sourceFormat && m.sourceFormat!=="v13-exporter";
   const incomplete=t.rows.filter(r=>r.kind==="Actor" && r.actor?.offline && (r.actor.stats.hp===null || r.actor.stats.max===null)).length;
+  const actors=t.rows.flatMap(r=>r.kind==="Actor" && r.actor && !r.core?.kind?[r.actor]:[]);
+  const absent=(test:(a:typeof actors[number])=>boolean)=>actors.filter(test).length;
+  const gaps=actors.length?[
+    ["HP",absent(a=>a.stats.hp===null || a.stats.max===null)],
+    ["HD",absent(a=>!a.hd)],
+    [say("六维","Abilities"),absent(a=>Object.values(a.attributes).some(v=>v===null))],
+    ["BAB / CMB",absent(a=>a.stats.bab===null || (a.stats.cmb??a.offline?.cmb)==null)],
+    [say("非致命伤","Nonlethal"),absent(a=>a.stats.nonlethal===null)],
+    [say("技能","Skills"),absent(a=>!a.skills?.length || a.skills.some(s=>s.total===null))]
+  ]:[];
   const data=await liveInput("预检与映射修复台 / Review",`${cross?`<fieldset data-adventure-warning>
     <legend><strong>⚠ ${say("跨系统团本模式","Cross-system adventure")}</strong></legend>
     <p>${say("搬运地图、日志与媒体。生物可关联已有 PF1 原型或生成占位卡。物品仅作参考；不转换原系统战斗数值。合集匹配会复制为世界 NPC。",
@@ -203,6 +226,8 @@ async function repair(t:Transfer) {
     <label><input type="checkbox" name="confirmAdventure">${say("我确认按跨系统模式导入","Confirm adventure-only import")}</label></fieldset>`:""}
     <p>${esc(m.world)} · ${m.sourceFormat??"v13-exporter"} · ${m.core} / ${esc(m.system)} ${esc(m.systemVersion)} · v${m.version}
     ${m.count} 条 · ${m.media.length} 路径 / ${m.media.filter(x=>x.included).length} 文件 · 受限聊天 ${privateRows}</p>
+    ${gaps.length?`<p data-missing-fields>${say("缺项预告（角色数）","Missing or partial fields (actors)")}：
+      ${gaps.map(([key,n])=>`${key} ${n}`).join(" · ")}</p>`:""}
     ${offline?`<p>离线原包没有旧系统实时推导。生命不完整 ${incomplete} 项；请展开映射核准。留空时仅建待审卡：未知当前生命暂用 1，未知上限暂用当前生命（最低 1）；缺失防御、攻击等沿用新卡初值，不代表原值。宏和模块只进隔离报告。</p>`:""}
     <select name="selection">${option("picked","按下方勾选（默认全选）")}${option("all","整包全选")}${option("none","仅预检，不写入")}</select>
     <label>本次最多新增（0 不限）<input type="number" min="0" max="100000" name="limit" value="0" required></label>
@@ -332,6 +357,7 @@ async function report(result:Result) {
   const data=await liveInput("迁移签收 / Audit",`<strong>${esc(state)} · ${esc(game.i18n.localize("Reborn.Import.Failed"))}: ${failed} · 新增 ${result.created} · 核账 ${result.entries.length}</strong>
     ${prepEnabled()?alignable.map((e,i)=>`<button type="button" data-align-import="${i}">${esc(e.name)} · ${say("标定 5 尺方格","Align 5 ft grid")}</button>`).join(""):""}
     <p>输入 = 自动 / 待审 / 跳过 / 失败\n${esc(view.join("\n"))}</p>
+    <p>${say("待核对引用","References needing review")} · ${redact(result).linksNeedingReview}</p>
     ${navHint?`<p>${esc(game.i18n.localize("Reborn.Import.NoNavigation"))}</p>`:""}
     <details><summary>${esc(game.i18n.localize("Reborn.Import.CopyList"))} (${result.media.length})</summary>
     <pre style="white-space:pre-wrap">${esc(result.media.join("\n"))}</pre></details>

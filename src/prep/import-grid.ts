@@ -1,4 +1,4 @@
-import type { Transfer, Row } from "../exchange/contract";
+import { mediaBytes, type Transfer, type Row } from "../exchange/contract";
 import { offlineMediaIssue } from "../exchange/media";
 import { gridPanel, type GridSession } from "./grid-panel";
 import { initialGrid } from "./calibration";
@@ -17,8 +17,9 @@ export function bindImportGrid(root:HTMLElement,transfer:Transfer,rows:Row[],dra
         guard();
         const media=transfer.manifest.media.find(m=>m.path===row.img && m.included);
         if (media && /\.(png|webp|jpe?g|gif)$/i.test(media.path)) {
-          const bytes=transfer.files[`media/${media.sha256}`];
-          if (bytes && !offlineMediaIssue(media.path,bytes,0,0))
+          const bytes=await mediaBytes(transfer,media);
+          guard();
+          if (!offlineMediaIssue(media.path,bytes,0,0))
             src=URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
         }
         if (!src) ui.notifications.warn(say("未附可预览的位图，仅显示网格。","No bundled raster; showing the grid only."));

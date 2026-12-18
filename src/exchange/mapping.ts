@@ -1,11 +1,14 @@
 import { digest, type Row, type LegacyActor, type Snapshot } from "./contract";
-import { abilities, derive, dice, jobs, races, type Ability, type Build, type Scores } from "../character/rules";
+import { abilities, allowance, derive, dice, jobs, races, type Ability, type Build, type Scores } from "../character/rules";
+import { skills } from "../character/skills";
+import { branchId, catalogByBranch, family } from "../content/catalog";
+import { migratedItem, migratedProfiles } from "./equipment";
+import { mapOffset, mapScene } from "./scene-map";
 import { baseline } from "../spells/schema";
 import { byId } from "../spells/catalog";
 import type { GridResult } from "../prep/model";
-import { origin } from "../prep/calibration";
 import { normalizeMedia } from "./media";
-import { nativeGeometry, rotation } from "./offline/geometry";
+import { rotation } from "./offline/geometry";
 import { referenceSize } from "./matching";
 import { emptyHazard, type CoreImport } from "../core/types";
 import { importedStats } from "../core/imported";
@@ -22,13 +25,14 @@ export type Mapping = {
 export interface Plan {
   row:Row; id:string; dest:string; type:string; hash:string; mapping:Mapping;
   notes:string[]; parent?:Plan; pack?:Plan; origin?:LegacyActor; buildOrigin?:string;
+  inventory?:Row[];
 }
 export type Target = Record<string,unknown>;
 const tokenOrigins=new WeakMap<Plan,Plan>();
-export const metrics = ["hp","max","temp","ac","touch","flat","cmd","fort","ref","will","bab","init","speed","wealth","nonlethal"] as const;
+export const metrics = ["hp","max","temp","ac","touch","flat","cmd","cmb","fort","ref","will","bab","init","speed","wealth","nonlethal"] as const;
 export function differences(source:Snapshot,target:Snapshot,mode:string) {
-  const result = metrics.map(k=>({field:k,source:source[k],target:target[k],
-    reason:source[k]===null?"旧版无可靠值":source[k]===target[k]?"一致":k==="nonlethal"?"非致命伤单列核对":
+  const result = metrics.map(k=>({field:k,source:source[k]??null,target:target[k]??null,
+    reason:source[k]==null?"旧版无可靠值":source[k]===target[k]?"一致":k==="nonlethal"?"非致命伤单列核对":
       k==="wealth"?"按铜币总值核对，装备价值不自动折价":mode==="build"?"按新职业、属性和已识别来源重算；旧特性与装备待核":
       "保留原型或目标定值，未自动补差"}));
   return {values:result,sourceSlots:source.slots,targetSlots:target.slots,
@@ -119,8 +123,15 @@ export async function planRows(world:string,rows:Row[],choices:Map<string,Mappin
   }
   for (const p of map.values()) order(p);
   for (const p of ordered) {
+    if (p.type==="Item" && p.row.item?.legacy && p.parent?.type==="Actor" && p.parent.row.actor && !p.parent.row.core?.kind) {
+      if (p.mapping.action==="create") (p.parent.inventory??=[]).push(p.row);
+      p.hash=await digest([p.hash,p.parent.row.hash,p.parent.mapping.action]);
+    }
+  }
+  for (const p of ordered) {
+    if (p.inventory) p.hash=await digest([p.hash,p.inventory.map(r=>r.hash)]);
     const prototype=tokenOrigins.get(p);
-    if (prototype && (p.row.core || prototype.row.core))
+    if (prototype && (p.row.core || prototype.row.core || p.row.token?.overrides))
       p.hash=await digest([p.hash,prototype.row.hash,prototype.mapping]);
   }
   return ordered;
@@ -168,11 +179,12 @@ export function richText(s:string,links:Map<string,string>,media:Map<string,stri
   return `<p>${parts.join("").replaceAll("\n","<br>")}</p>`;
 }
 
-function mappedBuild(a:LegacyActor,choice:Mapping):Build {
+function mappedBuild(a:LegacyActor,choice:Mapping,notes:string[]):Build {
   const race=races.find(k=>k===choice.race);
+  const scores=a.baseAttributes??a.attributes;
   if (!race || !choice.flexible || !abilities.includes(choice.flexible) || !a.classes.length ||
-      abilities.some(k=>a.attributes[k]==null)) throw new Error("正式推导需完整六维、种族与职业选择");
-  const build:Build={version:1,race,flexible:choice.flexible,scores:a.attributes as Scores,steps:[]};
+      abilities.some(k=>scores[k]==null)) throw new Error("正式推导需完整六维、种族与职业选择");
+  const build:Build={version:1,race,flexible:choice.flexible,scores:scores as Scores,steps:[]};
   for (const [i,entry] of a.classes.entries()) {
     const job=jobs.find(k=>k===choice.jobs?.[i]);
     const rank=entry.level,hp=entry.hp;
@@ -183,8 +195,46 @@ function mappedBuild(a:LegacyActor,choice:Mapping):Build {
     for (let j=0;j<rank;j++) build.steps.push({job,die:Math.floor(hp/rank)+Number(j<hp%rank),
       ranks:{},choice:"",variants:[],feats:[]});
   }
+  const pending=(a.skills??[]).filter(s=>s.rank && !s.branch).map(s=>({key:s.key,left:s.rank!,placed:0}));
+  if (pending.length) {
+    const known=new Set(skills.map(s=>s.id));
+    for (const [i,step] of build.steps.entries()) {
+      let budget=allowance({...build,steps:build.steps.slice(0,i)},step.job);
+      for (const s of pending.sort((a,b)=>b.left-a.left)) {
+        if (!budget) break;
+        if (!known.has(s.key) || !s.left) continue;
+        const n=Math.min(s.left,i+1-s.placed,budget);
+        if (n>0) {
+          step.ranks[s.key]=n;
+          s.left-=n;s.placed+=n;budget-=n;
+        }
+      }
+    }
+    if (pending.some(s=>s.left)) notes.push("超出预算或未匹配的技能级数保留在旧技能表，需核对。");
+  }
   derive(build);
   return build;
+}
+
+function buildSpecialties(a:LegacyActor,notes:string[],source:string) {
+  const entries=new Map<string,{type:"skill";name:string;system:{contentId:string;branch:string;rank:number}}>();
+  for (const s of a.skills??[]) {
+    if (!s.branch) continue;
+    const base=catalogByBranch.get(s.key);
+    if (!family(s.key) || !base || s.rank===null || s.rank>20 || s.branch.length>48 || /[\[\]@]/.test(s.branch)) {
+      notes.push(`未重建分支 ${s.branch}：请核对来源和级数。`);
+      continue;
+    }
+    const id=branchId(s.key,s.branch);
+    if (entries.has(id)) {
+      notes.push(`重名分支 ${s.branch}：仅保留一项，请核对。`);
+      continue;
+    }
+    const entry=catalogByBranch.get(id)??base;
+    entries.set(id,{type:"skill",name:s.branch,system:{contentId:entry.contentId,branch:s.branch,rank:s.rank}});
+  }
+  if (entries.size) notes.push("分支级数按技能点预算与等级上限生效，请核对。");
+  return [...entries.values()].map(item=>({...item,flags:{"pf1-reborn":{migrationBranch:source}}}));
 }
 
 export class HealthInputError extends Error {}
@@ -221,6 +271,7 @@ function drainedLevel(row:Row,mapping:Mapping,levels:CoreImport["negativeLevels"
   if (row.core?.kind ||
       mapping.action!=="fixed" && mapping.action!=="create" || mapping.template ||
       !(levels && (levels.temp || levels.permanent))) return;
+  if (row.actor?.hd) return row.actor.hd;
   const classes=row.actor?.classes;
   if (!classes?.length || classes.some(c=>c.level===null || !Number.isInteger(c.level) || c.level<0)) return 0;
   const hd=classes.reduce((sum,c)=>sum+(c.level??0),0);
@@ -251,10 +302,13 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImpo
   if (hp.max!==Math.max(1,max) && mapping.action!=="build") notes.push(negativeHealthNote);
   const wallet=Object.fromEntries(Object.entries(a.wallet).filter(([,n])=>n!==null && n>=0));
   if (Object.keys(wallet).length!==4) notes.push("货币字段不完整，请核对");
-  const base={hp,wallet,...(core && importedStats(core))};
+  const nonlethal=x.nonlethal;
+  const known=nonlethal!==null && nonlethal>=0 && nonlethal<=1000000;
+  if (!known) notes.push("未提供有效非致命伤，卡面初始值不代表原值");
+  const base={hp,wallet,...(known && {nonlethal}),...(a.skills && {manualSkills:a.skills}),...(core && importedStats(core))};
   const sr=core?.sr??o?.sr;
   if (mapping.action==="build") {
-    const build=mappedBuild(a,mapping);
+    const build=mappedBuild(a,mapping,notes);
     notes.push("按 GM 选择建立职业骨架；按职业均分原生命骰合计；种族原始调整、升级顺序与可选能力待核");
     return {...base,build,...(core?.sr!==undefined && {battle:{sr:core.sr}})};
   }
@@ -263,12 +317,24 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImpo
   return {...base,...(x.ac!==null && {ac:x.ac}),speed:x.speed,...(x.init!==null && {initiative:x.init}),
     defenses:{touch:x.touch,flat:x.flat,maneuver:x.cmd},
     battle:{fort:x.fort,ref:x.ref,will:x.will,...(sr!=null && {sr})},
-    ...(o && {
-      npcScores:Object.fromEntries(Object.entries(a.attributes).filter(([,v])=>v!==null)),
-      attack:{...(o.attack!==null && {base:o.attack}),cmb:o.cmb},
-      ...(o.damage && {damage:o.damage}),...legacyGuards(o,defense),
-      ...(validBab(x.bab) && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})
-    })};
+    npcScores:Object.fromEntries(Object.entries(a.attributes).filter(([,v])=>v!==null)),
+    ...(a.hd && {manualHD:a.hd}),
+    attack:{...(o?.attack!=null && {base:o.attack}),cmb:x.cmb??o?.cmb??null},
+    ...(o?.damage && {damage:o.damage}),...(o && legacyGuards(o,defense)),
+    ...(validBab(x.bab) && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})};
+}
+
+function explicitOverrides(row:Row,patch:Target) {
+  const keys=row.token?.overrides,a=row.actor;
+  if (!keys || !a) return;
+  const {nonlethal,bab,cmb}=a.stats;
+  if (keys.includes("nonlethal") && nonlethal!==null && nonlethal>=0 && nonlethal<=1000000) patch.nonlethal=nonlethal;
+  if (keys.includes("bab") && validBab(bab)) patch.loadout={bab};
+  if (keys.includes("cmb") && cmb!=null) patch.attack={...patch.attack as Target,cmb};
+  if (keys.includes("hd") && a.hd) patch.manualHD=a.hd;
+  if (keys.includes("skills") && a.skills) patch.manualSkills=a.skills;
+  for (const k of abilities) if (keys.includes(k) && a.attributes[k]!==null)
+    patch.npcScores={...patch.npcScores as Target,[k]:a.attributes[k]};
 }
 
 // Compare only normalized, whitelisted fields. Inherited values must follow later GM repairs.
@@ -311,13 +377,6 @@ function patchCore(patch:Target,core:CoreImport) {
   if (core.afflictions) patch.survival={afflictions:survival?.afflictions??[]};
   if (core.sr!==undefined) patch.battle={...(patch.battle as Target|undefined),sr:core.sr};
 }
-function mapOffset(p?:Plan) {
-  const s=p?.row.scene,g=p?.mapping.grid;
-  if (!s || !g?.translate) return {x:0,y:0};
-  const a=origin(s.width,s.height,s.padding,s.grid,s.shiftX??0,s.shiftY??0);
-  const b=origin(g.width,g.height,s.padding,g.size,g.shiftX,g.shiftY);
-  return {x:b.x-a.x,y:b.y-a.y};
-}
 export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,string>):Target {
   const {row:r,id,notes}=p;
   if (r.unidentified) throw new Error("未鉴定物品仅限隔离报告");
@@ -356,7 +415,14 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         data.system={venue:"loot",wallet};
       } else if (!r.foreign) {
         data.type=r.subtype==="npc"?"npc":"character";
-        data.system=actorSystem(r.actor!,p.mapping,notes,r.core);
+        const system:Target=actorSystem(r.actor!,p.mapping,notes,r.core);
+        if (p.mapping.action==="build" && r.actor?.skills) data.items=buildSpecialties(r.actor,notes,p.id);
+        if (p.inventory) {
+          const profiles=migratedProfiles(p.inventory,r.actor!,p.mapping.action==="build"?"build":"fixed",notes);
+          if (profiles.length) system.loadout={active:profiles[0].id,profiles,bypass:"none",bab:validBab(r.actor!.stats.bab)?r.actor!.stats.bab:0};
+        }
+        if (data.type==="npc" && r.actor?.hd) system.creature={level:r.actor.hd};
+        data.system=system;
       }
       const hd=drainedLevel(r,p.mapping,r.core?.negativeLevels);
       if (hd!==undefined) {
@@ -395,10 +461,12 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         break;
       }
       const spell=byId.get(p.mapping.spell??"");
+      const mapped=!spell && s.legacy && migratedItem(r,p.parent?.row.actor,p.parent?.mapping.action==="build"?"build":"fixed",notes);
       if (spell) {
         data.type="spell";data.system={contentId:spell.id,summary:spell.rule.en};
         notes.push("法术已关联目录；抄录、准备和消耗请对照原书核定");
-      } else if (["feat","class","spell","buff","race"].includes(r.subtype??"")) {
+      } else if (mapped) Object.assign(data,mapped);
+      else if (["feat","class","spell","buff","race"].includes(r.subtype??"")) {
         data.type=r.subtype==="buff"?"buff":"feat";
         data.system={summary:r.body??"",contentId:""};
         notes.push(`按无脚本条目保留 ${r.subtype}，不启用原效果`);
@@ -410,29 +478,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       break;
     }
     case "Scene": {
-      const s=r.scene!,g=p.mapping.grid,{x,y}=mapOffset(p);
-      const foreground=resolved(s.foreground,media);
-      const geometry=nativeGeometry(s,path=>resolved(path,media),{x,y},img);
-      const initial=s.initialLevel??s.levels?.[0]._id;
-      const defaultLevels=(refs?:string[])=>initial && !refs?.length?{levels:[initial]}:{};
-      const square=p.mapping.square;
-      if (square) notes.push("已改为 5 尺方格；保留原坐标，请核对网格");
-      Object.assign(data,{active:false,navigation:s.navigation??false,ownership:{default:0},
-        width:g?.width??s.width,height:g?.height??s.height,padding:s.padding,
-        ...(s.initialLevel && {initialLevel:s.initialLevel}),...(s.tokenVision!==undefined && {tokenVision:s.tokenVision}),
-        shiftX:g?.shiftX??s.shiftX??0,shiftY:g?.shiftY??s.shiftY??0,
-        grid:square?{type:1,size:Math.max(20,s.grid),distance:5,units:"ft"}:
-          {type:s.gridType,size:g?.size??s.grid,distance:s.distance,units:s.units},
-        walls:s.walls.map((c,i)=>({c:c.map((v,j)=>v+(j%2?y:x)),...s.wallData?.[i],...defaultLevels(s.wallData?.[i]?.levels)})),
-        ...(s.lights && {lights:s.lights.map(l=>({...l,...defaultLevels(l.levels),x:l.x+x,y:l.y+y}))}),
-        ...(s.tiles && {tiles:s.tiles.flatMap(({src,texture,...tile})=>{
-          const path=resolved(src,media);
-          if (!path) {notes.push("未导入不安全图块");return [];}
-          return [{...tile,x:tile.x+x,y:tile.y+y,levels:tile.levels?.length?tile.levels:[initial??"defaultLevel0000"],
-            texture:{...texture,src:path}}];
-        })}),
-        levels:[{_id:"defaultLevel0000",name:"Ground",background:{src:img??null},
-          ...(foreground && {foreground:{src:foreground}}),...(s.textures && {textures:s.textures})}],...geometry});
+      Object.assign(data,mapScene(p,img,path=>resolved(path,media)));
       break;
     }
     case "Token": {
@@ -458,7 +504,9 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       const hd=prototype && actualOrigin && !special && (r.actor || core?.negativeLevels)
         ?drainedLevel(r.actor?r:prototype.row,prototype.mapping,levels):undefined;
       const inheritedHD=prototype?drainedLevel(prototype.row,prototype.mapping,coreOrigin?.negativeLevels):undefined;
-      const tokenHD=hd!==undefined && hd!==inheritedHD?{creature:{level:hd}}:{};
+      const npcHD=actualOrigin && prototype.row.subtype==="npc" && r.actor?.hd &&
+        (token.overrides?.includes("hd") || r.actor.hd!==prototype.row.actor?.hd)?r.actor.hd:undefined;
+      const tokenHD=npcHD?{creature:{level:npcHD}}:hd!==undefined && hd!==inheritedHD?{creature:{level:hd}}:{};
       if ((token.linked || special || !core) && r.core) notes.push("未向链接、特殊类型或未确认原型写入核心差异");
       if (!token.linked && !special && (r.actor || core)) {
         if (r.actor?.offline) {
@@ -468,6 +516,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
           const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[],
             undefined,core?.defenseArray??coreOrigin?.defenseArray);
           const patch=deltaFields(base,system);
+          explicitOverrides(r,patch);
           if (core) {
             patchCore(patch,core);
             // Legacy numeric guards and new array guards are additive fallbacks in the target.
@@ -494,16 +543,25 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
           if (Object.keys(patch).length) data.delta={_id:id,system:patch};
           if (p.mapping.health) notes.push("独立棋子按 GM 确认的生命值导入");
           else notes.push("只覆盖已知差异；未核定的生命字段继承原型");
-        } else if (r.actor && !coreOrigin && !core) {
-          const system=actorSystem(r.actor,{action:"fixed"},notes);
-          data.delta={_id:id,system:{...system,build:null,bond:null,rulings:null},items:[],effects:[]};
+        } else if (r.actor && (!actualOrigin || !prototype.row.actor || !coreOrigin && !core && !token.overrides)) {
+          const system=actorSystem(r.actor,{action:"fixed"},notes,core);
+          data.delta={_id:id,system:{...system,...tokenHD,build:null,bond:null,rulings:null},items:[],effects:[]};
+          if (!actualOrigin) notes.push("原型另行关联，独立棋子按旧卡快照恢复；请核对新原型与快照差异。");
         } else {
           const patch:Target={};
           if (r.actor && prototype?.row.actor) {
             const {hp:baseHP,...base}=actorSystem(prototype.row.actor,{action:"fixed"},[]);
             const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed"},[]);
-            Object.assign(patch,deltaFields(base,system));
             const hp=onlineTokenHealth(r);
+            const changes=deltaFields(base,system);
+            explicitOverrides(r,changes);
+            const separate=prototype.mapping.action==="build" && (hp.max!==undefined ||
+              Object.keys(changes).some(key=>key!=="nonlethal"));
+            if (separate) {
+              Object.assign(patch,system,{build:null,bond:null,rulings:null});
+              if (hp.max===undefined) hp.max=tokenHP.max;
+              notes.push("独立棋子有单独派生值，保留手填快照，不让职业骨架重算覆盖。");
+            } else Object.assign(patch,changes);
             if (hp.max!==undefined && levels) hp.max=maximumWithLevels(hp.max,levels);
             if (Object.keys(hp).length) patch.hp=hp;
           }

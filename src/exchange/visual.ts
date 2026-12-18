@@ -34,8 +34,7 @@ export function sceneVisual(raw:Record<string,unknown>,path:Path,notes:string[])
       rotation:number(t.rotation),alpha:Math.max(0,Math.min(1,number(t.alpha,1))),
       hidden:t.hidden===true,locked:t.locked===true,texture:texture(tex)});
   }
-  return {navigation:raw.navigation===true,shiftX:Math.round(number(background.offsetX,number(raw.shiftX))),
-    shiftY:Math.round(number(background.offsetY,number(raw.shiftY))),textures:texture(background),
+  return {navigation:raw.navigation===true,textures:texture(background),
     foreground:path(obj(raw.foreground).src??raw.foreground),tiles};
 }
 

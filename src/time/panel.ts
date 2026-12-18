@@ -1,13 +1,14 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
-import { casting, dailyReset } from "../character/daily";
+import { casting, dailyReset, manualCastingLevel, manualHD, manualRestActor } from "../character/daily";
 import { drainedLevels } from "../character/stature";
-import { healthState, lifeLabel, linkConHP, restAfterExpiry, restVitals, requireSafeParty, timerUpdate } from "../depth/health";
-import { restPatch, restored, savedDaily } from "../character/sheet";
+import { healthState, lifeLabel, linkConHP, requireManualHD, restAfterExpiry, restVitals, requireSafeParty, requireSettledAbilities, timerUpdate, verifyHDLabel } from "../depth/health";
+import { image, restedImage, type Care } from "../depth/receipt";
+import { restPatch, restored, savedDaily, undoManualRest, undoManualRestLabel } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
 import { commitInTurn, ensureSettled, equal, interrupted, invalidateStableGuard, jobs, ledger } from "../economy/ledger";
 import { progress } from "../economy/crafting";
-import { checkGM, report, scope } from "../lab/authority";
+import { checkGM, report, requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { conditions } from "../rules/encounter";
@@ -19,6 +20,9 @@ import { issuedSummon, settleBatches, timedBatches } from "../forms/batches";
 import { writeHealth } from "../lab/health-write";
 import { pending } from "../lab/battle-state";
 import { jumps, workPlan } from "./plan";
+import { canCastInForm } from "../forms/catalog";
+import { occupied } from "../core/followers";
+import { passiveConditions } from "../spells/effects";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.Time.${k}`);
 const actors=()=>[...game.actors].filter(a=>!a.isToken);
@@ -45,16 +49,23 @@ function history():string[] {
 async function timerMenu(a:Actor) {
   checkGM();
   const prior=stamp(a),current=timers(a),now=game.time.worldTime;
-  const casts=timedSpells.flatMap(spell=>spell.bindings.flatMap(({book,level})=>{
+  const manual=a.type==="character" && !a.system.build;
+  if (manual) guard(a,prior);
+  const unverified=manual && manualHD(a.system)===null;
+  const supported=timedSpells.filter(s=>!unverified || s.id!=="bears-endurance");
+  const canCastManually=()=>manualRestActor(a) && !occupied(a) && canCastInForm(a) &&
+    !["dead","dying","stable","unconscious"].includes(healthState(a)) &&
+    ![...passiveConditions(a)].some(c=>c==="stunned" || c==="unconscious");
+  const casts=manual && !canCastManually()?[]:supported.flatMap(spell=>spell.bindings.flatMap(({book,level})=>{
     const key=slotKey(book,level);
     const row=a.system.spellSlots[key];
     if (!available(row,book,spell)) return [];
-    const cl=a.system.build?casting(character(a),book,level).cl:a.system.battle.level;
-    return [{spell,key,book,level,cl,row}];
+    const cl=a.system.build?casting(character(a),book,level).cl:manual?manualCastingLevel(a,book):a.system.battle.level;
+    return cl===null?[]:[{spell,key,book,level,cl,row}];
   }));
-  const data=await input(t("timer"),`<p>${t("timeHint")}</p><select name="choice">
+  const data=await input(t("timer"),`<p>${t("timeHint")}</p>${unverified?`<p>${esc(verifyHDLabel())}</p>`:""}<select name="choice">
     ${casts.map((c,i)=>option(`cast${i}`,`${t("cast")} · ${text(c.spell).name} · ${tr(c.book)} ${c.level} · CL ${c.cl}`)).join("")}
-    ${timedSpells.map(s=>option(s.id,`${t("received")} · ${text(s).name}`)).join("")}
+    ${supported.map(s=>option(s.id,`${t("received")} · ${text(s).name}`)).join("")}
     ${conditions.map(k=>option(k,game.i18n.localize(`Reborn.Battle.${k}`))).join("")}
     ${current.map(r=>option(r.id,`${t("remove")} · ${title(r)} · ${r.end}s`)).join("")}</select>
     <label>${game.i18n.lang==="cn"?"抵抗能量类型":"Resistance energy"}<select name="energy">${energyTypes.map(k=>option(k,game.i18n.localize(`Reborn.Attack.Type.${k}`))).join("")}</select></label>
@@ -63,7 +74,7 @@ async function timerMenu(a:Actor) {
   if (!data) return;
   const removed=current.find(v=>v.id===data.choice);
   const cast=casts.find((_,i)=>`cast${i}`===data.choice);
-  const spell=cast?.spell??timedSpells.find(s=>s.id===data.choice);
+  const spell=cast?.spell??supported.find(s=>s.id===data.choice);
   const condition=conditions.find(k=>k===data.choice);
   const level=cast?.cl??Number(data.level);
   const seconds=data.duration==null || data.duration==="" ? (spell?durationSeconds(spell,level):0) : Number(data.duration);
@@ -80,6 +91,8 @@ async function timerMenu(a:Actor) {
     if (cast?.level) await ensureSettled();
     guard(a,prior);
     if (game.time.worldTime!==now) throw new LabError("Conflict");
+    if (cast && manual && (!canCastManually() || manualCastingLevel(a,cast.book)!==cast.cl))
+      throw new LabError("Conflict");
     const {patch,verified}=timerUpdate(a,entries);
     if (cast && cast.level) {
       patch[`system.spellSlots.${cast.key}.spent`]=spendSlot(cast.row,{id:row.id,book:cast.book,level:cast.level,spell:cast.spell.id}).spent;
@@ -90,6 +103,8 @@ async function timerMenu(a:Actor) {
 }
 
 type Selection={effects:boolean;summons:boolean;craft:boolean;rest:string[]};
+type RestPlan={id:string;name:string;tooSoon:boolean;natural:number;hp:number;before:number;stamp:string;spent:number;
+  entries?:Timed[];after?:ReturnType<typeof restVitals>;manual?:{before:Care;after:Care}};
 function eligible(row:Summon) {
   const token=game.scenes.get(row.scene)?.tokens.get(row.token);
   return token && !token.actorLink && token.actorId===row.template && token.getFlag(scope,"summon")===row.key &&
@@ -136,19 +151,27 @@ export async function plan(from:number,to:number,selection:Selection) {
   const blocked=due.length-summons.length+protectedBatches;
   const selected=selection.rest.map(id=>{
     const a=game.actors.get(id);
-    if (!a || a.isToken || !a.system.build || a.type!=="character") throw new LabError("Invalid");
+    if (!a || a.isToken || a.type!=="character" || !a.system.build && (!a.isOwner || !manualRestActor(a))) throw new LabError("Invalid");
     return a;
   });
+  for (const a of selected.filter(manualRestActor)) {
+    requireDirector();
+    requireManualHD(a);
+    if (occupied(a)) throw new LabError("Blocked");
+  }
   requireSafeParty(selected.filter(a=>a.system.survival && (a.system.lastRest===null || to-a.system.lastRest>=86400)),to);
-  const rests=selected.map(a=>{
+  const rests=selected.map<RestPlan>(a=>{
     const id=a.id;
     const s=a.system;
-    const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
-    if (!tooSoon && !selection.effects && timers(a).some(t=>t.end<=to && timerAbilityBonus(t))) {
-      const note=game.i18n.lang==="cn"?"有属性增益已到期或将在休息期间到期，请勾选「结算到期效果」。":
-        "An ability bonus has expired or expires during rest. Select effects settlement first.";
-      ui.notifications.warn(esc(`${a.name} · ${note}`));
-      throw new LabError("Blocked");
+    const tooSoon=s.lastRest!=null && to-s.lastRest<86400;
+    if (!tooSoon && !selection.effects) requireSettledAbilities(a,to);
+    const spent=Object.values(savedDaily(a).slots).reduce((sum,r)=>sum+(r.spent?.length??0),0);
+    if (!s.build) {
+      const base={id,name:a.name,tooSoon,before:s.hp.value,stamp:stamp(a),spent};
+      if (tooSoon) return {...base,natural:s.hp.value,hp:s.hp.value};
+      const before=image(a,true),after=restedImage(a,before,to,false,selection.effects);
+      if (effects.some(e=>!e.token && e.actor===id && e.ward)) after.vitals.survival.ward=null;
+      return {...base,natural:after.vitals.hp,hp:after.vitals.hp,manual:{before,after}};
     }
     const due=!tooSoon && s.survival && effects.find(e=>!e.token && e.actor===id && e.expired.some(timerAbilityBonus));
     const entries=due?timers(a).filter(t=>t.end>to):undefined;
@@ -156,8 +179,7 @@ export async function plan(from:number,to:number,selection:Selection) {
     if (result && due && due.ward) result.after.survival.ward=null;
     const natural=result?.natural??(tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions,drainedLevels(a)).hp);
     const hp=result?.after.hp??(tooSoon || !s.survival?natural:restVitals(a,natural).hp);
-    return {id,name:a.name,tooSoon,natural,hp,before:s.hp.value,stamp:stamp(a),entries,after:result?.after,
-      spent:Object.values(savedDaily(a).slots).reduce((sum,r)=>sum+(r.spent?.length??0),0)};
+    return {id,name:a.name,tooSoon,natural,hp,before:s.hp.value,stamp:stamp(a),entries,after:result?.after,spent};
   });
   if (selection.craft && !game.settings.get(scope,"crafting")) throw new LabError("Blocked");
   if (!selection.craft && rests.some(r=>!r.tooSoon)) await ensureSettled();
@@ -229,8 +251,28 @@ export async function advance(p:Plan) {
       await game.time.advance(p.to-p.from,{rebornClock:true});
       verify();
       elapsed(p.to-p.from);
+      const manual=p.rests.flatMap(r=>r.manual?[{...r,...r.manual}]:[]);
+      if (manual.length) {
+        await commitInTurn("depth",undefined,()=>{
+          const targets=manual.map(r=>{
+            const a=game.actors.get(r.id);
+            if (!a) throw new LabError("Conflict");
+            guard(a,r.stamp);
+            return a;
+          });
+          return {summary:manual.map(r=>`${r.name} · HP ${r.before.vitals.hp} → ${r.hp}`).join("\n"),
+            steps:manual.map(r=>({kind:"care" as const,actor:r.id,before:r.before,after:r.after})),
+            validateStep:()=>{
+              verify();
+              if (targets.some(a=>!a.isOwner || game.actors.get(a.id)!==a || !manualRestActor(a) || occupied(a)))
+                throw new LabError("Conflict");
+            }};
+        });
+        for (const r of manual) rested(game.actors.get(r.id)!);
+        count+=manual.length;verify();
+      }
       for (const r of p.rests) {
-        if (r.tooSoon) continue;
+        if (r.tooSoon || r.manual) continue;
         const a=game.actors.get(r.id);
         if (!a) throw new LabError("Conflict");
         guard(a,r.stamp);
@@ -243,7 +285,7 @@ export async function advance(p:Plan) {
         count++;verify();
       }
       for (const e of p.effects) {
-        if (!e.token && p.rests.some(r=>r.id===e.actor && r.entries)) continue;
+        if (!e.token && p.rests.some(r=>r.id===e.actor && (r.entries || r.manual))) continue;
         await expireEffects([e]);count++;verify();
       }
       for (const s of p.summons) {await expireSeconds([s]);count++;verify();}
@@ -353,18 +395,21 @@ export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
 async function panel() {
   checkGM();
   const from=game.time.worldTime;
-  const targets=actors().filter(a=>a.type==="character" && a.system.build);
+  const targets=actors().filter(a=>a.type==="character" && (a.system.build || a.isOwner && manualRestActor(a)));
   const data=await input(`${t("title")} · ${from}s`,
-    `<select name="jump">${jumps.map((n,i)=>option(String(n),t(`jump${i}`))).join("")}${option("set",t("set"))}</select>
+    `<select name="jump">${jumps.map((n,i)=>option(String(n),t(`jump${i}`))).join("")}${option("set",t("set"))}
+      ${option("undoManualRest",`${undoManualRestLabel()} · ${game.i18n.lang==="cn"?"不回拨时钟":"Clock unchanged"}`)}</select>
      <label>${t("absolute")}<input name="absolute" type="number" min="0" step="1"></label>
      <p>${t("independent")}</p>${check("effects",t("effects"))}${check("summons",t("summons"))}
      ${check("craft",t("craft"))}${check("rest",t("rest"))}
      <details><summary>${t("party")}</summary>${targets.map(a=>{
        const dead=healthState(a)==="dead";
-       return check(`a${a.id}`,dead?`${a.name} · ${lifeLabel("dead")}`:a.name,dead);
+       const unverified=manualRestActor(a) && manualHD(a.system)===null;
+       return check(`a${a.id}`,dead?`${a.name} · ${lifeLabel("dead")}`:unverified?`${a.name} · ${verifyHDLabel()}`:a.name,dead || unverified);
      }).join("")}</details>
      <details><summary>${t("audit")}</summary>${history().reverse().map(v=>`<p>${esc(v)}</p>`).join("")}</details>`,t("preview"));
   if (!data) return;
+  if (data.jump==="undoManualRest") return undoManualRest();
   const delta=jumps.find(n=>String(n)===data.jump);
   const to=delta?Math.floor(from)+delta:data.jump==="set" && data.absolute!=="" && data.absolute!=null?Number(data.absolute):NaN;
   const rest=data.rest===true?targets.filter(a=>data[`a${a.id}`]===true).map(a=>a.id):[];

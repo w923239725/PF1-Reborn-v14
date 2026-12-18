@@ -210,7 +210,9 @@ export async function undoDepth(a:Actor) {
     });
   } else {
     const row=(await ledger()).filter(e=>e.phase!=="undone").at(-1);
-    if (row?.purpose!=="depth" || row.steps[0]?.actor!==a.id) throw new LabError("Conflict");
+    const step=row?.steps[0];
+    if (row?.purpose!=="depth" || row.steps.length!==1 || step?.kind!=="care" ||
+        step.actor!==a.id || step.before.daily || step.after.daily) throw new LabError("Conflict");
     if (await confirm(say("撤回","Undo"),row.summary)) {
       if (!eligibleDepthActor(a) || fight(a)) throw new LabError("Conflict");
       await undo(row.id);

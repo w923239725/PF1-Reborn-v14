@@ -1,9 +1,9 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { Data } from "../contract";
-import { sceneVisual } from "../visual";
+import { sceneVisual, texture } from "../visual";
 import { dict, int, list, number, object, string, title, type Raw } from "./fields";
-import { angle, finite, levelTexture, regionShape, rotation } from "./geometry";
+import { angle, finite, gridPadding, levelTexture, regionShape, rotation } from "./geometry";
 
 type Scene=NonNullable<Data["scene"]>;
 type Level=NonNullable<Scene["levels"]>[number];
@@ -127,7 +127,46 @@ function wallThreshold(raw:Raw):Wall["threshold"] {
   };
 }
 
-export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined):Scene {
+function sceneCoordinates(doc:Raw,dimensions:unknown,baseLevel:Raw|undefined,notes:string[],width:number,height:number,
+  padding:number|null,size:number|null,type:number|null) {
+  const background=dict(doc.background),textures=dict(doc.textures),baseTextures=dict(baseLevel?.textures);
+  const measured=dict(dimensions),stored=dict(doc.dimensions),sceneRect=dict(stored.sceneRect),liveRect=dict(measured.sceneRect);
+  const major=Number(/^(\d+)/.exec(string(dict(doc._stats).coreVersion))?.[1]);
+  const native=!!baseLevel || major>=14;
+  const flag=dict(dict(doc.flags).core).legacyHex;
+  const legacyHex=flag===true || major===9;
+  // Flat hex data without a generation or a compatibility flag does not identify its padding algorithm.
+  const hexKnown=native || object(doc.grid) && doc.gridType===undefined || Number.isFinite(major) || typeof flag==="boolean";
+  const pad=padding===0?{x:0,y:0}:padding!==null && padding>=0 && padding<=.5 && size!==null && type!==null &&
+    (type<2 || hexKnown)?gridPadding(width,height,padding,size,type,legacyHex):undefined;
+  const result:Pick<Scene,"sceneX"|"sceneY"|"offsetX"|"offsetY"|"shiftX"|"shiftY">={};
+  for (const [axis,originKey,offsetKey,shiftKey] of [
+    ["x","sceneX","offsetX","shiftX"],["y","sceneY","offsetY","shiftY"]
+  ] as const) {
+    const rawShift=number(doc[shiftKey]),oldOffset=number(background[offsetKey]),directOffset=number(doc[offsetKey]);
+    const levelOffset=number(baseTextures[offsetKey]??textures[offsetKey]);
+    const origin=finite(measured[originKey])??finite(liveRect[axis])??number(doc[originKey])??number(stored[originKey])??number(sceneRect[axis]);
+    const fallback=pad?.[axis];
+    const inferredShift=origin!==null && fallback!==undefined?int(fallback-origin):null;
+    const sourceShift=native?rawShift??inferredShift??(doc[shiftKey]===undefined?0:null):oldOffset??rawShift??directOffset;
+    const sourceOrigin=origin??(fallback!==undefined && sourceShift!==null?fallback-sourceShift:undefined);
+    const offset=directOffset??levelOffset??(native
+      ?baseLevel && baseTextures[offsetKey]===undefined && textures[offsetKey]===undefined?0:null
+      :oldOffset??rawShift??inferredShift);
+    const shift=sourceShift??inferredShift;
+    if (sourceOrigin!==undefined) result[originKey]=sourceOrigin;
+    else notes.push(`场景原点 ${axis.toUpperCase()} 缺失且无法可靠推导；该轴不自动平移，请核对`);
+    if (offset!==null) result[offsetKey]=offset;
+    else notes.push(`背景偏移 ${axis.toUpperCase()} 缺失且无法可靠推导；请核对`);
+    if (shift!==null) {
+      const integer=int(Math.round(shift));
+      if (integer!==null) result[shiftKey]=integer;
+    }
+  }
+  return result;
+}
+
+export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined,dimensions?:unknown,generation?:number):Scene {
   const grid=dict(doc.grid),walls:Scene["walls"]=[],wallData:NonNullable<Scene["wallData"]>=[],lights:NonNullable<Scene["lights"]>=[];
   const index=levelIndex(doc),{aliases}=index;
   const media=new Map<unknown,string|undefined>();
@@ -136,9 +175,16 @@ export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined):Scene 
     return media.get(raw);
   };
   const visual=sceneVisual(doc,resolve,notes);
+  if (object(doc.textures)) visual.textures=texture({...dict(doc.background),...doc.textures});
   // Match only the tiles that sceneVisual actually retained, not their original array indices.
   const shown=list(doc.tiles).filter(t=>finite(t.width) && finite(t.height) && resolve(dict(t.texture).src??t.img));
+  const anchored=generation!==undefined?generation>=14:index.levels.length>0 || Number(string(dict(doc._stats).coreVersion).split(".")[0])>=14;
   visual.tiles?.forEach((tile,i)=>{
+    // V13 positioned the sprite at the rectangle center; v14 uses document x/y as its pivot.
+    if (!anchored) {
+      tile.x+=Math.round(tile.width/2);
+      tile.y+=Math.round(tile.height/2);
+    }
     const levels=levelRefs(shown[i]?.levels,aliases,notes);
     if (levels) tile.levels=levels;
   });
@@ -180,7 +226,8 @@ export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined):Scene 
     const count=list(doc[key]).length;
     if (count) notes.push(`${key}: ${count}，需手工恢复`);
   }
-  return {...visual,...(levels.length && {levels}),...(regions.length && {regions}),
+  return {...visual,...sceneCoordinates(doc,dimensions,index.levels[0]?.raw,notes,width,height,padding,size,gridType),
+    ...(levels.length && {levels}),...(regions.length && {regions}),
     ...(initialLevel && {initialLevel}),...(typeof doc.tokenVision==="boolean" && {tokenVision:doc.tokenVision}),
     width,height,padding:padding!==null && padding>=0 && padding<=.5?padding:.25,
     grid:size??100,distance:distance && distance>0?distance:5,gridType:gridType??0,

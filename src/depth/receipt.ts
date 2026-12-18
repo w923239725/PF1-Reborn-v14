@@ -1,4 +1,5 @@
 import type { Actor } from "../character/actor";
+import { manualRestActor } from "../character/daily";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { timers } from "../time/effects";
@@ -7,22 +8,28 @@ import { restAfterExpiry } from "./health";
 
 function daily(a:Actor) {
   const raw=a.toObject().system;
-  return structuredClone({last:raw.lastRest??null,slots:raw.spellSlots??{},pools:raw.extensions.pools,
+  return structuredClone({last:raw.lastRest??null,slots:raw.spellSlots??{},pools:raw.extensions?.pools??{},
     usage:a.getFlag(scope,"classUsage")??null,timed:timers(a)});
 }
 export type Care={vitals:Vitals;daily?:ReturnType<typeof daily>};
 export function image(a:Actor,rest:boolean):Care {
   return {vitals:snapshot(a),...(rest && {daily:daily(a)})};
 }
-export function restedImage(a:Actor,before:Care,end:number,care:boolean) {
+export function restedImage(a:Actor,before:Care,end:number,care:boolean,settleTimers=true) {
   const copy=structuredClone(before),resources=copy.daily;
   if (!resources) throw new LabError("Invalid");
-  resources.last=end;
   resources.usage=null;
-  resources.timed=resources.timed.filter(t=>t.end>end);
-  copy.vitals=restAfterExpiry(a,resources.timed,care).after;
-  for (const slot of Object.values(resources.slots)) if (slot.spent?.length) slot.spent=[];
-  for (const pool of Object.values(resources.pools)) if (pool.refresh==="rest") pool.spent=0;
+  if (settleTimers) resources.timed=resources.timed.filter(t=>t.end>end);
+  const {after,reset}=restAfterExpiry(a,resources.timed,care,manualRestActor(a)?{...resources,end}:undefined);
+  copy.vitals=after;
+  if (reset) {
+    resources.slots=reset.slots;
+    resources.pools=reset.pools;
+  } else {
+    for (const slot of Object.values(resources.slots)) if (slot.spent?.length) slot.spent=[];
+    for (const pool of Object.values(resources.pools)) if (pool.refresh==="rest") pool.spent=0;
+  }
+  resources.last=end;
   return copy;
 }
 export function carePatch(care:Care) {

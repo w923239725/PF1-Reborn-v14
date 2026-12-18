@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { parseFragment, defaultTreeAdapter } from "parse5";
-import { makeZip, readZip, digest, validate } from "../src/exchange/contract";
+import { makeZip, readZip, digest, validate, onlineExporter } from "../src/exchange/contract";
 import { decodeZip, encodeZip } from "../src/exchange/zip";
 import { initial, mapDocument, planRows, richText, spellLink } from "../src/exchange/mapping";
 import { prepare, redact, tally } from "../src/exchange/importer";
@@ -70,7 +70,7 @@ it("round-trips the v13 assistant's visual fields over HTTP before any files exi
   const playlist=legacy("Playlist",{}, {sounds:[legacy("PlaylistSound",{path:"sound/a.ogg",volume:.5})]});
   const rows=[...snapshot(actor,"actors",paths),...snapshot(scene,"scenes",paths),
     ...snapshot(journal,"journals",paths),...snapshot(playlist,"playlists",paths)];
-  const transfer=await readZip(await makeZip({...header,exporter:"1.2.2",groups:[...header.groups,"playlists"],
+  const transfer=await readZip(await makeZip({...header,exporter:onlineExporter,sourceSystem:"pf1",importMode:"pf1-native",groups:[...header.groups,"playlists"],
     media:[...paths].map(path=>({path,sha256:null,size:null,included:false,issue:""}))},rows,{}));
   expect([...mediaCategories(transfer.rows).keys()].sort()).toEqual([...paths].sort());
   const byRow=new Map();
@@ -87,9 +87,9 @@ it("round-trips the v13 assistant's visual fields over HTTP before any files exi
   const data=kind=>mapDocument(plans.find(p=>p.type===kind),links,restored.paths);
   expect(data("Actor")).toMatchObject({img:"worlds/demo/users/portrait.png",prototypeToken:{
     width:2,height:3,actorLink:false,texture:{src:"tokenizer/t%20%232.webp",scaleX:-1.5,scaleY:1.25}}});
-  expect(data("Scene")).toMatchObject({active:false,navigation:true,shiftX:-3,shiftY:4,
-    levels:[{background:{src:encodeURI("奇/异 路径.webp")},foreground:{src:"assets/clouds.webp"},textures:{scaleX:.75,scaleY:.75}}],
-    tiles:[{x:7,y:8,width:55,height:41,hidden:true,sort:2,elevation:8,texture:{src:"art/top.png"}}]});
+  expect(data("Scene")).toMatchObject({active:false,navigation:true,shiftX:-6,shiftY:8,
+    levels:[{background:{src:encodeURI("奇/异 路径.webp")},foreground:{src:"assets/clouds.webp"},textures:{scaleX:.75,scaleY:.75,offsetX:-3,offsetY:4}}],
+    tiles:[{x:35,y:29,width:55,height:41,hidden:true,sort:2,elevation:8,texture:{src:"art/top.png"}}]});
   expect(data("Token").texture).toMatchObject({src:"books/t.png",scaleX:.9,scaleY:.8});
   expect(data("JournalEntry").pages[0]).toMatchObject({type:"image",src:"journals/icon.svg"});
   expect(data("JournalEntry").pages[1]).toMatchObject({type:"image",src:"art/second.png"});

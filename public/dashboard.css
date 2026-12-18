@@ -78,3 +78,101 @@
 .reborn-card [data-dashboard-edit] > :not(summary) {
   margin-block-start: .45rem;
 }
+
+.reborn-card :is([data-dashboard], .reborn-compact) button[data-sheet-breakdown] {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.65rem;
+  margin: 0;
+  padding: .05rem .2rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.15;
+  text-decoration: underline dotted;
+  text-underline-offset: .15em;
+  white-space: normal;
+}
+
+.reborn-card button[data-sheet-breakdown]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
+}
+
+.reborn-card [data-breakdown-math],
+.reborn-card [data-breakdown-review]::after {
+  display: block;
+  font-size: .72rem;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.reborn-card [data-breakdown-review]::after {
+  content: attr(data-breakdown-review);
+}
+
+.reborn-card [data-breakdown-sign="positive"] { color: var(--reborn-sheet-positive, light-dark(#24613b, #9de3ac)); }
+.reborn-card [data-breakdown-sign="negative"] { color: var(--reborn-sheet-negative, light-dark(#9e2635, #ffafa9)); }
+
+.reborn-card [data-sheet-breakdown-tip] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(20rem, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  padding: .5rem .65rem;
+  border: 1px solid var(--reborn-sheet-bubble-border, currentColor);
+  border-radius: .35rem;
+  background: var(--reborn-sheet-bubble-bg, Canvas);
+  color: var(--reborn-sheet-bubble-ink, CanvasText);
+  box-shadow: 0 .22rem .7rem #0005;
+  font: 400 .85rem/1.35 var(--font-primary, sans-serif);
+  overflow-wrap: anywhere;
+}
+
+.reborn-card [data-sheet-breakdown-tip] ul {
+  margin: .25rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reborn-card [data-sheet-breakdown-tip] li {
+  display: flex;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.reborn-card [data-sheet-breakdown-tip] li + li {
+  border-block-start: 1px dotted color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.reborn-card [data-sheet-breakdown-tip] p { margin: .2rem 0; }
+
+.reborn-card [data-sheet-defenses] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem .35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reborn-card [data-defense-badge] {
+  padding: .1rem .35rem;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: .25rem;
+  font-size: .82rem;
+}
+
+.reborn-card [data-manual-skills] [data-manual-skill] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .22rem .4rem;
+  padding-block: .2rem;
+  border-block-end: 1px dotted color-mix(in srgb, currentColor 35%, transparent);
+}

@@ -1,13 +1,22 @@
 import { character, cn, inventory, invalidateHealth, type Actor } from "../character/actor";
 import { animal, animalStats, companionHP } from "../character/companion";
-import { recoveryMax } from "../character/daily";
+import { dailyReset, manualHD, recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
 import { conTimer, timedAbilityBoosts, timerAbilityBonus, timerBoosts, timers, type Timed } from "../time/effects";
 import { afflictionStatus, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
+const needsHD=(a:Actor)=>a.type==="character" && !a.system.build && !animal(a.system) && manualHD(a.system)===null;
+export const verifyHDLabel=()=>cn()?"须由 GM 核实生命骰（HD）":"GM must verify Hit Dice (HD)";
+export function requireManualHD(a:Actor) {
+  if (!needsHD(a)) return;
+  if (typeof ui!=="undefined") ui.notifications.warn(foundry.utils.escapeHTML(`${a.name} · ${verifyHDLabel()}`));
+  throw new LabError("Manual");
+}
+
 export function profile(a:Actor,v:Vitals,additionalDrain=0,projectedBoosts?:ReturnType<typeof timerBoosts>) {
+  if (additionalDrain>0) requireManualHD(a);
   const s=a.system,link=animal(s),boosts=projectedBoosts??timedAbilityBoosts(a);
   const hero=!s.build?undefined:projectedBoosts?
     derive(s.build,{...inventory(a),boosts},s.rulings?.values):character(a);
@@ -15,7 +24,7 @@ export function profile(a:Actor,v:Vitals,additionalDrain=0,projectedBoosts?:Retu
   const base=hero?.baseScore??companion?.score??{...s.npcScores};
   if (!hero && !companion) for (const k of abilities) if (base[k]!=null) base[k]+=boosts[k];
   const con=base.con==null?null:Math.max(0,base.con-v.abilityDrain.con);
-  const hd=hero?.level??companion?.hd??s.creature?.level??s.battle?.level??0;
+  const hd=hero?.level??companion?.hd??(a.type==="character"?manualHD(s)??0:s.creature?.level??s.battle?.level??0);
   const diehard=v.survival.diehard || !!hero?.taken.includes("diehard") ||
     [...a.items??[]].some(i=>i.type==="feat" && i.system.contentId==="diehard" && i.system.enabled!==false);
   const status:ReturnType<typeof state> = hd && levelCount(v)+drainedLevels(a)+additionalDrain>=hd?"dead":state(v,con,hd,diehard,base);
@@ -30,6 +39,7 @@ export function healthState(a:Actor) {
   return profile(a,snapshot(a)).status;
 }
 export function sealDeath(a:Actor,before:Vitals,after:Vitals,incoming=0) {
+  if (levelCount(after)>levelCount(before)) requireManualHD(a);
   if (before.survival.dead || profile(a,after,incoming).status==="dead" || profile(a,before).status==="dead")
     after.survival.dead=true;
 }
@@ -62,9 +72,16 @@ export function restRisk(a:Actor,until:number) {
     })]
     .filter(r=>r.at<=until).sort((a,b)=>a.at-b.at)[0];
 }
+export function requireSettledAbilities(a:Actor,until:number) {
+  if (!timers(a).some(t=>t.end<=until && timerAbilityBonus(t))) return;
+  const note=cn()?"有属性增益已到期或将在休息期间到期。请在世界时间面板勾选「结算到期效果」并休息。":
+    "An ability bonus has expired or expires during rest. Rest with effects settlement in the world clock.";
+  ui.notifications.warn(foundry.utils.escapeHTML(`${a.name} · ${note}`));
+  throw new LabError("Blocked");
+}
 export function requireSafeParty(actors:Actor[],until:number) {
   const [first]=actors.flatMap(a=>{
-    const risk=restRisk(a,until);
+    const risk=needsHD(a)?{at:game.time.worldTime,reason:verifyHDLabel()}:restRisk(a,until);
     return risk?[{a,risk}]:[];
   }).sort((a,b)=>a.risk.at-b.risk.at);
   if (!first) return;
@@ -74,11 +91,12 @@ export function requireSafeParty(actors:Actor[],until:number) {
   throw new LabError("Blocked");
 }
 
-export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,drained:number,boost=0) {
+export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,drained:number,boost=0,type?:Actor["type"]) {
   const con=base.npcScores?.con,drain=injuries.abilityDrain?.con??0;
   const loss=damagePenalty(injuries,"con")+(con==null?Math.floor(drain/2)-boost/2:mod(con)-mod(Math.max(0,con+boost-drain)));
   const max=base.masterLink?.kind==="familiar"?base.masterLink.halfHP:base.hp.max;
-  return Math.max(1,max-5*(levelCount(injuries)+drained)-loss*(base.creature?.level??base.battle?.level??1));
+  const hd=type==="character"?manualHD(base)??0:base.creature?.level??base.battle?.level??1;
+  return Math.max(1,max-5*(levelCount(injuries)+drained)-loss*hd);
 }
 
 export function healingCap(a:Actor) {
@@ -99,7 +117,7 @@ function limits(a:Actor,v:Vitals,combat:number,boosts:ReturnType<typeof timerBoo
     return {max:Math.max(1,companionHP(link.rank,s.rulings,pet.values.hp)-5*combat),con:pet.score.con};
   }
   const base=a.toObject().system;
-  return {max:manualMax(base,v,combat,boosts.con),
+  return {max:manualMax(base,v,combat,boosts.con,a.type),
     con:base.npcScores?.con==null?null:Math.max(0,base.npcScores.con+boosts.con-v.abilityDrain.con)};
 }
 export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0,boosts=timedAbilityBoosts(a)) {
@@ -120,6 +138,7 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0,boosts
 // Overlapping casts share the first award, even if its own timer ends first.
 export function linkConHP(a:Actor,row:Timed,prior:readonly Timed[]):Timed {
   if (!conTimer(row)) return row;
+  requireManualHD(a);
   const existing=prior.find(conTimer);
   if (existing) return existing.conHP===undefined?row:{...row,conHP:existing.conHP};
   const v=snapshot(a),hp=v.hp;
@@ -132,9 +151,10 @@ export function linkConHP(a:Actor,row:Timed,prior:readonly Timed[]):Timed {
 export function syncTimerCon(a:Actor,v:Vitals,entries:readonly Timed[]) {
   const from=timedAbilityBoosts(a),to=timerBoosts(entries);
   if (from.con===to.con) return;
+  const award=timers(a).find(conTimer)?.conHP;
+  if (to.con>from.con || award===true) requireManualHD(a);
   const combat=drainedLevels(a),before=limits(a,v,combat,from),after=limits(a,v,combat,to);
   const dead=profile(a,v).status==="dead";
-  const award=timers(a).find(conTimer)?.conHP;
   const shift=!from.con || award===true?after.max-before.max:-(award??0);
   if (dead && to.con>from.con) throw new LabError("Blocked");
   const hp=v.hp;
@@ -159,17 +179,21 @@ export function timerUpdate(a:Actor,entries:Timed[],restoreStableHP?:number) {
   return {patch,verified:(current:Actor)=>current.system.hp.value===next.hp &&
     current.system.survival.stable===next.survival.stable && current.system.survival.dead===next.survival.dead};
 }
-export function restAfterExpiry(a:Actor,remaining:Timed[],care:boolean) {
+type ManualReset={end:number;last:number|null;slots:Actor["system"]["spellSlots"];pools:Actor["system"]["extensions"]["pools"]};
+export function restAfterExpiry(a:Actor,remaining:Timed[],care:boolean,manual?:ManualReset) {
+  requireManualHD(a);
   const before=snapshot(a),boosts=timerBoosts(remaining);
   syncTimerCon(a,before,remaining);
   const {hd,status}=profile(a,before,0,boosts);
   if (unsafeRest(before,status)) throw new LabError("Blocked");
   const cap=limits(a,before,drainedLevels(a),boosts).max;
-  const natural=Math.min(cap,before.hp+hd*(care?2:1));
+  const reset=manual && dailyReset(manual.end,manual.last,before.hp,{manualHD:manualHD(a.system),max:cap,care},
+    manual.slots,manual);
+  const natural=reset?.hp??Math.min(cap,before.hp+hd*(care?2:1));
   const after=structuredClone(before);
   recover(after,natural,hd,care);
   syncCon(a,before,after,0,boosts);
-  return {natural,after};
+  return {natural,after,reset};
 }
 export function restVitals(a:Actor,hp:number,care=false) {
   const before=snapshot(a),stats=profile(a,before);

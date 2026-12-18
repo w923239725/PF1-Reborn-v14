@@ -75,6 +75,9 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       masterLink:optional(),activePolymorph:optional(),
       summary:new foundry.data.fields.StringField({required:false,initial:""}),
       npcScores:new ObjectField({required:true,nullable:false,initial:{}}),
+      manualHD:new NumberField({required:true,nullable:true,integer:true,initial:null,min:1,max:100}),
+      manualSkills:new foundry.data.fields.ArrayField(new ObjectField({required:true,nullable:false,initial:{}}),
+        {required:true,nullable:false,initial:[]}),
       stature:new ObjectField({required:true,nullable:false,initial:{base:"auto",shape:"tall"}}),
       loadout:new ObjectField({required:true,nullable:false,initial:defaultLoadout}),
       spellFx:new ObjectField({required:true,nullable:false,initial:{}}),
@@ -183,7 +186,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       const neg=levelPenalty(actor);
       const enc=followerLoad(actor,body);
       const band=enc?.category??"light";
-      if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor),boosts.con);
+      if (base.hp) s.hp.max=manualMax(base,s,drainedLevels(actor),boosts.con,actor.type);
       const size=body.current.attack-body.original.attack;
       const beforeDex=oldDex==null?base.ac-(base.defenses?.flat??base.ac):mod(oldDex);
       const beforeStr=oldStr==null?0:mod(oldStr);

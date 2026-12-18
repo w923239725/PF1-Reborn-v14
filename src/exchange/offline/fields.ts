@@ -1,21 +1,12 @@
 import type { Data, LegacyActor, Snapshot } from "../contract";
 import { energyTypes } from "../../rules/mitigation";
+import { actorExtras, readNonlethal } from "../pf1-actor";
+import { legacyItem } from "../legacy-items";
+import { dict, int, list, number, object, string, type Raw } from "./primitives";
+export { dict, int, list, number, object, string, type Raw } from "./primitives";
 
-export type Raw=Record<string,unknown>;
-export const object=(v:unknown):v is Raw=>!!v && typeof v==="object" && !Array.isArray(v);
-export const dict=(v:unknown):Raw=>object(v)?v:{};
-export const list=(v:unknown):Raw[]=>Array.isArray(v)?v.filter(object):[];
-export const string=(v:unknown)=>typeof v==="string"?v.trim():"";
 export const title=(v:unknown)=>string(v).slice(0,256)||"—";
 export const system=(doc:Raw)=>dict(doc.system??doc.data);
-export function number(v:unknown) {
-  const n=typeof v==="string" && /^-?\d+(?:\.\d+)?$/.test(v.trim())?Number(v):v;
-  return typeof n==="number" && Number.isFinite(n)?n:null;
-}
-export function int(v:unknown,min=-10000000,max=1000000000) {
-  const n=number(v);
-  return n!==null && Number.isSafeInteger(n) && n>=min && n<=max?n:null;
-}
 const total=(v:unknown)=>int(object(v)?v.total??v.value:v);
 const bounded=(v:unknown,max=10000)=>int(total(v),0,max);
 
@@ -60,6 +51,17 @@ function merge(base:Raw,patch:Raw,depth=0):Raw {
   }
   return result;
 }
+function clearSkillTotals(target:Raw,patch:Raw) {
+  for (const [id,raw] of Object.entries(patch)) {
+    const fields=dict(raw),skill=dict(target[id]);
+    if (["rank","ranks","cs","ability","total","mod"].some(k=>Object.hasOwn(fields,k))) {
+      if (!Object.hasOwn(fields,"mod")) delete skill.mod;
+      if (!Object.hasOwn(fields,"total")) delete skill.total;
+    }
+    for (const key of ["subSkills","subskills"]) if (object(fields[key]))
+      clearSkillTotals(dict(skill[key]),fields[key]);
+  }
+}
 export function tokenActor(base:Raw,delta:Raw,notes:string[]) {
   const items=new Map(list(base.items).map(i=>[i._id,i]));
   for (const item of list(delta.items)) {
@@ -68,6 +70,15 @@ export function tokenActor(base:Raw,delta:Raw,notes:string[]) {
   }
   if (list(delta.items).length || list(delta.effects).length) notes.push("独立物品与效果差异仅供核对，未改动原型或启用旧效果");
   const override=system(delta),merged=merge(system(base),override);
+  clearSkillTotals(dict(merged.skills),dict(override.skills));
+  // A token changing a stored score does not inherit the prototype's prepared total.
+  for (const group of ["abilities","attributes"]) {
+    const patch=dict(override[group]);
+    for (const key of group==="abilities"?["str","dex","con","int","wis","cha"]:["bab","cmb","hd"]) {
+      const value=dict(patch[key]);
+      if (Object.hasOwn(value,"value") && !Object.hasOwn(value,"total")) delete dict(dict(merged[group])[key]).total;
+    }
+  }
   // A prepared SR total is not evidence for a new formula/value in a token.
   for (const [s,d] of [[merged,override],...["attributes","battle","traits","defenses"].map(k=>[dict(merged[k]),dict(override[k])])]) {
     const sr=dict(d.sr);
@@ -121,7 +132,7 @@ export function actorData(doc:Raw,notes:string[],delta?:{base:Raw;change:Raw}):L
   const override=delta?health(system(delta.change)):{};
   const hp=delta?{...inherited,...override}:inherited;
   const saves=dict(att.savingThrows??att.saves??s.saves),ab=dict(s.abilities),money=dict(s.currency??s.wallet);
-  const ability=(key:string)=>int(dict(ab[key]).value??ab[key]);
+  const ability=(key:string)=>total(ab[key]);
   const attributes={str:ability("str"),dex:ability("dex"),con:ability("con"),int:ability("int"),wis:ability("wis"),cha:ability("cha")};
   const coin=(key:string)=>int(money[key],0);
   const pp=coin("pp"),gp=coin("gp"),sp=coin("sp"),cp=coin("cp");
@@ -143,10 +154,11 @@ export function actorData(doc:Raw,notes:string[],delta?:{base:Raw;change:Raw}):L
   const current=Object.hasOwn(override,"value")?currentHP({...override,max:hp.max}):currentHP(inherited);
   const speed=dict(att.speed).land??att.speed??s.speed;
   const stats:Snapshot={
-    hp:current,max:max!==null && max>0?max:null,temp:int(hp.temp,0),nonlethal:int(hp.nonlethal,0),
+    hp:current,max:max!==null && max>0?max:null,temp:int(hp.temp,0),nonlethal:delta?
+      readNonlethal(system(delta.change))??readNonlethal(system(delta.base)):readNonlethal(s),
     ac:total(ac.normal??att.ac??s.ac),touch:total(ac.touch),flat:total(ac.flatFooted??ac.flat),
-    cmd:total(att.cmd??s.cmd),fort:total(saves.fort??saves.fortitude),ref:total(saves.ref??saves.reflex),
-    will:total(saves.will),bab:total(att.bab),init:total(att.init??att.initiative??s.initiative),
+    cmd:total(att.cmd??s.cmd),cmb:total(att.cmb??s.cmb),fort:total(saves.fort??saves.fortitude),ref:total(saves.ref??saves.reflex),
+    will:total(saves.will),bab:total(att.bab??s.bab),init:total(att.init??att.initiative??s.initiative),
     speed:total(speed)??int(dict(speed).base,0),slots,
     wealth:pp===null||gp===null||sp===null||cp===null?null:int(pp*1000+gp*100+sp*10+cp)
   };
@@ -158,17 +170,16 @@ export function actorData(doc:Raw,notes:string[],delta?:{base:Raw;change:Raw}):L
   if (current===null || stats.max===null) notes.push(`生命待审：存储值 ${value??"?"}，上限 ${max??"?"}，基础 ${base??"?"}，偏移 ${offset??"?"}；不把偏移当生命`);
   if (dict(speed).base!=null && dict(speed).total==null) notes.push("速度仅有基础值，未计装备等修正");
   if (object(att.init) && att.init.total==null) notes.push("先攻仅有存储字段，可能不含敏捷和专长，需核对");
-  if (items.some(i=>i.type==="attack")) notes.push("独立攻击项仅归档，未把物品攻击加值当作总命中");
-  return {attributes,wallet:{pp,gp,sp,cp},stats,classes,offline,
+  if (items.some(i=>i.type==="attack")) notes.push("仅转换可核实的攻击参数；物品加值不代表总命中");
+  return {attributes,wallet:{pp,gp,sp,cp},stats,classes,offline,...actorExtras(s,notes),
     race:string(items.find(i=>i.type==="race")?.name??dict(s.details).race).slice(0,512)};
 }
 
 export function itemData(doc:Raw,notes:string[]):NonNullable<Data["item"]> {
   const s=system(doc),prep=dict(s.preparation);
   const weight=number(dict(s.weight).value??s.weight);
-  const actions=list(s.actions);
-  if (actions.length || s.actionType) notes.push(`动作 ${actions.length||1} 项仅归档，未执行公式`);
+  const legacy=legacyItem(doc,s,notes);
   if (list(s.scriptCalls).length) notes.push("物品脚本已隔离");
-  return {count:int(s.quantity,0),weight:weight!==null && weight>=0 && weight<=1000000?weight:null,
+  return {...(legacy && {legacy}),count:int(s.quantity,0),weight:weight!==null && weight>=0 && weight<=1000000?weight:null,
     equipped:s.equipped===true,book:string(s.spellbook),level:int(s.level),prepared:int(prep.maxAmount),remaining:int(prep.preparedAmount)};
 }

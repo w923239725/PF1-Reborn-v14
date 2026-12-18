@@ -1,11 +1,15 @@
-import { download, groups, makeZip, onlineExporter, validReference } from "./contract";
+import { groups, onlineExporter, validReference } from "./contract";
 import type { Data, LegacyActor, Snapshot } from "./contract";
-import { collectMedia, normalizeMedia } from "./media";
-import { prototypeVisual, sceneVisual, texture } from "./visual";
-import { mediaPlan, mediaSummary } from "./media-plan";
+import { normalizeMedia, prepareExportMedia } from "./media";
+import { prototypeVisual, texture } from "./visual";
+import { planBundle } from "./bundle";
+import { confirmExport, downloadExport, exportChinese, exportOptions, reviewExport } from "./export-ui";
 import { textResult } from "./offline/generations";
 import { actorCore, isSpecialActor, tokenCore } from "./core";
-import { spellResistanceSource, system as legacySystem, tokenActor, tokenHealthFields, unidentifiedShell } from "./offline/fields";
+import { int as legacyInt, spellResistanceSource, system as legacySystem, tokenActor, tokenHealthFields, unidentifiedShell } from "./offline/fields";
+import { actorExtras, actorOverrides, readNonlethal } from "./pf1-actor";
+import { legacyItem } from "./legacy-items";
+import { exportScene } from "./scene-map";
 
 type Group = typeof groups[number];
 type Dict = Record<string,unknown>;
@@ -14,7 +18,7 @@ interface LegacyDocument {
   actor?:LegacyDocument; items?:Iterable<LegacyDocument>; tokens?:Iterable<LegacyDocument>;
   pages?:Iterable<LegacyDocument>; results?:Iterable<LegacyDocument>; sounds?:Iterable<LegacyDocument>;
   author?:{name:string}; rolls?:{formula:string;total:number}[];
-  folder?:LegacyDocument; toObject():Dict;
+  folder?:LegacyDocument; dimensions?:unknown; toObject():Dict;
 }
 interface Pack {
   collection:string; documentName:string; title:string; metadata:{packageType:string};
@@ -22,16 +26,13 @@ interface Pack {
 }
 declare const game:{
   user:{isGM:boolean}; version:string; system:{id:string;version:string}; world:{id:string};
+  i18n?:{lang:string};
   packs:Iterable<Pack>;modules:Iterable<{id:string;version:string;active:boolean}>;
   folders:Iterable<LegacyDocument>; actors:Iterable<LegacyDocument> & {get?(id:string):LegacyDocument|undefined};items:Iterable<LegacyDocument>;
   scenes:Iterable<LegacyDocument>;journal:Iterable<LegacyDocument>;tables:Iterable<LegacyDocument>;
   playlists:Iterable<LegacyDocument>;messages:Iterable<LegacyDocument>;macros:Iterable<LegacyDocument>;
 };
 declare const Hooks:{on(name:string,fn:(app:unknown,html:HTMLElement)=>void):void};
-const labels = {folders:"目录 / Folders",actors:"角色与随身物品 / Actors",items:"世界物品 / Items",
-  scenes:"场景与独立棋子 / Scenes",journals:"日志 / Journals",tables:"滚动表 / Tables",
-  playlists:"播放列表 / Playlists",packs:"世界自建合集 / World packs",chat:"公开聊天 / Public chat",
-  archive:"宏与模块隔离说明 / Archive notes"};
 const record = (x:unknown):Dict=>x && typeof x==="object" && !Array.isArray(x)?Object.fromEntries(Object.entries(x)):{};
 const str = (x:unknown)=>typeof x==="string"?x:"";
 const num = (x:unknown)=>typeof x==="number" && Number.isFinite(x)?x:null;
@@ -43,14 +44,18 @@ function localGM() {
   }
 }
 
-function actorSnapshot(doc:LegacyDocument):LegacyActor {
+function actorSnapshot(doc:LegacyDocument,notes:string[]):LegacyActor {
   const s = record(doc.system), att=record(s.attributes), hp=record(att.hp), ac=record(att.ac), saves=record(att.savingThrows);
-  const total = (o:unknown)=>int(record(o).total);
+  const total = (o:unknown)=>legacyInt(record(o).total)??legacyInt(o);
   const items = Array.from(doc.items??[]);
   const wallet = record(s.currency);
   const pp=int(wallet.pp),gp=int(wallet.gp),sp=int(wallet.sp),cp=int(wallet.cp);
   const attributes = record(s.abilities);
-  const ability = (k:string)=>int(record(attributes[k]).value);
+  const ability = (k:string)=>{
+    const source=record(attributes[k]);
+    return legacyInt(source.total)??legacyInt(source.value)??legacyInt(attributes[k]);
+  };
+  const nonlethal=readNonlethal(s);
   const slots:Snapshot["slots"] = [];
   const books = record(record(att.spells).spellbooks);
   for (const [book,b] of Object.entries(books)) {
@@ -62,11 +67,12 @@ function actorSnapshot(doc:LegacyDocument):LegacyActor {
       if (min || max || job) slots.push({book,job,level:Number(level[1]),min,max,cl:total(row.cl)});
     }
   }
-  return {attributes:{str:ability("str"),dex:ability("dex"),con:ability("con"),int:ability("int"),wis:ability("wis"),cha:ability("cha")},
+  return {...actorExtras(s,notes),
+    attributes:{str:ability("str"),dex:ability("dex"),con:ability("con"),int:ability("int"),wis:ability("wis"),cha:ability("cha")},
     race:items.find(i=>i.type==="race")?.name??"",wallet:{pp,gp,sp,cp},
-    classes:items.filter(i=>i.type==="class").map(i=>({name:i.name,level:int(record(i.system).level),hp:int(record(i.system).hp)})),
-    stats:{hp:int(hp.value),max:int(hp.max),temp:int(hp.temp),nonlethal:int(hp.nonlethal),ac:total(ac.normal),touch:total(ac.touch),
-      flat:total(ac.flatFooted),cmd:total(att.cmd),fort:total(saves.fort),ref:total(saves.ref),will:total(saves.will),
+    classes:items.filter(i=>i.type==="class").map(i=>({name:i.name,level:int(record(i.system).level??record(i.system).levels),hp:int(record(i.system).hp)})),
+    stats:{hp:int(hp.value),max:int(hp.max),temp:int(hp.temp),nonlethal,ac:total(ac.normal),touch:total(ac.touch),
+      flat:total(ac.flatFooted),cmd:total(att.cmd),cmb:total(att.cmb),fort:total(saves.fort),ref:total(saves.ref),will:total(saves.will),
       bab:total(att.bab),init:total(att.init),speed:total(record(att.speed).land),slots,
       wealth:pp===null||gp===null||sp===null||cp===null?null:pp*1000+gp*100+sp*10+cp}};
 }
@@ -138,7 +144,7 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
     case "Folder":
       row.kind=kind;row.subtype=str(raw.type);break;
     case "Actor":
-      row.kind=kind;row.actor=actorSnapshot(doc);row.img=mediaPath(raw.img);
+      row.kind=kind;row.actor=actorSnapshot(doc,row.notes);row.img=mediaPath(raw.img);
       row.core=actorCore(coreSource(doc,raw),"pf1",row.notes);
       if (raw.prototypeToken) row.actor.prototype=prototypeVisual(raw.prototypeToken,mediaPath);
       row.body=plain(record(record(system.details).biography).value,media,row.notes);
@@ -150,56 +156,47 @@ export function snapshot(doc:LegacyDocument,group:Group,media:Set<string>,pack?:
       const weight=num(system.weight)??num(record(system.weight).value);
       if (weight!==null && (weight<0 || weight>1000000)) row.notes.push("重量超出支持范围");
       row.item={count:int(system.quantity),weight:weight!==null && weight>=0 && weight<=1000000?weight:null,equipped:system.equipped===true,
-        book:str(system.spellbook),level:int(system.level),prepared:int(prep.maxAmount),remaining:int(prep.preparedAmount)};
+        book:str(system.spellbook),level:int(system.level),prepared:int(prep.maxAmount),remaining:int(prep.preparedAmount),
+        legacy:legacyItem({...raw,name:doc.name,type:doc.type},system,row.notes)};
       const ref=str(record(raw._stats).compendiumSource);
       if (ref) row.links.push(ref);
-      if (Array.isArray(system.actions) && system.actions.length) row.notes.push(`自定义动作未启用: ${system.actions.length}`);
       break;
     }
     case "Scene": {
       row.kind=kind;row.img=mediaPath(record(raw.background).src);
-      const grid=record(raw.grid);
-      row.scene={width:Number(raw.width),height:Number(raw.height),padding:Number(raw.padding),grid:Number(grid.size),
-        distance:Number(grid.distance),units:str(grid.units),gridType:Number(grid.type),walls:[],
-        ...sceneVisual(raw,mediaPath,row.notes)};
-      for (const w of Array.isArray(raw.walls)?raw.walls:[]) {
-        const c=record(w).c;
-        if (Array.isArray(c) && c.length===4 && c.every(Number.isSafeInteger)) row.scene.walls.push([c[0],c[1],c[2],c[3]]);
-      }
-      for (const field of ["drawings","regions","lights","notes","templates","sounds","walls"]) {
-        const values=raw[field];
-        if (Array.isArray(values) && values.length) row.notes.push(`${field}: ${values.length}（几何/行为需核对）`);
-      }
+      row.scene=exportScene(raw,doc.dimensions,row.notes,mediaPath);
       for (const token of doc.tokens??[]) children.push(...snapshot(token,group,media,pack,doc.uuid));
       break;
     }
     case "Token": {
       const change=record(raw.delta??raw.actorDelta??raw.actorData);
+      const override=legacySystem(change);
+      const keys=Object.keys(override);
       row.kind=kind;row.img=mediaPath(record(raw.texture).src);
       row.token={actor:raw.actorId?`Actor.${raw.actorId}`:null,linked:raw.actorLink===true,hidden:raw.hidden===true,texture:texture(raw.texture),
         x:Number(raw.x),y:Number(raw.y),width:Number(raw.width),height:Number(raw.height),
         elevation:Number(raw.elevation),disposition:Number(raw.disposition),
-        changed:Object.keys(legacySystem(change)).filter(k=>!/^hp\.(?:value|max|temp)$/.test(k))};
+        changed:keys.filter(k=>!/^hp\.(?:value|max|temp)$/.test(k))};
       if (doc.actor && !row.token.linked) {
-        row.actor=actorSnapshot(doc.actor);
         const base=raw.actorId && typeof game!=="undefined"?game.actors?.get?.(str(raw.actorId)):undefined;
-        if (base) {
-          const source=coreSource(base);
-          if (isSpecialActor(source)) {
-            delete row.actor;
-            if (row.token.changed.length) row.notes.push("战利品容器和危害的棋子不恢复独立角色差异");
-          } else {
-            if (row.token.changed.length) {
-              const override=legacySystem(change);
-              const merged=tokenActor(source,{system:override},row.notes);
-              const changedSR=spellResistanceSource(override)!==undefined;
-              row.core=tokenCore(source,changedSR?coreSource(doc.actor,merged,true):merged,"pf1",row.notes);
-            }
-            // Online records cannot carry the offline hpFields field.
-            if (row.core || actorCore(source,"pf1",[]))
-              row.token.changed.push(...tokenHealthFields(change).map(k=>`hp.${k}`));
+        const source=base?coreSource(base):undefined;
+        if (source && isSpecialActor(source)) {
+          if (row.token.changed.length) row.notes.push("战利品容器和危害的棋子不恢复独立角色差异");
+        } else {
+          row.actor=actorSnapshot(doc.actor,row.notes);
+          row.token.overrides=actorOverrides(override);
+          if (row.token.changed.length && source) {
+            const merged=tokenActor(source,{system:override},row.notes);
+            const changedSR=spellResistanceSource(override)!==undefined;
+            row.core=tokenCore(source,changedSR?coreSource(doc.actor,merged,true):merged,"pf1",row.notes);
+          } else if (row.token.changed.length) {
+            row.notes.push("无可核验原型；未转换独立核心差异");
           }
-        } else if (row.token.changed.length) row.notes.push("无可核验原型；未转换独立核心差异");
+        }
+        row.token.changed.push(...new Set([
+          ...tokenHealthFields(change).map(k=>`hp.${k}`),
+          ...keys.filter(k=>/^(?:attributes\.)?hp\.(?:value|max|temp)$/.test(k)).map(k=>k.replace(/^attributes\./,""))
+        ]));
       }
       if (row.token.actor) row.links.push(row.token.actor);
       for (const field of ["items","effects","flags"]) {
@@ -273,8 +270,9 @@ function chat(doc:LegacyDocument,privateOK:boolean):Data[] {
       rolls:Array.from(doc.rolls??[],r=>`${r.formula} = ${r.total}`.slice(0,512))}}];
 }
 
-async function exportWorld(selected:Group[],privateOK:boolean,include:boolean) {
+async function exportWorld(selected:Group[],privateOK:boolean,include:boolean,zh:boolean) {
   localGM();
+  ui.notifications.info(zh?"正在估算导出内容与媒体…":"Checking export data and media…");
   const mediaPaths=new Set<string>();
   const rows:Data[]=[];
   for (const group of selected) {
@@ -299,54 +297,61 @@ async function exportWorld(selected:Group[],privateOK:boolean,include:boolean) {
   }
   const priority=new Set(rows.flatMap(r=>r.kind==="Actor"?[r.img,r.actor?.prototype?.src]:r.kind==="Token"?[r.img]:[])
     .filter((v):v is string=>!!v));
-  const {media,files} = await collectMedia([...priority,...mediaPaths],include,async size=>
-    !!await confirm(`确认仅打包自建或获授权的文件？优先头像与棋子，本次最多 ${(size/1048576).toFixed(2)} MiB；其余按清单复制。`));
   localGM();
-  if (media.length && !await foundry.applications.api.DialogV2.confirm({window:{title:"媒体估算 / Media estimate"},
-    content:mediaSummary(media),rejectClose:false})) return;
-  localGM();
-  const zip = await makeZip({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
+  const {media,read}=await prepareExportMedia([...priority,...mediaPaths],include);
+  const plan=await planBundle({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
     exporter:onlineExporter,sourceFormat:"v13-exporter",sourceSystem:"pf1",importMode:"pf1-native",
-    world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,files);
+    world:game.world.id,created:new Date().toISOString(),groups:selected,modules,media,whispers:privateOK},rows,async key=>{
+      localGM();
+      return read(key);
+    });
   localGM();
-  const filename=`pf1-${Date.now()}`;
-  download(`${filename}.zip`,zip);
-  if (media.length) download(`${filename}-media.txt`,mediaPlan(media));
-  ui.notifications.info(`ZIP · ${rows.length} 条 / ${media.filter(m=>m.included).length} 媒体 / ${media.filter(m=>m.issue).length} 待核对`);
-  if (include && media.some(m=>!m.included && m.issue.includes("单独复制"))) ui.notifications.warn("部分媒体未打包，请按清单单独复制本地资源目录。");
+  if (!await reviewExport(zh,media,plan,include)) return;
+  localGM();
+  if (!await downloadExport(zh,plan,`pf1-${Date.now()}`,media,localGM)) {
+    ui.notifications.warn(zh?"导出已取消。未下载全部卷，现有文件无法用于完整导入。":
+      "Export canceled. The volumes already downloaded are not a complete import.");
+    return;
+  }
+  ui.notifications.info(zh?`已请求下载 ${plan.count} 卷，共 ${rows.length} 条记录。`:
+    `Download requested for ${plan.count} ZIP volume(s) with ${rows.length} records.`);
 }
 
-const confirm = (content:string)=>foundry.applications.api.DialogV2.confirm({
-  window:{title:"PF1 · 只读导出 / Export"},content:`<p>${content}</p>`,rejectClose:false
-});
-async function panel() {
+async function panel(zh:boolean) {
   localGM();
   const data=await foundry.applications.api.DialogV2.input({window:{title:"PF1 11.11 → Reborn · ZIP"},
-    content:`<div style="display:grid;gap:5px;max-height:60vh;overflow:auto">
-      <select name="mode"><option value="all">一键全选整世界 / Entire world</option><option value="some">仅勾选项 / Selection</option></select>
-      ${groups.map(k=>`<label><input type="checkbox" name="${k}">${labels[k]}</label>`).join("")}
-      <hr><select name="media"><option value="light">A · 轻量 ZIP + 本地媒体清单（大服推荐） / Data and checklist</option>
-      <option value="bundle">B · 优先打包头像和棋子 / Bundle media, portraits first</option></select>
-      <label><input type="checkbox" name="private">另含私聊、暗骰归档（需再次确认）/ Private history</label>
-      <small>全选默认不含私聊和媒体。模式 B 每件 30 MiB、合计 85 MiB；内置、SVG 和超限文件仅引用。清单仅供本地 GM，不要分享。浏览器请允许连续下载。只搬迁有权使用的文件。</small></div>`,
-    ok:{label:"生成 ZIP / Export"},rejectClose:false});
+    content:exportOptions(zh),ok:{label:zh?"查看估算":"Review estimate"},rejectClose:false});
   if (!data) return;
   const selected=groups.filter(k=>data.mode==="all"||data[k]===true);
-  if (!selected.length) throw new Error("请至少选择一个类别");
+  if (!selected.length) {
+    ui.notifications.warn(zh?"请至少选择一个类别。":"Select at least one category.");
+    return;
+  }
   const privateOK = data.private===true && selected.includes("chat");
-  if (privateOK && !await confirm("ZIP 里会包含明文私聊及暗骰。仅供受信任 GM 本地保管，禁止分享。确认继续？")) return;
-  await exportWorld(selected,privateOK,data.media==="bundle");
+  if (privateOK && !await confirmExport(zh,zh?"私密聊天确认":"Private chat confirmation",zh?
+    "<p>ZIP 会包含明文私聊及暗骰。仅供受信任的 GM 本地保管，禁止分享。确认继续？</p>":
+    "<p>The ZIP will contain whispers and blind rolls in plain text. Keep it private to the trusted GM. Continue?</p>",
+    zh?"确认导出私聊":"Confirm private export")) return;
+  await exportWorld(selected,privateOK,data.media==="bundle",zh);
 }
+let exporting=false;
 function install(_:unknown,html:HTMLElement) {
   if (!game.user.isGM || !(html instanceof HTMLElement) || html.querySelector("[data-pf1-export]")) return;
+  const zh=exportChinese(game.i18n?.lang);
   const button=document.createElement("button");
   button.type="button";button.dataset.pf1Export="zip";
-  button.textContent="导出 PF1 迁移包 / Export ZIP";
+  button.textContent=zh?"导出 PF1 迁移包":"Export PF1 migration ZIP";
   button.onclick=async()=>{
+    if (exporting) return;
+    exporting=true;
     button.disabled=true;
-    try { await panel(); }
-    catch (error) { console.error("PF1 export",error); ui.notifications.error("未导出。请确认版本、类别及大小；超大媒体请单独复制。"); }
-    finally {button.disabled=false;}
+    try { await panel(zh); }
+    catch (error) {
+      console.error("PF1 export",error);
+      ui.notifications.error(zh?"未完成导出。请检查权限、版本和文件是否发生变化，并重新导出。不要混用不同批次的分卷。":
+        "Export did not finish. Check permissions, versions, and changed files, then start a new export. Do not mix volumes from different exports.");
+    }
+    finally {exporting=false;button.disabled=false;}
   };
   (html.querySelector(".directory-header")??html.querySelector(".settings-sidebar")??html).prepend(button);
 }

@@ -4,6 +4,7 @@ import { dict, int, type Raw } from "./fields";
 
 type Scene=NonNullable<Data["scene"]>;
 type Shape=NonNullable<Scene["regions"]>[number]["shapes"][number];
+type LevelTexture=NonNullable<NonNullable<Scene["levels"]>[number]["textures"]>;
 type Point={x:number;y:number};
 const zero:Point={x:0,y:0};
 export const finite=(v:unknown)=>typeof v==="number" && Number.isFinite(v)?v:undefined;
@@ -16,9 +17,29 @@ export function rotation(v:number) {
   return n<0?n+360:n||0;
 }
 
+// Keep reciprocal multiplication: division rounds differently at some exact cell boundaries.
+export function gridPadding(width:number,height:number,padding:number,size:number,type:number,legacyHex=false):Point {
+  const hex=type>=2 && !legacyHex,columns=type>=4;
+  const stride=hex ? .75*(2*size/Math.sqrt(3)) : size;
+  const dx=hex && columns?stride:size,dy=hex && !columns?stride:size;
+  let x=Math.ceil(padding*width*(1/dx))*dx,y=Math.ceil(padding*height*(1/dy))*dy;
+  if (hex && Math.round(columns?x/dx:y/dy)%2!==0) {
+    if (columns) y+=size/2;
+    else x+=size/2;
+  }
+  return {x,y};
+}
+
 export function levelTexture(raw:Raw) {
   const offsetX=int(raw.offsetX),offsetY=int(raw.offsetY);
   return {...texture(raw),...(offsetX!==null && {offsetX}),...(offsetY!==null && {offsetY})};
+}
+
+export function withSceneTextureOffset(scene:Scene,textures?:LevelTexture):LevelTexture|undefined {
+  const x=scene.offsetX,y=scene.offsetY;
+  if (x===undefined && y===undefined) return textures;
+  return {...textures,scaleX:textures?.scaleX??1,scaleY:textures?.scaleY??1,
+    ...(x!==undefined && {offsetX:Math.round(x)}),...(y!==undefined && {offsetY:Math.round(y)})};
 }
 
 function moved(x:unknown,y:unknown,offset:Point):Point|undefined {
@@ -85,14 +106,16 @@ export function regionShape(raw:Raw,offset=zero):Shape|undefined {
 export function nativeGeometry(scene:Scene,resolve:(path:string|undefined)=>string|undefined,offset:Point,
   rootBackground?:string):{levels?:object[];regions?:object[]} {
   const initial=scene.initialLevel??scene.levels?.[0]._id;
-  const levels=scene.levels?.map(({_id,name,elevation,sort,background,foreground,fog,textures,visibleLevels})=>{
+  const levels=scene.levels?.map(({_id,name,elevation,sort,background,foreground,fog,textures,visibleLevels},i)=>{
     const inherit=_id===initial;
     const bg=background?resolve(background):inherit?rootBackground:undefined;
     const fg=resolve(foreground??(inherit?scene.foreground:undefined)),overlay=fog?resolve(fog):undefined;
-    const transform=textures??(inherit?scene.textures:undefined);
+    const stored=textures??(inherit?scene.textures:undefined);
+    const base=stored && levelTexture(stored);
+    const transform=i===0?withSceneTextureOffset(scene,base):base;
     return {_id,name,elevation:{bottom:elevation.bottom,top:elevation.top},...(sort!==undefined && {sort}),
       ...(bg && {background:{src:bg}}),...(fg && {foreground:{src:fg}}),...(overlay && {fog:{src:overlay}}),
-      ...(transform && {textures:levelTexture(transform)}),...(visibleLevels && {visibility:{levels:[...visibleLevels]}})};
+      ...(transform && {textures:transform}),...(visibleLevels && {visibility:{levels:[...visibleLevels]}})};
   });
   const regions=scene.regions?.map(({name,color,visibility,hidden,levels,elevation,shapes})=>({
     name,...(color!==undefined && {color}),...(visibility!==undefined && {visibility}),...(hidden!==undefined && {hidden}),
