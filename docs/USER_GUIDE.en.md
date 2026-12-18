@@ -185,7 +185,7 @@ Reaction alerts offer Off, a HUD highlight and local chat reminder (default), or
 ### 4.1 Configuring Spellbooks & Slots
 1. Open a character sheet → expand **“Spells”** → click **“Spellbook and preparation”**, then choose class and spell level.
 2. **Prepared Casters** (Wizards first check spells inscribed in their book; Clerics/Druids/Paladins/Rangers prepare directly): Enter daily copies up to capacity; domain/specialist restricted slots are chosen separately.
-3. **Spontaneous Casters** (Bards / Sorcerers): Check known spells; slots are shared per level.
+3. **Spontaneous Casters** (Bards / Sorcerers): Select known spells in each class's spellbook. Known spells of the same level share daily uses only within that book, never across classes. For example, casting a 1st-level bard spell does not spend a multiclass character's 1st-level sorcerer slot.
 4. Once a slot of a level is spent, that level locks until daily rest refreshes it (0-level cantrips never lock).
 
 ### 4.2 Casting, Metamagic & Native Region Auras

@@ -3,8 +3,10 @@ import { dirname, resolve } from "node:path";
 import { marked } from "marked";
 import ts from "typescript";
 import { afterEach, expect, it, vi } from "vitest";
+import { preset } from "../src/economy/shop/config";
 import { stages } from "../src/lifecycle";
-import { currentTheme } from "../src/sdk/skin";
+import { initPanels } from "../src/sdk/display";
+import { applyTheme, currentTheme } from "../src/sdk/skin";
 
 const text = file => readFileSync(file, "utf8");
 const system = JSON.parse(text("public/system.json"));
@@ -46,21 +48,59 @@ function signatures() {
 const expected = signatures();
 afterEach(() => vi.unstubAllGlobals());
 
+async function host(mod) {
+  const hooks = new Map();
+  vi.stubGlobal("Hooks", {
+    on(name, fn) {
+      if (!hooks.has(name)) hooks.set(name, []);
+      hooks.get(name).push(fn);
+    },
+    once:vi.fn()
+  });
+  const user = {id:"observer", isGM:false};
+  const settings = {theme:mod && `${mod.id}--lake`, economy:true, externalTrade:false};
+  vi.stubGlobal("game", {system:{id:system.id}, modules:new Map(mod ? [[mod.id, mod]] : []),
+    user, users:new Map([[user.id, user]]), i18n:{lang:"en", localize:key => key},
+    settings:{register:vi.fn(), get:(_, key) => settings[key]}});
+  vi.stubGlobal("foundry", {documents:{Combat:class {}}});
+  const {initIntegrations} = await import("../src/integrations");
+  initIntegrations();
+  initPanels();
+  return (name, ...args) => {
+    for (const fn of hooks.get(name) ?? []) fn(...args);
+  };
+}
+
+function card() {
+  const css = new Map(), children = new Set();
+  const root = {
+    dataset:{}, isConnected:true,
+    style:{setProperty:(key, value) => css.set(key, value), removeProperty:key => css.delete(key)},
+    ownerDocument:{createElement:() => ({
+      dataset:{},
+      attachShadow({mode}) {
+        expect(mode).toBe("closed");
+        this.lines = [];
+        const lines = this.lines;
+        return {append:row => lines.push(row.textContent), get childElementCount() {return lines.length;}};
+      },
+      remove() {children.delete(this);}
+    })},
+    append:node => children.add(node),
+    querySelector:selector => selector === "[data-reborn-panels]" ?
+      [...children].find(node => node.dataset.rebornPanels !== undefined) : null
+  };
+  const html = {querySelector:selector => selector === ".reborn-card" ? root : null};
+  const sheet = {actor:{type:"npc", visible:true, testUserPermission:(_, level) => level === "OBSERVER"}};
+  return {root, html, sheet, children, css};
+}
+
 it.each(manuals)("N06: %s matches the published API and runs and unloads its actual example", async file => {
   const markdown = text(file);
   const tokens = marked.lexer(markdown);
   const [manifest, script] = tokens.filter(token => token.type === "code");
   const mod = {...JSON.parse(manifest.text), active:true};
-  const ready = [];
-  vi.stubGlobal("Hooks", {on:vi.fn(), once:(name, fn) => {
-    expect(name).toBe("ready");
-    ready.push(fn);
-  }});
-  vi.stubGlobal("game", {system:{id:system.id}, modules:new Map([[mod.id, mod]]),
-    settings:{register:vi.fn(), get:(_, key) => key === "theme" ? `${mod.id}--lake` : undefined}});
-  vi.stubGlobal("foundry", {documents:{Combat:class {}}});
-  const {initIntegrations} = await import("../src/integrations");
-  initIntegrations();
+  const fire = await host(mod);
   const api = game.system.api.v1;
   expect(Object.isFrozen(api)).toBe(true);
   expect(api.version).toBe(1);
@@ -86,16 +126,60 @@ it.each(manuals)("N06: %s matches the published API and runs and unloads its act
   expect(currentTheme()).toBe("fantasy");
   const url = `data:text/javascript,${encodeURIComponent(script.text)}#${file}`;
   await import(/* @vite-ignore */ url);
-  expect(ready).toHaveLength(1);
+  expect(Hooks.once).toHaveBeenCalledExactlyOnceWith("ready", expect.any(Function));
+  const start = Hooks.once.mock.calls[0][1];
+  const {root, html, sheet, children, css} = card();
   try {
-    ready[0]();
-    expect(currentTheme()).toBe("reborn-notes--lake");
-    mod.api.stop();
-    mod.api.stop();
-    expect(currentTheme()).toBe("fantasy");
-    ready[0](); // A leaked panel would reject its duplicate ID.
-    expect(currentTheme()).toBe("reborn-notes--lake");
+    for (const [lang, line] of [["cn", "卡片类型: npc"], ["en", "Sheet type: npc"]]) {
+      start();
+      game.i18n.lang = lang;
+      fire("renderCreatureSheet", sheet, html);
+      applyTheme(root);
+      expect(children.size).toBe(1);
+      expect(root.querySelector("[data-reborn-panels]").lines).toEqual([line]);
+      expect(root.dataset.pf1Theme).toBe("reborn-notes--lake");
+      expect(Object.fromEntries(css)).toEqual({"--pf1-theme-accent":"#087f8c", "--pf1-theme-accent-text":"#ffffff"});
+      for (let attempt = 0; attempt < 2; attempt++) {
+        mod.api.stop();
+        expect(children.size).toBe(0);
+        expect(css.size).toBe(0);
+        expect(root.dataset.pf1CustomTheme).toBeUndefined();
+        expect(root.dataset.pf1Theme).toBe("fantasy");
+        expect(currentTheme()).toBe("fantasy");
+      }
+    }
   } finally {
     mod.api?.stop();
+    fire("closeApplicationV2", sheet);
   }
+});
+
+it("quotes through api.v1 with distinct frozen physical and virtual revision contracts", async () => {
+  await host();
+  const api = game.system.api.v1;
+  const id = n => String(n).padStart(16, "0");
+  const visible = {visible:true, testUserPermission:() => true};
+  const item = {...visible, id:id(1), name:"Bag", type:"gear", system:{quantity:3, price:125},
+    _stats:{modifiedTime:52}, getFlag:() => undefined};
+  const buyer = {...visible, id:id(2), type:"character", system:{wallet:{pp:0, gp:100, sp:0, cp:0}}};
+  const shop = {...visible, id:id(3), type:"npc", system:{venue:"shop"}, items:new Map([[item.id,item]])};
+  const config = preset("smallTown", id(5));
+  const market = {...visible, id:id(4), type:"npc", system:{venue:"market"},
+    getFlag:(_, key) => key === "virtualShop" ? config : undefined};
+  Object.assign(game, {scenes:[], combats:[], actors:new Map([buyer, shop, market].map(a => [a.id,a])),
+    packs:new Map([["pf1-reborn.content", {...visible, documentName:"Item"}]])});
+
+  const transfer = {shop:shop.id, buyer:buyer.id, item:item.id, quantity:2};
+  const physical = api.quoteTransfer(transfer);
+  expect(Object.isFrozen(physical)).toBe(true);
+  expect(physical).toEqual({...transfer, name:item.name, stock:3, price:250, revision:52});
+  expect(Number.isSafeInteger(physical.revision)).toBe(true);
+
+  const order = {shop:market.id, buyer:buyer.id, key:"gear-backpack", action:"buy", quantity:2};
+  const pending = api.quoteVirtualShop(order);
+  expect(pending).toBeInstanceOf(Promise);
+  const virtual = await pending;
+  expect(Object.isFrozen(virtual)).toBe(true);
+  expect(virtual).toEqual({...order, name:expect.any(String), cycle:config.cycle, readOnly:false,
+    revision:expect.stringMatching(/^[0-9a-f]{64}$/), unit:expect.any(Number), price:virtual.unit * order.quantity});
 });

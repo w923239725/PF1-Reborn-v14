@@ -95,7 +95,7 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 
 | 功能 / Feature | 用途 / Purpose | 归属与权限 / Scope & access | 入口 / How to open |
 |---|---|---|---|
-| 法术书 / Spellbooks | 七类书，0–9 环；容量、已知、准备、特殊槽、已用；诗人和术士同环共享 / Seven books, levels 0–9; capacity, known, prepared, restricted and spent slots; bards and sorcerers share uses per level | 所有者查看、指定 GM 保存 / Owner views, writer saves | 角色卡 → 法术书与准备 / Sheet → Spellbook and preparation |
+| 法术书 / Spellbooks | 七类书；容量、已知、准备、特殊槽、已用；吟游诗人与术士仅在各自法术书内同环已知法术共享每日次数，不跨职业 / Seven books; capacity, known, prepared, restricted and spent slots. Bards and sorcerers share daily uses among known spells of the same level within each book, never across classes | 所有者查看、指定 GM 保存 / Owner views, writer saves | 角色卡 → 法术书与准备 / Sheet → Spellbook and preparation |
 | 施法分层 / Casting tiers | L1 计算；L2 辅助；L3 跟踪消耗与时间；L4 卡片与消耗，主观效果手裁 / L1 calculation, L2 assistance, L3 cost and time, L4 card and cost; subjective effects stay manual | 所有者申请，指定 GM 按条目裁决 / Owner requests; writer adjudicates per entry | 法术卡看层级；追踪器 → 施法或战斗栏 → 法术 / Inspect tier on spell; Tracker → Cast or dock → Spells |
 | 超魔 / Metamagic | 延时、强效、极效、瞬发；核对组合、升环、动作及准备 / Extend, Empower, Maximize and Quicken; check combinations, slot, action and preparation | 按书和当前可用位 / Per book and available slots | 法术书 → 超魔准备；施法 → 变式 / Spellbook → metamagic preparation; Cast → variants |
 | 效果与检定 / Effects & checks | 豁免、法抗、接触、治疗、加值叠加、状态、持续轮与支持的 Region 光环 / Saves, SR, touch, healing, stacking, conditions, duration and supported Region auras | 指定 GM；战斗和场景 / Writer; encounter and scene | 追踪器 → 施法、效果、检定 / Tracker → Cast, Effects, Check |
@@ -124,11 +124,11 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 
 | 功能 / Feature | 用途 / Purpose | 归属与权限 / Scope & access | 入口 / How to open |
 |---|---|---|---|
-| 主从绑定 / Master links | 动物伙伴、魔宠、坐骑、幻灵；按类型同步等级、生命、技能、负重或记录进化点 / Link companions, familiars, mounts or eidolons; type-specific level, HP, skill or load updates and evolution records | 所有者申请绑定调整，指定 GM 裁定 / Owner requests changes, writer approves | 主人卡 → 伙伴；随从卡 → 主人绑定 / Master sheet → companion; follower → master link |
+| 主从绑定 / Master links | 动物伙伴、魔宠、坐骑、幻灵；按类型同步等级、生命、技能、负重或记录进化点 / Link companions, familiars, mounts or eidolons; type-specific level, HP, skill or load updates and evolution records | 所有者申请绑定调整，指定正式 GM 裁定 / Owner requests changes; designated full GM approves | 主人卡 → 伙伴；随从卡 → 主人绑定 / Master sheet → companion; follower → master link |
 | 手动变形 / Manual form | 切换体型、头像和棋子图，核对占格并恢复 / Change size, portrait and token art, check footprint and restore | 指定正式 GM；适用世界生物 / Designated full GM; eligible world creature | 生物卡 → 变形、恢复原形 / Creature → polymorph, restore form |
-| 召唤与变形 / Summons & forms | 选择施法或变形来源，筛选范例、可读候选及可用变体；核对天生攻击和装备融合 / Select source, filter samples, readable candidates and variants; check natural attacks and melding | 自有 PC 申请；指定 GM 写入 / PC owner requests; writer commits | 角色卡 → 召唤与变形；适用施法或检索详情 / Sheet → Summons & forms; eligible spell or search detail |
-| 怪物模板与自然变身 / Bestiary & wild shape | 核对阵营模板、水生限制、强化召唤、高等召唤和自然施法；不能表示的防御交手裁 / Check alignment templates, aquatic limits, Augment and Superior Summoning and Natural Spell; defer unsupported defenses | 自有 PC 与可用来源，指定 GM 设阵营 / Owned PC and eligible source; writer sets alignment | 工作台 → 法术或能力、模板、候选详情 / Workbench → Spell or ability, Template, candidate details |
-| 落点与批次 / Placement & batches | 选合法锚点或逐只放置；首个落点确认前可无消耗取消；定位、查批次、整批遣返不退款 / Pick a footprint or place units; cancel before first confirmation without cost; locate, check batch or dismiss without refund | 原申请人或指定 GM 请求，指定 GM 执行 / Original requester or writer asks; writer executes | 工作台 → 地图选点；卡上召唤列表 → 定位、遣返 / Workbench → map placement; sheet list → locate or dismiss |
+| 召唤与变形 / Summons & forms | 选择施法或变形来源，筛选范例、可读候选及可用变体；核对天生攻击和装备融合 / Select source, filter samples, readable candidates and variants; check natural attacks and melding | 自有 PC 申请；指定正式 GM 写入 / PC owner requests; designated full GM commits | 角色卡 → 召唤与变形；适用施法或检索详情 / Sheet → Summons & forms; eligible spell or search detail |
+| 怪物模板与自然变身 / Bestiary & wild shape | 核对阵营模板、水生限制、强化召唤、高等召唤和自然施法；不能表示的防御交手裁 / Check alignment templates, aquatic limits, Augment and Superior Summoning and Natural Spell; defer unsupported defenses | 自有 PC 与可用来源，指定正式 GM 设阵营 / Owned PC and eligible source; designated full GM sets alignment | 工作台 → 法术或能力、模板、候选详情 / Workbench → Spell or ability, Template, candidate details |
+| 落点与批次 / Placement & batches | 选合法锚点或逐只放置；首个落点确认前可无消耗取消；定位、查批次、整批遣返不退款 / Pick a footprint or place units; cancel before first confirmation without cost; locate, check batch or dismiss without refund | 原申请人或指定正式 GM 请求，指定正式 GM 执行 / Original requester or designated full GM requests; designated full GM executes | 工作台 → 地图选点；卡上召唤列表 → 定位、遣返 / Workbench → map placement; sheet list → locate or dismiss |
 | 临时棋子 / Temporary token | 手动投放、按时限清理；不走工作台法术位扣费 / Place manually and track expiry; no workbench spell-slot cost | 指定 GM；独立登记 / Writer; separate registry | 构筑卡 → 其他投放工具或手动召唤 / Built sheet → Other placement tools or manual summon |
 
 <a id="prep"></a>
@@ -155,8 +155,8 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 | 战利品 / Loot | 管理钱包和普通物品，转移、分配、急取或剩余入库 / Manage coins and ordinary items, transfer, divide, take now or sweep to vault | 按可见性及团队授权申请，指定 GM 落账 / Visibility and roster gates; writer commits | 战利品箱或战利品 NPC 卡 → 相应操作 / Loot container or loot NPC sheet → relevant action |
 | 流水与恢复 / Ledger & recovery | 查交易、造物、冲正和中断步骤；符合条件才撤销或恢复 / Inspect trade, craft, reversals and interrupted steps; only eligible entries can be reversed or recovered | 指定 GM；受限记录 / Writer; restricted records | 角色目录 → 流水与恢复 / Actors → Ledger and recovery |
 | 出席与授权 / Roster & access | 设出席 PC、管家与公库；给队员公库观察权而非所有权 / Set attending PCs, stewards and shared vault; grant players Observer, not Owner, on vault | 指定正式 GM 配置 / Designated full GM configures | 角色目录、设置或 `Alt+B` → 团队大管家 → 出席与授权 / Actors, Settings or shortcut → Quartermaster → Roster & access |
-| 团队财物 / Party assets | 查现金和已知资产、申请认领、发钱平分、兑换、批量分配、团购、出售或协同造物 / Inspect cash and known assets, claim, pay, split, exchange, distribute, bulk buy/sell or commission | 队员按可见性查看；管家提案，指定 GM 复核 / Members view permitted data; steward proposes, writer reviews | 大管家 → 财物、订单和队列；聊天审批 / Quartermaster → assets, orders and queue; chat approval |
-| 公共负重 / Shared load | 分给队员、伙伴、坐骑、次元袋或基地；预览余量、卸包、拾回 / Allocate to members, companions, mounts, bag or base; preview capacity, drop and reclaim packs | 管家分摊、所有者管自有包，指定 GM 落账 / Steward allocates, owners handle own packs, writer commits | 大管家 → 公共负重分摊 / Quartermaster → Shared load |
+| 团队财物 / Party assets | 查现金和已知资产、申请认领、发钱平分、兑换、批量分配、团购、出售或协同造物 / Inspect cash and known assets, claim, pay, split, exchange, distribute, bulk buy/sell or commission | 队员按可见性查看；管家提案，指定正式 GM 复核 / Members view permitted data; steward proposes, designated full GM reviews | 大管家 → 财物、订单和队列；聊天审批 / Quartermaster → assets, orders and queue; chat approval |
+| 公共负重 / Shared load | 分给队员、伙伴、坐骑、次元袋或基地；预览余量、卸包、拾回 / Allocate to members, companions, mounts, bag or base; preview capacity, drop and reclaim packs | 管家分摊、所有者管自有包，指定正式 GM 落账 / Steward allocates, owners handle own packs, designated full GM commits | 大管家 → 公共负重分摊 / Quartermaster → Shared load |
 
 <a id="records"></a>
 ## 记录、同步与迁移 / Records, sync & migration
@@ -409,7 +409,7 @@ All symbols below are **internal, not API**, even if exported by TypeScript. Pat
 | `singleWriter` · `plan` · `undoValue` | 忙时拒绝并发提交、比较生命快照、求可撤值 / Reject concurrent submissions while busy, compare HP snapshots and compute undo values | 本地互斥，非分布式事务 / Local exclusion, not a distributed transaction | `src/lab/settlement.ts` · 应用和撤回 / Apply and undo |
 | `turnWrite` · `activeTurn` · `requireTurn` · `canSpend` | 互斥写入并复核当前回合与动作 / Guard writes and recheck turn and action | 战斗回合 / Combat turn | `src/lab/turn.ts` · 动作提交 / Action submit |
 | `budget` · `spend` | 算可用动作和消费结果 / Determine action budget and spend | 纯回合规则 / Turn rules | `src/rules/turn.ts` · 回合校验 / Turn validation |
-| `sendIntent` · `authorizeIntent` · `settleIntent` | 发送、鉴权和处理申请 / Send, authorize and settle requests | 玩家到指定 GM / Player to writer | `src/lab/intents.ts` · 聊天审批 / Chat approval |
+| `sendIntent` · `authorizeIntent` · `settleIntent` | 发送、鉴权和处理申请 / Send, authorize and settle requests | 玩家提交，指定正式 GM 鉴权与结算 / Player submits; designated full GM authorizes and settles | `src/lab/intents.ts` · 聊天审批 / Chat approval |
 | `declare` · `initCombat` | 路由本地操作或玩家申报，挂接追踪 / Route local or player declarations and attach tracking | 战斗追踪 / Combat tracking | `src/lab/combat.ts` · 追踪器 / Tracker |
 | `evidence` · `requireLine` · `withinReach` | 判断空间证据、效果线和触及 / Check spatial evidence, line of effect and reach | 活动场景 / Active scene | `src/lab/space.ts` · 目标校验 / Target validation |
 | `validateTravel` · `travel` | 校验路径和执行移动 / Validate route and execute movement | 回合移动 / Turn movement | `src/lab/movement.ts` · 路径确认 / Route confirmation |
@@ -433,14 +433,14 @@ All symbols below are **internal, not API**, even if exported by TypeScript. Pat
 | `maskItem` · `attempt` · `adjudicate` · `reveal` | 封存、申请、裁定与揭示 / Seal, request, adjudicate and reveal | 鉴定，受限账本 / Appraisal, restricted ledger | `src/qol/identify.ts` · 装备和聊天卡 / Gear and chat |
 | `state` · `applyTreatment` · `resolveNonlethalDamage` | 计算生命状态、处理与非致命溢出 / Calculate life state, treatment and nonlethal overflow | 生存规则 / Survival rules | `src/depth/rules.ts` · 伤情预览 / Health preview |
 | `treat` · `undoDepth` · `savingThrow` | 应用或撤销处置，处理豁免 / Apply or undo care and handle saves | 生存服务 / Survival service | `src/depth/service.ts` · 生存面板 / Survival panel |
-| `callParty` · `campPlan` · `camp` · `undoCamp` | 团队检定与扎营计划、执行、撤销 / Group checks and camp planning, execution and undo | 指定 GM / Writer | `src/depth/party.ts` · 全队面板 / Party overview |
+| `callParty` · `campPlan` · `camp` · `undoCamp` | 团队检定与扎营计划、执行、撤销 / Group checks and camp planning, execution and undo | 指定正式 GM / Designated full GM | `src/depth/party.ts` · 全队面板 / Party overview |
 | `inviteParty` · `rollPartyInvite` · `settlePartyReceipt` | 邀请玩家并复核掷骰回执 / Invite players and check roll receipts | GM 和受邀者 / GM and invitees | `src/depth/party-invites.ts` · 聊天邀请 / Chat invitation |
 | `plan` · `advance` · `tick` | 分项规划与推进时间 / Plan and advance time by component | 世界时钟 / World clock | `src/time/panel.ts` · 时间面板 / Time panel |
-| `setMaster` · `deriveLink` · `syncFollower` | 绑定并同步随从 / Link and synchronize followers | 主从关系 / Master links | `src/core/followers.ts` · 绑定审核 / Link review |
-| `changeForm` · `reconcileForms` · `recoverForm` | 变形、对账和恢复 / Change, reconcile and recover forms | 形态与棋子 / Form and token | `src/core/forms.ts` · 变形流程 / Transformation flow |
+| `setMaster` · `deriveLink` · `syncFollower` | 绑定并同步随从 / Link and synchronize followers | 指定正式 GM 写入 / Designated full GM commits | `src/core/followers.ts` · 绑定审核 / Link review |
+| `changeForm` · `reconcileForms` · `recoverForm` | 变形、对账和恢复 / Change, reconcile and recover forms | 指定正式 GM 写入 / Designated full GM commits | `src/core/forms.ts` · 变形流程 / Transformation flow |
 | `evaluate` · `sources` · `createMenu` | 验证形态来源并生成选择 / Validate form sources and build choices | 召唤与变形 / Summons and forms | `src/forms/catalog.ts` · 工作台 / Workbench |
-| `inspectSummon` · `legal` · `execute` | 复核召唤与落点后执行 / Review summon and placement before execution | 指定 GM / Writer | `src/forms/execute.ts` · 工作台申请 / Workbench request |
-| `settleBatches` · `clearBatch` · `reverseBatch` | 处理到期、清理与逆向操作 / Handle expiry, cleanup and reversal | 召唤批次 / Summon batches | `src/forms/batches.ts` · 批次管理 / Batch management |
+| `inspectSummon` · `legal` · `execute` | 复核召唤与落点后执行 / Review summon and placement before execution | 指定正式 GM 执行 / Designated full GM executes | `src/forms/execute.ts` · 工作台申请 / Workbench request |
+| `settleBatches` · `clearBatch` · `reverseBatch` | 处理到期、清理与逆向操作 / Handle expiry, cleanup and reversal | 指定正式 GM / Designated full GM | `src/forms/batches.ts` · 批次管理 / Batch management |
 | `saveHazard` · `bindRegion` · `triggerHazard` · `undoHazard` | 保存、绑定、触发和战外撤销 / Save, bind, trigger and undo out of combat | 危害，指定正式 GM / Hazard, designated full GM | `src/core/hazard.ts` · 危害卡 / Hazard sheet |
 | `parseBlock` · `convert` | 解析并转换已复核数据块 / Parse and convert reviewed statblocks | GM 导入 / GM import | `src/sbc/parser.ts`、`src/sbc/conversion.ts` · SBC 向导 / SBC wizard |
 | `generate` · `clearEncounter` | 落实预览批次或清场 / Materialize a preview batch or clear it | 备团 / GM prep | `src/prep/generate.ts` · 遭遇工具 / Encounter tools |
@@ -449,7 +449,7 @@ All symbols below are **internal, not API**, even if exported by TypeScript. Pat
 | `transfer` · `pay` · `split` · `approve` | 准备转移、付款、分配和审批 / Prepare transfers, payments, divisions and approvals | 实体交易 / Stocked trade | `src/economy/trade.ts` · 交易或分赃 / Trade or loot |
 | `shelf` · `request` · `approveMarket` | 构建货架、提单、复核市场订单 / Build shelf, submit and review market orders | 虚拟市场 / Virtual market | `src/economy/shop/orders.ts` · 购买或出售 / Purchase or resale |
 | `ensureSettled` · `commit` · `undo` · `retryReversals` | 检查未决步骤、记账、撤销及补发冲正 / Check pending steps, commit, undo and retry reversal notices | 经济账本 / Economy ledger | `src/economy/ledger.ts` · 流水与恢复 / Ledger and recovery |
-| `configure` · `propose` · `approve` | 配置出席、提交和审批团队操作 / Configure roster, submit and review team operations | 管家和指定 GM / Steward and writer | `src/quarter/orders.ts` · 大管家 / Quartermaster |
+| `configure` · `propose` · `approve` | 配置出席、提交和审批团队操作 / Configure roster, submit and review team operations | 管家、队员按授权提案；指定正式 GM 配置、审批与执行 / Stewards and members propose as permitted; designated full GM configures, approves and executes | `src/quarter/orders.ts` · 大管家 / Quartermaster |
 | `carriedInventory` · `followerLoad` · `previewLoad` | 汇总库存和分摊，预演随从负重 / Aggregate carried and assigned load; preview follower burden | 负重规则 / Load rules | `src/quarter/load.ts` · 负重分配 / Load allocation |
 | `capture` · `chronicleReview` · `finishChronicleBatch` | 采集、核对与确认补记 / Capture, review and reconcile entries | 编年史，独立队列 / Chronicle, separate queue | `src/chronicle/service.ts` · 事件与复核 / Events and review |
 | `collect` · `diff` · `apply` · `rollback` | 收集允许的配置、比较、应用及本地回退 / Collect allowed settings, compare, apply and roll back locally | 配置预设 / Presets | `src/presets/settings.ts` · 配置同步 / Preset sync |

@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.0（复审收口）** | **P17C-2-DocsBaselineSeal 返工** | 严格保持 `src/` 零改动与 `1.5.0` 候选版本不变，闭环 `v1.5.0` 初审全部 7 项：`P17C2-M1`（`tests/modding.test.mjs` 接入最小面板宿主触发 `renderCreatureSheet`，实测双语样板中英文面板输出、`stop()` DOM/CSS 清理、重复停用与重挂）、`P17C2-M2`（双语 `MODDING.md`/`.en.md` 补齐法术环级上限、注册器短名规则与上限、导入适配器后缀/大小限制及 `CatalogFilters` 过滤与互斥约束）、`P17C2-M3`（`tests/documentation.test.mjs` 严格解析 HTML 与首个 `#` 完整 fragment、拦截忽略目录目标并补正反单测）及 `P17C2-L1`～`L4`（补两类报价返回契约、`FEATURE_INDEX.md` 统一对齐「指定正式 GM」、修正验收记录测试增量与台账说明、明确诗人/术士各书内共享次数）（新增 3 项测试） | 113 文件 / 3,792 项 | [验收](archive/p17c2-baseline-seal-acceptance.md) · [Mod手册](MODDING.md) · [速查](FEATURE_INDEX.md) | 待独立审核 |
 | **v1.5.0** | **P17C-2-DocsBaselineSeal** | 全规则基准版文档总成册、仓库清爽归档与 `v1.5.0` 候选封板：中英文 Mod 开发者接口手册（`docs/MODDING.md`/`.en.md` 完整覆盖 `api.v1` 22 方法 + 3 属性、4 类 Actor/8 类 Item、7 只读 Hook、Babele/MCP、性能与防剧透红线、诚实两阶段受限账本与 `J-03` 扩展包支持表 + 自动化契约与可卸载样板回归）；双语全系统速查总表（`docs/FEATURE_INDEX.md` 含 51 项设置与字段/服务/快捷键/入口）；刷新双语 `README`（顶部按身份分类一键跳转目录）、`ROADMAP`、`USER_GUIDE` 与 `RELEASE_NOTES_v1.5.0.md` 至 `v1.5.0`（`Q5` 精确分母、零 `modifyBatch`）；将 59 份历史说明归档至 `docs/releases/`、84 份阶段文档归档至 `docs/archive/` 并全仓 156 份 Markdown 0 断链核验（台账仅同步相对归档路径，历史结论逐字节未改）；清单统一升至 `1.5.0`（保留 `1.4.52` 导入兼容，样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 及哈希基线不变） | 113 文件 / 3,789 项 | [验收](archive/p17c2-baseline-seal-acceptance.md) · [Mod手册](MODDING.md) · [速查](FEATURE_INDEX.md) | **需返工** |
 | **v1.4.52** | **P17C-1-MigrationAndStatBreakdown 单文件收口** | 按监督会话批准严格限定单业务文件 `src/exchange/mapping.ts` 闭环 `P17C1-R4-H1`（停用原型激活武器 `loadout.active = ""` 时若另一半命中或伤害无持久化基值则从武器补存有效基值含增强与重击防归零）、`P17C1-R4-M1`（`!actualOrigin` 外部另行关联独立棋子显式重置 `abilityDamage`/`abilityDrain`/`negativeLevels`/`masterLink`/`activePolymorph`/`timed` 六项污染字段，不影响同源原型继承）及 `P17C1-R4-L1`～`L3`（离线 `fixed` 棋子单独增负级补核对备注、离线 `!actualOrigin` 缺 HP 去误导占位备注、测试桩 `derived()` 默认 `damage.count` 对齐真实 `0`）（新增 13 项回归） | 111 文件 / 3,784 项 | [验收](archive/p17c1-migration-breakdown-acceptance.md) · [边界](archive/p17c1-migration-breakdown-deferred-issues.md) | 已验收封板 |
 | **v1.4.51** | **P17C-1-MigrationAndStatBreakdown 特批定向补丁** | 按监督会话特批严格限定 3 个业务文件闭环 `P17C1-R3-H1`（`legacy-items.ts` 分别解析 `uses.max` 与 `uses.maxFormula`，任一不可解析/越界或双字段不等即置 `unresolvedMax: true` 禁止误判满额授次）、`P17C1-R3-M1`～`M3`（`mapping.ts` 非分离独立棋子覆写攻伤与原型激活武器冲突时停用 `loadout.active` 保留 `bab` 且离线 `!actualOrigin` 走 `detachedSystem()` 解除继承、`loadout.ts` 编辑保存手填复合弓保持弓类时完整保留 `strengthDamage`/`composite`/`compositeCap`、`legacy-items.ts` 改用 `present()` 并双源独立校验重击/射程及 `save.dc`/`range`/`ability.max`/`activation.type` 精确域守卫杜绝蒸发漏审）及 `P17C1-R3-L1`～`L2`（离线 `build` 原型未分离棋子去冗余负级备注、补齐 `R2-H1` 真实 delta 合并与 `R2-M1` 可重建原型夹具）（新增 41 项回归） | 111 文件 / 3,771 项 | [验收](archive/p17c1-migration-breakdown-acceptance.md) · [边界](archive/p17c1-migration-breakdown-deferred-issues.md) | **需返工** |
@@ -107,6 +108,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.0（复审收口） · P17C-2-DocsBaselineSeal 第一轮双盲终审轻量收口补丁
+- **交付版本**：`v1.5.0` 候选（基于 `22c0bd0`；请用 `git diff 22c0bd0..HEAD` 核验；严格保持 `src/` 零改动与 `1.5.0` 清单不变）
+- **本轮收口范围（闭环 `v1.5.0` 初审全部 3 Medium + 4 Low，仅改动 6 份文档 + 2 个测试文件）**：
+  - `P17C2-M1`（Medium）：`tests/modding.test.mjs` 接入最小面板宿主触发 `renderCreatureSheet`，实测双语样板中英文面板输出、`stop()` DOM 节点与主题 CSS 自定义属性清理、重复停用及重新挂载；
+  - `P17C2-M2`（Medium）：`docs/MODDING.md` 与 `docs/MODDING.en.md` 同步补齐法术绑定各职业环级上限、注册器短名规则与数量上限差异、导入适配器后缀/大小及普通 `ArrayBuffer` 限制、`CatalogFilters` 过滤长度与互斥组合约束；
+  - `P17C2-M3`（Medium）：`tests/documentation.test.mjs` 严格解析 HTML 注释与带空格属性、按首个 `#` 保留完整 fragment、禁止相对链接指向忽略目录，并补齐正反例测试；
+  - `P17C2-L1`～`L4`（Low）：`tests/modding.test.mjs` 实测 `quoteTransfer` 与 `quoteVirtualShop` 返回契约；`docs/FEATURE_INDEX.md` 统一将 `requireDirector()` 权限对齐为「指定正式 GM / Designated full GM」；`docs/archive/p17c2-baseline-seal-acceptance.md` 修正台账与新增测试构成说明；`FEATURE_INDEX.md` 与 `USER_GUIDE.md`/`.en.md` 明确诗人/术士在各自法术书内同环共享每日次数。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 113 个测试文件、**3,792 项全部通过**（新增 3 项）；`src/` 改动数为 `0`，公开文档零私有路径/本地端口/旧 `modifyBatch` 残留，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、`npm run build:sample` 与四份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核 `0/0/0/0` 通过；未开浏览器或服务。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.5.0 · P17C-2-DocsBaselineSeal（全规则基准版文档总成册、仓库清爽归档与 `v1.5.0` 候选封板）
 - **交付版本**：`v1.5.0`（基于 `a20c078`；请用 `git diff a20c078..HEAD` 核验）

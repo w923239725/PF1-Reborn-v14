@@ -102,8 +102,8 @@ if (id) {
 
 两种报价都用可见商店 NPC、本人拥有的 PC 的世界 ID，数量为 1–1,000,000 的整数，价格单位 cp。**报价不锁价、不预留、不扣款**。
 
-- 实物 `Intent={shop,buyer,item,quantity}`，`item` 为商店内嵌装备 ID，需 `economy` 开启、库存可售且余额足够。返回原字段及 `price` 总价、`stock,name,revision,tradeGood?`。
-- 虚拟 `Intent={shop,buyer,key,action,quantity}`，`buy/probe` 用在售商品键，`sell` 用买家内嵌 ID；询货或魔杖数量限 1。返回原字段及 `price,unit,name,cycle,revision,readOnly`；经济关闭或交外部交易时只读。
+- 实物 `Intent={shop,buyer,item,quantity}`，`item` 为商店内嵌装备 ID，需 `economy` 开启、库存可售且余额足够。同步返回冻结的原字段及 `price` 总价、`stock,name,revision,tradeGood?`。`revision` 是非负整数。
+- 虚拟 `Intent={shop,buyer,key,action,quantity}`，`buy/probe` 用在售商品键，`sell` 用买家内嵌 ID；询货或魔杖数量限 1。等待 Promise 后得到冻结的原字段及 `price,unit,name,cycle,revision,readOnly`。`revision` 是 64 位小写十六进制字符串，不是实物报价的整数；经济关闭或交外部交易时只读。
 
 ### 摘要、检索与 MCP
 
@@ -111,7 +111,17 @@ if (id) {
 
 - 角色摘要含 `version,id,type,name,level,race,classes,resources,items,branches,traits,abilities,skills,spellbook`、`hp,ac,saves,bab,attack,cmb,cmd,speed,initiative,size,damage,profiles,conditions,inCombat,modifiers` 与来源状态。`dr,sr,energy` 等只给 GM/所有者。未鉴定装备只给 `id,type,identified:false,name,weight`。棋子另含 `sceneId,tokenId,actorLink,uuid`。不要把条件修正再次累加。危害与战利品不是战斗角色。
 - `slots[]` 每行 `book,level,capacity,remaining,restrictedRemaining,known,prepared,atWill`；零环 `remaining:null`，看 `atWill`。已知和准备是数量。损坏法术位可使角色摘要内 `spellbook` 返回 `{error:"Invalid"}`，单独查则抛错。
-- `CatalogFilters` 只接受可选 `type`（下表 12 类）、`subtype`（gear/armor/shield/accessory/weapon/magic，限装备）、`source`（pack/world/token）、`packType`（Actor/Item，限定合集）、`sourceBook,sourcePack,book,level`（0–30，法表与环级同条绑定）、`size,creatureType,hasSpells,traits,challengeRating`（0–100 或 `{min,max}`）、`limit`（默认 50，1–1000）。`query` 最多 200 字符。`Options` 允许 `signal` 中止、`uuid` 限定、布尔 `inventory,stockOnly,labels,ranked,rankNames`；查世界持有物需 `inventory:true`。命中含 `id,uuid,name,type,source`，可带 `contentId,pack,bindings,availability,reason` 等；禁用历史记录不代表可选。
+- `query` 最多 200 字符。`CatalogFilters` 各键可省略，未知键或以下冲突组合会拒绝请求，不是返回空数组。
+
+| 筛选键 | 类型、限制与互斥条件 |
+|---|---|
+| `type`, `subtype` | `type` 取下表 12 类之一。`subtype` 取 gear/armor/shield/accessory/weapon/magic，自动限定 `type:"gear"`；不能与其他 `type`、`packType:"Actor"`、`source:"token"` 或 `book` 同用。 |
+| `source`, `packType` | `source` 取 pack/world/token。`packType` 取 Actor/Item，自动限定合集，不能与 world 或 token 同用。 |
+| `sourceBook`, `sourcePack`, `book`, `level` | 书目和包 ID 须匹配 `[a-z][a-z0-9-]{0,63}`，不取对象原型保留键。`book` 取第 4 节的职业键；`level` 为 0–30 的整数。查法术时职业与环级须命中同一绑定。 |
+| `size`, `creatureType`, `hasSpells`, `traits` | 前两项分别为最长 30、60 字符的字符串；`hasSpells` 为布尔值；`traits` 为最多 40 项的字符串数组，每项 1–60 字符。 |
+| `challengeRating`, `limit` | CR 为 0–100 的数或 `{min,max}`，下限不得高于上限，省略时分别为 0、100。`limit` 为 1–1000 的整数，默认 50。 |
+
+- `Options` 允许 `signal` 中止、`uuid` 限定、布尔 `inventory,stockOnly,labels,ranked,rankNames`；查世界持有物需 `inventory:true`。命中含 `id,uuid,name,type,source`，可带 `contentId,pack,bindings,availability,reason` 等；禁用历史记录不代表可选。
 - `await game.system.api.v1.searchCatalog("fireball",{type:"spell",book:"wizard",level:3,limit:5})`。传 ID 而非检索名称给摘要。`requestItemUse` 仅当前回合，关联棋子可用角色 ID，独立棋子须用 `Scene.<id>.Token.<id>`；`itemId` 是内嵌条目，目标为至多 100 个不重复棋子 ID，空数组取当前选择。GM 须核对同一批目标，批准预览后仍需确认应用。无权限、保留中、手裁或过期请求不可强制执行。[MCP 桥](../integrations/foundry-mcp-bridge/README.md)另负责鉴权和分发。
 
 ## 3. 数据边界
@@ -152,7 +162,9 @@ if (id) {
 }
 ```
 
-`sourcePack` 是活跃模块 ID，`pack` 是合集短名。新 `contentId` 用 `模块--短名`（小写字母开头、数字与连字符，总长 ≤96），`docId` 为全局独立的 16 位字母数字串。每包 1–5000 项，合计最多 128 包、20000 项。双语名称和说明为纯文本，单项换书目仅限 NPC。装备可加 `subtype,cl`（1–20）。法术必须有 `bindings:[{book:"wizard",level:1}]`，七个原生施法职业各至多一条，术法分别登记。新法术只接 L4。`prerequisites` 可查属性、职业、技能、专长等，依赖专长限核心或同包，拒绝循环。详见[前置结构](../src/prereq/schema.ts)与[清单校验](../src/governance/registry.ts)。
+`sourcePack` 是活跃模块 ID，`pack` 是合集短名。新 `contentId` 用 `模块--短名`（小写字母开头、数字与连字符，总长 ≤96），`docId` 为全局独立的 16 位字母数字串。每包 1–5000 项，合计最多 128 包、20000 项。双语名称和说明为纯文本，单项换书目仅限 NPC。装备可加 `subtype,cl`（1–20）。`prerequisites` 可查属性、职业、技能、专长等，依赖专长限核心或同包，拒绝循环。详见[前置结构](../src/prereq/schema.ts)与[清单校验](../src/governance/registry.ts)。
+
+只有法术允许且必须填写 `bindings`，例如 `bindings:[{book:"wizard",level:1}]`。每项法术填 1–7 条，每个职业至多一次，术士和法师分开登记。环级须为整数：吟游诗人 `bard` 为 0–6；圣武士 `paladin`、游侠 `ranger` 仅 1–4，不能填 0；牧师 `cleric`、德鲁伊 `druid`、术士 `sorcerer`、法师 `wizard` 为 0–9。新增法术效果只接 L4。
 
 | 扩展条目 | 可检索 | 可建卡/导入 | 可成长 | 可自动结算 |
 |---|---|---|---|---|
@@ -171,10 +183,16 @@ if (id) {
 
 主题、光标、导入、美术和面板注册都要求已启用的 `moduleId`。每类注册的 `id` 必须唯一且采用 `模块ID--短名`，例如 `reborn-notes--lake`；仅传 `lake` 会被拒绝。主题、光标和导入另须 `name`。除导入转换外，回调均应同步、轻量。
 
+| 注册器 | 模块 ID 与短名（整段匹配） | 每类上限 |
+|---|---|---:|
+| `registerTheme`、`registerCursorPack` | 模块 ID 为 `[a-z0-9][a-z0-9_-]{0,79}`。短名长 1–80，用小写字母或数字组成，允许单个 `-` 或 `_` 分隔，不能以分隔符开头或结尾。完整 ID 最长 162，非空名称最长 120。 | 各 128 |
+| `registerArtMap`、`registerPanel` | 模块 ID 为 `[a-z][a-z0-9-]{0,63}`，短名为 `[a-z][a-z0-9-]*`。两者都须小写字母开头，禁止下划线；完整 ID 最长 96。 | 各 64 |
+| `registerImportAdapter` | 模块 ID 和短名各为 `[a-z0-9][a-z0-9_-]{0,63}`，短名不能再含 `--`。非空名称最长 128。 | 128 |
+
 - **主题**：`tokens` 至少一个安全颜色，作用域固定在 `[data-pf1-theme]`，CSS 变量 `--pf1-theme-` 加以下 11 键：`background`、`surface`、`control`、`text`、`muted`、`border`、`accent`、`accent-text`、`focus`、`success`、`danger`。优先用十六进制，不传选择器、URL 或样式表。**禁止注入 `<style>`**。主题由用户选择，缺失回退 `fantasy`。
 - **光标**：`src` 为本模块 `modules/<moduleId>/…png` 或 PNG data URI，`size` 为 32 或 64，须同宽高且 ≤256 KiB；可选有限数 `priority`，自动模式高者先，同分按 ID 升序。校验失败会注销。偏好跨世界只带 ID。
 - **美术**：`lookupArt({contentId?,name?})` 至少一个键。`lookup` 收冻结查询，名字已规范化；返回 `null` 或本模块路径 `{portrait?,token?}`，文件限 webp/png/jpg/jpeg/avif。**面板** `render({type,language})` 只收冻结上下文，返回 `null` 或 `{label,value}` 纯文本，不拿 DOM、文档或操作句柄。两者可选整数 `priority`（±10000），高者先，同分按 ID 升序；异常跳过。
-- **导入**：`extensions` 为 1–16 个不重复的小写字母数字后缀，不带点。仅指定在线正式 GM 逐文件允许后，`convert(bytes)` 才收到 ≤128 MiB 的 `Uint8Array` 副本，返回原生迁移 ZIP 的 `Uint8Array` 或其 Promise。10 秒超时，不能抢占同步代码；注销取消待处理调用。仍须原生校验、预检与确认，不能直接创建世界文档。
+- **导入**：`extensions` 为 1–16 个不重复的后缀，每个仅用 1–16 个小写字母或数字，不带点。仅指定在线正式 GM 逐文件允许后，`convert(bytes)` 才收到非空、最多 128 MiB 的 `Uint8Array` 副本。直接返回或用 Promise 返回原生迁移 ZIP：须为普通 `ArrayBuffer` 支撑的 `Uint8Array`，视图长度 22 B–128 MiB（含两端）；不接受裸缓冲区或 `SharedArrayBuffer` 支撑的视图。10 秒超时，不能抢占同步代码；注销取消待处理调用。仍须原生校验、预检与确认，不能直接创建世界文档。
 - **规则**：指定在线 GM 先 `registerBonusType("field:focus","highest")`，再 `registerRuleProvider("field:training",{modifiers:[{stat:"attack",type:"field:focus",value:1,when:"wounded"}]})`。仅本机，重载重注册。名称为 `namespace:key`，每段小写字母开头，限小写字母、数字、连字符及 48 字符，保留 `core` 和 `pf1-reborn`。`highest` 正值取高，`sum` 按来源叠加。注销类型连带移除依赖提供器。
 - 描述符可限 `actorId`（16 位字母数字），含 1–32 条 `modifiers`。`stat` 为 attack/damage/ac/save/ref/skill/speed/perception；`type` 为注册键或 luck/dodge/untyped/competence/morale/enhancement；`when` 为 always（默认）/wounded/bloodied/armored。`value` 为 ±100 内整数或 `{read:"level",per:4,add:0}`，读取等级、`bab` 或六维调整值，整除向下再加常量；`per` 为 1–20，缺正式构筑跳过公式。只接受数据，不接受回调；每类最多 128 个注册。按键排序，异常隔离，不靠 Hook 顺序裁决。
 
