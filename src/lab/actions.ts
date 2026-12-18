@@ -32,6 +32,8 @@ import { activeTurn, requireTurn, turnText, turnWrite, type ActiveTurn } from ".
 import { routine, volley } from "./volley";
 import { workbench } from "../character/workbench";
 import { writeHealth } from "./health-write";
+import { injuredCL, wounds } from "../depth/wounds";
+import { explore, playMode } from "../ux/exploration";
 import { damagePenalty, levelPenalty, warded } from "../depth/rules";
 import { drainedLevels, stature } from "../character/stature";
 export {usesLeft};
@@ -131,6 +133,7 @@ export function difficulty(actor:Actor,t:Technique) {
   return dc;
 }
 export async function useTechnique(actor:Actor,itemId:string,requireApproval=false,requested?:{turn:ActiveTurn;targets:Participant[]}) {
+  if (!requested && !requireApproval && playMode(actor)==="free") return explore(actor,{kind:"technique",item:itemId});
   if (!game.user.isGM) {
     return sendIntent(actor,{kind:"technique",item:itemId});
   }
@@ -166,7 +169,7 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
     turn.intent?.verify();
     if (signature(requireTurn(turn.stamp))!==expected || actor.items.get(itemId)!==item ||
         JSON.stringify(technique.parse(item.system.technique))!==JSON.stringify(t)) throw new LabError("StaleTurn");
-    const cl=t.cl-levelPenalty(actor)-(warded(actor)?0:drainedLevels(actor));
+    const cl=injuredCL(t.cl-levelPenalty(actor)-(warded(actor)?0:drainedLevels(actor)),wounds(actor).penalty);
     if ((spell || t.sr) && cl<1) throw new LabError("Manual");
     if (spell) return innateCast(turn,source,item,spell,targets,cl,dc,hostile?"yes":"no",requireApproval);
     const e=start(turn,source,targets,"cast");
@@ -203,7 +206,7 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const attackDie=t.attack==="none"?1:await dice();
       const offense=bonuses(c,source,p);
       const bonus=t.attack==="none"?undefined:effectAttack(c,source,p,offense);
-      const attack=t.bonus+(bonus?.attack??0)-levelPenalty(actor)+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
+      const attack=t.bonus+(bonus?.attack??0)-levelPenalty(actor)-wounds(actor).penalty+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
         {filters:[t.attack==="rangedTouch"?"ranged":"melee","marked"]})-stacked(offense,"negativeLevels")-
         (grapple(c,source.id)?(t.attack==="rangedTouch"?4:2):0);
       const chance=t.attack!=="none"?obscurity(c,source,p,statuses(c,source.id).has("blind")).conceal:0;

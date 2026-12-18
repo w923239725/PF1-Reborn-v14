@@ -1,4 +1,4 @@
-import { barActor, barAttackPins, barSpellPins, type BarTile } from "./actions";
+import { barActor, barAttackPins, barCheckPins, barSpellPins, type BarTile } from "./actions";
 import { resolveBarReference } from "./bars-actions";
 import {
   barAt, barLimit, barScales, columnLimit, coordinateLimit, decodeBarDrag, defaultBars, editableCell, moveSlot,
@@ -27,12 +27,12 @@ const identity=()=>JSON.stringify([world(),user()]);
 const currentSlot=(slot:BarSlot|undefined):slot is BarSlot=>!!slot && ownsSlot(slot,world(),user());
 const viewport=()=>({width:window.innerWidth,height:window.innerHeight});
 const signature=(value:unknown)=>JSON.stringify(value);
-const unavailable=()=>say("动作不可用或引用已失效","Shortcut unavailable or no longer accessible");
+const unavailable=()=>say("快捷引用已失效或无权访问","Shortcut missing or no longer accessible");
 const barName=(id:number)=>`${say("动作条","Action bar")} ${id}`;
 const lockedText=(locked:boolean)=>locked?say("解锁","Unlock"):say("锁定","Lock");
 const kindName=(kind:BarReference["kind"])=>({
   attack:say("攻击","Attack"),spell:say("法术","Spell"),ability:say("能力","Ability"),device:say("法术物品","Spell item"),
-  item:say("物品卡","Item sheet"),macro:"Macro"
+  check:say("检定","Check"),item:say("物品卡","Item sheet"),macro:"Macro"
 })[kind];
 
 interface SlotView {cell:BarCell;host:HTMLElement;button:HTMLButtonElement;slot?:BarSlot;tile?:BarTile;paint?:string}
@@ -202,10 +202,10 @@ function safeImage(path:string|undefined,doc:Document) {
 function paintSlot(v:SlotView,tile?:BarTile) {
   v.tile=tile;
   const image=safeImage(tile?.img,v.button.ownerDocument);
-  const state=!v.slot?"empty":!tile?"invalid":!tile.run?"waiting":"ready";
+  const state=!v.slot?"empty":!tile?"invalid":tile.run?"ready":tile.mode==="waiting"?"waiting":"disabled";
   const kind=v.slot && currentSlot(v.slot)?v.slot.ref.kind:undefined;
   const name=tile?.name??(v.slot?unavailable():say("空位：拖入动作","Empty slot: drop a shortcut"));
-  const paint=signature([state,tile?.icon,name,tile?.count,kind,image]);
+  const paint=signature([state,tile?.mode,tile?.reason,tile?.icon,name,tile?.count,kind,image]);
   if (v.paint===paint) return;
   v.paint=paint;
   const b=v.button;
@@ -274,7 +274,7 @@ function hover(v:SlotView,withRing:boolean) {
       }
     } catch {clearRing();}
   }
-  b.title=[title,detail,!tile.run?say("当前无法执行","Not currently executable"):""].filter(Boolean).join("\n");
+  b.title=[title,detail,!tile.run?tile.reason??say("当前无法执行","Not currently executable"):""].filter(Boolean).join("\n");
 }
 
 function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
@@ -307,7 +307,7 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
   b.addEventListener("mouseleave",leave);b.addEventListener("blur",leave);
   b.addEventListener("click",event=>{
     if (!v.slot || !currentSlot(v.slot) || executing || dragging || pointer || event.detail>1) return;
-    const context=identity(),expected=signature(v.slot);
+    const context=identity(),expected=signature(v.slot),mode=v.tile?.mode;
     const same=()=>{
       const bar=barAt(liveState(),cell);
       return identity()===context && b.isConnected && bar?.enabled && cell.row<bar.rows && cell.column<bar.columns &&
@@ -318,7 +318,8 @@ function addCell(view:BarView,grid:HTMLElement,row:number,column:number) {
     b.setAttribute("aria-busy","true");
     void resolveBarReference(v.slot.ref).then(result=>{
       if (!same()) return;
-      if (!result?.tile.run) {ui.notifications.warn(unavailable());return;}
+      if (mode && mode!==result?.tile.mode) return;
+      if (!result?.tile.run) {ui.notifications.warn(result?.tile.reason??unavailable());return;}
       return result.tile.run();
     }).catch(report).finally(()=>{
       executing=false;b.removeAttribute("aria-busy");invalidate();
@@ -541,7 +542,7 @@ function sheetSources({actor}:foundry.applications.sheets.ActorSheetV2,html:HTML
     if (barActor(actor.uuid)!==actor) return;
     body.replaceChildren();
     node(body,"p","",say("解锁动作条，将下列按钮拖入快捷格。","Unlock an action bar, then drag these buttons into its slots."));
-    for (const {ref,name} of [...barAttackPins(actor),...barSpellPins(actor)]) {
+    for (const {ref,name} of [...barAttackPins(actor),...barSpellPins(actor),...barCheckPins(actor)]) {
       sourceButton(body,`${kindName(ref.kind)} · ${name}`,()=>
         barActor(actor.uuid)===actor?{type:pinDragType,world:world(),user:user(),ref}:undefined);
     }

@@ -20,6 +20,9 @@ import { issuedSummon, settleBatches, timedBatches } from "../forms/batches";
 import { writeHealth } from "../lab/health-write";
 import { pending } from "../lab/battle-state";
 import { jumps, workPlan } from "./plan";
+import { initTimeControls } from "./controls";
+import { timeMode } from "./narrative";
+import { fullGM } from "../ux/settings";
 import { canCastInForm } from "../forms/catalog";
 import { occupied } from "../core/followers";
 import { passiveConditions } from "../spells/effects";
@@ -392,8 +395,9 @@ export function tick(time:number,delta:number,options?:{rebornClock?:boolean}) {
   }
   if (!draining && intervals.length && scheduled===undefined) scheduled=setTimeout(drainClock,80);
 }
-async function panel() {
-  checkGM();
+async function strictPanel() {
+  requireDirector();
+  if (timeMode()!=="strict") throw new LabError("Blocked");
   const from=game.time.worldTime;
   const targets=actors().filter(a=>a.type==="character" && (a.system.build || a.isOwner && manualRestActor(a)));
   const data=await input(`${t("title")} · ${from}s`,
@@ -409,6 +413,8 @@ async function panel() {
      }).join("")}</details>
      <details><summary>${t("audit")}</summary>${history().reverse().map(v=>`<p>${esc(v)}</p>`).join("")}</details>`,t("preview"));
   if (!data) return;
+  requireDirector();
+  if (timeMode()!=="strict") throw new LabError("Conflict");
   if (data.jump==="undoManualRest") return undoManualRest();
   const delta=jumps.find(n=>String(n)===data.jump);
   const to=delta?Math.floor(from)+delta:data.jump==="set" && data.absolute!=="" && data.absolute!=null?Number(data.absolute):NaN;
@@ -416,15 +422,19 @@ async function panel() {
   if (data.rest && !rest.length && to>=from) throw new LabError("Invalid");
   const p=await plan(from,to,{effects:data.effects===true,summons:data.summons===true,craft:data.craft===true,rest});
   if (!await confirm(t("preview"),describe(p))) return;
+  requireDirector();
+  if (timeMode()!=="strict") throw new LabError("Conflict");
   await advance(p);
   const held=p.work.filter(w=>w.stop);
   if (held.length) ui.notifications.warn(`${t("hold")} · ${esc(held.map(w=>w.name).join(", "))}`);
   else ui.notifications.info(t("done"));
 }
 export function initClock() {
+  const panel=initTimeControls(strictPanel);
   Hooks.on("preUpdateActor",invalidateStableGuard);
   Hooks.on("renderActorDirectory",(_,html)=>{
-    if (designated() && !html.querySelector("[data-reborn=clock]")) button(html.querySelector(".directory-header")??html,"clock",panel);
+    html.querySelector("[data-reborn=clock]")?.remove();
+    if (designated() && fullGM()) button(html.querySelector(".directory-header")??html,"clock",panel);
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
     const root=html.querySelector<HTMLElement>(".reborn-card");

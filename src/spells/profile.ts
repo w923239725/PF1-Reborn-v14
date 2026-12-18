@@ -80,7 +80,7 @@ export function touchModifier(source: foundry.documents.Actor, target: foundry.d
     stacked(list.filter(b => b.type === "morale" && b.value>0),"attack"));
   const eligible = list.filter(b => b.value<0 || (b.type!=="enhancement" && b.type!=="morale"));
   const d = source.system.build && character(source);
-  const base = d ? d.values.bab - d.negativePenalty + (ranged ? d.mods.dex : d.mods.str) +
+  const base = d ? d.values.bab - d.negativePenalty - d.woundPenalty + (ranged ? d.mods.dex : d.mods.str) +
     stature(source).current.attack : attack.base - magic.enhancement;
   return base + morale +
     stacked(eligible,["attack","guidance"],{filters:["marked",ranged ? "ranged" : "melee"]}) -
@@ -92,6 +92,8 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   const hidden=!revealed && unseen(c,from.id,target.id);
   const state=statuses(c,target.id);
   facts.lostDex=hidden || state.has("stunned") || state.has("blind") || state.has("unconscious");
+  if (facts.lostDex && facts.mode==="maneuver" && target.actor.system.defenses.flatManeuver!=null)
+    facts.ac=target.actor.system.defenses.flatManeuver;
   if (hidden) {
     facts.base+=2;
     if (!facts.mode || facts.mode==="normal" || facts.mode==="touch") {
@@ -125,7 +127,7 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   if (facts.pool) facts.pool.profile.flat += stacked(offense, "damage", context) -
     Math.min(existing, stacked(enhancement, "damage", context));
   const touch = facts.mode === "touch" || facts.mode === "flatTouch";
-  const flat = facts.mode === "flat" || facts.mode === "flatTouch";
+  const flat = facts.mode === "flat" || facts.mode === "flatTouch" || facts.mode==="maneuver" && facts.lostDex;
   facts.ac += defenseModifier(defense, target.actor, touch || facts.mode === "maneuver", flat);
   if (facts.mode==="maneuver") facts.ac-=stacked(defense,"negativeLevels");
   const grants = liveGrants(c, target.id);

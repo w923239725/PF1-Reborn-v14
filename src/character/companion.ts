@@ -6,14 +6,14 @@ import type { Pet } from "../core/types";
 export { animal } from "../core/types";
 import { skills } from "./skills";
 
-export function familiarSkills(s:foundry.documents.Actor["system"]) {
+export function familiarSkills(s:foundry.documents.Actor["system"],woundPenalty=0) {
   const link=s.masterLink;
   if (link?.kind!=="familiar" || link.suspended) return [];
   return skills.flatMap(skill=>{
     const rank=link.ranks[skill.id],score=s.npcScores?.[skill.ability];
     if (!rank || score==null) return [];
     const effective=Math.max(0,score-(s.abilityDrain?.[skill.ability]??0));
-    return [{...skill,rank,total:rank+mod(effective)-damagePenalty(s,skill.ability)-levelCount(s)}];
+    return [{...skill,rank,total:rank+mod(effective)-damagePenalty(s,skill.ability)-levelCount(s)-woundPenalty}];
   });
 }
 

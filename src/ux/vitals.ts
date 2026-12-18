@@ -1,0 +1,117 @@
+import { z } from "zod";
+import { designated, stamp, write, type Actor } from "../character/actor";
+import { sealDeath } from "../depth/health";
+import { image } from "../depth/receipt";
+import { wounds } from "../depth/wounds";
+import { commit, ledger, undo } from "../economy/ledger";
+import { requireDirector, scope } from "../lab/authority";
+import { LabError } from "../lab/settlement";
+import { digest } from "../lab/stamp";
+import { disclosed } from "../library";
+import { button, confirm, input } from "../spells/display";
+import { registerRequest, sendRequest, type Review } from "./requests";
+import { say } from "./settings";
+
+const edit=z.strictObject({actor:z.string().regex(/^[a-zA-Z0-9]{16}$/),revision:z.string().length(64),
+  key:z.enum(["hp","temp","nonlethal"]),amount:z.string().trim().regex(/^(?:[+-]|=-?)?\d{1,7}$/)});
+type Edit=z.infer<typeof edit>;
+const title=()=>say("调整生命","Edit health");
+const policy=()=>game.settings.get(scope,"hpPermission");
+const revision=(a:Actor)=>digest([a.uuid,a.system.hp.value,a.system.hp.temp,a.system.hp.max,a.system.nonlethal,
+  a._stats?.modifiedTime,policy(),game.combat?.id,game.combat?.round,game.combat?.turn]);
+const label=(k:Edit["key"])=>k==="hp"?"HP":k==="temp"?say("临时 HP","Temp HP"):say("非致命伤","Nonlethal");
+const allowed=(a:Actor,user:LabUser)=>!a.isToken && game.actors.get(a.id)===a && a.testUserPermission(user,"OWNER") &&
+  (user.isGM?designated():a.type==="character" && !a.system.masterLink && !a.system.bond &&
+    ["direct","approval"].includes(policy()) && disclosed(a,user));
+
+export function healthValue(key:Edit["key"],before:number,text:string,max:number) {
+  const amount=edit.shape.amount.parse(text);
+  const value=/^[+-]/.test(amount)?before+Number(amount):Number(amount.replace(/^=/,""));
+  if (value===before || value<(key==="hp"?-1000000:0) || value>(key==="hp"?max:1000000)) throw new LabError("InvalidNumber");
+  return value;
+}
+function plan(row:Edit,user:LabUser) {
+  const a=game.actors.get(row.actor);
+  if (!a || !allowed(a,user) || revision(a)!==row.revision) throw new LabError("Conflict");
+  const before=image(a,false,true),after=structuredClone(before),key=row.key;
+  const current=key==="temp"?before.tempHP!:before.vitals[key];
+  const next=healthValue(key,current,row.amount,a.system.hp.max);
+  if (key==="temp") after.tempHP=next;
+  else after.vitals[key]=next;
+  if (key==="hp") {
+    after.vitals.survival.stable=next<0 && next>current;
+    sealDeath(a,before.vitals,after.vitals);
+  }
+  return {a,before,after,summary:`${a.name} · ${label(key)} ${current} → ${next}`};
+}
+export async function settleHealth(data:unknown,ctx?:Review) {
+  requireDirector();
+  const row=edit.parse(data),user=ctx?.user??game.user;
+  const preview=plan(row,user);
+  if (ctx && !ctx.manual && policy()!=="direct") return;
+  if (ctx?.manual && !await confirm(title(),`${user.name} · ${preview.summary}`)) return;
+  const mode=policy();
+  await commit("depth",ctx?.message.id,()=>{
+    const validateStep=()=>{
+      ctx?.verify();
+      if (policy()!==mode || !allowed(preview.a,user)) throw new LabError("Blocked");
+    };
+    validateStep();
+    const {a,before,after,summary}=plan(row,user);
+    if (summary!==preview.summary) throw new LabError("Conflict");
+    return {steps:[{kind:"care",actor:a.id,before,after}],summary,validateStep};
+  });
+}
+async function change(a:Actor) {
+  const initial=revision(a);
+  const result=await input(title(),`<select name="key">${edit.shape.key.options.map(k=>`<option value="${k}">${label(k)}</option>`).join("")}</select>
+    <label>${say("填数值或增减量","Value or change")} <input name="amount" required placeholder="15 / +8 / -5 / =-2"></label>`,
+    !game.user.isGM && policy()==="approval"?say("提交申请","Request"):say("应用","Apply"));
+  if (!result) return;
+  const row=edit.parse({actor:a.id,revision:initial,key:result.key,amount:result.amount});
+  const {summary}=plan(row,game.user);
+  if (designated()) return settleHealth(row);
+  await sendRequest("health",row,summary);
+}
+async function adjust(a:Actor) {
+  requireDirector();
+  const expected=stamp(a);
+  const data=await input(say("覆写伤势","Override wounds"),
+    `<label>${say("档位（−1 自动）","Level (−1 auto)")}<input type="number" name="level" value="${a.system.woundOverride}" min="-1" max="3" required></label>
+    <label>${say("惩罚调整","Penalty adjustment")}<input type="number" name="mod" value="${a.system.woundMod}" min="-6" max="6" required></label>`);
+  if (!data) return;
+  const level=z.coerce.number().int().min(-1).max(3).parse(data.level),mod=z.coerce.number().int().min(-6).max(6).parse(data.mod);
+  await write(a,expected,{"system.woundOverride":level,"system.woundMod":mod},
+    ()=>a.system.woundOverride===level && a.system.woundMod===mod);
+}
+async function reverse(a:Actor) {
+  requireDirector();
+  const e=(await ledger()).filter(row=>row.phase!=="undone").at(-1);
+  if (!e || !["depth","routine"].includes(e.purpose??"") || !e.steps.some(s=>s.actor===a.id)) throw new LabError("Conflict");
+  if (await confirm(say("撤回上一笔","Undo last entry"),e.summary)) await undo(e.id);
+}
+export function initVitals() {
+  registerRequest("health",settleHealth,true);
+  Hooks.on("renderCreatureSheet",({actor:a},html)=>{
+    const root=html.querySelector<HTMLElement>(".reborn-card");
+    if (!root || root.querySelector("[data-vitals]") || !a.isOwner) return;
+    if (!designated()) for (const el of root.querySelectorAll<HTMLInputElement>('[name^="system.hp."],[name="system.nonlethal"]')) {
+      el.disabled=true;el.removeAttribute("name");
+    }
+    const box=root.ownerDocument.createElement("section"),w=wounds(a);
+    box.dataset.vitals="";
+    const state=say("健康 轻伤 受伤 重伤","Healthy Grazed Wounded Critical").split(" ")[w.level];
+    box.textContent=`HP ${a.system.hp.value}/${a.system.hp.max} · ${label("temp")} ${a.system.hp.temp} · ${label("nonlethal")} ${a.system.nonlethal}`+
+      ` · ${say("措手不及 CMD","Flat-footed CMD")} ${a.system.defenses.flatManeuver??"—"}`+
+      (w.multiplier?` · ${state} −${w.penalty}${a.system.woundOverride>=0?" *":""}`:"");
+    const add=(id:string,name:string,run:()=>Promise<unknown>)=>{
+      button(box,id,run,true);box.lastElementChild!.textContent=name;
+    };
+    if (allowed(a,game.user)) add("editHP",!game.user.isGM && policy()==="approval"?say("申请调整生命","Request HP change"):title(),()=>change(a));
+    if (designated() && !a.isToken) {
+      if (w.multiplier) add("adjustWounds",say("调整伤势","Adjust wounds"),()=>adjust(a));
+      add("undoVital",say("撤回生命 / 探索","Undo health / exploration"),()=>reverse(a));
+    }
+    root.prepend(box);
+  });
+}

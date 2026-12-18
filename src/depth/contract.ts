@@ -35,4 +35,8 @@ export interface PartyRow {
   perception:number|null;senseMotive:number|null;initiative:number;load:string;
   languages:string;senses:string;state:string;public:boolean;canCamp:boolean;
 }
-export interface CampChoice {ids:string[];care:boolean;watch:string}
+export interface CampChoice {
+  ids:string[];care:boolean;watch:string;
+  careIds?:string[];
+  shifts?:{size:0|1|2;ids:string[]};
+}

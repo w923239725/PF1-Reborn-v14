@@ -87,6 +87,8 @@ Hooks.once("ready", () => {
 | `queryModifiers(token:string)` | 冻结的 `{stat,type,value,energy?,filter?}[]`，不是最终合计。 |
 | `portrait(actorId:string)` | `portraitBridge` 开启且角色可查、本人有所有权时返回 `{img,prototypeToken:{texture:{src}}}`。 |
 
+`searchCatalog` 的 `group` 是可选细类筛选：`feat`、`trait`、`classFeat`、`racial`、`other`、`race`、`class` 或 `weapon`、`armor`、`shield`、`accessory`、`magic`、`consumable`、`supply`。角色摘要的 `flatCmd` 是措手不及 CMD，`wounds` 给出档位、倍数和实际惩罚；不返回私人笔记。
+
 ### 外接动作栏与报价
 
 `externalHUD` 控制四个战斗查询/请求，和 `nativeHUD` 分开。传当前回合棋子 **ID**，须可见、可查且有所有权，GM 还须是指定者。`standard/move/swift/full/step/walk` 是动作声明，不列冲锋或直觉动作；指定 GM 另有 `battle/cast`。仅在用户点击后拿刚预览的 `stamp` 请求；回合过期、不可用或待审时重读，不猜时间戳。请求需要在线写账 GM。

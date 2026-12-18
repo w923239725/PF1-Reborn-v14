@@ -290,6 +290,7 @@ function detail(e:Draft) {
     if (s.kind==="trap" || s.kind==="packing" || s.kind==="packDrops") return name;
     if (s.kind==="impact") return `${name} · HP ${s.before.hp} → ${s.after.hp}`;
     if (s.kind==="xp") return `${name} · XP ${s.before} → ${s.after}`;
+    if (s.kind==="ability") return `${name} · ${s.key} · −1`;
     if (s.kind==="clock") return `${s.before}s → ${s.after}s`;
     if (s.kind==="care") return `${name} · HP ${s.before.vitals.hp} → ${s.after.vitals.hp}`;
     if (s.kind==="wallet") return `${name} · ${gold(total(s.before))} → ${gold(total(s.after))}`;

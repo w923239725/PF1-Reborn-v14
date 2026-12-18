@@ -5,6 +5,7 @@ import { itemView } from "../content/view";
 import { guards, protection } from "../defense/guards";
 import { healthState, lifeLabel } from "../depth/health";
 import { damagePenalty, levelPenalty } from "../depth/rules";
+import { wounds } from "../depth/wounds";
 import { followerLoad } from "../quarter/load";
 import { bypasses, type Bypass } from "../rules/loadout";
 import { energyTypes } from "../rules/mitigation";
@@ -177,6 +178,7 @@ function built(a:Actor,d:Derived,make:(key:Stat,result:Breakdown)=>void) {
     }
     const applied=applyRules(a,key,d,rows,ability);
     if (["fort","ref","will","initiative","cmb","cmd"].includes(key)) add(applied,negative(),-d.negativePenalty);
+    add(applied,text("伤势","Wounds"),-wounds(a).penalty);
     make(key,finish(number(totals[key]),applied));
   }
 }
@@ -274,6 +276,7 @@ function manual(a:Actor,make:(key:Stat,result:Breakdown)=>void) {
         }
       }
     }
+    add(rows,text("伤势","Wounds"),-wounds(a).penalty);
     make(key,finish(total,rows,notes));
   }
 }

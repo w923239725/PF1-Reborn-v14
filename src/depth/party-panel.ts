@@ -2,15 +2,14 @@ import { skills } from "../character/skills";
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { applyAppearance } from "../sdk/skin";
-import type { CampChoice, PartyRow } from "./contract";
-import { callParty, camp, party, undoCamp } from "./party";
+import type { PartyRow } from "./contract";
+import { callParty, party } from "./party";
 import { inviteParty } from "./party-invites";
 import { roster } from "../quarter/state";
 import { openDepth } from "./panel";
 import { oneShotRollHint } from "./service";
 
 type Session = { close: () => void; focus?: () => void };
-type Pick = "call" | "camp";
 let active: Session | undefined;
 
 const chinese = () => /^(cn|zh)([-_]|$)/i.test(game.i18n.lang);
@@ -102,7 +101,7 @@ export async function openParty(): Promise<void> {
     window.addEventListener("focus", theme, { signal });
     document.addEventListener("visibilitychange", theme, { signal });
     dialog = new foundry.applications.api.DialogV2({
-      window: { title: say("队伍面板", "Party panel"), resizable: true },
+      window: { title: say("GM 全队速查与点名", "GM party overview & roll call"), resizable: true },
       position: { width: Math.min(1150, Math.floor(window.innerWidth * .95)) },
       content: '<section class="reborn-party" data-party-panel data-pf1-theme></section>',
       modal: false,
@@ -186,19 +185,13 @@ function mount(
   matrix.setAttribute("aria-label", say("队伍矩阵（可横向滚动）", "Party matrix (scrolls horizontally)"));
   const table = mark(el("table"), "table");
   const header = table.createTHead().insertRow();
-  const picks = ["call", "camp"] as const;
-  const pickNames = { call: say("点名", "Call"), camp: say("扎营", "Camp") };
-  const excluded: Record<Pick, Set<string>> = { call: new Set(), camp: new Set() };
-  const all = { call: checkbox("select-all", "call"), camp: checkbox("select-all", "camp") };
-  for (const key of picks) {
-    const th = el("th");
-    th.scope = "col";
-    all[key].setAttribute("aria-label", key === "call"
-      ? say("选择所有可点名角色", "Select all eligible characters for the roll")
-      : say("选择所有可扎营角色", "Select all camp-eligible characters"));
-    th.append(field(pickNames[key], all[key]));
-    header.append(th);
-  }
+  const excluded = new Set<string>();
+  const all = checkbox("select-all", "call");
+  const pick = el("th");
+  pick.scope = "col";
+  all.setAttribute("aria-label", say("选择所有可点名角色", "Select all eligible characters for the roll"));
+  pick.append(field(say("点名", "Call"), all));
+  header.append(pick);
   const saves = [
     ["fort", say("强韧", "Fortitude")], ["ref", say("反射", "Reflex")], ["will", say("意志", "Will")]
   ] as const;
@@ -232,6 +225,7 @@ function mount(
   };
   options(say("技能", "Skills"), skills.map(skill => [skill.id, chinese() ? skill.cn : skill.en] as const));
   options(say("豁免", "Saving throws"), saves);
+  options(say("战斗", "Combat"), [["initiative", say("先攻", "Initiative")]]);
   check.value = "perception";
   const dc = mark(el("input"), "field", "dc");
   dc.type = "number";
@@ -243,7 +237,7 @@ function mount(
   const roll = button("call", say("GM 代投（仅本机）", "GM rolls (local only)"));
   const invite = button("invite", say("邀请玩家自投", "Invite players to roll"));
   const callFields = mark(el("div"), "fields");
-  callFields.append(field(say("技能或豁免", "Skill or save"), check),
+  callFields.append(field(say("技能、豁免或先攻", "Skill, save or initiative"), check),
     field(say("DC（1–99，可空）", "DC (1–99, optional)"), dc));
   const publicHint = mark(el("p", say(
     "GM 代投公开汇总；玩家自投只私聊一位在线角色持有者，待 GM 核准后才公开总值（DC 私密；不耗一次性加值）。非公开角色不可选。",
@@ -258,53 +252,36 @@ function mount(
   const result = mark(el("div"), "result");
   result.setAttribute("role", "status");
 
-  const camping = group(say("全队扎营 · 8 小时", "Party camp · 8 hours"));
-  const care = checkbox("field", "care");
-  const watch = mark(el("input"), "field", "watch");
-  watch.type = "text";
-  watch.maxLength = 200;
-  const rest = button("camp", say("开始扎营", "Start camp"));
-  const undo = button("undo-camp", say("撤回最近一次扎营", "Undo last camp"));
-  const campControls = mark(el("div"), "actions");
-  campControls.append(rest, undo);
-  camping.append(field(say("长期照料", "Long-term care"), care),
-    field(say("守夜排班（最多 200 字符）", "Watch schedule (up to 200 characters)"), watch), campControls);
-  root.append(toolbar, status, matrix, empty, calls, result, camping);
+  root.append(toolbar, status, matrix, empty, calls, result);
 
   let rows: PartyRow[] = [];
   let version=0;
   let read = false;
-  const controls = new Map<string, { call: HTMLInputElement; camp: HTMLInputElement; depth: HTMLButtonElement }>();
-  const eligible = (row: PartyRow, key: Pick) => key === "call" ? blind.checked || row.public === true : row.canCamp === true;
-  const selected = (row: PartyRow, key: Pick) => eligible(row, key) && !excluded[key].has(row.actor.id);
+  const controls = new Map<string, { call: HTMLInputElement; depth: HTMLButtonElement }>();
+  const eligible = (row: PartyRow) => blind.checked || row.public === true;
+  const selected = (row: PartyRow) => eligible(row) && !excluded.has(row.actor.id);
 
   function updateControls() {
     const locked = busy();
     root.dataset.partyBusy = String(locked);
     refresh.disabled = locked;
-    calls.disabled = camping.disabled = locked;
+    calls.disabled = locked;
     publicHint.hidden = blind.checked;
     roll.textContent = blind.checked ? say("GM 代投（仅本机）", "GM rolls (local only)") : say("GM 代投并公开", "GM rolls and posts publicly");
-    roll.disabled = !rows.some(row => selected(row, "call"));
+    roll.disabled = !rows.some(selected);
     invite.hidden = blind.checked;
     invite.disabled = blind.checked || roll.disabled;
-    rest.disabled = !rows.some(row => selected(row, "camp"));
-    for (const key of picks) {
-      const count = rows.filter(row => eligible(row, key)).length;
-      const checked = rows.filter(row => selected(row, key)).length;
-      all[key].checked = count > 0 && checked === count;
-      all[key].indeterminate = checked > 0 && checked < count;
-      all[key].disabled = locked || !count;
-    }
+    const count = rows.filter(eligible).length;
+    const checked = rows.filter(selected).length;
+    all.checked = count > 0 && checked === count;
+    all.indeterminate = checked > 0 && checked < count;
+    all.disabled = locked || !count;
     for (const row of rows) {
       const inputs = controls.get(row.actor.id);
       if (!inputs) continue;
-      for (const key of picks) {
-        inputs[key].checked = selected(row, key);
-        inputs[key].disabled = locked || !eligible(row, key);
-      }
-      inputs.call.title = eligible(row, "call") ? "" : say("非公开角色", "Non-public character");
-      inputs.camp.title = eligible(row, "camp") ? "" : say("当前不可扎营", "Cannot camp right now");
+      inputs.call.checked = selected(row);
+      inputs.call.disabled = locked || !eligible(row);
+      inputs.call.title = eligible(row) ? "" : say("非公开角色", "Non-public character");
       inputs.depth.disabled = locked;
     }
   }
@@ -315,11 +292,9 @@ function mount(
     controls.clear();
     body.replaceChildren(...rows.map(row => {
       const tr = mark(el("tr"), "actor", row.actor.id);
-      const call = checkbox("pick", "call"), camp = checkbox("pick", "camp");
-      for (const [key, input] of [["call", call], ["camp", camp]] as const) {
-        input.setAttribute("aria-label", `${pickNames[key]}: ${row.name}`);
-        tr.insertCell().append(input);
-      }
+      const call = checkbox("pick", "call");
+      call.setAttribute("aria-label", `${say("点名", "Call")}: ${row.name}`);
+      tr.insertCell().append(call);
       const name = el("th", row.name);
       name.scope = "row";
       tr.append(name);
@@ -330,14 +305,14 @@ function mount(
       const depth = button("depth", say("打开", "Open"));
       depth.setAttribute("aria-label", say(`打开 ${row.name} 的生存面板`, `Open survival panel for ${row.name}`));
       tr.insertCell().append(depth);
-      controls.set(row.actor.id, { call, camp, depth });
+      controls.set(row.actor.id, { call, depth });
       return tr;
     }));
     empty.hidden = !read || rows.length > 0;
     updateControls();
     if (previous !== undefined) {
       const inputs = controls.get(previous);
-      const next = inputs?.[part === "call" || part === "camp" ? part : "depth"];
+      const next = inputs?.[part === "call" ? part : "depth"];
       (next && !next.disabled ? next : matrix).focus({ preventScroll: true });
     }
   }
@@ -359,14 +334,14 @@ function mount(
     }
     if (guard()) drawRows();
   }
-  function targets(key: Pick) {
-    const ids = rows.filter(row => selected(row, key)).map(row => row.actor.id);
+  function targets() {
+    const ids = rows.filter(selected).map(row => row.actor.id);
     if (!ids.length) return null;
     const latest = new Map(party().map(row => [row.actor.id, row]));
     if (!guard()) return null;
     if (version!==roster().version || ids.some(id => {
       const row = latest.get(id);
-      return !row || !eligible(row, key);
+      return !row || !eligible(row);
     })) {
       message(say("队伍资格已更改，请核对名单后重试。", "Party eligibility changed. Review the roster and try again."), true);
       return null;
@@ -398,11 +373,11 @@ function mount(
     }
   }
 
-  for (const key of picks) all[key].addEventListener("change", () => {
+  all.addEventListener("change", () => {
     if (!guard() || busy()) return;
-    for (const row of rows) if (eligible(row, key)) {
-      if (all[key].checked) excluded[key].delete(row.actor.id);
-      else excluded[key].add(row.actor.id);
+    for (const row of rows) if (eligible(row)) {
+      if (all.checked) excluded.delete(row.actor.id);
+      else excluded.add(row.actor.id);
     }
     updateControls();
   }, { signal });
@@ -410,9 +385,9 @@ function mount(
     const input = event.target as HTMLInputElement;
     const key = input.dataset.partyPick;
     const id = input.closest<HTMLElement>("[data-party-actor]")?.dataset.partyActor;
-    if (!guard() || busy() || (key !== "call" && key !== "camp") || !id || controls.get(id)?.[key] !== input || input.disabled) return;
-    if (input.checked) excluded[key].delete(id);
-    else excluded[key].add(id);
+    if (!guard() || busy() || key !== "call" || !id || controls.get(id)?.call !== input || input.disabled) return;
+    if (input.checked) excluded.delete(id);
+    else excluded.add(id);
     updateControls();
   }, { signal });
   body.addEventListener("click", event => {
@@ -442,7 +417,7 @@ function mount(
     const key = check.value, difficulty = dc.value === "" ? null : dc.valueAsNumber, secret = blind.checked;
     if (!keys.has(key) || difficulty !== null && (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 99)) return;
     void run(async () => {
-      const ids = targets("call");
+      const ids = targets();
       if (!ids) return;
       result.replaceChildren();
       let omittedOneShot = false;
@@ -458,31 +433,13 @@ function mount(
     const key = check.value, difficulty = dc.value === "" ? null : dc.valueAsNumber;
     if (!keys.has(key) || difficulty !== null && (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 99)) return;
     void run(async () => {
-      const ids = targets("call");
+      const ids = targets();
       if (!ids) return;
       result.replaceChildren();
       const sent = await inviteParty(ids, key, difficulty, version);
       if (guard()) message(say(`已发出 ${sent} 条私聊邀请。请在聊天中核准回执（10 分钟内）。`,
         `${sent} private invitations sent. Approve replies in chat within 10 minutes.`));
     }, say("邀请未全部确认；重试前请检查聊天中的已发邀请。", "Not all invitations were confirmed. Check chat for invitations already sent before retrying."));
-  }, { signal });
-  rest.addEventListener("click", () => {
-    if (!guard() || busy()) return;
-    const schedule = watch.value;
-    if (schedule.length > 200) {
-      message(say("守夜排班不能超过 200 字符。", "The watch schedule cannot exceed 200 characters."), true);
-      return;
-    }
-    const longTermCare = care.checked;
-    void run(async () => {
-      const ids = targets("camp");
-      if (!ids) return;
-      const choice: CampChoice = { ids, care: longTermCare, watch: schedule };
-      await camp(choice);
-    }, say("扎营未获确认，请核对后再试。", "Camping was not confirmed. Check before trying again."));
-  }, { signal });
-  undo.addEventListener("click", () => {
-    void run(undoCamp, say("撤回扎营未获确认，请核对后再试。", "Camp undo was not confirmed. Check before trying again."));
   }, { signal });
   root.addEventListener("focusin", theme, { signal });
   renderRoster();

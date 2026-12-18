@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { initDashboard, toggleBuff } from "../src/character/dashboard";
 import { initCharacter } from "../src/character/sheet";
 import * as contentPanel from "../src/content/panel";
+import * as exploration from "../src/ux/exploration";
 import { advance } from "../src/character/rules";
 import { castMenu } from "../src/spells/cast";
 import { useScheme } from "../src/lab/actions";
@@ -160,10 +161,14 @@ function setup({gm=true,lang="en",hero=false,content=false}={}) {
     actor.items.set(id,i);
     return i;
   }
-  function render(sheet={actor}) {
+  function render(sheet={actor},withVitals=false) {
     const form=doc.createElement("form");
     const card=add(form,"section");
     card.className="reborn-card";
+    if (withVitals) {
+      add(card,"section").dataset.vitals="";
+      add(card,"button").dataset.reborn="camp";
+    }
     const field=add(add(card,"label"),"input");
     field.name="system.hp.value";
     field.value=field.defaultValue="-2";
@@ -276,6 +281,10 @@ it("coalesces dock updates, displays names as text, preserves the sheet and rele
   renderHud();
   expect(doc.body.querySelectorAll(".pf1-reborn-dock")).toHaveLength(1);
   const dock=query(".pf1-reborn-dock");
+  expect(dock.dataset.mode).toBe("free");
+  expect(dock.querySelector(".pf1-wait")).toBeNull();
+  expect(dock.querySelector("[data-dock=check]")).not.toBeNull();
+  expect(dock.querySelector("[data-dock=standard]")).toBeNull();
   expect(dock.style).toMatchObject({left:"8px",width:"884px",bottom:"12px"});
   expect(dock.textContent).toContain(token.name);
   expect(dock.textContent).toContain("<i>Frost</i>");
@@ -562,6 +571,7 @@ it.each([true,false])("restores device order and preserves separate form expansi
 it("merges catalog branches by rank ID, blocks dirty rolls and restores every catalog control",async()=>{
   const {actor,item,render,error}=setup({hero:true,content:"both"});
   const roll=vi.spyOn(contentPanel,"rollSkill").mockResolvedValue(undefined);
+  const explore=vi.spyOn(exploration,"explore").mockResolvedValue(undefined);
   vi.spyOn(console,"error").mockImplementation(()=>{});
   for (const branch of ["Stage","Stage","Ballad"]) {
     item("skill",`skill${actor.items.size}`,{contentId:"skill-perform-dance",branch,rank:1}).name="Perform (Dance)";
@@ -585,13 +595,49 @@ it("merges catalog branches by rank ID, blocks dirty rolls and restores every ca
   v.field.value="6";
   await buttons[0].fire("click");
   expect(roll).not.toHaveBeenCalled();
+  expect(explore).not.toHaveBeenCalled();
   expect(error).toHaveBeenCalledWith("Unsaved");
   v.field.value=v.field.defaultValue;
+  await buttons[0].fire("click");
+  expect(explore).toHaveBeenCalledExactlyOnceWith(actor,{kind:"check",key:id});
+  game.combat={started:true,active:true,combatant:{actor},turns:[{actor}]};
   await buttons[0].fire("click");
   expect(roll).toHaveBeenCalledExactlyOnceWith(actor,id);
   syncParchment(v.card,false,()=>[]);
   expect(catalog.querySelectorAll("[data-skill-id]")).toEqual(rows);
   rows.forEach((row,i)=>expect(row.children).toEqual(children[i]));
+});
+
+it("keeps exploration controls and separate feature groups in both layouts, without stale casts",async()=>{
+  const {actor,game,item,render,calls}=setup({gm:false,lang:"cn"});
+  const explore=vi.spyOn(exploration,"explore").mockResolvedValue(undefined);
+  for (const group of ["racial","classFeat","feat","trait"]) item(group==="trait"?"trait":"feat",group,{featureKind:group});
+  item("feat","private",{featureKind:"racial"}).visible=false;
+  actor.system.spellSlots={"cleric-1":{capacity:2,prepared:["cure-light-wounds","bless"],spent:[]},
+    "cleric-0":{capacity:1,prepared:["detect-magic"],spent:[]}};
+  const v=render({actor},true);
+  const quick=v.query("[data-dashboard-actions]");
+  expect(quick.querySelector("[data-vitals]")).not.toBeNull();
+  expect(quick.querySelector("[data-reborn=camp]")).not.toBeNull();
+  const features=await v.toggle("feat");
+  expect(features.querySelectorAll("[data-feature-group]").map(e=>e.dataset.featureGroup)).toEqual(["feat","trait","classFeat","racial"]);
+  expect(features.querySelectorAll("[data-dashboard-item]")).toHaveLength(4);
+  const spells=await v.toggle("spell");
+  const pick=spells.querySelector("[data-dashboard-circle]");
+  expect(pick.value).toBe("cleric-0");
+  pick.value="cleric-1";
+  await pick.fire("change");
+  const cast=spells.querySelector("[data-dashboard-action=explore-spell]");
+  await cast.fire("click");
+  expect(explore).toHaveBeenCalledExactlyOnceWith(actor,{kind:"spell",book:"cleric",level:1,spell:"bless"});
+  syncParchment(v.card,true,()=>[]);
+  expect(v.query("[data-legacy-page=summary]").contains(quick)).toBe(true);
+  expect(v.query("[data-legacy-page=summary]").querySelector("[data-dashboard-action=explore-check]")).not.toBeNull();
+  game.combats=[{started:true,turns:[]}];
+  for (const fn of calls.get("updateCombat")) fn(game.combats[0]);
+  expect(cast.hidden).toBe(true);
+  expect(v.query("[data-play-status]").textContent).toBe("offTurn");
+  expect(explore).toHaveBeenCalledTimes(1);
 });
 
 it("keeps independent pool amounts outside the actor form while hidden",async()=>{

@@ -3,7 +3,7 @@ import { character, protectedPath } from "../src/character/actor";
 import { casting, dailyReset, recoveryMax } from "../src/character/daily";
 import { advance as advanceTime, plan as planTime } from "../src/time/panel";
 import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, state, zeros } from "../src/depth/rules";
-import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
+import { callParty, camp, campPlan, party, partyCheck, undoCamp } from "../src/depth/party";
 import { dueLabels, treat, undoDepth, view } from "../src/depth/service";
 import { concentration, focusForm, resolveFocus } from "../src/depth/concentration";
 import { healthState, highlight, manualMax, profile, restRisk, restVitals, syncCon } from "../src/depth/health";
@@ -34,6 +34,10 @@ import { familiarSkills } from "../src/character/companion";
 import { stamp } from "../src/character/actor";
 import { bind,initDaily } from "../src/character/lifecycle";
 import { animal } from "../src/core/types";
+import { explore, playMode, initExploration } from "../src/ux/exploration";
+import { review } from "../src/ux/requests";
+import { healthValue, initVitals } from "../src/ux/vitals";
+import { finishDefense, woundLevel, wounds } from "../src/depth/wounds";
 
 const scope="pf1-reborn",copy=structuredClone,id=n=>String(n).padStart(16,"0");
 afterEach(async()=>{await new Promise(resolve=>setTimeout(resolve,0));replaceCombatSizes(new Map());vi.unstubAllGlobals();vi.restoreAllMocks()});
@@ -90,15 +94,146 @@ function fixture() {
   vi.stubGlobal("game",{ready:true,user:gm,users:new Map([[pc.id,pc],[gm.id,gm]]),actors,combats:[],scenes:{active:scene},
     socket:{connected:true},messages:new Map(),packs:new Map([["world.rebornledger",pack]]),modules:new Map(),
     settings:{storage:new Map([["world",{getSetting:()=>timeSetting}]]),settings:new Map(),get:(_,k)=>settings[k]},i18n:{lang:"en",localize:k=>k},
-    time:{worldTime:100,advance}});
+    time:{serverTime:569050,worldTime:100,advance}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4},GRID_TYPES:{SQUARE:1}});
   vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}});
   vi.stubGlobal("foundry",{utils:{randomID:()=>id(serial++),escapeHTML:v=>v},documents:{ChatMessage:{create}},
     dice:{Roll:class{async evaluate(){return {total:rolls.shift()??10}}}},applications:{api:{DialogV2:{confirm,input:async()=>({choice:"lose"})}}}});
   const start=()=>{game.combat=c;game.combats=[c]};
   const choice={ids:actors.map(a=>a.id),care:true,watch:"A / B"};
-  return {gm,pc,actors,a:actors[0],b:actors[1],rolls,create,c,turns,start,choice,confirm,pack,book,callbacks};
+  return {gm,pc,actors,a:actors[0],b:actors[1],rolls,create,c,turns,start,choice,confirm,pack,book,callbacks,settings};
 }
+it("distinguishes the active combatant from an unlinked copy and blocks free play even off scene",()=>{
+  const {a,b,start}=fixture();
+  expect(playMode(a)).toBe("free");
+  start();
+  expect(playMode(a)).toBe("turn");
+  expect(playMode(b)).toBe("waiting");
+  expect(playMode({...a,isToken:true})).toBe("waiting");
+  game.combat=null;
+  expect(playMode(a)).toBe("waiting");
+});
+it("wound tiers use effective HP, invalidate derived skills and spells and never reduce HD or BAB",()=>{
+  const {settings,a}=fixture();
+  expect([76,75,51,50,26,25,-5].map(n=>woundLevel(n,0,100))).toEqual([0,1,1,2,2,3,3]);
+  game.settings.settings.set(`${scope}.woundsPC`,{});
+  const initial=character(a),raw=copy(a.system);
+  settings.woundsPC="double";
+  const wounded=character(a);
+  expect(wounded.values).toMatchObject({hp:35,bab:initial.values.bab,attack:initial.values.attack-4,ac:initial.values.ac-4,
+    initiative:initial.values.initiative-4,cmd:initial.values.cmd-4,will:initial.values.will-4});
+  expect(wounded.ranks[0].total).toBe(initial.ranks[0].total-4);
+  expect(casting(wounded,"wizard",1).cl).toBe(1);
+  expect(a.system).toEqual(raw);
+  a.system.hp.temp=18;
+  expect(character(a).values).toEqual(initial.values);
+  a.system.woundOverride=3;a.system.woundMod=-1;
+  expect(wounds(a).penalty).toBe(5);
+  expect(casting(character(a),"wizard",1).cl).toBe(1);
+  settings.woundsPC="off";
+  expect(character(a).values).toEqual(initial.values);
+  a.system.defenses={maneuver:18,flat:11};
+  finishDefense(a,{score:{dex:20},taken:["dodge"]});
+  expect(a.system.defenses.flatManeuver).toBe(12);
+});
+it("applies encounter drain before the wound CL floor, without reviving a fully drained caster",()=>{
+  const {a,settings,turns}=fixture();
+  game.settings.settings.set(`${scope}.woundsPC`,{});
+  settings.woundsPC="standard";
+  a.system.hp.value=1;
+  const cl=()=>spellStats({source:turns[0],book:"wizard",level:1}).cl;
+  replaceCombatSizes(new Map(),new Map([[a.uuid,2]]));
+  expect(cl()).toBe(1);
+  a.system.build=null;
+  expect(cl()).toBe(1);
+  replaceCombatSizes(new Map(),new Map([[a.uuid,5]]));
+  expect(cl()).toBe(0);
+  expect(partyCheck("initiative",null).bonus(a,{conditions:new Set(["shaken"]),
+    list:[{stat:"negativeLevels",source:"enervation",type:"drain",value:2}]})).toBe(-2);
+});
+it("records actual free spell debits with timers and reverses both, not the turn budget",async()=>{
+  const {a,gm,start}=fixture();
+  gm.targets=new Set();
+  a.system.spellSlots["wizard-1"]={known:["shield"],prepared:["shield"],capacity:1,spent:[]};
+  const cast=()=>explore(a,{kind:"spell",book:"wizard",level:1,spell:"shield"});
+  await cast();
+  expect(a.system.timed.entries).toMatchObject([{key:"shield",level:5}]);
+  expect(a.system.spellSlots["wizard-1"].spent).toHaveLength(1);
+  await expect(cast()).rejects.toThrow();
+  start();
+  await expect(undo((await ledger()).at(-1).id)).rejects.toThrow("Blocked");
+  game.combat=null;game.combats=[];
+  await undo((await ledger()).at(-1).id);
+  expect(a.system.spellSlots["wizard-1"].spent).toEqual([]);
+  expect(a.system.timed.entries).toEqual([]);
+  start();
+  await expect(cast()).rejects.toThrow();
+});
+it("shares limited-use counters with combat, refuses a second use, and restores the prior counter on undo",async()=>{
+  const {a}=fixture();
+  const item={id:id(70),parent:a,type:"feat",visible:true,name:"Signal",testUserPermission:()=>true,
+    getFlag:()=>undefined,system:{technique:{template:"special",uses:1,manual:"Signal to allies"}}};
+  a.items.push(item);
+  a.items.get=k=>a.items.find(i=>i.id===k);
+  const use=()=>explore(a,{kind:"technique",item:item.id});
+  await use();
+  expect(a.getFlag(scope,`techniqueUses.${item.id}`).ids).toHaveLength(1);
+  await expect(use()).rejects.toThrow();
+  const entry=(await ledger()).at(-1);
+  a.system.lastRest=200;
+  await expect(undo(entry.id)).rejects.toThrow();
+  a.system.lastRest=null;
+  await undo(entry.id);
+  expect(a.getFlag(scope,`techniqueUses.${item.id}`)).toBeUndefined();
+});
+it("cannot carry a free exploration approval into combat or apply a stale target's healing",async()=>{
+  const {a,b,gm,start,confirm}=fixture();
+  gm.targets=new Set([{document:{actor:b},isVisible:true}]);
+  a.system.build.steps[0].job="cleric";
+  a.system.spellSlots["cleric-1"]={prepared:["cure-light-wounds"],capacity:1,spent:[]};
+  const cast=()=>explore(a,{kind:"spell",book:"cleric",level:1,spell:"cure-light-wounds"});
+  confirm.mockImplementationOnce(async()=>{b.system.hp.value++;return true;});
+  await expect(cast()).rejects.toThrow("Conflict");
+  confirm.mockImplementationOnce(async()=>{start();return true;});
+  await expect(cast()).rejects.toThrow("Blocked");
+  expect(a.system.spellSlots["cleric-1"].spent).toEqual([]);
+  expect(b.system.hp.value).toBe(10);
+});
+it("verifies HP request author, expiry, policy, ownership, one-use receipt and undo including temporary HP",async()=>{
+  const {a,pc,gm,settings,callbacks,create}=fixture();
+  game.scenes=Object.assign([],{active:game.scenes.active});
+  initVitals();initExploration();
+  const buttons=[],node={dataset:{},append:b=>buttons.push(b),ownerDocument:{createElement:()=>({dataset:{},addEventListener:(_,fn)=>buttons.push(fn)})},
+    get lastElementChild(){return buttons.at(-1)}};
+  const root={ownerDocument:{createElement:()=>node},querySelector:()=>null,querySelectorAll:()=>[],prepend:()=>{}};
+  a.system.defenses={};
+  settings.hpPermission="approval";game.user=pc;
+  foundry.applications.api.DialogV2.input=async()=>({key:"temp",amount:"+7"});
+  callbacks.get("renderCreatureSheet")({actor:a},{querySelector:()=>root});
+  await buttons.find(x=>typeof x==="function")({});
+  const raw=create.mock.calls[0][0];
+  const message={...raw,id:id(79),author:pc,timestamp:Date.now(),isContentVisible:true,getFlag:(ns,k)=>raw.flags[ns][k]};
+  game.messages.set(message.id,message);game.user=gm;
+  await review(message,false);
+  expect(a.system.hp.temp).toBe(0);
+  settings.hpPermission="gm";
+  await expect(review(message,true)).rejects.toThrow();
+  settings.hpPermission="approval";
+  const owns=a.testUserPermission;a.testUserPermission=()=>false;
+  await expect(review(message,true)).rejects.toThrow();
+  a.testUserPermission=owns;
+  message.timestamp-=310000;
+  await expect(review(message,true)).rejects.toThrow();
+  message.timestamp=Date.now();
+  await review(message,true);
+  expect(a.system.hp.temp).toBe(7);
+  await undo((await ledger()).at(-1).id);
+  expect(a.system.hp.temp).toBe(0);
+  await expect(review(message,true)).rejects.toThrow();
+  expect(healthValue("hp",4,"-8",20)).toBe(-4);
+  expect(healthValue("hp",4,"=-2",20)).toBe(-2);
+  expect(()=>healthValue("nonlethal",2,"-3",20)).toThrow();
+});
 const adjust=(target,amount,drain=false)=>({kind:"adjust",target,amount,drain,dc:17});
 const affliction=(unit="day")=>({kind:"afflict",entry:{kind:"disease",name:"Fever",interval:1,unit,onset:1,save:"fort",dc:15,cures:2,target:"str",amount:2}});
 const clock={now:100,combat:"fight",round:2,turn:"2:0"};

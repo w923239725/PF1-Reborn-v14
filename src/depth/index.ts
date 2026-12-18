@@ -3,6 +3,8 @@ import { report } from "../lab/authority";
 import { button, esc } from "../spells/display";
 import { openDepth } from "./panel";
 import { openParty } from "./party-panel";
+import { openCamp } from "./camp-panel";
+import { initCampRequests } from "./camp-requests";
 import { initPartyInvites } from "./party-invites";
 import { dueLabels, eligibleDepthActor, expiredLabels, say, view } from "./service";
 import { healthState, lifeLabel } from "./health";
@@ -23,8 +25,15 @@ function due(a:Actor,includeDue=true,prior:{now?:number;round?:number}={}) {
 }
 export function initDepth() {
   initPartyInvites();
+  initCampRequests();
   Hooks.on("renderActorDirectory",(_,html)=>{
-    control(html.querySelector<HTMLElement>(".directory-header")??html,"party",say("全队速查与扎营","Party overview & camp"),openParty);
+    const root=html.querySelector<HTMLElement>(".directory-header")??html;
+    control(root,"party",say("GM 全队速查与点名","GM party overview & roll call"),openParty);
+    root.querySelector("[data-reborn=camp]")?.remove();
+    if (!game.user.isGM || director()) {
+      button(root,"camp",()=>openCamp());
+      root.lastElementChild!.textContent=say("扎营 / 长休","Camp / Long rest");
+    }
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
     const root=html.querySelector<HTMLElement>(".reborn-card");

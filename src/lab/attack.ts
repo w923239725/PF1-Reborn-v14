@@ -1,4 +1,5 @@
 import { resolveAttack, validDie } from "../rules/attack";
+import { wounds } from "../depth/wounds";
 import type { AttackFacts, AttackMode, AttackResult, Ruling } from "../rules/attack";
 import { LabError, remaining } from "./settlement";
 import type { Snapshot } from "./settlement";
@@ -68,6 +69,8 @@ export function attackFacts(message: Pick<LabMessage, "rolls">, source: foundry.
   const array=guards(target);
   const sizeNote=mode!=="maneuver" && sizeExplanation(source,damage.ranged??!!source.system.magic?.bow,damage.effectiveSteps);
   if (sizeNote) facts.notes=[sizeNote];
+  const injury=wounds(source);
+  if (injury.penalty) (facts.notes??=[]).push(`${game.i18n.lang==="cn"?"伤势":"Wounds"} ${injury.level} · −${injury.penalty}`);
   if (scheme && mode!=="maneuver" && facts.pool) {
     if (damageType!=="physical") throw new LabError("Manual");
     facts.components={scheme,bypass:target.system.loadout?.bypass??"none",bypassOr:target.system.loadout?.bypassOr,

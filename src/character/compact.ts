@@ -12,6 +12,8 @@ import { technique } from "../rules/technique";
 import { workbench } from "./workbench";
 import { bindNPCDraft, syncNPCDraft } from "../ux/drafts";
 import type { dismissSheetBreakdown, renderBreakdown, renderDefenseBadges, sheetBreakdowns, Stat } from "./breakdown";
+import type { chooseCheck, freeItem } from "../hud/free";
+import type { playMode } from "../ux/exploration";
 
 type Actor = foundry.documents.Actor;
 type Item = foundry.documents.Item;
@@ -24,6 +26,8 @@ interface View {
   card: HTMLElement;
   original: DocumentFragment;
   portrait?: HTMLElement;
+  vitals?: HTMLElement;
+  camp?: HTMLElement;
   panel?: HTMLElement;
   back?: HTMLButtonElement;
 }
@@ -43,7 +47,8 @@ const canReadItem = (item: Item) => game.user.isGM ||
   (item.visible && item.testUserPermission(game.user, "OBSERVER"));
 const busy = new WeakSet<Actor>();
 type Readout={renderBreakdown:typeof renderBreakdown;renderDefenseBadges:typeof renderDefenseBadges;
-  sheetBreakdowns:typeof sheetBreakdowns;dismissSheetBreakdown:typeof dismissSheetBreakdown};
+  sheetBreakdowns:typeof sheetBreakdowns;dismissSheetBreakdown:typeof dismissSheetBreakdown;
+  playMode:typeof playMode;chooseCheck:typeof chooseCheck;freeItem:typeof freeItem};
 let readout:Readout|undefined;
 export function setCompactReadout(next:Readout) {
   readout=next;
@@ -240,11 +245,21 @@ function schemes(panel: HTMLElement, actor: Actor, bag: Loadout | null, run?: Ru
   }
 }
 
-function abilities(panel: HTMLElement, actor: Actor, run?: Run) {
+function abilities(panel: HTMLElement, actor: Actor, run?: Run, free?: Run) {
   const block = section(panel, "techniques", text("物品与特殊能力", "Items & abilities"));
   let shown = 0;
   for (const item of actor.items) {
     if (!canReadItem(item) || item.system.identified===false) continue;
+    const tile=free && readout?.freeItem(actor,item);
+    if (free && tile?.run) {
+      const row=node(block,"div","reborn-compact-row");
+      row.dataset.compactItem=item.id;
+      node(row,"span","reborn-compact-name",tile.name);
+      node(row,"small","",tile.count);
+      button(row,"explore-item",text("使用","Use"),el=>free(el,tile.run!));
+      shown++;
+      continue;
+    }
     const parsed = technique.safeParse(item.system.technique);
     if (!parsed.success) continue;
     const { template, manual } = parsed.data;
@@ -320,7 +335,9 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
   const views = new Map<Sheet, View>();
   const forms = new WeakSet<HTMLFormElement>();
 
-  function showPortrait(view: View, parent: HTMLElement) {
+  function showHeader(view: View, parent: HTMLElement) {
+    if (view.vitals) parent.append(view.vitals);
+    if (view.camp) parent.append(view.camp);
     if (!view.portrait) return;
     const img = view.portrait.querySelector("img");
     if (view.actor.img && img?.getAttribute("src") !== view.actor.img) img?.setAttribute("src", view.actor.img);
@@ -343,7 +360,7 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
         card.prepend(view.original);
         bindNPCDraft(view.sheet,card);
       }
-      showPortrait(view, card);
+      showHeader(view, card);
       const back = button(card, "show-compact", text("紧凑战斗", "Compact combat"), () => {
         view.full = false;
         show(view);
@@ -370,10 +387,10 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
       node(panel, "p", "", text("无权查看战斗数据。", "Combat details are not available."));
       return;
     }
-    showPortrait(view, toolbar);
-    const run: Run = async (el, action) => {
+    showHeader(view, toolbar);
+    const handle = (allow:()=>boolean):Run => async (el, action) => {
       if (el.disabled || !panel.contains(el) || panel.parentNode !== card || busy.has(actor)) return;
-      if (!canWrite(view) || view.sheet.actor !== actor) return refresh(v => v === view);
+      if (!allow() || view.sheet.actor !== actor) return refresh(v => v === view);
       busy.add(actor);
       el.disabled = true;
       try { await action(); }
@@ -383,7 +400,14 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
         refresh(v => v.actor === actor);
       }
     };
+    const run=handle(()=>canWrite(view));
     const shortcuts = canWrite(view) ? run : undefined;
+    const mode=readout?.playMode(actor);
+    const canExplore=()=>actor.isOwner && canRead(actor) && view.sheet.isEditable!==false && readout?.playMode(actor)==="free";
+    const free=canExplore()?handle(canExplore):undefined;
+    if (free) button(toolbar,"explore-check",text("自由探索 · 检定","Free exploration · Check"),
+      el=>free(el,()=>readout!.chooseCheck(actor)));
+    else if (mode==="waiting") node(toolbar,"small","",t("Dock.offTurn"));
     if (game.user.isGM) {
       if (shortcuts) button(toolbar, "workbench", text("工作台", "Workbench"), el => shortcuts(el, () => workbench(actor)));
       button(toolbar, "show-full", text("完整表单", "Full sheet"), () => {
@@ -401,8 +425,9 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
       node(details,"summary","",text("生物特性与用途","Creature abilities and roles"));
       node(details,"p","",actor.system.summary);
     }
-    schemes(panel, actor, bag, shortcuts);
-    abilities(panel, actor, shortcuts);
+    const combat=mode && mode!=="turn"?undefined:shortcuts;
+    schemes(panel, actor, bag, combat);
+    abilities(panel, actor, combat, free);
     conditionButtons(panel, actor, shortcuts);
   }
 
@@ -421,6 +446,8 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
     const view = previous?.card === card && previous.actor === actor &&
       (previous.panel?.parentNode === card || previous.back?.parentNode === card) ? previous :
       { sheet, actor, card, full: previous?.actor === actor && previous.full, original: card.ownerDocument.createDocumentFragment(),
+        vitals: card.querySelector<HTMLElement>("[data-vitals]") ?? undefined,
+        camp: card.querySelector<HTMLElement>("[data-reborn=camp]") ?? undefined,
         portrait: card.querySelector<HTMLElement>('[data-reborn-media="actors"]') ?? undefined };
     views.set(sheet, view);
     const form = card.closest("form");
@@ -437,7 +464,7 @@ export function initCompact(extra?:(actor:Actor,toolbar:HTMLElement)=>void,obser
   Hooks.on("updateActor", actor => refresh(v => v.actor === actor || v.actor.token?.baseActor === actor));
   Hooks.on("updateToken", token => refresh(v => v.actor.token === token ||
     (token as LabToken).actor === v.actor || (token as LabToken).baseActor === v.actor));
-  for (const event of ["updateCombat", "deleteCombat", "updateCombatant", "deleteCombatant", "updateUser", "updateWorldTime"] as const) {
+  for (const event of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "updateUser", "updateWorldTime"] as const) {
     Hooks.on(event, () => refresh());
   }
   for (const event of ["createSetting","updateSetting","deleteSetting"] as const) Hooks.on(event,({key})=>{

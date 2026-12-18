@@ -13,6 +13,7 @@ import { gearFacts, subtypes } from "./crb2/gear";
 import { decision, type Status } from "../governance/policy";
 import { sourceId, type Identity } from "../governance/sources";
 import { extension, listed, managedPack, packEntry, sourceOf, visibleSource } from "../governance/registry";
+import { catalogOrder, gearGroups, groups, itemGroup, spellRank, type Group, type OrderRow } from "./ordering";
 
 const cr=z.number().min(0).max(100);
 export const itemTypes=["race","class","trait","skill","feat","gear","spell","buff"] as const;
@@ -21,6 +22,7 @@ export const actorTypes=["character","npc","hazard","loot"] as const;
 const actors=new Set<string>(actorTypes);
 const filters=z.strictObject({
   type:z.enum([...itemTypes,...actorTypes]).optional(),
+  group:z.enum(groups).optional(),
   subtype:z.enum(subtypes).optional(),
   sourceBook:sourceId.optional(),sourcePack:sourceId.optional(),
   book:z.enum(classes).optional(),level:z.int().min(0).max(30).optional(),
@@ -34,11 +36,10 @@ export type CatalogFilters=z.input<typeof filters>;
 export type CatalogHit=Partial<Status> & Partial<Omit<ReturnType<typeof gearFacts>,"category">> & {id:string;uuid:string;name:string;type:string;source:"pack"|"world"|"token";pack?:string;
   contentId?:string;description?:string;level?:number;size?:string;traits?:string[];challengeRating?:number;tier?:string;category?:string;
   creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[];
-  label?:string;parentId?:string;parentName?:string;stock?:boolean;unidentified?:boolean};
+  group?:Group;english?:string;label?:string;parentId?:string;parentName?:string;stock?:boolean;unidentified?:boolean};
 type Options={signal?:AbortSignal;uuid?:string;inventory?:boolean;stockOnly?:boolean;labels?:boolean;ranked?:boolean;rankNames?:boolean};
 type IndexRow=Awaited<ReturnType<LabPack["getIndex"]>> extends Iterable<infer Row>?Row:never;
 type NameRank=0|1|2;
-type NameBuckets<T>=[T[],T[],T[]];
 function monster(a:foundry.documents.Actor) {
   const s=a.system,meta=creatureTags(a);
   if (a.type==="loot" || a.type==="hazard") return {...sourceOf(meta),challengeRating:meta.challengeRating};
@@ -67,9 +68,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     if (f.source && f.source!=="pack") throw new LabError("Invalid");
     f.source="pack";
   }
-  const hits:CatalogHit[]=[];
   const key=options.rankNames?searchKey(query):"";
-  const buckets:NameBuckets<CatalogHit>|undefined=key?[[],[],[]]:undefined;
   const mixed=/\p{Script=Han}/u.test(key) && /[a-z]/.test(key)?key.match(/\p{Script=Han}+|[^\p{Script=Han}]+/gu):null;
   function nameRank(terms:readonly (string|undefined)[],packActor=false):NameRank {
     const values=terms.filter((s):s is string=>!!s).map(searchKey);
@@ -81,12 +80,13 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     }
     return values.some(value=>value.startsWith(key))?1:2;
   }
-  const full=()=>!buckets && hits.length>=f.limit;
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
   const needsActorDetails=!!creature || f.level!==undefined || !!f.sourceBook || !!f.sourcePack;
+  const gearOnly=gearGroups.some(g=>g===f.group);
   let check=decision();
   function resolveHit(hit:CatalogHit,e?:Entry,official=false,current?:foundry.documents.Item["system"],identity:Identity=current??hit,aliases?:string[]) {
-    if (!accepts(hit.uuid) || full() || (f.type && f.type!==hit.type) || options.stockOnly && !hit.stock) return;
+    if (!accepts(hit.uuid) || (f.type && f.type!==hit.type) || options.stockOnly && !hit.stock) return;
+    if (f.group && (gearOnly?hit.type!=="gear":!["class","race","feat","trait"].includes(hit.type))) return;
     if (hit.source!=="pack" && !visibleSource(identity,check)) return;
     const external=hit.pack?packEntry(hit.pack,hit.id):extension(identity.contentId??"");
     if (hit.pack && (!listed(hit.pack,hit.id,identity,check) || external && external.type!==hit.type)) return;
@@ -94,7 +94,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     const chinese=hit.pack && actors.has(hit.type)?actorLocale(hit.pack,hit.id,"cn"):undefined;
     const translated=translation?.displayName??translation?.name,local=chinese?.displayName??chinese?.name;
     const safeName=publicName(hit.name),native=[safeName,translated,local,...(aliases??[]),
-      ...(buckets?[translation?.name,chinese?.name]:[])];
+      ...(key?[translation?.name,chinese?.name]:[])];
     let terms=native;
     if (f.book && (hit.type!=="spell" || e?.type!=="spell" && !external?.bindings)) return;
     if (hit.type==="gear") hit.subtype=external?.type==="gear"?external.subtype:e?.type==="gear"?e.subtype:undefined;
@@ -121,7 +121,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
       if (e.type==="spell" && (f.book || f.level!==undefined) &&
           !e.bindings.some(b=>(!f.book || b.book===f.book) && (f.level===undefined || b.level===f.level))) return;
       if (!match(e) && (official || !matchText(native))) return;
-      if (buckets) terms=[...native,...names(e)];
+      if (key) terms=[...native,...names(e)];
       const t=localizeEntry(e);
       hit.contentId=e.contentId;
       if (official) hit.name=t.displayName??t.name;
@@ -141,6 +141,12 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
         hit.label=bilingualName(cn.displayName??cn.name,e.en.name);
       }
     } else if (!matchText(native)) return;
+    if (items.has(hit.type) && (current || hit.source==="pack")) {
+      const group=itemGroup(hit.type,current??identity,external,hit.subtype,hit.category);
+      if (group) hit.group=group;
+      if (group==="classFeat") hit.category=(external?.classOption??external?.archetype)?.classId;
+    }
+    if (f.group && hit.group!==f.group) return;
     if (options.ranked && (hit.type!=="spell" || !hit.bindings?.length)) return;
     if (options.labels && local) hit.label=bilingualName(local,external?.en.name??safeName);
     if (translated) hit.name=translated;
@@ -157,14 +163,17 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
         hit.challengeRating<rating.min || hit.challengeRating>rating.max))) return;
     const info=check(external??e??identity);
     if (f.sourceBook && f.sourceBook!==info.sourceBook?.id || f.sourcePack && f.sourcePack!==info.sourcePack) return;
-    const rank:NameRank=buckets?nameRank([...terms,hit.name,hit.label],!!hit.pack && actors.has(hit.type)):2;
-    return {result:{...hit,...info},rank};
+    const rank:NameRank=key?nameRank([...terms,hit.name,hit.label],!!hit.pack && actors.has(hit.type)):2;
+    const english=external?.type===hit.type?external.en.name:e?.type===hit.type?e.en.name:safeName;
+    const favorite=options.ranked?spellRank(info.contentId,f.book,f.level):0;
+    return {result:{...hit,...info,english},rank,favorite};
   }
+  type Match={result:OrderRow;rank:NameRank;favorite?:number};
+  const compare=(a:Match,b:Match)=>a.rank-b.rank || (a.favorite??0)-(b.favorite??0) || catalogOrder(a.result,b.result,f.book);
+  const hits:NonNullable<ReturnType<typeof resolveHit>>[]=[];
   function add(...args:Parameters<typeof resolveHit>) {
     const resolved=resolveHit(...args);
-    if (!resolved) return;
-    const group=buckets?buckets[resolved.rank]:hits;
-    if (group.length<f.limit) group.push(resolved.result);
+    if (resolved) hits.push(resolved);
   }
   const currentPack=(pack:LabPack)=>game.packs.get(pack.collection)===pack && readable(pack);
   const visibleActor=(a:foundry.documents.Actor)=>user.isGM?searchable(a):publicTemplate(a);
@@ -180,7 +189,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     const terms=[en,translation?.displayName,translation?.name,chinese?.displayName,chinese?.name,
       external?.en.name,external?.cn.name,external?.contentId];
     if (!matchText(terms)) return;
-    if (buckets && options.labels) {
+    if (key && options.labels) {
       if (local) terms.push(bilingualName(local,external?.en.name??en));
       else if (external) terms.push(bilingualName(external.cn.name,external.en.name));
     }
@@ -203,7 +212,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
         options.uuid && !options.uuid.startsWith(`Compendium.${pack.collection}.${pack.documentName}.`)) continue;
     if (pack.collection==="pf1-reborn.content" && (f.book || f.type==="spell")) continue;
     if (f.packType && pack.documentName!==f.packType) continue;
-    if ((f.book || f.type && !actors.has(f.type)) && pack.documentName!=="Item") continue;
+    if ((f.book || f.group || f.type && !actors.has(f.type)) && pack.documentName!=="Item") continue;
     if ((creature || f.type && actors.has(f.type)) && pack.documentName!=="Actor") continue;
     packs.push(pack);
   }
@@ -211,8 +220,10 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     let index;
     try {
       index=await pack.getIndex(pack.documentName==="Actor"?
-        {fields:["type","system.secret","system.bond.master","system.masterLink.master","prototypeToken.hidden"]}:
-        {fields:["type","system.identified","system.seal","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]});
+        {fields:["type","system.secret","system.bond.master","system.masterLink.master","prototypeToken.hidden",
+          "system.creature.challengeRating"]}:
+        {fields:["type","system.identified","system.seal","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage",
+          "system.featureKind","system.kind","system.product.recipe.kind"]});
     } catch (error) {
       live();
       if (!options.labels && !options.uuid && readable(pack)) throw error;
@@ -220,53 +231,44 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     }
     live();
     const docs:foundry.documents.Actor[]=[];
-    if (!buckets && pack.documentName==="Actor" && readable(pack)) for (const row of index) {
-      if (!actorRow(pack,row)) continue;
-      if (docs.length>=f.limit && !needsActorDetails) break;
-      if (!actorIndexTerms(pack,row)) continue;
-      if (!readable(pack)) break;
-      const doc=await loadActor(pack,row);
-      if (doc) docs.push(doc);
-    }
     return {pack,index,docs};
   }))).filter(row=>row!==undefined);
   live();
-  if (buckets) {
+  if (indexes.some(({pack})=>pack.documentName==="Actor")) {
     check=decision();
-    type Candidate={pack:LabPack;row:IndexRow;docs:foundry.documents.Actor[];order:number;rank:NameRank};
+    type Candidate=Match & {pack:LabPack;row:IndexRow;docs:foundry.documents.Actor[]};
     // Ordinary quick search has a fixed read budget. Advanced filters like CR
     // cannot reject an index row until its document has actually been checked.
-    const maxReads=needsActorDetails?Infinity:f.limit+actorReadReserve;
-    const candidates:NameBuckets<Candidate>=[[],[],[]];
-    let order=0;
+    const maxReads=needsActorDetails || !options.rankNames?Infinity:f.limit+actorReadReserve;
+    const candidates:Candidate[]=[];
     for (const {pack,index,docs} of indexes) {
       if (pack.documentName!=="Actor" || !currentPack(pack)) continue;
       for (const row of index) {
         if (!actorRow(pack,row) || pack.index?.has(row._id)===false) continue;
         const terms=actorIndexTerms(pack,row);
         if (!terms) continue;
-        const rank=nameRank(terms,true);
-        if (candidates[rank].length<maxReads) candidates[rank].push({pack,row,docs,order:order++,rank});
+        const rank=key?nameRank(terms,true):2;
+        const name=packEntry(pack.collection,row._id)?.en.name??publicName(row.name);
+        candidates.push({pack,row,docs,rank,result:{name,type:row.type!,challengeRating:row.system?.creature?.challengeRating}});
       }
     }
-    const picked:{candidate:Candidate;doc:foundry.documents.Actor;rank:NameRank}[]=[];
+    const picked:{candidate:Candidate;doc:foundry.documents.Actor;match:Match}[]=[];
     let reads=0;
-    for (const candidate of candidates.flat()) {
+    for (const candidate of candidates.sort(compare)) {
       live();
-      const {pack,row,rank,order}=candidate;
+      const {pack,row}=candidate;
       if (reads>=maxReads) break;
       if (!currentPack(pack) || pack.index?.has(row._id)===false) continue;
       // A stale index can overstate a document's rank; only confirmed better hits can stop reads.
-      if (picked.length>=f.limit && picked.filter(p=>(p.rank<rank || p.rank===rank && p.candidate.order<order) &&
+      if (picked.length>=f.limit && picked.filter(p=>compare(p.match,candidate)<=0 &&
           currentPack(p.candidate.pack) && p.candidate.pack.index?.has(p.doc.id)!==false && visibleActor(p.doc)).length>=f.limit) break;
       reads++;
       const doc=await loadActor(pack,row);
       if (!doc || doc.id!==row._id || !currentPack(pack) || pack.index?.has(row._id)===false) continue;
       const resolved=resolveHit(packActorHit(pack,doc));
-      if (resolved) picked.push({candidate,doc,rank:resolved.rank});
+      if (resolved) picked.push({candidate,doc,match:resolved});
     }
-    // Restore traversal order for ties, including with Item packs.
-    for (const {candidate,doc} of picked.sort((a,b)=>a.candidate.order-b.candidate.order)) candidate.docs.push(doc);
+    for (const {candidate,doc} of picked) candidate.docs.push(doc);
   }
   // All asynchronous lookups finish before the final visibility pass.
   check=decision();
@@ -275,7 +277,6 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     for(const a of docs) if (pack.index?.has(a.id)!==false && visibleActor(a)) add(packActorHit(pack,a));
     if (pack.documentName==="Item") for (const row of index) {
       if (row.system && (row.system.identified===false || Reflect.get(row.system,"seal"))) continue;
-      if (full()) break;
       if (pack.index?.has(row._id)===false) continue;
       const official=officialPacks.has(pack.collection);
       const e=official?catalogByDoc.get(row._id):catalogById.get(row.system?.contentId??"");
@@ -286,8 +287,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     }
   }
   if (!f.source || f.source==="world") {
-    if (!f.book && !options.stockOnly) for (const a of game.actors) {
-      if (full()) break;
+    if (!f.book && !f.group && !options.stockOnly) for (const a of game.actors) {
       if (accepts(a.uuid) && searchable(a) && (!f.type || f.type===a.type))
         add({id:a.id,uuid:a.uuid,name:a.name,type:a.type,source:"world",...monster(a)});
     }
@@ -297,7 +297,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
       const base={id:i.id,uuid:i.uuid,name:view.name,type:i.type,source:"world" as const,
         ...(a && {parentId:a.id,parentName:publicName(a.name)})};
       if (sealedLocaleItem(i)) {
-        add({...base,...(options.labels && {unidentified:true}),description:view.description,weight:i.system.weight});
+        if (!f.group) add({...base,...(options.labels && {unidentified:true}),description:view.description,weight:i.system.weight});
         return;
       }
       const stock=a?.type==="npc" && a.system.venue==="shop" && !a.hasPlayerOwner && !a.system.bond && !a.system.masterLink &&
@@ -306,26 +306,24 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
         catalogById.get(i.system.contentId??""),false,i.system,i.system,view.aliases);
     }
     if (!options.stockOnly) for (const i of game.items) {
-      if (full()) break;
       addItem(i);
     }
     if (options.inventory) for (const a of game.actors) {
-      if (full()) break;
       if (a.isToken || !searchable(a) || a.type==="hazard" || !visibleSource(creatureTags(a),check) ||
           options.uuid && !options.uuid.startsWith(`${a.uuid}.Item.`)) continue;
       if (options.stockOnly && a.system.venue!=="shop") continue;
       for (const i of a.items) {
-        if (full()) break;
         if (i.parent===a) addItem(i,a);
       }
     }
   }
   const scene=(!f.source || f.source==="token") && game.scenes.active;
-  if (scene && !f.book && !options.stockOnly && (!f.source || f.source==="token")) for (const t of scene.tokens) {
-    if (full()) break;
+  if (scene && !f.book && !f.group && !options.stockOnly && (!f.source || f.source==="token")) for (const t of scene.tokens) {
     const uuid=`Scene.${scene.id}.Token.${t.id}`;
     if (accepts(uuid) && visibleToken(scene,t) && t.actor) add({id:t.id,uuid,name:t.name,
       type:t.actor.type,source:"token",...monster(t.actor)});
   }
-  return freeze(structuredClone(buckets?buckets.flat().slice(0,f.limit):hits));
+  const page=hits.sort(compare).slice(0,f.limit).map(({result:{english,...hit}}):CatalogHit=>
+    options.labels?{...hit,english}:hit);
+  return freeze(structuredClone(page));
 }

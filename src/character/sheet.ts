@@ -1,4 +1,5 @@
 import { checkGM, report, requireDirector, scope } from "../lab/authority";
+import { openCamp } from "../depth/camp-panel";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { button, confirm, esc, input } from "../spells/display";
@@ -400,11 +401,15 @@ export function initCharacter({deferGrowth=false}={}) {
   Hooks.on("preUpdateActorDelta",(_,changes)=>protectedChange(changes));
   Hooks.on("renderActorDirectory",(_,html)=>{
     const parent = html.querySelector<HTMLElement>(".directory-header") ?? html;
-    if (designated() && !parent.querySelector("[data-reborn=create]")) control(parent,"create",()=>wizard());
+    if ((!game.user.isGM || designated()) && !parent.querySelector("[data-reborn=create]")) control(parent,"create",()=>wizard());
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
     const card = html.querySelector<HTMLElement>(".reborn-card");
     if (!card || card.querySelector(".reborn-hero")) return;
+    if (a.type==="character" && a.isOwner && !a.isToken && !card.querySelector("[data-reborn=camp]")) {
+      control(card,"camp",()=>openCamp(a));
+      card.lastElementChild!.textContent=cn()?"扎营 / 长休":"Camp / long rest";
+    }
     if (a.system.loadout?.active) {
       for (const el of card.querySelectorAll<HTMLInputElement>("[name^='system.']")) {
         if (/^system\.(damage\.|attack\.base$|magic\.(bow|natural|enhancement)$|battle\.(reach|minimum)$)/.test(el.name)) {

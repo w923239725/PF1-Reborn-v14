@@ -1,7 +1,7 @@
 import { character, cn, inventory, label, type Actor } from "../character/actor";
 import { derive, type Build } from "../character/rules";
 import { applySpecialties, specialties } from "../content/character";
-import { catalogById } from "../content/catalog";
+import { catalogById, rankSources } from "../content/catalog";
 import { displayLabel, readableItem } from "../content/view";
 import { extension } from "../governance/registry";
 import { evaluate, facts, featureRules, type Facts } from "./check";
@@ -50,7 +50,7 @@ export function requirement(id:string,f:Facts|null) {
 export function selections(build:Build) {
   const step=build.steps.at(-1)!;
   return [...step.feats,...(step.specializations??[]).map(s=>s.contentId),...(step.choice?[step.choice]:[]),`class-${step.job}`,
-    ...Object.keys(step.ranks).map(key=>`skill-${key}`)];
+    ...Object.keys(step.ranks).flatMap(rankSources)];
 }
 
 export function chain(id:string,f:Facts|null) {

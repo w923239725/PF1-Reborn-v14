@@ -1,4 +1,4 @@
-import { skills } from "./skills";
+import { branchSkill, buildSkills } from "./branches";
 import { specialize, usesChoice, type Selection } from "./specialization";
 import { abilities, jobs, races, choices, choiceList } from "./keys";
 import { evaluate, facts, featureRules } from "../prereq/check";
@@ -37,6 +37,7 @@ export interface Level {
   fcb?:"hp"|"skill"|"variant";
   fcbNote?:string;
   ranks:Record<string,number>;
+  branches?:Record<string,string>;
   boost?:Ability;
   specialist?:boolean;
   variants:string[];
@@ -49,6 +50,7 @@ export interface Level {
 }
 export interface Build {
   version:1;
+  birthReceipt?:string;
   race:Race;
   flexible:Ability;
   scores:Scores;
@@ -263,7 +265,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const restedMax=rules.some(r=>r.when==="wounded" && r.target==="hp") ?
     Math.max(1,(overrides.hp??ruleValue(hp,"hp",rules.filter(r=>r.when!=="wounded"),bag.ruling))-levelLoss):values.hp;
   values.speed = Math.max(0,values.speed);
-  const ranks = skills.map(skill=>{
+  const ranks = buildSkills(steps).map(skill=>{
     const rank = steps.reduce((sum,s)=>sum+(s.ranks[skill.id] ?? 0),0);
     const classSkill = trained.some(job=>skill.classes.includes(job));
     const raceBonus = (skill.id==="intimidate" && race==="halfOrc") ||
@@ -272,7 +274,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     const special = features.includes("natureSense") && ["knowledgeNature","survival"].includes(skill.id) ? 2 : 0;
     const adjustment = skill.id==="stealth" ? actual.stealth : skill.id==="fly" ? actual.fly : 0;
     return {...skill,rank,classSkill,total:rank+mods[skill.ability]-negativePenalty+(classSkill && rank ? 3 : 0)-
-      enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id}`,rules)};
+      enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id.split(":")[0]}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
   const temporaryMental={int:0,wis:0,cha:0};
@@ -326,7 +328,11 @@ export function planLevel(build:Build,step:Level):Build {
       (step.choice && before.features.includes(step.choice)) || step.exception || step.undo) throw new RangeError("step");
   const draft = {...build,steps:[...build.steps,{...step,feats:[]}]};
   const d = derive(draft);
-  if (Object.entries(step.ranks).some(([k,n])=>!skills.some(s=>s.id===k) || !Number.isInteger(n) || n<0) ||
+  for (const [id,label] of Object.entries(step.branches??{})) {
+    if (!Object.hasOwn(step.ranks,id) || typeof label!=="string") throw new RangeError("ranks");
+    branchSkill(id,label);
+  }
+  if (Object.entries(step.ranks).some(([k,n])=>!d.ranks.some(s=>s.id===k) || !Number.isInteger(n) || n<0) ||
       d.ranks.some(s=>s.rank>next) || Object.values(step.ranks).reduce((a,b)=>a+b,0)>allowance(build,step.job,step.boost,step.fcb)) {
     throw new RangeError("ranks");
   }

@@ -1,11 +1,11 @@
-import { character, stamp, type Actor } from "../character/actor";
+import { character, type Actor } from "../character/actor";
 import { manualHD, manualRestActor } from "../character/daily";
 import { canRollManualSkill, manualSkillTotal } from "../character/manual";
-import { attends, checkRoster, roster } from "../quarter/state";
+import { checkRoster, roster } from "../quarter/state";
 import { skills } from "../character/skills";
-import { catalogById } from "../content/catalog";
+import { profileView } from "../character/profile";
 import { commit, ledger, undo, type Step } from "../economy/ledger";
-import { requireDirector as checkGM, scope } from "../lab/authority";
+import { requireDirector as checkGM, scope, writerEpoch } from "../lab/authority";
 import { publicParticipant, readyForPrivate } from "../lab/private-events";
 import { veil } from "../lab/relations";
 import { LabError } from "../lab/settlement";
@@ -18,10 +18,11 @@ import { confirm, esc } from "../spells/display";
 import { defenseModifier } from "../spells/profile";
 import { timers } from "../time/effects";
 import type { CampChoice, PartyRow, Save } from "./contract";
-import { healthState, requireSafeParty, syncTimerCon, verifyHDLabel } from "./health";
-import { image, restedImage } from "./receipt";
-import { day } from "./rules";
-import { die, dueLabels, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
+import { syncTimerCon, verifyHDLabel } from "./health";
+import { image } from "./receipt";
+import { die, initiativeCheck, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
+import { campPreview, campSeconds, canCamp, partyMember } from "./camp";
+export { partyMember };
 
 export function canShare(a:Actor) {
   if (a.system.secret || a.prototypeToken?.hidden || (a.ownership?.default??0)<2 ||
@@ -42,24 +43,19 @@ function skill(a:Actor,key:string,context=readOnlyModifiers(a)) {
   const s=character(a).ranks.find(r=>r.id===key);
   return !s || s.trained && !s.rank?null:s.total+skillModifier(s,context.list,context.conditions);
 }
-export function partyMember(a:Actor) {
-  return a.type==="character" && a.hasPlayerOwner && !a.isToken && attends(a) && (!a.system.venue || a.system.venue==="none");
-}
 export function party():PartyRow[] {
   checkGM();
   return [...game.actors].filter(a=>a.isOwner && partyMember(a)).map(actor=>{
     const s=actor.system,d=s.build && character(actor),v=view(actor),ctx=readOnlyModifiers(actor);
     const manual=manualRestActor(actor),unverified=manual && manualHD(s)===null;
-    const race=s.build && catalogById.get(`race-${s.build.race}`);
-    const senses=race?.type==="race"?race.senses.map(k=>k==="lowLight"?say("昏暗视觉","Low-light vision"):say("黑暗视觉 60 尺","Darkvision 60 ft")).join(", "):"";
+    const {languagesText,sensesText}=profileView(actor);
     return {actor,name:actor.name,hp:`${s.hp.value}/${s.hp.max}`,state:unverified?`${v.state} · ${verifyHDLabel()}`:v.state,
       ac:s.ac+defenseModifier(ctx.list,actor,false,false),
       saves:{fort:ctx.save("fort"),will:ctx.save("will"),ref:ctx.save("ref")},
       perception:skill(actor,"perception",ctx),senseMotive:skill(actor,"senseMotive",ctx),
-      initiative:s.initiative,load:d?`${d.enc.weight}/${d.enc.limits[2]} lb`:"—",
-      senses:v.senses||senses||"—",languages:v.languages||"—",public:canShare(actor),
-      canCamp:(!!d || manual && !unverified) && healthState(actor)!=="dead" &&
-        (s.lastRest==null || game.time.worldTime+28800-s.lastRest>=day)};
+      initiative:initiativeCheck(actor,ctx),load:d?`${d.enc.weight}/${d.enc.limits[2]} lb`:"—",
+      senses:sensesText||"—",languages:languagesText||"—",public:canShare(actor),
+      canCamp:canCamp(actor,game.time.worldTime+campSeconds)};
   });
 }
 function members(ids:string[]) {
@@ -75,9 +71,9 @@ function members(ids:string[]) {
 const saves:Save[]=["fort","ref","will"];
 export function partyCheck(key:string,dc:number|null) {
   const save=saves.find(s=>s===key),entry=skills.find(s=>s.id===key);
-  if ((!save && !entry) || dc!==null && (!Number.isSafeInteger(dc) || dc<1 || dc>99)) throw new LabError("Invalid");
-  return {save,title:entry?say(entry.cn,entry.en):game.i18n.localize(`Reborn.Battle.${key}`),
-    bonus:(a:Actor,ctx:ReturnType<typeof readOnlyModifiers>)=>save?ctx.save(save):skill(a,key,ctx)};
+  if ((!save && !entry && key!=="initiative") || dc!==null && (!Number.isSafeInteger(dc) || dc<1 || dc>99)) throw new LabError("Invalid");
+  return {save,title:key==="initiative"?say("先攻","Initiative"):entry?say(entry.cn,entry.en):game.i18n.localize(`Reborn.Battle.${key}`),
+    bonus:(a:Actor,ctx:ReturnType<typeof readOnlyModifiers>)=>key==="initiative"?initiativeCheck(a,ctx):save?ctx.save(save):skill(a,key,ctx)};
 }
 export const partyPublicName=(a:Actor)=>[...game.scenes.active?.tokens??[]].find(t=>t.actor===a)?.name??a.name;
 export const partyChatText=(line:string)=>esc(line).replaceAll("[","&#91;").replaceAll("@","&#64;");
@@ -90,7 +86,7 @@ export async function callParty(ids:string[],key:string,dc:number|null,blind:boo
   const {save,title}=check;
   const prepare=()=>members(ids).map(row=>{
     if (!blind && !row.public) throw new LabError("Blocked");
-    const {ctx,use,participant}=rollSource(row.actor);
+    const {ctx,use,participant}=key==="initiative"?{ctx:readOnlyModifiers(row.actor),use:undefined,participant:undefined}:rollSource(row.actor);
     const bonus=check.bonus(row.actor,ctx);
     const shown=blind?row.name:partyPublicName(row.actor);
     return {id:row.actor.id,name:shown,bonus,omitted:ctx.omittedOneShot,...(bonus!==null && use && {use,participant})};
@@ -130,24 +126,8 @@ export async function callParty(ids:string[],key:string,dc:number|null,blind:boo
 
 export function campPlan(choice:CampChoice) {
   checkGM();
-  if (typeof choice.care!=="boolean" || typeof choice.watch!=="string" || choice.watch.length>200 ||
-      /[<>\p{C}]/u.test(choice.watch) || [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
-  const from=game.time.worldTime,to=from+28800;
-  if (!Number.isFinite(from) || from<0 || to>1e12) throw new LabError("InvalidNumber");
-  const steps:Step[]=[],facts:string[]=[];
-  const lines=[say("扎营 8 小时","Camp 8 hours"),`${say("守夜","Watch")}: ${choice.watch||say("请安排守夜","Assign watches")}`];
-  const selected=members(choice.ids);
-  requireSafeParty(selected.map(row=>row.actor),to);
-  for (const row of selected) {
-    const a=row.actor,s=a.system;
-    if (!row.canCamp) throw new LabError("Blocked");
-    const before=image(a,true);
-    const after=restedImage(a,before,Math.floor(to),choice.care);
-    const due=dueLabels(view(a),to);
-    lines.push(`${row.name} · HP ${s.hp.value} → ${after.vitals.hp}${due.length?` · ${say("待豁免","Saves due")}: ${due.join(", ")}`:""}`);
-    facts.push(stamp(a));
-    steps.push({kind:"care",actor:a.id,before,after});
-  }
+  const {from,to,steps:care,lines,revision}=campPreview(choice);
+  const steps:Step[]=[...care];
   for (const a of game.actors) {
     if (a.isToken || choice.ids.includes(a.id) || !a.system.timed?.entries?.length || !timers(a).some(e=>e.end<=to)) continue;
     if (!a.isOwner || a.system.venue==="market") throw new LabError("Blocked");
@@ -158,17 +138,25 @@ export function campPlan(choice:CampChoice) {
     lines.push(`${a.name} · ${say("仅移除到期效果","Expired timers only")}`);
   }
   steps.push({kind:"clock",actor:choice.ids[0],before:from,after:to});
-  return {summary:lines.join("\n"),steps,revision:digest([choice,facts,steps])};
+  return {summary:lines.join("\n"),steps,revision:digest([revision,steps])};
 }
-export async function camp(choice:CampChoice) {
-  const version=roster().version,planned=campPlan(choice);
-  if (!await confirm(say("扎营","Camp"),planned.summary)) return;
-  await commit("camp",undefined,()=>{
+export async function camp(choice:CampChoice,request?:{id:string;check:()=>void}) {
+  checkGM();
+  const version=roster().version,epoch=writerEpoch(),planned=campPlan(choice);
+  const title=request?`${say("批复扎营申请","Approve camp request")} #${request.id.slice(-6)}`:say("扎营","Camp");
+  if (!await confirm(title,planned.summary)) return false;
+  await commit("camp",request?.id,()=>{
     checkRoster(version);
+    if (epoch!==writerEpoch()) throw new LabError("StaleTurn");
+    request?.check();
     const live=campPlan(choice);
     if (live.revision!==planned.revision) throw new LabError("Conflict");
-    return {steps:live.steps,summary:live.summary,validateStep:()=>checkRoster(version)};
+    return {steps:live.steps,summary:live.summary,validateStep:()=>{
+      checkRoster(version);
+      request?.check();
+    }};
   });
+  return true;
 }
 export async function undoCamp() {
   checkGM();

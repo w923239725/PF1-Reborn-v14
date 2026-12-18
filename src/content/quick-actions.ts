@@ -2,7 +2,8 @@ import { addDropTemplate, dailyPreparationNotice, dropTarget, dropTemplate, noBo
 import { character, designated, type Actor } from "../character/actor";
 import { casting } from "../character/daily";
 import { searchCatalog, itemTypes, type CatalogHit } from "./search";
-import { catalogByDoc, publicName } from "./catalog";
+import { catalogByDoc, catalogById, publicName } from "./catalog";
+import { catalogOrder, gearGroup, type GearGroup } from "./ordering";
 import { readableItem, searchNames } from "./view";
 import { publicLocaleText } from "./locale";
 import { sealedLocaleItem } from "./actor-locale";
@@ -24,7 +25,7 @@ import { panToToken } from "../forms/placement";
 import { decision } from "../governance/policy";
 import { itemRefs } from "../governance/changes";
 import { creatureTags } from "./character";
-import { listed, packEntry, visibleSource } from "../governance/registry";
+import { extension, listed, packEntry, visibleSource } from "../governance/registry";
 import { quickCardTarget } from "./quick-key";
 
 type Item=foundry.documents.Item;
@@ -145,7 +146,7 @@ const allowedItem=(item:Item)=>{
   return itemRefs(item.system).every(ref=>!check(ref).reason && visibleSource(ref,check));
 };
 
-export async function marketMatches(query:string,a:Actor|undefined,limit:number,signal?:AbortSignal):Promise<QuickHit[]> {
+export async function marketMatches(query:string,a:Actor|undefined,limit:number,signal?:AbortSignal,group?:GearGroup):Promise<QuickHit[]> {
   if (!owned(a)) return [];
   const user=game.user,match=searchNames(query);
   const shops=[...game.actors].filter(s=>{
@@ -157,14 +158,21 @@ export async function marketMatches(query:string,a:Actor|undefined,limit:number,
       const page=await shelf(s.id,a.id);
       if (user!==game.user || !owned(a) || !searchable(s) || game.actors.get(s.id)!==s) return [];
       const name=publicName(s.name);
-      return page.buy.filter(row=>match([row.name,row.terms,row.key,name])).slice(0,limit).map((row):QuickHit=>({
-        id:row.key,uuid:`Market.${s.id}.${row.key}`,name:row.name,type:"gear",source:"world",parentId:s.id,
-        parentName:name,description:row.description,stock:true,market:{shop:s.id,key:row.key}
-      }));
+      return page.buy.flatMap((row):QuickHit[]=>{
+        if (!match([row.name,row.terms,row.key,name])) return [];
+        const id=row.key.replace(/^(?:potion|scroll|wand):[a-z]+:/,"");
+        const entry=extension(id)??catalogById.get(id);
+        const kind=gearGroup(entry?.type==="gear"?entry.subtype:row.category,
+          entry && "category" in entry?entry.category:undefined,row.category);
+        if (group && group!==kind) return [];
+        return [{id:row.key,uuid:`Market.${s.id}.${row.key}`,name:row.name,type:"gear",source:"world",parentId:s.id,
+          group:kind,english:entry?.en.name??row.name,parentName:name,description:row.description,stock:true,
+          market:{shop:s.id,key:row.key}}];
+      }).sort(catalogOrder).slice(0,limit);
     } catch {return [];}
   }));
   signal?.throwIfAborted();
-  return rows.flat().slice(0,limit);
+  return rows.flat().sort(catalogOrder).slice(0,limit);
 }
 
 export async function purchaseDraft(hit:QuickHit,preferred?:Actor) {

@@ -1,14 +1,20 @@
 import { report } from "../lab/authority";
+import { LabError } from "../lab/settlement";
 import { confirm, esc, tr } from "../spells/display";
 import { catalogById } from "../content/catalog";
+import { specialties } from "../content/character";
 import { growthLabel, skillLabel } from "../content/view";
-import { cn, label as t } from "./actor";
+import { cn, label as t, type Actor } from "./actor";
 import { abilities, allowance, dice, featSlots, type Build, type Derived, type Level } from "./rules";
-import { skills } from "./skills";
+import { branchSkill, buildSkills, hasBranch, isGroup } from "./branches";
+import { branchButtons, pickBranch } from "./branches-ui";
+import type { Skill } from "./skills";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
-export const writerHint=()=>say("仅指定且在线的 GM 可写入。玩家请联系该 GM；向导中的选择直到确认才保存。",
-  "Only the online designated GM can write. Players should ask that GM; choices here are not saved until confirmed.");
+export const writerHint=()=>game.user.isGM?say("仅指定且在线的 GM 可写入；向导中的选择直到确认才保存。",
+  "Only the online designated GM can write. Choices here are not saved until confirmed."):
+  say("确认后发送给在线指定 GM 核验。合规建卡默认自动分配给你；特批或开启手审时须等 GM 确认。",
+    "Submit to the designated online GM. Valid heroes are assigned to you automatically unless an exception or manual review is required.");
 const steps=()=>[say("角色与职业","Hero & class"),say("生命值与属性","HP & abilities"),say("技能","Skills"),
   say("专长与职业","Feats & class"),say("新法术","New spells")];
 type Field=HTMLInputElement|HTMLSelectElement;
@@ -22,22 +28,53 @@ export function stage(n:number,body:string) {
   return `<section data-growth-stage="${n}"${n?" hidden":""}><h3>${heading(n)}</h3>${body}</section>`;
 }
 
+function skillRow(build:Build,job:Level["job"],s:Skill,branch?:string) {
+  const old=build.steps.reduce((sum,step)=>sum+(step.ranks[s.id]??0),0);
+  const classSkill=s.classes.includes(job) || build.steps.some(step=>s.classes.includes(step.job));
+  const name=esc(skillLabel(s)),id=esc(s.id);
+  return `<label class="growth-skill" data-growth-skill="${id}" data-class-skill="${classSkill}" data-prior-rank="${old}">
+    <span class="growth-skill-name" title="${name}">${name}</span><span>${classSkill?"★":""}</span><span>${old}</span>
+    <input type="number" name="r${id}" value="0" min="0" max="${build.steps.length+1-old}" step="1"
+      aria-label="${name} · ${say("新增阶数","Added ranks")}">${branch?
+      `<input type="hidden" name="branch:${id}" value="${esc(branch)}">`:""}</label>`;
+}
+
 export function skillsForm(build:Build,job:Level["job"]) {
-  const rows=skills.map(s=>{
-    const old=build.steps.reduce((sum,step)=>sum+(step.ranks[s.id]??0),0);
-    const classSkill=s.classes.includes(job) || build.steps.some(step=>s.classes.includes(step.job));
-    const name=esc(skillLabel(s));
-    return `<label class="growth-skill" data-growth-skill="${s.id}" data-class-skill="${classSkill}" data-prior-rank="${old}">
-      <span class="growth-skill-name" title="${name}">${name}</span><span>${classSkill?"★":""}</span><span>${old}</span>
-      <input type="number" name="r${s.id}" value="0" min="0" max="${build.steps.length+1-old}" step="1"
-        aria-label="${name} · ${say("新增阶数","Added ranks")}"></label>`;
-  });
+  const rows=buildSkills(build.steps).filter(s=>!isGroup(s.id) || build.steps.some(step=>hasBranch(step,s.id)))
+    .map(s=>skillRow(build,job,s));
   return `<p>${say("技能名 · ★ 本职 · 原有阶数 · 本级新增。各技能上限等于角色等级。",
     "Skill name · ★ class skill · prior ranks · ranks to add. Each skill is capped at character level.")}</p>
+    <div class="reborn-actions" data-growth-branches>${branchButtons()}</div>
     <div class="growth-skill-bar"><strong data-growth-budget aria-live="polite"></strong>
       <label><input type="checkbox" data-growth-class-only>${say("仅本职","Class skills only")}</label>
       <label><input type="checkbox" data-growth-ranked-only>${say("已点（含旧阶数）","Ranked (incl. prior ranks)")}</label>
     </div><div class="growth-skill-table">${rows.join("")}</div>`;
+}
+
+export function bindBranches(root:HTMLElement,build:Build,job:Level["job"],actor?:Actor) {
+  const table=root.querySelector<HTMLElement>(".growth-skill-table");
+  if (!table) return;
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-branch]")) {
+    button.onclick=async()=>{
+      const group=button.dataset.growthBranch!;
+      if (!isGroup(group)) return;
+      try {
+        const pick=await pickBranch(group);
+        if (!pick) return;
+        if (actor && specialties(actor).some(row=>row.id===pick.id) ||
+            [...table.querySelectorAll<HTMLElement>("[data-growth-skill]")].some(row=>row.dataset.growthSkill===pick.id))
+          throw new LabError("Duplicate");
+        table.insertAdjacentHTML("afterbegin",skillRow(build,job,branchSkill(pick.id,pick.name),pick.name));
+        const field=table.querySelector<HTMLInputElement>('input[type="number"]')!;
+        for (const filter of root.querySelectorAll<HTMLInputElement>("[data-growth-class-only],[data-growth-ranked-only]"))
+          filter.checked=false;
+        field.dispatchEvent(new Event("change",{bubbles:true}));
+        field.focus();
+      } catch (error) {
+        report(error instanceof RangeError?new LabError("Invalid"):error);
+      }
+    };
+  }
 }
 
 export function refreshSkills(root:HTMLElement,cap:number) {

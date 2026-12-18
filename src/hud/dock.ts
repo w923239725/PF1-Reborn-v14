@@ -5,9 +5,10 @@ import { syncParchment, syncSheetThemePicker } from "../character/parchment";
 import { appearanceChoices, applyCursor, applyTheme, checkSkinModules, currentCursor, currentTheme,
   populateAppearanceSelect, watchSkin } from "../sdk/skin";
 import { circles, tabs, tiles, type Tab } from "./actions";
+import { freeLabel, worldActor } from "./free";
 import { drawRange, moveTile, orderKey, readOrder, sortRows, writeOrder, type RangePreview } from "./gestures";
 import { glyph } from "./icons";
-import { badges, controls, dispatch, economy, focus, label, recheck, type Focus, type Tile } from "./turn";
+import { badges, controls, dispatch, economy, focus, label, reactions, recheck, type Focus, type Tile } from "./turn";
 
 const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle,.reborn-routine,.reborn-depth,.reborn-party,[data-guard-panel],[data-targets-panel],[data-core-actor]";
 const dialogs="dialog.application:has(> .window-content :is(.reborn-battle,.reborn-route,.reborn-attack,.reborn-legacy,.reborn-shop,.reborn-routine,.pf1-reborn-grid,.pf1-reborn-prep))";
@@ -256,9 +257,13 @@ function toolbar(parent:HTMLElement,view:Focus) {
   const center=node(parent,"section","pf1-center");
   const lights=node(center,"div","pf1-lights");
   lights.setAttribute("aria-label",label("actions"));
-  for (const tile of economy(view)) action(lights,view,tile,economy);
+  const free=view.mode==="free";
+  if (free) node(lights,"strong","",freeLabel());
+  else for (const tile of economy(view)) action(lights,view,tile,economy);
   const group=node(center,"nav","pf1-tabs");
-  for (const key of tabs) {
+  const visible:readonly Tab[]=free?worldActor(view.actor)?["check","spells","items","powers"]:["check"]:tabs;
+  if (!visible.includes(tab)) tab=visible[0];
+  for (const key of visible) {
     const b=button(group,key,label(key),()=>{tab=key;page=0;});
     b.setAttribute("aria-pressed",String(key===tab));
     node(b,"span","",label(key));
@@ -403,7 +408,7 @@ function toolbar(parent:HTMLElement,view:Focus) {
 export function renderHud() {
   const view=focus();
   if (!view) {remove();return;}
-  const selected=`${view.user.id}:${view.token.parent.id}:${view.token.id}:${view.actor.id}`;
+  const selected=`${view.user.id}:${view.token.parent.id}:${view.token.id}:${view.actor.id}:${view.mode}`;
   if (selection!==selected) {selection=selected;page=0;tab="attacks";circle="";}
   if (!root?.isConnected) {
     root=node(document.body,"aside","pf1-reborn-dock");
@@ -420,7 +425,8 @@ export function renderHud() {
   applyTheme(dock,theme);
   applyCursor(dock,currentCursor(theme));
   dock.dataset.folded=String(folded);
-  dock.dataset.idle=String(!view.turn);
+  dock.dataset.mode=view.mode;
+  dock.dataset.idle=String(view.mode==="waiting");
   dock.dataset.writer=String(view.gm);
   dock.replaceChildren();
   const tip=node(dock,"div","pf1-tip");
@@ -430,13 +436,17 @@ export function renderHud() {
   if (folded) node(fold,"span","",`${view.token.name} · HP ${view.actor.system.hp.value}`);
   else {
     identity(dock,view);
-    if (view.turn) {
+    if (view.mode!=="waiting") {
       toolbar(dock,view);
-      if (view.gm) {
+      if (view.turn) {
         const right=node(dock,"section","pf1-controls");
         for (const tile of controls(view)) action(right,view,tile,controls);
       }
-    } else node(dock,"strong","pf1-wait",label("offTurn"));
+    } else {
+      const wait=node(dock,"strong","pf1-wait",label("offTurn"));
+      const choices=reactions(view);
+      if (choices.length) node(wait,"small","",`${choices.join(" / ")} · ${wording("请 GM 裁决","Ask GM")}`);
+    }
   }
   if (focused) {
     restoring=true;
@@ -508,7 +518,7 @@ export function initHud() {
   for (const name of ["controlToken","userConnected","createCombat"] as const) Hooks.on(name,refreshHud);
   Hooks.on("canvasTearDown",remove);
   Hooks.on("sightRefresh",()=>{
-    if (previous?!previous.token.object?.isVisible:game.combat?.combatant?.token?.object?.isVisible &&
+    if (previous?previous.mode==="waiting" || !previous.token.object?.isVisible:game.combat?.combatant?.token?.object?.isVisible &&
         game.combat.combatant.actor?.isOwner) refreshHud();
   });
   Hooks.on("updateWorldTime",()=>{if (previous?.actor.system.timed?.entries.length) refreshHud();});

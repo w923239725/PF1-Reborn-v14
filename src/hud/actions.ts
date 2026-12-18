@@ -2,7 +2,8 @@ import { character, cn, designated, stamp } from "../character/actor";
 import { nameOf, switchLoadout } from "../character/loadout";
 import { linkedReach, stature } from "../character/stature";
 import { classPools } from "../content/character";
-import { poolControls, poolUnit, spendResource } from "../content/panel";
+import { naturalName } from "../content/ordering";
+import { poolControls, poolUnit, spendFreePool, spendResource } from "../content/panel";
 import { itemView } from "../content/view";
 import { flow } from "../flow";
 import { searchable } from "../library";
@@ -29,12 +30,15 @@ import { metaAvailable, metaChoices, planSpell, restrictedUsed } from "../spells
 import type { Meta } from "../spells/meta-contract";
 import { damageProfile } from "../spells/profile";
 import { binding, isBook, supportsInnate } from "../spells/schema";
+import { canExploreAction, playMode } from "../ux/exploration";
+import { say } from "../ux/settings";
+import { checkOptions, freeItem, freeLabel, freeSpell, runFree, worldActor } from "./free";
 import { spellRange, weaponRange } from "./gestures";
 import type { BarReference } from "./bars-state";
 import { battle, hudItem, label, undisclosedGear, type Focus, type Tile } from "./turn";
 
 export const tabs=["attacks","spells","items","powers"] as const;
-export type Tab=typeof tabs[number];
+export type Tab=typeof tabs[number]|"check";
 const signed=(n:number)=>n>=0?`+${n}`:String(n);
 function current(turn:ActiveTurn) {
   const p=turn.combat.combatant;
@@ -134,6 +138,11 @@ function spellIds({book,level,row}:ReturnType<typeof circles>[number]) {
     [...row.prepared,...(row.special?[row.special]:[])];
   return [...new Set(ids)].filter(id=>byId.get(id)?.bindings.some(b=>b.book===book && b.level===level));
 }
+function variants(group:ReturnType<typeof circles>[number],includeMeta=true) {
+  const rows:{id:string;meta?:Meta[]}[]=spellIds(group).map(id=>({id}));
+  if (includeMeta) for (const p of group.row.metamagic??[]) rows.push({id:p.spell,meta:p.meta});
+  return rows.sort((a,b)=>naturalName(byId.get(a.id)?.name??a.id,byId.get(b.id)?.name??b.id));
+}
 const spellKey=(circle:string,id:string,meta?:Meta[])=>`spell:${circle}:${id}:${meta?.join(".")??""}`;
 function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string,onlyKey?:string):Tile[] {
   const group=circles(actor).find(r=>r.key===circle);
@@ -172,8 +181,7 @@ function spells({actor,gm}:Focus,turn:ActiveTurn,circle:string,onlyKey?:string):
       },run:!allowed?undefined:gm?()=>castMenu(turn,flow(),id,false,{book,variant:meta}):
         ()=>sendIntent(actor,{kind:"spell",spell:id,book,level,meta})});
   }
-  for (const id of spellIds(group)) add(id);
-  for (const p of row.metamagic??[]) add(p.spell,p.meta);
+  for (const {id,meta} of variants(group)) add(id,meta);
   return rows;
 }
 function items({actor,gm}:Focus,turn:ActiveTurn,pinned?:foundry.documents.Item) {
@@ -223,7 +231,8 @@ function hasMetamagic(turn:ActiveTurn) {
     });
   });
 }
-function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
+function powers(view:Focus,turn:ActiveTurn):Tile[] {
+  const {actor,gm}=view;
   const c=turn.combat,id=current(turn).id;
   const active=activeStances(c,id),committed=committedStances(c,id);
   const rows:Tile[]=switches.map(key=>({key,name:turnText(key),icon:key,pressed:active.includes(key),
@@ -235,7 +244,13 @@ function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
       hint:available?["extend","empower","maximize","quicken"].map(tr).join(" · "):label("noMeta"),
       run:available?gm?()=>castMenu(turn,flow(),undefined,false,{metaOnly:true}):()=>chooseSpell(actor,true):undefined});
   }
-  const preview=previewActor(actor),d=actor.system.build?character(preview):undefined;
+  return rows.concat(poolTiles(view));
+}
+
+function poolTiles(view:Focus) {
+  const {actor,gm}=view,rows:Tile[]=[];
+  if (view.mode==="free" && (!actor.system.build || !canExploreAction(actor))) return rows;
+  const preview=view.mode==="free"?actor:previewActor(actor),d=actor.system.build?character(preview):undefined;
   for (const p of classPools(preview,d)) {
     const item=actor.items.get(p.itemId),v=actor.system.extensions.pools[p.key];
     if (!item || !hudItem(item) || !p.available || !v && !p.atWill) continue;
@@ -249,7 +264,8 @@ function powers({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
     const use=(undo:boolean)=>spendResource(actor,p.key,undo,stamp(actor),controls?.round,controls?.step);
     rows.push({key:`pool:${p.key}`,name,icon:"pool",count,reference:p.itemId,
       hint:`${itemView(item).name} · ${count}\n${label("debit")} ${p.unit==="foot"?5:1} ${poolUnit(p.unit)}`,
-      run:controls?.spend?gm?()=>use(false):()=>sendIntent(actor,{kind:"pool",key:p.key}):undefined});
+      run:controls?.spend?view.mode==="free"?()=>spendFreePool(actor,p.key,controls.step):
+        gm?()=>use(false):()=>sendIntent(actor,{kind:"pool",key:p.key}):undefined});
     if (gm && controls?.undo) rows.push({key:`refund:${p.key}`,name:label("refund"),icon:"undo",hint:name,reference:`${p.itemId}:${v.spent}`,run:()=>use(true)});
   }
   return rows;
@@ -258,7 +274,18 @@ const blocked=(view:Focus,turn:ActiveTurn)=>disabled(turn.combat,current(turn)) 
   !view.gm && turn.token.actorLink && turn.actor.type==="npc" && !turn.actor.system.masterLink && !turn.actor.system.bond;
 
 export function tiles(view:Focus,tab:Tab,circle:string):Tile[] {
-  const {turn}=view;
+  const {actor,turn}=view;
+  if (view.mode==="free") {
+    if (tab==="check") return checkOptions(actor).map(({key,name})=>({
+      key:`check:${key}`,name,icon:"check",hint:label("check"),run:()=>runFree(actor,{kind:"check",key})
+    }));
+    if (!worldActor(actor)) return [];
+    if (tab==="powers") return poolTiles(view);
+    if (tab==="items") return [...actor.items].flatMap(item=>freeItem(actor,item)??[]);
+    if (tab!=="spells") return [];
+    const group=circles(actor).find(g=>g.key===circle);
+    return group?variants(group,false).flatMap(({id})=>freeSpell(actor,group.book,group.level,group.row,id)??[]):[];
+  }
   if (!turn) return [];
   const rows=tab==="spells"?spells(view,turn,circle):tab==="items"?items(view,turn):
     tab==="powers"?powers(view,turn):attacks(view,turn);
@@ -267,9 +294,12 @@ export function tiles(view:Focus,tab:Tab,circle:string):Tile[] {
 }
 
 type AttackPin=Extract<BarReference,{kind:"attack"}>;
+type CheckPin=Extract<BarReference,{kind:"check"}>;
 type SpellPin=Extract<BarReference,{kind:"spell"}>;
 type AbilityPin=Extract<BarReference,{kind:"ability"|"device"}>;
-export type BarTile=Pick<Tile,"name"|"icon"|"hint"|"count"|"run"|"range"> & {img?:string;token?:LabToken};
+export type BarTile=Pick<Tile,"name"|"icon"|"hint"|"count"|"run"|"range"> & {
+  img?:string;token?:LabToken;mode?:Focus["mode"];reason?:string;
+};
 
 function visibleBarToken(token:LabToken,actor:Focus["actor"]) {
   const scene=game.scenes.active,base=game.actors.get(token.actorId);
@@ -295,7 +325,7 @@ function barTurn(actor:Focus["actor"]):Focus|undefined {
   if (!combat?.started || !combatant || combatant.actor!==actor || combatant.hidden || pending(combat)) return;
   const turn=activeTurn();
   if (turn?.actor!==actor || !visibleBarToken(turn.token,actor)) return;
-  return {actor,gm,turn,token:turn.token,user:game.user};
+  return {actor,gm,turn,mode:"turn",token:turn.token,user:game.user};
 }
 
 function previewToken(actor:Focus["actor"],view?:Focus) {
@@ -307,9 +337,7 @@ function previewToken(actor:Focus["actor"],view?:Focus) {
 
 export function barSpellPins(actor:Focus["actor"],onlyId?:string):{ref:SpellPin;name:string}[] {
   return circles(actor).flatMap(group=>{
-    const spells:{id:string;meta?:Meta[]}[]=spellIds(group).map(id=>({id}));
-    if (!onlyId) for (const p of group.row.metamagic??[]) spells.push({id:p.spell,meta:p.meta});
-    return spells.flatMap(({id,meta})=>{
+    return variants(group,!onlyId).flatMap(({id,meta})=>{
       if (onlyId && id!==onlyId) return [];
       const s=byId.get(id);
       if (!s || !s.bindings.some(b=>b.book===group.book)) return [];
@@ -318,6 +346,10 @@ export function barSpellPins(actor:Focus["actor"],onlyId?:string):{ref:SpellPin;
       return [{ref,name:`${text(s).name}${variant} · ${tr(group.book)} ${group.level}`}];
     });
   });
+}
+
+export function barCheckPins(actor:Focus["actor"]):{ref:CheckPin;name:string}[] {
+  return checkOptions(actor).map(({key,name})=>({ref:{kind:"check",actor:actor.uuid,key},name}));
 }
 
 export function barAttackPins(actor:Focus["actor"]):{ref:AttackPin;name:string}[] {
@@ -330,23 +362,40 @@ export function barAttackPins(actor:Focus["actor"]):{ref:AttackPin;name:string}[
   })));
 }
 
-export function pinnedTile(ref:AttackPin|SpellPin|AbilityPin,actor:Focus["actor"],item?:foundry.documents.Item):BarTile|undefined {
-  const view=barTurn(actor),turn=view?.turn??undefined,token=previewToken(actor,view);
+export function pinnedTile(ref:AttackPin|SpellPin|AbilityPin|CheckPin,actor:Focus["actor"],item?:foundry.documents.Item):BarTile|undefined {
+  const mode=playMode(actor);
+  const view=mode==="turn"?barTurn(actor):undefined,turn=view?.turn??undefined,token=previewToken(actor,view);
   const allowed=!!view && !!turn && !blocked(view,turn);
+  const reason=mode==="waiting"?label("offTurn"):mode==="free"?
+    !worldActor(actor)?say("独立棋子仅可检定","Unlinked token: checks only"):
+    ref.kind==="attack" || ref.kind==="spell" && ref.meta?say("仅战斗回合","Combat turn only"):label("spent"):undefined;
+  const free=(row?:Tile)=>mode==="free" && row?.run?async()=>{
+    if (barActor(actor.uuid)!==actor) throw new LabError("StaleTurn");
+    return row.run!();
+  }:undefined;
   const guard=(run:NonNullable<Tile["run"]>)=>async()=>{
     const now=barActor(actor.uuid)===actor?barTurn(actor):undefined;
-    if (!turn || !now?.turn || now.turn.combat!==turn.combat || now.turn.stamp!==turn.stamp || blocked(now,now.turn))
+    if (playMode(actor)!=="turn" || !turn || !now?.turn || now.turn.combat!==turn.combat || now.turn.stamp!==turn.stamp || blocked(now,now.turn))
       throw new LabError("StaleTurn");
     writer();
     return run();
   };
+  if (ref.kind==="check") {
+    const check=checkOptions(actor).find(o=>o.key===ref.key);
+    if (!check) return;
+    return {mode,name:check.name,icon:"check",hint:mode==="free"?freeLabel():label("check"),reason:mode==="waiting"?label("offTurn"):
+      say("仅自由探索","Free exploration only"),run:mode==="free"?async()=>{
+        if (barActor(actor.uuid)!==actor) throw new LabError("StaleTurn");
+        return runFree(actor,{kind:"check",key:ref.key});
+      }:undefined};
+  }
   if (ref.kind==="attack") {
     const bag=loadout.safeParse(actor.system.loadout);
     if (!bag.success) return;
     const scheme=bag.data.profiles.find(s=>s.id===ref.scheme);
     if (ref.scheme?!scheme:!!bag.data.active) return;
     const kind=ref.full?"full":"attack",name=scheme?`${scheme.name} · ${label(kind)}`:label(kind);
-    return {name,icon:ref.full?"full":scheme?.style==="bow" || !scheme && actor.system.magic.bow?"ranged":"strike",
+    return {mode,reason,name,icon:ref.full?"full":scheme?.style==="bow" || !scheme && actor.system.magic.bow?"ranged":"strike",
       hint:turn?()=>attackTip(turn,scheme,ref.full):cost(ref.full?"full":"standard"),
       token,range:()=>attackRange(actor,scheme),
       run:allowed && canSpend(turn!,ref.full?"full":"standard")?guard(()=>useScheme(actor,ref.scheme,ref.full)):undefined};
@@ -356,27 +405,30 @@ export function pinnedTile(ref:AttackPin|SpellPin|AbilityPin,actor:Focus["actor"
     if (!group || !s || !s.bindings.some(b=>b.book===group.book) ||
         (ref.meta?!group.row.metamagic?.some(p=>spellKey(ref.circle,p.spell,p.meta)===spellKey(ref.circle,ref.spell,ref.meta)):
           !spellIds(group).includes(ref.spell))) return;
-    const row=view && turn?spells(view,turn,ref.circle,spellKey(ref.circle,ref.spell,ref.meta))[0]:undefined;
+    const row=view && turn?spells(view,turn,ref.circle,spellKey(ref.circle,ref.spell,ref.meta))[0]:
+      mode==="free" && !ref.meta?freeSpell(actor,group.book,group.level,group.row,ref.spell):undefined;
     const name=`${text(s).name}${ref.meta?` · ${ref.meta.map(tr).join(" + ")}`:""} · ${tr(group.book)} ${group.level}`;
-    return {name,icon:"spells",img:item?.img,token,count:row?.count,hint:row?.hint??text(s).summary,
+    return {mode,reason,name,icon:"spells",img:item?.img,token,count:row?.count,hint:row?.hint??text(s).summary,
       range:row?.range??(token?()=>spellRange(s.id,s.rule.en,spellStats({
         source:{id:token.id,actor:previewActor(actor),token,hidden:false,defeated:false,initiative:null},
         book:group.book,level:binding(s,group.book).level}).cl):undefined),
-      run:allowed && row?.run?guard(row.run):undefined};
+      run:allowed && row?.run?guard(row.run):free(row)};
   }
   if (!item || item.parent!==actor || actor.items.get(item.id)!==item || !hudItem(item)) return;
-  const name=itemView(item).name, row=view && turn?items(view,turn,item).find(t=>t.key===`${ref.kind}:${item.id}`):undefined;
+  const name=itemView(item).name, candidate=mode==="free"?freeItem(actor,item):undefined;
+  const key=`${ref.kind}:${item.id}`;
+  const row=view && turn?items(view,turn,item).find(t=>t.key===key):candidate?.key===key?candidate:undefined;
   if (ref.kind==="ability") {
     const parsed=technique.safeParse(item.system.technique);
     if (!parsed.success) return;
     const t=parsed.data,s=t.spell?byId.get(t.spell):undefined;
-    return {name,icon:t.template==="weapon"?"strike":"ability",img:item.img,token,count:row?.count,
+    return {mode,reason,name,icon:t.template==="weapon"?"strike":"ability",img:item.img,token,count:row?.count,
       hint:row?.hint??cost(t.action),range:s?()=>spellRange(s.id,s.rule.en,t.cl):undefined,
-      run:allowed && row?.run?guard(row.run):undefined};
+      run:allowed && row?.run?guard(row.run):free(row)};
   }
   const d=device(item);
   if (!d) return;
-  return {name,icon:"items",img:item.img,token,count:String(d.left),hint:row?.hint??text(d.spell).name,
+  return {mode,reason,name,icon:"items",img:item.img,token,count:String(d.left),hint:row?.hint??text(d.spell).name,
     range:d.use.kind!=="potion"?()=>spellRange(d.spell.id,d.spell.rule.en,d.use.cl):undefined,
-    run:allowed && row?.run?guard(row.run):undefined};
+    run:allowed && row?.run?guard(row.run):free(row)};
 }

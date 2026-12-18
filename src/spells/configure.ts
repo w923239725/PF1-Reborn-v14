@@ -17,6 +17,7 @@ import { casting, storedSlot, validateList } from "../character/daily";
 import { character, cn, label, stamp, write } from "../character/actor";
 import { admit, type Approval } from "../prereq/admission";
 import { context } from "../prereq/context";
+import { naturalName } from "../content/natural";
 
 type Variant = {name:string; prep:Preparation; count:number; allowed:boolean};
 const metaName = (key: Meta) => ({
@@ -28,7 +29,7 @@ const metaName = (key: Meta) => ({
 
 function variants(actor: foundry.documents.Actor, row: Slot, book: Book, level: number): Variant[] {
   if (!level || spontaneous(book)) return [];
-  return liveSpells().flatMap(spell => {
+  return [...liveSpells()].sort((a,b)=>naturalName(a.name,b.name)).flatMap(spell => {
     if (spell.rule.kind!=="auto") return [];
     const base = spell.bindings.find(b => b.book === book)?.level;
     if (base === undefined || base >= level) return [];
@@ -73,13 +74,14 @@ function preparations(form: Record<string,unknown>, entries: Variant[], capacity
 export async function configure(actor: foundry.documents.Actor) {
   if (!actor.isOwner) throw new Error("Permission changed");
   const selection = await input(`${actor.name} · ${tr("book")}`,
-    `<select name="book">${classes.map(b => `<option value="${b}">${tr(b)}</option>`).join("")}</select>
+    `<select name="book">${[...classes].sort(naturalName).map(b => `<option value="${b}">${tr(b)}</option>`).join("")}</select>
     <label>${tr("level")}<input type="number" min="0" max="9" name="level" value="1" required></label>`);
   if (!selection) return;
   const book = selection.book;
   const level = Number(selection.level);
   if (!isBook(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
-  const choices=()=>liveSpells({includeRestricted:true}).filter(s=>s.bindings.some(b=>b.book===book && b.level===level));
+  const choices=()=>liveSpells({includeRestricted:true}).filter(s=>s.bindings.some(b=>b.book===book && b.level===level))
+    .sort((a,b)=>naturalName(a.name,b.name));
   const list=choices();
   const key = slotKey(book,level);
   const before = JSON.stringify(actor.system.spellSlots[key]);

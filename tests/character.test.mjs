@@ -218,7 +218,10 @@ it("keeps advancement, daily and override fields GM-only across update forms",()
     "flags.pf1-reborn.-=techniqueUses","system.==sizeChange","system.enabled","system.contentId"]) {
     expect(protectedPath(path)).toBe(true);
   }
-  for(const path of ["system.hp.value","name","delta.system.hp.temp","x","system.damage.count"]) {
+  for(const path of ["system.hp.value","delta.system.hp.temp","system.hp.max","system.==woundOverride","system.woundMod"]) {
+    expect(protectedPath(path)).toBe(true);
+  }
+  for(const path of ["name","x","system.damage.count"]) {
     expect(protectedPath(path)).toBe(false);
   }
 });

@@ -20,6 +20,8 @@
 }
 
 .reborn-quick-filters label:first-child { flex: 1 0 100%; }
+.reborn-quick-filters label:has(select:disabled) { display: none; }
+.reborn-quick-filters select { max-width: 100%; }
 [data-quick-query] { width: 100%; }
 [data-quick-hint], [data-quick-status] { margin: 0; }
 

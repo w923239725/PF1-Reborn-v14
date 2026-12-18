@@ -5,6 +5,7 @@ import { stature } from "./stature";
 import { skillLabel } from "../content/view";
 import { family } from "../content/catalog";
 import { damagePenalty, levelPenalty } from "../depth/rules";
+import { wounds } from "../depth/wounds";
 import { oneShotRollHint, readOnlyModifiers } from "../depth/service";
 import { manualSkillsSchema, type ManualSkill } from "../exchange/pf1-actor";
 import { scope } from "../lab/authority";
@@ -38,7 +39,7 @@ export function manualSkillTotal(a:Actor,id:string):number|null {
   if (base==null && change%2) return null;
   const delta=base==null?change/2:mod(Math.max(0,base+change))-mod(base);
   const size=row.key==="stealth" || row.key==="fly"?body.current[row.key]-body.original[row.key]:0;
-  return row.total+delta+size-damagePenalty(s,k)-levelPenalty(a);
+  return row.total+delta+size-damagePenalty(s,k)-levelPenalty(a)-wounds(a).penalty;
 }
 
 async function edit(a:Actor,row:ManualSkill,branch=false) {

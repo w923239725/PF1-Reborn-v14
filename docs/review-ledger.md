@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.5** | **P18.5A-CoreUXAndData** | `P18.5-UIReborn` 第一段交互规则与数据底座（内部 `v1.5.5`）：① 脱战自由探索模式三态重构（脱战自由探索［默认，不卡回合动作经济，开放脱战施法/吃药/魔杖卷轴/职业能力/自由检定］、战内本人回合、战内等待他人回合）；② PC 自主权限与面板拆分（PC 开放 1 级建卡向导默认自动核验落地、禁用/特批或 GM 开关转批复；拆分全队点名 GM 监控与 PC 可发起「扎营/长休」申请面板；新增「PC 生命值编辑权限」三档策略且走指定 GM 账本可撤回）；③ 轻量化叙事（默认不随现实走表、探索+10m/跳黄昏入夜黎明/纯切时段/一键过夜可撤回）vs 严格化模拟时间模式切换；④ 对齐四层 UI 规范补齐结构化数据模型（68 种预制语言+手填+名额、武器/护甲熟练、结构化感官、5 速+飞行机动性、措手不及 CMD、档案/背景/笔记、Unchained PC/NPC 伤势阈值、动态多子项工艺/表演/专业技能并兼容旧档）；⑤ 根治 `quick.ts` `spellFilter` 串类、拆分专长/特征/职业/种族特性、全库法术/怪物/专长/装备自然数值与字母序默认排序及 `pf1-reborn.content` 分类合集目录（保留全部既有 `contentId`/`docId`/Babele/迁移 100% 兼容） | 120 文件 / 3,929 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | 待独立审核 |
 | **v1.5.4** | **P18A-ExpansionFoundationAndAPG 单文件收口** | 按监督会话特批严格限定单业务文件 `src/governance/registry.ts` 闭环全部 5 项：`P18A-R3-M1`（`shadows` 回调排除尚无 `byDoc` 的待定法术覆写，不遮蔽其他合法同名法术）、`P18A-R3-M2`（`classEntries()` 通过二级 `WeakMap` 缓存稳定冻结展示视图透传双语覆写名并保留原所有者能力与来源，兼容 `wizard` `live.has`、`selection()` 与 `guards`）及 `P18A-R3-L1`～`L3`（`currentEntry()` 校验扩展条目仍位于 `registered`、早到覆写包的 `type`/`bindings`/`action` 冲突统一剔除覆写不反拒原包、`extension()` 对普通扩展专长展示覆写继承原所有者 `prerequisites`）（新增 9 项回归） | 114 文件 / 3,846 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | 已验收封板 |
 | **v1.5.3** | **P18A-ExpansionFoundationAndAPG 复审补丁** | 严格聚焦 2 个业务文件闭环 `v1.5.2` 双盲复审全部 4 项阻断（不动 APG 数据与指纹）：`P18A-R2-H1`（`registry.ts` 区分原所有者与同 ID 展示覆写包，省略 `action` 按原所有者继承且原包未到前不暴露未核定施法定义，显式冲突仅拒绝覆写包不反拒原包）、`P18A-R2-M1`（`prereq/schema.ts` 将 `casterAlternative` 并入 `validateDependencies()` 依赖边拦截混合环）、`P18A-R2-M2`（`registry.ts` 普通展示覆写生效期间 `classEntries()` 保留原职业选项与资格要求并随注销恢复）及 `P18A-R2-M3`（`registry.ts` 阻断 `spec.grants` 冒充跨包命名空间 ID 或本包其他已登记职业选项 `contentId`）（新增 12 项回归） | 114 文件 / 3,837 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
 | **v1.5.2** | **P18A-ExpansionFoundationAndAPG 返工** | 按 `aonprd.com` 原文校准并闭环 `v1.5.1` 全部真实缺陷：`P18A-H2`（`Versatile Weapon` 移除自动增强表述，仅记录所选 DR 不自动加攻伤、争议留 GM）、`P18A-H3`（通用扩展法术支持 `standard`/`swift`/`immediate`/`full`/`manual` 施法动作，83 条 APG 法术核准为 75 标准/2 直觉/1 迅捷/3 整轮/2 长施法并额外修正 `Blood Biography`/`Rest Eternal`，支持非本人回合直觉候选与四类动作账目）、`P18A-H4`（通用 `classOption.slot` 占用原生选择槽杜绝游荡者双领）、`P18A-M1`～`M2`/`M4`～`M5`/`L1`（`expansion.mjs` 补齐重复 `slug`/自环/有向环/非法引用拦截、`catalogArt()` 先查 `lookupArt()` 支持第三方与样板包图标覆写、通用 `facts()` 补游侠 `wildEmpathy`、可重复专长明确手动新键边界与回归、`Archer`/`Zen Archer` 拆分 `archer-trick-shot`/`zen-trick-shot`；另收口复核发现的同 ID 覆写包先加载问题）；`P18A-H1`/`M3`/`L2` 经 `aonprd.com` 实查原值正确予以保留并附链接证据（新增 21 项回归及 14.360 两套隔离世界双端实测） | 114 文件 / 3,825 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
@@ -112,6 +113,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.5 · P18.5A-CoreUXAndData（脱战自由探索三态 + PC 自主权限与面板拆分 + 叙事/模拟时间切换 + 结构化档案与多分支技能 + 全库自然排序与分类合集目录）
+- **交付版本**：`v1.5.5`（内部开发版，基于 `412a636`；请用 `git diff 412a636..HEAD` 核验）
+- **本轮核心范围**：
+  - **脱战自由探索模式三态重构**：新增 `src/hud/free.ts`、`src/ux/exploration.ts` 并贯通 HUD/动作条/施法/魔杖卷轴/职业能力，明确拆分脱战自由探索（默认不卡回合动作经济）、战内本人回合与战内等待他人回合三态；
+  - **PC 自主权限与面板拆分**：新增 `src/character/birth.ts`、`src/ux/requests.ts`、`src/ux/vitals.ts`、`src/depth/camp*.ts`，向 PC 开放 1 级建卡向导（默认自动核验落盘、禁用/特批或 GM 人工开关转批复）；拆分 GM 全队点名监控面板与 PC 可发起「扎营/长休」申请面板；新增「PC 生命值编辑权限」三档策略（允许直改/需 GM 批复/仅 GM，走指定 GM 账本可撤回）；
+  - **轻量化叙事 vs 严格化模拟时间模式切换**：新增 `src/time/narrative.ts`、`src/time/controls.ts` 并联动团规预设，轻量化叙事模式（默认）绝不随现实时间自动走表，提供探索 +10m / 跳黄昏入夜黎明 / 纯切时段 / 一键过夜长休与一步撤回，严格化模拟保留秒级推进与全套结算；
+  - **结构化档案、伤势阈值与动态多子项技能**：新增 `src/character/{languages.json,profile.ts,profile-panel.ts,branches.ts,branches-card.ts,branches-ui.ts}`、`src/depth/wounds.ts`，补齐 68 种预制语言+自定义+名额、武器/护甲熟练、结构化感官、5 速+飞行机动性、措手不及 CMD、阵营/信仰/性别/年龄/身高/体重/背景/笔记、Unchained PC/NPC 独立伤势阈值开关、以及动态多子项工艺/专业/表演技能（移除硬编码三子项且平滑兼容旧档）；
+  - **检索串类根治、全库默认自然排序与分类合集目录**：新增 `src/content/{natural.ts,ordering.ts}`，修复 `quick.ts` `spellFilter` 串类，拆分专长/特征/职业/种族特性，全库按环位/CR→英文原名→罗马/阿拉伯自然数字默认排序，`pf1-reborn.content` 分类整理并保持既有 `contentId`/`docId`/Babele/迁移 100% 兼容；同步更新 `docs/FEATURE_INDEX.md`、`docs/MODDING.md`/`.en.md`、`README`/`.en.md` 及验收/边界/发布文档。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 120 个测试文件、**3,929 项全部通过**（较 `v1.5.4` 新增 6 文件 / 83 项）；`integrations/` 零改动，公开文件零私有路径/本机绝对路径/本机端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块独立重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立复核指出的 2 High / 4 Medium 已全部修正；隔离 14.360 GM/PC 无头双端实测最终轮零浏览器异常、零 404，完整覆盖三态切换、职业池、施法/药水撤回、HP 三档、伤势阈值、建卡与多分支技能、档案、跳时/光照/扎营恢复与打断，已停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [已验收封板] v1.5.4 · P18A-ExpansionFoundationAndAPG 特批单文件极窄收口补丁
 - **交付版本**：`v1.5.4`（基于 `eac7b6b`；请用 `git diff eac7b6b..HEAD` 核验；业务源码严格仅改 `src/governance/registry.ts` + `src/exchange/contract.ts`，`schema.ts`/`integrations/`/`tools/` 零改动）

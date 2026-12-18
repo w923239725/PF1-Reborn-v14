@@ -87,6 +87,8 @@ Signatures follow the [actual entry point](../src/integrations.ts). `async` mean
 | `queryModifiers(token:string)` | Frozen `{stat,type,value,energy?,filter?}[]`, not a final total. |
 | `portrait(actorId:string)` | With `portraitBridge`, ownership and visibility: `{img,prototypeToken:{texture:{src}}}`. |
 
+`searchCatalog` accepts an optional `group`: `feat`, `trait`, `classFeat`, `racial`, `other`, `race`, `class`, `weapon`, `armor`, `shield`, `accessory`, `magic`, `consumable` or `supply`. Actor summaries include `flatCmd` and `wounds` (level, multiplier, penalty), not private notes.
+
 ### External HUD and quotes
 
 `externalHUD`, independent of `nativeHUD`, gates all four HUD calls. Supply the visible, searchable, owned current-turn token **ID**. A GM must be designated. Declarations are `standard/move/swift/full/step/walk`, not charge or immediate; the designated GM also sees `battle/cast`. Submit the fresh `stamp` only after a click. Refresh stale or disabled actions rather than guessing a stamp. An online writer is required for requests.

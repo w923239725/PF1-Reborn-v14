@@ -33,6 +33,7 @@ export interface Job {
   properties?:Partial<Gear>;materialImage?:Goods;
 }
 export type Step = {actor:string} & (
+  {kind:"ability";key:string;rest:number|null;before:unknown;after:{rest:number|null;ids:string[]};stamp:string} |
   {kind:"xp";before:number;after:number} |
   ({kind:"trap"} & TrapStep) |
   {kind:"impact";scene:string;token:string;uuid:string;linked:boolean;before:Impact;after:Impact;
@@ -165,7 +166,8 @@ export function assertNative(domain:Domain):void {
     if (!enabled()) throw new LabError("Blocked");
     return assertNative("trade");
   }
-  if ((domain==="camp" || domain==="hazard") && [...game.combats].some(c=>c.started)) throw new LabError("Blocked");
+  if ((domain==="camp" || domain==="hazard" || domain==="routine") &&
+      (game.combat?.started || [...game.combats].some(c=>c.started))) throw new LabError("Blocked");
   if (domain==="camp" || domain==="depth" || domain==="hazard" || domain==="xp") return requireDirector();
   if (domain!=="trade" && domain!=="craft") {checkGM();return;}
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
@@ -304,6 +306,12 @@ function impactToken(s:Extract<Step,{kind:"impact"}>) {
 }
 function matches(s:Step,after:boolean) {
   const a=account(s.actor);
+  if (s.kind==="ability") {
+    const item=a.items.get(s.key);
+    return !!item && (a.system.lastRest??null)===s.rest &&
+      digest([item.name,item.system.technique,item.getFlag(scope,"techniqueUses")])===s.stamp &&
+      equal(a.getFlag(scope,`techniqueUses.${s.key}`)??null,after?s.after:s.before);
+  }
   if (s.kind==="xp") return a.type==="character" && a.system.experience===(after?s.after:s.before);
   if (s.kind==="packing" || s.kind==="packDrops") return (a.getFlag(scope,s.kind)??null)===(after?s.after:s.before);
   if (s.kind==="trap") return trapActor(s).system.hazardKey===(after?s.after:s.before);
@@ -322,7 +330,7 @@ function matches(s:Step,after:boolean) {
     if (game.time.worldTime!==(after?s.after:s.before)) return false;
     return s.proof?s.proof.revision===clockRevision():!after;
   }
-  if (s.kind==="care") return equal(image(a,!!s.before.daily),after?s.after:s.before);
+  if (s.kind==="care") return equal(image(a,!!s.before.daily,s.before.tempHP!==undefined),after?s.after:s.before);
   if (s.kind==="timed") {
     const current=timers(a);
     return s.after.every(t=>{
@@ -464,6 +472,10 @@ async function apply(e:Entry,index:number,reverse:boolean) {
       patch[`system.hp.${inherit?"-=":""}${field}`]=inherit?null:v[k];
     }
     saved=await writeHealth(token,recipient,patch);
+  }
+  else if (s.kind==="ability") {
+    const value=reverse?s.before:s.after;
+    saved=await actor.update({...mark,[`flags.${scope}.techniqueUses.${value===null?"-=":"=="}${s.key}`]:value});
   }
   else if (s.kind==="care") {
     saved=await actor.update({...mark,...carePatch(reverse?s.before:s.after),
@@ -851,8 +863,10 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
           domain==="quarter" && s.actor===roster().vault ||
           domain==="craft" && e.job?.funding===s.actor)) ||
         s.kind==="timed" && domain!=="routine" ||
+        s.kind==="ability" && (domain!=="routine" || !/^[a-zA-Z0-9]{16}$/.test(s.key)) ||
         s.kind==="clock" && (domain!=="camp" || s.after-s.before!==28800 || !Number.isFinite(s.before)) ||
-        s.kind==="care" && (domain!=="camp" && domain!=="depth" || !!s.before.daily!==!!s.after.daily)) ||
+        s.kind==="care" && (domain!=="camp" && domain!=="depth" && (domain!=="routine" || !!s.before.daily) ||
+          !!s.before.daily!==!!s.after.daily || (s.before.tempHP===undefined)!==(s.after.tempHP===undefined))) ||
         (e.mask || e.reveal) && domain!=="identify") throw fail();
     for (const s of e.steps) if (s.kind!=="stock" && s.kind!=="trap") assertInventory(account(s.actor));
     if (domain!=="identify" || !e.mask && !e.reveal) {

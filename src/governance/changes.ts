@@ -1,9 +1,10 @@
-import { catalog, catalogByBranch, catalogById, branchId } from "../content/catalog";
+import { catalog, catalogByBranch, catalogById, branchId, rankSources } from "../content/catalog";
 import { checkGM } from "../lab/authority";
 import { esc, input } from "../spells/display";
 import { decision, type Status } from "./policy";
 import { plain, type Identity } from "./sources";
 import type { Build } from "../character/rules";
+import { hasBranch, isGroup } from "../character/branches";
 import type { Books } from "../spells/books";
 
 type Intent=Identity & {use:string;count?:number;embedded?:true};
@@ -15,7 +16,10 @@ export function buildRefs(build?:Build|null):Intent[] {
   return [{use:"race",contentId:races.get(build.race)},...build.steps.flatMap(step=>[
     {use:"class",contentId:`class-${step.job}`},...step.feats.map(contentId=>({use:"feat",contentId})),
     ...(step.specializations??[]).map(({contentId,sourcePack})=>({use:"specialization",contentId,sourcePack})),
-    ...Object.entries(step.ranks).map(([id,count])=>({use:"rank",contentId:`skill-${id}`,count}))
+    ...Object.entries(step.ranks).flatMap(([id,count])=>{
+      const selected=isGroup(id.split(":")[0]) && hasBranch(step,id);
+      return rankSources(id).map(contentId=>({use:"rank",contentId,count:count+Number(selected)}));
+    })
   ])];
 }
 export function spellRefs(slots:Books={}):Intent[] {

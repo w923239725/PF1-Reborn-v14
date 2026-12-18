@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { character, stamp } from "../src/character/actor";
 import { restPatch, restored } from "../src/character/sheet";
 import { itemView, skillLabels } from "../src/content/view";
-import { configurePaths, rollSkill, spendResource } from "../src/content/panel";
+import { configurePaths, initPoolRequests, rollSkill, spendFreePool, spendResource } from "../src/content/panel";
+import { review } from "../src/ux/requests";
 import { wizard, revert } from "../src/character/wizard";
 import { catalogById, packItem } from "../src/content/catalog";
 import { registerRuleProvider } from "../src/providers";
@@ -63,6 +64,38 @@ async function fixture(pet=false) {
   const spent=()=>actor.system.extensions.pools[key].spent;
   return {actor,source,combat,spend,spent,messages};
 }
+
+it("spends a player-requested class pool outside combat once and preserves the existing GM refund",async()=>{
+  const {actor,combat,spend,spent,messages}=await fixture();
+  const gm=game.user,pc={id:"owner",isGM:false,active:true};
+  gm.role=4;
+  game.users.set(pc.id,pc);
+  game.messages=new Map();
+  game.user=pc;
+  combat.started=false;
+  actor.items.get=id=>actor.items.find(i=>i.id===id);
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.stubGlobal("ui",{notifications:{info:vi.fn()}});
+  foundry.applications={api:{DialogV2:{confirm:async()=>true}}};
+  initPoolRequests();
+  await spendFreePool(actor,key,1);
+  expect(spent()).toBe(0);
+  const m={...messages[0],id:"PoolMessage00001",author:pc,isContentVisible:true,timestamp:Date.now(),
+    getFlag(ns,k){return this.flags[ns][k]}};
+  game.messages.set(m.id,m);
+  game.user=gm;
+  combat.started=true;
+  await expect(review(m,true)).rejects.toThrow("Blocked");
+  combat.started=false;
+  actor.system.hp.value=-1;
+  await expect(review(m,true)).rejects.toThrow("Blocked");
+  actor.system.hp.value=30;
+  await review(m,true);
+  expect(spent()).toBe(1);
+  await expect(review(m,true)).rejects.toThrow("Conflict");
+  await spend(true);
+  expect(spent()).toBe(0);
+});
 
 it.each(["stale actor","new round","empty pool","already used this round"])("does not claim a rejected resource request: %s",async why=>{
   const {actor,combat,source,spend}=await fixture();
@@ -377,7 +410,7 @@ it("validates five-foot increments and restores the exact amount of a domain deb
 });
 it("uses current display overrides for a cached specialty and sanitizes historic actor aliases",async()=>{
   const {actor,messages}=await fixture();
-  game.combat=null;
+  game.combat=null;game.combats=[];
   const current=character(actor),rank=current.ranks.find(r=>r.id==="perform:dance");
   const original="Wayang Spellhunter";
   const settings={labGM:"gm",contentLanguage:"ja",locales:{
@@ -399,18 +432,20 @@ it("uses current display overrides for a cached specialty and sanitizes historic
 it("does not treat an unready combat tracker as an out-of-combat skill check",async()=>{
   const {actor,messages}=await fixture();
   await expect(rollSkill(actor,"perform:dance")).rejects.toThrow("StaleTurn");
+  game.combat=null;
+  await expect(rollSkill(actor,"perform:dance")).rejects.toThrow("StaleTurn");
   expect(messages).toEqual([]);
 });
 it("leaves a conflicting size change to the GM before a specialty roll",async()=>{
   const {actor,messages}=await fixture();
-  game.combat=null;
+  game.combat=null;game.combats=[];
   for(const steps of [1,-1]) actor.items.push({type:"buff",system:{sizeChange:{kind:"actual",steps,person:true}}});
   await expect(rollSkill(actor,"perform:dance")).rejects.toThrow("Manual");
   expect(messages).toEqual([]);
 });
 it("combines house, timer and provider modifiers once on an actual out-of-combat check",async()=>{
   const {actor,source,messages}=await fixture();
-  game.combat=null;
+  game.combat=null;game.combats=[];
   source.system.house.entries=["morale","luck"].map((type,i)=>({kind:"bonus",target:"skill",type,
     when:"always",amount:i+1,ability:"str",reason:"Table"}));
   source.system.timed.entries=[{id:"T000000000000001",kind:"spell",key:"heroism",level:5,end:120},

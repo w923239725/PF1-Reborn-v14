@@ -2,6 +2,7 @@ import { character, cn, type Actor } from "../character/actor";
 import { casting } from "../character/daily";
 import { drainedLevels } from "../character/stature";
 import { levelPenalty, warded } from "../depth/rules";
+import { injuredCL, wounds } from "../depth/wounds";
 import { classPools, creatureSchema } from "../content/character";
 import { actorLocale } from "../content/actor-locale";
 import { normalize } from "../content/catalog";
@@ -67,8 +68,9 @@ export function abilities(a:Actor,user:LabUser,reserved?:string) {
       const original=a.system.spellSlots[slotKey(book,level)];
       const row=reserved && original?{...original,spent:original.spent.filter(s=>s.id!==reserved)}:original;
       if (!row && !d?.levels[book]) continue;
-      const stats=d?casting(d,book,level):undefined;
-      const cl=(stats?.cl??a.system.battle.level-levelPenalty(a))-(warded(a)?0:drainedLevels(a));
+      const drain=warded(a)?0:drainedLevels(a);
+      const stats=d?casting(d,book,level,drain):undefined;
+      const cl=stats?.cl??injuredCL(a.system.battle.level-levelPenalty(a)-drain,wounds(a).penalty);
       const reason=check({contentId:s.id}).reason || check({contentId:`class-${book}`}).reason ||
         (!d && !["monster","ally"].includes(spec.mode)?say("需要正式角色属性","Requires a built character"):undefined) ||
         (cl<1 || (stats?!stats.unlocked:cl<2*level-1)?say("施法等级不足","Caster level too low"):

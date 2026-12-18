@@ -16,6 +16,7 @@ import { extension, listed, managedPack, packEntry } from "./governance/registry
 import { language } from "./content/locale";
 import { actorLocale, refreshActorLocales, sealedLocaleItem } from "./content/actor-locale";
 import { bindQuickSearch, trackQuickCard } from "./content/quick-key";
+import { catalogOrder, itemGroup, spellRank, type IndexData, type OrderRow } from "./content/ordering";
 
 const readable = (p?: LabPack) => p?.visible && p.testUserPermission(game.user, "OBSERVER");
 
@@ -71,7 +72,17 @@ export async function search(query: string, book?: string, level?:number, ranked
   }
   const spellsOnly=!!book || level!==undefined || ranked;
   const check=decision();
-  const rows: (Status & { name: string; open: () => Promise<unknown>; rank?: number })[] = [];
+  type Result=Status & { name: string; open: () => Promise<unknown>; rank?: number };
+  const rows:{row:Result;order:OrderRow}[]=[];
+  const sorted=()=>rows.sort((a,b)=>(ranked?(a.row.rank??31)-(b.row.rank??31):0) ||
+    catalogOrder(a.order,b.order,book)).map(({row})=>row);
+  function itemOrder(type:string,name:string,system?:IndexData,entry=catalogById.get(system?.contentId??""),
+    ext=extension(system?.contentId??"")):OrderRow {
+    const source=ext??entry;
+    const category=ext?(ext.classOption??ext.archetype)?.classId:entry && "category" in entry?entry.category:undefined;
+    return {type,name:source?.en.name??name,category,bindings:source?.type==="spell"?source.bindings:undefined,
+      group:itemGroup(type,system,ext,source?.type==="gear"?source.subtype:undefined,category)};
+  }
   for (const pack of game.packs) {
     if (!readable(pack) || !["Actor", "Item"].includes(pack.documentName)) continue;
     const core = pack.collection === `${scope}.spells` || pack.collection===`${scope}.sizes`;
@@ -81,7 +92,8 @@ export async function search(query: string, book?: string, level?:number, ranked
     let index;
     try { index = await pack.getIndex(pack.documentName==="Actor" ?
       {fields:["system.secret","prototypeToken.hidden","system.bond.master","system.masterLink.master","system.creature"]} :
-      {fields:["system.identified","system.seal","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage"]}); }
+      {fields:["type","system.identified","system.seal","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage",
+        "system.featureKind","system.kind","system.product.recipe.kind"]}); }
     catch (error) {
       console.warn("PF1 Reborn | Unavailable index",pack.collection,error);
       ui.notifications.warn(tr("indexError"));
@@ -94,12 +106,13 @@ export async function search(query: string, book?: string, level?:number, ranked
       if (item.system && (item.system.identified===false || Reflect.get(item.system,"seal"))) continue;
       const external=packEntry(pack.collection,item._id);
       let identity=pack.documentName==="Actor"?item.system?.creature:item.system;
+      let challengeRating=item.system?.creature?.challengeRating;
       if (managed && !external) continue;
       const s = core || external?.type==="spell" ? byDoc.get(item._id) : undefined;
       const binding = spellsOnly?s?.bindings.find(b=>(!book || b.book===book) &&
         (level===undefined || b.level===level) && (!ranked || b.rank)):undefined;
       if (spellsOnly && !binding) continue;
-      const rank=book?binding?.rank:undefined;
+      const rank=ranked && s?spellRank(s.id,book,level):undefined;
       const entry=core || pack.collection===`${scope}.content`?catalogByDoc.get(item._id):undefined;
       const overlay=pack.documentName==="Actor"?actorLocale(pack.collection,item._id):undefined;
       const translated=overlay?.displayName??overlay?.name;
@@ -112,13 +125,18 @@ export async function search(query: string, book?: string, level?:number, ranked
         if (!document || !("prototypeToken" in document) || !readable(pack) ||
             !(game.user.isGM?searchable(document):publicTemplate(document))) continue;
         identity=document.system.creature??undefined;
+        challengeRating=document.system.creature?.challengeRating;
       }
       if (!listed(pack.collection,item._id,identity,check)) continue;
       const title=translated??(entry?[...new Set([displayLabel(entry),displayLabel(entry,"cn"),entry.en.name])].join(" / "):
         external?(language()==="cn"?`${external.cn.name} / ${external.en.name}`:`${external.en.name} / ${external.cn.name}`):item.name);
-      const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${text(s).bindings}` :
+      const bindings=s && (ranked?text(s).bindings:s.bindings.map(b=>`${tr(b.book)} ${b.level}`).join(" · "));
+      const name = s ? `${rank ? `#${rank} ` : ""}${s.tier} · ${title} · ${bindings}` :
         `${pack.collection} · ${entry?.type==="feat"?entry.tier+" · ":""}${title}`;
-      rows.push({ name, rank,...check(entry??external??identity??{}),open: async () => {
+      const type=item.type??entry?.type??external?.type??pack.documentName;
+      const order=pack.documentName==="Actor"?{type,name:external?.en.name??item.name,challengeRating}:
+        itemOrder(type,item.name,item.system,entry,external);
+      rows.push({order,row:{ name, rank,...check(entry??external??identity??{}),open: async () => {
         if (external && packEntry(pack.collection,item._id)!==external) throw new Error("Content removed");
         if (!readable(pack)) throw new Error("Permission changed");
         const doc = await pack.getDocument(item._id);
@@ -127,43 +145,51 @@ export async function search(query: string, book?: string, level?:number, ranked
             (!game.user.isGM && pack.documentName==="Actor" && (!("prototypeToken" in doc) ||
               !publicTemplate(doc)))) throw new Error("Unavailable");
         await doc.sheet.render({force:true});
-      } });
+      } }});
     }
   }
-  if (spellsOnly) return rows.sort((a,b) => (a.rank??31)-(b.rank??31));
+  if (spellsOnly) return sorted();
   for (const actor of game.actors) {
     if (!searchable(actor)) continue;
     const open = async () => {
       if (game.actors.get(actor.id)!==actor || !searchable(actor)) throw new Error("Permission changed");
       await actor.sheet.render({force:true});
     };
-    if (matches(actor.name)) rows.push({name:`${tr("world")} · ${actor.name}`,...check(actor.system?.creature??{}),open});
+    if (matches(actor.name)) rows.push({order:{type:actor.type,name:actor.name,challengeRating:actor.system?.creature?.challengeRating},
+      row:{name:`${tr("world")} · ${actor.name}`,...check(actor.system?.creature??{}),open}});
     if (!actor.isOwner) continue;
     for (const step of actor.system.build?.steps ?? []) for (const feat of step.feats) {
       const alias=Object.hasOwn(featLevel,feat) ? label(`craftAlias.${feat}`) : label(`alias.${feat}`);
       const e=catalogById.get(feat);
       const names=e?.type==="feat"?entryNames(e):[feat];
       if ([...names,label(feat),alias,feat.replace(/[A-Z]/g,ch=>" "+ch)].some(matches)) {
-        rows.push({name:`${actor.name} · ${growthLabel(feat)}`,...check({contentId:feat}),open});
+        rows.push({order:itemOrder("feat",feat,undefined,e,extension(feat)),
+          row:{name:`${actor.name} · ${growthLabel(feat)}`,...check({contentId:feat}),open}});
       }
     }
     for (const item of actor.items) {
       if (!item.visible || !item.testUserPermission(game.user,"OBSERVER")) continue;
       const view=itemMatch(item);
-      if (view) rows.push({name:`${actor.name} · ${view.name}`,...check(sealedLocaleItem(item)?{}:item.system??{}),open});
+      if (view) {
+        const system=sealedLocaleItem(item)?undefined:item.system;
+        rows.push({order:itemOrder(item.type,view.name,system),
+          row:{name:`${actor.name} · ${view.name}`,...check(system??{}),open}});
+      }
     }
   }
   for (const doc of game.items) {
     if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) continue;
     const view=itemMatch(doc);
     if (!view) continue;
-    rows.push({ name: `${tr("world")} · ${view.name}`,...check(sealedLocaleItem(doc)?{}:doc.system??{}), open: async () => {
+    const system=sealedLocaleItem(doc)?undefined:doc.system;
+    rows.push({order:itemOrder(doc.type,view.name,system),
+      row:{name: `${tr("world")} · ${view.name}`,...check(system??{}), open: async () => {
       if (!doc.visible || !doc.testUserPermission(game.user,"OBSERVER")) throw new Error("Permission changed");
       if (sealedLocaleItem(doc)) return confirm(itemView(doc).name,itemView(doc).description);
       await doc.sheet.render({ force:true });
-    } });
+    } }});
   }
-  return rows;
+  return sorted();
 }
 
 export async function openLibrarySearch(actor?:foundry.documents.Actor) {

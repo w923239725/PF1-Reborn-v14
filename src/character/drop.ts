@@ -16,6 +16,7 @@ import { validRule } from "./house";
 import { feats, type Derived } from "./rules";
 import { catalog as entries, catalogById, catalogByDoc, packItem, safeContentText } from "../content/catalog";
 import { branchId, specialties } from "../content/character";
+import { features } from "../content/ordering";
 import { currentEntry, extension, listed, sourceOf } from "../governance/registry";
 import { decision } from "../governance/policy";
 import { extensionId } from "../governance/sources";
@@ -207,6 +208,10 @@ function template(item:Item,p:Source,users:LabUser[]):Template {
     } else if (type==="feat") {
       out.feat = entry?.type==="feat"?entry.key:featKey(name,ref);
       system.contentId = entry?.type==="feat"?entry.contentId:out.feat??"";
+      if (!system.contentId && s.featureKind) {
+        if (!features.some(k=>k===s.featureKind)) throw invalid();
+        system.featureKind=s.featureKind;
+      }
     } else {
       system.enabled = boolean(s.enabled,true);
       if (s.sizeChange!=null) {

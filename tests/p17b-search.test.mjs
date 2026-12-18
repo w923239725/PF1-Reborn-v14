@@ -1,10 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { catalogById } from "../src/content/catalog";
+import { catalog, catalogById, packItem } from "../src/content/catalog";
+import { featureGroup, naturalName } from "../src/content/ordering";
 import { searchCatalog } from "../src/content/search";
 import { bilingualName } from "../src/content/view";
 import { itemLines, pageLanguages } from "../src/content/page-language";
 import { beginQuickDrag, nativeRow } from "../src/content/quick-actions";
-import { orderLibrary, quickLimit } from "../src/content/quick";
+import { orderLibrary, quickFilters, quickLimit } from "../src/content/quick";
+import { search } from "../src/library";
+import { registerContentPack } from "../src/governance/registry";
+import archetypes from "../integrations/pf1-reborn-apg/archetypes.json";
+import options from "../integrations/pf1-reborn-apg/options.json";
 import { dropTemplate } from "../src/character/drop";
 import { decodeBarDrag } from "../src/hud/bars-state";
 
@@ -61,10 +66,10 @@ it("switches the whole reference view to the original despite an en override, wi
   expect(JSON.stringify(s)).toBe(before);
   expect(game.settings.get("pf1-reborn","contentLanguage")).toBe("cn");
 });
-it("keeps the selected profession's circle before other circles and the popular view across them",async()=>{
+it("orders all circles from zero, reserving favorites for the two explicit ranking modes",async()=>{
   fixture({packs:collection([spellPack("fireball","magic-missile","light")])});
   const rows=await searchCatalog("",{type:"spell",book:"sorcerer",source:"pack"},{labels:true});
-  expect(orderLibrary(rows,"sorcerer",3)[0].contentId).toBe("fireball");
+  expect(orderLibrary(rows,"sorcerer",3).map(r=>r.contentId)).toEqual(["light","magic-missile","fireball"]);
   expect(orderLibrary(rows,"sorcerer",3,"circle").map(r=>r.contentId)).toEqual(["fireball"]);
   const cross=orderLibrary(rows,"sorcerer",3,"popular").map(r=>r.contentId);
   expect(cross).toContain("fireball");
@@ -72,7 +77,109 @@ it("keeps the selected profession's circle before other circles and the popular 
   expect([quickLimit(1),quickLimit(18),quickLimit(100)]).toEqual([5,18,30]);
 });
 
-it("ranks all visible sources before the quick limit without changing SDK traversal order",async()=>{
+it("drops stale casting filters on restore as well as when changing category or source",async()=>{
+  const saved={source:"pack",book:"wizard",level:"3",mode:"popular"};
+  const content={...spellPack(),collection:"pf1-reborn.content",getIndex:async()=>[
+    packItem(catalogById.get("dodge")),packItem(catalogById.get("gear-club"))
+  ]};
+  fixture({packs:collection([spellPack("fireball"),content])});
+  for (const kind of ["","feat","weapon","gear","class","race","trait","racial","classFeat","npc"]) {
+    const state=quickFilters({...saved,kind},false);
+    expect(state).toMatchObject({book:undefined,level:undefined,mode:"all",spell:false});
+    const results=await searchCatalog("",state.args);
+    const expected=kind==="feat"?["dodge"]:kind==="gear" || kind==="weapon"?["gear-club"]:
+      !kind?["dodge","gear-club","fireball"]:[];
+    expect(results.map(r=>r.contentId)).toEqual(expected);
+  }
+  const market=quickFilters({...saved,kind:"magic",source:"market"},false);
+  expect(market.args).toEqual({source:"world",group:"magic"});
+  expect(market.compatible).toBe(true);
+  expect(quickFilters({...saved,kind:"spell",mode:"all",level:"0"},false).args)
+    .toEqual({type:"spell",book:"wizard",level:0,source:"pack"});
+  expect(quickFilters({...saved,kind:"spell"},true)).toMatchObject({mode:"popular",book:"wizard",level:undefined});
+});
+
+it("sorts numeric and Roman suffixes naturally and uses original spell names before limiting localized results",async()=>{
+  expect(["IV","III","II","I","VII","10","V","VI","IX","VIII"].map(s=>`Spell ${s}`).sort(naturalName))
+    .toEqual(["I","II","III","IV","V","VI","VII","VIII","IX","10"].map(s=>`Spell ${s}`));
+  expect(naturalName("Bag (Type IX)","Bag (Type V)")).toBeGreaterThan(0);
+  expect(naturalName("Charm 10","Charm 2")).toBeGreaterThan(0);
+  const locales={ja:{light:{name:"AAA"}, "acid-splash":{name:"ZZZ"}}};
+  fixture({packs:collection([spellPack("fireball","light","magic-missile","acid-splash")]),
+    settings:{get:(_,key)=>({contentLanguage:"ja",locales})[key]}});
+  const rows=await searchCatalog("",{book:"sorcerer",source:"pack",limit:2},{labels:true});
+  expect(rows.map(r=>r.contentId)).toEqual(["acid-splash","light"]);
+  expect(orderLibrary([...rows].reverse(),"sorcerer").map(r=>r.name)).toEqual(["ZZZ","AAA"]);
+  const legacy=await search("","sorcerer");
+  expect(legacy.map(r=>r.contentId)).toEqual(["acid-splash","light","magic-missile","fireball"]);
+  expect(legacy.every(r=>!r.name.includes("#"))).toBe(true);
+  expect((await search("","sorcerer",undefined,true)).map(r=>r.rank)).toEqual([8,15]);
+});
+
+it("filters logical feature groups without changing native Item types or classifying sealed identities",async()=>{
+  const rows=[["race",""],["class",""],["feat",""],["trait",""],["trait","racial"],["feat","classFeat"],["feat","other"]]
+    .map(([type,featureKind],i)=>item({featureKind},{type,id:`${i}`,uuid:`Item.${i}`,name:`Entry ${i}`}));
+  rows.push(item({identified:false,featureKind:"racial"},{type:"trait"}));
+  fixture({items:rows});
+  for (const [i,group] of ["race","class","feat","trait","racial","classFeat","other"].entries()) {
+    const hits=await searchCatalog("",{source:"world",group});
+    expect(hits.map(r=>[r.id,r.type])).toEqual([[`${i}`,rows[i].type]]);
+    expect(featureGroup(rows[i])).toBe(i<2?"other":group);
+  }
+});
+
+it("classifies registered APG options and archetypes separately from base classes without changing their raw SDK type",async()=>{
+  const sourcePack="pf1-reborn-apg";
+  const entries=[archetypes[0],options[0],{type:"class",name:"Class",slug:"base"}].map((row,i)=>({
+    pack:"items",contentId:`${sourcePack}--${row.slug}`,docId:`TestClassOption${i}`,type:row.type,
+    en:{name:row.name,description:"Choice"},cn:{name:`选项${i}`,description:"资料"},
+    ...(row.archetype && {archetype:row.archetype}),...(row.classOption && {classOption:row.classOption})
+  }));
+  const docs=entries.map(e=>({_id:e.docId,name:e.en.name,type:e.type,system:{contentId:e.contentId,sourcePack}}));
+  const pack={...spellPack(),collection:`${sourcePack}.items`,getIndex:async()=>docs};
+  fixture({packs:collection([pack]),modules:new Map([[sourcePack,{active:true}]])});
+  const stop=registerContentPack({version:1,sourcePack,sourceBook:{id:"choices",en:"Choices",cn:"选项"},entries});
+  try {
+    const results=group=>searchCatalog("",{source:"pack",group});
+    expect((await results("class")).map(h=>h.name)).toEqual(["Class"]);
+    expect((await results("classFeat")).map(h=>h.name)).toEqual([archetypes[0].name,options[0].name]);
+    expect(docs.map(featureGroup)).toEqual(["classFeat","classFeat","other"]);
+    expect(await searchCatalog("",{source:"pack",type:"class"})).toHaveLength(3);
+    pack.visible=false;
+    expect(await results("classFeat")).toEqual([]);
+  } finally {stop();}
+});
+
+it("separates every core equipment group before applying limits and keeps the raw gear subtype compatible",async()=>{
+  const goods=catalog.filter(e=>e.type==="gear").map(packItem).reverse();
+  const pack={...spellPack(),collection:"pf1-reborn.content",getIndex:async()=>goods};
+  fixture({packs:collection([pack])});
+  const seen=new Set();
+  for (const [group,count] of Object.entries({weapon:82,armor:12,shield:6,accessory:3,magic:93,consumable:9,supply:115})) {
+    const args={group,source:"pack",limit:200};
+    const hits=await searchCatalog("",args);
+    expect(hits).toHaveLength(count);
+    hits.forEach(r=>seen.add(r.id));
+    expect((await searchCatalog("",{...args,limit:1}))[0].id).toBe(hits[0].id);
+  }
+  expect(seen.size).toBe(320);
+  expect(await searchCatalog("",{source:"pack",subtype:"gear",limit:200})).toHaveLength(124);
+});
+
+it("sorts the complete Actor index by fractional CR and natural English name before bounded permission checks",async()=>{
+  const rows=[["hidden","Ant",0],["giant","Giant",9],["old","Moth IX",0.5],["new","Moth II",0.5],["rat","Rat",0.25]]
+    .map(([id,name,challengeRating])=>npcRow(id,name,{system:{secret:false,creature:{challengeRating}}}));
+  const docs=Object.fromEntries(rows.map(row=>[row._id,{system:row.system}]));
+  docs.hidden.prototypeToken={hidden:true};
+  const pack=actorPack("world.bestiary",rows,docs);
+  const {player}=fixture({packs:collection([pack])});
+  game.user=player;
+  const hits=await searchCatalog("",{source:"pack",type:"npc",limit:2},{labels:true,rankNames:true});
+  expect(hits.map(h=>h.id)).toEqual(["rat","new"]);
+  expect(pack.getDocument.mock.calls.flat()).toEqual(["hidden","rat","new"]);
+});
+
+it("ranks visible sources before the quick limit without imposing relevance on SDK results",async()=>{
   const pack=(collection,rows,allowed=true)=>({
     collection,documentName:"Item",visible:true,testUserPermission:()=>allowed,getIndex:async()=>rows
   });
@@ -192,9 +299,9 @@ it.each(["Moth","飞蛾","飞蛾（Moth）","Moth 飞蛾"])(
       settings:{get:(_,key)=>key==="locales"?{cn}:undefined}});
     game.user=player;
     const hits=await searchCatalog(query,{limit:5},{labels:true,rankNames:true});
-    expect(hits.map(h=>h.id)).toEqual(["exact","prefix",...partials.slice(0,3).map(r=>r._id)]);
-    expect(late.getDocument).toHaveBeenCalledExactlyOnceWith("exact");
-    expect(early.getDocument.mock.calls.flat()).toEqual(["prefix",...partials.slice(0,3).map(r=>r._id)]);
+    expect(hits.map(h=>h.id)).toEqual(["exact","prefix","partial0","partial0-late","partial1"]);
+    expect(late.getDocument.mock.calls.flat()).toEqual(["exact","partial0-late"]);
+    expect(early.getDocument.mock.calls.flat()).toEqual(["prefix","partial0","partial1"]);
     expect(late.getDocument.mock.invocationCallOrder[0]).toBeLessThan(early.getDocument.mock.invocationCallOrder[0]);
   });
 

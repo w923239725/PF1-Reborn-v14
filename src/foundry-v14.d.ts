@@ -84,6 +84,11 @@ declare namespace foundry {
         experience:number;
         negativeLevels:{temp:number;permanent:number};
         survival:import("./depth/rules").Vitals["survival"];
+        profile:import("./character/profile").Profile|null;
+        biography:string;
+        notes:string;
+        woundOverride:number;
+        woundMod:number;
         build: import("./character/rules").Build | null;
         bond: import("./character/rules").Bond | null;
         wallet: import("./character/rules").Wallet;
@@ -104,7 +109,7 @@ declare namespace foundry {
         };
         hp: { value: number; max: number; temp: number };
         ac: number;
-        defenses: { touch: number | null; flat: number | null; flatTouch: number | null; maneuver: number | null };
+        defenses: { touch: number | null; flat: number | null; flatTouch: number | null; maneuver: number | null; flatManeuver?:number|null };
         dr: number;
         energy: Record<import("./rules/mitigation").EnergyType, { resistance: number; immune: boolean }>;
         damage: import("./rules/attack").DamageProfile;
@@ -132,6 +137,7 @@ declare namespace foundry {
       type: string;
       visible: boolean;
       system: {readonly _source?:Readonly<Record<string,unknown>>;branch?:string;rank?:number;path?:string;secondPath?:string;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
+        featureKind?:""|"feat"|"trait"|"classFeat"|"racial"|"other";
         product:import("./economy/ledger").Product|null} & import("./character/rules").Gear & import("./governance/sources").Identity;
       sheet: LabSheet;
       testUserPermission(user: LabUser, permission: "OBSERVER"): boolean;
@@ -272,6 +278,7 @@ interface LabUser {
   targets: Set<{ document: LabToken; isVisible: boolean }>;
 }
 interface LabMessage {
+  _stats?:{createdTime?:number};
   delete():Promise<unknown>;
   content:string;
   style:number;
@@ -413,6 +420,11 @@ declare const game: {
     storage:{get(scope:"world"):{getSetting(key:string):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
     settings:Map<string,unknown>;
     get(scope:string,key:"xpMode"):import("./character/experience").XPMode;
+    get(scope:string,key:"timeMode"):"narrative"|"strict";
+    set(scope:string,key:"timeMode",value:"narrative"|"strict"):Promise<unknown>;
+    get(scope:string,key:"hpPermission"):"direct"|"approval"|"gm";
+    get(scope:string,key:"creationApproval"):boolean;
+    get(scope:string,key:"woundsPC"|"woundsNPC"):"off"|"standard"|"double";
     get(scope:string,key:"searchLimit"):number;
     register(scope:string,key:"xpMode",config:{name:string;scope:"world";config:true;type:StringConstructor;default:string;choices:Record<string,string>;onChange:()=>void}):void;
     register(scope:string,key:"searchLimit",config:{name:string;scope:"client";config:true;type:NumberConstructor;default:number;range:{min:number;max:number;step:number};onChange:()=>void}):void;
@@ -479,6 +491,7 @@ declare const ui: {
   notifications: { info(text: string): void; error(text: string): void; warn(text: string): void };
 };
 declare const Hooks: {
+  on(event:"ready"|"updateScene"|"canvasReady"|"updateCombat"|"updateWorldTime"|"deleteActor"|"updateUser"|"userConnected"|"createCombat"|"deleteCombat"|"createCombatant"|"updateCombatant"|"deleteCombatant",callback:()=>void):void;
   on(event:"createChatMessage",callback:(message:LabMessage,options:unknown,userId:string)=>void):void;
   on(event:"deleteChatMessage",callback:(message:LabMessage)=>void):void;
   on(event:"createToken"|"deleteToken",callback:(token:LabToken)=>void):void;

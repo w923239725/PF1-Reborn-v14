@@ -1,11 +1,12 @@
 import { additions, hint, spellHistory, spellRefs } from "../governance/changes";
 import { decision } from "../governance/policy";
+import { naturalName } from "../content/ordering";
 import { corePack, extensionId } from "../governance/sources";
 import { LabError } from "../lab/settlement";
 import { slotKey, spontaneous, type Books } from "../spells/books";
 import { byId, liveSpells } from "../spells/catalog";
 import { esc, text, tr } from "../spells/display";
-import { classes, type Book, type SpellDefinition } from "../spells/schema";
+import { classes, spellIndexName, type Book, type SpellDefinition } from "../spells/schema";
 import { cn, type Actor } from "./actor";
 import { casting, deriveBooks, validateList } from "./daily";
 import { mod, type Derived } from "./rules";
@@ -142,7 +143,9 @@ export function spellPicker(root:HTMLElement,stored:Books,changed:()=>void) {
       const cantrips=new Set(startingCantrips(rings,first,spells).map(keyOf));
       automatic=cantrips.size;
       for (const row of rings.filter(r=>learns(r.book) && !r.locked)) {
-        for (const spell of spells.filter(s=>binds(s,row) && !row.known.includes(s.id))) {
+        const choices=spells.filter(s=>binds(s,row) && !row.known.includes(s.id))
+          .sort((a,b)=>naturalName(spellIndexName(a),spellIndexName(b)));
+        for (const spell of choices) {
           const offer={key:row.key,spell};
           const id=keyOf(offer);
           if (!cantrips.has(id)) offered.set(id,offer);

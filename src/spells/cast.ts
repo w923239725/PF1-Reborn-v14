@@ -18,6 +18,7 @@ import { timers } from "../time/effects";
 import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
 import { healingCap, healthState, lifeLabel, syncCon } from "../depth/health";
+import { injuredCL, wounds } from "../depth/wounds";
 import { energyPacket, penetrationBonus } from "../defense/guards";
 import { authorityDie, effectAttack, intercept, spendFirst } from "../defense/resolution";
 import { obscurity, smiteDefense } from "../defense/state";
@@ -154,9 +155,10 @@ function variant(s:Selection) {
 
 export function spellStats({source,book,level,device}: Pick<Selection,"source"|"book"|"level"|"device">) {
   if (device) return {cl:device.use.cl,dc:device.use.dc};
-  const formal = source.actor.system.build && casting(character(source.actor),book,level);
-  const cl=formal?.cl??source.actor.system.battle.level-levelPenalty(source.actor);
-  return {cl:cl-(warded(source.actor)?0:drainedLevels(source.actor)),dc:formal?.dc??source.actor.system.battle.dc};
+  const drain=warded(source.actor)?0:drainedLevels(source.actor);
+  const formal = source.actor.system.build && casting(character(source.actor),book,level,drain);
+  const cl=formal?.cl??injuredCL(source.actor.system.battle.level-levelPenalty(source.actor)-drain,wounds(source.actor).penalty);
+  return {cl,dc:formal?.dc??source.actor.system.battle.dc};
 }
 
 function fastSelfCast({spell}: Selection) {
@@ -765,7 +767,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
   const target = roster.find(x => x.id === data.against);
   if (!p) throw new LabError("Invalid");
   if (stature(p.actor).conflict) throw new LabError("Manual");
-  const skill = (p.actor.system.build?character(p.actor).ranks:familiarSkills(p.actor.system))
+  const skill = (p.actor.system.build?character(p.actor).ranks:familiarSkills(p.actor.system,wounds(p.actor).penalty))
     .find(s=>`auto:${s.id}`===data.kind || `branch:${p.id}:${s.id}`===data.kind);
   const kind = skill ? skillKind(skill) : String(data.kind);
   if (!Object.hasOwn(checks,kind) || (skill?.trained && !skill.rank)) throw new LabError("Manual");
@@ -778,7 +780,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
     battleSignal(c,e,"actionRolled");
     const base = (skill?.total ?? 0)+number(data.base,999,-999);
     const mod = skill?skillModifier(skill,list,statuses(c,p.id)):
-      stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") - levelPenalty(p.actor) + penalty(statuses(c,p.id));
+      stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") - levelPenalty(p.actor) - wounds(p.actor).penalty + penalty(statuses(c,p.id));
     e.uses = [];
     if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
     e.summary = `${label(p)} · ${skill ? skillLabels(p.actor)(skill) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;

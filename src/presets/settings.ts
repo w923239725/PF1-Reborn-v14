@@ -40,6 +40,9 @@ const translations=z.record(z.string().refine(id=>ids.has(id)),z.strictObject({
 const system=new Map<string,string>(preferences.map(p=>[p.key,p.scope]));
 // Capture consent belongs to the table, including its individual channels, never to a portable preset.
 for (const key of system.keys()) if (key.startsWith("chronicle")) system.delete(key);
+// Importing a preset must not grant a player new write privileges.
+system.delete("creationApproval");
+system.delete("hpPermission");
 system.set("actionBars","client");
 system.set("mediaDirectories","world");
 const privateText=/(?:\b(?=[A-Za-z0-9]{16}\b)(?=\w*\d)(?=\w*[a-z])[a-z0-9]{16}\b|(?:Actor|Item|Scene|Token|User|JournalEntry|Compendium)\.[a-z0-9_-]+|https?:\/\/|(?:token|api.?key|password|secret)\s*[:=])/i;
@@ -74,6 +77,8 @@ function allowed(r:Setting,local=false) {
     if (r.key==="mediaDirectories") return validDirectories(v);
     if (r.key==="uiScale") return typeof v==="string" && ["90","100","115","130"].includes(v);
     if (r.key==="loadMode") return v==="off" || v==="light" || v==="strict";
+    if (r.key==="timeMode") return v==="narrative" || v==="strict";
+    if (r.key==="woundsPC" || r.key==="woundsNPC") return v==="off" || v==="standard" || v==="double";
     if (r.key==="governance") return policySchema.safeParse(v).success;
     // Keep unavailable appearance IDs portable; the live appearance resolver supplies the fallback.
     if (r.key==="theme") return themes.some(theme=>theme===v) || extensionSkinId(v);

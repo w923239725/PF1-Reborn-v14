@@ -5,7 +5,8 @@ import { turnWrite } from "../lab/turn";
 import { derive, feats, type Derived, type Inventory } from "./rules";
 import { actorRules } from "./house";
 import { selected } from "../rules/loadout";
-import { stature } from "./stature";
+import { drainedLevels, stature } from "./stature";
+import { adjustHero, woundMode, wounds } from "../depth/wounds";
 import { applySpecialties, specialties, traitRules } from "../content/character";
 import { orderedGear } from "../content/crb2/gear";
 import { levelPenalty } from "../depth/rules";
@@ -18,7 +19,7 @@ export const label = (key:string) => game.i18n.localize(`Reborn.Hero.${key}`);
 export const cn = () => game.i18n.lang==="cn";
 export const designated = () => game.user.isGM && game.settings.get("pf1-reborn","labGM")===game.user.id;
 
-const cached=new WeakMap<Actor,{key:string;value:Derived}>();
+const cached=new WeakMap<Actor,{key:string;value:ReturnType<typeof adjustHero>}>();
 function immutable<T>(value:T):T {
   if (value && typeof value==="object") {
     for (const v of Object.values(value)) immutable(v);
@@ -68,14 +69,17 @@ export function character(actor:Actor,body=stature(actor)) {
   const branches=specialties(actor);
   // Only values used by derive belong in the cache. HP-dependent rules have
   // already been selected, so a routine wound need not rebuild every skill.
-  const key=JSON.stringify([actor.system.build,branches,bag.wallet,bag.loadMode,bag.extraWeight,bag.scheme,bag.bow,bag.enhancement,
+  const mode=woundMode(actor);
+  const key=JSON.stringify([mode && [mode,actor.system.hp.value,actor.system.hp.temp,actor.system.woundOverride,actor.system.woundMod,drainedLevels(actor)],
+    actor.system.build,branches,bag.wallet,bag.loadMode,bag.extraWeight,bag.scheme,bag.bow,bag.enhancement,
     bag.abilityDamage,bag.abilityDrain,bag.negativeLevels,bag.penalty,
     bag.ruling,bag.rules,bag.body,bag.form,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
   const hit=cached.get(actor);
   if (hit?.key===key) return hit.value;
-  const value=immutable(structuredClone(applySpecialties(derive(actor.system.build,bag,actor.system.rulings?.values),
-    branches,actor.system.build.race==="human")));
+  const base=structuredClone(applySpecialties(derive(actor.system.build,bag,actor.system.rulings?.values),
+    branches,actor.system.build.race==="human"));
+  const value=immutable(adjustHero(base,wounds(actor,Math.max(1,base.values.hp-5*drainedLevels(actor))).penalty));
   cached.set(actor,{key,value});
   return value;
 }
@@ -119,6 +123,7 @@ export function protectedPath(path:string) {
        ["bodyReceipt","polymorph","formPending","formBackup","financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood","packing","packDrops"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
+  if (["hp","woundMod","woundOverride","featureKind"].includes(namespace)) return true;
   if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray","masterLink","activePolymorph","hazard","hazardKey"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
   return parts.length===1 || ["manualSkills","manualHD","experience","abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));

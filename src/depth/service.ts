@@ -10,6 +10,7 @@ import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { penalty } from "../rules/encounter";
+import { wounds } from "./wounds";
 import { confirm } from "../spells/display";
 import { bonuses, liveGrants, passiveBonuses, passiveConditions, pool, saveBonus } from "../spells/effects";
 import { stacked } from "../spells/engine";
@@ -78,6 +79,9 @@ function rollModifiers(a:Actor,readOnly:boolean) {
 export function modifiers(a:Actor) {
   const {list,conditions,save}=rollModifiers(a,false);
   return {list,conditions,save};
+}
+export function initiativeCheck(a:Actor,{list,conditions}:ReturnType<typeof modifiers>) {
+  return a.system.initiative+penalty(conditions)-stacked(list,"negativeLevels");
 }
 export function readOnlyModifiers(a:Actor):ReturnType<typeof modifiers> & {omittedOneShot:boolean} {
   requireDirector();
@@ -155,7 +159,7 @@ export async function treat(v:DepthView,input:Treatment) {
       if (stabilize && !live.canStabilize || action.kind==="save" && !row?.due ||
           action.kind==="negativeSave" && (live.negativeDue===null || live.negativeDue>t.now)) throw new LabError("Blocked");
       const {save,list,conditions}=source?.ctx??readOnlyModifiers(a);
-      const modifier=stabilize?(stats.modifier??0)-levelPenalty(a)-stacked(list,"negativeLevels")+penalty(conditions):save(row?.save??"fort");
+      const modifier=stabilize?(stats.modifier??0)-levelPenalty(a)-wounds(a).penalty-stacked(list,"negativeLevels")+penalty(conditions):save(row?.save??"fort");
       if (modifier===null) throw new LabError("MissingSave");
       const dc=stabilize?10-before.hp:row?.dc??live.dc;
       const roll=await die();

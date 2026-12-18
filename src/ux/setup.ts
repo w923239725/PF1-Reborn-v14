@@ -47,6 +47,7 @@ async function wizard(auto = false) {
       contentLanguage: Object.fromEntries(codes),
       settlement: {chat: say("聊天卡复核后结算", "Review in chat before applying"), auto: say("自动结算", "Automatic settlement")},
       loadMode: {off: say("关闭", "Off"), light: say("轻量", "Light"), strict: say("严格", "Strict")},
+      timeMode: {narrative:say("轻量叙事","Narrative"),strict:say("严格模拟","Strict simulation")},
       autoTracker: {on: say("开启", "On"), off: say("关闭", "Off")}
     };
     const keys = Object.keys(names) as (keyof typeof names)[];
@@ -60,12 +61,15 @@ async function wizard(auto = false) {
     const result = await foundry.applications.api.DialogV2.input({
       window: {title}, rejectClose: false, ok: {label: say("应用配置", "Apply setup")},
       content: pane(`
-        <p>${say("主题和内容语言仅影响本客户端；其余三项影响本世界。",
-          "Theme and content language affect this client; the other three settings affect this world.")}</p>
+        <p>${say("主题和内容语言仅影响本客户端；其余设置影响本世界。",
+          "Theme and content language affect this client; the other settings affect this world.")}</p>
+        <div class="reborn-ux-actions"><button type="button" data-table="light">${say("轻量团规","Light preset")}</button>
+        <button type="button" data-table="strict">${say("严格团规","Strict preset")}</button></div>
         ${choice("theme", say("主题", "Theme"), names.theme, before.get("theme"))}
         ${choice("contentLanguage", say("内容语言", "Content language"), names.contentLanguage, priorLanguage ?? "")}
         ${choice("settlement", say("结算", "Settlement"), names.settlement, before.get("settlement"))}
         ${choice("loadMode", say("负重", "Encumbrance"), names.loadMode, before.get("loadMode"))}
+        ${choice("timeMode", say("时间", "Time"), names.timeMode, before.get("timeMode"))}
         ${choice("autoTracker", say("新遭遇自动追踪", "Automatically track new encounters"), names.autoTracker,
           before.get("autoTracker") === true ? "on" : "off")}
         <div class="reborn-ux-actions">
@@ -73,6 +77,10 @@ async function wizard(auto = false) {
           <button type="button" data-ux-dismiss>${say("不再提示", "Don’t ask again")}</button>
         </div>`),
       render: (_, dialog) => {
+        for (const mode of ["light","strict"]) dialog.element.querySelector(`[data-table="${mode}"]`)?.addEventListener("click",()=>{
+          dialog.element.querySelector<HTMLSelectElement>("[name=loadMode]")!.value=mode;
+          dialog.element.querySelector<HTMLSelectElement>("[name=timeMode]")!.value=mode==="light"?"narrative":"strict";
+        });
         const native = dialog as typeof dialog & {close(options: {animate: false}): Promise<unknown>};
         for (const [selector, dismiss] of [["[data-ux-skip]", false], ["[data-ux-dismiss]", true]] as const) {
           dialog.element.querySelector(selector)?.addEventListener("click", () => {

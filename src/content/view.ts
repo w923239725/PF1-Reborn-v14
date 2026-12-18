@@ -2,6 +2,7 @@ import { branchId, catalogByBranch, catalogById, normalize, oldSkillName, public
 import { language, localizeEntry, localeScope, own, publicLocaleText } from "./locale";
 import { classPools, specialties } from "./character";
 import type { Derived } from "../character/rules";
+import { isGroup, parentSkill } from "../character/branches";
 import { extension } from "../governance/registry";
 import { appearance } from "../qol/appearance";
 import { embeddedLocale, sealedLocaleItem } from "./actor-locale";
@@ -34,6 +35,7 @@ export function searchNames(query:string) {
 export function visibleRanks(actor:foundry.documents.Actor,d:Derived) {
   const ids=new Set([...actor.items].filter(i=>i.type==="skill" && readableItem(i)).map(i=>i.id));
   const visible=new Set(specialties(actor).filter(row=>ids.has(row.itemId)).map(row=>row.id));
+  for (const step of actor.system.build?.steps??[]) for (const id of Object.keys(step.ranks)) visible.add(id);
   return d.ranks.filter(r=>!r.id.includes(":") || visible.has(r.id));
 }
 
@@ -98,6 +100,8 @@ export function growthLabel(key:string) {
   return title===`Reborn.Hero.${key}` && key.includes("--")?key:title;
 }
 export function skillLabel(skill:{id:string;en:string;cn:string}) {
+  if (isGroup(skill.id) && skill.en===parentSkill(skill.id).en)
+    return game.i18n.lang==="cn"?skill.cn:skill.en;
   const entry=catalogByBranch.get(skill.id);
   return entry?displayLabel(entry):game.i18n.lang==="cn"?skill.cn:skill.en;
 }

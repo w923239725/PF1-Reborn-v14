@@ -42,6 +42,15 @@ function refresh() {
 
 export function initPreferences() {
   const register = (key: string, config: Config) => settings().register(scope, key, config);
+  register("timeMode",{name:say("世界时间模式","World time mode"),scope:"world",config:true,type:String,default:"narrative",
+    choices:{narrative:say("轻量叙事","Narrative"),strict:say("严格模拟","Strict simulation")}});
+  register("creationApproval",{name:say("玩家建卡需人工审批","Manually review player creation"),scope:"world",config:true,type:Boolean,default:false});
+  register("hpPermission",{name:say("玩家生命值编辑权限","Player HP editing"),scope:"world",config:true,type:String,default:"approval",
+    choices:{direct:say("所有者直接修改","Owner edits"),approval:say("提交 GM 批复","Request GM approval"),gm:say("仅 GM","GM only")},
+    onChange:refreshActors});
+  for (const key of ["woundsPC","woundsNPC"]) register(key,{
+    name:say("伤势阈值","Wound thresholds")+" · "+key.slice(6),scope:"world",config:true,type:String,default:"off",
+    choices:{off:say("关闭","Off"),standard:say("标准 ×1","Standard ×1"),double:say("重度 ×2","Severe ×2")},onChange:refreshActors});
   register("autoTracker", {name: say("新遭遇自动开启战斗追踪", "Automatically track new encounters"),
     hint: say("仅指定的在线正式 GM 启用。不会覆盖已明确关闭的战斗。", "Only the designated online full GM enables it. An explicitly disabled encounter stays disabled."),
     scope: "world", type: Boolean, default: true, config: true});
@@ -57,4 +66,12 @@ export function initPreferences() {
   Hooks.on("renderApplicationV2", (_, html) => {
     if (html?.ownerDocument && html.ownerDocument !== document) apply(html.ownerDocument);
   });
+}
+
+function refreshActors() {
+  if (!game.ready) return;
+  const actors=new Set(game.actors);
+  for (const scene of game.scenes) for (const token of scene.tokens)
+    if (!token.actorLink && token.actor) actors.add(token.actor);
+  for (const actor of actors) if (actor.system.hp) {actor.reset();actor.render(false);}
 }

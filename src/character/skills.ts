@@ -3,7 +3,7 @@
 // Base class lists: https://aonprd.com/Classes.aspx
 // Armor: https://aonprd.com/Rules.aspx?ID=361
 // Baseline flags only: no situational exceptions or class-feature additions.
-export const skills: {
+export type Skill = {
   id: string;
   en: string;
   cn: string;
@@ -11,7 +11,8 @@ export const skills: {
   penalty: number;
   trained: boolean;
   classes: string[];
-}[] = [
+};
+export const skills:Skill[] = [
   { id: "acrobatics", en: "Acrobatics", cn: "特技", ability: "dex", penalty: 1, trained: false,
     classes: ["barbarian", "bard", "monk", "rogue"] },
   { id: "appraise", en: "Appraise", cn: "估价", ability: "int", penalty: 0, trained: false,
@@ -20,7 +21,7 @@ export const skills: {
     classes: ["bard", "rogue", "sorcerer"] },
   { id: "climb", en: "Climb", cn: "攀爬", ability: "str", penalty: 1, trained: false,
     classes: ["barbarian", "bard", "druid", "fighter", "monk", "ranger", "rogue"] },
-  { id: "craft", en: "Craft (Pottery)", cn: "工艺（烧制陶器）", ability: "int", penalty: 0, trained: false,
+  { id: "craft", en: "Craft", cn: "工艺", ability: "int", penalty: 0, trained: false,
     classes: ["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "wizard"] },
   { id: "diplomacy", en: "Diplomacy", cn: "交涉", ability: "cha", penalty: 0, trained: false,
     classes: ["bard", "cleric", "paladin", "rogue"] },
@@ -62,9 +63,9 @@ export const skills: {
     classes: ["bard", "cleric", "rogue", "wizard"] },
   { id: "perception", en: "Perception", cn: "察觉", ability: "wis", penalty: 0, trained: false,
     classes: ["barbarian", "bard", "druid", "monk", "ranger", "rogue"] },
-  { id: "perform", en: "Perform (Sing)", cn: "表演（演唱）", ability: "cha", penalty: 0, trained: false,
+  { id: "perform", en: "Perform", cn: "表演", ability: "cha", penalty: 0, trained: false,
     classes: ["bard", "monk", "rogue"] },
-  { id: "profession", en: "Profession (Sailor)", cn: "专业（水手）", ability: "wis", penalty: 0, trained: true,
+  { id: "profession", en: "Profession", cn: "专业", ability: "wis", penalty: 0, trained: true,
     classes: ["bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "wizard"] },
   { id: "ride", en: "Ride", cn: "骑术", ability: "dex", penalty: 1, trained: false,
     classes: ["barbarian", "druid", "fighter", "monk", "paladin", "ranger"] },

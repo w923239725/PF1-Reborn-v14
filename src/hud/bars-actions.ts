@@ -43,7 +43,7 @@ async function lookup(uuid:string,name:"Item"|"Macro") {
   if (live()) return {doc,live};
 }
 
-function forActor(ref:Extract<BarReference,{kind:"attack"|"spell"}>,item?:Item) {
+function forActor(ref:Extract<BarReference,{kind:"attack"|"spell"|"check"}>,item?:Item) {
   const actor=barActor(ref.actor);
   if (!actor || item && (item.parent!==actor || actor.items.get(item.id)!==item ||
       !hudItem(item) || ref.kind!=="spell" || item.type!=="spell" || item.system.contentId!==ref.spell)) return;
@@ -56,7 +56,7 @@ function checked(run:BarTile["run"],verify:()=>boolean):BarTile["run"] {
 
 // Only normalize a native Item at drop time. A stored slot never changes kind or binds by name.
 export async function resolveBarReference(ref:BarReference,nativeItem=false):Promise<Result|undefined> {
-  if (ref.kind==="attack" || ref.kind==="spell" && !ref.item) {
+  if (ref.kind==="attack" || ref.kind==="check" || ref.kind==="spell" && !ref.item) {
     const tile=forActor(ref);
     if (tile) return {ref,tile};
     return;

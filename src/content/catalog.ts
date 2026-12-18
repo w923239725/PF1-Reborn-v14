@@ -3,6 +3,8 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { abilities, jobs, races } from "../character/rules";
 import { skills } from "../character/skills";
+import { branchId, branchIndex, catalogSkill, family, normalize } from "../character/branches";
+export { branchId, family, normalize, oldSkillName } from "../character/branches";
 import { classes, spellIndexName } from "../spells/schema";
 import { allSpells, byId } from "../spells/catalog";
 export { allSpells as spellDefinitions } from "../spells/catalog";
@@ -59,49 +61,12 @@ type ParsedEntry=z.infer<typeof entry>;
 export type Entry=ParsedEntry & Source;
 export type ClassEntry=Extract<Entry,{type:"class"}>;
 export type Pool=z.infer<typeof pool>;
-export const normalize=(value:string)=>value.normalize("NFKC").replace(/[‘’]/g,"'").trim().replace(/\s+/g," ").toLowerCase();
 export const nameHash=(s:string)=>bytesToHex(sha256(new TextEncoder().encode(normalize(s))));
 const manifest=z.strictObject({version:z.literal(1),rules:z.literal("https://aonprd.com/"),
   naming:z.literal("https://www.d20pfsrd.com/"),terminology:z.literal("https://chm.zhtrpg.com/"),
   legacy:z.record(key,docId),entries:z.array(entry)});
 const frozenRows=z.array(z.strictObject({id:key,docId,name:text,cn:text,legacyId:docId,legacyName:text,
   source:z.string().regex(/^(?:CRB|APG|ACG|UC|UM|CoP|Player Companion)(?: p\.\d+)?$/),tier,bindings:z.array(binding).min(1)}));
-
-export function family(key:string) {
-  return key.startsWith("knowledge")?"knowledge":["craft","perform","profession"].includes(key)?key:undefined;
-}
-const legacySkills=new Map(Object.entries({acrobatics:"杂技",craft:"手艺（制陶）",disableDevice:"拆解机关",
-  escapeArtist:"脱逃",handleAnimal:"驯兽",perform:"表演（歌唱）",useMagicDevice:"操控魔法物品"}));
-export function oldSkillName(e:ParsedEntry) {
-  if (e.type!=="skill") return;
-  return e.branch?(e.key==="craft"?e.cn.name.replace(/^工艺/,"手艺"):undefined):legacySkills.get(e.key);
-}
-function branchIndex(rows:readonly ParsedEntry[]) {
-  const index=new Map<string,string>();
-  const register=(group:string,id:string,aliases:string[])=>{
-    for(const value of aliases) {
-      const k=`${group}:${normalize(value)}`;
-      if (index.has(k) && index.get(k)!==id) throw Error(`Duplicate skill branch ${k}`);
-      index.set(k,id);
-    }
-  };
-  const suffix=(s:string)=>normalize(s).match(/\(([^()]+)\)$/)?.[1];
-  for (const r of rows) if (r.type==="skill") {
-    const group=family(r.key);
-    if (!group) continue;
-    const legacy=oldSkillName(r);
-    const labels=[r.en.name,r.cn.name,...(legacy?[legacy]:[])];
-    register(group,r.branch?`${group}:${normalize(r.branch)}`:r.key,
-      [...(r.branch?[r.branch]:[]),...labels,...labels.flatMap(s=>suffix(s)??[])]);
-  }
-  return index;
-}
-export function branchId(key:string,branch:string,index=branches) {
-  const group=family(key);
-  if (!branch || !group) return key;
-  const name=normalize(branch);
-  return index.get(`${group}:${name}`)??`${group}:${name}`;
-}
 
 // The spell engine remains the sole owner of recipes and class bindings.
 export function validateContent(raw:unknown,legacy:unknown=frozen) {
@@ -126,7 +91,7 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
         `https://aonprd.com/SpellDisplay.aspx?ItemName=${encodeURIComponent(title)}`,
       en:{name:s.name,description:s.rule.en},cn:{name:s.cn,description:s.rule.zh},tier:s.tier,bindings:s.bindings}));
   }
-  for (const s of skills) {
+  for (const s of skills.map(catalogSkill)) {
     const contentId=`skill-${s.id}`;
     const docId=bytesToHex(sha256(new TextEncoder().encode(contentId))).slice(0,16);
     const base=s.en.split(" (")[0];
@@ -191,9 +156,12 @@ export function validateContent(raw:unknown,legacy:unknown=frozen) {
   return rows.map(row=>({...row,...coreSource(row.contentId,row.type)}));
 }
 export const catalog:readonly Entry[]=validateContent(contentSource);
-const branches=branchIndex(catalog);
 export const catalogByBranch=new Map(catalog.flatMap(e=>e.type==="skill"?
   [[branchId(e.key,e.branch??""),e] as const]:[]));
+export function rankSources(id:string) {
+  const parent=`skill-${id.split(":")[0]}`,preset=catalogByBranch.get(id);
+  return preset && preset.contentId!==parent?[parent,preset.contentId]:[parent];
+}
 const privateNames=new Map(catalog.flatMap(e=>e.originalHash?[[e.originalHash,e.en.name] as const]:[]));
 export function publicName(value:string) {
   return privateNames.get(nameHash(value))??value;

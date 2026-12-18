@@ -7,17 +7,16 @@ import type { Actor } from "./actor";
 import { abilities, planLevel, choiceList, derive, dice, featSlots, jobs,
   mod, races, replacements, totals } from "./rules";
 import type { Build, Job, Level, Overrides, Scores } from "./rules";
-import { skills } from "./skills";
+import { isGroup } from "./branches";
+import { specialties } from "../content/character";
 import { growthLabel } from "../content/view";
 import { followerPreview, occupied } from "../core/followers";
 import { profile } from "../depth/health";
 import { damagePenalty, snapshot } from "../depth/rules";
 import { drainedLevels } from "./stature";
 import type { Ruling } from "./house";
-import { sourceRules } from "./house";
-import { emptyBag } from "./rules";
 import { classes } from "../spells/schema";
-import { approval, buildRefs, hint } from "../governance/changes";
+import { approval, buildRefs, hint, restricted } from "../governance/changes";
 import { decision } from "../governance/policy";
 import { catalog } from "../content/catalog";
 import { liveInput } from "../flow";
@@ -28,10 +27,12 @@ import { selection, usesChoice } from "./specialization";
 import { filterChoices, filterControl } from "../prereq/selector";
 import { admit } from "../prereq/admission";
 import { admissions } from "../prereq/records";
-import { advancementMax, fields, openGrowth, refreshSkills, refreshSummary, say, skillsForm, stage } from "./growth";
+import { advancementMax, bindBranches, fields, openGrowth, refreshSkills, refreshSummary, say, skillsForm, stage } from "./growth";
 import { planBooks, rawBooks, spellPicker, WizardScribingLimit, type Learn } from "./growth-spells";
 import type { Books } from "../spells/books";
 import { manualReview } from "./loadout";
+import { requestBirth, startingBag } from "./birth";
+export { initBirth } from "./birth";
 
 const feats=catalog.filter(r=>r.type==="feat").map(r=>r.contentId);
 
@@ -43,7 +44,7 @@ export function select(name:string,values:readonly string[],optional=false) {
     ${values.map(v=>{
       const e=kind && catalog.find(r=>r.type===kind && r.key===v);
       const status=e && check(e);
-      return `<option value="${esc(v)}"${inspect?` data-content-id="${esc(v)}"`:""}${status?.reason?` ${hint(status)} ${game.user.isGM?"":"disabled"}`:""}>${esc(kind==="feat"?growthLabel(v):t(v))}</option>`;
+      return `<option value="${esc(v)}"${inspect?` data-content-id="${esc(v)}"`:""}${status?.reason?` ${hint(status)}`:""}>${esc(kind==="feat"?growthLabel(v):t(v))}${status?.reason?" ⚠":""}</option>`;
     }).join("")}</select></label>`;
 }
 
@@ -120,9 +121,6 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
       <div data-growth-spell-list aria-live="polite"></div>`);
 }
 
-function startingBag() {
-  return {...emptyBag(),rules:sourceRules(game.settings.get("pf1-reborn","house"),"world",{armored:false,bow:false,wounded:false})};
-}
 function summary(b:Build,actor?:Actor) {
   const d = derive(b,actor ? inventory(actor) : startingBag(),actor?.system.rulings?.values);
   const step = b.steps.at(-1)!;
@@ -146,6 +144,18 @@ function choicesFrom(value:unknown,rows:Extension[]) {
   return {specializations:choices.map(selection)};
 }
 const featFields=["feat0","feat1","feat2","bonusFeat"] as const;
+function skillFields(form:Record<string,unknown>,preview=false) {
+  const branches:Record<string,string>={},ranks:Record<string,number>={};
+  for (const [key,value] of Object.entries(form)) {
+    if (!key.startsWith("r") || key==="race" || value==null || value==="") continue;
+    const id=key.slice(1),label=form[`branch:${id}`];
+    if (id in Object.prototype) throw new LabError("Invalid");
+    if (Number(value)===0 && !label) continue;
+    if (typeof label==="string" && isGroup(id.split(":")[0])) branches[id]=label;
+    ranks[id]=preview?Number(value)||0:integer(value,0,20);
+  }
+  return {ranks,...(Object.keys(branches).length && {branches})};
+}
 function previewStep(root:HTMLElement,b:Build,job:Job,options:Extension[]) {
   const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
   const boost=abilities.find(key=>key===field("boost"));
@@ -158,7 +168,7 @@ function previewStep(root:HTMLElement,b:Build,job:Job,options:Extension[]) {
   const step:Level={job,die:pendingDie?dice[job]/2+1:b.steps.length?die:dice[job],choice:occupied?"":field("choice")??"",boost,fcb,...paths,
     specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
     variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
-    ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
+    ...skillFields(root.querySelector(".growth-skill-table")?fields(root):{},true),
     feats:featFields.flatMap(k=>(!fighter && k===`feat${general}` || occupied && k==="bonusFeat")?[]:field(k)?[field(k)!]:[])};
   return {step,fighter,pendingDie};
 }
@@ -248,7 +258,9 @@ function identityForm(prior:Build|undefined,actor?:Actor) {
   return (prior ? `<strong>${esc(actor!.name)} · ${t("level")} ${prior.steps.length}</strong>` :
     `<label>${t("name")}<input name="name" maxlength="100" required></label>${select("race",races)}
     ${select("flexible",abilities)}<small>${t("baseHint")}</small>
-    <div class="growth-abilities">${abilities.map(k=>`<label>${t(k)}${numeric(k,10,1,50)}</label>`).join("")}</div>`)+select("job",jobs);
+    ${game.user.isGM?"":`<small>${say("基础属性 3–18；超出 25 点购点范围需 GM 核对。",
+      "Base scores 3–18. Rolls outside a 25-point buy require GM review.")}</small>`}
+    <div class="growth-abilities">${abilities.map(k=>`<label>${t(k)}${game.user.isGM?numeric(k,10,1,50):numeric(k,10,3,18)}</label>`).join("")}</div>`)+select("job",jobs);
 }
 
 function identity(first:Record<string,unknown>,prior:Build|undefined,actor?:Actor,draft=false) {
@@ -279,8 +291,7 @@ function levelStep(build:Build,job:Job,form:Record<string,unknown>,options:Exten
   return {
     ...paths,
     job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
-    ranks:Object.fromEntries(skills.filter(s=>form[`r${s.id}`]!=null && form[`r${s.id}`]!=="" && Number(form[`r${s.id}`])!==0)
-      .map(s=>[s.id,integer(form[`r${s.id}`],0,20)])),
+    ...skillFields(form),
     variants:Object.keys(replacements).filter(k=>form[k]===true),
     feats:featFields.flatMap(k=>form[k] && !(occupied && k==="bonusFeat") ? [pick(feats,form[k])] : []),
     choice:occupied?"":String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
@@ -354,7 +365,7 @@ function bindHealth(root:HTMLElement,job:Job) {
 }
 
 export async function wizard(actor?:Actor) {
-  checkGM();
+  if (actor || game.user.isGM) checkGM();
   const prior = actor?.system.build??undefined;
   if (actor && !prior) throw new LabError("Invalid");
   const before = actor && stamp(actor);
@@ -367,6 +378,7 @@ export async function wizard(actor?:Actor) {
     const who=identity(first,prior,actor), {build,job}=who, options=classOptions(build,job);
     const form=await liveInput(title,levelForm(build,job,options).replaceAll(/(<section data-growth-stage="\d") hidden/g,"$1"),
       tr("next"),root=>{
+        bindBranches(root,build,job,actor);
         preview(root,()=>build,job,options,actor);
         if ((build.steps.length+1)%4===0) bindHealth(root,job);
       });
@@ -395,6 +407,7 @@ export async function wizard(actor?:Actor) {
         node.querySelector<HTMLButtonElement>("[data-growth-clear-spells]")!.onclick=()=>spells.clear();
         draft={node,build,options,spells};drafts.set(key,draft);
         const state=draft;
+        bindBranches(node,build,job,actor);
         preview(node,()=>state.build,job,options,actor);
         bindHealth(node,job);
       }
@@ -466,12 +479,14 @@ export async function wizard(actor?:Actor) {
 
 async function submitLevel(title:string,{name,job,build}:ReturnType<typeof identity>,form:Record<string,unknown>,
   options:Extension[],picked:Learn[],actor?:Actor,expected?:string) {
-  checkGM();
+  if (actor || game.user.isGM) checkGM();
   if ((build.steps.length+1)%4===0 && !form.boost) {
     ui.notifications.warn(boostHint());
     return false;
   }
   const step=levelStep(build,job,form,options);
+  if (actor && step.branches && specialties(actor).some(r=>Object.hasOwn(step.branches!,r.id)))
+    throw new LabError("Duplicate");
   let next:Build;
   const books=rawBooks(actor);
   const plan=()=>{
@@ -487,7 +502,13 @@ async function submitLevel(title:string,{name,job,build}:ReturnType<typeof ident
     throw error;
   }
   const worldRules=JSON.stringify(startingBag().rules);
-  const policy=await approval([...buildRefs({...next,steps:[step]}).filter(r=>!actor || r.use!=="race"),...(spellPlan?.refs??[])]);
+  if (!game.user.isGM) {
+    if (actor || build.steps.length) throw new LabError("Blocked");
+    return requestBirth(name,build,step,picked);
+  }
+  const refs=[...buildRefs({...next,steps:[step]}).filter(r=>!actor || r.use!=="race"),...(spellPlan?.refs??[])];
+  const denied=JSON.stringify(restricted(refs));
+  const policy=await approval(refs);
   if (!policy) return false;
   const learned=spellPlan?.learned??[];
   const review=actor?manualReview(actor,build,next):[];
@@ -500,7 +521,8 @@ async function submitLevel(title:string,{name,job,build}:ReturnType<typeof ident
   await admit(actor,[...selections(next),...learned.map(p=>p.spell.id)],projected(next,actor),async permit=>{
     const options={...policy,...permit};
     await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,()=>{
-      if (JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan?.book)) throw new LabError("Conflict");
+      if (JSON.stringify(restricted(refs))!==denied || JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan?.book))
+        throw new LabError("Conflict");
     });
     saved=true;
   });

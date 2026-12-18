@@ -11,6 +11,7 @@ import { ruleValue } from "./house";
 import type { Actor } from "./actor";
 import { drainedLevels } from "./stature";
 import { levelPenalty, warded } from "../depth/rules";
+import { injuredCL, wounds } from "../depth/wounds";
 
 export const castingAbility:Record<Book,Extract<Ability,"int"|"wis"|"cha">> = {
   bard:"cha",cleric:"wis",druid:"wis",paladin:"cha",ranger:"wis",sorcerer:"cha",wizard:"int"
@@ -21,7 +22,7 @@ export function spellAllowanceMod(d:Derived,book:Book) {
   return Math.floor((d.score[ability]-(d.temporaryMental?.[ability]??0)-10)/2);
 }
 
-export function casting(d:Derived,book:Book,level:number) {
+export function casting(d:Derived & {woundPenalty?:number},book:Book,level:number,combatDrain=0) {
   const rank = d.levels[book];
   const cl = rank - (book==="paladin" || book==="ranger" ? 3 : 0);
   const score = d.score[castingAbility[book]];
@@ -33,7 +34,7 @@ export function casting(d:Derived,book:Book,level:number) {
   const capacity = Math.max(0,Math.min(99,ruleValue(base+extra,slotKey(book,level),d.rules,d.ruling)));
   const restricted = unlocked && capacity>0 && level>0 && (book==="cleric" ||
     (book==="druid" && d.features.includes("domain")) || (book==="wizard" && d.features.includes("specialist")));
-  return {cl:cl-(d.negativePenalty??0),dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
+  return {cl:injuredCL(cl-(d.negativePenalty??0)-combatDrain,d.woundPenalty),dc:10+level+modifier,unlocked,restricted,baseCapacity:unlocked ? base+extra : 0,capacity:unlocked ? capacity : 0,
     limit:knownLimit(book,rank)[level],ability:castingAbility[book]};
 }
 
@@ -52,7 +53,7 @@ export function manualCastingLevel(a:Actor,book:Book) {
   if (!manualRestActor(a) ||
       !Array.from({length:10},(_,i)=>a.system.spellSlots[slotKey(book,i)]).some(row=>row && row.capacity>0)) return null;
   // The hand-entered spellbook certifies the class; the battle field is CL, not HD.
-  const cl=a.system.battle.level-levelPenalty(a)-(warded(a)?0:drainedLevels(a));
+  const cl=injuredCL(a.system.battle.level-levelPenalty(a)-(warded(a)?0:drainedLevels(a)),wounds(a).penalty);
   return Number.isSafeInteger(cl) && cl>=1 && cl<=20?cl:null;
 }
 

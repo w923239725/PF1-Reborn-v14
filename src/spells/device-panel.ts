@@ -1,4 +1,5 @@
 import { character, designated } from "../character/actor";
+import { explore, playMode } from "../ux/exploration";
 import { casting } from "../character/daily";
 import { checkGM, scope, writer } from "../lab/authority";
 import { disabled, events, member, pending } from "../lab/battle-state";
@@ -83,6 +84,14 @@ export function initDevices() {
     const root=html.querySelector<HTMLElement>(".reborn-card");
     if (!root || !actor.isOwner || actor.isToken || root.querySelector("[data-reborn=device]")) return;
     button(root,"device",async()=>{
+      if (playMode(actor)==="free") {
+        const list=devices(actor);
+        if (!list.length) return ui.notifications.warn(tr("emptyDevice"));
+        const pick=await input(tr("device"),`<select name="id">${list.map(d=>
+          `<option value="${d.use.id}">${esc(d.name)} · ${esc(text(d.spell).name)} · ${d.left}</option>`).join("")}</select>`);
+        if (pick && typeof pick.id==="string") await explore(actor,{kind:"device",item:pick.id});
+        return;
+      }
       const turn=activeTurn();
       if (!turn || turn.actor!==actor) throw new LabError("StaleTurn");
       await deviceMenu(turn);

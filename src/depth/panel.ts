@@ -366,6 +366,10 @@ function mount(root: HTMLElement, session: Session, guard: () => boolean, releas
       title = say("语言、感官与顽强", "Languages, senses and Diehard");
       const languages = text("languages", 120, shown.languages);
       const senses = text("senses", 120, shown.senses);
+      if (shown.actor.system.profile) {
+        languages.disabled=senses.disabled=true;
+        fields.append(say("语言和感官已由角色档案管理。","Edit languages and senses in the character profile."));
+      }
       const diehard = input("diehard", "checkbox", "on");
       diehard.checked = shown.manualDiehard;
       fields.append(field(say("语言", "Languages"), languages), field(say("感官", "Senses"), senses),

@@ -15,6 +15,7 @@ import { canEquip } from "../content/crb2/gear";
 import { ensureSettled, internalItemWrite, inventoryBlocked } from "../economy/ledger";
 import { approval, itemRefs } from "../governance/changes";
 import { readableItem } from "../content/view";
+import { features } from "../content/ordering";
 import { admit } from "../prereq/admission";
 import { context } from "../prereq/context";
 
@@ -144,6 +145,18 @@ export function initRules() {
   });
   for (const hook of ["renderGearSheet","renderSpellSheet"] as const) Hooks.on(hook,({item},html)=>{
     const root = html.querySelector<HTMLElement>(".reborn-card");
+    if (root && item.type==="feat" && item.system?.featureKind!==undefined && !item.system.contentId && item.isOwner && designated() && !root.querySelector("[name='system.featureKind']")) {
+      const label=html.ownerDocument.createElement("label"),select=html.ownerDocument.createElement("select");
+      label.textContent=game.i18n.lang==="cn"?"特性分类":"Feature group";
+      select.name="system.featureKind";
+      const names=game.i18n.lang==="cn"?["专长","特征","职业特性","种族特性","其他"]:["Feat","Trait","Class feature","Racial feature","Other"];
+      features.forEach((key,index)=>{
+        const option=html.ownerDocument.createElement("option");
+        option.value=key;option.textContent=names[index];select.append(option);
+      });
+      select.value=item.system.featureKind||"feat";
+      label.append(select);root.prepend(label);
+    }
     if (root && item.system?.identified!==false && !root.querySelector("[data-reborn=rules]") && ["feat","buff","gear"].includes(item.type) &&
         designated() && item.isOwner) control(root,"rules",()=>edit(item));
   });

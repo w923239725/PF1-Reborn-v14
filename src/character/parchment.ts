@@ -1,13 +1,15 @@
 import { rollSkill } from "../content/panel";
 import { skillLabels, visibleRanks } from "../content/view";
+import { runFree, showInMode } from "../hud/free";
 import type { badges } from "../hud/turn";
 import { report, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { readyForPrivate } from "../lab/private-events";
 import { currentTheme, populateAppearanceSelect, validTheme } from "../sdk/skin";
 import { button } from "../spells/display";
+import { playMode } from "../ux/exploration";
 import { character, label, type Actor } from "./actor";
-import { abilities, coins, jobs, type Derived } from "./rules";
+import { abilities, coins, jobs } from "./rules";
 import { wizard } from "./wizard";
 import { dismissSheetBreakdown, renderBreakdown, renderDefenseBadges, sheetBreakdowns, type Stat } from "./breakdown";
 
@@ -16,8 +18,8 @@ type Tab=typeof tabs[number];
 export type TabState={actor:Actor;tab?:Tab;legacyEdit?:boolean};
 interface Parts {
   card:HTMLElement; header:HTMLElement; dashboard:HTMLElement; combat:HTMLElement; editor:HTMLDetailsElement;
-  sections:HTMLElement; hero:HTMLElement|null; prepareHero:(derived?:Derived)=>void; tools:HTMLElement[]; spells:HTMLElement[];
-  state:TabState; manageable:()=>boolean; dirty:()=>boolean; manualSkills?:HTMLDetailsElement;
+  sections:HTMLElement; hero:HTMLElement|null; prepareHero:(derived?:ReturnType<typeof character>)=>void; tools:HTMLElement[]; spells:HTMLElement[];
+  state:TabState; manageable:()=>boolean; editable:()=>boolean; syncMode:()=>void; dirty:()=>boolean; manualSkills?:HTMLDetailsElement;
 }
 const layouts=new WeakMap<HTMLElement,(enabled:boolean,readBadges:typeof badges)=>void>();
 const t=(key:string)=>game.i18n.localize(`Reborn.Parchment.${key}`);
@@ -104,7 +106,7 @@ function overview(parent:HTMLElement,actor:Actor) {
 
 type Move=(to:HTMLElement,el?:HTMLElement|null)=>void;
 
-function skills(page:HTMLElement,{state,manageable,dirty}:Parts,catalog:HTMLElement,move:Move) {
+function skills(page:HTMLElement,{state,manageable,editable,dirty}:Parts,catalog:HTMLElement,move:Move) {
   const {actor}=state;
   if (!actor.system.build) return;
   const names=skillLabels(actor);
@@ -121,13 +123,18 @@ function skills(page:HTMLElement,{state,manageable,dirty}:Parts,catalog:HTMLElem
       for (const el of source.querySelectorAll<HTMLElement>("button:not([data-reborn=rollBranch]),small")) move(row,el);
     }
     add(row,"span",`${skill.classSkill?"★ ":""}${skill.rank} → ${trained?skill.total:"—"}`);
-    if (!manageable() || !trained) continue;
-    button(row,"rollBranch",async()=>{
-      if (!manageable() || !visibleRanks(actor,character(actor)).some(r=>r.id===skill.id)) throw new LabError("Unavailable");
+    if (!editable() || !trained) continue;
+    const gm=manageable();
+    button(row,gm?"rollBranch":"exploreSkill",async()=>{
+      if (!visibleRanks(actor,character(actor)).some(r=>r.id===skill.id)) throw new LabError("Unavailable");
       if (dirty()) throw new LabError("Unsaved");
+      if (playMode(actor)==="free") return runFree(actor,{kind:"check",key:skill.id});
+      if (!manageable() || playMode(actor)!=="turn") throw new LabError("StaleTurn");
       return rollSkill(actor,skill.id);
     });
-    row.lastElementChild!.textContent=t("roll");
+    const roll=row.lastElementChild as HTMLButtonElement;
+    roll.textContent=t("roll");
+    showInMode(roll,playMode(actor),gm?"free turn":"free");
   }
 }
 
@@ -136,7 +143,7 @@ function effects(page:HTMLElement,actor:Actor,readBadges:typeof badges) {
   const tokens=c?.turns.filter(p=>p.actor===actor && !p.hidden && p.token && !p.token.hidden);
   const token=tokens?.length===1 && tokens[0].token;
   if (!token || !c?.started || !c.active || !readyForPrivate(c) || !token.object?.isVisible) return;
-  for (const row of readBadges({actor,token,user:game.user,gm:game.user.isGM,turn:null})) {
+  for (const row of readBadges({actor,token,gm:game.user.isGM})) {
     add(page,"small",row.name).title=row.detail;
   }
 }
@@ -258,6 +265,7 @@ function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   identity.textContent=d && build?[label(build.race),...jobs.filter(k=>d.levels[k]).map(k=>`${label(k)} ${d.levels[k]}`),
     `${label("level")} ${d.level}`].join(" · "):t("manual");
   move(summary,header.querySelector("[data-stature]"));
+  move(summary,header.querySelector("[data-dashboard-actions]"));
   move(summary,header.querySelector("[data-manual-actions]"));
   if (manualSkills) {
     const wasOpen=manualSkills.open;
@@ -313,6 +321,7 @@ function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   }
   const catalog=dashboard.querySelector<HTMLElement>("[data-catalog-panel]");
   move(features,catalog);
+  move(pages.get("skills")!,dashboard.querySelector("[data-branch-controls]"));
   if (catalog) for (const el of catalog.querySelectorAll<HTMLElement>("[data-content-type=skill]")) {
     // Park ranked rows off-form; only their editor controls join the single derived skill row.
     move(el.dataset.skillId?skillSources:pages.get("skills")!,el);
@@ -324,6 +333,7 @@ function arrange(parts:Parts,readBadges:typeof badges,restore:(()=>void)[]) {
   restore.push(()=>card.removeEventListener("invalid",invalid,true));
   card.addEventListener("invalid",invalid,true);
   activate(state.tab??"summary");
+  parts.syncMode();
 }
 
 export function bindParchment(parts:Parts) {

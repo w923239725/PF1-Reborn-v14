@@ -292,6 +292,11 @@ Paths start at the document. “Creature” means `character` or `npc`. Derived 
 | `labGM` | `""` | 未指定；选一名在线正式 GM 结算 / Unassigned; select one online full GM as writer | 世界，GM / World, GM | 设置 → 指定结算 GM / Settings → Designated approving GM |
 | `settlement` | `"chat"` | 聊天卡复核；自动应用须世界策略与结算端 `flow` 均为 `auto`，且无审批、手填伤害、绊摔或手裁等阻碍 / Chat review; auto-apply requires both world policy and writer flow on auto, no required approval, manual damage, trip or manual rows | 世界，GM / World, GM | 设置 → 世界战斗结算；指定 GM 可切换 / Settings → World combat resolution; writer can toggle |
 | `autoTracker` | `true` | 自动追踪满足条件的新遭遇，不覆盖明确关闭 / Track eligible new encounters without overriding opt-out | 世界，指定正式 GM 执行 / World, designated full GM acts | 设置 → 新遭遇自动追踪 / Settings → Automatically track new encounters |
+| `timeMode` | `"narrative"` | 轻量叙事或严格模拟，均不按现实时间推进 / Narrative or strict, both manual | 世界，GM / World, GM | 设置 → 世界时间模式 / Settings → World time mode |
+| `hpPermission` | `"approval"` | 玩家直改、申请或仅 GM，均由指定 GM 记账 / Owner, approval or GM only, designated writer records changes | 世界，GM / World, GM | 设置 → 玩家生命值编辑权限 / Settings → Player HP editing |
+| `creationApproval` | `false` | 强制人工审核合规建卡 / Require manual approval for valid builds | 世界，GM / World, GM | 设置 → 玩家建卡需人工审批 / Settings → Manually review player creation |
+| `woundsPC` | `"off"` | 玩家角色伤势关闭、标准或重度 / PC wounds off, standard or double | 世界，GM / World, GM | 设置 → 伤势阈值 PC / Settings → Wound thresholds PC |
+| `woundsNPC` | `"off"` | 非玩家角色伤势关闭、标准或重度 / NPC wounds off, standard or double | 世界，GM / World, GM | 设置 → 伤势阈值 NPC / Settings → Wound thresholds NPC |
 | `xpMode` | `"milestone"` | 里程碑或 `fast`、`medium`、`slow` 经验曲线 / Milestones or fast, medium, slow XP | 世界，GM / World, GM | 设置 → 升级方式 / Settings → Advancement |
 | `prerequisiteMode` | `"soft"` | 软提示；`strict` 拦截未达客观条件的新增 / Warn, or block unmet objective prerequisites in strict mode | 世界，GM / World, GM | 设置 → 前置校验 / Settings → Prerequisite checks |
 | `loadMode` | `"light"` | `off` 免负重，轻规则计重，`strict` 另按实体币支付 / Off skips load, light counts weight, strict adds physical coin settlement | 世界，GM / World, GM | 设置 → 负重与实体币 / Settings → Encumbrance & coinage |

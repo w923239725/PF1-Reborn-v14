@@ -1,7 +1,7 @@
 import { designated, type Actor } from "../character/actor";
 import { itemView, readableItem } from "../content/view";
 import { checkGM, report, scope, writer } from "../lab/authority";
-import { canReact, disabled, effects, history, member, opportunities, pending, statuses, undoCandidate } from "../lab/battle-state";
+import { canReact, disabled, effects, history, member, opportunities, participants, pending, statuses, undoCandidate } from "../lab/battle-state";
 import { interrupt } from "../lab/clock";
 import { requestSequence, sendIntent } from "../lab/intents";
 import { declare } from "../lab/combat";
@@ -15,7 +15,9 @@ import { byId } from "../spells/catalog";
 import { confirm, text } from "../spells/display";
 import { liveGrants } from "../spells/effects";
 import { searchable } from "../library";
+import { eligible } from "../qol/reactions";
 import { timerLabel, visibleTimers } from "../time/effects";
+import { playMode } from "../ux/exploration";
 import { say } from "../ux/settings";
 import type { RangePreview } from "./gestures";
 
@@ -30,6 +32,7 @@ export interface Tile {
 }
 export interface Focus {
   actor:Actor; token:LabToken; user:LabUser; gm:boolean; turn:ActiveTurn|null;
+  mode:ReturnType<typeof playMode>;
   shortcut?: boolean;
 }
 
@@ -41,7 +44,7 @@ function visibleActor(scene: LabScene, token: LabToken, user: LabUser) {
   if (base && (base === actor || searchable(base))) return actor;
 }
 
-// A selected token is a read-only fallback, never a substitute action source.
+// A selection never substitutes for the active combatant.
 export function focus(shortcut = false):Focus|null {
   if (!game.ready || !shortcut && !game.settings.get(scope,"nativeHUD")) return null;
   const scene=game.scenes.active,user=game.user,gm=designated(),c=game.combat;
@@ -52,8 +55,10 @@ export function focus(shortcut = false):Focus|null {
   for (const token of turn?[turn.token]:scene.tokens) {
     if (!turn && !token.object?.controlled) continue;
     const actor = visibleActor(scene, token, user);
-    if (actor && !(turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden)))
-      return {actor,token,user,turn,gm, ...(shortcut && {shortcut})};
+    if (!actor || turn && (turn.combat.combatant?.actor!==actor || turn.combat.combatant.hidden)) continue;
+    const mode=playMode(actor);
+    if ((mode==="turn")!==!!turn) continue;
+    return {actor,token,user,turn,mode,gm, ...(shortcut && {shortcut})};
   }
   return null;
 }
@@ -61,12 +66,12 @@ export function focus(shortcut = false):Focus|null {
 export function recheck(view:Focus) {
   const live=focus(view.shortcut);
   if (!live || live.actor!==view.actor || live.token!==view.token || live.user!==view.user ||
-      live.gm!==view.gm || live.turn?.combat!==view.turn?.combat || live.turn?.stamp!==view.turn?.stamp)
+      live.gm!==view.gm || live.mode!==view.mode || live.turn?.combat!==view.turn?.combat || live.turn?.stamp!==view.turn?.stamp)
     throw new LabError("StaleTurn");
   return live;
 }
 
-export function badges({actor,token,gm}:Focus) {
+export function badges({actor,token,gm}:Pick<Focus,"actor"|"token"|"gm">) {
   const rows:{name:string;detail:string}[]=[];
   const add=(name:string,source:string,duration=label("constant"))=>{
     rows.push({name,detail:`${label("source")}: ${source}\n${label("timer")}: ${duration}`});
@@ -112,6 +117,16 @@ export function badges({actor,token,gm}:Focus) {
     }
   }
   return rows;
+}
+
+export function reactions(view:Focus) {
+  const c=game.combat;
+  if (view.mode!=="waiting" || !c?.active || !c.started || !c.combatant || pending(c) || !readyForPrivate(c)) return [];
+  const roster=participants(c);
+  const source=roster.find(p=>p.id===c.combatant?.id);
+  const reactor=roster.find(p=>p.actor===view.actor && p.token===view.token);
+  if (!source || !reactor) return [];
+  return ["aoo","immediate"].filter(k=>eligible(c,source,reactor,k==="aoo")).map(battle);
 }
 
 export function economy(view:Focus):Tile[] {
@@ -174,12 +189,12 @@ export function controls(view:Focus):Tile[] {
 
 export async function dispatch(view:Focus,tile:Tile,list:(live:Focus)=>Tile[]) {
   const live=recheck(view);
-  if (!live.turn || !tile.run) throw new LabError("Blocked");
-  writer();
+  if (live.mode==="waiting" || !tile.run) throw new LabError("Blocked");
+  if (live.turn) writer();
   const now=list(live).find(t=>t.key===tile.key);
   if (!now?.run || now.name!==tile.name || now.pressed!==tile.pressed || now.count!==tile.count ||
       now.reference!==tile.reference) throw new LabError("StaleTurn");
-  if (disabled(live.turn.combat,member(live.turn.combat,live.turn.combat.combatant!.id)) &&
+  if (live.turn && disabled(live.turn.combat,member(live.turn.combat,live.turn.combat.combatant!.id)) &&
       !["undo","end","resume"].includes(tile.key)) throw new LabError("Blocked");
   return now.run();
 }

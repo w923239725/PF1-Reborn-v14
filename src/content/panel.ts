@@ -9,12 +9,21 @@ import { checkMenu, skillModifier } from "../spells/cast";
 import { passiveBonuses, passiveConditions } from "../spells/effects";
 import { providerRevision } from "../providers";
 import { derive } from "../character/rules";
+import { groups, hasBranch, isGroup } from "../character/branches";
+import { addBranch, branchBudget } from "../character/branches-card";
+import { groupTitle } from "../character/branches-ui";
 import { stature } from "../character/stature";
 import { applySpecialties, bondSource, branchId, classPools, definition, family, pathsFor, sharedDomain, specialties, traits } from "./character";
-import { itemView, readableItem, skillLabels } from "./view";
+import { itemView, readableItem, skillLabels, visibleRanks } from "./view";
 import { publicName, type ClassEntry, type Pool } from "./catalog";
 import { additions, approval, itemRefs } from "../governance/changes";
 import { sourceOf } from "../governance/registry";
+import { canExploreAction, explore, playMode } from "../ux/exploration";
+import { showInMode } from "../hud/free";
+import { registerRequest, sendRequest } from "../ux/requests";
+import { digest } from "../lab/stamp";
+import { disclosed } from "../library";
+import { decision } from "../governance/policy";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
 export const poolUnit=(unit:Pool["unit"])=>say({round:"轮",use:"次",point:"点",foot:"尺",minute:"分钟"}[unit],unit);
@@ -43,6 +52,42 @@ export function poolControls(a:Actor,p:ReturnType<typeof classPools>[number]) {
   const spend=!!v && v.max-v.spent>=step && !(round && p.oncePerRound && log.some(r=>r.round===round));
   const undo=!!v && !!old && old.gm===game.user.id && old.item===p.itemId && old.after===v.spent && old.round===round;
   return {round,step,spend,undo};
+}
+const poolRequest=z.strictObject({actor:z.string().regex(/^[a-zA-Z0-9]{16}$/),key:z.string().max(128),
+  amount:z.int().positive(),revision:z.string().length(64)});
+function freePool(a:Actor,key:string,amount:number,user:LabUser) {
+  if (playMode(a)!=="free" || !canExploreAction(a) || !a.system.build || game.actors.get(a.id)!==a ||
+      !a.testUserPermission(user,"OWNER") || !user.isGM && !disclosed(a,user)) throw new LabError("Blocked");
+  const p=classPools(a,character(a)).find(p=>p.key===key),item=p && a.items.get(p.itemId);
+  if (!p?.available || p.atWill || !item?.visible || !item.testUserPermission(user,"OBSERVER") ||
+      decision(undefined,undefined,user)(item.system).availability!=="allowed") throw new LabError("Blocked");
+  const pool=a.system.extensions.pools[key];
+  if (!pool || !Number.isSafeInteger(amount) || amount<1 || amount>pool.max-pool.spent ||
+      p.oncePerRound && amount!==1 || p.unit==="foot" && amount%5) throw new LabError("InvalidNumber");
+  return {actor:a.id,key,amount,revision:digest([a.uuid,a._stats?.modifiedTime,p.itemId,pool,a.system.lastRest]),
+    summary:`${a.name} · ${say(p.cn,p.en)} −${amount} ${poolUnit(p.unit)}`};
+}
+export async function spendFreePool(a:Actor,key:string,amount:number) {
+  const {summary,...row}=freePool(a,key,amount,game.user);
+  if (!designated()) return sendRequest("pool",row,summary);
+  return spendResource(a,key,false,stamp(a),"",amount,async()=>{
+    if (freePool(a,key,amount,game.user).revision!==row.revision) throw new LabError("Conflict");
+  });
+}
+export function initPoolRequests() {
+  registerRequest("pool",async(data,ctx)=>{
+    const {actor,key,amount,revision}=poolRequest.parse(data),a=game.actors.get(actor);
+    if (!a) throw new LabError("Blocked");
+    const validate=()=>{
+      ctx.verify();
+      const live=freePool(a,key,amount,ctx.user);
+      if (live.revision!==revision) throw new LabError("Conflict");
+      return live.summary;
+    };
+    const expected=stamp(a);
+    if (!await confirm(say("批准能力消耗","Approve resource use"),validate())) return;
+    await spendResource(a,key,false,expected,"",amount,async()=>{validate();});
+  },false);
 }
 export async function spendResource(a:Actor,key:string,undo:boolean,expected:string,round=roundKey(a),amount=1,claim?:()=>Promise<void>) {
   await turnWrite(async()=>{
@@ -145,7 +190,8 @@ export async function configureBranch(a:Actor,item:foundry.documents.Item,copy:b
     if (entry.type==="skill") {
       const id=branchId(entry.key,branch);
       const other=specialties(a).filter(r=>copy || item.id!==r.itemId);
-      if(other.some(r=>r.id===id)) throw new LabError("Duplicate");
+      if(other.some(r=>r.id===id) || (copy || id!==branchId(entry.key,item.system.branch||entry.branch||"")) &&
+          a.system.build?.steps.some(s=>hasBranch(s,id))) throw new LabError("Duplicate");
       const build=a.system.build;
       if (build) {
         const trial=applySpecialties(derive(build),[...other,{id,key:entry.key,branch,rank,itemId:item.id,contentId:entry.contentId}],build.race==="human");
@@ -161,12 +207,19 @@ export async function configureBranch(a:Actor,item:foundry.documents.Item,copy:b
 }
 
 export async function rollSkill(a:Actor,id:string) {
+  const mode=playMode(a);
+  if (mode==="waiting") throw new LabError("StaleTurn");
+  if (!game.user.isGM && mode==="free") {
+    if (!a.isOwner || !a.system.build || !visibleRanks(a,character(a)).some(r=>r.id===id))
+      throw new LabError("Blocked");
+    return explore(a,{kind:"check",key:id});
+  }
   const expected=stamp(a);
   const d=character(a),s=d.ranks.find(r=>r.id===id);
   if (!s || s.trained && !s.rank || stature(a).conflict) throw new LabError("Manual");
-  if (roundKey(a)) {
+  if (mode==="turn") {
     const turn=activeTurn();
-    if (!turn) throw new LabError("StaleTurn");
+    if (!turn || turn.actor!==a || !designated()) throw new LabError("StaleTurn");
     return checkMenu(turn,{actor:a,id});
   }
   guard(a,expected);
@@ -174,14 +227,44 @@ export async function rollSkill(a:Actor,id:string) {
   const modifier=skillModifier(s,passiveBonuses(a),passiveConditions(a));
   const roll=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
   guard(a,expected);
-  if (revision!==providerRevision() || roundKey(a)) throw new LabError("Conflict");
+  if (revision!==providerRevision() || playMode(a)!=="free") throw new LabError("Conflict");
   const content=`${a.name} · ${skillLabels(a)(s)} · ${roll.total} + (${s.total}) + (${modifier}) = ${roll.total+s.total+modifier}`;
   if (!await foundry.documents.ChatMessage.create({whisper:[game.user.id],flags:{[scope]:{skillReport:true}},content:`<p>${esc(content)}</p>`}))
     throw new LabError("Uncertain");
 }
 
+function branchPanel(a:Actor,card:HTMLElement) {
+  const build=a.system.build;
+  if (!build?.steps.length || game.user.isGM && !designated() || card.querySelector("[data-branch-controls]")) return;
+  const root=card.ownerDocument.createElement("details");
+  root.dataset.branchControls="";
+  const summary=card.ownerDocument.createElement("summary");
+  const {used,total,cap}=branchBudget(a);
+  summary.textContent=`${say("技能分支","Skill specialties")} · ${used}/${total} · ${say("本级可新增","Available this level")} ≤ ${cap}`;
+  const controls=card.ownerDocument.createElement("div");
+  controls.className="reborn-actions";
+  for (const group of groups) {
+    button(controls,"newSpecialty",()=>addBranch(a,group));
+    controls.lastElementChild!.textContent=`+ ${groupTitle(group)}`;
+  }
+  if (designated() || !game.user.isGM) {
+    const names=skillLabels(a);
+    for (const skill of visibleRanks(a,character(a))) {
+      if (!isGroup(skill.id.split(":")[0]) || !build.steps.some(s=>hasBranch(s,skill.id)) ||
+          skill.trained && !skill.rank) continue;
+      button(controls,"rollBranch",()=>rollSkill(a,skill.id));
+      controls.lastElementChild!.textContent=`${names(skill)} · ${say("检定","Roll")} (${skill.total})`;
+      showInMode(controls.lastElementChild as HTMLElement,playMode(a),designated()?"free turn":"free");
+    }
+  }
+  root.append(summary,controls);
+  const header=card.querySelector("[data-dashboard-overview]");
+  if (header) header.after(root);else card.prepend(root);
+}
+
 function section(a:Actor,card:HTMLElement) {
   if (!a.isOwner || a.isToken || a.type!=="character" || card.querySelector("[data-catalog-panel]")) return;
+  branchPanel(a,card);
   const readable=[...a.items].filter(i=>readableItem(i) && definition(i));
   if (!readable.length) return;
   const list=readable.filter(i=>["race","class","trait","skill"].includes(i.type));
@@ -252,25 +335,34 @@ function section(a:Actor,card:HTMLElement) {
         if (p.key==="crb-lay-on-hands" && level>=4) line.append(say(" · 引导正能量耗 2"," · Channel costs 2"));
         if (p.key==="crb-smite" && level>=11) line.append(say(" · 审判灵氲耗 2"," · Aura of justice costs 2"));
         if (!p.available) line.append(say("核对职业等级或属性","Check level or score"));
-        else if (editable && v) {
+        else if ((editable || !game.user.isGM) && a.system.build && v) {
           const controls=poolControls(a,p);
           if (!controls) {
             line.append(` · ${game.i18n.localize("Reborn.Dock.manual")}`);
             continue;
           }
           const {round,step,spend,undo}=controls;
-          if (spend) {
+          if (spend && (editable || canExploreAction(a))) {
             const amount=card.ownerDocument.createElement("input");
             // The spend action validates this value independently of the actor form.
             amount.setAttribute("form","");
             amount.type="number";amount.min=amount.step=amount.value=String(step);
             amount.max=String(v.max-v.spent);amount.style.width="5em";
             amount.setAttribute("aria-label",say("消耗数量","Amount"));
-            if (!p.oncePerRound && v.max-v.spent>1) line.append(amount);
-            button(line,"spendPool",()=>spendResource(a,p.key,false,expected,round,amount.valueAsNumber));
-            line.lastElementChild!.textContent=say("消耗","Spend");
+            if (!p.oncePerRound && v.max-v.spent>1) {
+              line.append(amount);
+              showInMode(amount,playMode(a),editable?"free turn":"free");
+            }
+            button(line,"spendPool",()=>{
+              const mode=playMode(a);
+              if (mode==="free") return spendFreePool(a,p.key,amount.valueAsNumber);
+              if (mode!=="turn" || !editable || activeTurn()?.actor!==a) throw new LabError("StaleTurn");
+              return spendResource(a,p.key,false,expected,roundKey(a),amount.valueAsNumber);
+            });
+            line.lastElementChild!.textContent=editable?say("消耗","Spend"):say("申请消耗","Request use");
+            showInMode(line.lastElementChild as HTMLElement,playMode(a),editable?"free turn":"free");
           }
-          if (undo) {
+          if (editable && undo) {
             button(line,"undoPool",()=>spendResource(a,p.key,true,expected,round));
             line.lastElementChild!.textContent=say("撤回上次","Undo last");
           }
@@ -291,7 +383,11 @@ function section(a:Actor,card:HTMLElement) {
       if (editable) {
         control("skillRank",say("调整","Edit"),()=>configureBranch(a,i,false));
         if (family(e.key)) control("addBranch",say("新分支","New branch"),()=>configureBranch(a,i,true));
-        if (r && (!r.trained || r.rank)) control("rollBranch",say("检定","Roll"),()=>rollSkill(a,r.id));
+      }
+      if ((editable || !game.user.isGM) && r && (!r.trained || r.rank) &&
+          !a.system.build?.steps.some(step=>isGroup(r.id.split(":")[0]) && hasBranch(step,r.id))) {
+        control("rollBranch",say("检定","Roll"),()=>rollSkill(a,r.id));
+        showInMode(row.lastElementChild as HTMLElement,playMode(a),editable?"free turn":"free");
       }
     }
   }

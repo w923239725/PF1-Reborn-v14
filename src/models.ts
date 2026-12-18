@@ -9,6 +9,7 @@ import { derivedPools } from "./content/character";
 import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
 import { manualMax } from "./depth/health";
+import { finishDefense } from "./depth/wounds";
 import { sealHazard } from "./core/hazard-store";
 import { fitsForm, formLoadout } from "./forms/mechanics";
 import { paceAt } from "./content/crb2/gear";
@@ -64,10 +65,12 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
   declare _source:Model;
 
   static override defineSchema() {
-    const { ObjectField, BooleanField } = foundry.data.fields;
+    const { ObjectField, BooleanField, StringField } = foundry.data.fields;
     const injury=()=>new SchemaField(Object.fromEntries(Object.keys(zeros).map(k=>[k,bounded(0,0,999)])));
     return {
       experience:bounded(0,0,1_000_000_000),
+      profile:optional(),biography:new StringField({required:true,initial:""}),notes:new StringField({required:true,initial:""}),
+      woundOverride:bounded(-1,-1,3),woundMod:bounded(0,-6,6),
       abilityDamage:injury(),abilityDrain:injury(),nonlethal:bounded(0,0,1000000),
       negativeLevels:new SchemaField({temp:bounded(0,0,999),permanent:bounded(0,0,999)}),
       survival:new ObjectField({required:true,nullable:false,initial:initialSurvival}),
@@ -112,7 +115,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       }),
       ac: new NumberField({ required: true, nullable: false, integer: true, initial: 10 }),
       defenses: new SchemaField({
-        touch: optionalScore(), flat: optionalScore(), flatTouch: optionalScore(), maneuver: optionalScore()
+        touch: optionalScore(), flat: optionalScore(), flatTouch: optionalScore(), maneuver: optionalScore(),flatManeuver:optionalScore()
       }),
       dr: bounded(0, 0, 10000),
       energy: new SchemaField(Object.fromEntries(energyTypes.map(key => [key, new SchemaField({
@@ -212,6 +215,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
         else if (base.speed!==undefined) s.speed=base.speed===null?null:carrierSpeed(base.speed,band);
       }
       if (base.initiative!=null) s.initiative=base.initiative+dex-neg;
+      finishDefense(actor);
       if (s.damage && s.battle && s.magic)
         prepareProfile(actor,body,s.magic.bow && !scheme?.strengthDamage?0:flat(beforeStr+str)-flat(beforeStr));
       return;
@@ -241,6 +245,7 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
     Object.assign(s.battle,{fort:values.fort,ref:values.ref,will:values.will,threatens:true,
       strikes:hero?.strikes ?? companion?.strikes ?? 1,
       reflexes:hero?.reflexes ?? false,opportunities:1+(hero?.reflexes ? Math.max(0,hero.mods.dex) : 0)});
+    finishDefense(actor,hero??undefined,companion?.score.dex);
     if (hero) {
       Object.assign(s.magic,{armor:hero.enc.armor,shield:hero.enc.shield});
       s.spellSlots = spellbooks(actor,hero,raw?.spellSlots??s.spellSlots);
@@ -301,6 +306,7 @@ export class SpellData extends foundry.abstract.TypeDataModel {
       ...provenance(),
       contentId: new StringField({ required: true, initial: "" }),house:house(),
       enabled:new foundry.data.fields.BooleanField({initial:true}),
+      featureKind:new StringField({required:true,initial:""}),
       sizeChange:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),
       technique:new foundry.data.fields.ObjectField({required:true,nullable:true,initial:null}),
       summary: new StringField({ required: true, initial: "" })

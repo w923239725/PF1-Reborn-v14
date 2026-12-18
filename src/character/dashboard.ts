@@ -5,18 +5,21 @@ import { LabError } from "../lab/settlement";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { selected } from "../rules/loadout";
 import { castMenu } from "../spells/cast";
-import { byId } from "../spells/catalog";
+import { byId, liveSpells } from "../spells/catalog";
 import { text as spellText, tr } from "../spells/display";
 import { spontaneous } from "../spells/books";
 import { isBook } from "../spells/schema";
 import { cn, designated, guard, label as heroLabel, stamp, type Actor } from "./actor";
-import { abilities, type Derived } from "./rules";
+import { abilities } from "./rules";
 import { fillHero, gear, gearLabel, lazyDetails } from "./sheet";
 import { restrictedUsed } from "../spells/metamagic";
 import { itemView } from "../content/view";
 import { catalogById } from "../content/catalog";
+import { featureGroup, features, firstCircle, naturalName } from "../content/ordering";
 import { canEquip, magicSlot } from "../content/crb2/gear";
 import { ensureSettled } from "../economy/ledger";
+import { chooseCheck, freeItem, freeLabel, freeSpell, showInMode } from "../hud/free";
+import { playMode } from "../ux/exploration";
 import { bindParchment, type TabState } from "./parchment";
 import { dismissSheetBreakdown, renderBreakdown, renderDefenseBadges, sheetBreakdowns, type Stat } from "./breakdown";
 import { setCompactReadout } from "./compact";
@@ -126,6 +129,18 @@ function dirty(card:HTMLElement) {
   });
 }
 
+function inMode(el:HTMLElement,actor:Actor,mode:"free"|"turn"|"free turn") {
+  showInMode(el,playMode(actor),mode);
+}
+
+function syncMode(card:HTMLElement,actor:Actor) {
+  const mode=playMode(actor);
+  for (const el of card.querySelectorAll<HTMLElement>("[data-play-mode]")) showInMode(el,mode,el.dataset.playMode!);
+  const status=card.querySelector<HTMLElement>("[data-play-status]");
+  if (status) status.textContent=mode==="free"?freeLabel():mode==="waiting"?label("Dock.offTurn"):
+    text("当前回合","Your turn");
+}
+
 function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTMLElement) {
   paged(panel,rows,i=>i.system.identified===false?itemView(i).name:[i.name,...itemView(i).aliases].join(" "),(list,item)=>{
     const row = node(list,"li");
@@ -136,7 +151,7 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
     node(row,"span",item.type==="gear"?gearLabel(item,view.name):view.name);
     const feat=item.type==="feat" && catalogById.get(s.contentId??"");
     if (feat && feat.type==="feat") node(row,"small",feat.tier);
-    if (spell) node(row,"small",spellText(spell).bindings);
+    if (spell) node(row,"small",spell.bindings.map(b=>`${tr(b.book)} ${b.level}`).join(" · "));
     const actions = node(row,"div");
     actions.className = "reborn-dashboard-row";
     button(actions,"open-item",text("打开条目","Open item"),()=>{
@@ -171,6 +186,18 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
         return gear(actor,item.id);
       });
     }
+    if (actor.isOwner && sheet.isEditable!==false && (s.technique || item.type==="gear" && s.product)) {
+      const tile=freeItem(actor,item);
+      if (tile?.run) {
+        const use=button(actions,"explore-item",`${text("使用","Use")} (${tile.count})`,()=>{
+          if (dirty(card)) throw new LabError("Unsaved");
+          if (sheet.actor!==actor || actor.items.get(item.id)!==item || !itemReadable(actor,item) ||
+              tile.reference!==String(item._stats.modifiedTime)) throw new LabError("Conflict");
+          return tile.run!();
+        });
+        inMode(use,actor,"free");
+      }
+    }
     if (item.type==="feat" && s.technique && actor.isOwner && sheet.isEditable!==false && designated()) {
       let left:number;
       try {left=usesLeft(actor,item);}
@@ -185,6 +212,7 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
         return useTechnique(actor,item.id);
       });
       use.disabled = !left;
+      inMode(use,actor,"turn");
     }
     if (item.type!=="buff") return;
     let enabled = s.enabled;
@@ -209,8 +237,8 @@ function embedded(panel:HTMLElement,rows:Item[],sheet:Sheet,actor:Actor,card:HTM
   });
 }
 
-function book(panel:HTMLElement,actor:Actor) {
-  const rows = Object.entries(actor.system.spellSlots).sort(([a],[b])=>a.localeCompare(b));
+function book(panel:HTMLElement,sheet:Sheet,actor:Actor,card:HTMLElement) {
+  const rows = Object.entries(actor.system.spellSlots).sort(([a],[b])=>naturalName(a,b));
   if (!rows.length) return;
   const field = node(panel,"label",text("法术书 · 剩余 / 容量","Spellbook · Remaining / capacity"));
   const pick = node(field,"select");
@@ -229,34 +257,55 @@ function book(panel:HTMLElement,actor:Actor) {
     const selected = rows.find(([key])=>key===pick.value);
     content.replaceChildren();
     if (!selected) return;
-    const [,s] = selected;
-    type Entry = {name:string;known?:boolean;copies:number;special?:boolean;meta?:string;spent:number};
+    const [circle,s] = selected;
+    const [book,level]=circle.split("-");
+    type Entry = {id:string;name:string;english:string;known?:boolean;copies:number;special?:boolean;meta?:string;spent:number};
     const spells = new Map<string,Entry>();
     function entry(id:string,meta?:string) {
       const key = `${id}:${meta??""}`;
       const existing = spells.get(key);
       if (existing) return existing;
       const def = byId.get(id);
-      const value:Entry = {name:def?spellText(def).name:id,copies:0,spent:0,meta};
+      const value:Entry = {id,name:def?spellText(def).name:id,english:def?.name??id,copies:0,spent:0,meta};
       spells.set(key,value);
       return value;
     }
-    for (const id of s.known??[]) entry(id).known = true;
+    const known=s.known??(isBook(book) && spontaneous(book) && s.capacity?
+      liveSpells().filter(v=>v.bindings.some(b=>b.book===book && b.level===Number(level))).map(v=>v.id):[]);
+    for (const id of known) entry(id).known = true;
     for (const id of s.prepared) entry(id).copies++;
     if (s.special) entry(s.special).special = true;
     for (const p of s.metamagic??[]) entry(p.spell,p.meta.map(tr).join(" + ")).copies++;
     for (const p of s.spent) entry(p.spell,p.meta?.map(tr).join(" + ")).spent++;
-    paged(content,[...spells.values()],s=>s.name,(list,s)=>{
-      node(list,"li",[s.name,s.meta,s.known&&heroLabel("known"),s.copies&&`×${s.copies}`,
-        s.special&&text("专用位","Restricted slot"),s.spent&&`${text("已用","Used")} ${s.spent}`].filter(Boolean).join(" · "));
+    paged(content,[...spells.values()].sort((a,b)=>naturalName(a.english,b.english)),v=>`${v.name} ${v.english}`,(list,v)=>{
+      const li=node(list,"li",[v.name,v.meta,v.known&&heroLabel("known"),v.copies&&`×${v.copies}`,
+        v.special&&text("专用位","Restricted slot"),v.spent&&`${text("已用","Used")} ${v.spent}`].filter(Boolean).join(" · "));
+      if (v.meta || !actor.isOwner || sheet.isEditable===false || !isBook(book)) return;
+      const tile=freeSpell(actor,book,Number(level),s,v.id);
+      if (tile?.run) inMode(button(li,"explore-spell",text("施放","Cast"),()=>{
+        if (dirty(card)) throw new LabError("Unsaved");
+        if (sheet.actor!==actor || pick.value!==circle) throw new LabError("Conflict");
+        return tile.run!();
+      }),actor,"free");
     });
   }
   pick.addEventListener("change",draw);
   draw();
 }
 
+function panelKind(item:Item) {
+  return item.type==="trait" || (item.type==="class" || item.type==="race") && featureGroup(item)!=="other"?"feat":item.type;
+}
+
 function visibleItems(actor:Actor,type:typeof kinds[number]) {
-  return [...actor.items].filter(i=>i.type===type && itemReadable(actor,i));
+  const rows=[...actor.items].filter(i=>itemReadable(actor,i) && panelKind(i)===type);
+  if (type!=="spell") return rows;
+  const books=new Set(Object.keys(actor.system.spellSlots).map(key=>key.split("-")[0]));
+  return rows.map(item=>{
+    const s=byId.get(item.system.contentId??"");
+    const bindings=s?.bindings.filter(b=>books.has(b.book))??[];
+    return {item,name:s?.name??item.name,level:firstCircle(bindings.length?bindings:s?.bindings??[])};
+  }).sort((a,b)=>a.level-b.level || naturalName(a.name,b.name)).map(r=>r.item);
 }
 
 function updateBuffCount(card:HTMLElement,rows:Item[]) {
@@ -299,6 +348,15 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
     else if (rulingKey && rulings?.adjustments?.[rulingKey]!=null) node(stat,"strong",` *Δ${rulings.adjustments[rulingKey]}`);
   }
   if (stature) header.append(stature);
+  const actions=node(header,"div");
+  actions.className="reborn-dashboard-row";
+  actions.dataset.dashboardActions="";
+  node(actions,"strong").dataset.playStatus="";
+  if (actor.isOwner && sheet.isEditable!==false) inMode(button(actions,"explore-check",label("Dock.check"),()=>{
+    if (dirty(card)) throw new LabError("Unsaved");
+    if (sheet.actor!==actor) throw new LabError("Conflict");
+    return chooseCheck(actor);
+  }),actor,"free");
   if (rulings) {
     const badge = node(header,"small",text("GM 覆写","GM override")+(game.user.isGM?` · ${rulings.gm}: ${rulings.reason}`:""));
     badge.dataset.dashboardRuling = "";
@@ -328,9 +386,10 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   quick.className = "reborn-dashboard-row";
   const scheme = selected(actor);
   const canAct = actor.isOwner && sheet.isEditable!==false && designated();
-  node(combat,"small",canAct?text("本人执行 · 指定 GM","Execute · designated GM"):
-    !game.user.isGM && actor.isOwner?text("本人回合可发申请，其余请 GM 操作","Request on your turn; otherwise ask the GM"):
-    text("仅预览 · 请指定 GM 操作","Preview only · ask the designated GM"));
+  inMode(node(combat,"small",canAct?text("本人执行 · 指定 GM","Execute · designated GM"):
+    !game.user.isGM && actor.isOwner?text("本人回合可发申请","Request on your turn"):
+    text("仅预览 · 请指定 GM 操作","Preview only · ask the designated GM")),actor,"turn");
+  inMode(quick,actor,"turn");
   if (scheme && canAct) {
     for (const full of [false,true]) {
       button(quick,full?"full-attack":"attack",full?label("Turn.FullAttack"):text("单次攻击","Single attack"),()=>{
@@ -341,12 +400,12 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
     }
   }
   if (canAct && Object.values(actor.system.spellSlots).some(s=>s.capacity>0)) {
-    button(quick,"cast",text("施法","Cast spell"),()=>{
+    inMode(button(quick,"cast",text("施法","Cast spell"),()=>{
       if (dirty(card)) throw new LabError("Unsaved");
       const turn = activeTurn();
       if (!turn || turn.actor!==actor) throw new LabError("StaleTurn");
       return castMenu(turn);
-    });
+    }),actor,"turn");
   }
 
   const sections = node(dashboard,"div");
@@ -363,7 +422,11 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   const spells:HTMLElement[] = [], buffs:HTMLElement[] = [], tools:HTMLElement[] = [], form:HTMLElement[] = [];
   for (const el of original) {
     if (el===stature || el===hero || el===portrait) continue;
-    if (!actor.system.build && el.matches("[data-reborn=rest],[data-reborn=manualHD],[data-reborn=undoManualRest]")) {
+    if (el.matches(".reborn-lab[data-action-name=Attack]")) inMode(el,actor,"turn");
+    for (const use of el.querySelectorAll<HTMLElement>("[data-reborn=technique]")) inMode(use,actor,actor.isToken?"turn":"free turn");
+    if (el.matches("[data-vitals],[data-reborn=camp],[data-reborn-profile]")) {
+      actions.append(el);
+    } else if (!actor.system.build && el.matches("[data-reborn=rest],[data-reborn=manualHD],[data-reborn=undoManualRest]")) {
       const actions=header.querySelector<HTMLElement>("[data-manual-actions]")??node(header,"div");
       actions.className="reborn-dashboard-row";
       actions.dataset.manualActions="";
@@ -372,6 +435,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
     } else if (el.matches("[data-stances],[data-reborn-loadouts],[data-action-list],.reborn-lab") ||
         el.querySelector(".reborn-mode")) combat.append(el);
     else if (el.matches("[data-reborn=search],[data-reborn=book],[data-reborn=device]")) {
+      if (el.dataset.reborn==="device") inMode(el,actor,"free turn");
       spells.push(el);
       el.remove();
     } else if (el.matches("[data-reborn=timer],small")) {
@@ -387,7 +451,8 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   const titles = [text("增益","Buffs"),text("法术","Spells"),text("装备","Equipment"),text("专长与特性","Feats & abilities")];
   const counts=new Map<string,number>(),visibleBuffs:Item[]=[];
   for (const item of actor.items) if (itemReadable(actor,item)) {
-    counts.set(item.type,(counts.get(item.type)??0)+1);
+    const kind=panelKind(item);
+    counts.set(kind,(counts.get(kind)??0)+1);
     if (item.type==="buff") visibleBuffs.push(item);
   }
   for (const [index,type] of kinds.entries()) {
@@ -399,17 +464,36 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
         actions.className = "reborn-dashboard-row";
         actions.dataset.spellControls="";
         actions.append(...spells.filter(el=>!el.closest("[data-legacy-page]")));
-        book(body,actor);
+        syncMode(actions,actor);
+        book(body,sheet,actor,card);
         node(body,"h4",text("嵌入法术条目","Embedded spells"));
       }
-      embedded(body,visibleItems(actor,type),sheet,actor,card);
+      const rows=visibleItems(actor,type);
+      if (type!=="feat" || !rows.length) return embedded(body,rows,sheet,actor,card);
+      const names={feat:text("专长","Feats"),trait:text("特征","Traits"),classFeat:text("职业特性","Class features"),
+        racial:text("种族特性","Racial traits"),other:text("其他特性","Other features")};
+      const groups=new Map<ReturnType<typeof featureGroup>,Item[]>();
+      for (const item of rows) {
+        const group=featureGroup(item);
+        if (!groups.has(group)) groups.set(group,[]);
+        groups.get(group)!.push(item);
+      }
+      for (const key of features) {
+        const items=groups.get(key);
+        if (!items?.length) continue;
+        const section=node(body,"section");
+        section.dataset.featureGroup=key;
+        node(section,"h4",`${names[key]} (${items.length})`);
+        const english=(item:Item)=>catalogById.get(item.system.contentId??"")?.en.name??item.name;
+        embedded(section,items.sort((a,b)=>naturalName(english(a),english(b))),sheet,actor,card);
+      }
     });
     if (type==="buff") {
       detail.querySelector("summary")!.setAttribute("data-dashboard-buff-count","");
       updateBuffCount(card,visibleBuffs);
     }
   }
-  function prepareHero(derived?:Derived) {
+  function prepareHero(derived?:Parameters<typeof fillHero>[3]) {
     if (!hero || hero.dataset.deferredGrowth===undefined) return;
     const extras=[...hero.children];
     fillHero(actor,hero,false,derived);
@@ -427,6 +511,7 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   if (tools.length) panel("tools",text("其他工具与管理","Other tools & management"),body=>{
     body.dataset.toolControls="";
     body.append(...tools.filter(el=>!el.closest("[data-legacy-page]")));
+    syncMode(body,actor);
   });
 
   // Keep the original successful controls connected for Foundry serialization and validation.
@@ -436,7 +521,9 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
   node(editor,"summary",text("完整表单","Full form"));
   editor.append(...form);
   bindParchment({card,header,dashboard,combat,editor,sections,hero,prepareHero,tools,spells,state,manualSkills,
-    manageable:()=>canManage(sheet,actor),dirty:()=>dirty(card)});
+    manageable:()=>canManage(sheet,actor),editable:()=>actor.isOwner && sheet.isEditable!==false,
+    syncMode:()=>syncMode(card,actor),dirty:()=>dirty(card)});
+  syncMode(card,actor);
   editor.addEventListener("toggle",()=>{
     if (editor.closest("[data-legacy-page]")) return;
     if (editor.open) state.open.add("edit");
@@ -456,9 +543,16 @@ function initCard(sheet:Sheet,card:HTMLElement,state:State) {
 }
 
 export function initDashboard() {
-  setCompactReadout({dismissSheetBreakdown,renderBreakdown,renderDefenseBadges,sheetBreakdowns});
+  setCompactReadout({dismissSheetBreakdown,renderBreakdown,renderDefenseBadges,sheetBreakdowns,playMode,chooseCheck,freeItem});
   const views = new WeakMap<Sheet,State>();
-  const cards=new WeakMap<Sheet,HTMLElement>();
+  const cards=new Map<Sheet,HTMLElement>();
+  for (const event of ["createCombat","updateCombat","deleteCombat","createCombatant","updateCombatant","deleteCombatant"] as const)
+    Hooks.on(event,()=>{
+      for (const [sheet,card] of cards) {
+        if (!card.isConnected) cards.delete(sheet);
+        else syncMode(card,sheet.actor);
+      }
+    });
   Hooks.on("closeCreatureSheet",sheet=>{
     const card=cards.get(sheet);
     if (card) dismissSheetBreakdown(card);

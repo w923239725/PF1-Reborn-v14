@@ -1,5 +1,6 @@
 import { actorTypes, itemTypes, searchCatalog, type CatalogFilters } from "./search";
 import { publicName } from "./catalog";
+import { catalogOrder, gearGroups, groups, spellRank, type Group } from "./ordering";
 import { catalogArt } from "./art";
 import { isBook, classes, type Book } from "../spells/schema";
 import { tr } from "../spells/display";
@@ -17,17 +18,20 @@ import { acquireQuick, beginQuickDrag, currentQuickActor, currentQuickBook, deta
   marketMatches, nativeRow, openQuickDetail, openSummons, purchaseDraft, quickBlocked, quickSay as say, rowName,
   shareQuick, type QuickContext, type QuickHit } from "./quick-actions";
 
-type Kind=NonNullable<CatalogFilters["type"]>;
+type Kind=NonNullable<CatalogFilters["type"]>|Group;
 type Source=NonNullable<CatalogFilters["source"]>|"market"|"";
 type Mode="all"|"circle"|"popular";
 type Filter={q:string;kind:Kind|"";source:Source;book:Book|"";level:string;mode:Mode;actor:string;qualified:boolean;page:number};
 type Item=foundry.documents.Item;
 const dialogClass="reborn-quick-search";
-const kinds=[...itemTypes,...actorTypes];
+const kinds=["race","class","classFeat","racial","feat","trait","other","skill","gear",...gearGroups,"spell","buff",...actorTypes];
 const kindLabels:Record<Kind,[string,string]>={
-  race:["种族","Race"],class:["职业","Class"],trait:["特性","Trait"],skill:["技能","Skill"],feat:["专长","Feat"],
-  gear:["装备","Gear"],spell:["法术","Spell"],buff:["增益","Buff"],character:["角色","Character"],
-  npc:["NPC","NPC"],hazard:["危害","Hazard"],loot:["战利品容器","Loot container"]
+  race:["种族","Race"],class:["职业","Class"],trait:["特征","Trait"],skill:["技能","Skill"],feat:["专长","Feat"],
+  classFeat:["职业特性","Class feature"],racial:["种族特性","Racial feature"],other:["其他特性","Other feature"],
+  gear:["全部装备","All gear"],weapon:["武器与弹药","Weapons & ammunition"],armor:["护甲","Armor"],shield:["盾牌","Shields"],
+  accessory:["护甲配件","Armor accessories"],magic:["奇物与魔法装备","Magic items"],consumable:["消耗品","Consumables"],
+  supply:["冒险装备与补给","Adventuring gear & supplies"],spell:["法术","Spell"],buff:["增益","Buff"],character:["角色","Character"],
+  npc:["怪物与 NPC","Monsters & NPCs"],hazard:["危害","Hazard"],loot:["战利品容器","Loot container"]
 };
 const kindName=(kind:string)=>Object.hasOwn(kindLabels,kind)?say(...kindLabels[kind as Kind]):kind;
 const memory=new Map<string,Filter>();
@@ -49,21 +53,28 @@ export function quickLimit(value:number) {
   return Number.isFinite(value)?Math.min(30,Math.max(5,Math.trunc(value))):10;
 }
 
-function ranks(row:QuickHit,book?:Book,level?:number) {
-  return byId.get(row.contentId??"")?.bindings.filter(b=>b.rank && (!book || b.book===book) &&
-    (level===undefined || level===b.level))??[];
-}
-const rank=(row:QuickHit,book?:Book,level?:number)=>Math.min(31,...ranks(row,book,level).map(b=>b.rank!));
-const matchesBinding=(row:QuickHit,book?:Book,level?:number)=>
-  (row.bindings??[]).some(b=>(!book || b.book===book) && (level===undefined || b.level===level));
-
 export function orderLibrary(rows:readonly QuickHit[],book?:Book,level?:number,mode:Mode="all") {
   const circle=mode==="popular"?undefined:level;
-  return rows.filter(row=>mode==="all" || rank(row,book,circle)<=30).sort((a,b)=>
-    (mode!=="popular" && book?Number(matchesBinding(b,book,level))-Number(matchesBinding(a,book,level)):0) ||
-    rank(a,book,circle)-rank(b,book,circle) || rank(a,book)-rank(b,book) ||
-    rowName(a).localeCompare(rowName(b))
-  );
+  return rows.map(row=>{
+    const spell=row.english && row.bindings?undefined:byId.get(row.contentId??"");
+    const order=spell?{...row,english:row.english??spell.name,bindings:row.bindings??spell.bindings}:row;
+    return {row,order,rank:mode==="all"?0:spellRank(row.contentId,book,circle)};
+  }).filter(r=>r.rank<=30).sort((a,b)=>a.rank-b.rank || catalogOrder(a.order,b.order,book)).map(r=>r.row);
+}
+
+export function quickFilters(filter:Pick<Filter,"kind"|"source"|"mode"|"book"|"level">,library:boolean) {
+  const kind=library?"spell":filter.kind,source=library?"pack":filter.source;
+  const spell=kind==="spell" && source!=="market" && source!=="token";
+  const mode=library?filter.mode:"all";
+  const book=spell && isBook(filter.book)?filter.book:undefined;
+  const level=spell && mode!=="popular" && /^[0-9]$/.test(filter.level)?Number(filter.level):undefined;
+  const group=groups.find(g=>g===kind);
+  const gear=gearGroups.find(g=>g===kind);
+  const args:CatalogFilters={source:source==="market"?"world":source||undefined};
+  if (group) args.group=group;
+  else if (kind) args.type=[...actorTypes,...itemTypes].find(t=>t===kind);
+  if (spell) Object.assign(args,{book,level});
+  return {args,mode,spell,book,level,gear,market:source==="market",compatible:!kind || kind==="gear" || !!gear};
 }
 
 function ensureStyle(doc:Document) {
@@ -155,6 +166,10 @@ export async function openQuickSearch(actor?:Actor) {
   const initial:Filter={q:"",kind:library?"spell":"",source:library?"pack":"",book:defaultBook??"",level:"",
     mode:"all",actor:actor?.id??currentQuickActor()?.id??"",qualified:false,page:0};
   const saved=memory.get(key)??initial;
+  const state=quickFilters(saved,library);
+  saved.book=state.book??"";
+  saved.level=state.level?.toString()??"";
+  saved.mode=state.mode;
   memory.set(key,saved);
   let focus=()=>{};
   const title=library?say("角色法术库","Character spell library"):say("全局检索","Global catalog search");
@@ -270,9 +285,10 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
   let composing=false,selected=0,rows:readonly QuickHit[]=[],titles:HTMLButtonElement[]=[];
   let page=filter.page,libraryRows:readonly QuickHit[]=[],libraryFacts:Facts|null|undefined;
 
-  const context=():QuickContext=>({actor:actor??(target.value?game.actors.get(target.value):undefined),
-    book:isBook(book.value)?book.value:undefined,level:level.value===""?undefined:Number(level.value)});
-  const prefer=()=>context().book??currentQuickBook(context().actor);
+  const context=():QuickContext=>{
+    const {book,level}=quickFilters(filter,library);
+    return {actor:actor??(target.value?game.actors.get(target.value):undefined),book,level};
+  };
   const selectRow=(next:number,scroll=false)=>{
     if (!titles.length) return;
     titles[selected]?.setAttribute("aria-selected","false");
@@ -284,7 +300,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
   };
   const draw=(found:readonly QuickHit[],message:string,keep="",facts?:Facts|null)=>{
     rows=found;titles=[];selected=0;
-    const ctx=context(),preferred=found.length?prefer():undefined;
+    const ctx=context();
     status.textContent=message;
     q.removeAttribute("aria-activedescendant");
     q.setAttribute("aria-expanded",String(!!found.length));
@@ -293,6 +309,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
       li.setAttribute("role","presentation");
       li.dataset.quickRow="";
       li.dataset.quickType=row.type;
+      if (row.group) li.dataset.quickGroup=row.group;
       li.dataset.quickSource=row.stock?"market":row.source;
       if (row.contentId) li.dataset.contentId=row.contentId;
       mark(li,row);
@@ -309,13 +326,14 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
       open.setAttribute("aria-selected","false");
       titles.push(open);
       open.addEventListener("focus",()=>selectRow(index));
-      const bRank=rank(row,preferred,filter.mode==="popular"?undefined:ctx.level);
+      const bRank=library && filter.mode!=="all"?spellRank(row.contentId,ctx.book,ctx.level):31;
       const badge=bRank<=30?` · #${bRank}`:"";
       const sourceLabel=row.pack??row.parentName??(row.source==="token"?say("当前地图","Active scene"):say("世界","World"));
       const bindings=row.bindings?.filter(b=>!filter.book || b.book===filter.book).map(b=>`${tr(b.book)} ${b.level}`).join(" / ");
       const prereq=facts!==undefined && row.contentId?requirement(row.contentId,facts):undefined;
       if (prereq?.missing.length || prereq?.manual.length) li.classList.add("reborn-unqualified");
-      const metadata=node(doc,"small",[`${kindName(row.type)}${badge}`,sourceLabel,row.tier,bindings,row.reason,
+      const metadata=node(doc,"small",[`${kindName(row.group??row.type)}${badge}`,sourceLabel,row.tier,bindings,
+        row.challengeRating===undefined?"":`CR ${row.challengeRating}`,row.reason,
         ...(prereq?.missing??[]),...(prereq?.manual??[]),authority(row)]
         .filter(Boolean).join(" · "));
       const controls=node(doc,"div");
@@ -349,34 +367,28 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
   async function find(controller:AbortController,keep:string) {
     try {
       if (game.user!==viewer || actor && !searchable(actor)) {close();return;}
-      const acting=targets(),ctx=context();
+      const acting=targets();
       const limit=quickLimit(game.settings.get(scope,"searchLimit"));
-      const market=filter.source==="market";
-      const spellFilter=library || filter.kind==="spell" || !!ctx.book || ctx.level!==undefined;
-      const preferred=ctx.book??currentQuickBook(acting);
-      const priority=ctx.level??classLevel(acting,preferred);
-      const levels=filter.mode==="popular"?undefined:ctx.level??(filter.mode==="circle"?priority:undefined);
-      tip.textContent=library?(preferred?
-        `${tr(preferred)} · ${priority===undefined?say("所有环级","All circles"):say(`优先 ${priority} 环`,`Circle ${priority} first`)} · ${
-          say("可按本环或跨全环查热门 30；加书不改变准备和消耗。","Browse circle favorites or the cross-circle top 30. Adding never prepares or spends a spell.")}`:
-        say("选择职业与环级；可查本环或跨全环热门 30。","Select a class and circle, or browse the cross-circle top 30.")):
+      const {args,mode,market,compatible,gear}=quickFilters(filter,library);
+      if (mode==="circle") args.level??=classLevel(acting,args.book);
+      tip.textContent=library?(mode==="all"?
+        say("按环级及英文原名排序；未选职业时取最低环级。","Sorted by circle and English name. With no class selected, the lowest circle applies."):
+        say("热门榜仅供参考；加书不改变准备和消耗。","Favorites are suggestions. Adding never prepares or spends a spell.")):
         say("↑ ↓ 选择，回车打开；按结果类型可拖放或申请。","↑ ↓ select, Enter opens; drop or request according to result type.");
-      if (library && filter.mode==="circle" && levels===undefined) {
+      if (mode==="circle" && args.level===undefined) {
         draw([],say("请选择环级后查看本环热门。","Select a circle to see its favorites."));
         return;
       }
-      const args:CatalogFilters={limit:library?1000:limit,
-        ...(spellFilter?{type:"spell",book:ctx.book,level:levels}:filter.kind?{type:filter.kind}:{}),
-        source:filter.source==="market"?"world":filter.source||undefined};
+      args.limit=library?1000:limit;
       let found:readonly QuickHit[];
-      if (market && (spellFilter || filter.kind && filter.kind!=="gear")) found=[];
+      if (market && !compatible) found=[];
       else {
         const [catalog,virtual]=await Promise.all([
           searchCatalog(filter.q,args,{signal:controller.signal,inventory:!library,stockOnly:market,
-            labels:true,ranked:library && filter.mode!=="all",rankNames:!library && !market}),
-          market?marketMatches(filter.q,acting,limit,controller.signal):[]
+            labels:true,ranked:mode!=="all",rankNames:!library && !market}),
+          market?marketMatches(filter.q,acting,limit,controller.signal,gear):[]
         ]);
-        found=market?[...catalog,...virtual]:catalog;
+        found=market?[...catalog,...virtual].sort(catalogOrder):catalog;
       }
       if (signal.aborted || controller.signal.aborted || game.user!==viewer) return;
       const facts=actor && usable(actor)?prereqContext(actor):undefined;
@@ -387,8 +399,8 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
         return !result.missing.length && !result.manual.length;
       }):found;
       if (library) {
-        const ordered=orderLibrary(qualifiedRows,preferred,priority,filter.mode);
-        libraryRows=filter.mode==="popular"?ordered.slice(0,pageSize):ordered;
+        const ordered=orderLibrary(qualifiedRows,args.book,args.level,mode);
+        libraryRows=mode==="popular"?ordered.slice(0,pageSize):ordered;
         libraryFacts=facts;
         showPage(page,keep);
         return;
@@ -425,9 +437,12 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
     filter.mode=mode.value as Mode;
     filter.actor=target.value;
     filter.qualified=qualified.checked;
-    const spell=library || kind.value==="spell" || !kind.value && source.value!=="market";
-    book.disabled=!spell;level.disabled=!spell || mode.value==="popular";
-    if (!spell) {filter.book="";filter.level="";book.value="";level.value="";}
+    const state=quickFilters(filter,library);
+    book.disabled=!state.spell;level.disabled=!state.spell || state.mode==="popular";
+    filter.book=book.value=state.book??"";
+    filter.level=level.value=state.level?.toString()??"";
+    filter.mode=state.mode;
+    mode.value=state.mode;
   };
   for (const el of [kind,source,target,book,level,mode,qualified]) el.addEventListener("change",()=>{read();refresh();},{signal});
   q.addEventListener("compositionstart",()=>{

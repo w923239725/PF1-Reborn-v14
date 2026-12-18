@@ -1,4 +1,5 @@
 import { searchable } from "./library";
+import { wounds } from "./depth/wounds";
 import { character } from "./character/actor";
 import { needsRuling, stature } from "./character/stature";
 import { participants, statuses } from "./lab/battle-state";
@@ -105,6 +106,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     const skill=hero?.ranks.find(k=>k.id===r.id);
     return {...r,rank:skill?.rank??r.rank,total:skill && (!skill.trained || skill.rank)?skill.total:null};
   });
+  const chosen=new Set(s.build?.steps.flatMap(step=>Object.keys(step.ranks)));
   const meta=creatureTags(a);
   const pet=animal(s);
   const result={version:1,id:a.id,type:a.type,name:token?.name??a.name,level:hero?.level??meta.level??null,
@@ -122,12 +124,13 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     ac:{normal:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,flatTouch:s.defenses.flatTouch},
     saves:{fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will},speed:s.speed,initiative:s.initiative,
     attack:s.attack.base,bab:hero?.values.bab??(pet?animalStats(pet,b).values.bab:bag.bab),cmb:s.attack.cmb,cmd:s.defenses.maneuver,
+    flatCmd:s.defenses.flatManeuver??null,wounds:wounds(a),
     ...(game.user.isGM || a.isOwner?{dr:s.dr,bypass:bag.bypass,bypassOr:bag.bypassOr??"none",precisionImmune:!!bag.precisionImmune,criticalImmune:!!bag.criticalImmune,
     sr:s.battle.sr,energy:Object.fromEntries(energyTypes.map(k=>
       [k,{resistance:s.energy[k].resistance,immune:s.energy[k].immune}]))}:{}),
     size:{base:b.original.name,actual:b.current.name,space:b.current.space,reach:s.battle.reach,manual:needsRuling(a)},
-    skills:hero?Object.fromEntries(hero.ranks.filter(r=>!r.id.includes(":") || branches.some(b=>b.id===r.id))
-      .map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null,...Object.fromEntries(familiarSkills(s).map(r=>[r.id,r.total]))},
+    skills:hero?Object.fromEntries(hero.ranks.filter(r=>!r.id.includes(":") || chosen.has(r.id) || branches.some(b=>b.id===r.id))
+      .map(r=>[r.id,r.trained && !r.rank?null:r.total])):{stealth:null,fly:null,...Object.fromEntries(familiarSkills(s,wounds(a).penalty).map(r=>[r.id,r.total]))},
     damage:{count:s.damage.count,faces:s.damage.faces,flat:s.damage.flat},
     profiles:bag.profiles.map(v=>({...v,active:v.id===bag.active})),
     conditions:[...effects].sort(),inCombat:!!p,

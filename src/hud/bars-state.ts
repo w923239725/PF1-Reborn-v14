@@ -14,6 +14,7 @@ const macroUuid=z.string().regex(new RegExp(`^(?:Macro\\.${docId}|${packPath}\\.
 const meta=z.array(z.enum(["extend","empower","maximize","quicken"])).min(1).max(4)
   .refine(list=>new Set(list).size===list.length);
 const reference=z.discriminatedUnion("kind",[
+  z.strictObject({kind:z.literal("check"),actor:actorUuid,key:z.string().min(1).max(200).regex(/^[^<>\p{C}]+$/u)}),
   z.strictObject({kind:z.literal("attack"),actor:actorUuid,scheme:z.string().regex(/^(?:[A-Za-z0-9]{16})?$/),full:z.boolean()}),
   z.strictObject({kind:z.literal("spell"),actor:actorUuid,circle:z.string().regex(/^(?:bard|cleric|druid|paladin|ranger|sorcerer|wizard)-[0-9]$/),
     spell:z.string().regex(/^[a-z0-9][a-z0-9_-]{0,159}$/),meta:meta.optional(),item:itemUuid.optional()}),
