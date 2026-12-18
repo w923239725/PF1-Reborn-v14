@@ -36,7 +36,7 @@ it("L3: documents the supported Region shapes and visibly defers path without dr
     {type:"path",points:[0,0,10,10]},{type:"circle",x:20,y:30,radius:10}]}]},notes);
   expect(data.regions[0].shapes).toEqual([{type:"circle",x:20,y:30,radius:10}]);
   expect(notes.join(" ")).toContain("(path)");
-  const boundary=await readFile(new URL("../docs/p17c1-migration-breakdown-deferred-issues.md",import.meta.url),"utf8");
+  const boundary=await readFile(new URL("../docs/archive/p17c1-migration-breakdown-deferred-issues.md",import.meta.url),"utf8");
   for(const type of ["rectangle","ellipse","circle","polygon","cone","line","path"])expect(boundary).toContain("`"+type+"`");
 });
 

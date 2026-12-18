@@ -9,7 +9,7 @@ P10 可从已核验的 0.16.0、0.16.1–0.17.1、0.18.0、0.18.1 适配文件�
 只对隔离副本操作。安装或恢复时退出该副本的 Foundry 客户端，且不要同时运行插件更新或其他安装器。使用 Node.js 24，从本仓库根目录执行：
 
 ```bash
-bridge='/absolute/path/to/isolated/Data/modules/foundry-mcp-bridge'
+bridge='isolated/Data/modules/foundry-mcp-bridge'
 node integrations/foundry-mcp-bridge/install.mjs check "$bridge"
 node integrations/foundry-mcp-bridge/install.mjs install "$bridge"
 node integrations/foundry-mcp-bridge/install.mjs check "$bridge"

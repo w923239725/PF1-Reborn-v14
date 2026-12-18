@@ -1,12 +1,22 @@
-import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { posix } from "node:path";
 import { checkPublicData } from "./validate-content.mjs";
 
 const notices = await Promise.all(["fflate","zod","@noble/hashes","parse5","entities"].map(async name =>
   `${name}\n${await readFile(`node_modules/${name}/LICENSE`,"utf8")}`));
 const sharedLegal = ["LICENSE","OGL-1.0a.txt"];
-const systemDocs = ["README.md","README.en.md","ROADMAP.md","RELEASE_NOTES_v1.4.52.md"];
+const {changelog,url,version} = JSON.parse(await readFile("public/system.json","utf8"));
+const systemDocs = ["README.md","README.en.md","ROADMAP.md",changelog,
+  "docs/USER_GUIDE.md","docs/USER_GUIDE.en.md","docs/FEATURE_INDEX.md",
+  "docs/MODDING.md","docs/MODDING.en.md","docs/p9-world-import-cli.md"];
 
-for (const file of [...sharedLegal,...systemDocs]) {
+// Keep the handbooks usable offline without shipping the audit log, source or historical files.
+function packagedLinks(file, text) {
+  return text.replace(/\]\(((?:\.\.\/)?(?:docs\/)?(?:archive\/|releases\/|review-ledger\.md|src\/|integrations\/)[^)\s]*)\)/g,
+    (_, link) => `](${url}/${link.endsWith("/") ? "tree" : "blob"}/v${version}/${posix.join(posix.dirname(file),link)})`);
+}
+
+for (const file of sharedLegal) {
   checkPublicData(await readFile(file,"utf8"));
 }
 checkPublicData(notices);
@@ -17,6 +27,11 @@ for (const dir of process.argv.slice(2)) {
   await writeFile(`${dir}/THIRD-PARTY.txt`,included.join("\n\n"));
   for (const file of sharedLegal) await copyFile(file,`${dir}/${file}`);
   if (!isExport) {
-    for (const file of systemDocs) await copyFile(file,`${dir}/${file}`);
+    await mkdir(`${dir}/docs`,{recursive:true});
+    for (const file of systemDocs) {
+      const text = packagedLinks(file,await readFile(file,"utf8"));
+      checkPublicData(text);
+      await writeFile(`${dir}/${file}`,text);
+    }
   }
 }

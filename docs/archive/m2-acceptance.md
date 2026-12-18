@@ -46,7 +46,7 @@
 
 - 数据包含 `version`、`stage`、`actionId`、`contentId`、`scene`、`source`、`targets`、`visibility`、`blind`。棋子 ID 在对应场景内解析；可见目标按适用情况包含 `hit`、`critical`、`saved`、`resisted`、`healing` 和 `damage[{type,amount}]`。区域来源进出使用 `change`。不发送目标 AC、生命余额、原始骰池或私聊名单。
 - GM 端实际观察到七类事件，借机提示在棋子离格前出现。英文 PC 旁观 GM 施法与攻击时只收到可见的回合变化。同步异常、异步拒绝、返回 false、尝试修改冻结数组均未阻断结算。关闭客户端事件开关时收到 0 条，撤掉监听后神导术及撤回仍正常。暗骰、隐藏来源、投递前目标换位等另有自动化反例。
-- `docs/m2-deferred-issues.md` 记录手裁范围。无 Babele 已实测；不宣称测试了实际第三方模块联动或整套社区翻译。
+- `docs/archive/m2-deferred-issues.md` 记录手裁范围。无 Babele 已实测；不宣称测试了实际第三方模块联动或整套社区翻译。
 - 13.351 的 `exportToJSON` 使用 `_stats.exportSource.worldId` 和 `uuid`。14.360 的 `Document.getUserLevel` 对合集文档直接采用包权限；PC 实测合集内物品原始 `ownership.default` 为 0，文档仍可见且具备观察权限。按包权限过滤索引，打开时重查包和文档；世界条目逐文档检查。对暗骰和跨场景、隐藏棋子采取更保守的策略，宁可不发也不披露明细。
 
 ## 复核与交付

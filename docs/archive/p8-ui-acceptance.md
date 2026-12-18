@@ -27,7 +27,7 @@
 
 ## 3. 20 级满载卡与 HUD 同屏
 
-同机 Linux、Chromium 159 软件 WebGL、Foundry 14.360 回环联机。用 [P6-E 驱动](../tools/p6e-lab.mjs) 的 `prepare("ISOLATED-P6E")` 和 [全法表填充](../tools/crb3-lab.mjs) 的 `fill(false)`，20 级战士 2 / 法师 18，214 个嵌入条目、12 个启用增益、412 个已知法术键，0–9 环满准备。世界镜像配对，两端均为 Chromium，不与先前另一浏览器组合的历史数值混算。
+同机 Linux、Chromium 159 软件 WebGL、Foundry 14.360 回环联机。用 [P6-E 驱动](../../tools/p6e-lab.mjs) 的 `prepare("ISOLATED-P6E")` 和 [全法表填充](../../tools/crb3-lab.mjs) 的 `fill(false)`，20 级战士 2 / 法师 18，214 个嵌入条目、12 个启用增益、412 个已知法术键，0–9 环满准备。世界镜像配对，两端均为 Chromium，不与先前另一浏览器组合的历史数值混算。
 
 主表：1280×720，起点各 287 条聊天，两端静止地图（暂停 PIXI ticker，隐藏地图画布，不隐藏 HUD）。每版 `measure(20,80)`，开卡、重绘、改血保存、点击原生快速攻击出现待审卡后均等两帧；预览真实放弃。HUD 另在卡打开时触发 `controlToken` 刷新，测从刷新帧开始到 DOM 变更和布局读回，不含排队等下一帧的时间。P95 取排序第 76 项，首样本和慢值全部保留，单位毫秒。此组在字体和布局优化后、末尾所列 WebKit 兼容补丁之前采集。
 
@@ -51,7 +51,7 @@
 
 我负责底栏、设置与权限契约、动作分发、集成、门禁与双端验收；GPT-6.2 Sol 在隔离文件内完成卡面与战报视觉。Gemini 4 Neon 独立复核后提出四点：手裁预览可能循环报错、玩家拥有的伙伴 NPC 误开放攻击申请、多击放弃与下一击易误触、无关刷新打断交互。已逐项整改并经原审查员复核通过。
 
-`npm run package` 通过内容校验（1,304）、严格类型、系统与导出助手两套构建、46 个测试文件 **2,006 / 2,006**（原 1,980 项基础上增加 26 项）。`unzip -tq` 通过。主要新增回归见 [HUD](../tests/integrations.test.mjs)、[卡面](../tests/dashboard.test.mjs)、[NPC](../tests/compact.test.mjs)、[聊天](../tests/chat-resolution.test.mjs)、[预设](../tests/p6-presets.test.mjs)。
+`npm run package` 通过内容校验（1,304）、严格类型、系统与导出助手两套构建、46 个测试文件 **2,006 / 2,006**（原 1,980 项基础上增加 26 项）。`unzip -tq` 通过。主要新增回归见 [HUD](../../tests/integrations.test.mjs)、[卡面](../../tests/dashboard.test.mjs)、[NPC](../../tests/compact.test.mjs)、[聊天](../../tests/chat-resolution.test.mjs)、[预设](../../tests/p6-presets.test.mjs)。
 
 - 系统 ZIP SHA-256：`5bc0149d50d8026ab1304c907e9ffaf8e03175c150dccac2f888092fdad84e2b`。
 - `main.mjs` SHA-256：`0162c6cff34d23e97bdb7c7dedd062ce5e43e6328ef5bda08771733ce7b6b176`。

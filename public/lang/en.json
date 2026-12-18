@@ -34,7 +34,7 @@
       "oneRound":"round",
       "noMeta":"No metamagic variant is available. Check preparation, remaining slots and actions.",
       "name":"Combat dock","theme":"Interface theme","fantasy":"Gilded fantasy","classic":"Classic","legacy":"Classic PF1 Parchment",
-      "cursorPack":"Pointer pack","cursorPackHint":"Automatic prefers an active pointer pack. Off restores the built-in pointer settings.","cursorAuto":"Automatic","cursorOff":"Off",
+      "cursorPack":"Pointer pack","cursorPackHint":"Automatic prefers an available pack. If none is available, the fantasy theme uses its cursor setting. Off disables all custom cursors and restores the native pointer.","cursorAuto":"Automatic","cursorOff":"Off",
       "themeHint":"Classic PF1 Parchment adds seven character tabs. Prefer playing from the sheet? Turn off Combat dock (nativeHUD).",
       "fold":"Collapse combat dock","expand":"Expand combat dock","sheet":"Open character sheet","round":"Round","selected":"Selected","request":"Request","preview":"Preview only · GM resolves",
       "attacks":"Attacks","spells":"Spells","items":"Items & abilities","powers":"Tactics & pools",

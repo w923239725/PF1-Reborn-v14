@@ -14,7 +14,7 @@
 
 ## 文件、标识与并行生产
 
-[合并入口](../src/content/source.ts) 将[保留样板及旧 ID](../src/content/samples.json)、各类型 JSON 和声明式资源表组装为完整清单。[校验器](../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
+[合并入口](../../src/content/source.ts) 将[保留样板及旧 ID](../../src/content/samples.json)、各类型 JSON 和声明式资源表组装为完整清单。[校验器](../../src/content/catalog.ts) 是实际契约。根键 `version:1`、`rules`、`naming`、`terminology`、`legacy`、`entries`。`legacy` 是规范 ID 到已核实的旧版文档 ID 的映射，不填猜测值。每行至少有：
 
 ```json
 {
@@ -37,10 +37,10 @@
 | `race` | `key` 引用已有种族；`modifiers/flexible/size/speed/senses` 记录固定修正、自选属性、体型、速度和感官。`build.race` 是唯一计算来源，拖入不会叠加或改种族。 |
 | `class` | 核心职业 `features[]` 按 1–20 级连续排列，每级 `level/en/cn`。按 `key` 关联 `pools[]` 和 `options[]`，不隐式创建职业等级。魔战士仅保留旧资源模板。 |
 | `trait` | 小写 `category` 和 `bonuses[]`。同类按排序只取首个启用项；不同分类的同一目标背景加值只取最大。只接受有限目标（含 `skill:原生技能键`）及正整数；同条不可重复目标。没有可执行效果时写 `[]`，标明手裁。 |
-| `skill` | `key` 引用[原生技能表](../src/character/skills.ts)。35 项含十种知识；57 个额外分支。`branch` 仅知识、工艺、表演、专业可用。卡上 `rank` 不反写升级步骤；中英同名分支、已有级数不重复加。 |
+| `skill` | `key` 引用[原生技能表](../../src/character/skills.ts)。35 项含十种知识；57 个额外分支。`branch` 仅知识、工艺、表演、专业可用。卡上 `rank` 不反写升级步骤；中英同名分支、已有级数不重复加。 |
 | `feat` | `contentId === key`。`category` 为 general/combat/metamagic/creation。`tier`：L1 自动推导、L2 对应操作辅助、L3 记录手动、L4 GM 裁决。录入不等于获得自动化资格；只有白名单键进入角色推导。同一专长与建卡记录合并去重。 |
-| `gear` | `subtype` 为 `gear/armor/shield/accessory/weapon/magic`。`price` 为非负整数 cp，`weight` 为非负磅数，最多两位小数。四份 JSON 及其[字段约束](../src/content/crb2/gear.ts)共用同一投影。不自动替换角色已有攻击方案。 |
-| `spell` | 保留[冻结法表](../src/spells/frozen.json)、两条体型法术和已有配方，补充条目放入 [CRB-3 分片](../src/content/crb3/)，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。 |
+| `gear` | `subtype` 为 `gear/armor/shield/accessory/weapon/magic`。`price` 为非负整数 cp，`weight` 为非负磅数，最多两位小数。四份 JSON 及其[字段约束](../../src/content/crb2/gear.ts)共用同一投影。不自动替换角色已有攻击方案。 |
+| `spell` | 保留[冻结法表](../../src/spells/frozen.json)、两条体型法术和已有配方，补充条目放入 [CRB-3 分片](../../src/content/crb3/)，不在 `samples.json` 重复声明。规范化时 `id → contentId`，同一法术一条，`bindings` 中 `book` 不重复，`level` 为 0–9；`rank` 只是职业榜位。L1/2/3/4 分别对应 auto/assist/record/manual，配方分类、双语摘要及职业环级必须同时成立。 |
 
 物品保存稳定键，规则由登记表读取。标准装备继续使用原库存模型；已有交易记录只有缺失与空白展示字段可视为等价。三套合集为 `pf1-reborn.content`、`pf1-reborn.spells`、`pf1-reborn.sizes`。体型合集的四个辅助 Buff 不计为第八种生产类型。
 
@@ -48,7 +48,7 @@
 
 `spells` 仅表示原有 128 个榜单法术，`baseline` 是对应冻结元数据；游戏功能统一从 `allSpells`、`byId`、`byDoc` 或不依赖配方的 `availableSpells` 取完整列表。体型两条仍只编进 `sizes`。新增 JSON 记录 `id/docId/name/cn/source/bindings/tier/rule`，禁止旧排名、任意脚本和更新路径。`name` 按 AoN 详情键；召唤系列显示罗马编号并保留数字键供检索和译包匹配。不得为保留原名而绕过专名哈希规则。
 
-`rule` 必填 `kind/action/duration/en/zh`。L1 仅可绑定[经核准的模板](../src/content/crb3/templates.ts)，不能从 JSON 注入任意效果。L2 的 `aid` 限定为 `save/check/region/condition/roll/choice`，允许结构化豁免、法抗、半径和受限骰式；辅助投骰不等于自动扣血。L3、L4 均不接收数值效果；不确定的动作或时间写 `manual`，并在卡面说明。详见[分片校验器](../src/content/crb3/index.ts)。
+`rule` 必填 `kind/action/duration/en/zh`。L1 仅可绑定[经核准的模板](../../src/content/crb3/templates.ts)，不能从 JSON 注入任意效果。L2 的 `aid` 限定为 `save/check/region/condition/roll/choice`，允许结构化豁免、法抗、半径和受限骰式；辅助投骰不等于自动扣血。L3、L4 均不接收数值效果；不确定的动作或时间写 `manual`，并在卡面说明。详见[分片校验器](../../src/content/crb3/index.ts)。
 
 生产时从 [AoN 核心书目](https://aonprd.com/SourceDisplay.aspx?FixedSource=PRPG%20Core%20Rulebook)逐条提取详情键，将七份职业页按环级反向汇总，再比对详情页的 `Level`。`checkSpells` 固定两个独立核对值：按行排序的 `详情键|职业:环级,...`，以及新增行的 `id|docId|详情键|职业:环级,...`，职业也按键排序；以换行拼接后计算 SHA-256。指纹只防清单漂移，不能代替复核摘要。升级数据的唯一出口仍是 `validateContent → packItem → pack.mjs`。
 
@@ -72,7 +72,7 @@
 
 职业专属池只在相应职业启用且可用时接受房规调整。禁用不删除累计消耗；休息同时重置已保存的每日消耗并清除 `classUsage`。技能名称在展示或检定时解析，优先使用同一条目的自定义名或当前内容语言覆盖，不把客户端语言写进角色派生缓存。
 
-[资源定义](../src/content/crb1/pools.ts)由构建时白名单展开。`ability` 可省略（不加属性）；`feature` 绑定已获得特性，`stepAt/end/unlimitedAt` 分别表示额外一次、最后适用等级、转随意使用。`atWill` 不写消费收据。`oncePerRound` 也可用于按次池；`foot` 按 5 尺倍数，`minute` 按整分钟。`amount` 为本笔实际消耗，旧收据按 1 读取。职业条目的 `path/secondPath` 仅保存已登记选项键，不能携带公式。具体口径见 [CRB-1 验收](crb1-acceptance.md)。
+[资源定义](../../src/content/crb1/pools.ts)由构建时白名单展开。`ability` 可省略（不加属性）；`feature` 绑定已获得特性，`stepAt/end/unlimitedAt` 分别表示额外一次、最后适用等级、转随意使用。`atWill` 不写消费收据。`oncePerRound` 也可用于按次池；`foot` 按 5 尺倍数，`minute` 按整分钟。`amount` 为本笔实际消耗，旧收据按 1 读取。职业条目的 `path/secondPath` 仅保存已登记选项键，不能携带公式。具体口径见 [CRB-1 验收](crb1-acceptance.md)。
 
 池定义包含 `id/unit/start/base/ability/growth/divisor/offset/minimum`。不到起始职业等级不可用；把职业等级减去偏移后乘成长值、除以分母并向下取整，取不低于 `minimum` 的值，再加基础和对应属性修正，最低为 0。`round` 按轮扣每日额度，`point` 和 `use` 按点/次扣。消耗由指定 GM 点按；按休息周期保留遭遇 ID 和轮次收据，回拨不允许重复扣轮。只能原 GM 撤销同条目、同轮、同休息周期且未变动的末笔，保留前面各轮。0.16.0 只有末笔可继承，不能反推更早的轮次。最大值不写回原始角色。每日休息刷新，跨午夜不刷新。房规 `pool:crb-performance` 一类目标只计算一次。
 
@@ -109,7 +109,7 @@
 ```
 
 - 所有字段之间为「且」。`abilities` 的键为 `str/dex/con/int/wis/cha`，值为 1–50 的整数。`bab`、`level`、`casterLevel` 为 1–20 的整数下限；施法者等级取已建卡的七种职业中最高的有效职业施法者等级，圣武士、游侠按职业等级减三，不相加。
-- `race` 是允许的核心种族键数组。`classLevel` 和 `skillRank` 为「职业键或原生技能键 → 最低等级或级数」，整数 1–20。查投入级数而非检定加值。`features` 是[白名单](../src/prereq/schema.ts)中的职业特性键数组，不把任意说明文字当作特性。
+- `race` 是允许的核心种族键数组。`classLevel` 和 `skillRank` 为「职业键或原生技能键 → 最低等级或级数」，整数 1–20。查投入级数而非检定加值。`features` 是[白名单](../../src/prereq/schema.ts)中的职业特性键数组，不把任意说明文字当作特性。
 - `race` 与 `features` 不得重复。半精灵的种族资格还包括精灵和人类，半兽人还包括人类，不改卡面种族。固定奖励按等级加入资格集合（例如游侠 3 级耐力、7 级穿林，术士 1 级施法免材）。
 - 仅 `craftArms` 与 `craftWondrous` 可声明 `casterAlternative:"masterCraftsman"`，须同时有 `casterLevel`。正常施法者等级不足时，已持有造物专家且同一项工艺或专业投入至少 5 级并达到目标 CL 时，提示 GM 复核所选专精。不是提升实际施法等级，也不能用于其他物品制造专长。
 - `feats.all` 要求全部持有，`feats.anyOf` 要求至少一个；两者均为 1–32 个不同的专长 `contentId`。不使用空组。必须能在内置目录或同一模块清单内解析，支持前向引用，不能依赖另一个可单独卸载的模块。两类边均参与环检测。整个清单验证成功才注册；不能引用装备等非专长条目。
@@ -121,7 +121,7 @@
 
 内置 `validateContent → packItem` 及扩展的原生 Item 均在 `system` 放置 `contentId`、`sourceBook: {id,en,cn}`、`sourcePack` 和可选的 `sourcePage`（短文本）。生物改放在 `system.creature`，和等级、CR、种类、特征共存。来源网址 `source`、施法职业 `book`、Foundry 合集地址 `pack` 与这几个字段互不替代。内置条目按稳定 ID 回查；旧卡不需要重写。
 
-推荐按[样板模块](../integrations/pf1-reborn-sample-pack/module.json)将清单放在 `module.json` 的 `flags["pf1-reborn"].contentPack`。系统在 `setup` 自动调用 `game.system.api.v1.registerContentPack(manifest)`；不要对同一包再调一次。无自动清单时，指定 GM 可在本客户端注册已启用模块的声明做预览。返回的函数只注销本次注册，重复调用无效；它不会更改世界安装状态。所有客户端持久生效应启用含清单的模块并重载。模块 flags 是公开数据，不可填秘密剧情。
+推荐按[样板模块](../../integrations/pf1-reborn-sample-pack/module.json)将清单放在 `module.json` 的 `flags["pf1-reborn"].contentPack`。系统在 `setup` 自动调用 `game.system.api.v1.registerContentPack(manifest)`；不要对同一包再调一次。无自动清单时，指定 GM 可在本客户端注册已启用模块的声明做预览。返回的函数只注销本次注册，重复调用无效；它不会更改世界安装状态。所有客户端持久生效应启用含清单的模块并重载。模块 flags 是公开数据，不可填秘密剧情。
 
 - 每包一个 `version:1` 清单，`sourcePack` 必须与启用的模块 ID 完全相同，`sourceBook` 同 ID 要求中英文书名相同。`entries` 每条写模块内的 `pack` 短名、`docId`、`contentId`、`type`、`en` / `cn`（各含 `name` 与 `description`）及可选 `sourcePage`。原生合集与清单必须使用同一标识、类型和来源。`contentId` 为 `模块ID--短名`，小写，字母开头，最多 96 字符。`docId` 为 16 位字母数字。每包上限 5,000 条，最多 128 包、合计 20,000 个扩展条目。
 - `type` 可用上述七类或 `npc`、`character`。仅法术须填 `bindings:[{book,level}]`，每职业一项；不插入冻结榜。第一版扩展法术只接手裁 L4，不接受可执行逻辑。装备原生字段随文档保留；外部职业、种族等按资料卡收录，不会仅凭新名称获得内置职业的成长算法。注销移除目录和法术索引，不删除世界文档。
@@ -135,4 +135,4 @@
 | `getActorSummary(actorId)` | 世界角色基础面板、种族、职业等级、六维、资源、特征生效标志、分支、武器、状态、物品及法术位。异常书目显式报错，不冒充空书。 |
 | `getTokenSummary(sceneId,tokenId)` | 当前活动场景可见棋子；同时核对场景、原型、实际 Actor 与参战者，非关联用自身差异值。 |
 | `await searchCatalog(query,filters)` | `source` 取 `world/pack/token`，`packType` 取 `Item/Actor` 并限定合集；`type` 取原生条目类型或 `character/npc`，`book/level` 必须同一绑定成立；支持 `size/creatureType/challengeRating/traits/hasSpells/limit`。自建合集保留自定义名；NPC 只用明确登记的 `system.creature` 资料，不按名称猜 CR。 |
-| `await requestItemUse(actorId,itemId,targets)` | 指定在线 GM 的活动回合，目标为当前场景 Token ID；未传目标时列出 GM 当前选择。仅返回 `pending` 与请求号。首次确认只允许投骰和预览；即使世界全自动仍需 GM 明确应用。审批前改变回合、权限或目标即拒绝。详见[独立补丁说明](../integrations/foundry-mcp-bridge/README.md)。 |
+| `await requestItemUse(actorId,itemId,targets)` | 指定在线 GM 的活动回合，目标为当前场景 Token ID；未传目标时列出 GM 当前选择。仅返回 `pending` 与请求号。首次确认只允许投骰和预览；即使世界全自动仍需 GM 明确应用。审批前改变回合、权限或目标即拒绝。详见[独立补丁说明](../../integrations/foundry-mcp-bridge/README.md)。 |

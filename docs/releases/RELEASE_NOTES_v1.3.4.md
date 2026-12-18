@@ -37,7 +37,7 @@
 
 #### 3. Foundry VTT `v9–v14` Six-Generation Adapters & 25-Pair Matrix Verification (`P9-Matrix`, `v1.3.2`)
 - **Layered `v9–v14` Adapters**: Clean per-generation normalization across NeDB (`v9–v10`, direct browser drop or CLI) and LevelDB (`v11–v14`, CLI `--media` / `--copy-media`, with `--core-version` fallback when legacy metadata is incomplete).
-- **25-Pair Matrix Verified on Live v14.360**: End-to-end initial + idempotent re-import verified across **25 distinct pairs** (12 synthetic six-generation PF1/cross-system CLI worlds, 4 synthetic NeDB browser drops, 6 real-world offline packages, 2 real browser drops, and 1 live v13 exporter pair) — `0` write failures, `0` re-import duplicates, and targeted fixes for v9 fractional light/token coordinates, legacy paths, and name-based journal link relinking. See [`docs/p9-matrix-acceptance.md`](https://github.com/w923239725/PF1-Reborn-v14/blob/main/docs/p9-matrix-acceptance.md).
+- **25-Pair Matrix Verified on Live v14.360**: End-to-end initial + idempotent re-import verified across **25 distinct pairs** (12 synthetic six-generation PF1/cross-system CLI worlds, 4 synthetic NeDB browser drops, 6 real-world offline packages, 2 real browser drops, and 1 live v13 exporter pair) — `0` write failures, `0` re-import duplicates, and targeted fixes for v9 fractional light/token coordinates, legacy paths, and name-based journal link relinking. See [`docs/archive/p9-matrix-acceptance.md`](https://github.com/w923239725/PF1-Reborn-v14/blob/main/docs/archive/p9-matrix-acceptance.md).
 
 ### Quality & Verification Baseline
 - **Automated Gate**: `npm run validate:content` (**1,304** items verified, AoN fingerprints & zero-PI gate), `tsc --noEmit`, core + exporter + sample-pack builds, and **62 test files / 2,373 passing tests** (`+83` tests since `v1.2.4`).
@@ -91,7 +91,7 @@
 
 #### 3. FVTT `v9–v14` 六代分版本适配器与 25 对矩阵实测（`P9-Matrix`，`v1.3.2`）
 - **六代分层适配**：按 Foundry 主版本清晰分层支持 NeDB（`v9–v10`，浏览器直导或 CLI）与 LevelDB（`v11–v14`，CLI 支持 `--media` / `--copy-media` 以及元数据不全时的 `--core-version` 手动指定）。
-- **25 对实机导入/重导零失败**：在真实 Foundry `14.360` 隔离环境完成 **25 对**首次与同映射重复导入验证（12 对原创六代 PF1/跨系统 CLI 世界、4 对 NeDB 浏览器直导、6 对真实离线包、2 对真实浏览器直导、1 对在线助手），写入失败 `0`、重导重复新增 `0`，并定向修复 v9 小数坐标灯光/棋子、旧路径与名称日志链接重连。详见 [`docs/p9-matrix-acceptance.md`](https://github.com/w923239725/PF1-Reborn-v14/blob/main/docs/p9-matrix-acceptance.md)。
+- **25 对实机导入/重导零失败**：在真实 Foundry `14.360` 隔离环境完成 **25 对**首次与同映射重复导入验证（12 对原创六代 PF1/跨系统 CLI 世界、4 对 NeDB 浏览器直导、6 对真实离线包、2 对真实浏览器直导、1 对在线助手），写入失败 `0`、重导重复新增 `0`，并定向修复 v9 小数坐标灯光/棋子、旧路径与名称日志链接重连。详见 [`docs/archive/p9-matrix-acceptance.md`](https://github.com/w923239725/PF1-Reborn-v14/blob/main/docs/archive/p9-matrix-acceptance.md)。
 
 ---
 

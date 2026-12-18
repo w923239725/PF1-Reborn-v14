@@ -45,7 +45,7 @@ Every rule value and class spell level is verified against [Archives of Nethys (
 - **Clean Fallback & Fault Isolation**: Collapse or disable the HUD anytime; native PC sheets, compact single-page NPC sheets, and the Combat Tracker work independently, and malformed per-item flags degrade safely without breaking the HUD.
 
 #### 3. Combat Engine, Multi-Level Maps, Migration, Multi-Language & Open API
-- **Dual-Mode Resolution & Full Undo**: World-level toggle between **Chat Card Confirmation** (per-hit breakdown & post-roll overrides) and **Full Auto**, backed by designated-GM serial `modifyBatch` commits and a restricted undo/recovery ledger.
+- **Dual-Mode Resolution & Restricted Undo**: World-level toggle between **Chat Card Confirmation** (per-hit breakdown & post-roll overrides) and **Full Auto**. The designated GM reserves work in a restricted two-phase ledger, writes and reads back each change, then compensates on failure or resumes recovery. Resolve undo before ending combat.
 - **Deep Rules & GM Prep**: Multi-weapon loadouts, mixed damage & dual-condition DR bypass, 4 metamagic families, grapple/invisibility/delay/ready, 9-step size & oversized weapon scaling, v14 `Scene Levels` + `Region` multi-floor isolation/auras/stairs/portals, bilingual SBC NPC statblock importer, one-page quick-craft workbench, magic crafting/upgrade pricing & queues, potion/scroll/wand combat use, concurrency-safe native shops & loot splitting, selective world-time advancement, and cross-world preset sync.
 - **Online & Offline Migration (Foundry v9–v13)**:
   - **Live v13 Exporter (`pf1-reborn-export`)**: Read-only `.zip` export from Foundry `13.351` / PF1 `11.11` with public chat and passphrase-encrypted whisper archives.
@@ -123,7 +123,7 @@ Every rule value and class spell level is verified against [Archives of Nethys (
 - **完整退路与容错**：一键折叠或关闭 HUD 后，原生角色卡、极简单页 NPC 卡与战斗追踪器完全独立可用；单条异常物品记录自动隔离降级，不击溃界面。
 
 #### 3. 完整战斗、多层空间与 GM 运营闭环
-- **双模结算**：世界设置一键切换 **「聊天卡点按钮确认」**（逐击展开、骰后改判）与 **「全自动一条龙」**；全流程支持指定 GM 串行原子提交（`modifyBatch`）与受限账本倒序撤回/中断恢复。
+- **双模结算**：世界设置一键切换 **「聊天卡点按钮确认」**（逐击展开、骰后改判）与 **「全自动一条龙」**；指定 GM 通过受限账本两阶段预占、逐笔写入并回读校验，失败时补偿或恢复撤销。战斗撤销须在结束战斗前处理。
 - **深度规则覆盖**：动作经济、借机/冲锋/夹击/掩护、多武器方案、混合伤害与双条件 DR 绕过、四类超魔、擒抱/隐形/延迟与预备、九档体型与跨档武器联动、v14 原生多层建筑不串层、困难地形与 `Region` 光环/楼梯/跨场景传送门。
 - **GM 备团与经济**：中英文 SBC 怪物数据块导入、极简一页 NPC 战斗卡、原创能力/物品快搓工作台、魔法造物定价/附魔升级差价与制作队列、魔药/卷轴/魔杖实战消耗与撤销、原生商店并发防超卖与平均分赃、GM 世界时间分项推进、跨世界配置一键同步。
 - **原生多语言与在线旧世界迁移**：内置全内容 Babele `.json`/`.zip` 多语言分槽整合器（无需安装外部汉化插件）；配套 v13 只读 `.zip` 导出助手 + v14 可视化导入向导（含差异签收与私聊口令加密归档）。

@@ -34,15 +34,15 @@ L1 为强韧、反射、意志、先攻、健壮、闪避、战斗反射的既�
 ## 2. 取证与机制
 
 - 以 AoN 书目逐页取得 176 份专长、9 学派、10 血统、33 领域详情，核实标题和来源；另核 11 职业、7 种族、26 个技能基础页及 40 个 Basic Trait 详情。专长门禁按 `分类:英文名` 排序、换行连接后计算 SHA-256，与独立读取的 AoN 标题指纹比对。名称、分类、自动化资格、来源页与条目键不能相互冒用。离线门禁不冒充联网规则审查。
-- [种族](../src/content/crb1/races.json)含属性、体型、速度、感官、语言与核心例外摘要。七种族对照正式建卡逐项测属性、速度和 AC，种族卡只作参考。中文名核对 [CHM](https://chm.zhtrpg.com/)，保留原有旧译检索与分支映射。既有区域名称桥接的外站状态见[延期记录](crb1-deferred-issues.md)。
-- [职业表](../src/content/crb1/classes.json)共 **220 个双语等级记录**。职业合集卡可展开全部等级，角色卡按已取得职业等级显示基础表，不直接赋予全部可选能力。战士无通用每日池，不虚构额度。法术位沿用原法术书。
-- [资源表](../src/content/crb1/pools.ts)含 **127 个核心定义**（21 个基础或受特性限制的定义、106 个选择分支定义），另保留魔战士奥术池。按模板计数，不等于一名角色可同时启用的池数。涵盖 33 个牧师领域、7 个自然联结领域、9 个学派、10 个术士血统及可选重生之力。牧师最多两域；普通法师走普通学派，专精法师须登记学派。圣武士引导正能量、审判灵氲分别从圣疗、制裁邪恶支付 2 次，不新建额度。变身 20 级转随意使用，奥术血统超魔专擅 19 级后退出。震慑拳核对[专长详情](https://aonprd.com/FeatDisplay.aspx?ItemName=Stunning%20Fist)，兼任等级每满 4 级额外 1 次。
-- [技能](../src/content/crb1/skills.json)：原生含十种知识。按 [Craft](https://aonprd.com/Skills.aspx?ItemName=Craft)、[Perform](https://aonprd.com/Skills.aspx?ItemName=Perform)、[Profession](https://aonprd.com/Skills.aspx?ItemName=Profession) 的常见清单，分别覆盖 21、9、30 种，各自已有一个原生分支，合计新增原型以外 57 个。建卡、卡面和检定读取当前内容语言，未授权自定义分支不出现在摘要技能字典。
-- [背景](../src/content/crb1/traits.json)加两项旧战斗样板共 40 条，其中 39 条的 AoN 来源列有 APG，另有 `Omen` 出自 [Ultimate Campaign](https://aonprd.com/TraitDisplay.aspx?ItemName=Omen)。13 条含固定白名单加值（战斗 3、信念 5、魔法 1、社会 4），27 条仅手裁。同类取第一项启用项，不同类别同一背景加值取高；本职选择、目标条件等不靠摘要推断。
+- [种族](../../src/content/crb1/races.json)含属性、体型、速度、感官、语言与核心例外摘要。七种族对照正式建卡逐项测属性、速度和 AC，种族卡只作参考。中文名核对 [CHM](https://chm.zhtrpg.com/)，保留原有旧译检索与分支映射。既有区域名称桥接的外站状态见[延期记录](crb1-deferred-issues.md)。
+- [职业表](../../src/content/crb1/classes.json)共 **220 个双语等级记录**。职业合集卡可展开全部等级，角色卡按已取得职业等级显示基础表，不直接赋予全部可选能力。战士无通用每日池，不虚构额度。法术位沿用原法术书。
+- [资源表](../../src/content/crb1/pools.ts)含 **127 个核心定义**（21 个基础或受特性限制的定义、106 个选择分支定义），另保留魔战士奥术池。按模板计数，不等于一名角色可同时启用的池数。涵盖 33 个牧师领域、7 个自然联结领域、9 个学派、10 个术士血统及可选重生之力。牧师最多两域；普通法师走普通学派，专精法师须登记学派。圣武士引导正能量、审判灵氲分别从圣疗、制裁邪恶支付 2 次，不新建额度。变身 20 级转随意使用，奥术血统超魔专擅 19 级后退出。震慑拳核对[专长详情](https://aonprd.com/FeatDisplay.aspx?ItemName=Stunning%20Fist)，兼任等级每满 4 级额外 1 次。
+- [技能](../../src/content/crb1/skills.json)：原生含十种知识。按 [Craft](https://aonprd.com/Skills.aspx?ItemName=Craft)、[Perform](https://aonprd.com/Skills.aspx?ItemName=Perform)、[Profession](https://aonprd.com/Skills.aspx?ItemName=Profession) 的常见清单，分别覆盖 21、9、30 种，各自已有一个原生分支，合计新增原型以外 57 个。建卡、卡面和检定读取当前内容语言，未授权自定义分支不出现在摘要技能字典。
+- [背景](../../src/content/crb1/traits.json)加两项旧战斗样板共 40 条，其中 39 条的 AoN 来源列有 APG，另有 `Omen` 出自 [Ultimate Campaign](https://aonprd.com/TraitDisplay.aspx?ItemName=Omen)。13 条含固定白名单加值（战斗 3、信念 5、魔法 1、社会 4），27 条仅手裁。同类取第一项启用项，不同类别同一背景加值取高；本职选择、目标条件等不靠摘要推断。
 
 ## 3. 双端真机抽验
 
-使用开发驱动 [crb1-lab.mjs](../tools/crb1-lab.mjs)；只在停机复制的 `reborn-lab` 隔离数据目录中，用 `node_modules/.bin/rolldown tools/crb1-lab.mjs -f esm -o <隔离系统目录>/crb1-lab.mjs` 打包。GM 导入该模块后调用 `prepare("ISOLATED-CRB1")`；`add` 派发真实拖放事件，`choose` 和 `debit` 操作界面。原服和发布 ZIP 不含驱动或试验角色。
+使用开发驱动 [crb1-lab.mjs](../../tools/crb1-lab.mjs)；只在停机复制的 `reborn-lab` 隔离数据目录中，用 `node_modules/.bin/rolldown tools/crb1-lab.mjs -f esm -o <隔离系统目录>/crb1-lab.mjs` 打包。GM 导入该模块后调用 `prepare("ISOLATED-CRB1")`；`add` 派发真实拖放事件，`choose` 和 `debit` 操作界面。原服和发布 ZIP 不含驱动或试验角色。
 
 | 验收场景 | 结果 |
 |---|---|

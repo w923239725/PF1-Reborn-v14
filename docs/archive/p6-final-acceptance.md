@@ -72,9 +72,9 @@
 
 ## 复跑入口与封板边界
 
-- [资产生成器](../tools/final/assets.mjs)只在原测试服的**新隔离副本**里打包为浏览器 ESM 后运行 `prepare("COPY ONLY")`；先备齐原有星灯塔楼层模板和系统合集。保存未开战副本。不要在使用中的世界加载这些脚本。
-- [战斗驱动](../tools/final/combat.mjs)：中文 GM、辅助偏好、聊天确认起步。`begin("骨巷")` 后依次 `first`、`duel`、`flank`，双端刷新。`begin("潮井")` 后 `setupBoss`、`series`、`apply(true)`、`series`、`charges`、`gaze`、`apply(true)`、`gaze`、`meta(true)`、`meta()`、`stairs`、`sizes`、`healing`。五轮召唤为独立补测，首轮焰织回合使用角色卡召唤已备风灵模板，避开石阶落点。固定骰只在当前测试客户端临时替换随机源，结束即恢复；动作由真实按钮、原生 Roll 和系统账本执行。
-- 归档后按[跑团日驱动](../tools/final/day.mjs)文件头的双端顺序执行。重载前两端调用 `coldAudit(true)`，重载后 `coldAudit()`；共享预设在第二世界用原生面板应用、回滚。遇超时先读取最新文档与收据，不能直接重发。
+- [资产生成器](../../tools/final/assets.mjs)只在原测试服的**新隔离副本**里打包为浏览器 ESM 后运行 `prepare("COPY ONLY")`；先备齐原有星灯塔楼层模板和系统合集。保存未开战副本。不要在使用中的世界加载这些脚本。
+- [战斗驱动](../../tools/final/combat.mjs)：中文 GM、辅助偏好、聊天确认起步。`begin("骨巷")` 后依次 `first`、`duel`、`flank`，双端刷新。`begin("潮井")` 后 `setupBoss`、`series`、`apply(true)`、`series`、`charges`、`gaze`、`apply(true)`、`gaze`、`meta(true)`、`meta()`、`stairs`、`sizes`、`healing`。五轮召唤为独立补测，首轮焰织回合使用角色卡召唤已备风灵模板，避开石阶落点。固定骰只在当前测试客户端临时替换随机源，结束即恢复；动作由真实按钮、原生 Roll 和系统账本执行。
+- 归档后按[跑团日驱动](../../tools/final/day.mjs)文件头的双端顺序执行。重载前两端调用 `coldAudit(true)`，重载后 `coldAudit()`；共享预设在第二世界用原生面板应用、回滚。遇超时先读取最新文档与收据，不能直接重发。
 - GPT-6.2 Sol 分别负责体型计算细节和跑团日驱动；三路 Gemini 4 Neon 只读复核攻击与撤销、体型与隐私、时间与经济。复核提出的问题已修复并回查。主控负责契约、集成、两端实操、核账和封板。
 - 最终规则口径：[AoN FAQ](https://aonprd.com/FAQs.aspx)、[变巨术](https://aonprd.com/SpellDisplay.aspx?ItemName=Enlarge%20Person)、[重铅刃](https://aonprd.com/SpellDisplay.aspx?ItemName=Lead%20Blades)、[冲击](https://aonprd.com/MagicWeaponsDisplay.aspx?ItemName=Impact)、[摔绊](https://aonprd.com/UMR.aspx?ItemName=Trip)、[抓取](https://aonprd.com/UMR.aspx?ItemName=Grab)、[负向等级](https://aonprd.com/Rules.aspx?ID=427)、[伤害减免](https://aonprd.com/Rules.aspx?ID=424)、[缓冲](https://aonprd.com/MagicArmorDisplay.aspx?ItemName=Cushioned)、[升级造物](https://aonprd.com/Rules.aspx?Name=Upgrading+Items&Category=Magic+Item+Creation)。
 - `dist/pf1-reborn.zip` SHA-256：`0ee9c1b193e75636acca42ca608ca3c7ced067850851e18870307290483c7327`。包内及封板实测 `main.mjs` SHA-256：`152208f3918359f143a0cc12240cc97bb28941e3baebfc8ca68d711fa193f653`。不含回放驱动、世界数据或固定骰。下一阶段是 **P7-A 全内容生产线定型与 MCP 适配**；不提前启动 CRB 铺量、扩展书或 PF2e 转换。

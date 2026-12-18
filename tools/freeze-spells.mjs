@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 // One-time freeze from the approved table and a v11.11 ID/name/class index.
 const index = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const classes = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "wizard"];
-const rows = readFileSync("docs/m2-spell-candidates.md", "utf8").split("\n").filter(s => s.startsWith("| `"));
+const rows = readFileSync("docs/archive/m2-spell-candidates.md", "utf8").split("\n").filter(s => s.startsWith("| `"));
 const spells = rows.map(line => {
   const row = line.split("|").slice(1, -1).map(s => s.trim());
   const id = row[0].slice(1, -1);

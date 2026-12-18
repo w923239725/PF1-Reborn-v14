@@ -62,9 +62,9 @@ PC 可见 12、24 两个独立值，查询隐藏目标拒绝；搜不到秘密�
 
 原服更新前分别核对 `Backups/reborn-before-p7a-0.15.0.tar.gz` 和 `Backups/foundry-mcp-bridge-before-p7a.tar.gz`。只加新合集、替换系统分发文件和安装独立补丁；未覆盖旧法术合集。经原生备份启动后，`reborn-lab` 仍为 30 名角色、P3 场景第 5 轮、1,209,601 秒、41 笔经济记录且无待恢复项。无测试角色、测试场景或样译残留。GM 与 PC 在线，MCP 实测可检索原版加速术。
 
-系统包 `dist/pf1-reborn.zip` SHA-256：`85fd90c155333f147ebe83beb7430d0d37d236187b29f41d1896957016bc8886`。包内脚本与原服响应一致。桥接补丁不捆入系统 ZIP。[安装与还原](../integrations/foundry-mcp-bridge/README.md) · [生产契约](p7a-content-contract.md) · [待决与延后](p7a-deferred-issues.md)。
+系统包 `dist/pf1-reborn.zip` SHA-256：`85fd90c155333f147ebe83beb7430d0d37d236187b29f41d1896957016bc8886`。包内脚本与原服响应一致。桥接补丁不捆入系统 ZIP。[安装与还原](../../integrations/foundry-mcp-bridge/README.md) · [生产契约](p7a-content-contract.md) · [待决与延后](p7a-deferred-issues.md)。
 
-复测资产：[测试译包生成器](../tools/p7a-fixtures.mjs)、[独立角色和操作驱动](../tools/p7a-lab.mjs)。仅在无同名测试角色的 `reborn-lab` 隔离副本使用：将前者的输出发往 `p7a-lab/Data/systems/pf1-reborn`；用本仓库 `rolldown` 把后者编为浏览器 ESM 放进同一临时目录。指定 GM 调 `prepare("ISOLATED-P7A")`，逐个 `drop` 已核准的 `samples`；译包通过 `preview` 导入后在界面确认，世界切换前先退出双端并停机。严禁把这些脚本部署到用户的真实战役。
+复测资产：[测试译包生成器](../../tools/p7a-fixtures.mjs)、[独立角色和操作驱动](../../tools/p7a-lab.mjs)。仅在无同名测试角色的 `reborn-lab` 隔离副本使用：将前者的输出发往 `p7a-lab/Data/systems/pf1-reborn`；用本仓库 `rolldown` 把后者编为浏览器 ESM 放进同一临时目录。指定 GM 调 `prepare("ISOLATED-P7A")`，逐个 `drop` 已核准的 `samples`；译包通过 `preview` 导入后在界面确认，世界切换前先退出双端并停机。严禁把这些脚本部署到用户的真实战役。
 
 ## 7. v0.16.1 · 独立审查返工复验（2026-12-15）
 

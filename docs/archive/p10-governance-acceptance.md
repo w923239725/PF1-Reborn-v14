@@ -28,7 +28,7 @@
 
 | 操作 | 实际结果 |
 |---|---|
-| 安装、启用[独立样板](../integrations/pf1-reborn-sample-pack/README.md)并冷登录 | 两端各查到 7 种 Item 各 1 条、NPC 1 条；仅指定 GM 有管理入口。首次发现冷索引缺 `secret`，且 14.360 的 `PrototypeToken` 没有 `hidden` 字段。改为读取完整文档并复核原生模型、秘密标记与观察权限后，两端首次查询均为 8 条。 |
+| 安装、启用[独立样板](../../integrations/pf1-reborn-sample-pack/README.md)并冷登录 | 两端各查到 7 种 Item 各 1 条、NPC 1 条；仅指定 GM 有管理入口。首次发现冷索引缺 `secret`，且 14.360 的 `PrototypeToken` 没有 `hidden` 字段。改为读取完整文档并复核原生模型、秘密标记与观察权限后，两端首次查询均为 8 条。 |
 | GM 面板保存 | 禁用 APG；禁用 `leadership`、`magic-missile`、样板 NPC，分别附 `Table vote`、`Training`、`No summons`。PC 收到 1 个书目开关、3 条禁令。 |
 | 玩家端显示 | 原生合集「领导力」行计算颜色 `rgb(146, 146, 146)`，标题和提示均含 `Banned by the GM · Table vote`；游侠榜第 2 位显示灰色 `Gravity Bow` 和英文书名；法师一环的禁用准备输入框不可编辑，提示含 `Training`。 |
 | 正常文档写入、拖放 | PC 尝试带理由直接创建禁用专长、修改已知与准备、将装备改为禁用 ID、从合集中拖入。首次验收物品数 3 → 3，创建返回 0 条，已知和准备各 2 条未变，装备 ID 未变，拖放收到禁用理由。 |
@@ -48,7 +48,7 @@ Gemini 4 Neon 复核后修正了两条独立棋子路径，并补齐工坊扣款
 
 Gemini 4 Neon 已复看上述 2 项 High、5 项 Medium 的修复，确认这七项无剩余阻断。此记录不代替后续独立送审。
 
-见[注册与检索契约](p7a-content-contract.md)、[桥接说明](../integrations/foundry-mcp-bridge/README.md)和[现阶段边界](p10-governance-deferred-issues.md)。
+见[注册与检索契约](p7a-content-contract.md)、[桥接说明](../../integrations/foundry-mcp-bridge/README.md)和[现阶段边界](p10-governance-deferred-issues.md)。
 
 ## v1.1.1 · 首轮返工复验
 

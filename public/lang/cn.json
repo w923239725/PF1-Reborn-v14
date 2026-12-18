@@ -34,7 +34,7 @@
       "oneRound":"轮",
       "noMeta":"当前没有可施放的超魔变式，请核对准备、剩余法术位和动作。",
       "name":"底部战斗栏","theme":"界面主题","fantasy":"暗金奇幻","classic":"经典简约","legacy":"旧版过渡 · 羊皮纸",
-      "cursorPack":"光标包","cursorPackHint":"自动优先使用已启用的光标包。关闭后恢复内置光标设置。","cursorAuto":"自动","cursorOff":"关闭",
+      "cursorPack":"光标包","cursorPackHint":"自动优先使用可用的光标包；没有可用包时，暗金奇幻主题沿用其光标设置。关闭后停用所有自定义光标，恢复原生指针。","cursorAuto":"自动","cursorOff":"关闭",
       "themeHint":"旧版过渡主题将角色卡分为七页。习惯只用角色卡？可关闭「底部战斗栏」（nativeHUD）。",
       "fold":"收起战斗栏","expand":"展开战斗栏","sheet":"打开角色卡","round":"轮","selected":"已选中","request":"申请","preview":"仅预览 · 由 GM 结算",
       "attacks":"攻击","spells":"法术","items":"物品与能力","powers":"战术与资源",

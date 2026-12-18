@@ -1,162 +1,82 @@
-# PF1 Reborn (`v1.4.9`)
+# PF1 Reborn · v1.5.0 Full Rules Baseline Candidate
 
-[简体中文](README.md) | **English**
+[简体中文](README.md) · **English** · [Candidate notes](RELEASE_NOTES_v1.5.0.md)
 
-**PF1 Reborn** is a native **Pathfinder 1e** game system rewritten from the ground up for **Foundry VTT v14** (verified on `14.360`). Designed to **reduce GM prep workload, speed up mid-to-high-level combat resolution, and keep every calculation explainable and undoable**, it ships with the complete Core Rulebook (CRB) structured catalog, pluggable sourcebook governance & Ban List, a GM Prep Toolkit (deferred encounter generator, paired stairs/portal Regions, interactive map grid calibrator), an original dark-gold fantasy UI with a bottom combat HUD, lossless legacy world & offline adventure migration with categorized media storage, and a native multi-language Babele integrator — with **zero mandatory third-party module dependencies**.
+**Not yet released.** PF1 Reborn is an independent Pathfinder 1e system for Foundry VTT v14. No third-party module is required. “Full Rules Baseline” covers rules and features through P17C-2, not automatic resolution of every spell, feat or ruling.
 
-> **Feedback & Feature Requests**: International users are welcome to open **[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues)**; Chinese-speaking users can also submit feedback directly via the **[Tencent Docs Feedback Form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h)**.
-
-[**User & GM Guide**](docs/USER_GUIDE.en.md) · [**操作指南（中文）**](docs/USER_GUIDE.md) · [Release Notes (`v1.4.9`)](RELEASE_NOTES_v1.4.9.md) · [Roadmap](ROADMAP.md) · [Offline World / Adventure Import Guide](docs/p9-world-import-cli.md) · [Sample Content Pack](integrations/pf1-reborn-sample-pack/README.md) · [License (`GPL-3.0`)](LICENSE) · [OGL v1.0a & Paizo CUP Notice](OGL-1.0a.txt) · [Optional MCP Bridge Adapter](integrations/foundry-mcp-bridge/README.md)
-
----
-
-## Key Features
-
-### 1. Complete Core Rulebook (CRB) Catalog & Pluggable Content Governance (`P10`)
-All mechanical statistics and class spell levels are verified against [Archives of Nethys (AoN)](https://aonprd.com/), using OGL-safe public naming with zero proprietary Product Identity prose across three ready-to-use compendium packs (**1,304** structured entries / **1,308** total documents), with unified `sourceBook` tags on every item and creature:
-
-| Pack / Category | Included Content & Scale |
+| What do you need? | Start here |
 |---|---|
-| **Races & Classes** | All **7** core races and all **11** core classes (220 bilingual level 1–20 progression entries + 127 class & branch resource pool definitions, plus 1 Magus pool sample) |
-| **Skills & Traits** | All **35** native skills + **57** dynamic Craft / Perform / Profession sub-skill branches (**92** total); **40** Basic Traits across Combat, Faith, Magic, and Social + 1 regional sample (**41** total) |
-| **Feats** | All **176** official AoN CRB feats (49 General, 110 Combat, 9 Metamagic, 8 Item Creation), explicitly tagged with L1–L4 automation tiers |
-| **Equipment & Magic Items** | **320** items (82 weapons & ammo, 21 armor/shields/extras, 124 adventuring/alchemical/tool supplies, and 93 iconic magic items including 48 with automatic worn bonuses, same-type stacking, and slot limits) |
-| **Spells** | All **623** official AoN CRB level 0–9 spells (**1,455** bindings across the 7 core casting classes) + 33 frequently used supplemental spells (**656** spells total), tiered as L1 Auto / L2 Assist / L3 Record / L4 Manual |
-| **Size Pack** | *Enlarge Person* / *Reduce Person* spells and 4 helper size buffs, linked directly to the 9-step size engine (attack/AC, CMB/CMD, weapon damage dice scaling, and reach) |
-
-- **GM Sourcebook Toggles & Ban List**: From **Compendiums → Sourcebooks & Content Governance**, the designated GM can disable entire sourcebooks or content packs, or ban individual items/spells/feats/actors with a public reason. Players can still read greyed-out restricted entries and reasons, but cannot add, learn, or prepare them; existing owned entries stay intact, and the GM can grant single-item exceptions with an audit reason (stored on the document, never synced into shared presets).
-- **Pluggable External Content Pack Contract**: Standard installs require zero extra modules; standalone data-only book modules can follow the [`integrations/pf1-reborn-sample-pack/`](integrations/pf1-reborn-sample-pack/README.md) template (uninstalling a pack preserves already-imported world documents).
-
-### 2. High-Automation Combat Engine with GM Adjudication & Full Undo
-- **One-Click Dual Resolution Modes**: World settings toggle between **Chat Card Confirmation** (default, with per-attack breakdown and post-roll overrides) and **Full Auto Pipeline**; each client also chooses Manual / Assisted / Auto workflow preferences.
-- **Deep PF1 Combat Coverage**: Standard / Move / Swift / Full-Round / Immediate action economy, 5-foot step exclusivity, AoO prompts, multi-weapon loadouts, full-attack summary cards, mixed damage components & dual-condition DR bypass, critical confirmation with post-roll per-hit overrides, 4 metamagic families, grapple / invisibility / delay & ready, auto-applied buffs/conditions on failed saves, and oversized weapon + size-change scaling.
-- **Native Foundry v14 Multi-Level Spatial Support**: Built on v14 `Scene Levels` and `Region` for cross-floor isolation, wall/door cover & line-of-effect prompts, difficult terrain, 10-ft reach, `Region` auras, and stairs / cross-scene portal transitions with interruption recovery.
-- **Safe Multiplayer Ledger & Reverse Undo**: Clients submit intents only; the designated online GM verifies permissions serially and commits atomically via `modifyBatch`. A restricted GM ledger records before/after states for step-by-step reverse undo, interrupted-write recovery, and conflict detection — preventing duplicate debits, unlinked token corruption, or leaking hidden stats to players.
-
-### 3. Three original themes and the combat dock
-- **Interface theme**: Gilded Fantasy (`fantasy`, default) and Classic (`classic`) keep the compact dashboard. Classic PF1 Parchment (`legacy`) adds seven PC tabs, a header theme picker and **Summary → Full form** for editing. All three share the same data, permissions and undo. Client presets include the choice and support rollback.
-- **Docked Bottom Combat HUD**: Left character nameplate (portrait, HP/temp HP bar, AC/Initiative badges, live status & spell duration timers), geometric action-economy pips (Standard / Move / Swift·Immediate / 5-ft Step / AoO), 4-tab action bar (Attacks & Full Attack, Spells by level, Consumables & Abilities, Tactical Toggles & Class Pools) with rich hover previews, and right-side turn controls & undo.
-- **Full Fallback**: One-click collapse or disable the HUD per client; PC sheets, single-page compact NPC sheets, the native combat tracker, and chat approvals continue working independently.
-
-### 4. GM Prep Toolkit (`P11`), Crafting Economy & No-Code House Rules
-- **Table tools**: Daily buff presets and batch undo, private item identification, sortable HUD tiles, local range rings, optional Fantasy cursors, effect bindings and non-blocking reaction reminders. See the [guide](docs/USER_GUIDE.en.md#65-daily-buffs-and-identification).
-- **Chronicle (off by default)**: The designated GM can record selected events, add chapters and notes, and export by game time, local date/time or chapter from Journals. All GM speech (including whispers) and player roleplay are separate opt-ins. Public exports exclude private records; keep full backups private.
-- **Virtual shops**: Choose one of eight settlement presets in Actors. Filter by enabled sources, category, price and caster level without filling a merchant's inventory. Players inquire, buy or sell from a PC sheet. The designated GM confirms transactions and can reverse limited stock, payment and delivery together. Physical shops and loot stay separate.
-- **GM Prep Toolkit (**Scenes → GM Prep Toolkit**, toggleable in World Settings)**:
-  - **Deferred-Commit Random Encounter Generator**: Draft encounters by party APL, AoN XP budget tables, filtered enemy pools (automatically honoring Ban Lists & disabled sourcebooks), darkness/difficult terrain, and per-encounter treasure tables; preview, reroll, and save presets with zero world writes until you click **Deploy Encounter** (supports scene cloning or reusing an inactive scene, plus post-loot batch cleanup & undo).
-  - **One-Click Paired Stairs & Cross-Scene Portal `Region`s**: Create linked two-way trigger zones with safe adjacent landing squares across floors or scenes, with atomic pair undo.
-  - **Interactive Map Grid Calibrator (`3×3` / `5×5` / custom cells)**: Accessible from the Prep Toolkit, Scene Configuration, and Migration Preflight; drag a reference box, fine-tune with arrow keys, optionally scale canvas dimensions for fractional grid sizes (source image untouched), and shift existing walls, lights, and tokens with snapshot undo.
-- **Bilingual SBC Importer & Compact NPC Sheet**: Paste English or Chinese statblocks to highlight missing or ambiguous fields and generate combat-ready single-page NPC sheets (multi-attacks, DR, resistances, and spell-like abilities).
-- **Quick-Craft Workbench**: One-page builder for custom abilities, breath weapons, SLAs, or wondrous items with optional save-failure conditions.
-- **Magic Crafting & Native Shops**: Unified pricing for new crafting and enhancement upgrades, crafting queues with cancel/undo semantics, potion / scroll / wand combat consumption & undo, concurrency-safe native shops (anti-oversell), and even loot splitting.
-- **No-Code House Rules & Open `api.v1`**: Per-field GM overrides (delta or fixed value with one-click reset), declarative allowlisted Rule Elements, controlled rule Providers, 7 permission-filtered read-only lifecycle Hooks, and read-only summary/search APIs.
-- **World Time & Cross-World Sync**: Selective GM world-time advancement (out-of-combat buff expiration, summon cleanup, crafting progress) and cross-world preset sync via shared presets or JSON export/import with rollback (includes governance rules, excludes per-document exception reasons).
-
-### 5. Native Multi-Language Babele Integrator (No External Localization Mod Required)
-- Built-in English and Simplified Chinese UI; import community Babele translation packs (`.json` or `.zip`) directly from the Compendium sidebar (**Integrate Translation Pack**) into per-language display slots (`cn`, `zh-TW`, `ja`, etc.).
-- Matches entries across `contentId` → legacy ID → English name → OGL public alias / hash without ever altering mechanical numbers; preserves existing translations across system upgrades and supports incremental refreshes when community packs update. Each client chooses its own Content Language independently of Foundry's UI language.
-
-### 6. Legacy migration and cross-system adventure imports
-- **Live Legacy World Migration (Foundry `13.351` / PF1 `11.11` → v14)**: The companion **`pf1-reborn-export` `v1.4.9`** module supports **Mode A** (lightweight structure ZIP + media manifest for manual relative-path copy on large servers) and **Mode B** (bundled avatars/tokens/media up to 30 MiB per file / 85 MiB total), preserving prototype tokens, scene tiles, navigation bar visibility, journal pages, and optional passphrase-encrypted whisper archives without touching source files or injecting hidden adjustments.
-- **Offline worlds and adventures (Foundry v9–v14)**: The designated GM can import maps, levels, static Regions, journals, tokens, tables, playlists and folders from PF2e, 5e, 3.5e and other systems. Confirm cross-system mode and choose a PF1 NPC or a placeholder. No foreign combat values, macros or Region behaviors are activated. Matching a compendium NPC creates a local copy; reimporting individual items does not change that copy.
-  - **v9–v10 NeDB**: Drop small ZIPs directly into **Actors → Import adventure**.
-  - **v11–v14 LevelDB**: Run `npm run convert:world` first. If metadata is incomplete, use `--core-version` with the actual major version. A manual choice must match the database format.
-  - Hex and gridless maps retain their grid by default. To use a tactical map, choose 5 ft squares and open **Align 5 ft grid** from the report. Pixel positions are preserved.
-- **Categorized Media Storage & Smart FilePicker Defaults**: Mode B bundled media and CLI `--copy-media` assets are SHA-256 deduplicated and organized into `Data/pf1-reborn-media/{actors,tokens,scenes,items,journals,audio}/`. Opening Foundry's native FilePicker on empty/default actor portraits, prototype tokens, items, or scene backgrounds automatically defaults to the matching category folder (falling back cleanly if unavailable).
-
----
+| Players & GMs: build a character or run a game | [Installation](#installation) · [Quick start](#quick-start) · [Player & GM guide](docs/USER_GUIDE.en.md) · [中文手册](docs/USER_GUIDE.md) |
+| GMs: migrate a world or adventure | [Choose an import path](#migration-and-review) · [Offline CLI guide](docs/p9-world-import-cli.md) · [Import matrix](docs/archive/p9-matrix-acceptance.md) |
+| Quick reference & development | [Feature index](docs/FEATURE_INDEX.md) · [Modding guide](docs/MODDING.en.md) · [中文开发手册](docs/MODDING.md) · [Sample content pack](integrations/pf1-reborn-sample-pack/README.md) |
+| Roadmap & review records | [Roadmap](ROADMAP.md) · [Review ledger](docs/review-ledger.md) · [Milestone archive](docs/archive/) · [Past release notes](docs/releases/) |
 
 ## Installation
 
-> **Important**: Always test in a **fresh, isolated Foundry VTT v14 world**. Never change the system ID of an active legacy campaign in place, and back up your Foundry User Data directory before migrating.
+Back up your user data and start in a **fresh, isolated v14 world**. Never change a live campaign's system ID in place. The system manifest lists Foundry `14.360` as verified.
 
-### Option A: Foundry Manifest URL (Recommended)
-- **Core System (Foundry VTT v14, verified `14.360`)**: In Foundry `Game Systems` → `Install System`, paste:
-  ```text
-  https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json
-  ```
-- **Legacy Read-Only Migration Exporter (Optional, Foundry VTT `13.351` + PF1 `11.11` copies only)**: In `Add-on Modules` → `Install Module`, paste:
-  ```text
-  https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json
-  ```
+**Trying a candidate build:** Once you have the corresponding ZIPs, stop Foundry and extract them so the manifests appear at the paths below, without an extra directory level. Restart Foundry and create a world using **PF1 Reborn**.
 
-### Option B: Manual Offline ZIP Install
-1. Stop your target Foundry instance.
-2. Extract `pf1-reborn.zip` into your v14 User Data `Data/systems/` directory so `Data/systems/pf1-reborn/system.json` exists.
-3. *(Optional, for v13 migration)* Extract `pf1-reborn-export.zip` into your v13 User Data `Data/modules/` directory so `Data/modules/pf1-reborn-export/module.json` exists.
-4. Restart Foundry and create a new v14 world using **PF1 Reborn**.
+| Package | Expected manifest after extraction |
+|---|---|
+| `pf1-reborn.zip` (v14 system) | `Data/systems/pf1-reborn/system.json` |
+| `pf1-reborn-creatures-core.zip` (optional; enable in the v14 world) | `Data/modules/pf1-reborn-creatures-core/module.json` |
+| `pf1-reborn-export.zip` (optional; isolated legacy copy only) | `Data/modules/pf1-reborn-export/module.json` |
 
----
+**Installing a public release:** Paste the [system manifest URL](https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json) into **Game Systems → Install System**. For the legacy exporter, use **Add-on Modules → Install Module** and the [module manifest URL](https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json). `latest` points to a published release, **not this candidate**.
 
-## Quick Start
+## Quick start
 
-### Step 1: Initial World Setup
-1. Open **System Settings** and **designate one online GM** responsible for automated ledger commits (keep only one active GM committing client at a time).
-2. Choose the world's settlement mode (**Chat Card Confirmation** by default, or **Full Auto**). Each player and GM can select a theme and content language independently. Turn off **Combat dock** (`nativeHUD`) to play from the sheet.
+1. **GM setup:** Designate one online full GM in World Settings to handle approvals and multiplayer writes. Combat defaults to **Confirm in chat**; automatic resolution is optional. Each player can choose Gilded Fantasy, Classic or Classic PF1 Parchment and turn off the combat dock.
+2. **Build and review:** Start with **Actors → Create level 1 character**, or drag in compendium entries. Preview ability scores, skill points, feats and spells when leveling up. Choose milestones or XP. Players can audit their own sheets; the GM can review the party. Hover over or focus a value for its breakdown. Imported totals don't acquire invented sources.
+3. **Prepare:** Open the GM Prep Toolkit in Scenes to preview encounters, pair stairs or portals, or align a grid. Paste an English or Chinese NPC statblock and review missing fields before creation. Bind hazards to Regions and distribute coins and gear from loot containers.
+4. **Fight:** Add tokens to combat, roll initiative and check that turn tracking is on. Select targets and use the sheet, dock or custom action bars to attack, cast or use items. Review hits, damage reduction, resistances and saves in chat. The GM adjudicates uncertain cases.
+5. **Before ending combat**, resolve open entries and undo eligible actions from newest to oldest if necessary. Only full GMs can access the **last 20 archived encounter reports**. These are for review and handoff; **you cannot undo actions after combat ends**.
 
-### Step 2: Build Characters, Import Monsters & Run Combat
-- **Audit Sheet** checks an owned character. The designated GM can **Audit Party** in Actors. Filter character creation, level-up and sheet searches by prerequisites, or expand a dependency chain. World checks default to warnings; strict mode is optional.
-- **Characters**: Click **Create Level 1 Character** in the Actors sidebar for derived characters, or freely drag and drop races, classes, traits, skill branches, feats, gear, and spells from `Reborn · Character & Gear`, `Reborn · Spells`, and `Reborn · Size`. Prerequisite conflicts can be overridden by the designated GM with an audit reason.
-- **Monsters**: Click **Import NPC Statblock** in the Actors sidebar, paste an English or Chinese statblock, review highlighted fields, and drop the generated single-page compact NPC onto the canvas.
-- **Combat**: Add tokens to an encounter, roll initiative, and click **Enable Encounter Action Bar** in the Combat Tracker. Target enemies and trigger attacks, spells, consumables, or tactical toggles from the bottom HUD, character sheet, or action bar; every committed action can be undone in reverse order.
+| Default shortcut | Action |
+|---|---|
+| `Ctrl+Space` | Search accessible entries in either language. Open details or drag results to a compatible sheet or action bar. |
+| `Alt+B` | Open Quartermaster. Select attending characters and a party stash before handling distribution, group purchases, commissions or loads. |
+| `Alt+C` / `Alt+L` / `Alt+E` | Open current sheet / toggle action bar lock / end current turn |
 
-### Step 3: Import Community Translations (Optional)
-1. As the designated GM, open the Compendium sidebar and click **Integrate Translation Pack**, then select a community Babele `.json` or `.zip` archive and target language code.
-2. Review match counts, sanitization notices, and missing keys before merging. You can export the cleaned bundle or share it across worlds via **Cross-World Presets**.
+**Multiplayer writes** use a restricted ledger in two phases. The designated GM validates and reserves the operation, then writes and reads back each change before closing the entry. If a step fails, the system can reverse verified changes. Receipts allow interrupted undo to resume. If a conflict appears, compare current values with the ledger rather than resubmitting. Without the designated GM online, manual rolls and edits remain subject to normal permissions.
 
-### Step 4: Migrate Legacy Worlds or Offline World / Adventure Packs (Optional)
-- **Path 1: Live Foundry `13.351` + PF1 `11.11` World (Recommended for live derived stats)**
-  1. In an isolated copy of the legacy world, enable `PF1 Reborn · Migration Export` (`v1.4.9`), click **Export ZIP** in the Actors sidebar, and pick **Mode A** or **Mode B**. Whispers require secondary confirmation and **plaintext source ZIPs must never be shared**.
-  2. In a blank v14 world, click **Import adventure** in the Actors sidebar, run preflight checks, import in batches, and review the reconciliation report (standard media checksums work over LAN HTTP; whisper archive encryption/unlock still requires HTTPS or `localhost`).
-- **Path 2: Offline Worlds & `Adventure` Module Packs (Foundry v9–v14)**
-  1. **FVTT v9–v10 NeDB (`.db`)**: Drag a stopped-world backup `.zip` directly into v14's **Import adventure** wizard and run **Preflight Only** first.
-  2. **FVTT v11–v14 LevelDB Worlds or `Adventure` Packs**: Run the offline converter from the repository root (pass `--media` or `--copy-media` only for assets you have rights to move):
-     ```bash
-     npm run convert:world -- "/path/to/source.zip" -o "/path/to/transfer.zip" --media
-     npm run convert:world -- "/path/to/source-directory" -o "/path/to/no-media.zip"
-     npm run convert:world -- "/path/to/backup/Data/worlds/example" -o "/path/to/transfer.zip" --copy-media "/path/to/new/Data"
-     ```
-     Then import `transfer.zip` via **Import adventure**. Check missing PF1 derived values and complete foreign placeholder stats by hand or via SBC before combat. See [`docs/p9-world-import-cli.md`](docs/p9-world-import-cli.md) for full details.
+## Rules and content
 
----
+The built-in catalog has **1,304 entries in seven categories, including retained extras**: 7 races, 12 classes (11 core classes and a Magus template), 41 traits, 92 skills and specialties, 176 feats, 320 equipment entries and 656 spells. Four additional size buffs bring the three compendiums to **1,308 documents**.
 
-## Optional External Integration: `foundry-mcp-bridge` Adapter
+| Spell scope | Spells | Class/level bindings | L1 Auto | L2 Assist | L3 Record | L4 Manual |
+|---|---:|---:|---:|---:|---:|---:|
+| Entire catalog, including 33 extras | 656 | 1,542 | 50 | 362 | 111 | 133 |
+| Core Rulebook (CRB) subset | 623 | 1,455 | 44 | 337 | 109 | 133 |
 
-[`integrations/foundry-mcp-bridge/`](integrations/foundry-mcp-bridge/README.md) provides a standalone, checksum-verified, reversible installer for `foundry-mcp-bridge` `0.8.4`:
-- **Never bundled over third-party modules**: Maintained separately via Node.js `check` / `install` / `restore` commands on an isolated copy.
-- **Strict Permission & Approval Boundaries**: All 6 routes (`get-character`, `search-character-items`, `get-character-entity`, `list-creatures-by-criteria`, `search-compendium`, `use-item`) read and request strictly through `game.system.api.v1`; `use-item` only queues a pending GM request and never bypasses GM approval.
+A spell can appear on several class lists at different levels. Automatic mode doesn't turn L3 or L4 into automatic rulings. The summoning and transformation workbench handles modeled effects. The **173 OGL creatures** come from the separate, optional **Core Creatures** module, not the system or the seven-category catalog.
 
-See [`integrations/foundry-mcp-bridge/README.md`](integrations/foundry-mcp-bridge/README.md) for usage and compatibility notes.
+- **Sources and languages:** GMs can restrict books, packs or individual entries and document exceptions. In Compendiums, use **Integrate Translation Pack** to preview and merge Babele `.json` or `.zip` files. Translations affect display, not mechanics.
+- **At the table:** Use daily buff presets, item identification, settlement shops, crafting, party checks, injury tracking and camping. Chronicle is off by default. Speech recording requires separate opt-ins. Review exports before sharing and keep full backups GM-only.
 
----
+## Migration and review
 
-## Building from Source (Developers)
+| Source | Recommended path |
+|---|---|
+| A working Foundry `13.351` + PF1 `11.11` world | Enable the read-only exporter on an **isolated copy**. Export a ZIP from Actors to capture live derived values. |
+| Small v9–v10 NeDB ZIP from a stopped world | Open the ZIP directly in the v14 import wizard for preflight. |
+| v11–v14 LevelDB world or Adventure pack | Convert a complete offline backup with the [CLI](docs/p9-world-import-cli.md), e.g. `npm run convert:world -- source.zip -o transfer.zip`. |
 
-Requires **Node.js `>= 22.12`** and the `zip` CLI tool:
+1. **Choose how to move media.** Mode A provides structure and a manifest; copy files manually at their original relative paths. Mode B bundles eligible media, up to 30 MiB per file and 85 MiB per volume. For offline conversion use `--media`, or `--copy-media` on Linux with an extracted backup. Only move assets you have permission to use.
+2. **Preflight before writing.** In a blank v14 world open **Actors → Import adventure**. Select all volumes from one export in order, main ZIP first. Review mappings and conflicts, try a small batch, then reconcile the report, maps, references, HP and Hit Dice (HD). Reaching 100% doesn't mean every write succeeded.
+3. **Check missing data.** Cross-system imports bring over supported scenes, tokens, journals and other adventure material. They neither translate foreign combat stats nor run old macros or Region behaviors. Match PF1 NPCs or complete placeholders. Offline PF1 data can also lack derived values. Confirm HD before resting a manually entered character.
 
-```bash
-npm ci
-npm run validate:content   # Validate all 1,304 catalog items, AoN fingerprints & PI gate
-npm test                   # Run the full automated test suite
-npm run convert:world -- "/path/to/source.zip" -o "/path/to/transfer.zip"  # Optional offline v9–v14 converter
-npm run package            # Validate, typecheck, build both packages, test & create dist/*.zip
-```
+**Privacy:** If you opt into exporting whispers and blind rolls, the source ZIP contains plaintext. The target's private archive requires HTTPS or `localhost` and a passphrase of at least 12 characters. Keep migration packages, media manifests and full reports private.
 
-Build outputs are written to `dist/pf1-reborn.zip` (v14 core system) and `dist/pf1-reborn-export.zip` (v13 read-only exporter).
+**Evidence:** The [import matrix](docs/archive/p9-matrix-acceptance.md) covers **12 synthetic worlds** across six input formats, Foundry v9–v14. Real data passed for five generations. The real v12 sample was rejected because its database manifests were incomplete; it does not count as a success.
 
----
+## Building from source
 
-## Known Limitations
+Use Node.js `>=22.12` and the `zip` CLI. From the repository root, run `npm ci`, then `npm run package` to validate, build, test and package the system, exporter and standalone modules under `dist/`. For catalog checks alone, use `npm run validate:content` and `npm run validate:creatures`. For extensions, start with `game.system.api.v1` in the [modding guide](docs/MODDING.en.md).
 
-- **Designated Online GM**: Automated multiplayer ledger commits and player request approvals require one designated online GM; manual rolls and permissioned edits remain available when no GM is online.
-- **Honest Automation Tiers**: All 623 CRB spells and 176 feats are cataloged, with subjective illusions, full polymorph replacements, freeform shaping, and complex area selections kept at L3 (Record) or L4 (GM Adjudication) rather than faking automation.
-- **Viewport & Platform Scope**: The bottom HUD targets desktop browsers (verified at `1440×900` and `1024×768`); mobile/touch layouts are not guaranteed. All third-party integrations provide native fallbacks when not installed.
-- See the [v9–v14 import matrix](docs/p9-matrix-acceptance.md), [roadmap](ROADMAP.md) and [release notes](RELEASE_NOTES_v1.4.9.md) for tested paths and limitations.
+## Feedback and licensing
 
----
+[GitHub Issues](https://github.com/w923239725/PF1-Reborn-v14/issues) · [Tencent Docs feedback form (QQ login, no GitHub account required)](https://docs.qq.com/smartsheet/form/bcRABHWtnxwz%2Ft00i2h%2Fv97z9U?tab=t00i2h). Include versions, reproduction steps and a redacted account of what happened.
 
-## Licensing & Compliance
-
-- **Software Source Code, Styles, Templates & Original UI Assets**: Licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [`LICENSE`](LICENSE).
-- **Mechanical Game Data (Open Game Content)**: Structured Pathfinder 1e mechanical rules data in compendiums and catalogs is distributed under the **Open Game License Version 1.0a** — see [`OGL-1.0a.txt`](OGL-1.0a.txt) (including full Section 15 Copyright Notices, Product Identity exclusions, and the Paizo Community Use Policy notice).
-- **Third-Party Runtime Dependencies**: Packaged automatically in `THIRD-PARTY.txt` inside release ZIPs (`fflate`, `zod`, `@noble/hashes`, `parse5`, and `entities` for the core system; `fflate`, `zod`, and `@noble/hashes` for the exporter).
+Source code, styles, templates and original UI assets use [GPL-3.0-or-later](LICENSE). Mechanical data designated as Open Game Content uses the [Open Game License v1.0a](OGL-1.0a.txt). See Section 15, the Product Identity exclusions and the Paizo Community Use Policy notice. This independent, non-commercial project is not published, endorsed or specifically approved by Paizo. The system and exporter include runtime dependency notices in `THIRD-PARTY.txt`.

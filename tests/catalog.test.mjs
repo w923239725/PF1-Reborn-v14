@@ -8,7 +8,7 @@ import { binding } from "../src/spells/schema";
 
 const books = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "wizard"];
 const spontaneous = new Set(["bard", "sorcerer"]);
-const approved = readFileSync(new URL("../docs/m2-spell-candidates.md", import.meta.url), "utf8")
+const approved = readFileSync(new URL("../docs/archive/m2-spell-candidates.md", import.meta.url), "utf8")
   .split(/\r?\n/)
   .filter(line => line.startsWith("| `"))
   .map(line => {
