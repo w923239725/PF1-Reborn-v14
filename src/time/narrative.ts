@@ -48,6 +48,7 @@ export async function setTimeMode(next:TimeMode) {
 
 // Foundry advances combat rounds independently.
 async function move(from:number,to:number) {
+  guard();
   if (!Number.isSafeInteger(from) || from<0 || !Number.isSafeInteger(to) || to<0 || to>1e12 || from===to)
     throw new LabError("InvalidNumber");
   const delta=to-from,nonce=foundry.utils.randomID(),epoch=writerEpoch();
@@ -57,7 +58,6 @@ async function move(from:number,to:number) {
   });
   try {await game.time.advance(delta,{rebornClock:true,campMarker:nonce});}
   finally {Hooks.off("updateWorldTime",hook);}
-  guard();
   if (!proof || proof!==clockRevision() || epoch!==writerEpoch() || game.time.worldTime!==to) throw new LabError("Uncertain");
   elapsed(delta);
   return proof;

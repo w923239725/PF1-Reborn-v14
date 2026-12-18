@@ -65,6 +65,34 @@ it("defaults to frozen narrative time, leaves rounds to Foundry and reverses onl
   expect(observer).toHaveBeenCalledTimes(3);
   await expect(narrative("undo")).rejects.toThrow("Conflict");
 });
+it.each(["combat","strict"])("R3-M2 trusts a proved advance and its undo when %s starts just after either commit",async kind=>{
+  const {time,scene,settings}=fixture(),from=time.worldTime;
+  await narrative({phase:"night"});
+  const advance=time.advance.getMockImplementation();
+  time.advance.mockImplementation(async(...args)=>{
+    await advance(...args);
+    if(kind==="combat")game.combats=[{started:true}];
+    else settings.timeMode="strict";
+  });
+  const resume=()=>{game.combats=[];settings.timeMode="narrative";};
+  await narrative("explore");
+  expect(time.worldTime).toBe(from+600);
+  expect(scene.environment.darknessLevel).toBe(.05);
+  await expect(narrative("undo")).rejects.toThrow("Blocked");
+  resume();
+  await narrative("undo");
+  expect(time.worldTime).toBe(from);
+  expect(scene.environment.darknessLevel).toBe(.9);
+  expect(scene.getFlag()?.key).toBe("night");
+  resume();
+  await expect(narrative("undo")).rejects.toThrow("Conflict");
+  expect(time.advance).toHaveBeenCalledTimes(2);
+});
+it("R3-M2 still rejects a clock write without the matching proof",async()=>{
+  const {time}=fixture(),advance=time.advance.getMockImplementation();
+  time.advance.mockImplementationOnce(delta=>advance(delta,{campMarker:"different"}));
+  await expect(narrative("explore")).rejects.toThrow("Uncertain");
+});
 it("M7 clears an expired period override on skip and restores the exact light and label on undo",async()=>{
   const {time,scene}=fixture();
   await narrative({phase:"night"});

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { chronicleReview } from "../chronicle/service";
-import { cardRecords, combatPrivate, ledger, opsRecord, pruneCombatPrivate } from "../economy/ledger";
+import { cardRecords, combatPrivate, ledger, opsRecord, pruneCombatPrivate, type Entry } from "../economy/ledger";
 import { requireDirector, report, scope, writerEpoch } from "./authority";
 import type { Combat, Event } from "./battle-state";
 import { cardRecordKeys, progress, readRecord, terminalRecord, type CardEvent } from "./card-record";
@@ -318,6 +318,13 @@ export async function handoffCombat() {
   return result;
 }
 
+export function economicStepState(row:Pick<Entry,"phase"|"cursor"|"rollbackLimit"|"uncertainStep">,index:number) {
+  const reversing=row.phase==="undoing";
+  if (index===row.uncertainStep || index===(reversing?row.cursor-1:row.cursor)) return "unknown";
+  if (index<row.cursor) return "written";
+  return reversing && (row.rollbackLimit===undefined || index<row.rollbackLimit)?"reversed":"unwritten";
+}
+
 let openWindow:{check:()=>boolean;close:()=>void}|undefined;
 let installed=false;
 
@@ -505,9 +512,8 @@ function mount(root:HTMLElement,signal:AbortSignal,check:()=>boolean,authorize:(
     await inspect(say("未完成经济流水（游标不是下一步落盘证明）","Interrupted economic ledger (cursor does not prove the next step)"),async()=>{
       const rows=await ledger();
       return rows.filter(r=>r.phase==="applying" || r.phase==="undoing").map(r=>{
-        const boundary=r.phase==="applying"?r.cursor:r.cursor-1;
         return `${r.id} · GM ${r.gm} · ${r.phase} · ${r.steps.map((s,i)=>
-          `#${i+1} ${s.kind}/${s.actor}: ${state(i===boundary?"unknown":i<r.cursor?"written":r.phase==="undoing"?"reversed":"unwritten")}`).join(", ")}`;
+          `#${i+1} ${s.kind}/${s.actor}: ${state(economicStepState(r,i))}`).join(", ")}`;
       });
     });
     if (!check()) return;

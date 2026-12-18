@@ -445,6 +445,29 @@ it("does not mistake an unrelated matching value for an interrupted debit",async
   expect(total(buyer.system.wallet)).toBe(999877);
 });
 
+it.each([1,0])("R3-H1 refuses to close a rollback when the in-flight credit arrives at cursor %i",async cursor=>{
+  const {buyer,other,balances,doc,latest}=fixture(),before=balances();
+  const write=other.update.getMockImplementation(),persist=doc.update.getMockImplementation();
+  let delayed;
+  other.update.mockImplementationOnce(async data=>{delayed=data;throw Error("timeout");});
+  await expect(commit("trade",undefined,()=>pay(buyer,other,1))).rejects.toThrow("timeout");
+  const interrupted=await latest();
+  expect(interrupted).toMatchObject({phase:"applying",cursor:1});
+  doc.update.mockImplementation(async patch=>{
+    const saved=await persist(patch),row=Object.values(patch)[0].at(-1);
+    if (row.phase==="undoing" && row.cursor===cursor && delayed) {
+      await write(delayed);
+      delayed=undefined;
+    }
+    return saved;
+  });
+  await expect(undo(interrupted.id)).rejects.toThrow("Conflict");
+  expect(balances().slice(0,2)).toEqual([before[0],before[1]+1]);
+  expect(await latest()).toMatchObject({phase:"undoing",cursor:0,rollbackLimit:1});
+  await expect(undo(interrupted.id)).rejects.toThrow("Conflict");
+  await expect(commit("trade",undefined,()=>pay(buyer,other,1))).rejects.toThrow("Pending");
+  expect(buyer.update).toHaveBeenCalledTimes(2);
+});
 it("recovers the marked write if the connection is lost before the cursor is advanced",async()=>{
   const {buyer,other,latest,balances,doc}=fixture();
   const before=balances();

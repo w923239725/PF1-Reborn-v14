@@ -115,7 +115,7 @@ it("accepts a 1.4.47 single ZIP without new fields, but not an old header on a n
   const {get,doc}=await mapping(restored);
   expect(doc(get("Actor")).system).toMatchObject({hp:{value:8,max:12},nonlethal:9,loadout:{bab:4},npcScores:{str:16}});
 });
-it.each(["1.4.50","1.4.51","1.4.52","1.5.0","1.5.1","1.5.2","1.5.3","1.5.4","1.5.5","1.5.6"])("keeps %s unresolved limits manual without accepting that field from a pre-cap exporter",async exporter=>{
+it.each(["1.4.50","1.4.51","1.4.52","1.5.0","1.5.1","1.5.2","1.5.3","1.5.4","1.5.5","1.5.6","1.5.7"])("keeps %s unresolved limits manual without accepting that field from a pre-cap exporter",async exporter=>{
   const t=await fixture(true,0,undefined,undefined,a=>{
     a.items.find(i=>i.name==="Bomb").system.uses={maxFormula:"4+4",value:4,per:"day"};
   });

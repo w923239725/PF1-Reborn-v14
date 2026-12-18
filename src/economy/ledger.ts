@@ -59,7 +59,7 @@ export interface Entry {
   reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
   version?:1;
-  phase:"applying"|"done"|"undoing"|"undone";cursor:number;rollbackLimit?:number;
+  phase:"applying"|"done"|"undoing"|"undone";cursor:number;rollbackLimit?:number;uncertainStep?:number;
 }
 export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"> & {deal?:Deal;validateStep?:(cursor?:number)=>void};
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
@@ -943,6 +943,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
         confirmedPrefix=undefined;
         await apply(e,index,false);
         e.cursor++;
+        confirmedPrefix=e.cursor;
         await persist(doc,log);
       }
       validate();
@@ -950,14 +951,18 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (confirmedPrefix!==undefined || domain==="xp" || domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
-          splitConflict || e.job?.funding || e.steps.some(s=>s.kind==="packing")) {
+      const compensate=domain==="xp" || domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" ||
+        domain==="quarter" || splitConflict || e.job?.funding || e.steps.some(s=>s.kind==="packing");
+      if (confirmedPrefix!==undefined || compensate) {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);
           if (stored?.phase==="done" && equal(stored,completed)) return;
           if (stored?.phase!=="applying") throw fail();
-          await undoInTurn(e.id,confirmedPrefix);
+          // If the cursor itself was never saved, reconcile the dispatched step
+          // at the stored cursor, not the untouched step after it.
+          const behind=compensate && stored.cursor+1===confirmedPrefix && stored.gm===game.user.id;
+          await undoInTurn(e.id,behind?undefined:confirmedPrefix);
         }
         catch (recovery) {
           console.warn("Reborn | Batch recovery required",recovery);
@@ -1012,6 +1017,7 @@ async function undoInTurn(id:string,confirmedPrefix?:number) {
     if (confirmedPrefix===0) {
       e.phase="undone";
       await persist(doc,log);
+      await deliverReversal(doc,log,e);
       return;
     }
     const domain=e.purpose??(e.job?"craft":"trade");
@@ -1020,7 +1026,11 @@ async function undoInTurn(id:string,confirmedPrefix?:number) {
     if (e.phase==="applying" && confirmedPrefix===undefined && n<e.steps.length) {
       // Only the next step can be in flight. Do not guess if neither image matches.
       if (landed(e,n,false)) n++;
-      else verify(e.steps[n],false);
+      else {
+        verify(e.steps[n],false);
+        // Keep the dispatch under observation even if the GM resumes this rollback later.
+        e.uncertainStep=n;
+      }
     }
     const limit=e.phase==="applying"?n:e.phase==="undoing"?e.rollbackLimit??e.steps.length:e.steps.length;
     if (!Number.isSafeInteger(n) || !Number.isSafeInteger(limit) || n<0 || n>limit || limit>e.steps.length) throw fail();
@@ -1047,6 +1057,12 @@ async function undoInTurn(id:string,confirmedPrefix?:number) {
       await persist(doc,log);
     }
     for (const s of affected) verify(s,false);
+    const {uncertainStep}=e;
+    if (uncertainStep!==undefined) {
+      if (uncertainStep!==limit || uncertainStep>=e.steps.length || landed(e,uncertainStep,false)) throw fail();
+      verify(e.steps[uncertainStep],false);
+      delete e.uncertainStep;
+    }
     e.phase="undone";
     await persist(doc,log);
     economy(e);

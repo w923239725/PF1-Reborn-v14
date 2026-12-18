@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from "vitest";
-import {archiveExport,archiveInventory,cleanArchive,closeArchiveDraft,handoffCombat,initArchives,saveBattleArchive} from "../src/lab/archives";
+import {archiveExport,archiveInventory,cleanArchive,closeArchiveDraft,economicStepState,handoffCombat,initArchives,saveBattleArchive} from "../src/lab/archives";
 import {closeManually} from "../src/lab/battle-ledger";
 import {projected,receiptEvent,secure} from "../src/lab/private-events";
 import {digest} from "../src/lab/stamp";
@@ -258,6 +258,14 @@ it("checks original ownership and distinguishes private reservations, missing wr
   ]}]);
 });
 
+it("R3-L1 distinguishes a rolled-back prefix, an uncertain dispatch and untouched suffix in handoff",()=>{
+  const row={phase:"undoing",cursor:2,rollbackLimit:3};
+  const states=r=>[0,1,2,3,4].map(i=>economicStepState(r,i));
+  expect(states(row)).toEqual(["written","unknown","reversed","unwritten","unwritten"]);
+  expect(states({...row,uncertainStep:3})).toEqual(["written","unknown","reversed","unknown","unwritten"]);
+  expect(states({phase:"undoing",cursor:0})).toEqual(Array(5).fill("reversed"));
+  expect(states({phase:"applying",cursor:1})).toEqual(["written","unknown","unwritten","unwritten","unwritten"]);
+});
 it("does not fetch private records for an assistant and removes a stale journal button",async()=>{
   const {gm,pack}=fixture();
   gm.role=3;

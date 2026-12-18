@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.8** | **P18.5A-CoreUXAndData 特批定向补丁** | 按监督会话特批严格限定 `ledger.ts`、`narrative.ts` 与可选 `archives.ts` 闭环全部阻断项：`P18.5A-R3-H1`（`ledger.ts` 对已派发未确认步骤 `uncertainStep` 在标 `undone` 前复查 `!landed && verify`，延迟落地绝不误标已撤回且覆盖游标保存/未保存双恢复路径）、`P18.5A-R3-M1`（`ledger.ts` 游标保存前置 `confirmedPrefix = e.cursor` 防误探未派发下一步，`confirmedPrefix === 0` 提前返回前补调 `deliverReversal()` 防玩家端商店单滞留 `pending`）、`P18.5A-R3-M2`（`narrative.ts` `move()` 将 `guard()` 移至 `game.time.advance()` 之前，推进获确认后仅校验 `proof`/`worldTime`/`writerEpoch` 不再误抛 `Blocked`）及 `P18.5A-R3-L1`/`L3`（`archives.ts` 交接视图尊重 `r.rollbackLimit`、验收文案精确表述省略 `bindings` 内 `rank`）（新增 10 项回归） | 120 文件 / 3,999 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | 待独立审核 |
 | **v1.5.7** | **P18.5A-CoreUXAndData 复审补丁** | 闭环 `v1.5.6` 双盲复审全部 8 项及复核追加照明中断补偿：`P18.5A-R2-H1`～`H2`（`ledger.ts` 严格区分未执行首步失败直接释放预约与已落地前缀补偿，杜绝并发改动使账本卡死 `phase: "applying"`；`requireSafeSkip()` 纳入各场景非链接 NPC 棋子按 UUID 去重检查世界时间折磨/负级豁免）、`P18.5A-R2-M1`～`M4`（已死亡角色残留计时/折磨不再死锁扎营与叙事跳时、`narrative.ts` 跨方式推进后安全接管过期照明覆盖并在跳时/纯切时段/撤回三入口共用中断恢复逻辑、`requests.ts` 按边界隔离旧单并持久化防刷新复活且不误杀新单、`rules.ts`/`vitals.ts` 施加流血清除 `stable` 并维护流血不得稳定不变量）及 `P18.5A-R2-L1`～`L2`（`library.ts` 热门法术过滤与覆写回退、`table-depth.test.mjs` 递增 `modifiedTime` 成功写入与撤回回归）（新增 21 项回归） | 120 文件 / 3,989 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
 | **v1.5.6** | **P18.5A-CoreUXAndData 返工** | 闭环 `v1.5.5` 双盲审查全部 18 项（5 High + 8 Medium + 5 Low 及复核追加遭遇代次写失败修复）：`P18.5A-H1`～`H5`（死亡角色拦截生命直改与临时生命、先 `sealDeath()` 再判稳定且流血强制非稳、支持超上限回调；`steps.length === 0` 戏法/无限次能力不写空账目彻底解除撤回阻塞；脱战医疗术 `heal` 复用战内净化投影并可整体撤回；扎营对受影响非参与者同步执行 `requireSafeParty()` 并如实预览扣血；叙事跳时预检区间折磨/负级豁免与危险属性增益拦截防静默漏豁免）、`P18.5A-M1`～`M8`（手填技能 `manualRoll` 接入三态隔离并统一脱战检定口径、`ledger.ts` 将含 `care`/`ability` 的 `"routine"` 纳入 `requireDirector()` 与副 GM 隔离、`woundMode(a)` 严格白名单过滤非生物、探索与职业池请求绑定遭遇代次并修复写失败防拒、`settleHealth()` 写前复核完整初始 `revision`、缺 `flatManeuver` 失敏战技抛 `MissingDefense`、纯切时段覆盖随跳时解除且撤回对称恢复暗度、旧资料库按过滤后绑定排序）及 `P18.5A-L1`～`L5`（新增 39 项回归及 14.360 无头双端复验） | 120 文件 / 3,968 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
 | **v1.5.5** | **P18.5A-CoreUXAndData** | `P18.5-UIReborn` 第一段交互规则与数据底座（内部 `v1.5.5`）：① 脱战自由探索模式三态重构（脱战自由探索［默认，不卡回合动作经济，开放脱战施法/吃药/魔杖卷轴/职业能力/自由检定］、战内本人回合、战内等待他人回合）；② PC 自主权限与面板拆分（PC 开放 1 级建卡向导默认自动核验落地、禁用/特批或 GM 开关转批复；拆分全队点名 GM 监控与 PC 可发起「扎营/长休」申请面板；新增「PC 生命值编辑权限」三档策略且走指定 GM 账本可撤回）；③ 轻量化叙事（默认不随现实走表、探索+10m/跳黄昏入夜黎明/纯切时段/一键过夜可撤回）vs 严格化模拟时间模式切换；④ 对齐四层 UI 规范补齐结构化数据模型（68 种预制语言+手填+名额、武器/护甲熟练、结构化感官、5 速+飞行机动性、措手不及 CMD、档案/背景/笔记、Unchained PC/NPC 伤势阈值、动态多子项工艺/表演/专业技能并兼容旧档）；⑤ 根治 `quick.ts` `spellFilter` 串类、拆分专长/特征/职业/种族特性、全库法术/怪物/专长/装备自然数值与字母序默认排序及 `pf1-reborn.content` 分类合集目录（保留全部既有 `contentId`/`docId`/Babele/迁移 100% 兼容） | 120 文件 / 3,929 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
@@ -115,6 +116,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.8 · P18.5A-CoreUXAndData 特批极窄定向收口补丁
+- **交付版本**：`v1.5.8`（内部开发版，基于 `c51882e`；请用 `git diff c51882e..HEAD` 核验；业务源码严格限定 `src/economy/ledger.ts`、`src/time/narrative.ts`、`src/lab/archives.ts` + `src/exchange/contract.ts`）
+- **特批闭环范围**：
+  - `P18.5A-R3-H1`（High）：`src/economy/ledger.ts` 记录已派发未确认步骤 `uncertainStep`，全部 `affected` 回滚校验通过、即将置 `undone` 前强制复查 `!landed(e, uncertainStep, false)` 与 `verify(e.steps[uncertainStep], false)`，延迟落地保留待核对标记且覆盖游标已保存/未保存双恢复路径；
+  - `P18.5A-R3-M1`（Medium）：`src/economy/ledger.ts` 在 `apply()` 成功 `e.cursor++` 后、`persist()` 前置 `confirmedPrefix = e.cursor` 防游标丢失确认误探未派发下一步；`confirmedPrefix === 0` 提前返回前补调 `deliverReversal()` 防常驻商店订单首步前冲突令玩家端滞留 `pending`；
+  - `P18.5A-R3-M2`（Medium）：`src/time/narrative.ts` `move()` 将 `guard()` 提前至 `game.time.advance()` 调用前，推进获匹配 `proof` 确认后不再调 `guard()`（仅校验 `proof`/`worldTime`/`writerEpoch`），彻底根治推进后瞬间开战/切模式误抛 `Blocked`；
+  - `P18.5A-R3-L1` / `L3`（Low）：`src/lab/archives.ts` GM 交接视图尊重 `r.rollbackLimit` 区分待核对/未执行/已撤回步骤；验收文案精确说明省略 `bindings` 内 `rank` 字段；系统与导出助手对齐 `1.5.8`（保留 `1.5.7` 等兼容白名单，`integrations/` 零改动），新增 `docs/releases/RELEASE_NOTES_v1.5.8.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 120 个测试文件、**3,999 项全部通过**（较 `v1.5.7` 新增 10 项）；`src/` 严格限定 `ledger.ts`/`narrative.ts`/`archives.ts`/`contract.ts`，`integrations/` 零改动，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块顺序重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核未发现新增回归或遗漏；纯逻辑与单测验证，未开服或浏览器。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.5.7 · P18.5A-CoreUXAndData 第二轮双盲复审收口补丁
 - **交付版本**：`v1.5.7`（内部开发版，基于 `44efa56`；请用 `git diff 44efa56..HEAD` 核验）

@@ -99,6 +99,22 @@ it("looks up reloaded private order numbers without reusing another author's mes
   expect((await pendingMarket(shop.id,buyer.id)).map(x=>x.number)).toEqual([repeat.number]);
 });
 
+it("R3-M1 closes a player's standing order when the wallet changes before dispatch",async()=>{
+  const {pc,shop,buyer,send}=fixture(),{message,number}=await send();
+  const doc=await game.packs.get("world.rebornledger").getDocument(),save=doc.update.bind(doc);
+  vi.spyOn(doc,"update").mockImplementationOnce(async patch=>{
+    const saved=await save(patch);
+    buyer.system.wallet.gp--;
+    return saved;
+  });
+  await expect(approveMarket(message)).rejects.toThrow("Conflict");
+  expect(buyer.items.size).toBe(0);
+  expect(buyer.system.wallet.gp).toBe(99);
+  expect((await ledger()).at(-1)).toMatchObject({phase:"undone",cursor:0,reversalSent:true});
+  game.user=pc;
+  expect((await pendingMarket(shop.id,buyer.id,number))[0].status).toBe("closed");
+  expect([...game.messages.values()].filter(m=>m.getFlag(scope,"marketReversed"))).toHaveLength(1);
+});
 it("closes a standing order on both clients after reversal despite the original settlement receipt",async()=>{
   const {pc,shop,buyer,send}=fixture(),{message,number}=await send();
   await approveMarket(message);

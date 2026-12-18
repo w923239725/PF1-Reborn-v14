@@ -317,6 +317,25 @@ it.each([false,true])("R2-H1 refunds only the committed spell, including interru
   expect((await ledger()).at(-1)).toMatchObject({phase:"undone",cursor:0});
   await ensureSettled();
 });
+it.each([true,false])("R3-M1 refunds only the spell after a lost acknowledgement, cursor saved: %s",async saved=>{
+  const {a,b,book,gm}=fixture();
+  gm.targets=new Set([{document:{actor:b},isVisible:true}]);
+  a.system.build.steps[0].job="cleric";
+  a.system.spellSlots["cleric-1"]={prepared:["cure-light-wounds"],capacity:1,spent:[]};
+  const save=book.update.getMockImplementation();
+  book.update.mockImplementationOnce(save).mockImplementationOnce(async function(patch){
+    if (saved) await save.call(this,patch);
+    b.system.hp.value=17;
+    throw Error("cursor acknowledgement lost");
+  });
+  await expect(explore(a,{kind:"spell",book:"cleric",level:1,spell:"cure-light-wounds"}))
+    .rejects.toThrow("cursor acknowledgement lost");
+  expect(a.system.spellSlots["cleric-1"].spent).toEqual([]);
+  expect(b.system.hp.value).toBe(17);
+  expect(b.update).not.toHaveBeenCalled();
+  expect((await ledger()).at(-1)).toMatchObject({phase:"undone",cursor:0,rollbackLimit:1});
+  await ensureSettled();
+});
 it("R2-L2 successful health writes and undo accept only their own increasing modification stamps",async()=>{
   const {a}=fixture();a._stats={modifiedTime:41};
   await healthEdit(a,"hp","+3");
