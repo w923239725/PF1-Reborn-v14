@@ -11,6 +11,7 @@ import { adjudicate, attackFacts, breakdown, publishAttack } from "./attack";
 import { rollAttack } from "./rolls";
 import { battleSignal, localDice } from "../lifecycle";
 import { cn, itemImage } from "../character/actor";
+import { requireAmmo } from "./ammunition";
 import { liveInput } from "../flow";
 import type { Flow } from "../flow";
 import { applyMagic } from "../spells/profile";
@@ -185,6 +186,7 @@ async function confirm(title: string, detail: string) {
 async function strike(turn: ActiveTurn, source: Participant, target: Participant,
                       kind: "strike" | "series", mode: Flow = "manual") {
   const c = turn.combat;
+  requireAmmo(source.actor,selected(source.actor)?.id??"",1,turn.intent?.id);
   requireLine(source.token,target.token);
   if (settlement() && source.actor.system.damage.count) {
     return volley(turn,source,[target],selected(source.actor)?.id??"",kind==="series",mode!=="auto");

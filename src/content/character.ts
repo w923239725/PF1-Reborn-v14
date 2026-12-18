@@ -3,6 +3,7 @@ import { z } from "zod";
 import { mod, rankBudget } from "../character/rules";
 import { ruleValue, type Source } from "../character/house";
 import { byOrder } from "./order";
+import { sealedLocaleItem } from "./sealed";
 import { branchId, catalogByBranch, catalogById, family, type ClassEntry, type Pool } from "./catalog";
 import { sourceFields } from "../governance/sources";
 export {branchId,family} from "./catalog";
@@ -31,7 +32,7 @@ export function definition(i:Item) {
 export function traits(a:Actor) {
   const seen=new Set<string>();
   return [...(a.items??[])].flatMap(i=>{
-    if (i.type!=="trait") return [];
+    if (i.type!=="trait" || sealedLocaleItem(i)) return [];
     const entry=definition(i);
     return entry?.type==="trait"?[{item:i,entry}]:[];
   }).sort((a,b)=>byOrder(a.item,b.item)).map(row=>{
@@ -45,7 +46,7 @@ export function traitRules(a:Actor,chosen=traits(a)) {
   const best=new Map<string,Source>();
   for (const {entry,active} of chosen) if (active) for (const {target,amount} of entry.bonuses) {
     if ((best.get(target)?.amount??0)>=amount) continue;
-    best.set(target,{target,amount,kind:"adjust",when:"always",type:"trait",ability:"str",
+    best.set(target,{target,amount,kind:"adjust",when:"always",type:"trait",typed:true,ability:"str",
       reason:entry.en.name,source:`trait:${entry.contentId}`});
   }
   return [...best.values()];
@@ -153,13 +154,15 @@ export function applySpecialties(d:Derived,list:ReturnType<typeof specialties>,h
     const old=builtin?.rank??0;
     const rank=Math.max(old,Math.min(d.level,row.rank,old+left));
     left-=rank-old;
+    const target=`skill:${skill.id.split(":")[0]}`;
     if (builtin) {
-      skill.total+=rank-skill.rank+Number(!skill.rank && !!rank && skill.classSkill)*3;
+      if (!d.rules.some(r=>r.kind==="set" && r.target===target))
+        skill.total+=rank-skill.rank+Number(!skill.rank && !!rank && skill.classSkill)*3;
       skill.rank=rank;
     } else {
       const classSkill=family(skill.id)==="knowledge"?!!(d.levels.wizard || d.levels.bard):skill.classSkill;
-      const total=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty-d.negativePenalty+
-        ruleValue(0,`skill:${skill.id}`,d.rules);
+      const baseTotal=d.mods[skill.ability]+rank+Number(classSkill && !!rank)*3-d.enc.penalty*skill.penalty-d.negativePenalty;
+      const total=ruleValue(baseTotal,target,d.rules);
       // Cache only canonical fallbacks. The view resolves current client translations at display time.
       const mapped=catalogByBranch.get(row.id);
       d.ranks.push({...skill,classSkill,id:row.id,en:mapped?.en.name??`${skill.en.split(" (")[0]} (${row.branch})`,

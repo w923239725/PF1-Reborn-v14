@@ -82,7 +82,7 @@
   opacity: 1;
 }
 .reborn-card[data-item-card] :is([data-item-field]:invalid, [role="status"]) { color: var(--pf1-theme-danger); }
-.reborn-card[data-item-card] :focus-visible { outline: 2px solid var(--pf1-theme-focus); }
+.reborn-card[data-item-card] :focus-visible { outline: 2px var(--pf1-border-style) var(--pf1-theme-focus); }
 .reborn-card[data-item-card] .reborn-sheet-art img {
   width: calc(3 * var(--pf1-row-height));
   height: calc(3 * var(--pf1-row-height));

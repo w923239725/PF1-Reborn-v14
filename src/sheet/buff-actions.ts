@@ -86,6 +86,7 @@ function read(row:Request,user:LabUser) {
     if (!item || item.type!=="buff" || !readable(a,item,user) || typeof item.system.enabled!=="boolean" ||
         buffActive(item)===row.enabled) throw conflict();
     const d=item.system.details,access=decision(undefined,undefined,user);
+    if (row.enabled) buffEnd(d?.duration);
     if (row.enabled && (access(item.system).availability!=="allowed" ||
         d?.spell && (!buffSpells.has(d.spell) || access({contentId:d.spell}).availability!=="allowed"))) throw conflict();
     name=[item.name,d?.spell,d?.level && `CL ${d.level}`,d?.duration,

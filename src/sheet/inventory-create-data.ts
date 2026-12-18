@@ -120,7 +120,9 @@ export function buildCreation(value:Creation,actor:foundry.documents.Actor,user:
     const pack=game.packs.get(`${scope}.${t.entry.type==="gear"?"content":"spells"}`)!;
     for (const reader of game.users.values()) {
       if (!actor.testUserPermission(reader,"OBSERVER")) continue;
-      if (!pack.testUserPermission(reader,"OBSERVER") || !currentEntry(t.entry,check,reader)) throw blocked();
+      const readerCheck=decision(undefined,undefined,reader);
+      if (!pack.testUserPermission(reader,"OBSERVER") || readerCheck(t.entry).reason ||
+          !currentEntry(t.entry,readerCheck,reader)) throw blocked();
     }
     name=t.offer.name;
     details=t.details;

@@ -1,6 +1,8 @@
 import { checkGM } from "../lab/authority";
 import { turnWrite } from "../lab/turn";
 import { LabError } from "../lab/settlement";
+import { sealedLocaleItem } from "./sealed";
+export { sealedLocaleItem };
 import {
   actorLocaleKey, actorLocaleTarget, actorPackKey, canonicalLanguage, language, localeFields, localeScope, own,
   publicLocaleText, validLocales, type Locales, type LocaleText
@@ -33,20 +35,6 @@ export async function getLocaleActor(pack: LabPack, id: string): Promise<Actor |
   const doc = await pack.getDocument(id);
   if (doc && "prototypeToken" in doc && doc.id === id && readableActorPack(pack) && readableLocaleActor(doc) &&
       (packOf(doc) ?? pack.collection) === pack.collection) return doc;
-}
-
-export function sealedLocaleItem(item: Item): boolean {
-  const masked = (data: unknown) => {
-    if (!data || typeof data !== "object") return false;
-    const identified: unknown = Reflect.get(data, "identified");
-    const identity: unknown = Reflect.get(data, "identification");
-    const rawStatus = own(identity, "status");
-    const status = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : undefined;
-    return identified === false || own(identified, "value") === false || own(identity, "identified") === false ||
-      status === "unidentified" || status === "misidentified" || Reflect.get(data, "unidentified") === true ||
-      !!Reflect.get(data, "seal");
-  };
-  return masked(item.system) || masked(item.system?._source);
 }
 
 export function readableLocaleItem(actor: Actor, item: Item): boolean {

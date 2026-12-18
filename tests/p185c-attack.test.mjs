@@ -7,6 +7,9 @@ import * as ledger from "../src/economy/ledger";
 import * as cards from "../src/lab/card-record";
 import * as battle from "../src/lab/battle-state";
 import { writerEpoch } from "../src/lab/authority";
+import { useScheme } from "../src/lab/actions";
+import { volley } from "../src/lab/volley";
+import * as intents from "../src/lab/intents";
 import * as requests from "../src/ux/requests";
 import * as picker from "../src/picker";
 
@@ -102,6 +105,25 @@ it("allows an empty-quiver quick test, but never writes inventory or treats test
   expect(hits.map(h=>h.total)).toEqual([9,4]);
 });
 
+it.each([false,true])("preflights linked ammo before forwarding a player shortcut (full: %s)",async full=>{
+  const {actor,weapon,gear,user}=setup();
+  await addAttack(actor,weapon);
+  if(full)gear("Arrows0000000001",{contentId:"weapon-arrows",quantity:1,details:{category:"loot",maximum:20,charges:1}});
+  user.isGM=false;
+  const send=vi.spyOn(intents,"sendIntent").mockResolvedValue(undefined);
+  await expect(useScheme(actor,weapon.id,full)).rejects.toThrow("Blocked");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("rechecks empty ammunition on the GM volley path before declaration or dice",async()=>{
+  const {actor,weapon}=setup();
+  await addAttack(actor,weapon);
+  const source={actor,id:"archer",token:{actor,actorLink:true}};
+  const c=game.combat={combatant:source,turns:[source],getFlag:()=>undefined};
+  vi.spyOn(battle,"disabled").mockReturnValue(false);
+  await expect(volley({combat:c},source,[{actor:{uuid:"other"}}],weapon.id,false)).rejects.toThrow("Blocked");
+});
+
 it("charges each applied GM card slice once, and reverses only its matching journal entry",async()=>{
   const {actor,user,gear,weapon}=setup();
   const ammo=gear("Arrows0000000001",{contentId:"weapon-arrows",quantity:1});
@@ -138,12 +160,10 @@ it("charges each applied GM card slice once, and reverses only its matching jour
   expect(debits).toEqual([18,17]);
   const [domain,request]=write.mock.calls[0];
   expect([domain,request]).toEqual(["depth",e.id]);
-  vi.spyOn(ledger,"ledger").mockResolvedValue([{steps:[{kind:"item",actor:actor.id}],request,gm:user.id,id:"journal",phase:"done",purpose:domain}]);
-  const undo=vi.spyOn(ledger,"undo").mockResolvedValue(undefined);
+  const undo=vi.spyOn(ledger,"refundAmmoInTurn").mockResolvedValue(undefined);
   initAttackAmmo();
   log=log.map(row=>({...row,phase:"undone"}));
   hook.mock.calls.filter(([key])=>key==="updateCombat").at(-1)[1](c,{"flags.pf1-reborn.events":[]});
   await vi.advanceTimersByTimeAsync(350);
-  expect(undo).toHaveBeenCalledOnce();
-  expect(undo).toHaveBeenCalledWith("journal");
+  expect(undo.mock.calls.map(([id])=>id)).toEqual(["Event00000000002",e.id]);
 });

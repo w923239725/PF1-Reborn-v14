@@ -30,6 +30,7 @@ import { LabError, remaining } from "./settlement";
 import { inReach, requireLine } from "./space";
 import { activeTurn, requireTurn, turnText, turnWrite, type ActiveTurn } from "./turn";
 import { routine, volley } from "./volley";
+import { requireAmmo } from "./ammunition";
 import { workbench } from "../character/workbench";
 import { writeHealth } from "./health-write";
 import { injuredCL, wounds } from "../depth/wounds";
@@ -66,6 +67,11 @@ function picked(turn:ActiveTurn) {
   return targets;
 }
 export async function useScheme(actor:Actor,id:string,full:boolean) {
+  const linked=actor.system.loadout?.profiles.find(s=>s.id===id && s.group===`weapon_${id}`);
+  if (linked) {
+    const strikes=full?linked.routine?.length??actor.system.battle.strikes:1;
+    requireAmmo(actor,id,strikes);
+  }
   if (!game.user.isGM) {
     return sendIntent(actor,{kind:full?"full":"strike",scheme:id});
   }

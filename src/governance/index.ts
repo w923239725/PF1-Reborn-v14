@@ -69,7 +69,12 @@ export function initGovernance(refreshHud:()=>void) {
   const refresh=()=>{
     if (!game.ready) return;
     liveSpells();
-    for (const a of game.actors) if (a.visible) a.render(false);
+    const affected=new Set(game.actors);
+    for (const scene of game.scenes) for (const t of scene.tokens) if (!t.actorLink && t.actor) affected.add(t.actor);
+    for (const a of affected) if (a.visible) {
+      if ([...a.items].some(i=>i.system.details?.changes?.length || i.system.details?.spell)) a.reset();
+      a.render(false);
+    }
     const packs=new Set<unknown>(game.packs);
     for (const app of foundry.applications.instances.values()) if (packs.has(app.collection))
       void app.render({force:true}).catch(error=>console.warn("PF1 Reborn | Compendium refresh",error));

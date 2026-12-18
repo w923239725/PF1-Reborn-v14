@@ -4,6 +4,7 @@ import type { Bonus } from "../../spells/engine";
 import magicItems from "./magic.json";
 import weaponItems from "./weapons.json";
 import { byOrder } from "../order";
+import { sealedLocaleItem } from "../sealed";
 
 export const subtypes=["gear","armor","shield","accessory","weapon","magic"] as const;
 const amount=z.int().min(1).max(10);
@@ -128,7 +129,7 @@ const capacity=(target:string)=>target==="weapon"?Infinity:target==="ring"?2:1;
 // A batch can contain competing items before any one pre-update sees the rest.
 export function wornGear<T extends Gear>(gear:readonly T[]) {
   const counts=new Map<string,number>();
-  return gear.filter(g=>g.identified!==false && g.carried && g.equipped && g.quantity>0 && !g.reserved).sort(byOrder).filter(g=>{
+  return gear.filter(g=>g.carried && g.equipped && g.quantity>0 && !g.reserved && !sealedLocaleItem({system:g})).sort(byOrder).filter(g=>{
     const target=gearSlot(g);
     if (!target || target==="none") return false;
     const count=counts.get(target)??0;
@@ -141,9 +142,9 @@ export function orderedGear(actor:foundry.documents.Actor) {
 }
 export function canEquip(actor:foundry.documents.Actor,id:string|undefined,g:Gear) {
   const target=gearSlot(g);
-  if (g.identified===false || !g.carried || !g.quantity || g.reserved || !target || target==="none") return false;
+  if (sealedLocaleItem({system:g}) || !g.carried || !g.quantity || g.reserved || !target || target==="none") return false;
   const others=[...actor.items].filter(i=>i.id!==id && i.type==="gear" && i.system.equipped &&
-    i.system.carried && i.system.quantity>0 && gearSlot(i.system)===target);
+    i.system.carried && i.system.quantity>0 && !sealedLocaleItem(i) && gearSlot(i.system)===target);
   return others.length<capacity(target);
 }
 export function wornBonuses(gear:readonly Gear[]) {

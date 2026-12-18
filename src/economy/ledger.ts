@@ -979,6 +979,12 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
 export async function undo(id:string) {
   await turnWrite(()=>undoInTurn(id));
 }
+
+// A combat reversal is not permission to undo a more recent purchase. Only
+// commute a single verified ammunition debit across unrelated completed steps.
+export function refundAmmoInTurn(event:string,verifyOwner:()=>string,dispatch:()=>void) {
+  return undoInTurn(event,undefined,{verifyOwner,dispatch});
+}
 async function deliverReversal(doc:Book,log:Entry[],entry:Entry) {
   if (!needsReversal(entry)) return;
   try {
@@ -1009,12 +1015,30 @@ export async function retryReversals(rows:Entry[]) {
     for (const entry of log) if (needsReversal(entry) && await deliverReversal(doc,log,entry)===false) break;
   });
 }
-async function undoInTurn(id:string,confirmedPrefix?:number) {
+async function undoInTurn(id:string,confirmedPrefix?:number,ammo?:{verifyOwner:()=>string;dispatch:()=>void}) {
     const doc=await ledgerBook(false);
+    if (!doc && ammo) return;
     if (!doc) throw fail();
     const log=records(doc);
-    const e=log.filter(r=>r.phase!=="undone").at(-1);
-    if (!e || e.id!==id) throw fail();
+    const top=log.filter(r=>r.phase!=="undone").at(-1);
+    const e=ammo?log.find(r=>r.request===id && r.purpose==="depth" && r.steps.length===1 && r.steps[0].kind==="item"):top;
+    if (ammo && (!e || e.phase==="undone")) return;
+    if (!e || !ammo && e.id!==id) throw fail();
+    if (ammo) {
+      requireDirector();
+      const actor=ammo.verifyOwner();
+      const step=e.steps[0];
+      if (e.gm!==game.user.id || e.phase!=="done" || step.kind!=="item" || step.actor!==actor || !step.before || !step.after ||
+          interrupted(log)) throw new LabError("Blocked");
+      if (top!==e) {
+        const index=log.indexOf(e);
+        if (log.slice(index+1).some(r=>r.phase!=="undone" && r.steps.some(s=>s.actor===step.actor &&
+            (s.kind==="item" && s.id===step.id || s.kind==="packing" || s.kind==="packDrops"))))
+          throw new LabError("Blocked");
+        // Keep recovery at the top even if an acknowledgement is lost mid-refund.
+        log.push(...log.splice(index,1));
+      }
+    }
     if (confirmedPrefix!==undefined && (e.phase!=="applying" || e.cursor!==confirmedPrefix || e.gm!==game.user.id)) throw fail();
     if (confirmedPrefix===0) {
       e.phase="undone";
@@ -1046,6 +1070,7 @@ async function undoInTurn(id:string,confirmedPrefix?:number) {
     if (e.phase==="done") checkDropped(e);
     if (e.phase==="undoing" && n && landed(e,n-1,true)) n--;
     for (const [i,s] of affected.entries()) verify(s,i<n);
+    ammo?.dispatch();
     if (e.phase!=="undoing" || e.cursor!==n) {
       if (limit<e.steps.length) e.rollbackLimit=limit;
       e.cursor=n;e.phase="undoing";

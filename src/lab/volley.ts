@@ -24,6 +24,7 @@ import { rollAttack } from "./rolls";
 import { LabError } from "./settlement";
 import { rangedAttack, requireLine } from "./space";
 import type { ActiveTurn } from "./turn";
+import { requireAmmo } from "./ammunition";
 
 interface Strike {scheme?:Scheme;offset:number;extra?:boolean}
 interface Rolled extends Strike {p:Participant;facts:AttackFacts;trip?:AttackFacts;rolls?:string;targetLabel?:string}
@@ -165,6 +166,12 @@ export function volleyRows(rows:Rolled[],edits:Edit[],prior:Use[]=[],prone=new S
   return {uses,changes,results,lines,trips,...spentDefense};
 }
 
+export function requireVolleyAmmo(c:Combat,source:Participant,id:string,full:boolean,request?:string) {
+  if (!source.actor.system.loadout?.profiles.some(s=>s.id===id && s.group===`weapon_${id}`)) return;
+  const count=full?routine(source,id,true,stacked(bonuses(c,source),"extraAttack")>0).length:1;
+  requireAmmo(source.actor,id,count,request);
+}
+
 function strikeOrder(c:Combat,source:Participant,targets:Participant[],id:string,full:boolean,special?:SpecialAttack) {
   if (special?.event.kind!=="aoo" && source.id!==c.combatant?.id || disabled(c,source) || !targets.length ||
       targets.some(t=>t.actor.uuid===source.actor.uuid)) throw new LabError("Manual");
@@ -248,7 +255,9 @@ export async function volley(turn:ActiveTurn,source:Participant,targets:Particip
                              revealConfirmed=false,special?:SpecialAttack) {
   const c=turn.combat;
   special?.verify(turn);
+  if (!full) requireAmmo(source.actor,id,1,turn.intent?.id);
   const strikes=strikeOrder(c,source,targets,id,full,special);
+  if (full) requireAmmo(source.actor,id,strikes.length,turn.intent?.id);
   const base=special?.event??start(turn,source,targets,full?"series":"strike");
   const title=`${combatLabel(c,source)} · ${special?game.i18n.localize(`Reborn.Battle.${base.kind}`):
     say(full?"全力攻击":"攻击",full?"Full attack":"Strike")}`;

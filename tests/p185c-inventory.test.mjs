@@ -8,12 +8,20 @@ import { initInventoryCreation } from "../src/sheet/inventory-create";
 import { buildCreation, catalogRows } from "../src/sheet/inventory-create-data";
 import { transact } from "../src/sheet/inventory-transfer";
 import { review } from "../src/ux/requests";
+import * as policy from "../src/governance/policy";
+import * as cards from "../src/lab/card-record";
+import * as battle from "../src/lab/battle-state";
+import { writerEpoch } from "../src/lab/authority";
+import { turnWrite } from "../src/lab/turn";
+import { commit, quantityStep } from "../src/economy/ledger";
+import { initAttackAmmo } from "../src/sheet/attack-ammo";
+import { effectAction } from "../src/sheet/buff-actions";
 import { initItemEdits, itemEditor } from "../src/item/service";
 import { itemDetails } from "../src/item/details";
 import { configurePaths, initPoolRequests } from "../src/content/panel";
 
 beforeAll(()=>{initInventoryCreation();initItemEdits();initPoolRequests();});
-afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
+afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
 const scope="pf1-reborn",id=n=>String(n).padStart(16,"0");
 const blade={mode:"base",source:"weapon-longsword",name:"Flame",quantity:1,container:"",
   material:"coldIron",enhancement:1,masterwork:true,notes:"Inscription"};
@@ -73,7 +81,7 @@ function fixture(player=false) {
     ready:true,scenes:[],combats:[],time:{worldTime:0},socket:{connected:true},i18n:{lang:"en",localize:k=>k},
     settings:{settings:new Map([[`${scope}.governance`,{}]]),get:(_,k)=>settings[k]}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
-  vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn()}});
+  vi.stubGlobal("ui",{notifications:{info:vi.fn(),warn:vi.fn(),error:vi.fn()}});
   vi.stubGlobal("foundry",{documents:{Item,ChatMessage:{create:chat}},utils:{randomID,escapeHTML:String},
     applications:{api:{DialogV2:{confirm,input}}}});
   const ctx={viewer,actor,items:actor.items,gm:!player,mode:"free",editable:true,verify:vi.fn(),refresh:vi.fn(),say:(_,en)=>en};
@@ -81,6 +89,124 @@ function fixture(player=false) {
   const row=item=>bag().groups.flatMap(g=>g.rows).find(r=>r.id===item.id)?.cells;
   return {actor,target,gm,pc,pack,settings,ctx,bag,row,confirm,input};
 }
+
+it.each(["create","give"])("blocks %s before writing when an observer's policy excludes the source",async route=>{
+  const {actor,ctx,pc,gm,target}=fixture();
+  const decide=policy.decision;
+  vi.spyOn(policy,"decision").mockImplementation((p,zh,user)=>decide(user===pc?
+    {...emptyPolicy(),bans:[{kind:"content",id:blade.source,reason:""}]}:p,zh,user));
+  if(route==="create") expect(()=>buildCreation(blade,actor,gm)).toThrow("Blocked");
+  else {
+    const i=actor.add({system:{contentId:blade.source,quantity:2}});
+    vi.spyOn(picker,"pick").mockResolvedValue({id:target.id});
+    const row=inventoryWidgets(ctx)["inventory-grouped"].groups.flatMap(g=>g.rows).find(r=>r.id===i.id);
+    await expect(row.cells.give.run()).rejects.toThrow("Blocked");
+    expect(i.system.quantity).toBe(2);
+  }
+  expect(await ledger()).toHaveLength(0);
+});
+
+it.each(["save","activate"])("checks invalid duration before disabled buff %s",async route=>{
+  const {actor,ctx}=fixture(true);
+  const details={category:"buff",duration:"unknown"};
+  const item=actor.add({name:"Bad duration",system:{enabled:false,details}});
+  item.type="buff";
+  const state={ctx,visible:[item],action:fn=>async()=>fn(),verify:ctx.verify};
+  if(route==="activate") await expect(effectAction(state,{kind:"buff",key:item.id},true)()).rejects.toThrow("Invalid");
+  else await expect(itemEditor(item,true).save({name:item.name,summary:"",enabled:false,details})).rejects.toThrow("Invalid");
+  expect(game.messages.size).toBe(0);
+});
+
+function ranged() {
+  const {gm,actor}=fixture();
+  const bow=actor.add({system:{equipped:true,details:{category:"weapon",ammo:"arrow"}}});
+  const ammo=actor.add({system:{contentId:"weapon-arrows",quantity:1}});
+  const other=actor.add({system:{quantity:2}});
+  actor.system.loadout={profiles:[{id:bow.id,group:`weapon_${bow.id}`}]};
+  const combat=game.combat={active:true,started:true,turns:[{id:"archer",actor,token:{actor,actorLink:true}}],getFlag:()=>undefined};
+  game.combats=[combat];
+  let log=[];
+  vi.useFakeTimers();
+  const hook=vi.fn();
+  vi.stubGlobal("Hooks",{on:hook});
+  vi.spyOn(battle,"events").mockImplementation(()=>log);
+  vi.spyOn(cards,"cachedRecord").mockReturnValue({nonce:"nonce",gm:gm.id,epoch:writerEpoch(),original:[{},{}]});
+  game.messages.set("message",{author:gm,isContentVisible:true,whisper:[gm.id],getFlag:()=>"nonce"});
+  initAttackAmmo();
+  const onUpdate=hook.mock.calls.find(([name])=>name==="updateCombat")[1];
+  const emit=(...phases)=>{
+    log=phases.map((phase,n)=>({id:id(900+n),source:"archer",schemeId:bow.id,kind:"series",gm:gm.id,private:true,phase,
+      card:{id:"message",first:n,count:1,total:2}}));
+    onUpdate(combat,{"flags.pf1-reborn.events":[]});
+  };
+  emit("applying");
+  return {emit,actor,ammo,other};
+}
+
+it("retries a transient handoff before committing, then unwinds both live ammo slices newest first",async()=>{
+  const {emit,ammo}=ranged();
+  vi.spyOn(battle,"pending").mockReturnValueOnce(true);
+  emit("done");
+  await vi.advanceTimersByTimeAsync(350);
+  expect(ammo.system.details?.charges).toBe(19);
+  emit("done","done");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(ammo.system.details.charges).toBe(18);
+  emit("undone","undone");
+  await vi.advanceTimersByTimeAsync(400);
+  expect((await ledger()).map(e=>e.phase)).toEqual(["undone","undone"]);
+  expect(ammo.system.details).toBeUndefined();
+});
+
+it("refunds an earlier slice without reverting an intervening unrelated inventory receipt",async()=>{
+  const {emit,ammo,actor,other}=ranged();
+  emit("done");
+  await vi.advanceTimersByTimeAsync(150);
+  expect(ammo.system.details.charges).toBe(19);
+  await commit("trade",undefined,()=>({summary:"unrelated",steps:[quantityStep(actor,other.id,-1)]}));
+  const [debit,last]=await ledger();
+  await expect(undo(debit.id)).rejects.toThrow();
+  emit("undone");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(ammo.system.details).toBeUndefined();
+  expect(other.system.quantity).toBe(1);
+  expect((await ledger()).find(e=>e.id===debit.id).phase).toBe("undone");
+  await undo(last.id);
+  expect(other.system.quantity).toBe(2);
+});
+
+it("waits for the writer before even reading the refund and rechecks the combat during the locked read",async()=>{
+  const {emit,ammo}=ranged();
+  emit("done");
+  await vi.advanceTimersByTimeAsync(150);
+  const book=game.packs.get("world.rebornledger"),read=vi.spyOn(book,"getDocument");
+  const lock=Promise.withResolvers(),busy=turnWrite(()=>lock.promise);
+  emit("undone");
+  await vi.advanceTimersByTimeAsync(140);
+  lock.resolve();await busy;
+  expect(read).not.toHaveBeenCalled();
+  const doc=await read();
+  read.mockImplementationOnce(async()=>{game.combat.active=false;return doc;});
+  await vi.advanceTimersByTimeAsync(120);
+  expect(ammo.system.details.charges).toBe(19);
+  game.combat.active=true;
+  await vi.advanceTimersByTimeAsync(200);
+  expect(ammo.system.details).toBeUndefined();
+});
+
+it("does not commute a refund across a later change to the same stack",async()=>{
+  const {emit,actor,ammo}=ranged();
+  emit("done");
+  await vi.advanceTimersByTimeAsync(150);
+  await commit("trade",undefined,()=>({summary:"same stack",steps:[quantityStep(actor,ammo.id,1)]}));
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  emit("undone");
+  await vi.advanceTimersByTimeAsync(170);
+  expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("refund unconfirmed"));
+  expect((await ledger()).map(e=>e.phase)).toEqual(["done","done"]);
+  expect(ammo.system.quantity).toBe(2);
+  expect(ammo.system.details.charges).toBe(19);
+});
 
 it("removes a projected legacy action from the actual technique as well as the draft",async()=>{
   const {actor}=fixture();
@@ -207,6 +333,31 @@ it("rejects a changed recipient or excess carried weight without debiting the so
   await expect(row(item).give.run()).rejects.toThrow("Conflict");
   expect(item.system.quantity).toBe(2);
   expect(target.items).toHaveLength(0);
+});
+
+it.each(["add","give","carry"])("uses the receiving hero's Strength changes for the %s ledger gate",async kind=>{
+  for(const [formula,weight,accept] of [["4",110,true],["-4",75,false]]) {
+    const {actor,target,ctx}=fixture();
+    const carrier=kind==="give"?target:actor;
+    Object.assign(carrier.system,{build:{version:1,race:"human",flexible:"wis",
+      scores:{str:10,dex:10,con:10,int:10,wis:10,cha:10},
+      steps:[{job:"fighter",die:10,choice:"",feats:[],variants:[],ranks:{}}]},
+      hp:{value:10,max:10},magic:{},house:{entries:[]}});
+    const feat=carrier.add({name:"Strength",system:{details:{category:"feat",changes:[
+      {target:"str",kind:"adjust",type:"untyped",formula,when:"always",reason:"Test"}]}}});
+    feat.type="feat";
+    const run=async()=>{
+      if(kind==="add") return transact(ctx,{kind,value:{mode:"blank",quantity:1,container:"",name:"Stone",notes:"",
+        material:"",enhancement:0,masterwork:false,price:1,weight,profile:{category:"loot"}}});
+      const item=actor.add({system:{weight,carried:kind==="give"}});
+      if(kind==="carry") return transact(ctx,{kind,roots:[item.id],carried:true});
+      vi.spyOn(picker,"pick").mockResolvedValue({id:target.id});
+      const row=inventoryWidgets(ctx)["inventory-grouped"].groups.flatMap(g=>g.rows).find(r=>r.id===item.id);
+      await row.cells.give.run();
+    };
+    if (accept) await run();else await expect(run()).rejects.toThrow("Blocked");
+    expect((await ledger()).map(e=>e.phase)).toEqual(accept?["done"]:[]);
+  }
 });
 
 it("accepts only category-specific data in a blank creation and never trusts inline rules",()=>{

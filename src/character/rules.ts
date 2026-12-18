@@ -10,7 +10,7 @@ import type { Body } from "../rules/size";
 import { sizeStats } from "../rules/size";
 import { bowPenalty } from "../rules/loadout.ts";
 import type { Ruling, Source } from "./house";
-import { paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
+import { gearSlot, paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
 import { damagePenalty, levelCount, type Injuries } from "../depth/rules";
 
 export { abilities, jobs, races, choices, choiceList };
@@ -99,7 +99,7 @@ function enhancedAbility(score:number,k:Ability,worn:Scores,bag:Inventory) {
   return physical && bag.body?Math.max(1,enhanced+bag.body[k]):enhanced;
 }
 function meldedGear(bag:Inventory) {
-  return bag.form?.meld?bag.gear.map(g=>["armor","shield","weapon"].includes(g.kind)?{...g,equipped:false}:g):bag.gear;
+  return bag.form?.meld?bag.gear.map(g=>["armor","shield","weapon"].includes(gearSlot(g)??g.kind)?{...g,equipped:false}:g):bag.gear;
 }
 function currentSize(build:Build,bag:Inventory) {
   return bag.body?.current??sizeStats(build.race==="halfling" || build.race==="gnome"?3:4);
@@ -216,7 +216,20 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const progression = (job:Job) => ["wizard","sorcerer"].includes(job) ? 0.5 :
     ["barbarian","fighter","paladin","ranger"].includes(job) ? 1 : 0.75;
   const base = trained.reduce((sum,k)=>sum+Math.floor(levels[k]*progression(k)),0);
-  const rules = bag.rules ?? [];
+  const actual=currentSize(build,bag);
+  const enc = load(score.str,actual,bag);
+  enc.armor=Math.max(enc.armor,worn.armor);
+  // Worn effects are already included in the base totals. Keep only the
+  // excess of a competing positive adjustment on the same statistic.
+  const rules = (bag.rules??[]).map(r=>{
+    if (!r.typed || r.kind!=="adjust" || r.amount<=0) return r;
+    const armored=r.target==="ac" || r.target==="flat";
+    const included=armored && (r.type==="armor" || r.type==="shield")?enc[r.type]:
+      armored && r.type==="naturalEnhancement"?worn.naturalEnhancement:
+      ["ac","flat","touch","flatTouch","cmd"].includes(r.target) && r.type==="deflection"?worn.deflection:
+      ["fort","ref","will"].includes(r.target) && r.type==="resistance"?worn.save:0;
+    return included?{...r,amount:Math.max(0,r.amount-included)}:r;
+  });
   const bab = overrides.bab ?? ruleValue(base,"bab",rules,bag.ruling);
   const variants = steps.flatMap(s=>s.variants);
   const druid=featureChain(levels.druid,variants);
@@ -229,10 +242,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   for (const id of changeset?.added??[]) if (!features.includes(id)) features.push(id);
   const taken = [...new Set([...steps.flatMap(s=>s.feats),...(bag.feats??[])])];
   const small = race==="halfling" || race==="gnome";
-  const actual=currentSize(build,bag);
   const size=actual.attack;
-  const enc = load(score.str,actual,bag);
-  enc.armor=Math.max(enc.armor,worn.armor);
   const dexPenalty=damagePenalty(bag,"dex");
   const dex = Math.min(enc.cap,mod(score.dex))-dexPenalty;
   const monk = levels.monk && !replaced("monk","acBonus") && !enc.armored && enc.category==="light" ? Math.max(0,mods.wis)+Math.floor(levels.monk/4) : 0;
@@ -243,7 +253,8 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const naturalSpeed = bag.form?.speed??(small || race==="dwarf" ? 20 : 30);
   const fast=levels.barbarian && !replaced("barbarian","fastMovement") && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0;
   const monkSpeed=!replaced("monk","fastMovement") && !enc.armored && enc.category==="light"?Math.floor(levels.monk/3)*10:0;
-  const pace={base:enc.category==="over"?0:naturalSpeed+fast,enhancement:Math.max(worn.speed,monkSpeed),
+  const speedBonus=rules.find(r=>r.typed && r.target==="speed" && r.kind==="adjust" && r.type==="enhancement" && r.amount>0);
+  const pace={base:enc.category==="over"?0:naturalSpeed+fast,enhancement:Math.max(worn.speed,monkSpeed,speedBonus?.amount??0),
     slowed:race!=="dwarf" && enc.slowed};
   const speed=paceAt(pace);
   const save = (k:keyof typeof good,ability:Ability,feat:string) => mods[ability]+
@@ -261,7 +272,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     attack:ability==="manual"?undefined:ability,initiative:"dex",fort:"con",ref:"dex",will:"wis",cmb:actual.index<=2?"dex":"str"
   };
   for (const k of totals) if (k!=="bab") {
-    values[k] = overrides[k] ?? ruleValue(values[k],k,rules,bag.ruling,mods,defaults[k]);
+    values[k] = overrides[k] ?? ruleValue(values[k],k,k==="speed" && speedBonus?rules.filter(r=>r!==speedBonus):rules,bag.ruling,mods,defaults[k]);
   }
   const negativePenalty=bag.penalty??levelCount(bag);
   for (const key of ["attack","cmb","cmd","fort","ref","will","initiative"] as const) values[key]-=negativePenalty;
@@ -278,8 +289,9 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       (race==="halfling" && ["acrobatics","climb"].includes(skill.id)) ? 2 : 0;
     const special = features.includes("natureSense") && ["knowledgeNature","survival"].includes(skill.id) ? 2 : 0;
     const adjustment = skill.id==="stealth" ? actual.stealth : skill.id==="fly" ? actual.fly : 0;
-    return {...skill,rank,classSkill,total:rank+mods[skill.ability]-negativePenalty+(classSkill && rank ? 3 : 0)-
-      enc.penalty*skill.penalty+adjustment+raceBonus+special+ruleValue(0,`skill:${skill.id.split(":")[0]}`,rules)};
+    const baseTotal=rank+mods[skill.ability]-negativePenalty+(classSkill && rank ? 3 : 0)-
+      enc.penalty*skill.penalty+adjustment+raceBonus+special;
+    return {...skill,rank,classSkill,total:ruleValue(baseTotal,`skill:${skill.id.split(":")[0]}`,rules)};
   });
   const companion = (features.includes("animal") ? levels.druid : 0)+(features.includes("hunter") ? Math.max(0,levels.ranger-3) : 0);
   const temporaryMental={int:0,wis:0,cha:0};

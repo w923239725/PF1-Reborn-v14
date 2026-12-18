@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { actorRules, ruleValue } from "../src/character/house";
-import { protectedPath } from "../src/character/actor";
+import { activeRules, character, protectedPath } from "../src/character/actor";
+import { derive, emptyBag } from "../src/character/rules";
+import { canEquip, wornGear } from "../src/content/crb2/gear";
+import { timedAbilityBoosts, timedBonuses } from "../src/time/effects";
+import { previewLoad } from "../src/quarter/load";
+import { applySpecialties } from "../src/content/character";
+import { emptyPolicy } from "../src/governance/policy";
 import { catalog } from "../src/content/catalog";
 import { itemRefs } from "../src/governance/changes";
 import { buffSources } from "../src/item/buff";
@@ -12,6 +18,103 @@ import { packing } from "../src/sheet/inventory-packing";
 
 afterEach(()=>vi.unstubAllGlobals());
 const change={kind:"adjust",target:"ac",type:"morale",when:"always",formula:"2",reason:"Practice"};
+const build={version:1,race:"human",flexible:"wis",scores:{str:10,dex:16,con:10,int:10,wis:10,cha:10},
+  steps:[{job:"fighter",die:10,feats:[],choice:"",variants:[],ranks:{climb:1}}]};
+const gear=(id,fields={})=>({kind:"gear",contentId:id,carried:true,equipped:true,quantity:1,weight:0,...fields});
+function hero(...items) {
+  const policy=emptyPolicy(),actor={type:"character",id:"hero",items,system:{build,magic:{},house:{entries:[]},
+    hp:{value:10,max:10},wallet:emptyBag().wallet,loadout:{active:"",profiles:[],bab:0,bypass:"none"}},getFlag:()=>undefined};
+  vi.stubGlobal("game",{time:{worldTime:0},modules:new Map(),actors:new Map([[actor.id,actor]]),
+    settings:{settings:new Map([["pf1-reborn.governance",{}]]),get:(_,k)=>k==="governance"?policy:undefined}});
+  return {actor,policy};
+}
+
+it("stops existing changes and timed presets when a book, pack or either ID becomes restricted",()=>{
+  const item={id:"buff",type:"buff",system:{contentId:"bless",details:{category:"buff",spell:"heroism",changes:[change]}}};
+  const {actor,policy}=hero(item);
+  expect(activeRules(actor)).toHaveLength(1);
+  expect(timedBonuses(actor).length).toBeGreaterThan(0);
+  for (const restrictions of [{disabledBooks:["crb"]},{disabledPacks:["pf1-reborn-core"]},
+    ...["bless","heroism"].map(id=>({bans:[{kind:"content",id,reason:""}]}))]) {
+    Object.assign(policy,emptyPolicy(),restrictions);
+    expect(activeRules(actor)).toEqual([]);
+    expect(timedBonuses(actor)).toEqual([]);
+  }
+  item.system.details.spell="bulls-strength";
+  Object.assign(policy,emptyPolicy());
+  expect(timedAbilityBoosts(actor).str).toBe(4);
+  policy.bans.push({kind:"content",id:"bulls-strength",reason:""});
+  expect(timedAbilityBoosts(actor).str).toBe(0);
+});
+
+it.each([{seal:"hidden"},{_source:{identification:{status:"misidentified"}}},{_source:{identified:false}}])(
+  "ignores masked gear, feats and buff presets in the derived view: %j",mask=>{
+    const ring=gear("magic-ring-of-protection-2",{details:{category:"magic",changes:[change]}});
+    const {actor}=hero({id:"ring",type:"gear",system:ring},{type:"feat",system:{...mask,details:{changes:[change]}}},
+      {type:"buff",system:{...mask,details:{category:"buff",spell:"heroism"}}});
+    expect(character(actor).values.ac).toBe(17);
+    Object.assign(ring,mask);
+    expect(character(actor).values.ac).toBe(13);
+    expect(activeRules(actor)).toEqual([]);
+    expect(buffSources(actor)).toEqual([]);
+    expect(wornGear([ring])).toEqual([]);
+    expect(canEquip(actor,"ring",ring)).toBe(false);
+  });
+
+it("suppresses carried weapon changes when a form melds the weapon slot",()=>{
+  const {actor}=hero({type:"gear",system:gear("weapon-longsword",{details:{category:"weapon",changes:[change]}})});
+  expect(activeRules(actor)).toHaveLength(1);
+  actor.system.activePolymorph={mechanics:{meld:true}};
+  expect(activeRules(actor)).toEqual([]);
+});
+
+it.each(["4","-4"])("uses the card's effective strength for load checks (%s)",formula=>{
+  const {actor}=hero({id:"strength",type:"feat",system:{details:{changes:[{...change,target:"str",formula}]}}});
+  const {enc}=character(actor);
+  expect(previewLoad(actor,0).light).toBe(enc.limits[0]);
+  expect(previewLoad(actor,enc.limits[2]+1).band).toBe("over");
+  expect(previewLoad(actor,enc.limits[2]).band).toBe("heavy");
+});
+
+it("compares a catalog trait and typed changes in the same stack",()=>{
+  const {actor}=hero({id:"one",type:"trait",system:{contentId:"trait-reactionary"}},
+    {id:"two",type:"feat",system:{details:{changes:[{...change,type:"trait",target:"initiative",formula:"1"}]}}});
+  expect(character(actor).values.initiative).toBe(5);
+  actor.items[1].system.details.changes[0].formula="3";
+  expect(character(actor).values.initiative).toBe(6);
+});
+
+it.each([1,3])("takes only the stronger typed worn or declared bonus (%i)",amount=>{
+  const bag=emptyBag();
+  bag.gear=["ring-of-protection-2","amulet-of-natural-armor-2","cloak-of-resistance-2","boots-of-striding-and-springing"]
+    .map(id=>gear(`magic-${id}`));
+  const base=derive(build,bag).values;
+  bag.rules=[["ac","deflection"],["ac","naturalEnhancement"],["fort","resistance"],["ref","resistance"],
+    ["will","resistance"],["speed","enhancement"]].map(([target,type])=>({kind:"adjust",target,type,typed:true,
+      amount:target==="speed"?amount*5:amount}));
+  const actual=derive(build,bag).values,extra=Math.max(0,amount-2);
+  for(const k of ["fort","ref","will","ac","speed"]) expect(actual[k]-base[k]).toBe(extra*(k==="ac"?2:k==="speed"?5:1));
+});
+
+it.each([["armor",gear("magic-bracers-of-armor-2"),4],["armor",gear("",{kind:"armor",defense:6,dexCap:-1,penalty:0}),6],
+  ["shield",gear("",{kind:"shield",defense:2,dexCap:-1,penalty:0}),4]])("deduplicates %s on normal and flat AC", (type,item,best)=>{
+  const rules=["ac","flat"].map(target=>({target,type,kind:"adjust",amount:4,typed:true}));
+  expect(derive(build,{...emptyBag(),gear:[item],rules}).values).toMatchObject({ac:13+best,flat:10+best});
+});
+
+it("sets the full skill total, not an extra bonus on top of class ranks",()=>{
+  const total=kind=>derive(build,{...emptyBag(),rules:[{target:"skill:climb",kind,amount:10,typed:true}]})
+    .ranks.find(r=>r.id==="climb").total;
+  expect(total("adjust")).toBe(14);
+  expect(total("set")).toBe(10);
+});
+
+it("keeps the fixed skill total when an item supplies ranks or a new branch",()=>{
+  const rules=["perception","craft"].map(k=>({target:`skill:${k}`,kind:"set",amount:10,typed:true}));
+  const d=derive(build,{...emptyBag(),rules});
+  applySpecialties(d,[{key:"perception",id:"perception",rank:1},{key:"craft",id:"craft:glass",branch:"Glass",rank:1}],true);
+  for(const id of ["perception","craft:glass"]) expect(d.ranks.find(s=>s.id===id)).toMatchObject({rank:1,total:10});
+});
 
 it("searches mixed scripts and alternatives, then orders Roman and decimal suffixes before paging",()=>{
   const rows=["X","II","3"].map((id,i)=>({id,label:`召唤 ${id}`,aliases:[`Summon ${id}`,"呼唤"],

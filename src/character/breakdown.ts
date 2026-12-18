@@ -1,4 +1,4 @@
-import { wornBonuses, wornGear } from "../content/crb2/gear";
+import { gearSlot, wornBonuses, wornGear } from "../content/crb2/gear";
 import { sealedLocaleItem } from "../content/actor-locale";
 import { traits } from "../content/character";
 import { itemView } from "../content/view";
@@ -99,8 +99,8 @@ function applyRules(a:Actor,key:CombatStat|"bab",d:Derived,rows:Row[],ability?:A
 function built(a:Actor,d:Derived,make:(key:Stat,result:Breakdown)=>void) {
   const s=a.system,build=s.build!,body=stature(a),boosts=timedAbilityBoosts(a);
   const innate=derive({...build,steps:build.steps.map(step=>({...step,feats:[]}))},emptyBag());
-  const gear=[...a.items].filter(i=>i.type==="gear" && !(s.activePolymorph?.mechanics?.meld &&
-    ["armor","shield","weapon"].includes(i.system.kind)));
+  const gear=[...a.items].filter(i=>i.type==="gear" && !sealedLocaleItem(i) && !(s.activePolymorph?.mechanics?.meld &&
+    ["armor","shield","weapon"].includes(gearSlot(i.system)??i.system.kind)));
   const worn=wornGear(gear.map(i=>({...i.system,id:i.id,sort:i.sort})));
   const wornSource=(key:keyof Derived["worn"])=>itemName(a,gear.find(i=>i.id===worn.find(g=>
     won(g,key))?.id));

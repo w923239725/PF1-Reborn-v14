@@ -6,6 +6,7 @@ import { identityRow } from "../src/character/growth-pickers";
 import { newRings, spellPicker } from "../src/character/growth-spells";
 import { derive, emptyBag, planLevel } from "../src/character/rules";
 import { initBirth, wizard } from "../src/character/wizard";
+import { character } from "../src/character/actor";
 import { catalogById } from "../src/content/catalog";
 import { pickerIndex } from "../src/picker";
 import { review } from "../src/ux/requests";
@@ -28,17 +29,23 @@ function fixture() {
     toObject:()=>({system:structuredClone(system)}),update:vi.fn(async patch=>{
       system.build.steps=structuredClone(patch["system.build.steps"]);
       system.hp.value=patch["system.hp.value"];
-      system.hp.max=derive(system.build).values.hp;
+      system.hp.max=character(actor).values.hp;
       return actor;
     })};
   const input=vi.fn(),confirm=vi.fn(async()=>true);
+  let claims={};
+  const book={getFlag:(_,k)=>k==="routineClaims"?claims:[],async update(patch){
+    claims=structuredClone(patch[`flags.${scope}.==routineClaims`]);return this;
+  }};
+  const pack={metadata:{packageType:"world"},ownership:{PLAYER:"NONE",TRUSTED:"NONE",ASSISTANT:"NONE"},
+    locked:false,documentName:"JournalEntry",testUserPermission:u=>u.isGM,getDocument:async()=>book};
   const chat=vi.fn(async data=>{
     const message={...data,id:"GrowthOnly000001",author:game.user,timestamp:Date.now(),isContentVisible:true,
       getFlag:(s,k)=>data.flags[s][k]};
     game.messages.set(message.id,message);
     return message;
   });
-  vi.stubGlobal("game",{user:pc,users:new Map([[gm.id,gm],[pc.id,pc]]),messages:new Map(),scenes:[],combats:[],packs:new Map(),
+  vi.stubGlobal("game",{user:pc,users:new Map([[gm.id,gm],[pc.id,pc]]),messages:new Map(),scenes:[],combats:[],packs:new Map([["world.rebornledger",pack]]),
     actors:Object.assign([actor],{get:id=>id===actor.id?actor:undefined}),socket:{connected:true},i18n:{lang:"en",localize:k=>k},
     settings:{settings:new Map([[`${scope}.governance`,{}]]),get:(_,key)=>settings[key]}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
@@ -86,6 +93,47 @@ it("sends only upgrade choices and applies a GM-rebuilt step once, with undo and
     ranks:{"craft:alchemy":2,climb:1},undo:{hp:11,after:18}});
   await expect(review(message,true)).rejects.toThrow("Conflict");
   expect(actor.update).toHaveBeenCalledOnce();
+});
+
+it.each(["@classes.fighter.level","@level"])("recalculates %s for preview, approval and final HP without healing wounds",async expression=>{
+  const {actor,send,confirm}=fixture();
+  actor.system.house={entries:[]};
+  actor.items.push({type:"feat",id:"hp",system:{details:{changes:[
+    {kind:"adjust",type:"untyped",target:"hp",when:"always",formula:`2*${expression}`,reason:"Training"}]}}});
+  actor.system.hp={max:13,value:10,temp:0};
+  const m=await send();
+  await review(m,true);
+  expect(confirm.mock.calls.at(-1)[0].content).toContain("HP 22");
+  expect(actor.system.hp).toMatchObject({value:19,max:22});
+});
+
+it("does not turn a full-health hero into a wounded one when previewing a higher level",async()=>{
+  const {actor,send,confirm}=fixture();
+  actor.system.house={entries:[]};
+  actor.items.push({type:"feat",id:"hp",system:{details:{changes:[
+    {kind:"adjust",type:"untyped",target:"hp",when:"wounded",formula:"4",reason:"Injury"}]}}});
+  const m=await send();
+  await review(m,true);
+  expect(confirm.mock.calls.at(-1)[0].content).toContain("HP 18");
+  expect(actor.system.hp).toMatchObject({value:18,max:18});
+});
+
+it("rejects the same approved upgrade even after reverting to the identical data",async()=>{
+  const {actor,send}=fixture(),old=structuredClone(actor.system);
+  const m=await send();
+  await review(m,true);
+  Object.assign(actor.system,old);
+  await expect(review(m,true)).rejects.toThrow("Duplicate");
+  expect(actor.update).toHaveBeenCalledOnce();
+});
+
+it.each(["items","epoch"])("refuses upgrades submitted before a change to %s",async key=>{
+  const {actor,send,settings}=fixture();
+  const m=await send();
+  if (key==="items") actor.items.push({id:"new",type:"feat",system:{}});
+  else settings.encounterEpoch=1;
+  await expect(review(m,true)).rejects.toThrow("Conflict");
+  expect(actor.update).not.toHaveBeenCalled();
 });
 
 it.each(["permission","message","actor"])("aborts a stale GM confirmation when %s changes",async change=>{

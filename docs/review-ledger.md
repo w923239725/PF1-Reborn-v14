@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.13** | **P18.5C-SearchPickersAndItemSheets 返工** | 闭环 `v1.5.12` 双盲审查全部 15 项可执行项（6 High + 5 Medium + 4 Low 及复核追加 4 关联边界，`L3` 个人装袋撤回留作备忘）：`P18.5C-H1`～`H6`（`protectedPath()` 纳入 `attackAmmo`/`bookOrigin`/`bookRuling-*`、`actorRules()`/`buffSources()` 接入 `decision()` 禁令过滤、统一 `src/content/sealed.ts` 屏蔽 `_source` 未鉴定与 `seal` 密封件、`attack-ammo.ts` 将 `entered = true` 移至 `reconcile()` 后恢复 20 次瞬态重试且逆序撤回并支持非栈顶核退与同堆冲突保护、`wizard.ts` 用 `projectSystem` 投影升级后状态计算 HP 上限、`previewLoad()` 接入完整 `activeRules(actor)`）、`P18.5C-M1`～`M5`（`traitRules` 与 `worn.*` 同类加值取高不叠加、技能 `set` 覆写替换基础总值、变形融装改用 `gearSlot(s) ?? s.kind` 识别武器、跨观察者来源校验独立构造 `readerCheck`、`src/lab/ammunition.ts` 将 `weaponStock()` 弹药前置拦截下沉至 `useScheme()` 与结算全入口）及 `P18.5C-L1`/`L2`/`L4`/`L5`（新增 38 项回归及 14.360 无头双端复验） | 134 文件 / 4,164 项 | [验收](archive/p18.5c-pickers-itemsheets-acceptance.md) · [边界](archive/p18.5c-pickers-itemsheets-deferred-issues.md) | 待独立审核 |
 | **v1.5.12** | **P18.5C-SearchPickersAndItemSheets** | `P18.5-UIReborn` 收尾阶段全系统搜索优先选择器 + 22 组创建/添加二级弹窗流 + 10 大品类 Item Sheet 详细编辑界面（内部 `v1.5.12`）：① 统一四层 Token「搜索优先选择器」（双语混搜、全半角归一、分类胶囊、规范自然序、前置徽章与详情预览、键盘导航）全面替换建卡/升级向导（种族/职业/专长/选项/变体/FCB、表格化实时总值技能表与 `+ 添加子技能`、自然序法术学习）及语言/感官/熟练/职业路径长下拉；② 对齐模块 9 落地 22 组创建/添加/动作弹窗（背包三合一搜库/改基底/自建弹窗 + 拆堆/赠予/容器/换币、法术书按环搜加/准备超魔/施放配置、特性 6 分栏搜加与次数、战斗由装备生成攻击与攻击确认弹窗含弹药扣减撤回、技能与预制 Buff 模板添加、目录/扎营/时间双布局直达）；③ 对齐模块 10 升级 10 大品类多页签 Item Sheet（武器/防具盾牌/奇物/消耗品/容器/战利品/法术/专长与特性 6 分栏/增益，含声明式 Changes 修正与多 Actions 编辑器，零 `eval`/零 JS、未鉴定防剧透与私有账本防广播） | 134 文件 / 4,126 项 | [验收](archive/p18.5c-pickers-itemsheets-acceptance.md) · [边界](archive/p18.5c-pickers-itemsheets-deferred-issues.md) | **需返工** |
 | **v1.5.11** | **P18.5B-DecoupledSheetAndClassicUI 复审补丁** | 闭环 `v1.5.10` 双盲复审全部 7 项（2 Medium + 5 Low）：`P18.5B-R2-M1`（`quick.ts`/`quick-actions.ts` `dragRows` 保存并透传 `actor: Actor \| null \| undefined` 至地图两条拖放入口及购买/召唤分支，严格保留纯浏览 `null`、显式选择与未指定三态）、`P18.5B-R2-M2`（`requests.ts`/`sheet/index.ts` `pendingEpoch` 写入失败先复位再通知 GM 已开角色卡重绘，保障连续改血无假 `Conflict`）及 `P18.5B-R2-L1`～`L5`（补齐 `"-=delta"` 与 `updateActorDelta` 定向刷新、全透明背景统一回退默认颜色模式、AA 通过提示收紧为六组配色、仅 `!preset` 写 `memory`、双语指南明确受限法术清除时机与非退款边界）（新增 12 项回归） | 127 文件 / 4,071 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | 已验收封板 |
 | **v1.5.10** | **P18.5B-DecoupledSheetAndClassicUI 返工** | 闭环 `v1.5.9` 双盲审查全部 13 项（2 High + 7 Medium + 4 Low 及实机追加独立棋子首写定向刷新）：`P18.5B-H1`～`H2`（非关联 NPC 棋子 `tokenHealthControl()` 复用 `plan()` 执行 `sealDeath()` 与 `survival.stable` 不变量单次提交回读并补本地/远端 Delta 刷新；显式 `preset.target` 不可写时置空目标进纯浏览，严禁隐式回退其他 PC）、`P18.5B-M1`～`M7`（`carriedInventory()` 仅对真实世界角色累加公共库负重、`sheet/index.ts` 热更新正则纳入 `hpPermission`/`woundsPC`/`woundsNPC`/`encounterEpoch`、HP 审批纳入 `encounterEpoch()` 与 `explorationRequest` 遭遇失效、拆分只读查看校验并按世界角色门控玩家申请鉴定、`progression.ts` 过滤 `sealedLocaleItem`、`render.ts` 修复负血同等扣减与非负字段滚轮下界夹紧、`header-identity.level` 复用 `manualHD(s)` 不再以 CL 冒充 HD）及 `P18.5B-L1`～`L4`（新增 `tests/p185-controls.test.mjs` 等 25 项回归及 14.360 无头双端复验） | 127 文件 / 4,059 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | **需返工** |
@@ -120,6 +121,24 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.13 · P18.5C-SearchPickersAndItemSheets 第一轮双盲审查收口补丁
+- **交付版本**：`v1.5.13`（内部开发版，基于 `fdb021d`；请用 `git diff fdb021d..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.5.12` 双盲审查全部 6 High + 5 Medium + 4 项可执行 Low 及复核追加 4 关联边界，`L3` 留作备忘）**：
+  - `P18.5C-H1`（High）：`src/character/actor.ts` 将 `attackAmmo`、`bookOrigin` 与 `/^bookRuling-/` 纳入 `protectedPath()`，拦截 `OWNER` 玩家直调 `setFlag` 绕过审批；
+  - `P18.5C-H2`（High）：`src/character/house.ts`、`src/item/buff.ts`、`src/governance/policy.ts` 接入 `decision()`，禁用书目/模块或 Ban List 后已持有受限条目 Changes 与 Buff 不再在派生中生效；
+  - `P18.5C-H3`（High）：新增 `src/content/sealed.ts` 并统一接入 `house.ts`/`buff.ts`/`crb2/gear.ts`/`actor-locale.ts`，完整屏蔽 `_source` 未鉴定与 `seal` 密封件，杜绝派生剧透；
+  - `P18.5C-H4`（High）：`src/sheet/attack-ammo.ts`、`src/economy/ledger.ts` 将 `entered = true` 移至 `reconcile()` 后恢复 20 次瞬态重试，多切片 `undone` 改为逆序撤回，跨无关流水走核退补偿并保护同堆后续冲突；
+  - `P18.5C-H5`（High）：`src/character/wizard.ts`、`src/item/changes.ts` 使用 `projectSystem(actor, { build: next })` 统一升级预览与保存落库的等级公式与 HP 上限计算；
+  - `P18.5C-H6`（High）：`src/quarter/load.ts` `previewLoad()` 传入完整 `rules: activeRules(actor)` 对齐正式派生最大负重；
+  - `P18.5C-M1`～`M5`（Medium）：`traitRules` 标记 `typed: true` 归并 `stackChanges()` 且 `derive()` 对 `worn.*` 与同类 `typed` Changes 去重取高；技能 `set` 覆写传入完整 `baseTotal` 替换而非相加；变形融装改用 `gearSlot(s) ?? s.kind` 识别武器；`inventory-transfer.ts`/`inventory-create-data.ts` 跨观察者独立构造 `readerCheck`；新增 `src/lab/ammunition.ts` 将 `weaponStock()` 弹药前置拦截下沉至 `useScheme()` 与结算全入口；
+  - `P18.5C-L1`/`L2`/`L4`/`L5`（Low）：停用态 Buff 保存与启用前置校验 `buffEnd()`；`upgrade` 审批补 `commitInTurn("routine", ...)` 防重放并纳入 `stamp`/`encounterEpoch`；选择器初始化调用 `highlight(pos, true)` 滚动入可视区；对齐残留 CSS Token 与验收文案；系统与导出助手对齐 `1.5.13`（保留 `1.5.12` 及历史兼容，`integrations/` 零改动），新增 `docs/releases/RELEASE_NOTES_v1.5.13.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 134 个测试文件、**4,164 项全部通过**（较 `v1.5.12` 新增 38 项）；`integrations/` 零改动，公开文件零私有路径/本机绝对路径/本地端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块顺序重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 二次只读复核无阻断；14.360 隔离 GM/PC 双端验证已选项定位、OWNER 标记拒写、禁令 AC 13→10→13、满血/受伤升级 15/15→23/23 与 12/15→20/23，零页面/控制台/HTTP 错误，已关浏览器停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.5.12 · P18.5C-SearchPickersAndItemSheets（统一搜索优先选择器 + 22 组创建/添加二级弹窗流 + 10 大品类 Item Sheet 详细编辑界面）
 - **交付版本**：`v1.5.12`（内部开发版，基于 `78ba417`；请用 `git diff 78ba417..HEAD` 核验）

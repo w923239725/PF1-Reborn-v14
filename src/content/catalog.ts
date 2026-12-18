@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { abilities, jobs, races } from "../character/rules";
+import { abilities, jobs, races } from "../character/keys";
 import { skills } from "../character/skills";
 import { branchId, branchIndex, catalogSkill, family, normalize } from "../character/branches";
 export { branchId, family, normalize, oldSkillName } from "../character/branches";

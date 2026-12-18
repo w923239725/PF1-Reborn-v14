@@ -6,7 +6,7 @@ import { changeTypes } from "./contract";
 
 type Actor=foundry.documents.Actor;
 const variables=new Set(["@item.level",...jobs.map(job=>`@classes.${job}.level`)]);
-const variable=/^@(?:item\.level|classes\.[a-z]+\.level)/;
+const variable=/^@(?:level|item\.level|classes\.[a-z]+\.level)/;
 const integer=/^\d{1,6}/;
 const op=/^(?:min|max|floor|ceil|[()+*/,-])/;
 
@@ -24,6 +24,7 @@ export function formula(input:string,level=1,steps:readonly {job:string}[]=[]) {
     if (depth>12) throw new RangeError("Expression too deep");
     const token=take();
     if (token==="+" || token==="-") return (token==="-"?-1:1)*atom(depth+1);
+    if (token==="@level") return steps.length;
     if (variables.has(token)) return token==="@item.level"?level:steps.filter(s=>s.job===token.split(".")[1]).length;
     if (/^\d+$/.test(token)) return Number(token);
     if (token==="(") {

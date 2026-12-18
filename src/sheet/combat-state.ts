@@ -1,10 +1,10 @@
 import { type Actor, itemImage } from "../character/actor";
 import { animal, animalStats } from "../character/companion";
 import { canReadLoadout } from "../character/stature";
-import { sealedLocaleItem } from "../content/actor-locale";
+import { readable } from "../lab/ammunition";
+export { readable };
 import { fight, modifiers } from "../depth/service";
 import { decision, readPolicy } from "../governance/policy";
-import { visibleSource } from "../governance/registry";
 import { displayUsesLeft, useTechnique } from "../lab/actions";
 import { requireDirector, scope, writerEpoch } from "../lab/authority";
 import { disabled, pending } from "../lab/battle-state";
@@ -31,12 +31,6 @@ function preferences({actor,viewer,mode}:SheetContext) {
     local.set(actor,data);
   }
   return data;
-}
-
-export function readable(actor:Actor,item:Item,user:LabUser,check=decision(undefined,undefined,user)) {
-  return item.parent===actor && actor.items.get(item.id)===item && item.visible &&
-    item.testUserPermission(user,"OBSERVER") && !sealedLocaleItem(item) &&
-    !Reflect.get(item.system,"private") && !Reflect.get(item.system,"secret") && visibleSource(item.system,check,user);
 }
 
 export function combatState(ctx:SheetContext) {

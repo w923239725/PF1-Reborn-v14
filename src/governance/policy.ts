@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { checkGM, scope } from "../lab/authority";
-import { LabError } from "../lab/settlement";
-import { turnWrite } from "../lab/turn";
+import { LabError, turnWrite } from "../lab/settlement";
 import { mounted, ownsEntry, sourceOf } from "./registry";
 import { extensionId, plain, resourceId, sourceId, type Identity } from "./sources";
 

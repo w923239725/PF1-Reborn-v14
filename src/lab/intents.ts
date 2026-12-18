@@ -23,7 +23,7 @@ import { evidence } from "./space";
 import { signature } from "./battle";
 import { LabError } from "./settlement";
 import { activeTurn, canSpend, requireTurn, turnText, turnWrite, type ActiveTurn } from "./turn";
-import { volley } from "./volley";
+import { volley, requireVolleyAmmo } from "./volley";
 
 const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
 const action=z.discriminatedUnion("kind",[
@@ -87,6 +87,8 @@ export async function sendIntent(actor:Actor,choice:Declaration) {
   }):[];
   targetsFor(turn,targets);
   if (["strike","full"].includes(choice.kind) && !targets.length) throw new LabError("Manual");
+  if (choice.kind==="strike" || choice.kind==="full")
+    requireVolleyAmmo(turn.combat,member(turn.combat,turn.combat.combatant.id),choice.scheme,choice.kind==="full");
   const data=envelope.parse({source:turn.combat.combatant.id,epoch:writerEpoch(),stamp:turn.stamp,targets,action:choice,flow:flow()});
   const sent=await foundry.documents.ChatMessage.create({whisper:[user.id,gm.id],
     content:`<p>${esc(turn.token.name)} · ${esc(label(choice))} · ${say("申请中","Requested")}</p>`,
@@ -118,6 +120,8 @@ export function authorizeIntent(m:LabMessage) {
       new Set(targets.map(t=>t.actor.uuid)).size!==targets.length) throw new LabError("Invalid");
   if ((choice.kind==="strike" || choice.kind==="full") && !canSpend(turn,choice.kind==="full"?"full":"standard"))
     throw new LabError("Blocked");
+  if (choice.kind==="strike" || choice.kind==="full")
+    requireVolleyAmmo(c,source,choice.scheme,choice.kind==="full",m.id);
   const anchor=choice.kind==="delay"?publicMember(turn,choice.after):undefined;
   if (c.getFlag(scope,keyFor(m))!=null) throw new LabError("Duplicate");
   const verify=()=>{

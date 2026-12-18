@@ -110,7 +110,9 @@ function allowed(system:Parameters<typeof itemRefs>[0],actor:Actor,user:LabUser)
   for (const ref of itemRefs(system)) {
     if (check(ref).reason || !visibleSource(ref,check,user)) throw blocked();
     for (const reader of game.users.values()) {
-      if (actor.testUserPermission(reader,"OBSERVER") && !visibleSource(ref,check,reader)) throw blocked();
+      if (!actor.testUserPermission(reader,"OBSERVER")) continue;
+      const readerCheck=decision(undefined,undefined,reader);
+      if (readerCheck(ref).reason || !visibleSource(ref,readerCheck,reader)) throw blocked();
     }
   }
 }

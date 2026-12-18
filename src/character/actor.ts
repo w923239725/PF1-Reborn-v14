@@ -4,6 +4,8 @@ import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { derive, feats, type Derived, type Inventory } from "./rules";
 import { actorRules } from "./house";
+import { stackChanges } from "../item/changes";
+import { sealedLocaleItem } from "../content/sealed";
 import { selected } from "../rules/loadout";
 import { drainedLevels, stature } from "./stature";
 import { adjustHero, woundMode, wounds } from "../depth/wounds";
@@ -31,10 +33,10 @@ const naked=new WeakMap<Actor,{key:string;max:number}>();
 function baseMax(actor:Actor,extra:string[]) {
   const build=actor.system.build;
   if (!build) return actor.system.hp.max;
-  const gear=orderedGear(actor).filter(g=>g.identified!==false && g.equipped && g.carried && !g.reserved && g.quantity>0);
+  const gear=orderedGear(actor).filter(g=>!sealedLocaleItem({system:g}) && g.equipped && g.carried && !g.reserved && g.quantity>0);
   const {abilityDamage,abilityDrain}=actor.system;
   const boosts=timedAbilityBoosts(actor);
-  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,boosts,gear.map(g=>[g.contentId,g.kind,g.identified,g.details?.slot])]);
+  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,boosts,gear.map(g=>[g.contentId,g.kind,g.identified,g.details?.category,g.details?.slot])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
   const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain,boosts}).values.hp;
@@ -43,24 +45,41 @@ function baseMax(actor:Actor,extra:string[]) {
 }
 function itemFeats(actor:Actor) {
   const extra:string[]=[];
-  for (const item of actor.items??[]) if (item.type==="feat" && item.system.enabled!==false) {
+  for (const item of actor.items??[]) if (item.type==="feat" && item.system.enabled!==false && !sealedLocaleItem(item)) {
     const key=feats.find(k=>k===item.system.contentId);
     if (key) extra.push(key);
   }
   return extra;
 }
-export function activeRules(actor:Actor,extra?:string[]) {
+export function activeRules(actor:Actor,extra?:string[],projectedWound?:boolean) {
   if (!actor.system.house) return [];
   const chosen=traits(actor);
-  const rules=actorRules(actor,()=>baseMax(actor,extra??itemFeats(actor)),new Set(chosen.filter(t=>!t.active).map(t=>t.item)));
-  return actor.system.build?rules.concat(traitRules(actor,chosen)):rules;
+  const rules=actorRules(actor,()=>baseMax(actor,extra??itemFeats(actor)),new Set(chosen.filter(t=>!t.active).map(t=>t.item)),projectedWound);
+  return actor.system.build && chosen.length?stackChanges(rules.concat(traitRules(actor,chosen))):rules;
 }
-export function inventory(actor:Actor,body=stature(actor)):Inventory {
+export function projectSystem(a:Actor,changes:Partial<Actor["system"]>):Actor {
+  // Read projected fields without mutating the Foundry document or its source.
+  const system=new Proxy(Object.create(a.system) as Actor["system"],{get(_,key) {
+    return Object.hasOwn(changes,key)?Reflect.get(changes,key):Reflect.get(a.system,key,a.system);
+  }});
+  return new Proxy(Object.create(a) as Actor,{get(_,key) {
+    if (key==="system") return system;
+    const value=Reflect.get(a,key,a);
+    return typeof value==="function"?value.bind(a):value;
+  }});
+}
+
+export function inventory(actor:Actor,body=stature(actor),build=actor.system.build):Inventory {
   const {magic} = actor.system;
   const extra=itemFeats(actor);
   const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
+  // Advancement preserves missing HP. Do not compare the old current HP to a higher future cap.
+  const {hp}=actor.system;
+  const rules=build===actor.system.build?activeRules(actor,extra):
+    activeRules(projectSystem(actor,{build}),extra,hp.value<hp.max);
   return {...carriedInventory(actor),abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
-    bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),rules:activeRules(actor,extra),feats:extra,ruling:actor.system.rulings??undefined,
+    bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),
+    rules,feats:extra,ruling:actor.system.rulings??undefined,
     body,form:actor.system.activePolymorph?.mechanics};
 }
 
@@ -74,7 +93,7 @@ export function character(actor:Actor,body=stature(actor)) {
   const key=JSON.stringify([mode && [mode,actor.system.hp.value,actor.system.hp.temp,actor.system.woundOverride,actor.system.woundMod,drainedLevels(actor)],
     actor.system.build,branches,bag.wallet,bag.loadMode,bag.extraWeight,bag.scheme,bag.bow,bag.enhancement,
     bag.abilityDamage,bag.abilityDrain,bag.negativeLevels,bag.penalty,
-    bag.ruling,bag.rules,bag.body,bag.form,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
+    bag.ruling,bag.rules,bag.body,bag.form,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,sealedLocaleItem({system:g}),g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
       g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement,
       g.details?.category,g.details?.slot,g.details?.enhancement])]);
   const hit=cached.get(actor);
@@ -101,9 +120,14 @@ export function guard(a:Actor,expected:string,omit?:string) {
   if ([...game.combats].some(c=>pending(c) && c.turns.some(p=>p.actor?.uuid===a.uuid))) throw new LabError("Pending");
 }
 
-export async function write(a:Actor,expected:string,patch:Record<string,unknown>|(()=>Record<string,unknown>),verify:()=>boolean,options?:import("../prereq/admission").Approval) {
+export async function write(a:Actor,expected:string,patch:Record<string,unknown>|(()=>Record<string,unknown>),verify:()=>boolean,
+                            options?:import("../prereq/admission").Approval,claim?:()=>Promise<void>) {
   await turnWrite(async()=>{
     guard(a,expected);
+    if (claim) {
+      await claim();
+      guard(a,expected);
+    }
     const changes=typeof patch==="function"?patch():patch;
     const data="system.hp.value" in changes ? {...changes,...invalidateHealth} : changes;
     const saved = options?.rebornReason || options?.rebornPrereq?await a.update(data,options):await a.update(data);
@@ -121,7 +145,7 @@ export function protectedPath(path:string) {
   else if (parts[0]==="==prototypeToken" || parts[0]==="-=prototypeToken") return true;
   const [root,namespace,key]=parts.map(k=>k.replace(/^(?:==|-=)/,""));
   if (root==="flags" && (parts.length===1 || parts[0]!=="flags" || (namespace==="pf1-reborn" &&
-      (parts.length===2 || parts[1]!==namespace ||
+      (parts.length===2 || parts[1]!==namespace || key==="attackAmmo" || key==="bookOrigin" || /^bookRuling-/.test(key) ||
        ["bodyReceipt","polymorph","formPending","formBackup","financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood","packing","packDrops","personalPacking"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;

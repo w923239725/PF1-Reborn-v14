@@ -61,14 +61,16 @@ it("reconciles applied armor, capped Dexterity, saves, and privacy without expos
   item("armor","gear",{kind:"armor",defense:6,dexCap:1,penalty:0,carried:true,equipped:true,quantity:1,weight:0});
   const rule={target:"ac",kind:"adjust",when:"always",amount:2,type:"untyped",ability:"str",reason:"Secret reason"};
   item("secret","buff",{house:{entries:[rule]}},false);
-  item("sealed","feat",{identified:false,contentId:"improvedInitiative"});
+  const sealed=item("sealed","feat",{identified:false,contentId:"improvedInitiative"},false);
   item("disabled","buff",{enabled:false,house:{entries:[{...rule,amount:90}]}});
   const stats=prepareHero();
   expect(stats.get("ac")).toMatchObject({total:20,base:12,adjustment:8});
   expect(stats.get("touch")).toMatchObject({total:12,base:12,adjustment:0});
   expect(stats.get("flat")).toMatchObject({total:16,base:10,adjustment:6});
   expect(stats.get("fort")).toMatchObject({total:3,base:3,adjustment:0});
-  expect(stats.get("initiative")).toMatchObject({total:6,base:2,adjustment:4,
+  expect(stats.get("initiative")).toMatchObject({total:2,base:2,adjustment:0,rows:[{value:2}]});
+  sealed.system.identified=true;
+  expect(prepareHero().get("initiative")).toMatchObject({total:6,base:2,adjustment:4,
     rows:[{value:2},{name:"Undisclosed source",value:4}]});
   const output=JSON.stringify([...stats]);
   expect(output).toContain("Undisclosed source");

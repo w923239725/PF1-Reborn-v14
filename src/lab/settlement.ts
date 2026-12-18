@@ -172,3 +172,5 @@ export function singleWriter() {
     }
   };
 }
+
+export const turnWrite=singleWriter();

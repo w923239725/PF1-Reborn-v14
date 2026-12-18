@@ -10,6 +10,8 @@ Register public names, aliases, categories and sources through content packs. Do
 
 Optional `system.details` holds local edits, not a new module registration API. Each of up to 32 `changes` has an allowed target, condition and type. Use integers, parentheses, arithmetic, `min`, `max`, `ceil`, `floor`, `@item.level` and known class levels such as `@classes.fighter.level`. Example: `min(5, floor(@item.level / 3) + 1)`. Expressions are limited to 160 characters and results to magnitude 999. No scripts, macros or dice expressions. Up to 12 `actions` can be stored; only a compatible selected template feeds the existing action service. Do not write GM journals, sealed goods, provenance or approval flags directly.
 
+Since 1.5.13, `@level` reads total build levels; `@item.level` still reads the item's level. Advancement previews and approval both evaluate the proposed build. Only the designated GM can write `attackAmmo`, `bookOrigin` or `bookRuling-*`.
+
 <a id="example"></a>
 ## 1. Install and remove a minimal mod
 

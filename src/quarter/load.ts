@@ -1,4 +1,5 @@
 import { animal, animalStats } from "../character/companion";
+import { activeRules } from "../character/actor";
 import { buildLoad, emptyBag, load, type Inventory, type LoadBand, type LoadMode, type Wallet } from "../character/rules";
 import { stature } from "../character/stature";
 import { orderedGear, wornBonuses } from "../content/crb2/gear";
@@ -61,7 +62,7 @@ export function followerLoad(actor:Actor,body:Body,companionStrength?:number,ext
 export function previewLoad(actor:Actor,extra:number):{weight:number;light:number;band:LoadBand} {
   const body=stature(actor),s=actor.system;
   const pet=!s.build && animal(s);
-  const enc=s.build?buildLoad(s.build,{...carriedInventory(actor,extra),body,
+  const enc=s.build?buildLoad(s.build,{...carriedInventory(actor,extra),body,rules:activeRules(actor),
     abilityDrain:s.abilityDrain,form:s.activePolymorph?.mechanics}):
     followerLoad(actor,body,pet?animalStats(pet,body,s).score.str:undefined,extra);
   if (!enc) throw new RangeError("Invalid load carrier");

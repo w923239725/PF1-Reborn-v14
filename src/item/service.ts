@@ -83,8 +83,9 @@ function prepare(i:Item,v:ItemEdit,user:LabUser) {
   }
   if (type==="buff") {
     if (d.spell && !buffSpells.has(d.spell)) throw blocked();
+    const end=buffEnd(d.duration);
     const until=v.enabled===false?undefined:s.enabled===false || s.details?.duration!==d.duration?
-      buffEnd(d.duration):s.details?.expiresAt;
+      end:s.details?.expiresAt;
     delete d.expiresAt;
     if (until!=null) d.expiresAt=until;
   } else if (d.expiresAt!=null) throw blocked();
@@ -151,6 +152,7 @@ export function itemEditor(item:Item,editable:boolean) {
     if (mode==="read" || game.user!==user || !authorized(item,user)) throw blocked();
     if (revision(item)!==before) throw conflict();
     const data=edit.parse(value);
+    if (data.details.category==="buff") buffEnd(data.details.duration);
     if (mode==="direct") return apply(item,data,before);
     const payload=request.parse({actor:item.parent?.id,item:item.id,revision:before,edit:data});
     await sendRequest("edit-item",payload,`${item.parent?.name} · ${item.name} → ${data.name}`);

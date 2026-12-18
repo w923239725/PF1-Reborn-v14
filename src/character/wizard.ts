@@ -1,8 +1,9 @@
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
+import { commitInTurn } from "../economy/ledger";
 import { confirm, esc, input, text, tr } from "../spells/display";
-import { character, cn, inventory, label as t, stamp, write } from "./actor";
+import { character, cn, inventory, label as t, projectSystem, stamp, write } from "./actor";
 import type { Actor } from "./actor";
 import { abilities, planLevel, choiceList, derive, dice, featSlots, jobs,
   mod, races, replacements, totals } from "./rules";
@@ -140,7 +141,7 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
 }
 
 function summary(b:Build,actor?:Actor) {
-  const d = derive(b,actor ? inventory(actor) : startingBag(),actor?.system.rulings?.values);
+  const d = derive(b,actor ? inventory(actor,undefined,b) : startingBag(),actor?.system.rulings?.values);
   const step = b.steps.at(-1)!;
   const v = d.values;
   return [`${t(b.race)} · ${t(step.job)} ${d.levels[step.job]} · ${t("level")} ${d.level}`,
@@ -365,13 +366,13 @@ function levelStep(build:Build,job:Job,form:Record<string,unknown>,options:Exten
 }
 
 function forecast(build:Build,next:Build,actor?:Actor) {
-  const bag=actor?inventory(actor):startingBag(), overrides=actor?.system.rulings?.values;
+  const bag=actor?inventory(actor,undefined,next):startingBag(), overrides=actor?.system.rulings?.values;
   const after=derive(next,bag,overrides);
   const shift=bag.form?.conType==="enhancement"?Math.max(0,bag.form.con-Math.max(after.worn.con,bag.boosts?.con??0)):bag.form?.con??0;
   const conScore=shift && after.baseScore.con===1
     ?derive(next,{...bag,form:{...bag.form!,con:0}},overrides).baseScore.con:after.baseScore.con-shift;
   const con=mod(Math.max(0,conScore-(bag.abilityDrain?.con??0)))-damagePenalty(bag,"con");
-  return {before:derive(build,bag,overrides),after,con};
+  return {before:derive(build,actor?inventory(actor):bag,overrides),after,con};
 }
 
 function bindHealth(root:HTMLElement,job:Job) {
@@ -651,7 +652,7 @@ async function submitStep(title:string,name:string,build:Build,step:Level,picked
   let saved=false;
   await admit(actor,ids,projected(next,actor),async permit=>{
     const options={...policy,...permit};
-    await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,verify);
+    await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,verify,review?.message.id);
     saved=true;
   });
   return saved;
@@ -674,7 +675,7 @@ function bookPatch(before:Books,after:Books) {
 }
 
 async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefined,name:string,
-                         worldRules:string,options:import("../prereq/admission").Approval,book:Books|undefined,validateBooks:()=>void) {
+                         worldRules:string,options:import("../prereq/admission").Approval,book:Books|undefined,validateBooks:()=>void,request?:string) {
   const bookAfter=book && JSON.stringify(book);
   if (!actor || !before) {
     await turnWrite(async()=>{
@@ -697,7 +698,7 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
   await write(actor,before,()=>{
     validateBooks();
     const hp=actor.system.hp.value;
-    const cap=advancementMax(derive(next,inventory(actor),actor.system.rulings?.values),drainedLevels(actor));
+    const cap=advancementMax(forecast(actor.system.build!,next,actor).after,drainedLevels(actor));
     const after=hp+cap-actor.system.hp.max;
     const prior=actor.getFlag(scope,"prereqApproval");
     const bookBefore=book===undefined?undefined:rawBooks(actor);
@@ -706,19 +707,8 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
       ...(options.rebornPrereq && {grantRef:options.rebornPrereq})};
     return {"system.build.steps":next.steps,"system.hp.value":after,...(book && bookBefore && bookPatch(bookBefore,book))};
   },()=>actor.system.hp.value===next.steps.at(-1)?.undo?.after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps) &&
-      (bookAfter===undefined || JSON.stringify(rawBooks(actor))===bookAfter),options);
-}
-
-function projectSystem(a:Actor,changes:Partial<Actor["system"]>):Actor {
-  // Read projected fields without mutating the Foundry document or its source.
-  const system=new Proxy(Object.create(a.system) as Actor["system"],{get(_,key) {
-    return Object.hasOwn(changes,key)?Reflect.get(changes,key):Reflect.get(a.system,key,a.system);
-  }});
-  return new Proxy(Object.create(a) as Actor,{get(_,key) {
-    if (key==="system") return system;
-    const value=Reflect.get(a,key,a);
-    return typeof value==="function"?value.bind(a):value;
-  }});
+      (bookAfter===undefined || JSON.stringify(rawBooks(actor))===bookAfter),options,
+    request?()=>commitInTurn("routine",request,()=>({summary:name,steps:[],validateStep:validateBooks})):undefined);
 }
 
 function hpNotice(a:Actor,after:Actor) {

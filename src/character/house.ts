@@ -4,7 +4,9 @@ import type { Bonus } from "../spells/engine";
 import type { Ability, Overrides, Scores } from "./rules";
 import { gearSlot, orderedGear, wornGear } from "../content/crb2/gear";
 import { itemChanges, stackChanges } from "../item/changes";
-import { buffActive } from "../item/buff";
+import { allowedChanges, buffActive } from "../item/buff";
+import { sealedLocaleItem } from "../content/sealed";
+import { decision } from "../governance/policy";
 import type { ItemChange } from "../item/contract";
 import { drainedLevels } from "./stature";
 import { levelCount } from "../depth/rules";
@@ -70,17 +72,19 @@ export function ruleBonuses(rules:Source[]):Bonus[] {
   });
 }
 
-export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number),suppressed?:ReadonlySet<foundry.documents.Item>):Source[] {
+export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number),suppressed?:ReadonlySet<foundry.documents.Item>,
+                           projectedWound?:boolean):Source[] {
   if (!a.system.house) return [];
-  const facts:Facts = {bow:a.system.magic.bow,wounded:true,armored:false};
+  const facts:Facts = {bow:a.system.magic.bow,wounded:projectedWound??true,armored:false};
   let worn:Set<foundry.documents.Item["system"]>|undefined;
   const items=[];
+  let check:ReturnType<typeof decision>|undefined;
   for (const i of a.items) {
     const s=i.system;
+    if (sealedLocaleItem(i)) continue;
     if (i.type==="gear") {
-      if (a.system.activePolymorph?.mechanics?.meld && ["armor","shield","weapon"].includes(s.kind)) continue;
-      if (s.identified===false || s.seal) continue;
       const slot=gearSlot(s);
+      if (a.system.activePolymorph?.mechanics?.meld && ["armor","shield","weapon"].includes(slot??s.kind)) continue;
       if (!s.carried || !s.quantity || s.reserved) continue;
       if (s.kind!=="gear" || slot && slot!=="none") {
         if (!s.equipped) continue;
@@ -88,7 +92,7 @@ export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number)
         if (!worn.has(s)) continue;
       }
       if (s.equipped && (s.kind==="armor" || s.kind==="shield")) facts.armored=true;
-    } else if (i.type==="spell" || s.enabled===false || s.identified===false || s.seal ||
+    } else if (i.type==="spell" || s.enabled===false ||
         i.type==="buff" && !buffActive(i)) continue;
     if (suppressed?.has(i)) continue;
     if (s.details?.changes?.length || ["gear","feat","buff"].includes(i.type) && s.house?.entries?.length) items.push(i);
@@ -98,12 +102,12 @@ export function actorRules(a:foundry.documents.Actor,baseMax:number|(()=>number)
     ...sourceRules(world,"world",facts),
     ...items.flatMap(i=>[
       ...(["gear","feat","buff"].includes(i.type)?sourceRules(i.system.house,`item:${i.id}`,facts):[]),
-      ...itemChanges(a,i,facts)
+      ...(i.system.details?.changes?.length && allowedChanges(i,check??=decision())?itemChanges(a,i,facts):[])
     ]),
     ...sourceRules(a.system.house,"actor",facts)
   ];
   let active=all;
-  if (all.some(r=>r.when==="wounded")) {
+  if (projectedWound===undefined && all.some(r=>r.when==="wounded")) {
     const initial=all.filter(r=>r.when!=="wounded");
     const base=typeof baseMax==="function"?baseMax():baseMax;
     const max=a.system.build?Math.max(1,ruleValue(base,"hp",stackChanges(initial),a.system.rulings??undefined)-

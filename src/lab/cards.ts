@@ -15,6 +15,7 @@ import { activeTurn, requireTurn, turnWrite, type ActiveTurn } from "./turn";
 import { digest } from "./stamp";
 import type { Turn } from "../rules/turn";
 import type { Result } from "../lifecycle";
+import { requireAmmo } from "./ammunition";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
 export function mode() {
@@ -315,6 +316,7 @@ async function apply(card:Card,count:number,automatic=false) {
   }
   const expected=signature(turn);
   validate(card);
+  if (plan.attack && event.schemeId) requireAmmo(member(turn.combat,event.source).actor,event.schemeId,count,event.request);
   card.revision++;
   cards.delete(message.id);
   try {await finish(turn,expected,event,first?undefined:plan.cost);}

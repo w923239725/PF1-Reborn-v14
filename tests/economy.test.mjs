@@ -349,6 +349,23 @@ it("blocks a change of accounting party until the new GM has reread the book, ev
   expect(allowHandoff()).toBe(false);
 });
 
+it("blocks owner writes to book rulings, provenance and ammunition including flag operators",()=>{
+  const {buyer,pc,Item}=fixture(),hooks={};
+  game.settings.register=vi.fn();
+  ui.notifications.warn=vi.fn();
+  foundry.utils.flattenObject=x=>x;
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
+  initCharacter();initRules();
+  game.user=pc;
+  const i=new Item({type:"spell",name:"Note"});i.parent=buyer;
+  for (const key of ["bookRuling-wizard","==attackAmmo","-=bookOrigin","bookRuling-cleric.notes"]) {
+    const patch={[`flags.pf1-reborn.${key}`]:1};
+    expect(hooks.preUpdateActor(buyer,patch)).toBe(false);
+    expect(hooks.preUpdateItem(i,patch,{})).toBe(false);
+  }
+  expect(hooks.preUpdateActor(buyer,{"flags.pf1-reborn.display":1})).toBeUndefined();
+});
+
 it("blocks native edits on affected actors during interruption and allows only actual ledger recovery",async()=>{
   const {buyer,other,loot,Item,latest}=fixture();
   const hooks={};

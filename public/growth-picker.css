@@ -61,7 +61,7 @@
 [data-reborn-growth] .growth-skill-table :is(td, th) {
   padding: var(--pf1-space-unit);
   white-space: nowrap;
-  border-block-end: 1px solid var(--pf1-theme-border);
+  border-block-end: 1px var(--pf1-border-style) var(--pf1-theme-border);
 }
 [data-reborn-growth] .growth-skill-table th:first-child {
   min-width: 7em;
@@ -76,8 +76,8 @@
 [data-reborn-growth] .growth-skill-table [data-part="total"] { font-weight: bold; color: var(--pf1-theme-accent); }
 [data-reborn-growth] .growth-adjust { display: flex; justify-content: center; align-items: center; }
 [data-reborn-growth] .growth-adjust button { padding: 0; width: var(--pf1-row-height); }
-[data-reborn-growth] .growth-adjust input[type="number"] { width: 3.1rem; padding: 0 .15rem; text-align: center; }
-[data-reborn-growth] .growth-skill-table [data-invalid="true"] { outline: 1px solid var(--pf1-theme-danger); outline-offset: -1px; }
+[data-reborn-growth] .growth-adjust input[type="number"] { width: 3.1rem; padding: 0 calc(.5 * var(--pf1-space-unit)); text-align: center; }
+[data-reborn-growth] .growth-skill-table [data-invalid="true"] { outline: 1px var(--pf1-border-style) var(--pf1-theme-danger); outline-offset: -1px; }
 [data-reborn-growth] .growth-spell-controls select { flex: 1 1 6rem; }
 [data-reborn-growth] [data-growth-spell] {
   display: grid;
@@ -85,7 +85,7 @@
   align-items: baseline;
   gap: var(--pf1-space-unit);
   padding-block: var(--pf1-space-unit);
-  border-block-end: 1px solid var(--pf1-theme-border);
+  border-block-end: 1px var(--pf1-border-style) var(--pf1-theme-border);
 }
 [data-reborn-growth] [data-growth-spell] button { height: auto; text-align: start; justify-content: flex-start; }
 [data-reborn-growth] [data-growth-spell] summary { cursor: pointer; }

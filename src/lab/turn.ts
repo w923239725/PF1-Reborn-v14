@@ -3,7 +3,7 @@ import type { Action, Turn } from "../rules/turn";
 import { isRoute } from "../rules/movement";
 import type { Route } from "../rules/movement";
 import { checkGM, requireDirector, scope, writer, writerEpoch } from "./authority";
-import { LabError, singleWriter } from "./settlement";
+import { LabError, turnWrite } from "./settlement";
 import { pending } from "./battle-state";
 import { bonuses } from "../spells/effects";
 import { stacked } from "../spells/engine";
@@ -14,7 +14,7 @@ import { readyForPrivate } from "./private-events";
 import { healthState } from "../depth/health";
 
 export const turnText = (key: string) => game.i18n.localize(`Reborn.Turn.${key}`);
-export const turnWrite = singleWriter();
+export { turnWrite };
 
 export interface ActiveTurn {
   intent?:{id:string;verify:()=>void;claim:()=>Promise<void>};

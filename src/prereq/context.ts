@@ -35,7 +35,7 @@ export function projectedEnabled(value:unknown) {
 export function context(actor:Actor,build=actor.system.build,items?:readonly ProjectedItem[]) {
   if (!build) return null;
   const d=build===actor.system.build?character(actor):
-    applySpecialties(derive(build,inventory(actor),actor.system.rulings?.values),specialties(actor),build.race==="human");
+    applySpecialties(derive(build,inventory(actor,undefined,build),actor.system.rulings?.values),specialties(actor),build.race==="human");
   const extra=items?items.flatMap(row=>{
     const original=row._id?actor.items.get(row._id):undefined;
     return (row.type??original?.type)==="feat" && row.system?.contentId && projectedEnabled(row.system.enabled) &&

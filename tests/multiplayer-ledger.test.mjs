@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useTechnique, usesLeft } from "../src/lab/actions";
 import { reverse } from "../src/lab/battle-ledger";
 import { events, statuses } from "../src/lab/battle-state";
-import { sendIntent, settleIntent } from "../src/lab/intents";
+import { authorizeIntent, sendIntent, settleIntent } from "../src/lab/intents";
 import { travel } from "../src/lab/movement";
 import { afterPrivateRefresh, initPrivateEvents, privateReceiptSnapshot, projectedLog,
   readyForPrivate, receiptEvent } from "../src/lab/private-events";
@@ -168,6 +168,28 @@ function table() {
   }
   return { combat, fighter, boss, item, gm, player, a, b, c, dice, errors, request, reloadPrivate };
 }
+
+it.each(["strike","full"])("rejects a dry %s intent both before whisper and at GM approval",async kind=>{
+  const {fighter,a,gm,player}=table(),actor=fighter.actor;
+  a.group=`weapon_${a.id}`;
+  actor.system.battle.strikes=2;
+  const gear=(key,fields)=>({id:key,name:key,type:"gear",parent:actor,isOwner:true,visible:true,
+    testUserPermission:()=>true,getFlag:()=>undefined,system:{kind:"gear",carried:true,quantity:1,...fields}});
+  actor.items.set(a.id,gear(a.id,{equipped:true,details:{category:"weapon",ammo:"arrows"}}));
+  const ammo=gear(id(45),{contentId:"weapon-arrows",details:{category:"loot",maximum:20,charges:1}});
+  if(kind==="full")actor.items.set(ammo.id,ammo);
+  game.user=player;
+  await expect(sendIntent(actor,{kind,scheme:a.id})).rejects.toThrow("Blocked");
+  expect(game.messages.size).toBe(0);
+  ammo.system.details.charges=2;
+  actor.items.set(ammo.id,ammo);
+  await sendIntent(actor,{kind,scheme:a.id});
+  game.user=gm;
+  const msg=[...game.messages.values()].at(-1);
+  expect(()=>authorizeIntent(msg)).not.toThrow();
+  actor.items.delete(ammo.id);
+  expect(()=>authorizeIntent(msg)).toThrow("Blocked");
+});
 
 it("B05 commits five rounds, reverses and replays round four, and reloads the private ledger", async () => {
   const { combat, fighter, boss, item, gm, player, a, b, c, dice, errors, request, reloadPrivate } = table();

@@ -125,7 +125,7 @@ export function mountPicker(parent:HTMLElement,options:PickerOptions,onSelect:(v
     for (const el of chips.querySelectorAll<HTMLElement>("button")) el.setAttribute("aria-pressed",String(el.dataset.pickGroup===group));
     for (const el of states.querySelectorAll<HTMLElement>("button")) el.setAttribute("aria-pressed",String(el.dataset.pickState===state));
     const pos=initial?matches.findIndex(r=>r.id===options.selected):-1;
-    page=Math.floor(Math.max(pos,0)/width);draw();highlight(pos);
+    page=Math.floor(Math.max(pos,0)/width);draw();highlight(pos,initial && pos>=0);
   }
   search.addEventListener("input",event=>{event.stopPropagation();if (!(event as InputEvent).isComposing) filter();});
   search.addEventListener("compositionend",()=>filter());

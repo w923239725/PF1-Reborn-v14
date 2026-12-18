@@ -10,6 +10,8 @@
 
 `system.details` 是可选的本地编辑数据，不是新的模块注册接口。`changes` 最多 32 行，每行限定目标、条件和类型；数值可用整数、括号、四则运算、`min`、`max`、`ceil`、`floor`、`@item.level`、`@classes.fighter.level` 等已登记职业等级。示例：`min(5, floor(@item.level / 3) + 1)`。公式最长 160 字符，结果绝对值不得超过 999；不接受脚本、宏或骰式。`actions` 最多 12 条，仅选中的兼容模板接入原动作服务。不要直接修改 GM 账本、密封件、物品来源或生成客户端审批标志。
 
+1.5.13 起，`@level` 读取正式角色总等级，`@item.level` 仍指条目等级。升级预览和批准时均按拟新增等级重算。`attackAmmo`、`bookOrigin` 与 `bookRuling-*` 受指定 GM 写入保护。
+
 <a id="example"></a>
 ## 1. 十分钟做一个可卸载的模块
 

@@ -101,7 +101,7 @@ function attackTip(turn:ActiveTurn,scheme:Scheme|undefined,full:boolean) {
 }
 function attacks({actor,gm}:Focus,turn:ActiveTurn):Tile[] {
   const weapon=selected(actor),id=weapon?.id??"";
-  const strike=gm?()=>quickStrike(turn,flow()):()=>sendIntent(actor,{kind:"strike",scheme:id});
+  const strike=gm?()=>quickStrike(turn,flow()):()=>useScheme(actor,id,false);
   const rows:Tile[]=[{key:"strike",name:`${gm?"":label("request")+" · "}${label("attack")}`,icon:"strike",
     reference:id,hint:()=>attackTip(turn,weapon,false),range:()=>attackRange(actor,weapon),run:canSpend(turn,"standard")?strike:undefined},
     {key:"full",name:label("full"),icon:"full",reference:id,hint:()=>attackTip(turn,weapon,true),

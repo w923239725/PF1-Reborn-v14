@@ -13,7 +13,7 @@ import { title } from "../prereq/context";
 import { byId } from "../spells/catalog";
 import { confirm, text } from "../spells/display";
 import { skillLabel } from "../content/view";
-import { registerRequest, sendRequest, type Review } from "../ux/requests";
+import { encounterEpoch, registerRequest, sendRequest, type Review } from "../ux/requests";
 import { designated, label, stamp, type Actor } from "./actor";
 import { disclosed } from "../library";
 import { branchId, branchName, branchSkill, hasBranch, isGroup } from "./branches";
@@ -164,7 +164,7 @@ export function canUpgrade(a:Actor,user=game.user) {
     (user.isGM?designated():!!user.active && !!a.testUserPermission?.(user,"OWNER") && disclosed(a,user));
 }
 
-const revision=(a:Actor)=>digest([a.uuid,a._stats?.modifiedTime,a.system.build]);
+const revision=(a:Actor)=>digest([a.uuid,a._stats?.modifiedTime,stamp(a),encounterEpoch()]);
 export function planUpgrade(data:unknown,user:LabUser) {
   const valid=upgrade.safeParse(data);
   if (!valid.success) throw new LabError("Invalid");
