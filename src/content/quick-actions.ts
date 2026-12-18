@@ -53,9 +53,12 @@ export function currentQuickActor() {
 
 export function currentQuickBook(a?:Actor):Book|undefined {
   if (!owned(a)) return;
-  const shown=a.sheet?.element?.querySelector<HTMLSelectElement>("[data-dashboard-circle]")?.value;
-  const active=shown && Object.hasOwn(a.system.spellSlots,shown)?shown.split("-")[0]:undefined;
-  if (isBook(active)) return active;
+  const circle=a.sheet?.element?.querySelector<HTMLSelectElement>("[data-dashboard-circle]");
+  if (circle) {
+    const [book,level]=circle.value.split("-");
+    return isBook(book) && /^[0-9]$/.test(level) && circle.value===`${book}-${level}` &&
+      Object.hasOwn(a.system.spellSlots,circle.value)?book:undefined;
+  }
   const steps=a.system.build?.steps??[];
   const hero=steps.length?character(a):undefined;
   if (hero) {

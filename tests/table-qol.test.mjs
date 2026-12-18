@@ -21,7 +21,7 @@ import { gearLabel, initCharacter } from "../src/character/sheet";
 import { itemView } from "../src/content/view";
 import { project } from "../src/lifecycle";
 import { timedBonuses, timedSpells } from "../src/time/effects";
-import { plan, advance } from "../src/time/panel";
+import { plan, advance, initClock } from "../src/time/panel";
 import { energyTypes } from "../src/rules/mitigation";
 import { tradable, transfer } from "../src/economy/trade";
 import { emptyPolicy } from "../src/governance/policy";
@@ -641,13 +641,94 @@ it("keeps a negative stable recipient stable through a partial CON gain and expi
   await expire();expect(ally.system.hp.value).toBe(-7);
   expect(ally.system.survival.stable).toBe(true);
 });
-it("does not infer immediate stable undo from HP alone after intervening edits",async()=>{
-  const {ally,cast}=bearBuff();
-  ally._stats={modifiedTime:1};
+function trackHealthWrites(ally,timestamp) {
+  ally._stats={modifiedTime:timestamp};
+  const hooks={};
+  vi.stubGlobal("Hooks",{on:(name,fn)=>{hooks[name]=fn}});
+  foundry.utils.flattenObject=function flatten(data,prefix="",out={}) {
+    for(const [key,value] of Object.entries(data)){
+      if(value && typeof value==="object" && !Array.isArray(value))flatten(value,`${prefix}${key}.`,out);
+      else out[prefix+key]=value;
+    }
+    return out;
+  };
+  foundry.utils.setProperty=(data,path,v)=>{data[path]=v;return true;};
+  initClock();
+  const update=ally.update.bind(ally);
+  ally.update=async changes=>{
+    if(hooks.preUpdateActor?.(ally,changes,{},game.user.id)===false)return;
+    const saved=await update(changes);
+    for(const [path,value] of Object.entries(foundry.utils.flattenObject(changes))){
+      if(!path.startsWith("system."))continue;
+      const keys=path.replaceAll("==","").split("."),key=keys.pop();
+      keys.reduce((obj,k)=>obj[k]??={},ally)[key]=copy(value);
+    }
+    if(timestamp!==undefined)ally._stats.modifiedTime++;
+    return saved;
+  };
+}
+it.each(["nonlethal","survival.bleed","survival.stable","abilityDamage.dex","abilityDrain.str","negativeLevels.temp"])(
+  "does not restore stability after a round trip through %s without an HP change",async field=>{
+    const {ally,cast}=bearBuff();
+    trackHealthWrites(ally);
+    Object.assign(ally.system,{abilityDamage:{dex:0},abilityDrain:{str:0},negativeLevels:{temp:0,permanent:0}});
+    ally.system.hp.value=-3;ally.system.survival.stable=true;
+    await cast();
+    const [group,key]=field.split(".");
+    const old=key?ally.system[group][key]:ally.system[group];
+    const change=value=>ally.update(key?{[`system.==${group}`]:{...ally.system[group],[key]:value}}:{"system.nonlethal":value});
+    await change(key==="stable"?true:old+1);await change(old);
+    expect(ally.system.hp.value).toBe(7);
+    await undoRoutine();
+    expect(ally.system.hp.value).toBe(-3);
+    expect(ally.system.survival.stable).toBe(false);
+  });
+it("restores stability after unwinding an unrelated routine with a newer document timestamp",async()=>{
+  const {ally,caster,cast}=bearBuff();
+  trackHealthWrites(ally,10);
   ally.system.hp.value=-3;ally.system.survival.stable=true;
   await cast();expect(ally.system.hp.value).toBe(7);
-  ally.system.hp.value-=2;ally._stats.modifiedTime++;
-  ally.system.hp.value+=2;ally._stats.modifiedTime++;
+  const second={name:"Armor",entries:[{caster:caster.id,book:"wizard",spell:"mage-armor",source:"slot",targets:[ally.id]}]};
+  await settleRoutine(second,planRoutine(second).revision);
+  await undoRoutine();
+  expect(ally.system.timed.entries.map(t=>t.key)).toEqual(["bears-endurance"]);
+  await undoRoutine();
+  expect(ally.system.hp.value).toBe(-3);
+  expect(ally.system.survival.stable).toBe(true);
+  expect(ally.getFlag(scope,"stableGuard")).toBeUndefined();
+});
+it.each(["hp.temp","nonlethal","survival.bleed","abilityDamage","abilityDrain","negativeLevels"])(
+  "refuses stale stability when %s changes even without a document timestamp",async field=>{
+    const {ally,cast}=bearBuff();
+    ally.system.hp.value=-3;ally.system.survival.stable=true;
+    await cast();
+    const s=ally.system;
+    if(field==="hp.temp")s.hp.temp--;
+    else if(field==="nonlethal")s.nonlethal--;
+    else if(field==="survival.bleed")s.survival.bleed=1;
+    else if(field==="negativeLevels")s.negativeLevels={temp:1,permanent:0};
+    else s[field]={dex:2};
+    await undoRoutine();
+    expect(s.hp.value).toBe(-3);expect(s.survival.stable).toBe(false);
+  });
+it.each([undefined,"",42])("never treats a missing, empty or old numeric proof (%s) as a matching stamp",async proof=>{
+  const {ally,cast}=bearBuff();
+  ally.system.hp.value=-3;ally.system.survival.stable=true;
+  await cast();
+  const log=await ledger(),row=log.at(-1).steps.find(s=>s.kind==="timed");
+  expect(typeof row.stableRevision).toBe("string");
+  expect(row.stableRevision.length).toBeGreaterThan(0);
+  row.stableRevision=proof;
+  const book=await game.packs.get("world.rebornledger").getDocument();
+  await book.update({[`flags.${scope}.economyV1`]:log});
+  await undoRoutine();expect(ally.system.survival.stable).toBe(false);
+});
+it.each([undefined,1])("does not infer immediate stable undo from HP alone after intervening edits (timestamp %s)",async timestamp=>{
+  const {ally,cast}=bearBuff();
+  trackHealthWrites(ally,timestamp);
+  ally.system.hp.value=-3;ally.system.survival.stable=true;
+  await cast();expect(ally.system.hp.value).toBe(7);
+  await ally.update({"system.hp.value":5});await ally.update({"system.hp.value":7});
   await undoRoutine();expect(ally.system.hp.value).toBe(-3);
   expect(ally.system.survival.stable).toBe(false);
 });

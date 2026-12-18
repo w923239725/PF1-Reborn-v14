@@ -5,7 +5,7 @@ import { healthState, lifeLabel, linkConHP, restAfterExpiry, restVitals, require
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
-import { commitInTurn, ensureSettled, equal, interrupted, jobs, ledger } from "../economy/ledger";
+import { commitInTurn, ensureSettled, equal, interrupted, invalidateStableGuard, jobs, ledger } from "../economy/ledger";
 import { progress } from "../economy/crafting";
 import { checkGM, report, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
@@ -14,7 +14,7 @@ import { conditions } from "../rules/encounter";
 import { button, confirm, esc, input, text, tr } from "../spells/display";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { energyTypes } from "../rules/mitigation";
-import { conTimer, durationSeconds, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
+import { durationSeconds, timers, timedSpells, visibleTimers, timerAbilityBonus, timerLabel, type Timed } from "./effects";
 import { issuedSummon, settleBatches, timedBatches } from "../forms/batches";
 import { writeHealth } from "../lab/health-write";
 import { pending } from "../lab/battle-state";
@@ -144,7 +144,13 @@ export async function plan(from:number,to:number,selection:Selection) {
     const id=a.id;
     const s=a.system;
     const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
-    const due=!tooSoon && s.survival && effects.find(e=>!e.token && e.actor===id && e.expired.some(conTimer));
+    if (!tooSoon && !selection.effects && timers(a).some(t=>t.end<=to && timerAbilityBonus(t))) {
+      const note=game.i18n.lang==="cn"?"有属性增益已到期或将在休息期间到期，请勾选「结算到期效果」。":
+        "An ability bonus has expired or expires during rest. Select effects settlement first.";
+      ui.notifications.warn(esc(`${a.name} · ${note}`));
+      throw new LabError("Blocked");
+    }
+    const due=!tooSoon && s.survival && effects.find(e=>!e.token && e.actor===id && e.expired.some(timerAbilityBonus));
     const entries=due?timers(a).filter(t=>t.end>to):undefined;
     const result=entries && restAfterExpiry(a,entries,false);
     if (result && due && due.ward) result.after.survival.ward=null;
@@ -371,6 +377,7 @@ async function panel() {
   else ui.notifications.info(t("done"));
 }
 export function initClock() {
+  Hooks.on("preUpdateActor",invalidateStableGuard);
   Hooks.on("renderActorDirectory",(_,html)=>{
     if (designated() && !html.querySelector("[data-reborn=clock]")) button(html.querySelector(".directory-header")??html,"clock",panel);
   });

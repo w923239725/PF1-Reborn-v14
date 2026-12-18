@@ -110,6 +110,12 @@ it("keeps the selected spellbook when another class adds an earlier circle",()=>
   expect(currentQuickBook(actor)).toBe("wizard");
   actor.system.spellSlots["cleric-0"]={known:[],prepared:[],spent:[]};
   expect(currentQuickBook(actor)).toBe("wizard");
+  delete actor.system.spellSlots["wizard-1"];
+  expect(currentQuickBook(actor)).toBeUndefined();
+  actor.sheet.element.querySelector=()=>({value:""});
+  expect(currentQuickBook(actor)).toBeUndefined();
+  actor.sheet.element.querySelector=()=>null;
+  expect(currentQuickBook(actor)).toBe("cleric");
 });
 
 it("first wizard level grants allowed core cantrips only and caps first-circle choices at 3 + INT modifier",()=>{

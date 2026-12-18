@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.47** | **P17B-GrowthSearchAndCombatPolish 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P17B-R3-M1`（`health.ts` `restRisk()` 按升序逐刻模拟 `[now, until]` 全部到期及起点前未清属性增益拦停首个不安全时刻、`time/panel.ts` 放宽至任意属性增益到期）、`P17B-R3-M2`（`ledger.ts` 废弃 `modifiedTime` 改用非空生命/生存/体质计时快照凭据 `vitalsStamp` 覆盖非致命/流血/稳定/属性伤吸/负级往返写入，确保重叠纯计时早操依次撤回对称恢复稳定态且空凭据不误放行）及 `P17B-R3-L1`～`L2`（时间面板勾选休息取消勾选效果结算遇属性增益到期明确阻断、`quick-actions.ts` 环级选择器键失效返回 `undefined` 不静默换职）（新增 25 项回归） | 104 文件 / 3,591 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | 待独立审核 |
 | **v1.4.46** | **P17B-GrowthSearchAndCombatPolish 复审补丁** | 闭环 `v1.4.45` 双盲复审全部 9 项：`P17B-R2-H1`（`restRisk()` 预检 `[now, until]` 体质/属性增益到期后实际生命态拦停濒死/死亡、扎营与时间面板统一先结到期扣血再算休息恢复）、`P17B-R2-M1`～`M4`（记录首次实得体质 HP 增量并共享重叠收益杜绝穿脱腰带错扣/白嫖、负血稳定者体质回落不破坏原稳定态、`settlePartyReceipt()` 发布前校验失败安全回滚释放本次 `claimFlag`、快搜按索引分三档有界按需水合使 173 条单字母仅读 5 份文档且不损高级筛选召回）及 `P17B-R2-L1`～`L4`（确认框标题扣战斗负级 HP、法师首级免费额度对齐永久智力、环级下拉改存稳定 `book-level` 键、相对引用核对解析路径 `.js`/`.mjs`）（新增 26 项回归） | 104 文件 / 3,566 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.45** | **P17B-GrowthSearchAndCombatPolish 返工** | 闭环 `v1.4.44` 双盲审查全部 13 项：`P17B-H1`～`H2`（新增 `tools/public-bundle.mjs` 递归扫描全部 9 个分包 JS/MJS 与静态/动态引用合法性；熊之坚韧按受装备/GM 覆写/负级影响后的有效上限差额同步增减当前 `hp.value`、计时与生命同笔写入可逆撤回且旧计时只收上限）、`P17B-M1`～`M6`（仅法师与自发职业写入 `known` 且显式 `book` 不可用不换书、换主/解绑/绑已有 NPC/撤权全链路同步随从原生 `ownership`、天生攻击不吃 BAB 迭代且唯一主攻 1.5× 力量、复合弓力不足扣 `-2` 命中、法师 1 级免费戏法+`3+INT` 与每级跨环 2 项免费约束且不受临时智力干扰、快搜分精确/前缀/子串三档不因先满截断后置精确项）及 `P17B-L1`～`L5`（新增 58 项回归及 14.360 六组双端真机复验） | 104 文件 / 3,540 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.44** | **P17B-GrowthSearchAndCombatPolish** | KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导 + `Ctrl+Space` 可拖拽全局检索与一键入书 + 标题栏整页多语言原文热切 + 大体型长柄冲锋夹击与桌面高频联动打磨：三档 XP 曲线（AoN 表 3–1/12–2）按出席名册均分与原子撤回、KM 式四步向导（FCB、每 4 级加点、`sticky` 技能点条、草稿跨步保留）、攻击方案「随属性推导 / 手填总值」（`A04` 主手/双手 1.5×/副手 0.5×/复合弓/天生攻击自动联动、手填不双加并提示待核）；`Ctrl+Space` 全局检索（5–30 条跨世界同步、中英混搜与全半角归一、严格 `J-02` 分派不伪装免费复制）、`library.ts` 预选本职与原生拖拽/一键入书、窗口标题栏 `[切换][弹出][关闭]` 整页原文热切（保留双语标题、纯视图零写库）；多格矩形夹击与大体型/长柄冲锋借机双模结算含免费摔绊（`AUD-BUG-06`）、靠墙四向寻锚点放大变形退回原格（`AUD-BUG-11`）、P13 智力吸取预算修正/超额专长/已读与豁免分离（`AUD-BUG-12`/`X-02`）、伙伴早操与自动继承 `OWNER`/旧 P3 召唤折叠（`AUD-BUG-13`/`15`）、非致命满额溢真伤 vs 再生、有限次数折磨、同名召唤批次短码与跨图通道抵达可见危害单次触发（`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`） | 101 文件 / 3,482 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
@@ -100,6 +101,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.4.47 · P17B-GrowthSearchAndCombatPolish 特批极窄定向收口补丁
+- **交付版本**：`v1.4.47`（基于 `a0e2fdf`；请用 `git diff a0e2fdf..HEAD` 核验）
+- **特批范围核对（仅限监督会话批准的 4 个业务文件 + `contract.ts` 版本兼容白名单）**：
+  - `P17B-R3-M1`（Medium）：`src/depth/health.ts` `restRisk()` 收集 `[now, until]` 及起点前尚未清理的全部属性增益（`timerAbilityBonus(t)`）去重到期时刻并按升序逐刻模拟 `syncTimerCon` + `profile(...).status`，拦停首个 `unsafeRest` 时刻；`src/time/panel.ts` 放宽至 `e.expired.some(t => !!timerAbilityBonus(t))`；
+  - `P17B-R3-M2`（Medium）：`src/economy/ledger.ts` 废弃依赖 `actor._stats?.modifiedTime` 的 `stableRevision`，改为非空生命/生存/体质计时快照凭据 `vitalsStamp(actor)`（覆盖 `hp.value`/`hp.temp`/`nonlethal`/`survival.{stable,dead,bleed}`/`abilityDamage`/`abilityDrain`/`negativeLevels` 与当前 `conHP` 计时器集合），重叠纯计时早操依次撤回对称恢复原稳定态，中途发生伤疗/状态往返写入或旧流水凭据缺失均不误恢复稳定；
+  - `P17B-R3-L1`（Low）：`src/time/panel.ts` 勾选角色休息但取消勾选效果结算（`!selection.effects`）且存在到期属性增益时明确阻断并提示；
+  - `P17B-R3-L2`（Low）：`src/content/quick-actions.ts` 环级选择器键失效时返回 `undefined` 而非静默回退到其他职业；
+  - 版本统一 `1.4.47`（`src/exchange/contract.ts` 保留 `1.4.46` 兼容，独立样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 不变），新增 `RELEASE_NOTES_v1.4.47.md`，未触碰 `P17C`/`MODDING.md`/`README`/`ROADMAP`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 104 个测试文件、**3,591 项全部通过**（较 `v1.4.46` 新增 25 项回归），`src/` 仅改 4 个特批业务文件 + `contract.ts`，禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 只读复核补充的起点前过期属性增益与生命/生存状态往返写入均已先红后绿修复；未启动临时服或浏览器。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.4.46 · P17B-GrowthSearchAndCombatPolish 第二轮双盲复审收口补丁
 - **交付版本**：`v1.4.46`（基于 `24a9aa0`；请用 `git diff 24a9aa0..HEAD` 核验）

@@ -1,6 +1,7 @@
 import { checkGM, requireDirector, scope, writerEpoch } from "../lab/authority";
 import { issuedSummon } from "../forms/batches";
 import { LabError } from "../lab/settlement";
+import { digest } from "../lab/stamp";
 import { pending } from "../lab/battle-state";
 import { turnWrite } from "../lab/turn";
 import { total } from "./pricing";
@@ -14,7 +15,7 @@ import { additions, itemRefs, restricted } from "../governance/changes";
 import { sku } from "./shop/config";
 import { needsReversal, notifyReversal, type MarketReceipt } from "./shop/receipt";
 import { economy, type Deal } from "../chronicle/record";
-import { timers, type Timed } from "../time/effects";
+import { conTimer, timers, type Timed } from "../time/effects";
 import { carePatch, image, type Care } from "../depth/receipt";
 import { timerUpdate } from "../depth/health";
 import { changeTrap, trapActor, type TrapStep } from "../core/hazard-store";
@@ -41,7 +42,7 @@ export type Step = {actor:string} & (
   {kind:"wallet";before:Wallet;after:Wallet} |
   {kind:"packing";before:string|null;after:string} |
   {kind:"packDrops";before:string|null;after:string} |
-  {kind:"timed";before:[];after:Timed[];stableHP?:number;stableRevision?:number|null} |
+  {kind:"timed";before:[];after:Timed[];stableHP?:number;stableRevision?:string} |
   {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
@@ -83,7 +84,11 @@ declare const foundry:{
     collections:{CompendiumCollection:{createCompendium(data:object):Promise<Register>}};
     JournalEntry:{create(data:object,options:object):Promise<Book|undefined>};
   };
-  utils:{randomID():string};
+  utils:{
+    randomID():string;
+    flattenObject(data:object):Record<string,unknown>;
+    setProperty(data:object,path:string,value:unknown):boolean;
+  };
 };
 const collection="world.rebornledger";
 const bookId="RebornLedger0001";
@@ -173,6 +178,32 @@ function stable(x:unknown):unknown {
   return x;
 }
 export const equal=(a:unknown,b:unknown)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+const stableGuard="stableGuard";
+function guardedVitals(actor:Actor) {
+  const {hp,nonlethal,survival,abilityDamage,abilityDrain,negativeLevels}=actor.system;
+  const {stable,dead,bleed}=survival;
+  return {hp:{value:hp.value,temp:hp.temp},nonlethal,survival:{stable,dead,bleed},abilityDamage,abilityDrain,negativeLevels};
+}
+function vitalsStamp(actor:Actor) {
+  const con=timers(actor).filter(conTimer).sort((a,b)=>a.id.localeCompare(b.id));
+  return digest(stable([actor.uuid,guardedVitals(actor),con,actor.getFlag(scope,stableGuard)]));
+}
+
+// Damage followed by equal healing can recreate the exact same snapshot.
+// Clear the marker in the same write as a vital change, not on unrelated timer edits.
+export function invalidateStableGuard(actor:Actor,changes:object) {
+  const guard=actor.getFlag(scope,stableGuard);
+  if (!guard && game.user.isGM) return;
+  const fields=foundry.utils.flattenObject(changes);
+  if (!game.user.isGM && Object.keys(fields).some(path=>
+    path.replace(/(?:==|-=)/g,"")===`flags.${scope}.${stableGuard}`)) return false;
+  if (!guard) return;
+  const before=foundry.utils.flattenObject({system:guardedVitals(actor)});
+  if (Object.entries(fields).some(([path,value])=>{
+    const key=path.replace(/(?:==|-=)/g,"");
+    return Object.hasOwn(before,key) && value!==before[key];
+  })) foundry.utils.setProperty(changes,`flags.${scope}.-=${stableGuard}`,null);
+}
 export function account(id:string) {
   const a=game.actors.get(id);
   if (!a || a.isToken) throw fail();
@@ -450,10 +481,16 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     const ids=new Set(s.after.map(t=>t.id));
     const entries=reverse?current.filter(t=>!ids.has(t.id)):current.concat(s.after);
     if (entries.length>100) throw fail();
-    const update=timerUpdate(actor,entries,reverse && actor._stats?.modifiedTime===s.stableRevision?s.stableHP:undefined);
+    const restore=reverse && typeof s.stableRevision==="string" && s.stableRevision.length>0 &&
+      vitalsStamp(actor)===s.stableRevision;
+    const update=timerUpdate(actor,entries,restore?s.stableHP:undefined);
+    const lifted=update.patch["system.hp.value"];
+    const guard=!reverse && s.stableHP!==undefined && typeof lifted==="number" && lifted>=0?
+      foundry.utils.randomID():undefined;
+    if (guard) update.patch[`flags.${scope}.${stableGuard}`]=guard;
     saved=await actor.update({...mark,...update.patch});
-    if (!update.verified(actor)) throw new LabError("Uncertain");
-    if (!reverse && s.stableHP!==undefined && actor._stats) s.stableRevision=actor._stats.modifiedTime;
+    if (!update.verified(actor) || guard && actor.getFlag(scope,stableGuard)!==guard) throw new LabError("Uncertain");
+    if (!reverse && s.stableHP!==undefined) s.stableRevision=vitalsStamp(actor);
   }
   else if (s.kind==="stock") {
     const path=`flags.${scope}.virtualSold.${s.key}`,value=reverse?s.before:s.after;

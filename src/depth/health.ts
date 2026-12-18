@@ -4,7 +4,7 @@ import { recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
-import { conTimer, timedAbilityBoosts, timerBoosts, timers, type Timed } from "../time/effects";
+import { conTimer, timedAbilityBoosts, timerAbilityBonus, timerBoosts, timers, type Timed } from "../time/effects";
 import { afflictionStatus, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
 export function profile(a:Actor,v:Vitals,additionalDrain=0,projectedBoosts?:ReturnType<typeof timerBoosts>) {
@@ -40,15 +40,17 @@ export function restRisk(a:Actor,until:number) {
   const v=snapshot(a),s=v.survival,now=game.time.worldTime,life=profile(a,v).status;
   if (unsafeRest(v,life)) return {at:now,reason:lifeLabel(life)};
   if (s.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
-  const entries=timers(a),con=entries.filter(conTimer);
+  const entries=timers(a);
+  const times=new Set(entries.filter(t=>timerAbilityBonus(t) && t.end<=until).map(t=>Math.max(now,t.end)));
   const risks:{at:number;reason:string}[]=[];
-  if (con.length) {
-    const at=Math.max(now,...con.map(t=>t.end));
-    if (at<=until) {
-      const projected=structuredClone(v),remaining=entries.filter(t=>t.end>at);
-      syncTimerCon(a,projected,remaining);
-      const status=profile(a,projected,0,timerBoosts(remaining)).status;
-      if (unsafeRest(projected,status)) risks.push({at,reason:lifeLabel(status)});
+  for (const at of [...times].sort((a,b)=>a-b)) {
+    // Each projection starts from the same HP so a previous CON expiry is never debited twice.
+    const projected=structuredClone(v),remaining=entries.filter(t=>t.end>at);
+    syncTimerCon(a,projected,remaining);
+    const status=profile(a,projected,0,timerBoosts(remaining)).status;
+    if (unsafeRest(projected,status)) {
+      risks.push({at,reason:lifeLabel(status)});
+      break;
     }
   }
   const c=game.combat, combat=c?.active && c.started && c.turns.some(p=>p.actor===a)?c.id:"";

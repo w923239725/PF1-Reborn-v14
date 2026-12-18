@@ -870,6 +870,49 @@ it("camps for eight hours, expires timers, refreshes daily resources and restore
   await undoCamp();expect(game.time.worldTime).toBe(100);expect([a.system,b.system]).toEqual(before);
   expect(a.getFlag(scope,"classUsage")).toEqual({daily:[{day:null}]});
 });
+it.each([
+  ["strength alone",-3,[],160],
+  ["CON then strength",7,[120],160],
+  ["strength then CON",7,[180],180],
+  ["overdue strength",-3,[],80]
+])("preflights the first unsafe ability expiration: %s",async(_,hp,conEnds,end)=>{
+  const {a,choice}=fixture();
+  a.system.survival.diehard=true;a.system.abilityDamage.str=14;a.system.hp.value=hp;
+  a.system.timed.entries=[
+    {id:id(90),key:"bulls-strength",kind:"spell",level:5,end:end===180?160:end},
+    {id:id(91),key:"cats-grace",kind:"spell",level:5,end:110},
+    ...conEnds.map(at=>({id:id(92),key:"bears-endurance",kind:"spell",level:5,end:at,conHP:10}))
+  ];
+  const at=Math.max(100,end);
+  if(at>100)expect(restRisk(a,at-1)).toBeUndefined();
+  expect(restRisk(a,28900)).toEqual({at,reason:"Dying"});
+  expect(()=>campPlan(choice)).toThrow("Blocked");
+  await expect(planTime(100,28900,{rest:[a.id],effects:true,summons:false,craft:false})).rejects.toThrow("Blocked");
+  expect(game.time.advance).not.toHaveBeenCalled();
+});
+it.each([80,100])("does not rest against an unsettled CON bonus ending at %i when the clock starts at 100",async end=>{
+  const {a}=fixture();
+  a.system.timed.entries=[{id:id(90),key:"bears-endurance",kind:"spell",level:5,end,conHP:10}];
+  a.system.hp.value=30;
+  const selection={rest:[a.id],effects:false,summons:false,craft:false};
+  await expect(planTime(100,28900,selection)).rejects.toThrow("Blocked");
+  const result=await planTime(100,28900,{...selection,effects:true});
+  expect(result.rests[0]).toMatchObject({hp:25,entries:[]});
+});
+it.each(["bulls-strength","bears-endurance"])("requires effects for a resting actor's expiring %s but not unrelated timers",async key=>{
+  const {a,b}=fixture();
+  const timer={id:id(90),key,kind:"spell",level:5,end:160};
+  a.system.timed.entries=[timer];
+  const selection={rest:[a.id],effects:false,summons:false,craft:false};
+  await expect(planTime(100,160,selection)).rejects.toThrow("Blocked");
+  expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("effects"));
+  await expect(planTime(100,159,selection)).resolves.toBeDefined();
+  await expect(planTime(100,160,{...selection,rest:[b.id]})).resolves.toBeDefined();
+  const result=await planTime(100,160,{...selection,effects:true});
+  expect(result.rests[0].entries).toEqual([]);
+  a.system.timed.entries=[{...timer,key:"resistance"}];
+  await expect(planTime(100,160,selection)).resolves.toBeDefined();
+});
 it.each([[1,"Dead"],[7,"Dying"]])("stops rest before the last overlapping CON timer causes %s HP to collapse",async(hp,label)=>{
   const {a,choice}=fixture();
   a.system.build.scores.con=8;a.system.hp.value=hp;
