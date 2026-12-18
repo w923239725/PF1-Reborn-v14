@@ -99,6 +99,12 @@ it("drops stale casting filters on restore as well as when changing category or 
   expect(quickFilters({...saved,kind:"spell"},true)).toMatchObject({mode:"popular",book:"wizard",level:undefined});
 });
 
+it("R2-L1 ignores lower unranked circles when breaking a favorite rank tie",async()=>{
+  fixture({packs:collection([spellPack("darkvision","confusion")])});
+  const rows=await search("",undefined,undefined,true);
+  expect(rows.map(r=>r.rank)).toEqual([24,24]);
+  expect(rows.map(r=>r.contentId)).toEqual(["confusion","darkvision"]);
+});
 it("M8 legacy level-only lookup sorts on matching bindings, not other classes' lower levels",async()=>{
   fixture({packs:collection([spellPack("resist-energy","barkskin","delay-poison")])});
   expect((await search("",undefined,2)).map(r=>r.contentId)).toEqual(["barkskin","delay-poison","resist-energy"]);

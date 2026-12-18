@@ -39,7 +39,7 @@ import { encounterEpoch, initRequests, review } from "../src/ux/requests";
 import { healthValue, initVitals, settleHealth } from "../src/ux/vitals";
 import { digest } from "../src/lab/stamp";
 import { narrative } from "../src/time/narrative";
-import { assertNative } from "../src/economy/ledger";
+import { assertNative, ensureSettled } from "../src/economy/ledger";
 import { basic } from "../src/economy/pricing";
 import { finishDefense, woundLevel, wounds } from "../src/depth/wounds";
 
@@ -58,6 +58,7 @@ function fixture() {
       if(key.startsWith("-="))delete target[key.slice(2)];
       else target[key.replace(/^==/,"")]=copy(value);
     }
+    if (this._stats) this._stats.modifiedTime++;
     return Promise.resolve(this);
   };
   const doc=()=>({flags:{[scope]:{}},update:vi.fn(update),getFlag(ns,key){
@@ -269,6 +270,73 @@ it("H1 allows only reductions above cap",()=>{
   expect(healthValue("hp",55,"-5",35)).toBe(50);
   expect(()=>healthValue("hp",55,"56",35)).toThrow();
 });
+it.each(["value","temp"])("R2-H1 releases a reservation without touching concurrently edited HP %s",async key=>{
+  const {a,book}=fixture();
+  const save=book.update.getMockImplementation();
+  book.update.mockImplementationOnce(async function(patch){
+    await save.call(this,patch);
+    a.system.hp[key]=16;
+    return this;
+  });
+  await expect(healthEdit(a,"hp","+3")).rejects.toThrow("Conflict");
+  expect(a.update).not.toHaveBeenCalled();
+  expect(a.system.hp[key]).toBe(16);
+  expect((await ledger()).at(-1)).toMatchObject({phase:"undone",cursor:0});
+  await ensureSettled();
+  await healthEdit(a,"hp","+2");
+  expect(a.system.hp.value).toBe(key==="value"?18:11);
+});
+it.each([false,true])("R2-H1 refunds only the committed spell, including interrupted compensation: %s",async interrupted=>{
+  const {a,b,book,gm}=fixture();
+  gm.targets=new Set([{document:{actor:b},isVisible:true}]);
+  a.system.build.steps[0].job="cleric";
+  a.system.spellSlots["cleric-1"]={prepared:["cure-light-wounds"],capacity:1,spent:[]};
+  const save=book.update.getMockImplementation();
+  book.update.mockImplementation(async function(patch){
+    await save.call(this,patch);
+    const row=this.flags[scope].economyV1.at(-1);
+    if(row.phase==="applying" && row.cursor===1)b.system.hp.value=17;
+    return this;
+  });
+  if(interrupted){
+    vi.spyOn(console,"warn").mockImplementation(()=>{});
+    a.update.mockImplementationOnce(a.update.getMockImplementation()).mockResolvedValueOnce(undefined);
+  }
+  await expect(explore(a,{kind:"spell",book:"cleric",level:1,spell:"cure-light-wounds"}))
+    .rejects.toThrow(interrupted?"Uncertain":"Conflict");
+  if(interrupted){
+    const pending=(await ledger()).at(-1);
+    expect(pending).toMatchObject({phase:"undoing",cursor:1});
+    b.system.hp.temp=6;
+    await undo(pending.id);
+    expect(b.system.hp.temp).toBe(6);
+  }
+  expect(a.system.spellSlots["cleric-1"].spent).toEqual([]);
+  expect(b.system.hp.value).toBe(17);
+  expect(b.update).not.toHaveBeenCalled();
+  expect((await ledger()).at(-1)).toMatchObject({phase:"undone",cursor:0});
+  await ensureSettled();
+});
+it("R2-L2 successful health writes and undo accept only their own increasing modification stamps",async()=>{
+  const {a}=fixture();a._stats={modifiedTime:41};
+  await healthEdit(a,"hp","+3");
+  expect([a._stats.modifiedTime,a.system.hp.value]).toEqual([42,12]);
+  await undo((await ledger()).at(-1).id);
+  expect([a._stats.modifiedTime,a.system.hp.value]).toEqual([43,9]);
+});
+it.each(["hp","temp","nonlethal"])("R2-M4 clears legacy bleeding/stable on a %s edit",async key=>{
+  const {a}=fixture();
+  a.system.hp.value=-5;
+  Object.assign(a.system.survival,{stable:true,bleed:1});
+  await healthEdit(a,key,"+1");
+  expect(a.system.survival).toMatchObject({stable:false,bleed:1});
+});
+it.each([0,2])("R2-M4 adding bleed to %i removes stability in survival treatment",prior=>{
+  const {a}=fixture(),v=snapshot(a);v.hp=-2;
+  Object.assign(v.survival,{bleed:prior,stable:true});
+  const after=applyTreatment(v,adjust("bleed",1),clock,opts);
+  expect(after.survival).toMatchObject({bleed:prior+1,stable:false});
+});
 it.each(["max","document","turn"])("M5 rechecks %s after reserving the HP edit, before touching the actor",async field=>{
   const {a,book,c,start}=fixture();start();
   const update=book.update.getMockImplementation();
@@ -370,6 +438,56 @@ it.each(["assistant","disconnected"])("M4 ignores encounter writes by GM: %s",as
   expect(ui.notifications.error).not.toHaveBeenCalled();
   expect(encounterEpoch()).toBe(0);
 });
+it("R2-M3 failed writes invalidate only prior messages, including after a GM reload",async()=>{
+  const {a,gm,pc,callbacks,settings,create,start,c}=fixture();
+  game.world={id:"epoch-world"};
+  game.scenes=Object.assign([],{active:game.scenes.active});
+  const store=new Map();
+  vi.stubGlobal("localStorage",{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)});
+  game.settings.register=(_,key,cfg)=>{settings[key]??=cfg.default;};
+  const gate=Promise.withResolvers(),entered=Promise.withResolvers();
+  game.settings.set=vi.fn().mockRejectedValueOnce(Error("start failed")).mockImplementationOnce(()=>{
+    entered.resolve();return gate.promise;
+  });
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  initRequests();
+  pc.targets=new Set();
+  a.system.spellSlots["wizard-0"]={capacity:1,known:["detect-magic"],prepared:["detect-magic"],spent:[]};
+  const send=async n=>{
+    game.user=pc;
+    await explore(a,{kind:"spell",book:"wizard",level:0,spell:"detect-magic"});
+    const raw=create.mock.calls.at(-1)[0];
+    const m={...raw,id:id(n),author:pc,timestamp:Date.now(),isContentVisible:true,getFlag:(ns,k)=>raw.flags[ns][k]};
+    game.messages.set(m.id,m);game.user=gm;
+    return m;
+  };
+  const old=await send(80);
+  start();await callbacks.get("updateCombat")(c,{round:1});
+  game.combats=[];game.combat=null;
+  const saving=callbacks.get("deleteCombat")(c);
+  await entered.promise;
+  const fresh=await send(81);
+  gate.reject(Error("end failed"));await saving;
+  await expect.soft(review(fresh,true)).resolves.toBeUndefined();
+  expect(store.size).toBeGreaterThan(0);
+  const restored={...old};game.messages.set(old.id,restored);
+  vi.resetModules();
+  const requests=await import("../src/ux/requests");
+  const accepted=vi.fn();
+  requests.registerRequest("exploration",accepted,false);
+  requests.initRequests();
+  game.socket.connected=false;
+  await callbacks.get("ready")();
+  game.socket.connected=true;
+  await expect(requests.review(restored,true)).rejects.toThrow("Conflict");
+  expect(accepted).not.toHaveBeenCalled();
+  await requests.review(fresh,true);
+  expect(accepted).toHaveBeenCalledOnce();
+  game.settings.set.mockImplementation(async(_,key,value)=>{settings[key]=value;});
+  start();await callbacks.get("updateCombat")(c,{round:1});
+  expect(settings.encounterEpoch).toBe(3);
+  expect(store.size).toBe(0);
+});
 it("H3 cleanses injuries and specific timers in the same reversible exploration debit",async()=>{
   const {a,b,gm}=fixture();
   gm.targets=new Set([{document:{actor:b},isVisible:true}]);
@@ -411,8 +529,46 @@ it("H4 projects unselected characters' CON timer risk and discloses actual HP ch
   choice.ids=[a.id];
   b.system.timed.entries=[{id:id(90),key:"bears-endurance",kind:"spell",level:5,end:160,conHP:10}];
   expect(()=>campPlan(choice)).toThrow("Blocked");
+  expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringMatching(/not resting|nonparticipant/i));
   b.system.hp.value=30;
   expect(campPlan(choice).summary).toContain(`${b.name} · HP 30 → 20`);
+});
+function worldClock() {
+  const f=fixture();
+  const storage=game.settings.storage.get("world"),clock=storage.getSetting("core.time");
+  storage.getSetting=key=>key==="core.time"?clock:undefined;
+  game.scenes.active.getFlag=()=>undefined;
+  return f;
+}
+it.each(["active","other"])("R2-H2 checks unlinked NPCs on the %s scene, not just their prototype",async which=>{
+  const {a}=worldClock();
+  const npc={...a,uuid:`Scene.${which}.Token.T.Actor.${a.id}`,isToken:true,type:"npc",system:copy(a.system)};
+  const scene=which==="active"?game.scenes.active:{tokens:[]};
+  scene.tokens.push({actorLink:false,actor:npc});
+  game.scenes=Object.assign([scene],{active:game.scenes.active});
+  npc.system.survival.saves=[{at:700,dc:12}];
+  await expect(narrative("explore")).rejects.toThrow("Blocked");
+  npc.system.survival.saves=[];
+  npc.system.survival.afflictions=[{...affliction("minute").entry,id:id(91),next:120,successes:0,combat:"",expiresAt:500}];
+  await expect(narrative("explore")).rejects.toThrow("Blocked");
+  expect(game.time.worldTime).toBe(100);
+  npc.system.survival.dead=true;
+  await narrative("explore");
+  expect(game.time.worldTime).toBe(700);
+});
+it("R2-M1 dead nonparticipants do not veto skips or camp; clean only expired timers and restore them on undo",async()=>{
+  const {a,b,choice}=worldClock();
+  choice.ids=[a.id];
+  b.system.survival.dead=true;
+  b.system.survival.saves=[{at:150,dc:12}];
+  b.system.survival.afflictions=[{...affliction("minute").entry,id:id(91),next:120,successes:0,combat:"",expiresAt:500}];
+  b.system.timed.entries=[{id:id(92),key:"bears-endurance",kind:"spell",level:5,end:160,conHP:10},
+    {id:id(93),key:"shield",kind:"spell",level:5,end:50000}];
+  const before=copy(b.system);
+  await narrative("explore");
+  await camp(choice);
+  expect(b.system).toEqual({...before,timed:{entries:before.timed.entries.slice(1)}});
+  await undoCamp();expect(b.system).toEqual(before);
 });
 it.each(["CON","save","poison","deadline"])("H5 stops a narrative skip before a %s event including the end boundary",async kind=>{
   const {a}=fixture();

@@ -79,11 +79,23 @@ function scheduledRisk(a:Actor,v:Vitals,until:number,after=-Infinity) {
     })]
     .filter(r=>r.at>after && r.at<=until).sort((a,b)=>a.at-b.at)[0];
 }
+function* clockActors() {
+  yield* game.actors;
+  const scenes=new Set(Array.from(game.scenes??[]));
+  if (game.scenes?.active) scenes.add(game.scenes.active);
+  for (const scene of scenes) for (const token of scene.tokens) {
+    if (token.actorLink) continue;
+    const actor=token.actor;
+    if (actor?.isToken) yield actor;
+  }
+}
 export function requireSafeSkip(from:number,to:number) {
-  for (const a of game.actors) {
-    if (a.isToken || !["character","npc"].includes(a.type)) continue;
+  const seen=new Set<string>();
+  for (const a of clockActors()) {
+    if (!["character","npc"].includes(a.type) || seen.has(a.uuid)) continue;
+    seen.add(a.uuid);
     const s=a.system.survival;
-    if (!s?.saves.length && !s?.afflictions.length && !a.system.timed?.entries.length) continue;
+    if ((!s?.saves.length && !s?.afflictions.length && !a.system.timed?.entries.length) || healthState(a)==="dead") continue;
     const risk=scheduledRisk(a,snapshot(a),to,from);
     if (!risk) continue;
     const hint=cn()?"请切到严格模式分段推进，或先处理该节点。":"Use strict mode to advance in stages, or resolve the event first.";
@@ -98,14 +110,16 @@ export function requireSettledAbilities(a:Actor,until:number) {
   ui.notifications.warn(foundry.utils.escapeHTML(`${a.name} · ${note}`));
   throw new LabError("Blocked");
 }
-export function requireSafeParty(actors:Actor[],until:number) {
+export function requireSafeParty(actors:Actor[],until:number,participating=true) {
   const [first]=actors.flatMap(a=>{
     const risk=needsHD(a)?{at:game.time.worldTime,reason:verifyHDLabel()}:restRisk(a,until);
     return risk?[{a,risk}]:[];
   }).sort((a,b)=>a.risk.at-b.risk.at);
   if (!first) return;
   const {a,risk}=first;
-  const note=cn()?"请取消勾选该角色，或先分段处理再休息":"Exclude this character or resolve the incident before resting";
+  const note=participating?
+    (cn()?"请取消勾选该角色，或先分段处理再休息":"Exclude this character or resolve the incident before resting"):
+    (cn()?"未参营角色也会结算到期效果，请先分段处理":"This character is not resting but effects expire. Resolve the incident first");
   if (typeof ui!=="undefined") ui.notifications.warn(foundry.utils.escapeHTML(`${a.name} · ${risk.at}s · ${risk.reason} · ${note}`));
   throw new LabError("Blocked");
 }

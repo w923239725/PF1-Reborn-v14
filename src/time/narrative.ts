@@ -25,7 +25,8 @@ function phase(scene:LabScene) {
 }
 export function currentPeriod() {
   const now=game.time.worldTime,scene=game.scenes.active,overlay=scene && phase(scene);
-  return overlay && overlay.at===now?periods.find(row=>row.key===overlay.key)!:periodAt(now);
+  const owned=overlay && periods.find(row=>row.key===overlay.key);
+  return owned && scene.environment.darknessLevel===owned.darkness?owned:periodAt(now);
 }
 export function timeLabel() {
   const now=game.time.worldTime,p=currentPeriod(),day=dayNumber(now);
@@ -62,39 +63,46 @@ async function move(from:number,to:number) {
   return proof;
 }
 async function scenePhase(scene:LabScene,next:Phase|null,darkness:number) {
+  requireDirector();
   if (scene!==game.scenes.active || scene.environment.darknessLock) throw new LabError("Blocked");
   const flag=`flags.${scope}.${next?"":"-="}${phaseKey}`;
   const saved=await scene.update({"environment.darknessLevel":darkness,[flag]:next});
-  guard();
   if (!saved || scene.environment.darknessLevel!==darkness || JSON.stringify(phase(scene))!==JSON.stringify(next))
     throw new LabError("Uncertain");
 }
-function lightFor(from:number,to:number):Light|undefined {
+function lightFor(to:number):Light|undefined {
   const scene=game.scenes.active,overlay=scene && phase(scene);
-  if (!scene || !overlay || overlay.at!==from) return;
+  if (!scene || !overlay) return;
   const before=periods.find(p=>p.key===overlay.key)!.darkness;
   return {scene,overlay,before,after:periodAt(to).darkness};
+}
+async function changeLight(scene:LabScene,next:Phase|null,value:number,jump?:{to:number;reverse:boolean}) {
+  const expected=phase(scene),prior=scene.environment.darknessLevel;
+  const from=game.time.worldTime,revision=clockRevision(),epoch=writerEpoch();
+  try {
+    await scenePhase(scene,next,value);
+    guard();
+    if (scene!==game.scenes.active || scene.environment.darknessLock || game.time.worldTime!==from ||
+        revision!==clockRevision() || epoch!==writerEpoch()) throw new LabError("Conflict");
+    if (!jump) return revision;
+    if (!jump.reverse) requireSafeSkip(from,jump.to);
+    return await move(from,jump.to);
+  } catch (error) {
+    // Compensation may run after combat started, but never over another writer's edit.
+    if (scene===game.scenes.active && !scene.environment.darknessLock &&
+        game.time.worldTime===from && revision===clockRevision() && epoch===writerEpoch() &&
+        scene.environment.darknessLevel===value && JSON.stringify(phase(scene))===JSON.stringify(next))
+      await scenePhase(scene,expected,prior);
+    throw error;
+  }
 }
 async function skip(from:number,to:number,light?:Light,reverse=false) {
   if (!reverse) requireSafeSkip(from,to);
   if (!light) return move(from,to);
   const {scene,overlay,before,after}=light;
-  const expected=reverse?null:overlay,next=reverse?overlay:null;
-  const prior=reverse?after:before,value=reverse?before:after;
-  if (scene.environment.darknessLevel!==prior || JSON.stringify(phase(scene))!==JSON.stringify(expected))
-    throw new LabError("Conflict");
-  const revision=clockRevision(),epoch=writerEpoch();
-  await scenePhase(scene,next,value);
-  try {
-    if (game.time.worldTime!==from || revision!==clockRevision() || epoch!==writerEpoch()) throw new LabError("Conflict");
-    if (!reverse) requireSafeSkip(from,to);
-    return await move(from,to);
-  } catch (error) {
-    if (game.time.worldTime===from && revision===clockRevision() && epoch===writerEpoch() &&
-        scene.environment.darknessLevel===value && JSON.stringify(phase(scene))===JSON.stringify(next))
-      await scenePhase(scene,expected,prior);
-    throw error;
-  }
+  if (scene.environment.darknessLevel!==(reverse?after:before) ||
+      JSON.stringify(phase(scene))!==JSON.stringify(reverse?null:overlay)) throw new LabError("Conflict");
+  return changeLight(scene,reverse?overlay:null,reverse?before:after,{to,reverse});
 }
 export async function narrative(action:Jump|"undo"|{phase:Period}) {
   guard();
@@ -111,7 +119,7 @@ export async function narrative(action:Jump|"undo"|{phase:Period}) {
         if (phase(step.scene)?.marker!==step.phase.marker ||
             step.scene.environment.darknessLevel!==periods.find(p=>p.key===step.phase.key)?.darkness)
           throw new LabError("Conflict");
-        await scenePhase(step.scene,step.before,step.darkness);
+        await changeLight(step.scene,step.before,step.darkness);
       }
       last=undefined;
     } else if (typeof action==="object") {
@@ -119,11 +127,11 @@ export async function narrative(action:Jump|"undo"|{phase:Period}) {
       if (!scene || !target) throw new LabError("Unavailable");
       const before=phase(scene),darkness=scene.environment.darknessLevel;
       const next={key:target.key,at:from,marker:foundry.utils.randomID()};
-      await scenePhase(scene,next,target.darkness);
+      await changeLight(scene,next,target.darkness);
       last={kind:"phase",epoch,revision:beforeRevision,at:from,scene,phase:next,before,darkness};
     } else {
       const to=jumpTo(from,action);
-      const light=lightFor(from,to);
+      const light=lightFor(to);
       const proof=await skip(from,to,light);
       last={kind:"jump",epoch,revision:proof,at:to,from,light};
     }

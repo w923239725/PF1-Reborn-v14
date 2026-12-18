@@ -423,6 +423,15 @@ it("P16BR2 a same-ID core overlay cannot be hidden through a second named replac
   expect(await search("Fireball","sorcerer",3,true)).toMatchObject([{rank:8}]);
   expect(offer("scroll:wizard:fireball",game.user,decision())?.circle).toBe(3);
 });
+it("R2-L1 uses ranked core circles for a display overlay whose bindings omit rank",async()=>{
+  const replacements=["invisibility","resist-energy"].map(contentId=>{
+    const base=byId.get(contentId);
+    return {contentId,type:"spell",name:base.name,bindings:base.bindings.map(({book,level})=>({book,level}))};
+  });
+  install("alt",replacements,{priority:4,replacesPacks:[corePack]});
+  const hits=await search("",undefined,undefined,true);
+  expect(hits.map(r=>[r.contentId,r.rank])).toEqual([["resist-energy",6],["invisibility",6]]);
+});
 it("P16BR1 preserves core rules, ranks and automation on same-ID spell overlays",async()=>{
   const base=byId.get("fireball");
   const {entries}=install("alt",[{contentId:base.id,type:"spell",name:"Fireball",

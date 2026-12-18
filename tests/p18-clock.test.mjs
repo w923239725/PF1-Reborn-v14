@@ -22,7 +22,7 @@ function fixture() {
     for(const cb of hooks.get("updateWorldTime")?.values()??[])cb(time.worldTime,delta,options,gm.id);
   })};
   let phase;
-  const scene={environment:{darknessLevel:.25,darknessLock:false},getFlag:()=>phase,
+  const scene={tokens:[],environment:{darknessLevel:.25,darknessLock:false},getFlag:()=>phase,
     update:vi.fn(async patch=>{
       scene.environment.darknessLevel=patch["environment.darknessLevel"];
       phase=patch["flags.pf1-reborn.narrativePhase"];
@@ -90,6 +90,42 @@ it("M7 preserves the previous light receipt on failed clock writes",async()=>{
   await expect(narrative("explore")).rejects.toThrow("clock write failed");
   expect(scene.environment.darknessLevel).toBe(.9);
   expect(timeLabel()).toContain("Night");
+  await narrative("undo");
+  expect(scene.environment.darknessLevel).toBe(.25);
+});
+it("R2-M2 expires a system-owned noon override after external time changes and reverses the jump",async()=>{
+  const {scene,time}=fixture();
+  await narrative({phase:"noon"});
+  const marker=scene.getFlag();
+  await time.advance(4*3600);
+  await narrative("explore");
+  expect(scene.environment.darknessLevel).toBe(.9);
+  expect(scene.getFlag()).toBeFalsy();
+  await narrative("undo");
+  expect(scene.environment.darknessLevel).toBe(0);
+  expect(scene.getFlag()).toEqual(marker);
+  scene.environment.darknessLevel=.78;
+  await expect(narrative("explore")).rejects.toThrow("Conflict");
+  expect(scene.environment.darknessLevel).toBe(.78);
+  scene.environment.darknessLevel=0;scene.environment.darknessLock=true;
+  await expect(narrative("explore")).rejects.toThrow("Blocked");
+  expect(time.worldTime).toBe(21*3600);
+});
+it.each(["explore","phase","undo"])("R2-M2 compensates an interrupted %s and preserves the previous undo receipt",async action=>{
+  const {scene,time,settings}=fixture();
+  await narrative({phase:"night"});
+  const prior=scene.getFlag(),update=scene.update.getMockImplementation();
+  scene.update.mockImplementationOnce(async patch=>{
+    const result=await update(patch);
+    if(action==="undo")settings.timeMode="strict";
+    else game.combats=[{started:true}];
+    return result;
+  });
+  await expect(narrative(action==="phase"?{phase:"noon"}:action)).rejects.toThrow("Blocked");
+  expect(time.advance).not.toHaveBeenCalled();
+  expect(scene.environment.darknessLevel).toBe(.9);
+  expect(scene.getFlag()).toEqual(prior);
+  game.combats=[];settings.timeMode="narrative";
   await narrative("undo");
   expect(scene.environment.darknessLevel).toBe(.25);
 });

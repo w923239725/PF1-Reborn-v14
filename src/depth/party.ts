@@ -18,7 +18,7 @@ import { confirm, esc } from "../spells/display";
 import { defenseModifier } from "../spells/profile";
 import { timers } from "../time/effects";
 import type { CampChoice, PartyRow, Save } from "./contract";
-import { requireSafeParty, syncTimerCon, verifyHDLabel } from "./health";
+import { healthState, requireSafeParty, syncTimerCon, verifyHDLabel } from "./health";
 import { image } from "./receipt";
 import { die, initiativeCheck, readOnlyModifiers, rollSource, savingThrow, say, view } from "./service";
 import { campPreview, campSeconds, canCamp, partyMember } from "./camp";
@@ -131,10 +131,11 @@ export function campPlan(choice:CampChoice) {
   for (const a of game.actors) {
     if (a.isToken || choice.ids.includes(a.id) || !a.system.timed?.entries?.length || !timers(a).some(e=>e.end<=to)) continue;
     if (!a.isOwner || a.system.venue==="market") throw new LabError("Blocked");
-    requireSafeParty([a],to);
+    const dead=healthState(a)==="dead";
+    if (!dead) requireSafeParty([a],to,false);
     const before=image(a,true),after=structuredClone(before);
     after.daily!.timed=after.daily!.timed.filter(e=>e.end>to);
-    syncTimerCon(a,after.vitals,after.daily!.timed);
+    if (!dead) syncTimerCon(a,after.vitals,after.daily!.timed);
     steps.push({kind:"care",actor:a.id,before,after});
     lines.push(`${a.name} · HP ${before.vitals.hp} → ${after.vitals.hp} · ${say("未参加，结算到期效果","Not resting; settling expired effects")}`);
   }

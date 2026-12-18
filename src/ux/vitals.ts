@@ -41,11 +41,12 @@ function plan(row:Edit,user:LabUser) {
   const next=healthValue(key,current,row.amount,a.system.hp.max);
   if (key==="temp") after.tempHP=next;
   else after.vitals[key]=next;
+  const state=after.vitals.survival;
   if (key==="hp") {
     sealDeath(a,before.vitals,after.vitals);
-    const state=after.vitals.survival;
-    state.stable=!state.dead && !state.bleed && next<0 && next>current;
+    state.stable=next<0 && next>current;
   }
+  if (state.dead || state.bleed>0) state.stable=false;
   return {a,before,after,summary:`${a.name} · ${label(key)} ${current} → ${next}`};
 }
 export async function settleHealth(data:unknown,ctx?:Review) {

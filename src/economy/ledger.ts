@@ -59,7 +59,7 @@ export interface Entry {
   reveal?:string;
   id:string;gm:string;time:number;summary:string;steps:Step[];job?:Job;request?:string;
   version?:1;
-  phase:"applying"|"done"|"undoing"|"undone";cursor:number;
+  phase:"applying"|"done"|"undoing"|"undone";cursor:number;rollbackLimit?:number;
 }
 export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"> & {deal?:Deal;validateStep?:(cursor?:number)=>void};
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
@@ -439,7 +439,7 @@ function landed(e:Entry,index:number,reverse:boolean) {
 async function apply(e:Entry,index:number,reverse:boolean) {
   const s=e.steps[index];
   checkGM();
-  verify(s,reverse);
+  if (reverse) verify(s,true);
   const actor=account(s.actor);
   const proof=marker(e,index,reverse);
   const mark={[`flags.${scope}.financeStep`]:proof};
@@ -923,6 +923,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     await persist(doc,log);
     if (!e.steps.length) {economy(e,deal);return;}
     const completed:Entry={...e,phase:"done",cursor:e.steps.length};
+    let confirmedPrefix:number|undefined;
     let splitConflict=false;
     const validate=()=>{
       try {validateStep?.(e.cursor);}
@@ -932,9 +933,14 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       }
     };
     try {
-      for (const [index] of e.steps.entries()) {
+      for (const [index,step] of e.steps.entries()) {
+        // Until dispatch, neither a rejected guard nor a changed before-image
+        // can have written this step. A lost acknowledgement is different.
+        confirmedPrefix=index;
         assertNative(domain,e.steps);
         validate();
+        verify(step,false);
+        confirmedPrefix=undefined;
         await apply(e,index,false);
         e.cursor++;
         await persist(doc,log);
@@ -944,14 +950,14 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
       await persist(doc,[...log.slice(0,-1),completed]);
     } catch (error) {
       // Compensate only a verified prefix. Lost authority or conflicting images require GM recovery.
-      if (domain==="xp" || domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
+      if (confirmedPrefix!==undefined || domain==="xp" || domain==="routine" || domain==="camp" || domain==="depth" || domain==="hazard" || domain==="quarter" ||
           splitConflict || e.job?.funding || e.steps.some(s=>s.kind==="packing")) {
         try {
           // A rejected final write and a lost acknowledgement have different outcomes.
           const stored=(await ledger()).find(row=>row.id===e.id);
           if (stored?.phase==="done" && equal(stored,completed)) return;
           if (stored?.phase!=="applying") throw fail();
-          await undoInTurn(e.id);
+          await undoInTurn(e.id,confirmedPrefix);
         }
         catch (recovery) {
           console.warn("Reborn | Batch recovery required",recovery);
@@ -996,28 +1002,40 @@ export async function retryReversals(rows:Entry[]) {
     for (const entry of log) if (needsReversal(entry) && await deliverReversal(doc,log,entry)===false) break;
   });
 }
-async function undoInTurn(id:string) {
+async function undoInTurn(id:string,confirmedPrefix?:number) {
     const doc=await ledgerBook(false);
     if (!doc) throw fail();
     const log=records(doc);
     const e=log.filter(r=>r.phase!=="undone").at(-1);
     if (!e || e.id!==id) throw fail();
+    if (confirmedPrefix!==undefined && (e.phase!=="applying" || e.cursor!==confirmedPrefix || e.gm!==game.user.id)) throw fail();
+    if (confirmedPrefix===0) {
+      e.phase="undone";
+      await persist(doc,log);
+      return;
+    }
     const domain=e.purpose??(e.job?"craft":"trade");
     assertNative(domain,e.steps);
-    const recoveries=e.steps.filter(s=>s.kind==="packDrops");
+    let n=e.cursor;
+    if (e.phase==="applying" && confirmedPrefix===undefined && n<e.steps.length) {
+      // Only the next step can be in flight. Do not guess if neither image matches.
+      if (landed(e,n,false)) n++;
+      else verify(e.steps[n],false);
+    }
+    const limit=e.phase==="applying"?n:e.phase==="undoing"?e.rollbackLimit??e.steps.length:e.steps.length;
+    if (!Number.isSafeInteger(n) || !Number.isSafeInteger(limit) || n<0 || n>limit || limit>e.steps.length) throw fail();
+    const affected=e.steps.slice(0,limit);
+    const recoveries=affected.filter(s=>s.kind==="packDrops");
     const requireActiveVault=()=>{
       if (recoveries.some(s=>s.actor!==roster().vault)) throw new LabError("Blocked");
     };
     requireActiveVault();
-    safeActors(e.steps);
+    safeActors(affected);
     if (e.phase==="done") checkDropped(e);
-    // At most the operation immediately after the last confirmed cursor
-    // could have landed between an update and a disconnect.
-    let n=e.cursor;
-    if (e.phase==="applying" && n<e.steps.length && landed(e,n,false)) n++;
     if (e.phase==="undoing" && n && landed(e,n-1,true)) n--;
-    for (const [i,s] of e.steps.entries()) verify(s,i<n);
+    for (const [i,s] of affected.entries()) verify(s,i<n);
     if (e.phase!=="undoing" || e.cursor!==n) {
+      if (limit<e.steps.length) e.rollbackLimit=limit;
       e.cursor=n;e.phase="undoing";
       await persist(doc,log);
     }
@@ -1028,7 +1046,7 @@ async function undoInTurn(id:string) {
       e.cursor--;
       await persist(doc,log);
     }
-    for (const s of e.steps) verify(s,false);
+    for (const s of affected) verify(s,false);
     e.phase="undone";
     await persist(doc,log);
     economy(e);

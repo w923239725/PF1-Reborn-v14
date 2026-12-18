@@ -251,5 +251,6 @@ export function applyTreatment(before:Vitals,input:Treatment,t:Clock,options:{
     case "lesser":case "restore":case "restorePermanent":
       restore(v,action.kind,"ability" in action?action.ability:"con",options.amount??0,t.now);
   }
+  if (s.bleed>0) s.stable=false;
   return vitals.parse(v);
 }
