@@ -169,6 +169,41 @@ it("maps a known school power with class scaling and accepts an unknown literal 
 
 const touch={actionType:"msak",touch:true,attackBonus:0,damage:{parts:[["1d4","cold"]]}};
 const fireBomb={actionType:"rwak",touch:true,attackBonus:0,damage:{parts:[["3d6","fire"]]}};
+it.each([[7,"4+4"],[7,"8"],[7,1000],[7,-1],["bad",7],[0,7]])(
+  "R3-H1: conflicting or invalid caps %j and %j never grant standard charges",(max,maxFormula)=>{
+    const row=fixture("Bomb","feat",{uses:{max,maxFormula,value:7,per:"day"},actions:[fireBomb]});
+    const copy=JSON.parse(JSON.stringify(row));
+    expect.soft(copy.item.legacy.uses.unresolvedMax).toBe(true);
+    expect.soft(copy.item.legacy.uses.max).toBeUndefined();
+    expect(migratedItem(copy,owner,"fixed",[]).system.technique).toMatchObject({uses:0,manual:expect.any(String)});
+  });
+it.each([[7,"7"],["",7],[7,""],[null,undefined]])(
+  "R3-H1: consistent or omitted caps %j and %j keep the confirmed full amount",(max,maxFormula)=>{
+    const row=fixture("Bomb","feat",{uses:{max,maxFormula,value:7,per:"day"},actions:[fireBomb]});
+    expect(migratedItem(row,owner,"fixed",[]).system.technique).toMatchObject({uses:7,parts:[{type:"fire"}]});
+  });
+it.each([
+  {ability:{critRange:""},critRange:21},{ability:{critMult:""},critMult:5},
+  {ability:{critRange:20},critRange:19},{ability:{critMult:2},critMult:3},
+  {ability:{critMult:2},critMult:"bad"},{ability:{critRange:"bad"},critRange:20},
+  {range:-1},{range:"bad"},{range:10001},{range:{value:-2}},{range:{value:10001}},
+  {range:0,"range.value":30},{range:0,"range.value":"bad"},
+  {save:{dc:-1}},{save:{dc:101}},{ability:{max:-1}},{ability:{max:100}},{activation:{type:"reaction"}}
+])("R3-M3: flags unrepresentable or inconsistent action fields %j",extra=>{
+  const row=fixture("Touch","feat",{uses:{max:3,value:3,per:"day"},actions:[{...touch,...extra}]});
+  expect.soft(row.item.legacy.actions[0].review).toBe(true);
+  expect(migratedItem(row,owner,"fixed",[]).system.technique.manual).toBeTruthy();
+});
+it.each([
+  [{ability:{critRange:"",critMult:""},critRange:19,critMult:3},{critRange:19,critMult:3}],
+  [{ability:{critRange:"20",critMult:2},critRange:20,critMult:"2"},{critRange:20,critMult:2}],
+  [{range:0,"range.value":"0",save:{dc:0},ability:{max:0}},{range:0,dc:0,strengthCap:0}],
+  [{range:{value:10000},save:{dc:100},ability:{max:99},activation:{type:"swift"}},{range:10000,dc:100,strengthCap:99,timing:"swift"}]
+])("R3-M3: retains valid values and exact boundaries %j",(extra,expected)=>{
+  const action=fixture("Touch","feat",{actions:[{...touch,...extra}]}).item.legacy.actions[0];
+  expect(action).toMatchObject(expected);
+  expect(action.review).toBeUndefined();
+});
 it.each(["Bomb","Force Missile","Frost touch"])("H4: %s cannot turn missing or depleted charges into a full daily budget",name=>{
   const caster={...owner,classes:[...owner.classes,{name:"Wizard",level:6}]};
   const max=name==="Bomb"?7:5;

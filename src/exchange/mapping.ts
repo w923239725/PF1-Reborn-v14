@@ -12,7 +12,7 @@ import { rotation } from "./offline/geometry";
 import { referenceSize } from "./matching";
 import { emptyHazard, type CoreImport } from "../core/types";
 import { importedStats } from "../core/imported";
-import { defaultLoadout } from "../rules/loadout";
+import { defaultLoadout, type Loadout } from "../rules/loadout";
 import { manualSkillSchema } from "./pf1-actor";
 
 export const primary = ["Actor","Item","Scene","JournalEntry","RollTable","Playlist"];
@@ -135,7 +135,8 @@ export async function planRows(world:string,rows:Row[],choices:Map<string,Mappin
     if (p.inventory) p.hash=await digest([p.hash,p.inventory.map(r=>r.hash)]);
     const prototype=tokenOrigins.get(p);
     if (prototype && (p.row.core || prototype.row.core || p.row.token?.overrides))
-      p.hash=await digest([p.hash,prototype.row.hash,prototype.mapping]);
+      p.hash=await digest([p.hash,prototype.row.hash,prototype.mapping,
+        ...(p.row.actor && prototype.inventory && prototype.mapping.action==="fixed"?[prototype.hash]:[])]);
   }
   return ordered;
 }
@@ -341,7 +342,19 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImpo
     ...(validBab(x.bab) && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})};
 }
 
-type TokenSystem=Target & {attack?:{cmb:number|null};manualSkills?:LegacyActor["skills"]};
+function weaponLoadout(p:Plan,base:number|null|undefined,notes:string[]):Loadout|undefined {
+  const owner=p.row.actor;
+  if (!owner || !p.inventory) return;
+  const profiles=migratedProfiles(p.inventory,owner,p.mapping.action==="build"?"build":"fixed",notes);
+  const first=profiles[0];
+  if (!first) return;
+  const conflict=base!=null && base!==first.bonus+first.enhancement;
+  if (conflict) notes.push("旧卡命中总值与首个武器方案不一致，保留原值；请 GM 核对后手动切换方案。");
+  return {active:conflict?"":first.id,profiles,bypass:"none",bab:validBab(owner.stats.bab)?owner.stats.bab:0};
+}
+
+type TokenSystem=Target & {attack?:{base?:number|null;cmb:number|null};manualSkills?:LegacyActor["skills"];
+  damage?:{count:number;faces:number;flat:number}};
 function explicitOverrides(row:Row,patch:Target,system:TokenSystem) {
   const keys=row.token?.overrides,a=row.actor;
   if (!keys || !a) return;
@@ -363,11 +376,23 @@ function detachedSystem(row:Row,system:Target,levels:CoreImport["negativeLevels"
     ...(hd!==undefined && {creature:{level:hd}})};
 }
 
-function tokenFields(row:Row,base:Target,system:TokenSystem,rebuilt:boolean,
+function tokenFields(row:Row,base:TokenSystem,system:TokenSystem,prototype:Plan,
   hp:{max?:number},origin:LegacyActor,levels:CoreImport["negativeLevels"],notes:string[]):Target {
   const patch=deltaFields(base,system);
   explicitOverrides(row,patch,system);
-  if (!rebuilt || hp.max===undefined && Object.keys(patch).every(key=>key==="nonlethal")) return patch;
+  const attackChanged=system.attack?.base!=null && system.attack.base!==base.attack?.base;
+  if (prototype.mapping.action==="fixed" && (attackChanged || patch.damage)) {
+    const bag=weaponLoadout(prototype,base.attack?.base,[]);
+    const weapon=bag?.profiles.find(s=>s.id===bag.active);
+    const damage=system.damage;
+    if (weapon && (attackChanged && system.attack?.base!==weapon.bonus+weapon.enhancement ||
+        patch.damage && damage && (damage.count!==weapon.count || damage.faces!==weapon.faces ||
+          damage.flat!==weapon.flat+weapon.enhancement))) {
+      patch.loadout={...patch.loadout as Target,active:""};
+      notes.push("独立棋子的命中或伤害与原型武器方案不同，仅在该棋子上停用方案，请 GM 核对。");
+    }
+  }
+  if (prototype.mapping.action!=="build" || hp.max===undefined && Object.keys(patch).every(key=>key==="nonlethal")) return patch;
   // A fixed actor can display placeholder HP for review. Never copy it into an independent delta.
   const max=hp.max??row.actor?.stats.max??origin.stats.max;
   if (max===null || max<1) throw new HealthInputError("独立棋子缺少可靠生命上限；请核实旧卡后重导，或改用手填原型并核定生命。");
@@ -458,15 +483,8 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         const mapped=actorSystem(r.actor!,p.mapping,notes,r.core);
         const system:Target=mapped;
         if (p.mapping.action==="build" && r.actor?.skills) data.items=buildSpecialties(r.actor,notes,p.id);
-        if (p.inventory) {
-          const profiles=migratedProfiles(p.inventory,r.actor!,p.mapping.action==="build"?"build":"fixed",notes);
-          if (profiles.length) {
-            const first=profiles[0],base="attack" in mapped?mapped.attack.base:undefined;
-            const conflict=base!=null && base!==first.bonus+first.enhancement;
-            if (conflict) notes.push("旧卡命中总值与首个武器方案不一致，保留原值；请 GM 核对后手动切换方案。");
-            system.loadout={active:conflict?"":first.id,profiles,bypass:"none",bab:validBab(r.actor!.stats.bab)?r.actor!.stats.bab:0};
-          }
-        }
+        const loadout=weaponLoadout(p,"attack" in mapped?mapped.attack.base:undefined,notes);
+        if (loadout) system.loadout=loadout;
         data.system=system;
       }
       const hd=drainedLevel(r,p.mapping,r.core?.negativeLevels);
@@ -554,13 +572,25 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       const tokenHD=npcHD?{creature:{level:npcHD}}:hd!==undefined && hd!==inheritedHD?{creature:{level:hd}}:{};
       if ((token.linked || special || !core) && r.core) notes.push("未向链接、特殊类型或未确认原型写入核心差异");
       if (!token.linked && !special && (r.actor || core)) {
-        if (r.actor?.offline) {
-          if (!p.origin?.offline) throw new Error("独立棋子缺少同源快照，需核对");
+        if (r.actor && !actualOrigin) {
+          const {hp,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},notes);
+          const stats=r.actor.stats;
+          const knownHP={...(stats.hp!==null && {value:hp.value}),...(stats.max!==null && {max:hp.max}),
+            ...(stats.temp!==null && {temp:hp.temp}),...p.mapping.health};
+          const snapshot=detachedSystem(r,system,levels,notes);
+          if (Object.keys(knownHP).length) snapshot.hp=knownHP;
+          data.delta={_id:id,system:snapshot,items:[],effects:[]};
+          notes.push("原型另行关联，独立棋子按旧卡快照恢复，不继承目标职业构筑和武器方案；请核对缺失字段。");
+        } else if (r.actor?.offline) {
+          if (!prototype || !p.origin?.offline) throw new Error("独立棋子缺少同源快照，需核对");
           const hp=tokenHealth(r,p.origin,p.mapping.health);
+          const fieldNotes:string[]=[];
           const {hp:baseHP,...base}=actorSystem(p.origin,{action:"fixed"},[],undefined,{defense:coreOrigin?.defenseArray});
           const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[],undefined,
-            {defense:core?.defenseArray??coreOrigin?.defenseArray,levels,fieldNotes:notes});
-          const patch=tokenFields(r,base,system,prototype?.mapping.action==="build",hp,p.origin,levels,notes);
+            {defense:core?.defenseArray??coreOrigin?.defenseArray,levels,fieldNotes});
+          const patch=tokenFields(r,base,system,prototype,hp,p.origin,levels,notes);
+          if (patch.build===null || patch.attack || patch.battle || patch.initiative!==undefined ||
+              patch.manualSkills || patch.defenses && Object.hasOwn(patch.defenses,"maneuver")) notes.push(...fieldNotes);
           if (core) {
             patchCore(patch,core);
             // Legacy numeric guards and new array guards are additive fallbacks in the target.
@@ -587,10 +617,9 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
           if (Object.keys(patch).length) data.delta={_id:id,system:patch};
           if (p.mapping.health) notes.push("独立棋子按 GM 确认的生命值导入");
           else notes.push("只覆盖已知差异；未核定的生命字段继承原型");
-        } else if (r.actor && (!actualOrigin || !prototype.row.actor || !coreOrigin && !core && !token.overrides)) {
+        } else if (r.actor && (!prototype?.row.actor || !coreOrigin && !core && !token.overrides)) {
           const system=actorSystem(r.actor,{action:"fixed"},notes,core);
           data.delta={_id:id,system:detachedSystem(r,{...system,...tokenHD},levels,notes),items:[],effects:[]};
-          if (!actualOrigin) notes.push("原型另行关联，独立棋子按旧卡快照恢复；请核对新原型与快照差异。");
         } else {
           const patch:Target={};
           if (r.actor && prototype?.row.actor) {
@@ -598,7 +627,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
             const {hp:baseHP,...base}=actorSystem(prototype.row.actor,{action:"fixed"},[],undefined,{levels:coreOrigin?.negativeLevels});
             const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed"},[],undefined,{levels,fieldNotes});
             const hp=onlineTokenHealth(r);
-            Object.assign(patch,tokenFields(r,base,system,prototype.mapping.action==="build",hp,prototype.row.actor,levels,notes));
+            Object.assign(patch,tokenFields(r,base,system,prototype,hp,prototype.row.actor,levels,notes));
             if (patch.manualSkills) notes.push(...fieldNotes);
             if (hp.max!==undefined && levels) hp.max=maximumWithLevels(hp.max,levels);
             if (Object.keys(hp).length) patch.hp=hp;

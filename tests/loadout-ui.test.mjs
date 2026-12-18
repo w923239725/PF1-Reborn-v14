@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { initLoadouts, switchLoadout } from "../src/character/loadout";
 import { defaultLoadout } from "../src/rules/loadout";
+import { migratedProfiles } from "../src/exchange/equipment";
+import { legacyItem } from "../src/exchange/legacy-items";
 
 afterEach(()=>vi.unstubAllGlobals());
 
@@ -78,6 +80,42 @@ it("adds and edits a scheme, saves actor settings, switches, and clears the acti
   expect(a.system.loadout).toEqual({active:"",profiles:[],bab:7,bypass:"coldIron",bypassOr:"none",
     criticalImmune:false,precisionImmune:false});
   expect(a.update).toHaveBeenCalledTimes(5);
+});
+
+it.each([4,0])("R3-M2: editing a migrated rating %i bow keeps its linkage until changed to melee",async cap=>{
+  const old={equipped:true,carried:true,weaponSubtype:"ranged",tags:["Composite"],actions:[{
+    actionType:"rwak",ability:{attack:"dex",damage:"str",max:cap},range:{value:110,units:"ft"},
+    damage:{parts:[["1d8","piercing"]]}}]};
+  const row={uuid:"Actor.demo.Item.bow",kind:"Item",subtype:"weapon",name:"Composite Longbow",
+    item:{count:1,weight:3,equipped:true,legacy:legacyItem({type:"weapon",name:"Composite Longbow"},old,[])}};
+  const npcScores={str:16,dex:14};
+  const [bow]=migratedProfiles([row],{stats:{bab:4},attributes:npcScores},"fixed",[]);
+  const {a,input,render}=fixture({...defaultLoadout,active:bow.id,profiles:[bow],bab:4});
+  const edit=async style=>{
+    input.mockResolvedValueOnce({action:"edit",profile:bow.id}).mockResolvedValueOnce({
+      ...bow,style,name:"Renamed",partsCount:"0",range:style==="bow"?110:0,
+      strengthDamage:false,compositeCap:99,composite:false});
+    await render()[1].click();
+    return a.system.loadout.profiles[0];
+  };
+  const saved=await edit("bow");
+  expect.soft(saved).toMatchObject({name:"Renamed",strengthDamage:true,composite:true,compositeCap:cap});
+  Object.assign(foundry,{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  const {CreatureData}=await import("../src/models");
+  const raw={...a.system,npcScores,magic:{},attack:{base:0},damage:{count:1,faces:6,flat:0},
+    defenses:{},battle:{reach:5,minimum:5},ac:10,initiative:0};
+  const read=entries=>{
+    const actor={...a,system:{...structuredClone(raw),timed:{entries}}};
+    CreatureData.prototype.prepareDerivedData.call({parent:actor,_source:raw});
+    return [actor.system.attack.base,actor.system.damage.flat];
+  };
+  const initial=cap===4?[4,3]:[6,0];
+  expect(read([])).toEqual(initial);
+  expect.soft(read([{kind:"spell",key:"bulls-strength",id:"0000000000000001",level:3,end:300}])).toEqual([6,cap]);
+  expect(read([])).toEqual(initial);
+  const melee=await edit("main");
+  expect(melee.style).toBe("main");
+  for(const k of ["strengthDamage","composite","compositeCap"])expect(melee).not.toHaveProperty(k);
 });
 
 it("clears stale DR alternatives and immunities when saving DR/—",async()=>{

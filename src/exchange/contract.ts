@@ -127,9 +127,10 @@ export type Snapshot = z.infer<typeof metrics> & {attributes?:z.infer<typeof att
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const onlineExporter="1.4.50";
+export const onlineExporter="1.4.51";
 export const offlineExporter=onlineExporter;
-const attackVersions=["1.4.49",onlineExporter] as const;
+const capVersions=["1.4.50",onlineExporter] as const;
+const attackVersions=["1.4.49",...capVersions] as const;
 const migrationVersions=["1.4.48",...attackVersions] as const;
 const maskVersions=["1.4.19","1.4.20","1.4.21","1.4.22","1.4.23","1.4.24","1.4.25","1.4.26","1.4.27","1.4.28","1.4.29","1.4.30","1.4.31","1.4.32","1.4.33","1.4.34","1.4.35","1.4.36","1.4.37","1.4.38","1.4.39","1.4.40","1.4.41","1.4.42","1.4.43","1.4.44","1.4.45","1.4.46","1.4.47",...migrationVersions] as const;
 const coreVersions=["1.4.18",...maskVersions] as const;
@@ -177,7 +178,7 @@ function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"
   const modern=migrationVersions.some(v=>v===head.exporter);
   const platform=modern || !legacy && universalVersions.some(v=>v===head.exporter);
   if (row.actor?.stats.attack!==undefined && (!legacy || !attackVersions.some(v=>v===head.exporter)) ||
-      row.item?.legacy?.uses?.unresolvedMax && head.exporter!==onlineExporter ||
+      row.item?.legacy?.uses?.unresolvedMax && !capVersions.some(v=>v===head.exporter) ||
       row.item?.legacy && (!modern || row.kind!=="Item") ||
       row.token?.overrides && (!modern || row.token.linked || !row.actor || row.kind!=="Token") ||
       !modern && (row.actor?.skills || row.actor?.baseAttributes || row.actor?.hd!==undefined))

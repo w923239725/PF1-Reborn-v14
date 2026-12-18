@@ -43,9 +43,7 @@ async function fixture(online,nonlethal=9,override,hd,configure) {
   const wrap=(raw,kind,prefix="")=>({...raw,documentName:kind,uuid:`${prefix}${kind}.${raw._id}`,toObject:()=>raw});
   const base=wrap(hero,"Actor");
   base.items=hero.items.map(item=>wrap(item,"Item",`${base.uuid}.`));
-  const map=wrap(scene,"Scene"),actor={...base,system:structuredClone(s)};
-  if (override!==undefined) actor.system.attributes.hp.nonlethal=override;
-  if (hd) actor.system.attributes.hd.total=hd;
+  const map=wrap(scene,"Scene"),actor={...base,system:tokenActor(hero,mark.delta,[]).system};
   map.tokens=[{...wrap(mark,"Token",`${map.uuid}.`),actor}];
   vi.stubGlobal("game",{actors:new Map([[hero._id,base]])});
   return readZip(await makeZip(header,[...snapshot(base,"actors",new Set()),...snapshot(map,"scenes",new Set())],{}));
@@ -116,6 +114,16 @@ it("accepts a 1.4.47 single ZIP without new fields, but not an old header on a n
   const restored=await readImport(await makeZip(legacy,[row],{}));
   const {get,doc}=await mapping(restored);
   expect(doc(get("Actor")).system).toMatchObject({hp:{value:8,max:12},nonlethal:9,loadout:{bab:4},npcScores:{str:16}});
+});
+it("keeps 1.4.50 unresolved limits manual without accepting that field from a pre-cap exporter",async()=>{
+  const t=await fixture(true,0,undefined,undefined,a=>{
+    a.items.find(i=>i.name==="Bomb").system.uses={maxFormula:"4+4",value:4,per:"day"};
+  });
+  const rows=t.rows.map(({hash,...row})=>row);
+  const old=await readImport(await makeZip({...header,exporter:"1.4.50"},rows,{}));
+  const {plans,doc}=await mapping(old);
+  expect(doc(plans.find(p=>p.row.name==="Bomb")).system.technique.manual).toBeTruthy();
+  await expect(makeZip({...header,exporter:"1.4.49"},rows,{})).rejects.toThrow("Invalid migration fields");
 });
 it("clears stale main and branch skill totals without mutating the old prototype",()=>{
   const base={system:{skills:{per:{rank:2,cs:true,mod:6},crf:{subSkills:{wood:{rank:1,name:"Wood",total:4}}}}}};
@@ -207,9 +215,10 @@ async function derived(system,patch={},items=[]) {
   vi.stubGlobal("foundry",{abstract:{TypeDataModel:class{}},data:{fields:{}}});
   const {CreatureData}=await import("../src/models");
   const raw=structuredClone({build:null,bond:null,magic:{},wallet:{gp:0,cp:0,pp:0,sp:0},
-    extensions:{tracks:{},pools:{}},loadout:{active:"",profiles:[],bab:0,bypass:"none"},timed:{entries:[]},negativeLevels:{temp:0,permanent:0},
+    extensions:{tracks:{},pools:{}},timed:{entries:[]},negativeLevels:{temp:0,permanent:0},
     abilityDamage:{...zeros},abilityDrain:{...zeros},spellSlots:{},...system,...patch,
     hp:{value:8,max:12,temp:0,...system.hp,...patch.hp},
+    loadout:{active:"",profiles:[],bab:0,bypass:"none",...system.loadout,...patch.loadout},
     attack:{base:0,...system.attack,...patch.attack},damage:{flat:0,count:1,faces:6,...system.damage,...patch.damage},
     battle:{level:1,reach:5,minimum:5,...system.battle,...patch.battle},defenses:{...system.defenses,...patch.defenses}});
   const actor={type:"character",items,system:structuredClone(raw),id:"Sample",uuid:"Actor.Sample",documentName:"Actor",getFlag:()=>null};
@@ -264,7 +273,7 @@ it.each(["build","online","use","missing"])("R2-H1: detaching %s without BAB cle
   }
   const live=await derived(system,token.delta.system);
   expect.soft(live.system.loadout).toEqual({active:"",profiles:[],bypass:"none",bab:0});
-  expect(live.system.attack.base).toBe(mode==="build"?13:10);
+  expect(live.system.attack.base).toBe(13);
   if(mode==="build")expect(live.system.damage).toMatchObject({count:2,faces:6,flat:5});
 });
 it.each([["inherit","npc",4],["own","character",4],["own","npc",0],["online","npc",4]])(
@@ -272,7 +281,7 @@ it.each([["inherit","npc",4],["own","character",4],["own","npc",0],["online","np
     const t=await fixture(mode==="online",0,0,undefined,(a,token)=>{
       a.type=type;
       delete a.system.attributes.hd;
-      if(!hd) a.items=a.items.filter(i=>i.type!=="class");
+      if(!hd) token.delta.items=[{_id:"Career",_deleted:true}];
       const levels={temp:1,permanent:0};
       if(mode==="own") token.delta.system.negativeLevels=levels;
       else a.system.negativeLevels=levels;
@@ -280,10 +289,13 @@ it.each([["inherit","npc",4],["own","character",4],["own","npc",0],["online","np
     });
     const base=t.rows.find(r=>r.kind==="Actor");
     const {get,doc}=await mapping(t,new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+    const system=doc(get("Actor")).system;
+    expect(system.build.steps).toHaveLength(4);
     const p=get("Token"),delta=doc(p).delta.system;
     expect(delta.build).toBeNull();
     expect.soft(delta.creature?.level).toBe(hd);
-    const a=await derived({negativeLevels:{temp:1,permanent:0}},delta);
+    const a=await derived(system,delta);
+    expect(a.system.negativeLevels).toEqual({temp:1,permanent:0});
     a.type=type;
     const state=profile(a,vitals(a));
     expect.soft(state.hd).toBe(hd);
@@ -291,6 +303,64 @@ it.each([["inherit","npc",4],["own","character",4],["own","npc",0],["online","np
     if(!hd)expect.soft(p.notes.join("")).toContain("没有可靠生命骰");
     if(mode!=="online")expect(p.notes.join("")).toMatch(/离线攻击.*是否已扣负向等级.*核对/);
   });
+it.each([
+  [false,{attack:{total:13},bab:{total:6}},13,1,6,3],
+  [false,{damage:"2d6+5"},7,2,6,5],
+  [true,{attack:{total:0},bab:{total:0}},0,1,6,0]
+])("R3-M1: independent combat values win over an active fixed weapon (online %s, %j)",async(online,change,hit,count,faces,flat)=>{
+  const t=await fixture(online,0,undefined,undefined,(a,token)=>{
+    a.system.attributes.attack.total=7;
+    token.delta.system.attributes=change;
+  });
+  const {get,doc}=await mapping(t);
+  const base=doc(get("Actor")).system,plan=get("Token"),delta=doc(plan).delta.system;
+  expect(base.loadout.active).toBeTruthy();
+  expect.soft(delta.loadout?.active).toBe("");
+  if(change.bab)expect(delta.loadout.bab).toBe(change.bab.total);
+  const live=await derived(base,delta);
+  expect.soft(live.system.attack.base).toBe(hit);
+  expect(live.system.damage).toMatchObject({count,faces,flat});
+  expect(live.system.loadout.profiles).toHaveLength(1);
+  expect(plan.notes.join("")).toMatch(/武器.*核对/);
+});
+it("R3-M1: leaves a matching weapon active for HP, CMB and matching damage changes",async()=>{
+  const t=await fixture(false,0,0,undefined,(a,token)=>{
+    a.system.attributes.attack.total=7;
+    token.delta.system.attributes={hp:{value:5},cmb:{total:12},damage:"1d8+3"};
+  });
+  const {get,doc}=await mapping(t);
+  const base=doc(get("Actor")).system,delta=doc(get("Token")).delta.system;
+  expect(base.loadout.active).toBeTruthy();
+  expect(delta.loadout?.active).toBeUndefined();
+  expect((await derived(base,delta)).system.loadout.active).toBe(base.loadout.active);
+});
+it("R3-M1: an offline relinked token does not borrow another actor's build, weapon, defenses or HP",async()=>{
+  const t=await fixture(false,0,0,undefined,(a,token)=>{
+    delete a.system.attributes.bab;
+    token.delta.system.attributes.attack={total:13};
+  });
+  const target="Actor.Existing00000001",origin=t.rows.find(r=>r.kind==="Actor");
+  const built=await mapping(t,new Map([[origin.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+  const external=built.doc(built.get("Actor")).system;
+  external.hp.value=2;external.ac=11;
+  expect(external.loadout.active).toBeTruthy();
+  const {get,doc}=await mapping(t,new Map([[origin.uuid,{action:"use",target}]]));
+  const plan=get("Token"),token=doc(plan);
+  expect(token.actorId).toBe(target.slice(6));
+  const live=await derived(external,token.delta.system);
+  expect(live.system).toMatchObject({build:null,bond:null,rulings:null,loadout:{active:"",profiles:[]},
+    hp:{value:8,max:12},ac:16,attack:{base:13,cmb:7},damage:{count:1,faces:6,flat:3}});
+  expect(plan.notes.join("")).toContain("另行关联");
+});
+it("R3-L1: nonlethal-only inheritance has no irrelevant offline level penalty warning",async()=>{
+  const t=await fixture(false,9,0,undefined,a=>{a.system.negativeLevels={temp:1,permanent:0}});
+  const origin=t.rows.find(r=>r.kind==="Actor");
+  const {get,doc}=await mapping(t,new Map([[origin.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+  expect(doc(get("Actor")).system.build.steps).toHaveLength(4);
+  const p=get("Token");
+  expect(doc(p).delta.system).toEqual({nonlethal:0});
+  expect(p.notes.join("")).not.toMatch(/离线攻击.*是否已扣负向等级/);
+});
 it.each([12,null])("H1: never promotes placeholder HP into a separate token when the original maximum is %s",async max=>{
   const t=await fixture(false,0,0,undefined,(a,token)=>{
     a.system.attributes.hp={value:8,max};

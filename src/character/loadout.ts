@@ -219,6 +219,8 @@ async function editScheme(actor:Actor,old?:Scheme) {
     ...(actor.system.build && data.damageMode==="str" && {strengthDamage:true,
       ...(data.style==="bow" && {compositeCap:integer(data.compositeCap,0,99),...(data.composite===true && {composite:true})}),
       ...(data.style==="natural" && (data.soleNatural==="true" || data.soleNatural==="false") && {soleNatural:data.soleNatural==="true"})}),
+    ...(!actor.system.build && data.style==="bow" && old?.style==="bow" && old.strengthDamage &&
+      old.compositeCap!==undefined && {strengthDamage:true,compositeCap:old.compositeCap,...(old.composite && {composite:true})}),
     ...(old?.routine && {routine:old.routine}),...(old?.group && {group:old.group}),
     ...(binding && {fxPreset:binding}),
     bonus:integer(data.bonus,-999,999),type:data.type,enhancement:integer(data.enhancement,0,5),

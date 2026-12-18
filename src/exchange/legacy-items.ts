@@ -57,6 +57,12 @@ function number(value:unknown,min:number,max:number) {
   return typeof n==="number" && Number.isSafeInteger(n) && n>=min && n<=max?n:undefined;
 }
 const present=(v:unknown)=>v!=null && v!=="";
+function pairedNumber(first:unknown,second:unknown,min:number,max:number) {
+  const a=number(first,min,max),b=number(second,min,max);
+  const unresolved=present(first) && a===undefined || present(second) && b===undefined ||
+    a!==undefined && b!==undefined && a!==b;
+  return {value:unresolved?undefined:present(first)?a:b,unresolved};
+}
 function hasEntries(v:unknown) {
   return typeof v==="string"?!!v.trim():Array.isArray(v)?v.length>0:Object.keys(object(v)).length>0;
 }
@@ -87,8 +93,11 @@ function readAction(a:Raw,composite:boolean):LegacyAction|undefined {
   const enh=a.enh && typeof a.enh==="object" && !Array.isArray(a.enh) &&
     (Object.hasOwn(a.enh,"value") || !Object.keys(a.enh).length)?object(a.enh).value:a.enh;
   const bonus=number(a.attackBonus,-999,999);
-  const rawCritRange=ability.critRange??a.critRange,rawCritMult=ability.critMult??a.critMult;
-  const critRange=number(rawCritRange,0,20),critMult=number(rawCritMult,1,4);
+  const critRange=pairedNumber(ability.critRange,a.critRange,0,20);
+  const critMult=pairedNumber(ability.critMult,a.critMult,1,4);
+  const distance=pairedNumber(a.range===range?range.value:a.range,a["range.value"],0,10000);
+  const dc=number(saveData.dc,0,100),strengthCap=number(ability.max,0,99);
+  const activation=object(a.activation).type,actionTiming=read(timing,activation);
   const enhancement=number(enh,0,5),bab=number(a.bab,0,50);
   const units=read(rangeUnit,range.units),increments=number(range.maxIncrements,1,10);
   const held=read(hold,a.held==="normal"?"1h":a.held);
@@ -103,11 +112,11 @@ function readAction(a:Raw,composite:boolean):LegacyAction|undefined {
     (present(input) && (!Array.isArray(input) || input.length>6 || parts.some(p=>!p))) ||
     (present(a.attackBonus) && bonus===undefined && !standardComposite) ||
     (present(duration) && duration!=="inst") ||
-    lost(rawCritRange,critRange) || lost(rawCritMult,critMult) || lost(enh,enhancement) || lost(a.bab,bab) ||
+    critRange.unresolved || critMult.unresolved || distance.unresolved ||
+    lost(saveData.dc,dc) || lost(ability.max,strengthCap) || lost(activation,actionTiming) ||
+    lost(enh,enhancement) || lost(a.bab,bab) ||
     (range.units!=="none" && lost(range.units,units)) || lost(range.maxIncrements,increments) ||
     lost(a.held,held) || lost(attacks.type,iterative) ||
-    [a.critConfirmBonus,saveData.dc,range.value]
-      .some(v=>present(v) && number(v,-999,10000)===undefined) ||
     (present(a.critConfirmBonus) && number(a.critConfirmBonus,-999,999)!==0) ||
     boolean(a.splash)===true || boolean(a.nonlethal)===true || boolean(saveData.harmless)===true ||
     (present(ability.damageMult) && read(multiplier,ability.damageMult)===undefined) ||
@@ -116,14 +125,14 @@ function readAction(a:Raw,composite:boolean):LegacyAction|undefined {
   const sr=object(a.sr).value??a.sr;
   const knownAttack=read(attack,a.actionType);
   const result:LegacyAction={
-    attack:knownAttack,timing:read(timing,object(a.activation).type),
+    attack:knownAttack,timing:actionTiming,
     attackAbility:read(attribute,ability.attack),damageAbility:read(attribute,ability.damage),
     damageMultiplier:read(multiplier,ability.damageMult),
-    strengthCap:number(ability.max,0,99),hold:held,
+    strengthCap,hold:held,
     bonus,enhancement,bab,
-    critRange,critMult,
-    range:number(range.value??a.range,0,10000),rangeUnit:units,increments,
-    save:read(save,saveData.type),dc:number(saveData.dc,0,100),touch:a.touch===true?true:undefined,sr:boolean(sr),
+    critRange:critRange.value,critMult:critMult.value,
+    range:distance.value,rangeUnit:units,increments,
+    save:read(save,saveData.type),dc,touch:a.touch===true?true:undefined,sr:boolean(sr),
     iterative,
     parts:parts.some(Boolean)?parts.filter((p):p is NonNullable<typeof p>=>!!p):undefined,
     review:review || (present(a.actionType) && !knownAttack) || (present(saveData.type) && !read(save,saveData.type)) || undefined
@@ -154,10 +163,10 @@ export function legacyItem(raw:Raw,s:Raw,notes:string[]):LegacyItemData|undefine
   const weaponSize=text(s.size);
   const sizes:Readonly<Record<string,z.infer<typeof size>>>={fine:"fine",dim:"diminutive",tiny:"tiny",sm:"small",
     med:"medium",lg:"large",huge:"huge",grg:"gargantuan",col:"colossal"};
-  const cap=present(uses.max)?uses.max:uses.maxFormula;
-  const max=number(cap,0,999),remaining=number(uses.value,0,999);
-  const unresolvedMax=present(cap) && max===undefined;
-  if (unresolvedMax) notes.push("旧次数上限不是可核实的整数，未按职业公式补足，请 GM 核对。");
+  const hasMax=present(uses.max),hasFormula=present(uses.maxFormula);
+  const {value:max,unresolved:unresolvedMax}=pairedNumber(uses.max,uses.maxFormula,0,999);
+  const remaining=number(uses.value,0,999);
+  if (unresolvedMax) notes.push("旧次数上限无法核实或两处记录不一致，未按职业公式补足，请 GM 核对。");
   const parsed=legacyItemSchema.safeParse({
     canonicalName:read(name,text(s.identifiedName).normalize("NFKC"))??read(name,text(raw.name).normalize("NFKC")),
     baseName:Array.isArray(s.baseTypes)?read(name,text(s.baseTypes[0])):undefined,
@@ -176,7 +185,7 @@ export function legacyItem(raw:Raw,s:Raw,notes:string[]):LegacyItemData|undefine
       material:material==="silver" || material==="alchemicalSilver"?"silver":material==="coldIron"?"coldIron":
         material==="adamantine"?"adamantine":undefined
     }:undefined,
-    uses:present(cap) || remaining!==undefined || present(uses.per)?
+    uses:hasMax || hasFormula || remaining!==undefined || present(uses.per)?
       {max,remaining,daily:present(uses.per)?uses.per==="day":undefined,...(unresolvedMax && {unresolvedMax})}:undefined,
     actions:actions.length?actions:undefined,review:unsafe || input.length>20 || undefined
   });
