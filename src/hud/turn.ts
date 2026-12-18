@@ -1,4 +1,5 @@
 import { designated, type Actor } from "../character/actor";
+import { buffActive } from "../item/buff";
 import { itemView, readableItem } from "../content/view";
 import { checkGM, report, scope, writer } from "../lab/authority";
 import { canReact, disabled, effects, history, member, opportunities, participants, pending, statuses, undoCandidate } from "../lab/battle-state";
@@ -82,7 +83,7 @@ export function badges({actor,token,gm}:Pick<Focus,"actor"|"token"|"gm">) {
     return s?text(s).name:label("private");
   };
   for (const item of actor.items) {
-    if (item.type==="buff" && item.system.enabled!==false && hudItem(item))
+    if (buffActive(item) && hudItem(item))
       add(itemView(item).name,label("rule"));
   }
   for (const timer of visibleTimers(actor)) {

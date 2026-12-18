@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.12** | **P18.5C-SearchPickersAndItemSheets** | `P18.5-UIReborn` 收尾阶段全系统搜索优先选择器 + 22 组创建/添加二级弹窗流 + 10 大品类 Item Sheet 详细编辑界面（内部 `v1.5.12`）：① 统一四层 Token「搜索优先选择器」（双语混搜、全半角归一、分类胶囊、规范自然序、前置徽章与详情预览、键盘导航）全面替换建卡/升级向导（种族/职业/专长/选项/变体/FCB、表格化实时总值技能表与 `+ 添加子技能`、自然序法术学习）及语言/感官/熟练/职业路径长下拉；② 对齐模块 9 落地 22 组创建/添加/动作弹窗（背包三合一搜库/改基底/自建弹窗 + 拆堆/赠予/容器/换币、法术书按环搜加/准备超魔/施放配置、特性 6 分栏搜加与次数、战斗由装备生成攻击与攻击确认弹窗含弹药扣减撤回、技能与预制 Buff 模板添加、目录/扎营/时间双布局直达）；③ 对齐模块 10 升级 10 大品类多页签 Item Sheet（武器/防具盾牌/奇物/消耗品/容器/战利品/法术/专长与特性 6 分栏/增益，含声明式 Changes 修正与多 Actions 编辑器，零 `eval`/零 JS、未鉴定防剧透与私有账本防广播） | 134 文件 / 4,126 项 | [验收](archive/p18.5c-pickers-itemsheets-acceptance.md) · [边界](archive/p18.5c-pickers-itemsheets-deferred-issues.md) | 待独立审核 |
 | **v1.5.11** | **P18.5B-DecoupledSheetAndClassicUI 复审补丁** | 闭环 `v1.5.10` 双盲复审全部 7 项（2 Medium + 5 Low）：`P18.5B-R2-M1`（`quick.ts`/`quick-actions.ts` `dragRows` 保存并透传 `actor: Actor \| null \| undefined` 至地图两条拖放入口及购买/召唤分支，严格保留纯浏览 `null`、显式选择与未指定三态）、`P18.5B-R2-M2`（`requests.ts`/`sheet/index.ts` `pendingEpoch` 写入失败先复位再通知 GM 已开角色卡重绘，保障连续改血无假 `Conflict`）及 `P18.5B-R2-L1`～`L5`（补齐 `"-=delta"` 与 `updateActorDelta` 定向刷新、全透明背景统一回退默认颜色模式、AA 通过提示收紧为六组配色、仅 `!preset` 写 `memory`、双语指南明确受限法术清除时机与非退款边界）（新增 12 项回归） | 127 文件 / 4,071 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | 已验收封板 |
 | **v1.5.10** | **P18.5B-DecoupledSheetAndClassicUI 返工** | 闭环 `v1.5.9` 双盲审查全部 13 项（2 High + 7 Medium + 4 Low 及实机追加独立棋子首写定向刷新）：`P18.5B-H1`～`H2`（非关联 NPC 棋子 `tokenHealthControl()` 复用 `plan()` 执行 `sealDeath()` 与 `survival.stable` 不变量单次提交回读并补本地/远端 Delta 刷新；显式 `preset.target` 不可写时置空目标进纯浏览，严禁隐式回退其他 PC）、`P18.5B-M1`～`M7`（`carriedInventory()` 仅对真实世界角色累加公共库负重、`sheet/index.ts` 热更新正则纳入 `hpPermission`/`woundsPC`/`woundsNPC`/`encounterEpoch`、HP 审批纳入 `encounterEpoch()` 与 `explorationRequest` 遭遇失效、拆分只读查看校验并按世界角色门控玩家申请鉴定、`progression.ts` 过滤 `sealedLocaleItem`、`render.ts` 修复负血同等扣减与非负字段滚轮下界夹紧、`header-identity.level` 复用 `manualHD(s)` 不再以 CL 冒充 HD）及 `P18.5B-L1`～`L4`（新增 `tests/p185-controls.test.mjs` 等 25 项回归及 14.360 无头双端复验） | 127 文件 / 4,059 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | **需返工** |
 | **v1.5.9** | **P18.5B-DecoupledSheetAndClassicUI** | `P18.5-UIReborn` 第二段四层完全解耦声明式 UI 底座 + 高还原经典 PF1 10 页签角色卡 + 全自建面板经典 PF1 重搓与更名（内部 `v1.5.9`）：① 四层解耦底座（`buildActorViewModel()` 唯一真源、22 个可组合格子与声明式 Slot 显隐/重排/复原持久化、`classic-pf1` 10 页签与 `modern-dashboard` 双蓝图及 `api.v1.registerLayoutBlueprint()` 纯数据注册卸载、四维正交属性 `data-pf1-layout`/`theme`［5 内置+自定义调色盘含 WCAG AA+11 Token 兼容+`legacy` 无损迁移］/`shape`/`density`，`layout-classic.css` 零硬编码色值）；② 完整还原经典 PF1 模块 1–8（HP 原位直改与相对加减/滚轮遵守三档权限、伤势阈值四档徽章、显式多打 BAB、措手不及 CMD、5 速移动、六维/68 语言与名额/熟练/感官/DR 抗性、战斗直投条与攻击组、全列技能表与动态多子项、0→9 环自然序法术书与脱战自由施法、特性 6 分栏、背包 6 大类与四币/三段负重、状态网格与背景笔记）；③ 全局将「队伍大管家/大管家」正式更名为「团队经济管理面板」（`Party Economy Manager`，保持内部 `quarter/` 路径与键值 100% 兼容）并成套以四层 Token 重搓全部 11 个自建工具窗 | 126 文件 / 4,034 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | **需返工** |
@@ -119,6 +120,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.12 · P18.5C-SearchPickersAndItemSheets（统一搜索优先选择器 + 22 组创建/添加二级弹窗流 + 10 大品类 Item Sheet 详细编辑界面）
+- **交付版本**：`v1.5.12`（内部开发版，基于 `78ba417`；请用 `git diff 78ba417..HEAD` 核验）
+- **本轮核心范围**：
+  - **统一搜索优先选择器（`src/picker/*`、`src/character/{fcb,growth-pickers,wizard,growth,growth-spells,profile-panel}.ts`、`public/picker.css`/`growth-picker.css`）**：以消费四层解耦 Token 的双语搜索优先选择器（全半角归一、分类胶囊、规范排序、前置徽章与详情预览、键盘导航）全面替换建卡/升级向导（种族/职业/专长/选项/变体/FCB、表格化实时总值技能表与 `+ 添加子技能`、自然序法术学习）及语言/感官/熟练/职业路径长下拉；
+  - **模块 9 共 22 组创建/添加/快捷动作二级弹窗流（`src/sheet/{inventory-create*,inventory-transfer,spell-picker,spell-record,feature-*,attack-*,buff-duration,skill-rows}.ts`）**：落地背包三合一 `+ 添加物品` 弹窗（搜库直加 / 选标准基底改名精工材质增强 / 空白自定义）+ 行内拆堆/赠予/容器/换币；法术书各环 `+ 添加法术`、准备超魔与一键施放/配置；特性 6 分栏 `+ 添加` 与使用次数编辑；战斗 `+ 添加攻击动作`（由装备生成/天生预设/自定义）与攻击确认弹窗（猛力/致命瞄准/防御/夹击/冲锋/弹药扣减与撤回、试投与正式结算分离）；技能子项/自定义技能添加与预制 Buff 模板添加；目录/扎营/时间双布局一步直达；
+  - **模块 10 共 10 大品类多页签 Item Sheet（`src/item/*`、`public/templates/{item,spell}.hbs`、`public/item-details.css`）**：全面升级武器、防具盾牌、奇物衣物、消耗品、容器、战利品杂物、法术、专长/职业特性/特征/种族特性（含 `subType` 6 分栏）、增益共 10 大品类多页签经典 PF1 编辑界面，提供声明式 Changes 数值修正与多 Actions 动作编辑器（零 `eval`/零任意 JS 执行、未鉴定防剧透、权限区分），并阻止私有账本更新广播给无权加载的玩家；
+  - **版本、文档与防返工边界**：系统与导出助手对齐 `1.5.12`（保留 `1.5.11` 及历史兼容，`integrations/` 零改动），同步刷新 `README`/`.en.md`、`docs/FEATURE_INDEX.md`、`docs/MODDING.md`/`.en.md`、`docs/USER_GUIDE.md`/`.en.md`，产出 `docs/archive/p18.5c-pickers-itemsheets-{acceptance,deferred-issues}.md` 与 `docs/releases/RELEASE_NOTES_v1.5.12.md`，未启动 `P18B`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 134 个测试文件、**4,126 项全部通过**（较 `v1.5.11` 新增 7 文件 / 55 项）；`integrations/` 零改动，公开文件零私有路径/本机绝对路径/本地端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块顺序重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 开发侧只读复核 3 High + 1 Medium 已修正补测并复核；隔离 Foundry 14.360 GM/PC 在经典与现代布局下实跑建卡、背包、武器生成与攻击预览、物品审批、增益到期、动作切换删除，零页面/控制台错误或 404，已关浏览器停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [已验收封板] v1.5.11 · P18.5B-DecoupledSheetAndClassicUI 第二轮双盲复审极窄收口补丁
 - **交付版本**：`v1.5.11`（内部开发版，基于 `e1b384d`；请用 `git diff e1b384d..HEAD` 核验）

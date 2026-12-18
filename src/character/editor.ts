@@ -18,6 +18,8 @@ import { readableItem } from "../content/view";
 import { features } from "../content/ordering";
 import { admit } from "../prereq/admission";
 import { context } from "../prereq/context";
+import { editingDetails } from "../item/service";
+import { detailSchema, matchesItemType } from "../item/details";
 
 type Owner = foundry.documents.Actor | foundry.documents.Item;
 function description(r:Rule|Source) {
@@ -98,6 +100,8 @@ export function initRules() {
     return !!item.system.reserved;
   }
   const protectedItem=(item:foundry.documents.Item,_data:object,options:{rebornLedger?:boolean})=>{
+    if (item.system.details!=null && (!designated() || !matchesItemType(item.type,item.system.details.category) ||
+        !detailSchema.safeParse(item.system.details).success)) return false;
     if ((item.system.identified===false || item.system.seal) && !internalItemWrite(item,options)) return false;
     if (item.parent?.system?.venue==="market" && !internalItemWrite(item,options)) {
       ui.notifications.warn(game.i18n.localize("Reborn.Economy.Blocked"));
@@ -114,21 +118,36 @@ export function initRules() {
   };
   Hooks.on("preCreateItem",protectedItem);
   Hooks.on("preDeleteItem",(item,options)=>{
-    if (blocked(item,options) || (!item.parent && item.system.reserved) || (!designated() && (item.system.technique || item.system.sizeChange || item.system.house?.entries?.length ||
+    if (blocked(item,options) || (!item.parent && item.system.reserved) || (!designated() && (item.system.details || item.system.technique || item.system.sizeChange || item.system.house?.entries?.length ||
         (item.parent && (item.type==="gear" || item.system.contentId || ["race","class","skill","trait"].includes(item.type)))))) return false;
   });
   Hooks.on("preUpdateItem",(item,data,options)=>{
     if (blocked(item,options)) return false;
+    const details=editingDetails(item) && designated();
+    const fields=foundry.utils.flattenObject(data);
+    if (!details && !internalItemWrite(item,options)) {
+      const patch=Object.keys(fields).filter(k=>/^system\.(?:==|-=)?details(?:\.|$)/.test(k) || /^(?:==|-=)system(?:\.|$)/.test(k));
+      if (patch.length) {
+        if (!designated() || !item.system.details ||
+            patch.some(k=>!/^system\.details\.(?:(?:-=)?expiresAt|charges|maximum)$/.test(k))) return false;
+        const next={...item.system.details};
+        for (const k of patch) {
+          if (k.endsWith("-=expiresAt")) delete next.expiresAt;
+          else Reflect.set(next,k.slice("system.details.".length),fields[k]);
+        }
+        if (!detailSchema.safeParse(next).success) return false;
+      }
+    }
     if (item.type==="gear" && !internalItemWrite(item,options) && (item.system.identified===false ||
         Object.keys(data).some(k=>/^(?:==|-=)system(?:\.|$)/.test(k)) ||
-        Object.keys(foundry.utils.flattenObject(data)).some(k=>/^system\.(?:==|-=)?(?:identified|seal|unidentifiedName|identifyDC|identifySkill)$/.test(k)))) return false;
+        Object.keys(fields).some(k=>/^system\.(?:==|-=)?(?:identified|seal|unidentifiedName|identifyDC|identifySkill)$/.test(k)))) return false;
     if (item.type==="gear" && item.parent && !internalItemWrite(item,options)) {
-      const fields=foundry.utils.flattenObject(data);
       // Whole replacements and deletion operators cannot be checked as a field patch.
-      if (Object.keys(fields).some(k=>/^system\.(?:==|-=|reserved(?:\.|$))/.test(k))) return false;
+      if (Object.keys(fields).some(k=>/^system\.(?:==|-=|reserved(?:\.|$))/.test(k) &&
+          !(details && /^system\.==(details|technique)(?:\.|$)/.test(k)))) return false;
       const change=(key:string)=>fields[`system.${key}`];
       const equipped=change("equipped")===undefined?item.system.equipped:Boolean(change("equipped"));
-      if (equipped && ["equipped","kind","contentId","quantity","carried"].some(k=>change(k)!==undefined)) {
+      if (!details && equipped && ["equipped","kind","contentId","quantity","carried"].some(k=>change(k)!==undefined)) {
         const next={...item.system,...Object.fromEntries(["kind","contentId","quantity","carried"]
           .filter(k=>change(k)!==undefined).map(k=>[k,change(k)]))};
         if (!canEquip(item.parent,item.id,next)) {
@@ -137,7 +156,7 @@ export function initRules() {
         }
       }
     }
-    if (!designated() && (item.system.technique || (item.parent && item.system.contentId) ||
+    if (!designated() && (item.system.details || item.system.technique || (item.parent && item.system.contentId) ||
       item.system.house?.entries?.length || Object.keys(foundry.utils.flattenObject(data)).some(protectedPath))) return false;
   });
   Hooks.on("renderItemDirectory",(_,html)=>{

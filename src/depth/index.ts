@@ -100,7 +100,12 @@ export function initDepth() {
       const s=a.system.survival;
       if (!s) continue;
       try {
-        if (s.ward || a.system.timed.entries.length) a.render(false);
+        const crossed=[...a.items].some(i=>{
+          const end=i.system.details?.expiresAt;
+          return i.type==="buff" && i.system.enabled!==false && end!=null && (end>now)!==(end>now-delta);
+        });
+        if (crossed) a.reset();
+        if (crossed || s.ward || a.system.timed.entries.length) a.render(false);
         if (delta>0 && (s.saves.length || s.afflictions.length)) due(a,true,{now:Math.floor(now-delta)});
       } catch(error) {report(error);}
     }

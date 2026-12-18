@@ -17,7 +17,9 @@ export function onEpochRollback(listener:()=>void) {
 }
 const boundary=z.strictObject({epoch:z.int().positive(),until:z.int().positive(),ids:z.array(z.string())});
 const boundaryKey=()=>`${scope}.encounterBoundary:${game.world.id}:${game.user.id}`;
-const explorationRequest=(kind?:string)=>kind==="pool" || kind==="exploration" || kind==="spell-preparation" || kind==="sheetEffect" || kind==="health";
+const explorationRequests=new Set(["pool","exploration","spell-preparation","sheetEffect","health","edit-item",
+  "upgrade","sheetCreate","featureUses","addAttack","inventory","attackSetup","class-path"]);
+const explorationRequest=(kind?:string)=>kind!==undefined && explorationRequests.has(kind);
 export function encounterEpoch() {
   return Math.max(game.user.isGM?pendingEpoch:0,game.settings.get(scope,"encounterEpoch")??0);
 }

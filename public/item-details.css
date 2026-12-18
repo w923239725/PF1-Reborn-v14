@@ -1,0 +1,97 @@
+.reborn-card[data-item-card] {
+  container: pf1-item / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 80vh;
+  color: var(--pf1-theme-text);
+  background: var(--pf1-theme-background);
+  border-radius: var(--pf1-radius-md);
+  padding: var(--pf1-space-unit);
+  gap: var(--pf1-space-unit);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.reborn-card[data-item-card] [hidden] { display: none !important; }
+.reborn-card[data-item-card] [data-item-editor] { order: -1; }
+.reborn-card[data-item-card] :is([data-item-editor], .item-layout, .item-grid, section, aside, fieldset, label) {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--pf1-space-unit);
+}
+.reborn-card[data-item-card] .item-layout { grid-template-columns: minmax(9rem, 25%) minmax(0, 1fr); }
+.reborn-card[data-item-card] .item-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.reborn-card[data-item-card] .item-grid .item-wide { grid-column: 1 / -1; }
+.reborn-card[data-item-card] :is(aside, [data-item-panel], fieldset, [data-item-reference]) {
+  background: var(--pf1-theme-surface);
+  border: 1px var(--pf1-border-style) var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-md);
+  padding: calc(1.5 * var(--pf1-space-unit));
+  margin: 0;
+}
+.reborn-card[data-item-card] :is(nav, footer, header, .item-toggle, .reborn-sheet-art) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pf1-space-unit);
+}
+.reborn-card[data-item-card] :is(header > label, footer > output, [data-item-content] > button:first-child) { flex: 1; }
+.reborn-card[data-item-card] :is(aside > output, [data-item-group], [data-item-damage]) {
+  background: var(--pf1-surface-wash);
+  border-radius: var(--pf1-radius-sm);
+  padding: var(--pf1-space-unit);
+}
+.reborn-card[data-item-card] :is(nav, [data-item-editor] > footer) {
+  position: sticky;
+  background: var(--pf1-theme-background);
+  padding-block: var(--pf1-space-unit);
+  z-index: 1;
+}
+.reborn-card[data-item-card] .item-layout > section > nav { top: 0; }
+.reborn-card[data-item-card] [data-item-editor] > footer { bottom: 0; }
+.reborn-card[data-item-card] :is(h3, h4, legend, code, output) {
+  color: var(--pf1-theme-accent);
+  white-space: normal;
+  margin: 0;
+}
+.reborn-card[data-item-card] :is(label > span, small) { color: var(--pf1-theme-muted); }
+.reborn-card[data-item-card] label.item-toggle { justify-content: space-between; }
+.reborn-card[data-item-card] :is(button, select, textarea, input:not([type="checkbox"])) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--pf1-row-height);
+  height: auto;
+  background: var(--pf1-theme-control);
+  color: var(--pf1-theme-text);
+  border: 1px var(--pf1-border-style) var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-sm);
+  padding-inline: var(--pf1-space-unit);
+}
+.reborn-card[data-item-card] :is(input:not([type="checkbox"]), select, textarea) { width: 100%; }
+.reborn-card[data-item-card] :is(textarea, [data-spell-summary]) { white-space: pre-wrap; }
+.reborn-card[data-item-card] textarea { resize: vertical; min-height: calc(4 * var(--pf1-row-height)); }
+.reborn-card[data-item-card] textarea[data-item-field="summary"] { min-height: calc(8 * var(--pf1-row-height)); }
+.reborn-card[data-item-card] button { width: auto; white-space: normal; line-height: normal; }
+.reborn-card[data-item-card] button:is([aria-pressed="true"], [data-item-command="save"], :hover:not(:disabled)) {
+  background: var(--pf1-theme-accent);
+  color: var(--pf1-theme-accent-text);
+}
+.reborn-card[data-item-card] [data-item-field]:disabled {
+  background: var(--pf1-surface-disabled);
+  opacity: 1;
+}
+.reborn-card[data-item-card] :is([data-item-field]:invalid, [role="status"]) { color: var(--pf1-theme-danger); }
+.reborn-card[data-item-card] :focus-visible { outline: 2px solid var(--pf1-theme-focus); }
+.reborn-card[data-item-card] .reborn-sheet-art img {
+  width: calc(3 * var(--pf1-row-height));
+  height: calc(3 * var(--pf1-row-height));
+  object-fit: contain;
+  border-radius: var(--pf1-radius-md);
+  clip-path: var(--pf1-stat-clip);
+}
+@container pf1-item (max-width: 33rem) {
+  .reborn-card[data-item-card] .item-layout { grid-template-columns: minmax(0, 1fr); }
+  .reborn-card[data-item-card] .item-layout aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reborn-card[data-item-card] aside output { grid-column: 1 / -1; }
+}

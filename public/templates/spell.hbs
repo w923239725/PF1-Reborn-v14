@@ -1,15 +1,22 @@
-<section class="reborn-card">
-  <div class="reborn-sheet-art" data-reborn-media="items">
-    <img {{#if document.img}}src="{{document.img}}"{{/if}} alt="{{document.name}}">
-    {{#if editable}}<button type="button" class="icon fa-solid fa-file-import" data-reborn-media-browse hidden></button>{{/if}}
-  </div>
-  {{#unless (eq document.type "spell")}}
-    <label>{{localize "Reborn.Name"}}<input name="name" value="{{document.name}}" required></label>
-    <label>{{localize "Reborn.Hero.feat"}}<textarea name="system.summary">{{document.system.summary}}</textarea></label>
-    {{#if editable}}<button type="submit">{{localize "Reborn.Save"}}</button>{{/if}}
+<section class="reborn-card reborn-item-card" data-item-card>
+  {{#if (eq document.system.identified false)}}
+    <h3>{{document.system.unidentifiedName}}</h3>
+    <p>{{localize "Reborn.Economy.unidentified"}}</p>
   {{else}}
-  <h3 data-spell-name>{{document.name}}</h3>
-  <p data-spell-summary>{{document.system.summary}}</p>
-  <small data-spell-bindings>{{document.system.contentId}}</small>
-  {{/unless}}
+    {{#unless document.system.seal}}
+      <div class="reborn-sheet-art" data-reborn-media="items">
+        <img src="{{document.img}}" alt="{{document.name}}">
+        {{#if editable}}<button type="button" class="icon fa-solid fa-file-import" data-reborn-media-browse hidden></button>{{/if}}
+      </div>
+      {{#if (eq document.type "feat")}}<output name="system.featureKind" data-item-group></output>{{/if}}
+      <section data-item-editor></section>
+      {{#if (eq document.type "spell")}}
+        <div data-item-reference>
+          <h3 data-spell-name></h3>
+          <p data-spell-summary></p>
+          <small data-spell-bindings></small>
+        </div>
+      {{/if}}
+    {{/unless}}
+  {{/if}}
 </section>

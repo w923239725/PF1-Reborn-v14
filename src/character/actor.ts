@@ -7,7 +7,7 @@ import { actorRules } from "./house";
 import { selected } from "../rules/loadout";
 import { drainedLevels, stature } from "./stature";
 import { adjustHero, woundMode, wounds } from "../depth/wounds";
-import { applySpecialties, specialties, traitRules } from "../content/character";
+import { applySpecialties, specialties, traitRules, traits } from "../content/character";
 import { orderedGear } from "../content/crb2/gear";
 import { levelPenalty } from "../depth/rules";
 import { authorityPath } from "../forms/authority";
@@ -34,7 +34,7 @@ function baseMax(actor:Actor,extra:string[]) {
   const gear=orderedGear(actor).filter(g=>g.identified!==false && g.equipped && g.carried && !g.reserved && g.quantity>0);
   const {abilityDamage,abilityDrain}=actor.system;
   const boosts=timedAbilityBoosts(actor);
-  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,boosts,gear.map(g=>[g.contentId,g.kind,g.identified])]);
+  const key=JSON.stringify([build,extra,abilityDamage,abilityDrain,boosts,gear.map(g=>[g.contentId,g.kind,g.identified,g.details?.slot])]);
   const hit=naked.get(actor);
   if (hit?.key===key) return hit.max;
   const max=derive(build,{wallet:actor.system.wallet,gear,feats:extra,abilityDamage,abilityDrain,boosts}).values.hp;
@@ -51,8 +51,9 @@ function itemFeats(actor:Actor) {
 }
 export function activeRules(actor:Actor,extra?:string[]) {
   if (!actor.system.house) return [];
-  const rules=actorRules(actor,()=>baseMax(actor,extra??itemFeats(actor)));
-  return actor.system.build?rules.concat(traitRules(actor)):rules;
+  const chosen=traits(actor);
+  const rules=actorRules(actor,()=>baseMax(actor,extra??itemFeats(actor)),new Set(chosen.filter(t=>!t.active).map(t=>t.item)));
+  return actor.system.build?rules.concat(traitRules(actor,chosen)):rules;
 }
 export function inventory(actor:Actor,body=stature(actor)):Inventory {
   const {magic} = actor.system;
@@ -74,7 +75,8 @@ export function character(actor:Actor,body=stature(actor)) {
     actor.system.build,branches,bag.wallet,bag.loadMode,bag.extraWeight,bag.scheme,bag.bow,bag.enhancement,
     bag.abilityDamage,bag.abilityDrain,bag.negativeLevels,bag.penalty,
     bag.ruling,bag.rules,bag.body,bag.form,bag.feats,bag.boosts,bag.gear.map(g=>[g.contentId,g.identified,g.reserved,g.quantity,g.weight,g.carried,g.equipped,g.kind,
-      g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement])]);
+      g.defense,g.dexCap,g.penalty,g.restrictive,g.heavy,g.product?.recipe?.kind,g.product?.recipe?.enhancement,
+      g.details?.category,g.details?.slot,g.details?.enhancement])]);
   const hit=cached.get(actor);
   if (hit?.key===key) return hit.value;
   const base=structuredClone(applySpecialties(derive(actor.system.build,bag,actor.system.rulings?.values),
@@ -123,7 +125,7 @@ export function protectedPath(path:string) {
        ["bodyReceipt","polymorph","formPending","formBackup","financeStep","itemUse","techniqueUses","labHead","labReceipts","m1Head","m1Writes","dropSource","classUsage","governanceApproval","prereqApproval","auditMarks","virtualShop","virtualSold","tradeGood","packing","packDrops","personalPacking"].includes(key))))) return true;
   if (!parts.length || ["items","==items","-=items","==delta","-=delta","==system","-=system"].includes(parts[0])) return true;
   if (parts[0]!=="system") return false;
-  if (["hp","woundMod","woundOverride","featureKind"].includes(namespace)) return true;
+  if (["hp","woundMod","woundOverride","featureKind","details"].includes(namespace)) return true;
   if (["sourceBook","sourcePack","sourcePage","identified","unidentifiedName","identifyDC","identifySkill","seal","fxPreset","spellFx","defenseArray","masterLink","activePolymorph","hazard","hazardKey"].includes(parts[1]?.replace(/^(?:==|-=)/,""))) return true;
   return parts.length===1 || ["manualSkills","manualHD","experience","abilityDamage","abilityDrain","nonlethal","negativeLevels","survival","build","bond","secret","extensions","lastRest","rulings","spellSlots","house","venue","wallet","price","product","quantity","timed","loadout","technique","npcScores","stature","sizeChange","enabled","contentId","rank","branch","path","secondPath","creature"]
     .includes(parts[1].replace(/^(?:==|-=)/,""));

@@ -34,8 +34,8 @@ function personalGear(actor:Actor) {
   const flag=packingFlag(actor);
   if (!flag) return orderedGear(actor);
   const items=[...actor.items].filter(i=>i.type==="gear").sort(byOrder);
-  const {weightless}=packing(items,flag);
-  return items.map(i=>weightless.has(i.id)?{...i.system,weight:0}:i.system);
+  const {weights}=packing(items,flag);
+  return items.map(i=>weights.has(i.id)?{...i.system,weight:weights.get(i.id)!}:i.system);
 }
 export function carriedInventory(actor:Actor,extraWeight?:number):Inventory {
   const s=actor.system;

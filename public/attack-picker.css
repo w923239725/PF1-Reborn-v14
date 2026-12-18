@@ -1,0 +1,46 @@
+[data-attack-confirm] {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--pf1-space-unit);
+  padding: calc(2 * var(--pf1-space-unit));
+  color: var(--pf1-theme-text);
+  background: var(--pf1-theme-background);
+  border-radius: var(--pf1-radius-md);
+  max-height: 72vh;
+  overflow-y: auto;
+}
+[data-attack-confirm] [hidden] { display: none !important; }
+[data-attack-confirm] :is(fieldset,output) {
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-sm);
+  background: var(--pf1-theme-surface);
+  padding: calc(2 * var(--pf1-space-unit));
+  min-width: 0;
+}
+[data-attack-confirm] fieldset, [data-attack-buttons] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,12em),1fr));
+  gap: var(--pf1-space-unit);
+}
+[data-attack-confirm] label {
+  display: flex;
+  gap: var(--pf1-space-unit);
+  align-items: center;
+  min-height: var(--pf1-row-height);
+  overflow-wrap: anywhere;
+}
+[data-attack-confirm] label:has(:checked), [data-attack-confirm] legend { color: var(--pf1-theme-accent); }
+[data-attack-confirm] output {
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 15em;
+  overflow: auto;
+}
+[data-attack-confirm] :is(button,select) {
+  color: var(--pf1-theme-text);
+  background: var(--pf1-theme-control);
+  border-radius: var(--pf1-radius-sm);
+  min-height: var(--pf1-row-height);
+}
+[data-attack-confirm] :focus-visible { outline: 2px solid var(--pf1-theme-focus); }

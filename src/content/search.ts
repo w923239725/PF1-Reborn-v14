@@ -223,7 +223,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
         {fields:["type","system.secret","system.bond.master","system.masterLink.master","prototypeToken.hidden",
           "system.creature.challengeRating"]}:
         {fields:["type","system.identified","system.seal","system.contentId","system.sourceBook","system.sourcePack","system.sourcePage",
-          "system.featureKind","system.kind","system.product.recipe.kind"]});
+          "system.featureKind","system.kind","system.details.category","system.product.recipe.kind"]});
     } catch (error) {
       live();
       if (!options.labels && !options.uuid && readable(pack)) throw error;

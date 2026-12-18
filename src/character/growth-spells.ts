@@ -1,6 +1,8 @@
 import { additions, hint, spellHistory, spellRefs } from "../governance/changes";
 import { decision } from "../governance/policy";
 import { naturalName } from "../content/ordering";
+import { searchNames } from "../content/view";
+import { details } from "../sheet/spell-details";
 import { corePack, extensionId } from "../governance/sources";
 import { LabError } from "../lab/settlement";
 import { slotKey, spontaneous, type Books } from "../spells/books";
@@ -30,8 +32,9 @@ export class WizardScribingLimit extends RangeError {
 export function newRings(before:Derived,after:Derived,stored:Books):Ring[] {
   return classes.flatMap(book=>Array.from({length:10},(_,level)=>{
     const rule=casting(after,book,level);
-    const alreadyUnlocked=casting(before,book,level).unlocked;
-    if (!rule.unlocked || (book==="wizard"?after.levels.wizard<=before.levels.wizard:alreadyUnlocked)) return [];
+    const previous=casting(before,book,level),alreadyUnlocked=previous.unlocked;
+    const gainsKnown=spontaneous(book) && rule.limit>previous.limit;
+    if (!rule.unlocked || (book==="wizard"?after.levels.wizard<=before.levels.wizard:alreadyUnlocked && !gainsKnown)) return [];
     const key=slotKey(book,level), row=stored[key];
     return [{book,level,key,limit:rule.limit,known:row?.known??[],locked:!!row && (
       !alreadyUnlocked && level>0 && !!row.spent?.length || spellHistory({[key]:row}).some(r=>
@@ -79,9 +82,16 @@ export function planBooks(before:Derived,after:Derived,stored:Books,picked:reado
 
 export function spellPicker(root:HTMLElement,stored:Books,changed:()=>void) {
   const query=root.querySelector<HTMLInputElement>("[data-growth-spell-query]")!;
+  const filterControl=(selector:string)=>{
+    const select=root.querySelector<HTMLSelectElement>(selector);
+    return select?.options?select:null;
+  };
+  const school=filterControl("[data-growth-school]");
+  const circle=filterControl("[data-growth-circle]");
   const output=root.querySelector<HTMLElement>("[data-growth-spell-list]")!;
   const clear=root.querySelector<HTMLButtonElement>("[data-growth-clear-spells]")!;
   const choices=new Map<string,Learn>(), offered=new Map<string,Learn>();
+  const info=new Map<string,ReturnType<typeof details>>();
   let rings:Ring[]=[];
   let first=false,budget=2,automatic=0;
   let image="";
@@ -91,16 +101,20 @@ export function spellPicker(root:HTMLElement,stored:Books,changed:()=>void) {
   const valid=()=>used()<=budget && [...choices].every(([id,val])=>offered.get(id)?.spell===val.spell);
   const draw=()=>{
     const check=decision();
-    const q=query.value.trim().toLowerCase();
+    const matches=searchNames(query.value);
     const wizardUsed=used();
     clear.disabled=!choices.size;
     clear.textContent=`${say("清空待加入法术","Clear queued spells")} (${choices.size})`;
-    const list=rings.map(row=>{
+    const list=rings.filter(row=>!circle?.value || String(row.level)===circle.value).map(row=>{
       const {book,level,key,limit,known,locked}=row;
       const added=[...choices.values()].filter(p=>p.key===key).length;
       const labelText=book==="wizard"?say("加入法术书","Add to book"):say("习得","Learn");
-      const candidates=[...offered].filter(([id,p])=>p.key===key && (choices.has(id) || !q ||
-        [p.spell.name,p.spell.cn,p.spell.id,text(p.spell).name].some(s=>s.toLowerCase().includes(q))));
+      const candidates=[...offered].filter(([id,p])=>{
+        if (p.key!==key) return false;
+        const cells=info.get(id)!;
+        return (!school?.value || cells.school?.text===school.value) && matches(
+          [p.spell.name,p.spell.cn,p.spell.id,cells.name?.text,cells.school?.text,cells.components?.text]);
+      });
       return `<section class="growth-ring"><h4>${esc(tr(book))} · ${say("环级","Spell level")} ${level}</h4>${
         !learns(book)?`<p>${say("本职业在日常法术配置中预备，无需逐个习得。","This class prepares spells in the daily spell setup; no individual learning is needed.")}</p>`:
         locked?`<p>${say("保留旧书目；请先休息或恢复缺失的来源。","Existing entries are preserved; rest or restore the missing source first.")}</p>`:
@@ -108,17 +122,24 @@ export function spellPicker(root:HTMLElement,stored:Books,changed:()=>void) {
           book==="wizard" && first && level===0?` · ${say("自动加入的允许核心戏法","Allowed core cantrips automatically added")}: ${automatic}`:""}</p>
         <div class="growth-spells">${candidates.map(([id,p])=>{
           const picked=choices.has(id), status=check({contentId:p.spell.id});
-          return `<button type="button" data-growth-learn="${esc(id)}" aria-pressed="${picked}" ${
+          const cells=info.get(id)!;
+          const detail=[cells.summary?.detail,`${say("距离","Range")}: ${cells.range?.text} · ${say("豁免","Save")}: ${cells.save?.text} · SR: ${cells.sr?.text}`,p.spell.source].join("\n");
+          return `<article data-growth-spell><button type="button" data-growth-learn="${esc(id)}" aria-pressed="${picked}" ${
             !picked && (status.missingSource || usesWizardAllowance(row,first) && wizardUsed>=budget ||
               spontaneous(book) && known.length+added>=limit)?"disabled":""} ${hint(status)}>
-            ${picked?"✓":labelText} · ${esc(text(p.spell).name)}${status.reason?" ⚠":""}</button>`;
+            ${picked?"✓":labelText} · ${esc(cells.name!.text)}${status.reason?" ⚠":""}</button>
+            <details title="${esc(detail)}"><summary>${esc([cells.school?.text,cells.time?.text,cells.components?.text].join(" · "))}</summary>
+              <p>${esc(detail)}</p></details></article>`;
         }).join("") || `<small>${say("没有匹配的法术。","No matching spells.")}</small>`}</div>`}</section>`;
     }).join("") || `<p>${say("本级没有可新增的法术环级。可直接保存。","No spell levels can be changed here. You can save without adding spells.")}</p>`;
     const allowance=rings.some(row=>usesWizardAllowance(row,first))?
       `<p>${say("免费法师法术","Free wizard spells")}: ${wizardUsed}/${budget} · ${scribingHint()}</p>`:"";
-    output.innerHTML=allowance+(!valid()?`<p>${say("有法术不再可选；清空待加入法术后重新选择。","Some queued spells are no longer available. Clear the queue and choose again.")}</p>`:"")+list;
+    const queue=[...choices.values()].map(p=>esc(`${text(p.spell).name} (${p.key})`)).join(" · ");
+    output.innerHTML=allowance+(queue?`<p>✓ ${queue}</p>`:"")+(!valid()?`<p>${say("有法术不再可选；清空待加入法术后重新选择。","Some queued spells are no longer available. Clear the queue and choose again.")}</p>`:"")+list;
   };
   query.addEventListener("input",draw);
+  school?.addEventListener("change",draw);
+  circle?.addEventListener("change",draw);
   output.addEventListener("click",event=>{
     const button=(event.target as Element).closest<HTMLButtonElement>("[data-growth-learn]");
     if (!button || button.disabled) return;
@@ -138,20 +159,34 @@ export function spellPicker(root:HTMLElement,stored:Books,changed:()=>void) {
       const fingerprint=JSON.stringify([rings,first,budget]);
       if (!force && fingerprint===image) return;
       image=fingerprint;
-      offered.clear();
+      offered.clear();info.clear();
       const spells=rings.some(r=>learns(r.book) && !r.locked)?liveSpells({includeRestricted:true}):[];
       const cantrips=new Set(startingCantrips(rings,first,spells).map(keyOf));
       automatic=cantrips.size;
+      const schools=new Set<string>();
       for (const row of rings.filter(r=>learns(r.book) && !r.locked)) {
         const choices=spells.filter(s=>binds(s,row) && !row.known.includes(s.id))
           .sort((a,b)=>naturalName(spellIndexName(a),spellIndexName(b)));
         for (const spell of choices) {
           const offer={key:row.key,spell};
           const id=keyOf(offer);
-          if (!cantrips.has(id)) offered.set(id,offer);
+          if (cantrips.has(id)) continue;
+          offered.set(id,offer);
+          const cells=details(spell,say,null);
+          info.set(id,cells);
+          schools.add(cells.school!.text);
         }
       }
       query.hidden=!offered.size;
+      const filter=(select:HTMLSelectElement|null,title:string,values:string[])=>{
+        if (!select) return;
+        const prior=select.value;
+        select.innerHTML=`<option value="">${title}</option>`+values.map(v=>
+          `<option value="${esc(v)}"${prior===v?" selected":""}>${esc(v)}</option>`).join("");
+        select.hidden=!offered.size;
+      };
+      filter(school,say("全部学派","All schools"),[...schools].sort(naturalName));
+      filter(circle,say("全部环级","All spell levels"),[...new Set(rings.map(r=>String(r.level)))].sort());
       draw();
     },
     selected() {return [...choices.values()];},

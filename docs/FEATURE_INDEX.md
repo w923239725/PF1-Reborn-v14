@@ -240,6 +240,10 @@ Paths start at the document. “Creature” means `character` or `npc`. Derived 
 <a id="items"></a>
 ## 物品关键字段 / Item field map
 
+**1.5.12** · `system.details` 是各类卡片共用的可选详情，不增加原生 Item 类型。`category` 指定编辑界面，`changes` 存条件修正，`actions` / `activeAction` 存动作及当前选择，`expiresAt` 为限时增益的世界秒数。`capacity` 按磅计，`weightPercent` 是内容计重比例而非减免比例。旧条目缺此字段时按原目录读，不修改合集。
+
+Optional per-copy `system.details` selects a category editor without introducing document types. Changes are conditional modifiers; actions store alternatives and the active index. Expiry uses world seconds. Capacity is in pounds; the weight percentage is the share **counted**. Legacy items use catalog defaults. See [search and item sheets](releases/RELEASE_NOTES_v1.5.12.md).
+
 | 路径 / Path | 用途 / Purpose | 归属 / Scope | 查看或维护 / Inspect or manage |
 |---|---|---|---|
 | `system.contentId` · `system.summary` | 内容标识和简介；不是文档 UUID / Catalog identity and summary, not document UUID | 全部物品 / All Items | 目录详情与物品卡 / Catalog details and sheet |

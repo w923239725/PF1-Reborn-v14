@@ -1,5 +1,5 @@
 import { liveInput } from "../flow";
-import { ensureSettled } from "../economy/ledger";
+import { commitInTurn, ensureSettled } from "../economy/ledger";
 import { checkGM } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
@@ -14,6 +14,8 @@ import { derive, type Build } from "./rules";
 import type { Actor } from "./actor";
 import { integer, numeric } from "./wizard";
 import { canReadLoadout } from "./stature";
+import { bindPicker } from "../picker";
+import { initAttackAmmo } from "../sheet/attack-ammo";
 
 const text = (zh:string,en:string) => cn()?zh:en;
 const manageTitle = () => text("管理攻击方案","Manage attack schemes");
@@ -64,7 +66,7 @@ function begin(a:Actor) {
   return {expected,prior:parsed.data};
 }
 
-async function save(a:Actor,expected:string,draft:unknown,verifySheet?:()=>void) {
+async function save(a:Actor,expected:string,draft:unknown,verifySheet?:()=>void,claim?:string) {
   if (a.system.activePolymorph?.mechanics) throw new LabError("Blocked");
   const parsed = loadout.safeParse(draft);
   if (!parsed.success) throw new LabError("Invalid");
@@ -84,10 +86,26 @@ async function save(a:Actor,expected:string,draft:unknown,verifySheet?:()=>void)
       await ensureSettled();
       verify();
     }
+    if (claim) {
+      await commitInTurn("routine",claim,()=>({summary:manageTitle(),steps:[],validateStep:verify}));
+      verify();
+    }
     if (!await a.update({"system.loadout":next}) || !editableActor(a)) throw new LabError("Uncertain");
     checkGM();
     const live = loadout.safeParse(a.system.loadout);
     if (!live.success || JSON.stringify(live.data)!==expectedLoadout) throw new LabError("Uncertain");
+  });
+}
+
+export function appendAttack(a:Actor,expected:string,scheme:Scheme,verify:()=>void,claim?:string) {
+  const prior=loadout.parse(a.system.loadout??defaultLoadout);
+  return save(a,expected,{...prior,active:prior.active||scheme.id,profiles:[...prior.profiles,scheme]},verify,claim);
+}
+
+function profileInput(title:string,html:string,label=saveLabel()) {
+  return liveInput(title,html,label,node=>{
+    const select=node.querySelector<HTMLSelectElement>("select[name=profile],select[name=active]");
+    if (select) bindPicker(select,undefined,switchTitle());
   });
 }
 
@@ -99,7 +117,7 @@ function profiles(bag:Loadout,current:string) {
 export async function switchLoadout(a:Actor,id?:string,verifySheet?:()=>void):Promise<void> {
   const {expected,prior} = begin(a);
   if (a.system.activePolymorph?.mechanics) {
-    const choice=id??(await input(switchTitle(),select("active",profiles(prior,prior.active))))?.active;
+    const choice=id??(await profileInput(switchTitle(),select("active",profiles(prior,prior.active))))?.active;
     if (!choice) return;
     await turnWrite(async()=>{
       verifySheet?.();
@@ -114,7 +132,7 @@ export async function switchLoadout(a:Actor,id?:string,verifySheet?:()=>void):Pr
     if (prior.active!==id) await save(a,expected,{...prior,active:id},verifySheet);
     return;
   }
-  const choice = await input(switchTitle(),hint(a.name)+field(text("当前攻击方案","Active attack scheme"),
+  const choice = await profileInput(switchTitle(),hint(a.name)+field(text("当前攻击方案","Active attack scheme"),
     select("active",option("",inactive(),prior.active)+profiles(prior,prior.active))),saveLabel());
   if (!choice || choice.active===prior.active) return;
   await save(a,expected,{...prior,active:choice.active},verifySheet);
@@ -165,7 +183,7 @@ export function manualReview(a:Actor,before:Build,after:Build) {
   return bag.success?bag.data.profiles.filter(p=>!p.strengthDamage).map(p=>p.name):[];
 }
 
-async function editScheme(actor:Actor,old?:Scheme) {
+export async function editScheme(actor:Actor,old?:Scheme) {
   const p = old ?? blank;
   const data = await liveInput(text("编辑攻击方案","Edit attack scheme"),`
     ${hint(text(
@@ -212,7 +230,7 @@ async function editScheme(actor:Actor,old?:Scheme) {
     ${field(text("额外伤害组数（0–6）","Extra damage groups (0–6)"),select("partsCount",
       Array.from({length:7},(_,i)=>option(String(i),String(i),String(p.parts.length))).join("")))}
     ${partFields(p.parts)}
-    ${fxFields(p.fxPreset)}`,saveLabel(),liveFields);
+    ${game.user.isGM?fxFields(p.fxPreset):""}`,saveLabel(),liveFields);
   if (!data) return;
   const binding=Object.keys(data).some(key=>key==="fxStyle" || key==="fxColor" || key==="fxAsset")?
     parseFxFields(data):p.fxPreset;
@@ -244,7 +262,7 @@ async function editScheme(actor:Actor,old?:Scheme) {
 export async function manage(a:Actor,verifySheet?:()=>void) {
   const {expected,prior} = begin(a);
   const current = prior.profiles.length ? "edit" : "add";
-  const choice = await input(manageTitle(),hint(a.name)+field(text("操作","Action"),select("action",
+  const choice = await profileInput(manageTitle(),hint(a.name)+field(text("操作","Action"),select("action",
     (prior.profiles.length<20?option("add",text("新增方案","Add scheme"),current):"")+
     (prior.profiles.length?option("edit",text("编辑方案","Edit scheme"),current)+
       option("delete",text("删除方案","Delete scheme"),current):"")+
@@ -289,6 +307,7 @@ export async function manage(a:Actor,verifySheet?:()=>void) {
 }
 
 export function initLoadouts():void {
+  initAttackAmmo();
   Hooks.on("renderCreatureSheet",({actor},html)=>{
     const root = html.querySelector<HTMLElement>(".reborn-card");
     if (!root || !canReadLoadout(actor) || root.querySelector("[data-reborn-loadouts]")) return;

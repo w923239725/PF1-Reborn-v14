@@ -1,15 +1,13 @@
 import { guard, stamp } from "../character/actor";
 import { coins, type Wallet } from "../character/rules";
-import { gear } from "../character/sheet";
 import { sealedLocaleItem } from "../content/actor-locale";
 import { canEquip } from "../content/crb2/gear";
 import { readableItem } from "../content/view";
 import { assertInventory, commit, ensureSettled, inventoryBlocked } from "../economy/ledger";
-import { total, wallet } from "../economy/pricing";
-import { additions, approval, itemRefs } from "../governance/changes";
+import { wallet } from "../economy/pricing";
+import { additions, approval, itemRefs, restricted } from "../governance/changes";
 import { freeItem } from "../hud/free";
 import { requireDirector, scope } from "../lab/authority";
-import { limitedGear } from "../lab/capacity";
 import { LabError } from "../lab/settlement";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { appearance } from "../qol/appearance";
@@ -21,14 +19,16 @@ import { confirm } from "../spells/display";
 import { playMode } from "../ux/exploration";
 import type { SheetContext } from "./contract";
 import { capacity, movable, packing, packingFlag, packingKey } from "./inventory-packing";
+import { addInventory } from "./inventory-create";
+import type { GearCategory } from "./inventory-create-data";
+import { canTransact, convertCoins, transact, transferDialog, unique } from "./inventory-transfer";
+export { convertCoins, unique };
 
 type Item=foundry.documents.Item;
 type Coin=keyof Wallet;
 const blocked=()=>new LabError("Blocked");
 const conflict=()=>new LabError("Conflict");
 const uncertain=()=>new LabError("Uncertain");
-export const unique=(item:Item)=>item.system.product?.recipe?.kind==="wand" || limitedGear(item) ||
-  item.getFlag?.(scope,"techniqueUses")!=null;
 
 function amount(value:string|undefined,current:number,max:number) {
   const raw=value?.trim();
@@ -38,24 +38,13 @@ function amount(value:string|undefined,current:number,max:number) {
   return next;
 }
 
-export function convertCoins(before:Wallet,coin:Coin) {
-  const after=wallet.parse(before);
-  for (let index=coins.indexOf(coin);index>0;index--) {
-    const low=coins[index],high=coins[index-1];
-    const count=Math.floor(after[low]/10);
-    after[low]-=count*10;
-    after[high]+=count;
-  }
-  if (!wallet.safeParse(after).success || total(before)!==total(after)) throw new LabError("InvalidNumber");
-  return after;
-}
-
 export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<typeof packing>,complete:boolean) {
   const {actor:a,viewer,say}=ctx;
   const raw=packingFlag(a),expected=stamp(a);
   const revisions=new Map(items.map(i=>[i,i._stats?.modifiedTime]));
   const turn=ctx.mode==="turn"?activeTurn():undefined;
-  const mutable=()=>ctx.gm && ctx.editable && a.isOwner && !a.isToken && a.system.venue!=="market" &&
+  const mutable=()=>ctx.gm && ctx.editable && a.isOwner && !a.isToken && !Reflect.get(a,"pack") &&
+    game.actors.get(a.id)===a && a.system.venue!=="market" &&
     a.type!=="hazard" && (a.type!=="loot" || a.system.venue==="loot" && !a.hasPlayerOwner);
   function checkItem(item:Item,masked=false) {
     if (!revisions.has(item) || item.parent!==a || a.items.get(item.id)!==item ||
@@ -97,6 +86,10 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
   }
   const canPack=()=>complete && a.type!=="loot" && a.system.venue!=="loot" && (loadMode()!=="strict" || playMode(a)==="free");
   function coin(key:Coin,value?:string) {
+    if (!ctx.gm) {
+      current();
+      return transact(ctx,{kind:"coin",coin:key,value:amount(value,a.system.wallet[key],100000000)});
+    }
     return edit(undefined,async()=>{
       const next=wallet.parse(a.system.wallet);
       next[key]=amount(value,next[key],100000000);
@@ -106,6 +99,7 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
   }
   async function convert(key:Coin) {
     current();
+    if (!ctx.gm && key!=="pp") return transact(ctx,{kind:"convert",coin:key});
     await commit("trade",undefined,()=>{
       authorize();
       const before=wallet.parse(a.system.wallet),after=convertCoins(before,key);
@@ -117,6 +111,10 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     ctx.refresh();
   }
   async function quantity(item:Item,value?:string) {
+    if (!ctx.gm) {
+      current(item);
+      return transact(ctx,{kind:"quantity",item:item.id,quantity:amount(value,item.system.quantity,1000000)});
+    }
     await ensureSettled();
     authorize(item);
     const s=item.system;
@@ -132,14 +130,23 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     });
   }
   function wear(item:Item) {
+    if (!ctx.gm) {
+      current(item);
+      return transact(ctx,{kind:"equip",item:item.id,equipped:!item.system.equipped});
+    }
     return edit(item,async()=>{
       const equipped=!item.system.equipped;
-      if (bags.parents.has(item.id) || equipped && !canEquip(a,item.id,item.system)) throw blocked();
+      if (bags.parents.has(item.id) || bags.children.has(item.id) ||
+          equipped && (!canEquip(a,item.id,item.system) || restricted(itemRefs(item.system)).length)) throw blocked();
       if (!await item.update({"system.equipped":equipped}) || a.items.get(item.id)!==item ||
           item.system.equipped!==equipped) throw uncertain();
     });
   }
   function carry(roots:Item[],carried:boolean) {
+    if (!ctx.gm) {
+      current(roots[0]);
+      return transact(ctx,{kind:"carry",roots:roots.map(i=>i.id),carried});
+    }
     return edit(roots[0],async()=>{
       if (!canPack() || !roots.length || roots.some(i=>bags.parents.has(i.id))) throw blocked();
       const rows=roots.flatMap(bags.branch);
@@ -160,6 +167,10 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     });
   }
   function move(item:Item,parent?:string) {
+    if (!ctx.gm && parent!==undefined) {
+      current(item);
+      return transact(ctx,{kind:"move",item:item.id,parent});
+    }
     return edit(item,async()=>{
       if (!canPack() || parent===undefined || !movable(item)) throw blocked();
       const links=new Map(bags.parents);
@@ -213,7 +224,7 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     await ensureSettled();
     authorize(item);
     if (unique(item) || bags.parents.has(item.id) || bags.children.has(item.id) || item.system.equipped) throw blocked();
-    await gear(a,item.id);
+    await item.sheet.render({force:true});
     ctx.refresh();
   }
   async function use(item:Item) {
@@ -230,6 +241,8 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     }
     ctx.refresh();
   }
-  return {mutable:mutable(),canPack:canPack(),coin,convert,quantity,wear,carry,move,identify,mask,editor,use,
+  return {mutable:mutable(),trade:canTransact(ctx),canPack:canPack(),coin,convert,quantity,wear,carry,move,identify,mask,editor,use,
+    add:(category?:GearCategory)=>{current();return addInventory(ctx,category,complete && canPack()?items:[]);},
+    transfer:(item:Item,kind:"split"|"give")=>{current(item);return transferDialog(ctx,item,kind);},
     open:async(item:Item)=>{inspect(item);await item.sheet.render({force:true});}};
 }

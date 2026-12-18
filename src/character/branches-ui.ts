@@ -1,6 +1,6 @@
 import { catalog } from "../content/catalog";
-import { displayLabel } from "../content/view";
 import { LabError } from "../lab/settlement";
+import { entryRow, pick, type PickRow } from "../picker";
 import { esc, input } from "../spells/display";
 import { backgroundPresets, branchId, branchName, groups, parentSkill, type Group } from "./branches";
 
@@ -11,16 +11,19 @@ export function groupTitle(group:Group) {
 }
 
 export async function pickBranch(group:Group,cap?:number) {
-  const choices=catalog.flatMap(e=>e.type==="skill" && e.key===group?
-    [{name:e.branch??e.en.name,label:displayLabel(e)}]:[]);
+  const choices:PickRow[]=catalog.flatMap(e=>e.type==="skill" && e.key===group?
+    [{...entryRow(e),id:e.branch??e.en.name}]:[]);
   if (group==="artistry" || group==="lore")
-    for (const [zh,en] of backgroundPresets[group]) choices.push({name:en,label:say(zh,en)});
-  const answer=await input(groupTitle(group),`<label>${say("常用预设","Presets")}<select name="preset">
-    <option value="">—</option>${choices.map(c=>`<option value="${esc(c.name)}">${esc(c.label)}</option>`).join("")}
-    </select></label><label>${say("或自定义分支名","Or enter a specialty")}<input name="branch" maxlength="48"></label>`+
+    for (const [zh,en] of backgroundPresets[group]) choices.push({id:en,label:say(zh,en),aliases:[en,zh]});
+  const title=groupTitle(group);
+  const interactive=typeof window!=="undefined" && typeof foundry.applications.api.DialogV2==="function";
+  const chosen=interactive?await pick({title,rows:choices,custom:true,placeholder:say("搜索预设或输入分支名","Find a preset or type a specialty")}):undefined;
+  if (interactive && !chosen) return;
+  const answer=chosen && cap===undefined?{rank:0,branch:""}:await input(title,
+    (chosen?`<p>${esc(chosen.custom??chosen.id)}</p>`:`<input name="branch" maxlength="48" required>`)+
     (cap===undefined?"":`<label>${say("初始阶数","Starting ranks")}<input name="rank" type="number" value="0" min="0" max="${cap}" required></label>`));
   if (!answer) return;
-  const name=branchName(String(answer.branch??"").trim() || String(answer.preset??""));
+  const name=branchName(chosen?.custom??chosen?.id??String(answer.branch??""));
   const rank=Number(answer.rank??0);
   if (!Number.isSafeInteger(rank) || rank<0 || rank>(cap??0)) throw new LabError("Invalid");
   return {id:branchId(group,name),group,name,rank};

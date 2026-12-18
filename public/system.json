@@ -2,7 +2,7 @@
   "id": "pf1-reborn",
   "title": "PF1 Reborn",
   "description": "Pathfinder 1e native rule system for Foundry VTT v14 — complete Core Rulebook catalog, declarative automation, GM adjudication and undo, native multi-language Babele integration, and dark-gold fantasy UI.",
-  "version": "1.5.11",
+  "version": "1.5.12",
   "authors": [
     {
       "name": "Mr.Joker",
@@ -11,7 +11,8 @@
   ],
   "compatibility": { "minimum": "14", "verified": "14.360", "maximum": "14" },
   "esmodules": ["main.mjs"],
-  "styles": ["sheet.css","compact.css","dashboard.css","fantasy.css","hud.css","governance.css","prep-encounter.css","prep-grid.css","legacy.css","shop.css","chronicle.css","routine.css","fantasy-cursor.css","qol.css","depth.css","party.css","guard.css","targets.css","core-actor.css","forms.css","quarter.css","bars.css","ux.css","visual-tokens.css","panels-classic.css","layout-classic.css"],
+  "styles": ["sheet.css","compact.css","dashboard.css","fantasy.css","hud.css","governance.css","prep-encounter.css","prep-grid.css","legacy.css","shop.css","chronicle.css","routine.css","fantasy-cursor.css","qol.css","depth.css","party.css","guard.css","targets.css","core-actor.css","forms.css","quarter.css","bars.css","ux.css","visual-tokens.css","panels-classic.css","layout-classic.css",
+    "picker.css","growth-picker.css","inventory-create.css","attack-picker.css","book-picker.css","feature-picker.css","item-details.css"],
   "languages": [
     { "lang": "en", "name": "English", "path": "lang/en.json" },
     { "lang": "cn", "name": "中文", "path": "lang/cn.json" }
@@ -29,9 +30,9 @@
   "grid": { "distance": 5, "units": "ft" },
   "license": "LICENSE",
   "readme": "README.md",
-  "changelog": "docs/releases/RELEASE_NOTES_v1.5.11.md",
+  "changelog": "docs/releases/RELEASE_NOTES_v1.5.12.md",
   "url": "https://github.com/w923239725/PF1-Reborn-v14",
   "bugs": "https://github.com/w923239725/PF1-Reborn-v14/issues",
   "manifest": "https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json",
-  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.5.11/pf1-reborn.zip"
+  "download": "https://github.com/w923239725/PF1-Reborn-v14/releases/download/v1.5.12/pf1-reborn.zip"
 }

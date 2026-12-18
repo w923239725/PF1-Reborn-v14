@@ -8,8 +8,12 @@ import { abilities, planLevel, choiceList, derive, dice, featSlots, jobs,
   mod, races, replacements, totals } from "./rules";
 import type { Build, Job, Level, Overrides, Scores } from "./rules";
 import { isGroup } from "./branches";
-import { specialties } from "../content/character";
-import { growthLabel } from "../content/view";
+import { applySpecialties, specialties } from "../content/character";
+import { growthLabel, skillLabel } from "../content/view";
+import { adjustHero, wounds } from "../depth/wounds";
+import { modifiers } from "../depth/service";
+import { readyForPrivate } from "../lab/private-events";
+import { skillModifier } from "../spells/cast";
 import { followerPreview, occupied } from "../core/followers";
 import { profile } from "../depth/health";
 import { damagePenalty, snapshot } from "../depth/rules";
@@ -25,16 +29,22 @@ import { context, selections, requirement } from "../prereq/context";
 import { classEntries, type Extension } from "../governance/registry";
 import { selection, usesChoice } from "./specialization";
 import { filterChoices, filterControl } from "../prereq/selector";
-import { admit } from "../prereq/admission";
+import { admit, notice, strict } from "../prereq/admission";
 import { admissions } from "../prereq/records";
 import { advancementMax, bindBranches, fields, openGrowth, refreshSkills, refreshSummary, say, skillsForm, stage } from "./growth";
 import { planBooks, rawBooks, spellPicker, WizardScribingLimit, type Learn } from "./growth-spells";
 import type { Books } from "../spells/books";
 import { manualReview } from "./loadout";
-import { requestBirth, startingBag } from "./birth";
-export { initBirth } from "./birth";
+import { canUpgrade, initBirth as initCreation, planUpgrade, playerSourcesFor, pointCost, requestBirth, requestUpgrade, startingBag } from "./birth";
+import { registerRequest, type Review } from "../ux/requests";
+import { favored, racialReward, rewardReview } from "./fcb";
+import { mountPicker } from "../picker";
+import { bindBonuses, bindChoices, bindIdentity, extensionRow } from "./growth-pickers";
+export { canUpgrade } from "./birth";
 
-const feats=catalog.filter(r=>r.type==="feat").map(r=>r.contentId);
+const featEntries=catalog.filter(r=>r.type==="feat");
+const feats=featEntries.map(r=>r.contentId);
+const combatFeats=featEntries.filter(e=>e.category==="combat").map(e=>e.contentId);
 
 export function select(name:string,values:readonly string[],optional=false) {
   const check=decision();
@@ -66,17 +76,19 @@ function pick<T extends string>(list:readonly T[],v:unknown) {
 }
 
 const fcbKinds=["hp","skill","variant"] as const;
+const interactive=()=>typeof foundry.applications.api.DialogV2==="function" && typeof window!=="undefined";
 const boostHint=()=>say("请返回生命值与属性步骤，用「+」选择一项永久属性加值。",
   "Return to HP & abilities and choose one permanent ability increase with +.");
 function levelForm(b:Build,job:Job,options:Extension[]) {
   const next = b.steps.length+1;
   const rank = b.steps.filter(s=>s.job===job).length+1;
   const slots = featSlots(b,job);
-  const choice = choiceList(job,rank);
+  const choice = choiceList(job,rank).filter(id=>!b.steps.some(s=>s.choice===id));
   const bonus=job==="fighter" && (rank===1 || rank%2===0);
   const count = slots.general+Number(bonus);
   const favored=[...new Set(b.steps.filter(s=>s.fcb).map(s=>s.job))];
   const canFavor=favored.includes(job) || favored.length<(b.race==="halfElf"?2:1);
+  const reward=racialReward(b.race,job);
   return stage(1,`<p><b>${t(job)} ${rank} · ${t("level")} ${next} · d${dice[job]}</b></p>
     ${next===1 ? `<p>${say("首级自动取满生命骰。","The first hit die is maximized automatically.")}</p>` :
     `<div class="growth-hp"><label>${say("生命骰方式","Hit die method")}<select name="dieMode">
@@ -87,7 +99,9 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
     <label>${say("天赋职业奖励（可选）","Favored class bonus (optional)")}<select name="fcb"${canFavor?"":" disabled"}>
       <option value="">${say("不选","None")}</option>
       <option value="hp">+1 HP</option><option value="skill">${say("+1 技能点","+1 skill rank")}</option>
-      <option value="variant">${say("变体奖励（GM 手裁）","Variant reward (GM adjudicates)")}</option></select></label>
+      ${reward?`<option value="${reward.id}">APG · ${esc(say(reward.cn,reward.en))}</option>`:""}
+      <option value="variant">${say("房规手填（GM 手裁）","House rule (GM adjudicates)")}</option></select></label>
+    <small data-growth-reward hidden>${say("记录种族奖励，不自动应用；请 GM 核对选择及累积。","Racial reward recorded only; GM verifies targets and accumulated picks.")}</small>
     <p>${canFavor?say(`首次选奖励将锁定天赋职业${b.race==="halfElf"?"之一（半精灵可选两个）":""}；不选不锁定。`,
       `The first bonus sets ${b.race==="halfElf"?"one of your two half-elf favored classes":"your favored class"}; choosing none does not lock a class.`):
       say(`本次兼职无奖励；已选天赋职业：${favored.map(t).join("、")}。`,
@@ -100,24 +114,28 @@ function levelForm(b:Build,job:Job,options:Extension[]) {
           <button type="button" data-growth-minus="${key}" aria-label="${t(key)} −">−</button>
           <button type="button" data-growth-plus="${key}" aria-label="${t(key)} +">+</button></div>`).join("")}</div></div>`:""}`)+
     stage(2,skillsForm(b,job))+stage(3,`${count || choice.length || options.length?filterControl():""}
-    ${options.length?`<fieldset data-specializations><legend>变体与职业选项 / Archetypes & options</legend>
-      <input type="search" data-class-query placeholder="搜索 / Search"><input type="hidden" name="specializations">
-      <div data-picked-options></div><div data-class-options></div>
-      <button type="button" data-class-prev>‹</button><span data-class-count></span><button type="button" data-class-next>›</button></fieldset>`:""}
+    ${options.length?`<fieldset data-specializations><legend>${say("变体与职业选项","Archetypes & options")}</legend>
+      <input type="hidden" name="specializations"><div data-picked-options></div>
+      ${interactive()?"":`<input type="search" data-class-query placeholder="${say("搜索","Search")}">`}
+      <div data-class-options></div>
+      ${interactive()?"":`<button type="button" data-class-prev>‹</button><span data-class-count></span><button type="button" data-class-next>›</button>`}</fieldset>`:""}
     ${choice.length ? select("choice",choice) : ""}
     ${job==="wizard" && rank===1 ? `<label><input type="checkbox" name="specialist">${t("specialist")}</label>` : ""}
-    ${job==="druid" && rank===1 ? Object.keys(replacements).map(k=>
-      `<label><input type="checkbox" name="${k}">${t(k)}</label>`).join("") : ""}
+    ${job==="druid" && rank===1 ? `<label>${say("德鲁伊变体","Druid archetype")}<select name="archetype">
+      <option value="">—</option>${Object.keys(replacements).map(k=>`<option value="${k}">${t(k)}</option>`).join("")}</select></label>` : ""}
     <p>${t("featAllowance")} ${slots.general} · ${t("fighterBonus")} <span data-fighter-count>${Number(slots.fighter)}</span></p>
     ${Array.from({length:slots.general},(_,i)=>select(`feat${i}`,feats,true)).join("")}
-    ${bonus && (slots.fighter || options.length)?`<div data-fighter-feat>${select(`feat${slots.general}`,feats,true)}</div>`:""}
-    ${choice.includes("combatTrick") ? select("bonusFeat",feats,true) : ""}
+    ${bonus && (slots.fighter || options.length)?`<div data-fighter-feat>${select(`feat${slots.general}`,combatFeats,true)}</div>`:""}
+    ${choice.includes("combatTrick") ? select("bonusFeat",combatFeats,true) : ""}
     ${count || choice.length || options.length || (job==="druid" && rank===1) || (job==="wizard" && rank===1)?"":`<p>${
       say("本级没有额外的专长或职业选项。","There are no extra feat or class choices at this level.")}</p>`}`)+
     stage(4,`<p>${say("点击法术可将其加入本次草稿，再点一次取消。不会自动预备或消耗法术位。",
       "Click a spell to queue it for this advancement; click again to remove it. Nothing is prepared and no slots are spent.")}</p>
       <div class="growth-spell-controls"><input type="search" data-growth-spell-query placeholder="${say("搜索法术","Search spells")}"
-        aria-label="${say("搜索法术","Search spells")}"><button type="button" data-growth-clear-spells>${say("清空待加入法术","Clear queued spells")}</button></div>
+        aria-label="${say("搜索法术","Search spells")}">
+        <select data-growth-school aria-label="${say("学派","School")}"></select>
+        <select data-growth-circle aria-label="${say("环级","Spell level")}"></select>
+        <button type="button" data-growth-clear-spells>${say("清空待加入法术","Clear queued spells")}</button></div>
       <div data-growth-spell-list aria-live="polite"></div>`);
 }
 
@@ -159,7 +177,8 @@ function skillFields(form:Record<string,unknown>,preview=false) {
 function previewStep(root:HTMLElement,b:Build,job:Job,options:Extension[]) {
   const field=(name:string)=>root.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)?.value;
   const boost=abilities.find(key=>key===field("boost"));
-  const fcb=fcbKinds.find(key=>key===field("fcb"));
+  const value=field("fcb");
+  const fcb=value?.startsWith("fcb-")?"variant":fcbKinds.find(key=>key===value);
   const paths=choicesFrom(field("specializations"),options);
   const {general,fighter}=featSlots(b,job,paths.specializations);
   const die=Number(field("die"));
@@ -167,9 +186,9 @@ function previewStep(root:HTMLElement,b:Build,job:Job,options:Extension[]) {
   const occupied=usesChoice(paths.specializations);
   const step:Level={job,die:pendingDie?dice[job]/2+1:b.steps.length?die:dice[job],choice:occupied?"":field("choice")??"",boost,fcb,...paths,
     specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
-    variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
+    variants:Object.keys(replacements).filter(k=>field("archetype")===k),
     ...skillFields(root.querySelector(".growth-skill-table")?fields(root):{},true),
-    feats:featFields.flatMap(k=>(!fighter && k===`feat${general}` || occupied && k==="bonusFeat")?[]:field(k)?[field(k)!]:[])};
+    feats:featFields.flatMap(k=>(!fighter && k===`feat${general}` || k==="bonusFeat" && (occupied || field("choice")!=="combatTrick"))?[]:field(k)?[field(k)!]:[])};
   return {step,fighter,pendingDie};
 }
 
@@ -185,7 +204,7 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
       for (const name of ["choice","bonusFeat"]) {
         const field=root.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
         if (!field) continue;
-        field.disabled=usesChoice(step.specializations);
+        field.disabled=usesChoice(step.specializations) || name==="bonusFeat" && step.choice!=="combatTrick";
         if (field.parentElement) field.parentElement.hidden=field.disabled;
       }
       if (bonus && slot) {
@@ -194,7 +213,7 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
           if (!slot.parentElement) bonus.querySelector("label")!.append(slot);
         } else {
           slot.value="";
-          slot.remove();
+          if (!interactive()) slot.remove();
         }
         root.querySelector("[data-fighter-count]")!.textContent=String(Number(fighter));
       }
@@ -207,18 +226,27 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
     }
   };
   filterChoices(root,current);
+  if (interactive()) bindChoices(root,current,build());
   if (!options.length) return;
   const input=root.querySelector<HTMLInputElement>("[name=specializations]")!;
-  const query=root.querySelector<HTMLInputElement>("[data-class-query]")!;
+  const query=root.querySelector<HTMLInputElement>("[data-class-query]");
   const selected=new Set<string>(),size=12;
   const prev=root.querySelector<HTMLButtonElement>("[data-class-prev]")!,next=root.querySelector<HTMLButtonElement>("[data-class-next]")!;
   const list=root.querySelector<HTMLElement>("[data-class-options]")!,picked=root.querySelector<HTMLElement>("[data-picked-options]")!;
   const label=(r:Extension)=>`${r.classOption?.pool??"◆"} · ${(game.i18n.lang==="cn"?r.cn:r.en).name}`+
     (r.classOption?.slot==="choice"?say("（占用本级职业选择）"," (uses this level’s class choice)"):"");
   let page=0;
+  let unmount:(()=>void)|undefined;
+  const toggle=(id:string,on:boolean)=>{
+    if (on) selected.delete(id);else selected.add(id);
+    const old=input.value;
+    input.value=[...selected].join(",");
+    if (!on && !current()) {selected.delete(id);input.value=old;return;}
+    input.dispatchEvent(new Event("change",{bubbles:true}));
+  };
   const draw=()=>{
     const f=current(),qualified=root.querySelector<HTMLInputElement>("[data-qualified]")?.checked;
-    const q=query.value.trim().toLowerCase();
+    const q=query?.value.trim().toLowerCase()??"";
     const rows=options.filter(r=>!selected.has(r.contentId) &&
       [r.contentId,r.en.name,r.cn.name,r.classOption?.pool].some(s=>s?.toLowerCase().includes(q)) &&
       (!qualified || Object.values(requirement(r.contentId,f)).every(notes=>!notes.length)));
@@ -229,22 +257,24 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
       const status=requirement(r.contentId,f);
       el.textContent=`${on?"−":"+"} ${label(r)}${status.missing.length || status.manual.length?" ⚠":""}`;
       el.title=[...status.missing,...status.manual,...r.archetype?.replaces??[],(game.i18n.lang==="cn"?r.cn:r.en).description].join("\n");
-      el.onclick=()=>{
-        if (on) selected.delete(r.contentId);else selected.add(r.contentId);
-        const old=input.value;
-        input.value=[...selected].join(",");
-        if (!on && !current()) {selected.delete(r.contentId);input.value=old;return;}
-        input.dispatchEvent(new Event("change",{bubbles:true}));
-      };
+      el.onclick=()=>toggle(r.contentId,on);
       return el;
     };
     picked.replaceChildren(...options.filter(r=>selected.has(r.contentId)).map(r=>button(r,true)));
+    if (!query) {
+      unmount?.();
+      unmount=mountPicker(list,{title:say("变体和职业子项","Archetypes and class options"),rows:rows.map(r=>extensionRow(r,f))},
+        value=>toggle(value.id,false));
+      return;
+    }
     list.replaceChildren(...rows.slice(page*size,page*size+size).map(r=>button(r,false)));
     prev.disabled=!page;next.disabled=(page+1)*size>=rows.length;
     root.querySelector("[data-class-count]")!.textContent=` ${page+1} / ${Math.max(1,Math.ceil(rows.length/size))} · ${rows.length} ${game.i18n.lang==="cn"?"项":"results"} `;
   };
-  prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
-  query.oninput=()=>{page=0;draw();};
+  if (query) {
+    prev.onclick=()=>{page--;draw();};next.onclick=()=>{page++;draw();};
+    query.oninput=()=>{page=0;draw();};
+  }
   root.addEventListener("change",draw);
   draw();
 }
@@ -254,13 +284,45 @@ function dailyState(actor:Actor,books?:Books) {
   return JSON.stringify([books??raw.spellSlots,raw.lastRest,raw.extensions,raw.rulings]);
 }
 
-function identityForm(prior:Build|undefined,actor?:Actor) {
+function identityForm(prior:Build|undefined,actor?:Actor,preferred?:Job) {
   return (prior ? `<strong>${esc(actor!.name)} · ${t("level")} ${prior.steps.length}</strong>` :
     `<label>${t("name")}<input name="name" maxlength="100" required></label>${select("race",races)}
     ${select("flexible",abilities)}<small>${t("baseHint")}</small>
     ${game.user.isGM?"":`<small>${say("基础属性 3–18；超出 25 点购点范围需 GM 核对。",
       "Base scores 3–18. Rolls outside a 25-point buy require GM review.")}</small>`}
-    <div class="growth-abilities">${abilities.map(k=>`<label>${t(k)}${game.user.isGM?numeric(k,10,1,50):numeric(k,10,3,18)}</label>`).join("")}</div>`)+select("job",jobs);
+    <div class="growth-abilities">${abilities.map(k=>`<label>${t(k)}${game.user.isGM?numeric(k,10,1,50):numeric(k,10,3,18)}</label>`).join("")}</div>
+    ${interactive()?`<div class="growth-score-tools"><output data-growth-cost></output>
+      <button type="button" data-growth-roll-scores>${say("投六项 · 4d6 取高三","Roll all · 4d6 keep highest 3")}</button></div>`:""}`)+
+    select("job",preferred?[preferred,...jobs.filter(job=>job!==preferred)]:jobs);
+}
+
+function bindScores(root:HTMLElement) {
+  const roll=root.querySelector<HTMLButtonElement>("[data-growth-roll-scores]");
+  if (!roll) return;
+  const scores=abilities.map(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)!);
+  const cost=root.querySelector<HTMLOutputElement>("[data-growth-cost]")!;
+  const refresh=()=>{
+    const amount=pointCost(Object.fromEntries(abilities.map((k,i)=>[k,scores[i].valueAsNumber])) as Scores);
+    cost.value=`${say("购点","Point buy")}: ${Number.isFinite(amount)?`${amount} / 25`:say("范围外","Out of range")}`;
+  };
+  root.addEventListener("input",refresh);
+  refresh();
+  roll.onclick=async()=>{
+    if (roll.disabled) return;
+    roll.disabled=true;
+    try {
+      const prior=scores.map(s=>s.value);
+      const results=await Promise.all(scores.map(async()=>{
+        const dice=await new foundry.dice.Roll("4d6kh3").evaluate({allowInteractive:false});
+        return integer(dice.total,3,18);
+      }));
+      if (!root.isConnected || scores.some((s,i)=>s.value!==prior[i])) return;
+      scores.forEach((s,i)=>{s.value=String(results[i]);});
+      scores[0].dispatchEvent(new Event("input",{bubbles:true}));
+    } catch {
+      ui.notifications.warn(say("投骰失败，可重试或手动输入。","Roll failed. Try again or enter scores manually."));
+    } finally {roll.disabled=false;}
+  };
 }
 
 function identity(first:Record<string,unknown>,prior:Build|undefined,actor?:Actor,draft=false) {
@@ -284,18 +346,20 @@ function classOptions(build:Build,job:Job) {
 function levelStep(build:Build,job:Job,form:Record<string,unknown>,options:Extension[]):Level {
   const rank=classRank(build,job);
   const live=new Set(classEntries(job,rank));
-  const fcb=form.fcb?pick(fcbKinds,form.fcb):undefined;
-  const fcbNote=fcb==="variant"?String(form.fcbNote??"").trim():"";
+  const standard=typeof form.fcb==="string" && form.fcb.startsWith("fcb-")?form.fcb:undefined;
+  const fcbId=standard??(form.fcbId?String(form.fcbId):undefined);
+  const fcb=standard?"variant":form.fcb?pick(fcbKinds,form.fcb):undefined;
+  const fcbNote=form.fcb==="variant"?String(form.fcbNote??"").trim():"";
   const paths=choicesFrom(form.specializations,options.filter(r=>live.has(r)));
   const occupied=usesChoice(paths.specializations);
   return {
     ...paths,
     job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
     ...skillFields(form),
-    variants:Object.keys(replacements).filter(k=>form[k]===true),
+    variants:Object.keys(replacements).filter(k=>form.archetype===k || form[k]===true),
     feats:featFields.flatMap(k=>form[k] && !(occupied && k==="bonusFeat") ? [pick(feats,form[k])] : []),
     choice:occupied?"":String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
-    ...(fcb && {fcb}),...(fcbNote && {fcbNote}),
+    ...favored(build.race,job,{fcb,fcbId,fcbNote:fcbNote||undefined}),
     ...(form.specialist===true ? {specialist:true} : {})
   };
 }
@@ -344,8 +408,10 @@ function bindHealth(root:HTMLElement,job:Job) {
   const boost=root.querySelector<HTMLInputElement>("[name=boost]");
   const fcb=root.querySelector<HTMLSelectElement>("[name=fcb]")!;
   const note=root.querySelector<HTMLElement>("[data-growth-note]")!;
+  const reward=root.querySelector<HTMLElement>("[data-growth-reward]");
   const refresh=()=>{
     note.hidden=fcb.value!=="variant";
+    if (reward) reward.hidden=!fcb.value.startsWith("fcb-");
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-plus],[data-growth-minus]")) {
       const isPlus=button.dataset.growthPlus!==undefined;
       const selected=boost?.value===(button.dataset.growthPlus??button.dataset.growthMinus);
@@ -365,14 +431,23 @@ function bindHealth(root:HTMLElement,job:Job) {
 }
 
 export async function wizard(actor?:Actor) {
-  if (actor || game.user.isGM) checkGM();
+  return openWizard(actor,actor?.system.build?.steps.at(-1)?.job);
+}
+
+export async function wizardForClass(actor:Actor,job:Job) {
+  return openWizard(actor,pick(jobs,job));
+}
+
+async function openWizard(actor?:Actor,preferred?:Job) {
+  if (game.user.isGM) checkGM();
+  else if (actor && !canUpgrade(actor)) throw new LabError("Blocked");
   const prior = actor?.system.build??undefined;
   if (actor && !prior) throw new LabError("Invalid");
   const before = actor && stamp(actor);
-  const title = t(prior?"upgrade":"create"), intro=identityForm(prior,actor);
+  const title = t(prior?"upgrade":"create"), intro=identityForm(prior,actor,preferred);
   const submit=(who:ReturnType<typeof identity>,form:Record<string,unknown>,options:Extension[],picked:Learn[]=[])=>
     submitLevel(title,who,form,options,picked,actor,before);
-  if (typeof foundry.applications.api.DialogV2!=="function" || typeof window==="undefined") {
+  if (!interactive()) {
     const first=await input(title,intro);
     if (!first) return;
     const who=identity(first,prior,actor), {build,job}=who, options=classOptions(build,job);
@@ -387,6 +462,8 @@ export async function wizard(actor?:Actor) {
   }
   await openGrowth(title,intro,(root,dirty)=>{
     const first=root.querySelector<HTMLElement>("[data-growth-stage='0']")!;
+    bindIdentity(first,prior);
+    bindScores(first);
     const left=root.querySelector<HTMLElement>("[data-growth-summary]")!;
     const body=root.querySelector<HTMLElement>("[data-growth-body]")!;
     const status=root.querySelector<HTMLElement>("[data-growth-message]")!;
@@ -408,6 +485,7 @@ export async function wizard(actor?:Actor) {
         draft={node,build,options,spells};drafts.set(key,draft);
         const state=draft;
         bindBranches(node,build,job,actor);
+        bindBonuses(node,build,job);
         preview(node,()=>state.build,job,options,actor);
         bindHealth(node,job);
       }
@@ -425,7 +503,17 @@ export async function wizard(actor?:Actor) {
       try {
         const {before,after,con}=forecast(build,{...build,steps:[...build.steps,step]},actor);
         const cap=refreshSummary(left,build,step,before,after,con,pendingDie,actor?drainedLevels(actor):0);
-        refreshSkills(draft.node,cap);
+        if (actor) {
+          const max=advancementMax(after,drainedLevels(actor));
+          const hp={...actor.system.hp,value:actor.system.hp.value+max-actor.system.hp.max,max};
+          applySpecialties(after,specialties(actor),build.race==="human");
+          adjustHero(after,wounds(projectSystem(actor,{hp}),max).penalty);
+          if (page===2 && (!game.combat?.started || readyForPrivate(game.combat))) {
+            const effects=modifiers(actor,true);
+            for (const skill of after.ranks) skill.total+=skillModifier(skill,effects.list,effects.conditions);
+          }
+        }
+        refreshSkills(draft.node,cap,after);
         if (page===4) draft.spells.refresh(before,after,force);
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
@@ -434,6 +522,7 @@ export async function wizard(actor?:Actor) {
       return draft;
     };
     const prepare=()=>{
+      if (first.querySelector<HTMLButtonElement>("[data-growth-roll-scores]")?.disabled) return false;
       const data=fields(first);
       const invalid=[...first.querySelectorAll<HTMLInputElement|HTMLSelectElement>("input, select")].find(el=>!el.validity.valid);
       if (invalid) {invalid.reportValidity();return false;}
@@ -474,17 +563,32 @@ export async function wizard(actor?:Actor) {
       }
       return submit(who,form,draft.options,draft.spells.selected());
     }};
-  });
+  },!!actor);
 }
 
 async function submitLevel(title:string,{name,job,build}:ReturnType<typeof identity>,form:Record<string,unknown>,
   options:Extension[],picked:Learn[],actor?:Actor,expected?:string) {
-  if (actor || game.user.isGM) checkGM();
+  if (game.user.isGM) checkGM();
+  else if (actor && !canUpgrade(actor)) throw new LabError("Blocked");
   if ((build.steps.length+1)%4===0 && !form.boost) {
     ui.notifications.warn(boostHint());
     return false;
   }
   const step=levelStep(build,job,form,options);
+  return submitStep(title,name,build,step,picked,actor,expected);
+}
+
+export function initBirth() {
+  initCreation();
+  registerRequest("upgrade",async (data,review)=>{
+    if (!review.manual) return;
+    const {actor,build,step,picked}=planUpgrade(data,review.user);
+    await submitStep(`${t("upgrade")} · ${review.user.name}`,actor.name,build,step,picked,actor,stamp(actor),{...review,data});
+  },false);
+}
+
+async function submitStep(title:string,name:string,build:Build,step:Level,picked:Learn[],actor?:Actor,expected?:string,
+                          review?:Review & {data:unknown}) {
   if (actor && step.branches && specialties(actor).some(r=>Object.hasOwn(step.branches!,r.id)))
     throw new LabError("Duplicate");
   let next:Build;
@@ -497,33 +601,57 @@ async function submitLevel(title:string,{name,job,build}:ReturnType<typeof ident
   try {next=planLevel(build,step);spellPlan=plan();}
   catch (error) {
     if (error instanceof RangeError) {
+      if (review) throw new LabError("Invalid");
       ui.notifications.warn(error instanceof WizardScribingLimit?error.message:t(error.message));return false;
     }
     throw error;
   }
   const worldRules=JSON.stringify(startingBag().rules);
-  if (!game.user.isGM) {
-    if (actor || build.steps.length) throw new LabError("Blocked");
+  if (!game.user.isGM && !actor) {
+    if (build.steps.length) throw new LabError("Blocked");
     return requestBirth(name,build,step,picked);
   }
-  const refs=[...buildRefs({...next,steps:[step]}).filter(r=>!actor || r.use!=="race"),...(spellPlan?.refs??[])];
-  const denied=JSON.stringify(restricted(refs));
-  const policy=await approval(refs);
-  if (!policy) return false;
   const learned=spellPlan?.learned??[];
-  const review=actor?manualReview(actor,build,next):[];
+  const manual=actor?manualReview(actor,build,next):[];
+  const ids=[...selections(next),...learned.map(p=>p.spell.id)];
+  const {after}=forecast(build,next,actor);
   const detail=[name,summary(next,actor),
-    step.fcbNote && `${say("手裁变体","GM-adjudicated variant")}: ${step.fcbNote}`,
+    `d${dice[step.job]}: ${step.die}${step.boost?` · ${t(step.boost)} +1`:""}`,
+    rewardReview(build,step),
+    step.variants.map(t).join(" · "),
+    after.ranks.filter(s=>Object.hasOwn(step.ranks,s.id)).map(s=>`${skillLabel(s)} +${step.ranks[s.id]}`).join(" · "),
     learned.length && `${say("加入法术书","Add to spellbooks")}: ${learned.map(p=>`${text(p.spell).name} (${p.key})`).join(" · ")}`,
-    review.length && `${say("力量修正值跨档；这些手填旧方案需要人工复核","Strength modifier changed; review these manual attack schemes")}: ${review.join(" · ")}`];
-  if (!await confirm(title,detail.filter(Boolean).join("\n"))) return false;
+    manual.length && `${say("力量修正值跨档；这些手填旧方案需要人工复核","Strength modifier changed; review these manual attack schemes")}: ${manual.join(" · ")}`];
+  if (!game.user.isGM) {
+    if (!actor || !expected || review) throw new LabError("Blocked");
+    return requestUpgrade(actor,expected,step,picked,detail.filter(Boolean).join("\n"));
+  }
+  checkGM();
+  const sources=()=>{
+    const refs=[...buildRefs({...next,steps:[step]}).filter(r=>!actor || r.use!=="race"),...(spellPlan?.refs??[])];
+    const player=review && playerSourcesFor(refs,review.user);
+    const notes=review?notice(ids,projected(next,actor)):[];
+    return {refs,notes,key:JSON.stringify([restricted(refs),player,notes,review && strict()])};
+  };
+  const initial=sources();
+  const policy=await approval(initial.refs);
+  if (!policy) return false;
+  if (!await confirm(title,[...detail,...initial.notes].filter(Boolean).join("\n"))) return false;
+  const verify=()=>{
+    if (review) {
+      review.verify();
+      const live=planUpgrade(review.data,review.user);
+      if (live.actor!==actor || JSON.stringify(live.step)!==JSON.stringify(step) ||
+          live.picked.some((p,i)=>picked[i]?.spell!==p.spell)) throw new LabError("Conflict");
+    }
+    if (sources().key!==initial.key || JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan?.book))
+      throw new LabError("Conflict");
+  };
+  if (review) verify();
   let saved=false;
-  await admit(actor,[...selections(next),...learned.map(p=>p.spell.id)],projected(next,actor),async permit=>{
+  await admit(actor,ids,projected(next,actor),async permit=>{
     const options={...policy,...permit};
-    await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,()=>{
-      if (JSON.stringify(restricted(refs))!==denied || JSON.stringify(plan()?.book)!==JSON.stringify(spellPlan?.book))
-        throw new LabError("Conflict");
-    });
+    await saveLevel(next,actor,expected,name,worldRules,options,spellPlan?.book,verify);
     saved=true;
   });
   return saved;

@@ -6,14 +6,17 @@ import { plain, type Identity } from "./sources";
 import type { Build } from "../character/rules";
 import { hasBranch, isGroup } from "../character/branches";
 import type { Books } from "../spells/books";
+import { rewardRefs } from "../character/fcb";
 
 type Intent=Identity & {use:string;count?:number;embedded?:true};
-type ItemData=Identity & {quantity?:number;branch?:string;technique?:{spell?:string}|null;product?:{recipe:{spell?:string}}|null};
+type ItemData=Identity & {quantity?:number;branch?:string;technique?:{spell?:string}|null;product?:{recipe:{spell?:string}}|null;
+  details?:import("../item/contract").ItemDetails|null};
 type ActorData={creature?:Identity|null;build?:Build|null;spellSlots?:Books};
 const races=new Map(catalog.flatMap(e=>e.type==="race"?[[e.key,e.contentId] as const]:[]));
 export function buildRefs(build?:Build|null):Intent[] {
   if (!build) return [];
   return [{use:"race",contentId:races.get(build.race)},...build.steps.flatMap(step=>[
+    ...rewardRefs(build.race,step),
     {use:"class",contentId:`class-${step.job}`},...step.feats.map(contentId=>({use:"feat",contentId})),
     ...(step.specializations??[]).map(({contentId,sourcePack})=>({use:"specialization",contentId,sourcePack})),
     ...Object.entries(step.ranks).flatMap(([id,count])=>{
@@ -46,6 +49,8 @@ export function itemRefs(s:ItemData):Intent[] {
   const count=1+(s.quantity??1);
   return [{...s,use:"item",count},
     ...(branch?[{use:"branch",contentId:branch.contentId}]:[]),
+    ...(s.details?.spell?[{use:"details",contentId:s.details.spell,count}]:[]),
+    ...(s.details?.actions??[]).flatMap(a=>a.technique.spell?[{use:"action",contentId:a.technique.spell,count}]:[]),
     ...(spell?[{use:"technique",contentId:spell,count}]:[]),...(recipe?[{use:"recipe",contentId:recipe,count}]:[])];
 }
 // A known spell, an ordinary preparation and a restricted slot are distinct acquisitions.

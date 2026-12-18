@@ -137,6 +137,7 @@ declare namespace foundry {
       type: string;
       visible: boolean;
       system: {readonly _source?:Readonly<Record<string,unknown>>;branch?:string;rank?:number;path?:string;secondPath?:string;enabled?:boolean;sizeChange?:import("./rules/size").SizeChange|null;technique?:import("./rules/technique").Technique|null;contentId?: string; summary?: string;house:import("./character/house").Rules;price:number;reserved:string;
+        details?:import("./item/contract").ItemDetails|null;
         featureKind?:""|"feat"|"trait"|"classFeat"|"racial"|"other";
         product:import("./economy/ledger").Product|null} & import("./character/rules").Gear & import("./governance/sources").Identity;
       sheet: LabSheet;

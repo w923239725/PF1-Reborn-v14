@@ -8,6 +8,7 @@ import { abilities, jobs } from "../character/rules";
 import { rest, restManual } from "../character/sheet";
 import { drainedLevels, linkedReach, stature } from "../character/stature";
 import { overrideStats, revert, wizard } from "../character/wizard";
+import { canUpgrade } from "../character/birth";
 import { sealedLocaleItem } from "../content/actor-locale";
 import { itemView, readableItem } from "../content/view";
 import { openGuard } from "../defense/guard-panel";
@@ -136,7 +137,7 @@ function person(ctx:SheetContext,sheet:Source):Model {
       age:text(p.age),height:text(p.height),weight:text(p.weight),profile,
       experience:a.type==="character"?{text:track==="milestone"?say("里程碑","Milestone"):`${xp} / ${next??"—"}`,
         progress:next?{value:xp,max:next}:undefined}:undefined,
-      advance:gm && d && d.level<20?{text:say("升级","Level up"),run:()=>wizard(a)}:undefined}},
+      advance:editable && d && canUpgrade(a)?{text:say("升级","Level up"),run:()=>wizard(a)}:undefined}},
     "vitals-hp":{fields:{hpCurrent:{...health("hp",s.hp.value),progress:{value:s.hp.value,max:s.hp.max}},
       hpMax:{...text(s.hp.max),detail:hpDetail},hpTemp:health("temp",s.hp.temp),nonlethal:health("nonlethal",s.nonlethal),
       life:text(badges.find(b=>b.key==="health")?.value),
@@ -188,8 +189,10 @@ function person(ctx:SheetContext,sheet:Source):Model {
 function guardCells(model:Model,verify:()=>void) {
   function protect(cells?:Cells) {
     for (const cell of Object.values(cells??{})) {
-      const run=cell?.run;
-      if (cell && run) cell.run=value=>{verify();if (cell.disabled) throw new LabError("Blocked");return run(value);};
+      for (const key of ["run","quick"] as const) {
+        const run=cell?.[key];
+        if (cell && run) cell[key]=value=>{verify();if (cell.disabled) throw new LabError("Blocked");return run(value);};
+      }
     }
   }
   const rows=(list:SheetRow[])=>{for (const r of list) {protect(r.cells);if (r.children) rows(r.children);}};

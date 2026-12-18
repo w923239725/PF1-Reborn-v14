@@ -21,6 +21,7 @@ type Race = typeof races[number];
 export const coins = ["pp","gp","sp","cp"] as const;
 export type Wallet = Record<typeof coins[number],number>;
 export type Gear = {
+  details?:import("../item/contract").ItemDetails|null;
   identified?:boolean;unidentifiedName?:string;identifyDC?:number|null;seal?:string;
   fxPreset?:import("../qol/fx").FxPreset|null;
   sort?:number;id?:string;
@@ -36,6 +37,7 @@ export interface Level {
   die:number;
   fcb?:"hp"|"skill"|"variant";
   fcbNote?:string;
+  fcbId?:string;
   ranks:Record<string,number>;
   branches?:Record<string,string>;
   boost?:Ability;
@@ -91,7 +93,9 @@ function racialAbility(build:Build,k:Ability) {
 }
 function enhancedAbility(score:number,k:Ability,worn:Scores,bag:Inventory) {
   const physical=k==="str" || k==="dex";
-  const enhanced=score+Math.max(worn[k],bag.boosts?.[k]??0);
+  const changes=bag.rules?.filter(r=>r.typed && r.target===k)??[];
+  const bonus=changes.find(r=>r.kind==="adjust" && r.type==="enhancement" && r.amount>0);
+  const enhanced=ruleValue(score+Math.max(worn[k],bag.boosts?.[k]??0,bonus?.amount??0),k,changes.filter(r=>r!==bonus));
   return physical && bag.body?Math.max(1,enhanced+bag.body[k]):enhanced;
 }
 function meldedGear(bag:Inventory) {
@@ -132,9 +136,10 @@ export function load(strength:number, actual:Body["current"], bag:Inventory) {
   const worn = wornGear(gear).filter(g=>g.kind==="armor" || g.kind==="shield");
   function protection(kind:"armor"|"shield") {
     const item=worn.find(g=>g.kind===kind);
-    const total=item?.defense??0,recipe=item?.product?.recipe;
+    const recipe=item?.product?.recipe,extra=recipe?0:item?.details?.enhancement??0;
+    const total=(item?.defense??0)+extra;
     const permanent=recipe?.kind===kind && Number.isInteger(recipe.enhancement) &&
-      recipe.enhancement>0 && recipe.enhancement<=5?Math.min(total,recipe.enhancement):0;
+      recipe.enhancement>0 && recipe.enhancement<=5?Math.min(total,recipe.enhancement):extra;
     return {present:!!item,base:total-permanent,permanent,total};
   }
   const suit=protection("armor"),guard=protection("shield");

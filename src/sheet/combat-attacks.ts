@@ -1,11 +1,9 @@
 import type { Actor } from "../character/actor";
 import { manage, nameOf, switchLoadout } from "../character/loadout";
 import { stature } from "../character/stature";
-import { catalogById } from "../content/catalog";
 import icons from "../content/icons.json";
 import { featureGroup } from "../content/ordering";
 import { itemView, searchNames } from "../content/view";
-import { useScheme } from "../lab/actions";
 import type { Participant } from "../lab/battle-state";
 import { sendIntent } from "../lab/intents";
 import { LabError } from "../lab/settlement";
@@ -17,12 +15,15 @@ import { stanceValues } from "../rules/stances";
 import { bonuses, passiveBonuses } from "../spells/effects";
 import { stacked, type Context } from "../spells/engine";
 import { damageProfile } from "../spells/profile";
+import { ammunition, equippedWeapon, weaponStock } from "./attack-ammo";
+import { confirmAttack } from "./attack-confirm";
+import { addAttack } from "./attack-create";
 import type { CombatState } from "./combat-state";
 import type { Cell, Cells, SheetGroup, WidgetData, WidgetDef } from "./contract";
 
 export const attackDef:WidgetDef={id:"attacks-table",cn:"攻击",en:"Attacks",
   fields:[["search","搜索攻击","Search attacks"],["category","分类","Category"],["hideEmpty","隐藏空组","Hide empty groups"],
-    ["manage","管理方案","Manage profiles"],["scope","使用说明","Resolution"]],
+    ["add","添加攻击动作","Add attack"],["manage","管理方案","Manage profiles"],["scope","使用说明","Resolution"]],
   columns:[["name","名称","Name"],["sequence","命中序列","Attack bonuses"],["damage","伤害","Damage"],
     ["critical","重击","Critical"],["distance","射程 / 触及","Range / reach"],["ammo","弹药 / 次数","Ammo / uses"],
     ["select","当前方案","Active profile"],["single","单次","Single"],["full","全力","Full"]]};
@@ -53,23 +54,14 @@ export function preview(state:CombatState,a:Actor,style:Scheme["style"],maneuver
   return {attack,damage,list};
 }
 
-function ammunition(state:CombatState):Cell {
-  const {ctx:{say}}=state;
-  const stock=state.visible.flatMap(item=>{
-    const s=item.system,entry=catalogById.get(s.contentId??"");
-    if (item.type!=="gear" || entry?.type!=="gear" || entry.weapon?.mode!=="ammunition" || !entry.bundle ||
-        s.reserved || !s.carried || s.quantity<=0) return [];
-    return [`${itemView(item).name} × ${s.quantity} (${s.quantity*entry.bundle})`];
-  });
-  return {text:stock.join(" · ")||"—",detail:say("随身弹药包总览，方案未绑定弹种，不自动扣减","Carried packs; no profile binding or automatic debit")};
-}
-
-function strike(state:CombatState,scheme?:Scheme) {
+function strike(state:CombatState,scheme?:Scheme,grip=scheme?.style) {
   const {ctx:{actor,say}}=state;
-  const a=scheme && scheme.id!==actor.system.loadout.active?
+  const a=scheme && grip && grip!==scheme.style?actor.clone({"system.loadout.active":scheme.id,
+    "system.loadout.profiles":actor.system.loadout.profiles.map(p=>p.id===scheme.id?{...p,style:grip}:p)},{keepId:true}):
+    scheme && scheme.id!==actor.system.loadout.active?
     actor.clone({[actor.system.activePolymorph?.mechanics?"flags.pf1-reborn.formAttack":"system.loadout.active"]:scheme.id},{keepId:true}):actor;
   if (selected(a)?.id!==scheme?.id) throw new LabError("Conflict");
-  const {battle,magic,attack}=a.system,style=scheme?.style??(magic?.bow?"bow":magic?.natural?"natural":"main");
+  const {battle,magic,attack}=a.system,style=grip??(magic?.bow?"bow":magic?.natural?"natural":"main");
   const bonus=preview(state,a,style);
   const p=damageProfile(a,bonus.list,style==="bow");
   const damage=[p.count?dice(p.count,p.faces,p.flat+bonus.damage):say("手裁","Manual"),
@@ -88,7 +80,7 @@ function profiles(state:CombatState,groups:SheetGroup[]) {
   const bag=loadout.safeParse(a.system.loadout??defaultLoadout);
   if (!bag.success) throw new LabError("Invalid");
   const {active,profiles}=bag.data;
-  const stock=ammunition(state),extra=stacked(state.mods.list,"extraAttack")>0;
+  const stock=ammunition(a,state.visible,state.ctx.viewer),extra=stacked(state.mods.list,"extraAttack")>0;
   const cache=new Map<string,ReturnType<typeof strike>>();
   const read=(scheme?:Scheme)=>{
     const id=scheme?.id??"";
@@ -97,6 +89,7 @@ function profiles(state:CombatState,groups:SheetGroup[]) {
   };
   for (const scheme of active?profiles:[...profiles,undefined]) {
     const id=scheme?.id??"",selected=id===active,free=mode==="free";
+    if (scheme?.group===`weapon_${id}` && !state.visible.some(i=>i.id===id && equippedWeapon(a,i,state.ctx.viewer))) continue;
     const style=scheme?.style??(a.system.magic?.natural?"natural":"main");
     const category=style==="natural" || style==="secondary"?"natural":scheme?"weapon":"misc";
     const name=scheme?.name??say("基础攻击","Base attack");
@@ -111,31 +104,32 @@ function profiles(state:CombatState,groups:SheetGroup[]) {
       cells.damage={text:hit.damage};
       cells.critical={text:hit.critical};
       cells.distance={text:hit.distance||"—"};
-      if (hit.style==="bow") cells.ammo=stock;
+      const ammo=weaponStock(a,scheme,stock,state.ctx.viewer);
+      if (ammo.kind) cells.ammo={text:ammo.selected?.label??`${ammo.kind} × 0`,
+        detail:say("按 GM 已应用的击次扣减；特殊弹药效果手裁","Debited per applied strike; special ammo effects are manual")};
+      else if (hit.style==="bow" && !ammo.weapon) cells.ammo={text:stock.map(r=>r.label).join(" · ")||"—",
+        detail:say("未绑定武器，弹药由 GM 手裁","Unbound profile; GM tracks ammunition manually")};
+      if (ammo.weapon) cells.name!.image=ammo.weapon.img;
       const one=[hit];
+      const attack={state,scheme,stock:ammo,initial:hit,hits:(full:boolean,keys:typeof state.keys,grip:typeof hit.style,haste:boolean)=>{
+        const source=battle?.p??{actor:a} as Participant;
+        return routine(source,id,full,haste).map(({scheme:s,offset})=>{
+          const style=s?.id===scheme?.id?grip:s?.style;
+          const h=keys.join()===state.keys.join() && (!s || style===s.style)?read(s):strike({...state,keys},s,style);
+          return {...h,total:h.total+offset};
+        });
+      }};
       const action=(full:boolean,hits:typeof one):Cell=>{
         const allowed=canAct && (free || !!ready && (gm || selected) && hits.every(h=>h.automatic) &&
           canSpend(ready,full?"full":"standard"));
         return {text:free?(full?say("试投全力","Test full"):say("试投","Test")):(full?say("全力","Full"):say("单次","Single")),
-          disabled:!allowed,detail:!free && !gm && !selected?say("请先切换方案","Switch profile first"):undefined,
-          run:allowed?state.action(async()=>{
-            if (!free) {
-              if (!ready || !canSpend(ready,full?"full":"standard")) throw new LabError("Blocked");
-              return useScheme(a,id,full);
-            }
-            for (const [index,h] of hits.entries()) {
-              state.verify();
-              await state.ctx.roll(`${h.name} · ${index+1}/${hits.length}`,h.total,
-                `${h.damage} · ${h.critical} · ${say("仅试投命中，不结算","Attack test only; no settlement")}`);
-            }
-          }):undefined};
+          disabled:!allowed,detail:!free && !gm && !selected?say("请先切换方案","Switch profile first"):say("Shift 快投","Shift to quick roll"),
+          run:allowed?state.action(()=>confirmAttack(attack,full)):undefined,
+          quick:allowed?state.action(()=>confirmAttack(attack,full,true)):undefined};
       };
       cells.single=action(false,one);
       // routine only reads the actor. No encounter or token is synthesized for a test roll.
-      const hits=routine(battle?.p??{actor:a} as Participant,id,true,extra).map(({scheme,offset})=>{
-        const h=read(scheme);
-        return {...h,total:h.total+offset};
-      });
+      const hits=attack.hits(true,state.keys,hit.style,extra);
       cells.sequence={text:hits.map(h=>signed(h.total)).join(" / "),
         detail:hits.map(h=>`${h.name} ${signed(h.total)} · ${h.damage} · ${h.critical}`).join("\n")};
       cells.full=action(true,hits);
@@ -161,6 +155,8 @@ export function attacks(state:CombatState):WidgetData {
     category:{text:pref.group,value:pref.group,input:"select",run:editable?filter("group"):undefined,
       options:[{value:"",label:say("全部","All")},...groups.map(g=>({value:g.id,label:g.title}))]},
     hideEmpty:{text:pref.hideEmpty?say("开启","On"):say("关闭","Off"),active:pref.hideEmpty,run:editable?filter("hideEmpty"):undefined},
+    add:state.canAct && mode==="free" && !a.isToken && !a.system.activePolymorph?.mechanics?
+      {text:say("+ 添加攻击动作","+ Add attack"),run:state.action(()=>addAttack(a,undefined,state.verify))}:undefined,
     manage:gm && editable && mode==="free" && !a.isToken && !a.system.activePolymorph?.mechanics?
       {text:say("新增 / 编辑 / 删除","Add / edit / delete"),run:state.action(()=>manage(a,state.verify))}:undefined,
     scope:{text:mode==="waiting"?say("等待回合，只读","Waiting for turn; read only"):

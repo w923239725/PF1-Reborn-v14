@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Gear } from "../../character/rules";
 import type { Bonus } from "../../spells/engine";
 import magicItems from "./magic.json";
+import weaponItems from "./weapons.json";
 import { byOrder } from "../order";
 
 export const subtypes=["gear","armor","shield","accessory","weapon","magic"] as const;
@@ -117,15 +118,18 @@ const registry=new Map(magicItems.map(row=>[row.contentId,magic.parse(row.magic)
 export function magicSlot(id?:string) {
   return registry.get(id??"")?.slot;
 }
-function slot(g:Gear) {
-  return g.kind==="gear"?magicSlot(g.contentId):g.kind;
+const weapons=new Set(weaponItems.filter(e=>e.weapon.mode!=="ammunition").map(e=>e.contentId));
+export function gearSlot(g:Gear):string|undefined {
+  if (g.kind!=="gear") return g.kind;
+  if (g.details?.category==="weapon" || weapons.has(g.contentId??"")) return "weapon";
+  return g.details?.slot || magicSlot(g.contentId);
 }
-const capacity=(target:string)=>target==="ring"?2:1;
+const capacity=(target:string)=>target==="weapon"?Infinity:target==="ring"?2:1;
 // A batch can contain competing items before any one pre-update sees the rest.
 export function wornGear<T extends Gear>(gear:readonly T[]) {
   const counts=new Map<string,number>();
   return gear.filter(g=>g.identified!==false && g.carried && g.equipped && g.quantity>0 && !g.reserved).sort(byOrder).filter(g=>{
-    const target=slot(g);
+    const target=gearSlot(g);
     if (!target || target==="none") return false;
     const count=counts.get(target)??0;
     counts.set(target,count+1);
@@ -136,10 +140,10 @@ export function orderedGear(actor:foundry.documents.Actor) {
   return [...actor.items].filter(i=>i.type==="gear").sort(byOrder).map(i=>i.system);
 }
 export function canEquip(actor:foundry.documents.Actor,id:string|undefined,g:Gear) {
-  const target=slot(g);
+  const target=gearSlot(g);
   if (g.identified===false || !g.carried || !g.quantity || g.reserved || !target || target==="none") return false;
   const others=[...actor.items].filter(i=>i.id!==id && i.type==="gear" && i.system.equipped &&
-    i.system.carried && i.system.quantity>0 && slot(i.system)===target);
+    i.system.carried && i.system.quantity>0 && gearSlot(i.system)===target);
   return others.length<capacity(target);
 }
 export function wornBonuses(gear:readonly Gear[]) {

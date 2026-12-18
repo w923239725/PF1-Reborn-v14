@@ -3,6 +3,7 @@ import { selected } from "../rules/loadout";
 import { animal } from "../core/types";
 import { LabError } from "../lab/settlement";
 import type { DamageProfile } from "../rules/attack";
+import { buffActive } from "../item/buff";
 
 type Actor=foundry.documents.Actor;
 export type CombatSize=SizeChange & {label?:string};
@@ -38,7 +39,7 @@ function readStature(a:Actor,names?:Map<SizeChange,string>):Body {
   const base=s.activePolymorph?.size??sizes.find(k=>k===s.stature?.base)??inferred;
   const changes:SizeChange[]=[];
   for (const i of a.items??[]) {
-    if (i.type!=="buff" || i.system.enabled===false || !i.system.sizeChange) continue;
+    if (!buffActive(i) || !i.system.sizeChange) continue;
     const parsed=sizeChange.safeParse(i.system.sizeChange);
     if (!parsed.success) {console.warn("Reborn | Invalid size change",i.id);continue;}
     changes.push(parsed.data);

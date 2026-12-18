@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { character, cn, designated, guard, stamp, type Actor } from "../character/actor";
-import { ensureSettled, equal } from "../economy/ledger";
+import { commitInTurn, ensureSettled, equal } from "../economy/ledger";
 import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { activeTurn, turnWrite } from "../lab/turn";
@@ -20,10 +20,12 @@ import { additions, approval, itemRefs } from "../governance/changes";
 import { sourceOf } from "../governance/registry";
 import { canExploreAction, explore, playMode } from "../ux/exploration";
 import { showInMode } from "../hud/free";
-import { encounterEpoch, registerRequest, sendRequest } from "../ux/requests";
+import { encounterEpoch, registerRequest, sendRequest, type Review } from "../ux/requests";
 import { digest } from "../lab/stamp";
 import { disclosed } from "../library";
 import { decision } from "../governance/policy";
+import { bindPicker } from "../picker";
+import { sealedLocaleItem } from "./actor-locale";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
 export const poolUnit=(unit:Pool["unit"])=>say({round:"轮",use:"次",point:"点",foot:"尺",minute:"分钟"}[unit],unit);
@@ -75,6 +77,11 @@ export async function spendFreePool(a:Actor,key:string,amount:number) {
   });
 }
 export function initPoolRequests() {
+  registerRequest("class-path",async(data,ctx)=>{
+    const row=pathRequest.parse(data),actor=game.actors.get(row.actor),item=actor?.items.get(row.item);
+    if (!actor || !item || !ctx.manual) throw new LabError("Blocked");
+    await changePaths(actor,item,row,ctx);
+  },false);
   registerRequest("pool",async(data,ctx)=>{
     const {actor,key,amount,revision}=poolRequest.parse(data),a=game.actors.get(actor);
     if (!a) throw new LabError("Blocked");
@@ -135,8 +142,49 @@ function resourcePatch(a:Actor,key:string,undo:boolean,expected:string,round:str
   return {patch,after,log};
 }
 
+const pathId=z.string().regex(/^[a-zA-Z0-9]{16}$/);
+const pathRequest=z.strictObject({actor:pathId,item:pathId,revision:z.string().length(64),
+  path:z.string().max(96),second:z.string().max(96),bond:z.boolean()});
+const pathRevision=(a:Actor)=>digest([stamp(a),encounterEpoch()]);
+async function changePaths(a:Actor,item:foundry.documents.Item,row:z.infer<typeof pathRequest>,review?:Review) {
+  const user=review?.user??game.user;
+  function inspect() {
+    review?.verify();
+    const e=definition(item);
+    if (e?.type!=="class" || item.type!=="class" || e.key==="magus" || a.items.get(item.id)!==item ||
+        !a.system.build || item.system.enabled===false || sealedLocaleItem(item) || !readableItem(item) ||
+        item.getFlag?.(scope,"locked") || decision()(item.system).reason ||
+        !user.isGM && (a.isToken || !a.testUserPermission(user,"OWNER") || !disclosed(a,user) ||
+          !item.testUserPermission(user,"OBSERVER") || playMode(a)!=="free" || decision(undefined,undefined,user)(item.system).reason))
+      throw new LabError("Blocked");
+    if (pathRevision(a)!==row.revision) throw new LabError("Conflict");
+    const hero=character(a),paths=pathsFor(e,hero);
+    const {path,second,bond}=row;
+    const keep=e.key==="sorcerer" && hero.levels.wizard>0;
+    if (!hero.levels[e.key] || !paths.length || e.key==="wizard" && !hero.features.includes("specialist") ||
+        [path,second].some(id=>id && !paths.some(o=>o.id===id)) || second && (e.key!=="cleric" || path===second) ||
+        bond && (e.key!=="sorcerer" || keep || path!=="arcane")) throw new LabError("Invalid");
+    if ((e.key==="cleric" || e.key==="druid") && sharedDomain(a,hero,{job:e.key,path,second}))
+      throw new LabError("Duplicate");
+    const other=keep?item.system.secondPath:bond?"object":second;
+    const label=(id?:string)=>{const p=paths.find(p=>p.id===id);return p?say(p.cn,p.en):id||"—";};
+    return {other,keep,summary:`${a.name} · ${itemView(item).name} → ${label(path)} / ${label(other)}`};
+  }
+  const expected=stamp(a),{other,keep,summary}=inspect();
+  if (item.system.path===row.path && item.system.secondPath===other) return;
+  if (!game.user.isGM) return sendRequest("class-path",pathRequest.parse(row),summary);
+  if (review && !await confirm(say("核准职业路径","Approve class paths"),`${user.name} · ${summary}`)) return;
+  await turnWrite(async()=>{
+    const validate=()=>{guard(a,expected);inspect();};
+    validate();
+    if (review) await commitInTurn("routine",review.message.id,()=>({steps:[],summary,validateStep:validate}));
+    validate();
+    if (!await item.update({"system.path":row.path,...(!keep && {"system.secondPath":other})}) ||
+        item.system.path!==row.path || item.system.secondPath!==other) throw new LabError("Uncertain");
+  });
+}
 export async function configurePaths(a:Actor,item:foundry.documents.Item,e:ClassEntry) {
-  const expected=stamp(a),hero=character(a),paths=pathsFor(e,hero);
+  const revision=pathRevision(a),hero=character(a),paths=pathsFor(e,hero);
   const keepBond=e.key==="sorcerer" && hero.levels.wizard>0;
   const bond=keepBond?bondSource(a,hero):undefined;
   const bondHint=bond==="familiar"?say("魔宠生效，物品联结暂停。","Familiar active; bonded object suspended."):
@@ -149,22 +197,20 @@ export async function configurePaths(a:Actor,item:foundry.documents.Item,e:Class
     pick("path",item.system.path)+(e.key==="cleric"?pick("second",item.system.secondPath):keepBond?
       `<p>${say("兼职期间保留术士物品联结选择","Sorcerer bond retained while multiclassed")}: ${
         item.system.secondPath==="object"?say("已选","selected"):say("未选","not selected")} · ${bondHint}</p>`:e.key==="sorcerer"?
-      `<label><input type="checkbox" name="bond" ${item.system.secondPath==="object"?"checked":""}>${say("奥术血统：物品联结","Arcane bloodline: bonded object")}</label>`:""));
+      `<label><input type="checkbox" name="bond" ${item.system.secondPath==="object"?"checked":""}>${say("奥术血统：物品联结","Arcane bloodline: bonded object")}</label>`:""),
+    undefined,root=>{
+      const rows=paths.map(p=>({id:p.id,label:say(p.cn,p.en),aliases:[p.en,p.cn,p.id],source:p.source,
+        detail:p.pools.map(pool=>`${say(pool.cn??pool.id,pool.en??pool.id)} · ${pool.start}+ · ${poolUnit(pool.unit)}`).join("\n")}));
+      for (const select of root.querySelectorAll<HTMLSelectElement>('select[name="path"],select[name="second"]'))
+        bindPicker(select,rows,say("职业能力路径","Class paths"));
+    });
   if (!inputData) return;
   const path=String(inputData.path??""),second=String(inputData.second??"");
   if ([path,second].some(id=>id && !paths.some(o=>o.id===id)) || (second && (e.key!=="cleric" || path===second)))
     throw new LabError("Invalid");
   if ((e.key==="cleric" || e.key==="druid") && sharedDomain(a,hero,{job:e.key,path,second}))
     return ui.notifications.warn(say("两职业的同名领域须由 GM 裁决，未增加第二份额度。","Shared domain: GM review required. No second allowance granted."));
-  // A hidden checkbox is not a request to discard the pre-multiclass choice.
-  const other=keepBond?item.system.secondPath:e.key==="sorcerer" && path==="arcane" && inputData.bond===true?"object":second;
-  await turnWrite(async()=>{
-    guard(a,expected);
-    if (a.items.get(item.id)!==item) throw new LabError("Conflict");
-    if (item.system.path===path && item.system.secondPath===other) return;
-    if (!await item.update({"system.path":path,...(!keepBond && {"system.secondPath":other})}) ||
-        item.system.path!==path || item.system.secondPath!==other) throw new LabError("Uncertain");
-  });
+  await changePaths(a,item,{actor:a.id,item:item.id,path,second,revision,bond:!keepBond && path==="arcane" && inputData.bond===true});
 }
 
 export async function configureBranch(a:Actor,item:foundry.documents.Item,copy:boolean) {

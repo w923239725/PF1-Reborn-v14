@@ -549,7 +549,10 @@ export function initHud() {
     if (previous?previous.mode==="waiting" || !previous.token.object?.isVisible:game.combat?.combatant?.token?.object?.isVisible &&
         game.combat.combatant.actor?.isOwner) refreshHud();
   });
-  Hooks.on("updateWorldTime",()=>{if (previous?.actor.system.timed?.entries.length) refreshHud();});
+  Hooks.on("updateWorldTime",()=>{
+    const a=previous?.actor;
+    if (a && (a.system.timed?.entries.length || [...a.items].some(i=>i.type==="buff" && i.system.details?.expiresAt))) refreshHud();
+  });
   Hooks.on("updateActor",actor=>{
     if (!previous || actor===previous.actor || actor===previous.token.baseActor ||
         ("id" in actor && actor.id===previous.actor.system.bond?.master) ||

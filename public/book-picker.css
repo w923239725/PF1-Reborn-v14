@@ -1,0 +1,55 @@
+[data-pf1-theme] :is([data-book-picker],[data-book-setup],[data-book-record],[data-book-meta],[data-book-cast]) {
+  display: grid;
+  gap: var(--pf1-space-unit);
+  padding: var(--pf1-space-unit);
+  background: var(--pf1-theme-background);
+  color: var(--pf1-theme-text);
+  border-radius: var(--pf1-radius-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is([data-book-picker],[data-book-setup]) > header {
+  display: flex;
+  gap: var(--pf1-space-unit);
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-book-picker] > header button,
+:is([data-book-setup],[data-book-record]) :is(input,select,textarea,button) {
+  background: var(--pf1-theme-control);
+  color: var(--pf1-theme-text);
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-sm);
+  min-height: var(--pf1-row-height);
+}
+[data-book-picker] > header button[aria-pressed="true"] {
+  background: var(--pf1-theme-accent);
+  color: var(--pf1-theme-accent-text);
+}
+[data-book-picker] > small { color: var(--pf1-theme-muted); }
+[data-book-list] [data-pick-preview] p { white-space: pre-line; }
+[data-book-options], [data-book-record] {
+  max-height: 58vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+[data-book-query] { flex: 1 1 12rem; }
+[data-book-setup] > header select { flex: 0 1 auto; width: auto; }
+[data-book-setup] [data-book-id]:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--pf1-space-unit);
+  background: var(--pf1-theme-surface);
+  border-block-end: 1px solid var(--pf1-theme-border);
+  padding: var(--pf1-space-unit);
+}
+[data-book-setup] [data-book-id][hidden] { display: none; }
+[data-book-setup] [data-book-id] input:first-of-type { margin-inline-start: auto; }
+[data-book-setup] [data-book-id] input[type="number"] { flex: 0 0 4rem; width: 4rem; }
+[data-book-record] > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(10rem,100%),1fr));
+  gap: var(--pf1-space-unit);
+}
+[data-book-record] textarea { min-height: 6rem; }
+[data-sheet-root] [data-widget="spellbook-rings"] [data-slot="ruling"] { grid-column: 1/-1; }

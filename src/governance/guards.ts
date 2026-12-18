@@ -15,6 +15,7 @@ import { arraySchema, emptyDefense } from "../defense/model";
 import { formSchema, masterSchema } from "../core/types";
 import { deriveLink, internalLink } from "../core/followers";
 import { guardFormFlags } from "../forms/authority";
+import { matchesItemType, validateDetails } from "../item/details";
 
 type Item=foundry.documents.Item;
 type Actor=foundry.documents.Actor;
@@ -166,8 +167,20 @@ function checkPresentation(image:Image,before:Image,userId:string,linkWrite=fals
   }
   if (image.system?.spellFx!==undefined) spellFx.parse(image.system.spellFx);
   if (image.system?.loadout?.profiles?.some(p=>p.fxPreset!==undefined)) loadout.parse(image.system.loadout);
+  const prior=new Map((before.items??[]).map(i=>[i._id,i]));
   for (const i of image.items??[]) {
     if (i.system?.fxPreset!=null) fxPreset.parse(i.system.fxPreset);
+    const old=i._id?prior.get(i._id):undefined;
+    const details=i.system?.details;
+    if (!equal(old?.system?.details??null,details??null) || details && old?.type!==i.type) {
+      requireDirector();
+      if (game.user.id!==userId || details!=null && !matchesItemType(i.type,validateDetails(details).category))
+        throw Error("Invalid embedded item details");
+    }
+  }
+  if (before.items?.some(i=>i.system?.details && !image.items?.some(row=>row._id===i._id))) {
+    requireDirector();
+    if (game.user.id!==userId) throw Error("Mismatched item writer");
   }
 }
 function safeguard(run:()=>false|void) {

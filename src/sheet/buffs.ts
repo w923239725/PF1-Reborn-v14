@@ -2,6 +2,7 @@ import { activeRules } from "../character/actor";
 import icons from "../content/icons.json";
 import { itemView } from "../content/view";
 import { healthState } from "../depth/health";
+import { buffActive, buffSpells } from "../item/buff";
 import { history } from "../lab/battle-state";
 import { grapple, veil } from "../lab/relations";
 import { conditions } from "../rules/encounter";
@@ -12,6 +13,9 @@ import { stacked } from "../spells/engine";
 import { rounds } from "../spells/schema";
 import { timerLabel, visibleTimers } from "../time/effects";
 import { conditionPolicy, effectAction } from "./buff-actions";
+import { buffGroups as categories, buffPreset } from "./buff-duration";
+import { canCreate } from "./feature-creation";
+import { addBuff } from "./feature-picker";
 import type { CombatState } from "./combat-state";
 import type { Cells, SheetGroup, WidgetData, WidgetDef } from "./contract";
 
@@ -31,11 +35,9 @@ const grid=[
   ["stunned","震慑","Stunned","bolt"],["staggered","恍惚","Staggered","time"],
   ["unconscious","昏迷","Unconscious","death"]
 ] as const;
-const categories=[["temp","临时","Temporary"],["spell","法术","Spell"],["feat","特性","Feature"],
-  ["perm","永久","Permanent"],["item","物品","Item"],["misc","杂项","Miscellaneous"]] as const;
 export const buffDefs:readonly WidgetDef[]=[
   {id:"conditions",cn:"状态",en:"Conditions",fields:grid.map(([id,cn,en])=>[id,cn,en])},
-  {id:"buffs-grouped",cn:"增益",en:"Buffs",fields:[["browse","浏览增益","Browse buffs"]],
+  {id:"buffs-grouped",cn:"增益",en:"Buffs",fields:[["add","添加","Add"],["browse","浏览增益","Browse buffs"]],
     columns:[["name","名称","Name"],["duration","持续时间","Duration"],["level","等级","Level"],
       ["uses","次数","Uses"],["trigger","发动","Trigger"],["enabled","启用","Enabled"]]}
 ];
@@ -104,28 +106,37 @@ function buffs(state:CombatState):WidgetData {
   const sources=new Set(activeRules(a).map(r=>r.source));
   for (const item of state.visible) {
     const s=item.system,buff=item.type==="buff",ability=state.ability(item),t=ability?.t;
-    const passive=!!s.house?.entries?.length;
+    const d=s.details,passive=!!s.house?.entries?.length || !!d?.changes?.length;
     if (!buff && !(["feat","gear"].includes(item.type) && (passive || t?.fail?.rules.length || t?.success?.rules.length))) continue;
-    const spell=byId.get(t?.spell??s.contentId??"");
+    const spell=byId.get(d?.spell??t?.spell??s.contentId??"");
     const periods=[...new Set([t?.fail?.rounds,t?.success?.rounds,t && spell?rounds(spell.rule.duration,t.cl):undefined]
       .filter((v):v is number=>v!=null && v!==0))];
-    const type=item.type==="gear"?"item":item.type==="feat"?"feat":spell?"spell":periods.length?"temp":
-      passive || s.sizeChange?"perm":"misc";
-    const active=buff?s.enabled!==false:sources.has(`item:${item.id}`);
-    const run=buff && typeof s.enabled==="boolean" && (active || state.access(s).availability==="allowed")?
+    const type=item.type==="gear"?"item":item.type==="feat"?"feat":categories.find(([id])=>id===d?.subType)?.[0]??
+      (spell?"spell":periods.length?"temp":passive || s.sizeChange?"perm":"misc");
+    const active=buff?buffActive(item):sources.has(`item:${item.id}`);
+    const run=buff && typeof s.enabled==="boolean" && (active || state.access(s).availability==="allowed" &&
+      (!d?.spell || state.access({contentId:d.spell}).availability==="allowed"))?
       effectAction(state,{kind:"buff",key:item.id},!active):undefined;
     const view=itemView(item);
     const indefinite=passive || s.sizeChange;
+    const expired=buff && s.enabled!==false && d?.expiresAt!=null && !active;
+    const remaining=active && d?.expiresAt!=null?`${Math.ceil(d.expiresAt-game.time.worldTime)} ${say("秒","s")}`:undefined;
+    const level=d?.level??t?.cl;
+    const summary=buff && d?.spell && spell && buffSpells.has(d.spell)?buffPreset(d.spell,level).summary:"";
+    const local=summary && spell && item.name===spell.name?text(spell):undefined;
     rows(type).push({id:item.id,cells:{
-      name:{text:view.name,image:item.img,detail:view.description},
-      duration:{text:periods.length?periods.map(duration).join(" / "):indefinite?say("启用期间","While enabled"):"—"},
-      level:{text:t?`CL ${t.cl}`:String(s.rank??"—")},uses:ability?.uses,trigger:ability?.use,
-      enabled:buff?{active,text:active?say("已启用","Enabled"):say("已停用","Disabled"),disabled:!run,run,
+      name:{text:local?.name??view.name,image:item.img,detail:[local?.summary??view.description,summary].filter(Boolean).join("\n"),
+        run:()=>item.sheet.render({force:true})},
+      duration:{text:remaining??d?.duration??(periods.length?periods.map(duration).join(" / "):indefinite?say("启用期间","While enabled"):"—"),
+        detail:d?.duration},
+      level:{text:level?`CL ${level}`:String(s.rank??"—")},uses:ability?.uses,trigger:expired?undefined:ability?.use,
+      enabled:buff?{active,text:active?say("已启用","Enabled"):expired?say("到期 · 重启","Expired · Restart"):say("已停用","Disabled"),disabled:!run,run,
         detail:!gm && run?say("提交 GM 核准","Request GM approval"):undefined}:
         passive?active?enabled:{text:"—"}:undefined
     }});
   }
-  return {groups,fields:{browse:{text:say("浏览增益","Browse buffs"),
+  return {groups,fields:{add:canCreate(state.ctx)?{text:say("+ 添加增益","+ Add buff"),run:()=>addBuff(state.ctx)}:undefined,
+    browse:{text:say("浏览增益","Browse buffs"),
     run:editable && mode!=="waiting"?state.action(()=>browse("buff")):undefined}}};
 }
 

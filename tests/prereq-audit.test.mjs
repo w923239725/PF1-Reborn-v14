@@ -334,6 +334,27 @@ it.each(["actor","delta","token"])("checks nonempty whole-system changes before 
   expect(apply({"system.defenseArray":null})).toBe(false);
   expect(apply({"system.hp.value":8})).toBeUndefined();
 });
+it.each(["createActor","actor","createToken","token","delta"])("validates embedded item details on %s",route=>{
+  const {actor,gm,player}=fixture(),h=hooks();
+  vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const run=details=>{
+    const id=game.user.id,patch={items:[{_id:"new",type:"feat",system:{details}}]};
+    const t={actorId:actor.id,actorLink:false,actor,baseActor:actor,toObject:()=>({delta:route==="createToken"?patch:{}})};
+    if (route==="createActor") return h.preCreateActor({type:"character",toObject:()=>patch},patch,{},id);
+    if (route==="actor") return h.preUpdateActor(actor,patch,{},id);
+    if (route==="createToken") return h.preCreateToken(t,{delta:patch},{},id);
+    if (route==="token") return h.preUpdateToken(t,{delta:patch},{},id);
+    return h.preUpdateActorDelta({parent:t,syntheticActor:actor,toObject:()=>({})},patch,{},id);
+  };
+  const valid={category:"feat",changes:[{kind:"adjust",target:"ac",type:"dodge",formula:"2",when:"always",reason:"Training"}]};
+  game.user=player;expect(run(valid)).toBe(false);
+  game.user=gm;gm.role=3;expect(run(valid)).toBe(false);
+  gm.role=4;
+  expect(run({category:"weapon"})).toBe(false);
+  expect(run({...valid,script:"invalid"})).toBe(false);
+  expect(run(valid)).toBeUndefined();
+});
 it("keeps hazard configuration sealed across secret, ownership and whole-system edits",()=>{
   const {gm,player}=fixture(),h=hooks();
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});

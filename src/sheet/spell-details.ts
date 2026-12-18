@@ -1,3 +1,5 @@
+import { catalogById } from "../content/catalog";
+import { names } from "../content/view";
 import { spellRange } from "../hud/gestures";
 import { text } from "../spells/display";
 import type { CastPlan } from "../spells/meta-contract";
@@ -10,7 +12,7 @@ type Facts={school?:string;components?:string;time?:string;range?:number|string;
 // Stat-block facts matched by English title at https://legacy.aonprd.com/indices/spells.html
 // and the catalog's AoN source URLs. Never infer missing tags from target or area.
 const reference:Readonly<Record<string,Facts>>=facts;
-const schools:Record<string,string>={abjuration:"防护",conjuration:"咒法",divination:"预言",enchantment:"惑控",
+export const schools:Record<string,string>={abjuration:"防护",conjuration:"咒法",divination:"预言",enchantment:"惑控",
   evocation:"塑能",illusion:"幻术",necromancy:"死灵",transmutation:"变化",universal:"通用"};
 const words:Record<string,string>={none:"无",reflex:"反射",will:"意志",fortitude:"强韧",negates:"无效",half:"减半",
   partial:"部分",disbelief:"识破",harmless:"无害",object:"物体",yes:"是",no:"否","see text":"详见原文",
@@ -35,10 +37,20 @@ function distance(s:SpellDefinition,say:Say,cl:number|null,range?:number|string)
   if (preview && !preview.reference) return feet(say,preview.rings[0].feet);
 }
 
-export function details(s:SpellDefinition,say:Say,cl:number|null,plan?:CastPlan):Cells {
+export function spellFacts(s:SpellDefinition):Facts {
   // The two PRD summon series explicitly inherit these fields from rank I.
   const key=s.id.replace(/^(summon-monster|summon-natures-ally)-(?:3|[ivx]+)$/,"$1-i");
-  const ref=reference[key]??{},rule=s.rule,display=text(s);
+  return Object.hasOwn(reference,key)?reference[key]:{};
+}
+
+export function spellTerms(s:SpellDefinition) {
+  const entry=catalogById.get(s.id),school=spellFacts(s).school;
+  return [...(entry?names(entry):[s.id,s.name,s.cn]),...(school?[school,schools[school]]:[]),
+    s.rule.en,s.rule.zh,...(s.rule.kind==="auto" && s.rule.damage?[s.rule.damage]:[])];
+}
+
+export function details(s:SpellDefinition,say:Say,cl:number|null,plan?:CastPlan):Cells {
+  const ref=spellFacts(s),rule=s.rule,display=text(s);
   const missing=say("查阅","Check"),manual=say("手裁","Manual");
   const checks=rule.kind==="auto" || rule.kind==="assist"?rule:undefined;
   const action=plan?.action??rule.action??"standard";

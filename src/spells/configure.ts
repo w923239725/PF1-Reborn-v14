@@ -18,6 +18,11 @@ import { character, cn, label, stamp, write } from "../character/actor";
 import { admit, type Approval } from "../prereq/admission";
 import { context } from "../prereq/context";
 import { naturalName } from "../content/natural";
+import { searchNames } from "../content/view";
+import { bindPicker } from "../picker";
+import { applyAppearance } from "../sdk/skin";
+import { schools, spellFacts, spellTerms } from "../sheet/spell-details";
+import { say } from "../ux/settings";
 
 type Variant = {name:string; prep:Preparation; count:number; allowed:boolean};
 const metaName = (key: Meta) => ({
@@ -48,10 +53,47 @@ function variantFields(entries: Variant[], capacity: number) {
   const attrs=fieldAttributes();
   return `<details${entries.some(e => e.count) ? " open" : ""}><summary>${cn() ? "超魔预备" : "Metamagic preparation"}</summary>
     <p>${cn() ? "与普通法术共用本环通用位；不能使用专用位。" : "Shares this level’s ordinary capacity; restricted slots cannot be used."}</p>` +
-    entries.map(({name,count,allowed,prep},i) => `<label ${attrs(prep.spell)}>${esc(name)}
+    entries.map(({name,count,allowed,prep},i) => `<label data-book-id="${esc(prep.spell)}" ${attrs(prep.spell)}>${esc(name)}
       ${allowed ? "" : `<small>${cn() ? "已不在法术书中，请清除此预备。" : "No longer in the spellbook; remove this preparation."}</small>`}
       <input type="number" name="meta${i}" ${attrs(prep.spell,true)} value="${count}" min="0" max="${allowed ? capacity : 0}" required></label>`).join("") +
     "</details>";
+}
+
+function dailyForm(title:string,body:string,row:Slot) {
+  const content=`<section data-book-setup class="reborn-battle">
+    <header><input type="search" data-book-query placeholder="${say("法术、别名、学派、描述符","Spell, alias, school, descriptor")}" maxlength="160">
+    <select data-book-school aria-label="${say("学派","School")}"><option value="">${say("全部学派","All schools")}</option>
+      ${Object.entries(schools).map(([key,name])=>`<option value="${key}">${say(name,key)}</option>`).join("")}</select>
+    <label><input type="checkbox" data-book-known>${say("仅书内","In book")}</label><output></output></header>
+    <div data-book-options>${body}</div></section>`;
+  return foundry.applications.api.DialogV2.input({window:{title},content,rejectClose:false,
+    ok:{label:game.user.isGM?tr("save"):tr("close")},render:(_,dialog)=>{
+      const root=dialog.element.querySelector<HTMLElement>("[data-book-setup]")!;
+      applyAppearance(dialog.element);
+      const query=root.querySelector<HTMLInputElement>("[data-book-query]")!;
+      const school=root.querySelector<HTMLSelectElement>("[data-book-school]")!;
+      const known=root.querySelector<HTMLInputElement>("[data-book-known]")!;
+      const special=root.querySelector<HTMLSelectElement>('[name="special"]');
+      if (special) bindPicker(special,undefined,label("restricted"));
+      const rows=[...root.querySelectorAll<HTMLElement>("[data-book-id]")].flatMap(node=>{
+        const s=byId.get(node.dataset.bookId!);
+        return s?[{node,s,terms:spellTerms(s),group:spellFacts(s).school}]:[];
+      });
+      const present=new Set([...row.known??[],...row.prepared,row.special,...row.metamagic?.map(m=>m.spell)??[]]);
+      function update() {
+        const match=searchNames(query.value);
+        let count=0;
+        for (const {node,s,terms,group} of rows) {
+          // Keep filtered inputs successful so saving never drops another preparation.
+          node.hidden=!!school.value && group!==school.value || known.checked && !present.has(s.id) ||
+            !match([...terms,node.textContent??""]);
+          if (!node.hidden) count++;
+        }
+        root.querySelector("output")!.textContent=`${count} / ${rows.length}`;
+      }
+      query.addEventListener("input",update);known.addEventListener("change",update);school.addEventListener("change",update);
+      update();query.focus();
+    }});
 }
 
 function fieldAttributes() {
@@ -96,19 +138,20 @@ export function canReprepare(actor:foundry.documents.Actor,key:string,row:Slot) 
 export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelection) {
   if (!actor.isOwner) throw new Error("Permission changed");
   sheet?.verify();
-  const offeredBooks=()=>classes.filter(b=>!sheet || !decision()({contentId:`class-${b}`}).reason);
+  const offeredBooks=()=>classes.filter(b=>!decision()({contentId:`class-${b}`}).reason);
   const selection = sheet?.book && sheet.level!==undefined ? sheet : await input(`${actor.name} · ${tr("book")}`,
     `<select name="book">${offeredBooks().sort(naturalName).map(b => `<option value="${b}">${tr(b)}</option>`).join("")}</select>
     <label>${tr("level")}<input type="number" min="0" max="9" name="level" value="1" required></label>`);
   if (!selection) return;
   sheet?.verify();
-  const book = selection.book;
+  const selected = selection.book;
   const level = Number(selection.level);
-  if (!isBook(book) || !offeredBooks().includes(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
+  if (!isBook(selected) || !offeredBooks().includes(selected) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
+  const book:Book=selected;
   const choices=()=>{
     const check=decision();
-    return liveSpells({includeRestricted:!sheet}).filter(s=>s.bindings.some(b=>b.book===book && b.level===level) &&
-      (!sheet || !check({contentId:s.id}).reason)).sort((a,b)=>naturalName(a.name,b.name));
+    return liveSpells().filter(s=>s.bindings.some(b=>b.book===book && b.level===level) &&
+      !check({contentId:s.id}).reason).sort((a,b)=>naturalName(a.name,b.name));
   };
   const list=choices();
   const key = slotKey(book,level);
@@ -126,14 +169,16 @@ export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelec
   const attrs=fieldAttributes();
   async function authorize(next:Slot,save:(options:Approval)=>Promise<void>) {
     const current=choices();
-    if (current.length!==list.length || current.some((s,i)=>s!==list[i])) throw new Error("Conflict");
+    if (!offeredBooks().includes(book) || current.length!==list.length || current.some((s,i)=>s!==list[i]) ||
+        next.metamagic?.some(p=>decision()({contentId:p.spell}).reason || !liveSpells().includes(byId.get(p.spell)!)))
+      throw new Error("Conflict");
     sheet?.verify();
     return authorizePreparation(actor,key,row,next,save);
   }
   const free = spontaneous(book);
   const permitted=decision();
-  const entries = variants(actor,row,book,level).filter(e=>!sheet || !permitted({contentId:e.prep.spell}).reason);
-  if (sheet && row.metamagic?.some(p=>!entries.some(e=>e.prep.spell===p.spell && sameMeta(e.prep.meta,p.meta))))
+  const entries = variants(actor,row,book,level).filter(e=>!permitted({contentId:e.prep.spell}).reason);
+  if (row.metamagic?.some(p=>!entries.some(e=>e.prep.spell===p.spell && sameMeta(e.prep.meta,p.meta))))
     return ui.notifications.warn(label("spellList"));
   if (actor.system.build) {
     const expected = stamp(actor);
@@ -141,17 +186,17 @@ export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelec
     if (!rule.unlocked) return ui.notifications.warn(label("locked"));
     const learns = free || book==="wizard";
     const known = row.known ?? [];
-    const form = await input(`${tr(book)} · ${level}`,
+    const form = await dailyForm(`${tr(book)} · ${level}`,
       `${retained}<strong>CL ${rule.cl} · DC ${rule.dc} · ${label(rule.ability)} · ${tr("capacity")} ${rule.capacity}
        · ${tr("spent")} ${level ? row.spent.length : 0}</strong>
        <p>${free ? `${label("known")} ≤ ${rule.limit}` : label("prepare")}</p>`+
       (rule.restricted && !priorSpecial ? `<label>${label("restricted")}<select name="special"><option value="">—</option>`+
         list.map(s=>`<option value="${s.id}" ${attrs(s.id,true)} ${s.id===row.special?"selected":""}>${esc(text(s).name)}</option>`).join("")+
         `</select></label>` : "")+
-      list.map(s=>`<label ${attrs(s.id)}>${esc(text(s).name)}
+      list.map(s=>`<label data-book-id="${esc(s.id)}" ${attrs(s.id)}>${esc(text(s).name)}
         ${learns ? `<input ${attrs(s.id,true)} type="checkbox" name="learn${s.docId}" ${known.includes(s.id)?"checked":""}>${label("known")}` : ""}
         ${free ? "" : `<input ${attrs(s.id,true)} type="number" name="n${s.docId}" value="${row.prepared.filter(id=>id===s.id).length}" min="0" max="${rule.capacity}" required>`}
-        </label>`).join("")+variantFields(entries,rule.capacity),game.user.isGM ? tr("save") : tr("close"));
+        </label>`).join("")+variantFields(entries,rule.capacity),row);
     if (!form || !game.user.isGM) return;
     if (level && row.spent.length) return ui.notifications.warn(label("restFirst"));
     const learned = priorKnown.concat(list.filter(s=>learns && form[`learn${s.docId}`]===true).map(s=>s.id));
@@ -161,7 +206,7 @@ export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelec
       return Array<string>(count).fill(s.id);
     }));
     const special = priorSpecial || (rule.restricted && form.special ? String(form.special) : "");
-    if (sheet && special && !priorSpecial && !offered.has(special)) throw new Error("Invalid preparation");
+    if (special && !priorSpecial && !offered.has(special)) throw new Error("Invalid preparation");
     let metamagic: Preparation[] | undefined;
     try {
       validateList(book,level,rule.capacity,rule.limit,learned,prepared,"review");
@@ -183,7 +228,7 @@ export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelec
     });
     return;
   }
-  const data = await input(`${tr(book)} · ${level}`,
+  const data = await dailyForm(`${tr(book)} · ${level}`,
     `${retained}<p>${tr(free ? "spontaneous" : "prepare")} · ${tr("spent")} ${level ? row.spent.length : 0}</p>
     <label>${tr("capacity")}<input name="capacity" type="number" min="0" max="99" required value="${row.capacity}"></label>` +
     (free && list.length ? `<p>${cn() ? "勾选已知法术以明确书目；未设置书目时，普通施法不受书目限制，但不能超魔。" :
@@ -191,12 +236,12 @@ export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelec
     list.map(s => {
       const n = row.prepared.filter(id => id === s.id).length;
       const used = row.spent.filter(x => x.spell === s.id && x.meta === undefined).length;
-      return `<label ${attrs(s.id)}>${esc(text(s).name)} · ${tr("spent")} ${level ? used : 0}
+      return `<label data-book-id="${esc(s.id)}" ${attrs(s.id)}>${esc(text(s).name)} · ${tr("spent")} ${level ? used : 0}
         ${free ? `<input ${attrs(s.id,true)} type="checkbox" name="learn${s.docId}" ${row.known?.includes(s.id) ? "checked" : ""}>${label("known")}` :
           `<input ${attrs(s.id,true)} type="number" name="${s.id}" value="${n}" min="0" max="99" required>`}</label>`;
     }).join("") + variantFields(entries,99) +
     (level && row.spent.length ? `<label><input type="checkbox" name="reset">${tr("reset")}</label>` : ""),
-    game.user.isGM ? tr("save") : tr("close"));
+    row);
   if (!data || !game.user.isGM) return;
   checkGM();
   if (level && row.spent.length && (!data.reset || !await confirm(tr("reset"),tr("resetHint")))) return;

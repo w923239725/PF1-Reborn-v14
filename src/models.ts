@@ -276,6 +276,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
   static override defineSchema() {
     return {
       ...provenance(),
+      details:optional(),
       identified:new foundry.data.fields.BooleanField({initial:true}),
       unidentifiedName:new foundry.data.fields.StringField({required:false,initial:""}),
       identifyDC:optionalScore(),
@@ -304,6 +305,7 @@ export class SpellData extends foundry.abstract.TypeDataModel {
     const { StringField } = foundry.data.fields;
     return {
       ...provenance(),
+      details:optional(),
       contentId: new StringField({ required: true, initial: "" }),house:house(),
       enabled:new foundry.data.fields.BooleanField({initial:true}),
       featureKind:new StringField({required:true,initial:""}),

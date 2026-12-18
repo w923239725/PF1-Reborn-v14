@@ -3,6 +3,7 @@ import { report } from "../lab/authority";
 import { pending } from "../lab/battle-state";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
+import { filterChoices } from "../picker";
 import {
   ages, alignments, armor, languageView, languages, lowLight, maneuverability, profileFields, profileKeys,
   profileLabel, profileSchema, profileView, rangedSenses, senseFlags, speeds, splitTags, weapons, type Label
@@ -120,6 +121,7 @@ function choices<K extends string>(parent:HTMLElement,rows:Record<K,Label>,selec
     return {key,field};
   });
   const more = area(parent,say("自定义（逗号或换行分隔）","Custom (commas or new lines)"),custom.join("\n"));
+  filterChoices(parent,boxes.map(({key,field})=>({field,row:{id:key,label:profileLabel(rows[key]),aliases:[key,rows[key].cn,rows[key].en]}})),more);
   return () => ({
     selected:boxes.filter(b=>b.field.checked && !b.field.disabled).map(b=>b.key), custom:splitTags(more.value)
   });
@@ -187,6 +189,9 @@ function editor(root:HTMLElement,view:ReturnType<typeof profileView>) {
   const ranges = profileKeys(rangedSenses).map(k=>({k,field:input(senses,profileLabel(rangedSenses[k]),p.senses[k])}));
   const flags = profileKeys(senseFlags).map(k=>({k,field:check(senses,profileLabel(senseFlags[k]),p.senses[k])}));
   const other = area(senses,say("自定义感官（逗号或换行分隔）","Other senses (commas or new lines)"),p.senses.custom.join("\n"));
+  const senseLabels={...rangedSenses,...senseFlags,lowLight};
+  filterChoices(senses,[...ranges,...flags,{k:"lowLight" as const,field:low}].map(({k,field})=>
+    ({field,row:{id:k,label:profileLabel(senseLabels[k]),aliases:[k,senseLabels[k].cn,senseLabels[k].en]}})),other);
   const history = section(root,say("背景与笔记（角色资料，勿填秘密）","Biography & notes (actor data; not private)"));
   const biography = area(history,say("背景","Biography"),view.biography,6);
   const notes = area(history,say("笔记","Notes"),view.notes,6);

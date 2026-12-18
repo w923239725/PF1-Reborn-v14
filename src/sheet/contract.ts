@@ -8,6 +8,7 @@ export interface Cell {
   detail?:string;
   image?:string;
   run?:Run;
+  quick?:Run;
   active?:boolean;
   disabled?:boolean;
   input?:"number"|"text"|"notes"|"select";

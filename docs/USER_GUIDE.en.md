@@ -359,6 +359,16 @@ Want a Core-Rulebook-only campaign or to ban *Leadership* with a visible house-r
 
 ## 8. Languages, global search and character spell library
 
+### Find, create and edit (1.5.12)
+
+Choose **Create hero** in Actors or **Level up** on a built character. Search races, classes, feats and paths with mixed terms such as `矮 dwarf`. Hover for sources, then use the arrow keys and Enter. ✓, ✗ and ? indicate met, missing or reviewable prerequisites; world restrictions still apply. Add a Craft or other specialty in the skill table, then use `+` and `−`. The class skill bonus starts at rank one. Alternative favored class rewards record the selection and count; the GM resolves targets and fractional benefits.
+
+Choose **+ Add item** on Inventory or a group. Add a library entry, customize a base (name, material, enhancement and notes), or start a blank item by category. Set quantity and destination first. Verify splits, gifts and coin exchanges before accepting. A request does not transfer goods. If placement fails after acquisition, move the existing item instead of adding it again.
+
+Click an item name. **Details** edits this copy; **Changes** takes a target, type, formula and reason. **Actions** can store several alternatives; the star marks the active one. Save and reopen to check. Player edits go to the designated GM. Source identity, concealed names, device charges and ledger records are not editable here. Reference notes and custom spell rulings do not replace the rules catalog.
+
+Equip a weapon and find it under **Combat → Add attack**. Click for a per-hit preview or Shift-click to use current settings. Exploration tests do not settle damage. In combat, confirm a stance, grip or ammunition change separately before attacking. Add or prepare spells by circle and add features or buffs from their groups. Preset buffs follow world time; restart expired effects and do not enter the same modifier twice.
+
 PF1 Reborn ships with built-in English & Chinese UI plus a **native multi-language integrator** — no external Babele module required:
 
 1. **Choose Per-Client Content Language (Each Player & GM)**:

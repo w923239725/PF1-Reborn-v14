@@ -4,6 +4,12 @@
 
 Use a [content pack](#content) for searchable entries, an archetype or option pool to extend an existing class, and the example below for a palette or sheet annotation. **Finding a catalog card does not imply rules automation.**
 
+### Search and item sheet compatibility (1.5.12)
+
+Register public names, aliases, categories and sources through content packs. Do not depend on select DOM: a search button can replace a long list. Filter by viewer permissions before indexing aliases, sources or previews.
+
+Optional `system.details` holds local edits, not a new module registration API. Each of up to 32 `changes` has an allowed target, condition and type. Use integers, parentheses, arithmetic, `min`, `max`, `ceil`, `floor`, `@item.level` and known class levels such as `@classes.fighter.level`. Example: `min(5, floor(@item.level / 3) + 1)`. Expressions are limited to 160 characters and results to magnitude 999. No scripts, macros or dice expressions. Up to 12 `actions` can be stored; only a compatible selected template feeds the existing action service. Do not write GM journals, sealed goods, provenance or approval flags directly.
+
 <a id="example"></a>
 ## 1. Install and remove a minimal mod
 

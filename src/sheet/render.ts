@@ -23,14 +23,14 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
     parent.append(child);
     return child;
   }
-  function button(parent:HTMLElement,value:string,action:()=>unknown) {
+  function button(parent:HTMLElement,value:string,action:()=>unknown,quick?:()=>unknown) {
     const node=el(parent,"button",value);
     node.type="button";
     node.addEventListener("click",event=>{
       event.preventDefault();event.stopPropagation();
       if (node.disabled || !node.isConnected) return;
       node.disabled=true;
-      void Promise.resolve().then(action).catch(report).finally(()=>{node.disabled=false;});
+      void Promise.resolve().then(event.shiftKey && quick?quick:action).catch(report).finally(()=>{node.disabled=false;});
     });
     return node;
   }
@@ -105,7 +105,7 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
     if (c.tone) box.dataset.tone=c.tone;
     if (c.input) input(box,c,name,path);
     else {
-      const out=c.run || c.disabled?button(box,c.text,()=>c.run?.()):el(box,"strong",c.text);
+      const out=c.run || c.disabled?button(box,c.text,()=>c.run?.(),c.quick):el(box,"strong",c.text);
       if (out.tagName==="BUTTON") {
         (out as HTMLButtonElement).disabled=!!c.disabled || !c.run;
         out.setAttribute("aria-label",`${name} · ${c.text}`);

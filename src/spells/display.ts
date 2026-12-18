@@ -17,9 +17,10 @@ export function text(s: SpellDefinition, cn?:boolean) {
   };
 }
 
-export function input(title: string, content: string, label = tr("next")) {
+export function input(title: string, content: string, label = tr("next"),render?:(root:HTMLElement)=>void) {
   return foundry.applications.api.DialogV2.input({
-    window: {title}, content: `<div class="reborn-battle">${content}</div>`, rejectClose: false, ok: {label}
+    window: {title}, content: `<div class="reborn-battle">${content}</div>`, rejectClose: false, ok: {label},
+    ...(render && {render:(_event:Event,dialog:{element:HTMLElement})=>render(dialog.element)})
   });
 }
 

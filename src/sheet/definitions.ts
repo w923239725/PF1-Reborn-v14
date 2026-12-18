@@ -46,12 +46,13 @@ export const characterDefs:WidgetDef[]=[
   {id:"features-grouped",cn:"能力与专长",en:"Features & feats",fields:[
     ["quota","升级专长配额","Advancement feat slots"],["advance","升级","Advance"]
   ],columns:[
-    ["name","名称","Name"],["source","来源","Source"],["action","动作","Action"],["uses","可用次数","Uses"],
+    ["name","名称","Name"],["source","来源","Source"],["action","动作","Action"],["uses","剩余","Remaining"],
+    ["maximum","上限","Maximum"],["trigger","触发","Trigger"],
     ["spend","消耗","Spend"],["undo","撤回","Undo"]
   ],tools:[["add","添加","Add"]]},
   {id:"skills-table",cn:"技能与分支",en:"Skills & specialties",fields:[
     ["budget","技能点","Skill ranks"],["craft","工艺","Craft"],["perform","表演","Perform"],["profession","专业","Profession"],
-    ["artistry","技艺","Artistry"],["lore","学识","Lore"],["hint","说明","Notes"]
+    ["artistry","技艺","Artistry"],["lore","学识","Lore"],["hint","说明","Notes"],["addSkill","自定义技能","Custom skill"]
   ],columns:[
     ["name","技能","Skill"],["roll","检定","Roll"],["total","总值","Total"],["rank","阶数","Ranks"],["classSkill","本职","Class"],
     ["acp","减值","ACP"],["trained","受训","RT"],["ability","属性","Ability"],["modifier","调整","Modifier"],["misc","杂项","Misc"]

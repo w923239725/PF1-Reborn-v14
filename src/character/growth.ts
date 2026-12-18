@@ -4,6 +4,7 @@ import { confirm, esc, tr } from "../spells/display";
 import { catalogById } from "../content/catalog";
 import { specialties } from "../content/character";
 import { growthLabel, skillLabel } from "../content/view";
+import { applyAppearance } from "../sdk/skin";
 import { cn, label as t, type Actor } from "./actor";
 import { abilities, allowance, dice, featSlots, type Build, type Derived, type Level } from "./rules";
 import { branchSkill, buildSkills, hasBranch, isGroup } from "./branches";
@@ -11,8 +12,9 @@ import { branchButtons, pickBranch } from "./branches-ui";
 import type { Skill } from "./skills";
 
 export const say=(zh:string,en:string)=>cn()?zh:en;
-export const writerHint=()=>game.user.isGM?say("仅指定且在线的 GM 可写入；向导中的选择直到确认才保存。",
+export const writerHint=(upgrade=false)=>game.user.isGM?say("仅指定且在线的 GM 可写入；向导中的选择直到确认才保存。",
   "Only the online designated GM can write. Choices here are not saved until confirmed."):
+  upgrade?say("提交升级草稿供指定 GM 核验；批准前不修改角色。","Submit a level-up draft for the designated GM. Your character stays unchanged until approval."):
   say("确认后发送给在线指定 GM 核验。合规建卡默认自动分配给你；特批或开启手审时须等 GM 确认。",
     "Submit to the designated online GM. Valid heroes are assigned to you automatically unless an exception or manual review is required.");
 const steps=()=>[say("角色与职业","Hero & class"),say("生命值与属性","HP & abilities"),say("技能","Skills"),
@@ -28,32 +30,59 @@ export function stage(n:number,body:string) {
   return `<section data-growth-stage="${n}"${n?" hidden":""}><h3>${heading(n)}</h3>${body}</section>`;
 }
 
+const signed=(n:number)=>`${n>=0?"+":""}${n}`;
+export function skillParts(hero:Derived,skill:Derived["ranks"][number]) {
+  const bonus=skill.classSkill && skill.rank>0?3:0,ability=hero.mods[skill.ability],acp=-(hero.enc.penalty*skill.penalty)||0;
+  return {bonus,ability,acp,misc:skill.total-skill.rank-bonus-ability-acp,total:skill.total};
+}
+
 function skillRow(build:Build,job:Level["job"],s:Skill,branch?:string) {
   const old=build.steps.reduce((sum,step)=>sum+(step.ranks[s.id]??0),0);
   const classSkill=s.classes.includes(job) || build.steps.some(step=>s.classes.includes(step.job));
   const name=esc(skillLabel(s)),id=esc(s.id);
-  return `<label class="growth-skill" data-growth-skill="${id}" data-class-skill="${classSkill}" data-prior-rank="${old}">
-    <span class="growth-skill-name" title="${name}">${name}</span><span>${classSkill?"★":""}</span><span>${old}</span>
-    <input type="number" name="r${id}" value="0" min="0" max="${build.steps.length+1-old}" step="1"
+  return `<tr data-growth-skill="${id}" data-class-skill="${classSkill}" data-prior-rank="${old}">
+    <th scope="row">${name}${branch?` <button type="button" data-remove-branch aria-label="${say("移除","Remove")} ${name}">×</button>`:""}</th>
+    <td>${classSkill?"★ ":""}<span data-part="bonus"></span></td><td>${s.trained?"RT":"—"}</td>
+    <td>${esc(t(s.ability))} <span data-part="ability"></span></td><td data-part="acp"></td><td data-part="misc"></td>
+    <td>${old}</td><td><div class="growth-adjust">
+    <button type="button" data-rank-delta="-1" aria-label="${name} −">−</button>
+    <input type="number" name="r${id}" value="0" min="0" max="${build.steps.length+1-old}" step="1" required
       aria-label="${name} · ${say("新增阶数","Added ranks")}">${branch?
-      `<input type="hidden" name="branch:${id}" value="${esc(branch)}">`:""}</label>`;
+      `<input type="hidden" name="branch:${id}" value="${esc(branch)}">`:""}
+    <button type="button" data-rank-delta="1" aria-label="${name} +">+</button></div></td><td data-part="total"></td></tr>`;
 }
 
 export function skillsForm(build:Build,job:Level["job"]) {
   const rows=buildSkills(build.steps).filter(s=>!isGroup(s.id) || build.steps.some(step=>hasBranch(step,s.id)))
     .map(s=>skillRow(build,job,s));
-  return `<p>${say("技能名 · ★ 本职 · 原有阶数 · 本级新增。各技能上限等于角色等级。",
-    "Skill name · ★ class skill · prior ranks · ranks to add. Each skill is capped at character level.")}</p>
+  return `<p>${say("★ 本职有阶 +3；RT 仅受训；ACP 护甲检定罚值。只分配本级新增，阶数上限为角色等级。",
+    "★ Ranked class skill +3 · RT requires training · ACP armor check penalty. Add only new ranks; capped at character level.")}</p>
     <div class="reborn-actions" data-growth-branches>${branchButtons()}</div>
     <div class="growth-skill-bar"><strong data-growth-budget aria-live="polite"></strong>
       <label><input type="checkbox" data-growth-class-only>${say("仅本职","Class skills only")}</label>
       <label><input type="checkbox" data-growth-ranked-only>${say("已点（含旧阶数）","Ranked (incl. prior ranks)")}</label>
-    </div><div class="growth-skill-table">${rows.join("")}</div>`;
+    </div><div class="growth-table-scroll"><table class="growth-skill-table"><thead><tr>
+      ${[say("技能","Skill"),say("本职","Class"),"RT",say("属性","Ability"),"ACP",say("杂项","Misc"),say("原阶","Prior"),
+        say("新增","Add"),say("总值","Total")].map(key=>`<th scope="col">${key}</th>`).join("")}
+    </tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
 export function bindBranches(root:HTMLElement,build:Build,job:Level["job"],actor?:Actor) {
-  const table=root.querySelector<HTMLElement>(".growth-skill-table");
+  const table=root.querySelector<HTMLElement>(".growth-skill-table tbody");
   if (!table) return;
+  table.addEventListener("click",event=>{
+    const button=(event.target as Element).closest<HTMLButtonElement>("[data-rank-delta],[data-remove-branch]");
+    const row=button?.closest<HTMLElement>("[data-growth-skill]");
+    if (!button || button.disabled || !row) return;
+    const field=row.querySelector<HTMLInputElement>('input[type="number"]')!;
+    if (button.hasAttribute("data-remove-branch")) {
+      row.remove();
+      table.dispatchEvent(new Event("change",{bubbles:true}));
+      return;
+    }
+    if (button.dataset.rankDelta==="1") field.stepUp();else field.stepDown();
+    field.dispatchEvent(new Event("change",{bubbles:true}));
+  });
   for (const button of root.querySelectorAll<HTMLButtonElement>("[data-growth-branch]")) {
     button.onclick=async()=>{
       const group=button.dataset.growthBranch!;
@@ -77,7 +106,8 @@ export function bindBranches(root:HTMLElement,build:Build,job:Level["job"],actor
   }
 }
 
-export function refreshSkills(root:HTMLElement,cap:number) {
+export function refreshSkills(root:HTMLElement,cap:number,hero:Derived) {
+  const ranks=new Map(hero.ranks.map(s=>[s.id,s]));
   const budget=root.querySelector<HTMLElement>("[data-growth-budget]")!;
   const classOnly=root.querySelector<HTMLInputElement>("[data-growth-class-only]")!.checked;
   const rankedOnly=root.querySelector<HTMLInputElement>("[data-growth-ranked-only]")!.checked;
@@ -88,6 +118,15 @@ export function refreshSkills(root:HTMLElement,cap:number) {
     row.hidden=(classOnly && row.dataset.classSkill!=="true") ||
       (rankedOnly && !rank && !Number(row.dataset.priorRank) && field.validity.valid);
     row.dataset.invalid=String(!field.validity.valid);
+    const skill=ranks.get(row.dataset.growthSkill!);
+    if (skill) {
+      const parts=skillParts(hero,skill);
+      for (const [part,value] of Object.entries(parts)) {
+        row.querySelector<HTMLElement>(`[data-part="${part}"]`)!.textContent=part==="bonus" && !value?"—":signed(value);
+      }
+    }
+    for (const button of row.querySelectorAll<HTMLButtonElement>("[data-rank-delta]"))
+      button.disabled=button.dataset.rankDelta==="1"?rank>=Number(field.max):rank<=0;
     invalid ||= !field.validity.valid;
     used+=rank;
   }
@@ -99,7 +138,6 @@ export function refreshSkills(root:HTMLElement,cap:number) {
 export const advancementMax=(hero:Derived,combatDrain:number)=>Math.max(1,hero.values.hp-5*combatDrain);
 
 export function refreshSummary(root:HTMLElement,build:Build,step:Level,before:Derived,after:Derived,con:number,pendingDie=false,combatDrain=0) {
-  const signed=(n:number)=>`${n>=0?"+":""}${n}`;
   const rank=after.levels[step.job], total=after.level;
   const feats=featSlots(build,step.job,step.specializations);
   const bonus=Number(feats.fighter)+Number(step.choice==="combatTrick" && after.features.includes("combatTrick"));
@@ -135,20 +173,20 @@ export function refreshSummary(root:HTMLElement,build:Build,step:Level,before:De
 
 export async function openGrowth(title:string,identity:string,mount:(root:HTMLElement,dirty:()=>void)=> {
   prepare:()=>boolean; refresh:(page:number,force?:boolean)=>void; save:()=>Promise<boolean>;
-}) {
+},upgrade=false) {
   const dialog=new foundry.applications.api.DialogV2({
     classes:["pf1-reborn-growth-window"],modal:false,window:{title,resizable:true},
     position:{width:Math.min(1100,Math.floor(window.innerWidth*.96))},
     content:`<div class="pf1-reborn-growth" data-reborn-growth>
       <aside data-growth-summary></aside><div class="growth-main">
-        <p class="growth-authority">${writerHint()}</p>
+        <p class="growth-authority">${writerHint(upgrade)}</p>
         <nav class="growth-steps" aria-label="${say("成长步骤","Advancement steps")}">${steps().map((name,i)=>
           `<button type="button" data-growth-go="${i}">${i?`${i} · `:""}${name}</button>`).join("")}</nav>
         <div class="growth-scroll" data-growth-scroll>${stage(0,identity)}<div data-growth-body></div></div>
         <p role="status" data-growth-message hidden></p>
         <div class="growth-actions"><button type="button" data-growth-prev>${say("上一步","Back")}</button>
           <button type="button" data-growth-next>${tr("next")}</button>
-          <button type="button" data-growth-save>${say("检查并保存","Review & save")}</button></div>
+          <button type="button" data-growth-save>${game.user.isGM?say("检查并保存","Review & save"):say("检查并提交","Review & submit")}</button></div>
       </div></div>`,
     buttons:[{action:"growth-cancel",label:say("取消","Cancel"),type:"button"}]
   });
@@ -169,6 +207,7 @@ export async function openGrowth(title:string,identity:string,mount:(root:HTMLEl
   try {
     await dialog.render({force:true});
     const root=dialog.element.querySelector<HTMLElement>("[data-reborn-growth]")!;
+    applyAppearance(root);
     const doc=root.ownerDocument, href="systems/pf1-reborn/growth.css";
     if (!doc.head.querySelector(`link[href="${href}"]`)) {
       const link=doc.createElement("link");

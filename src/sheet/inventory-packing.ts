@@ -14,10 +14,20 @@ const dimensional=new Map([
   ["magic-bag-of-holding-type-i",250],["magic-bag-of-holding-type-ii",500],
   ["magic-bag-of-holding-type-iii",1000],["magic-bag-of-holding-type-iv",1500],["magic-handy-haversack",120]
 ]);
+export function containerCapacity(key:string) {
+  return bags.has(key)?Infinity:dimensional.get(key);
+}
 export function capacity(item:Item) {
   if (sealedLocaleItem(item) || item.system.kind!=="gear") return;
-  const key=item.system.contentId??"";
-  return bags.has(key)?Infinity:dimensional.get(key);
+  const d=item.system.details;
+  if (d?.category==="container" && d.capacity!=null && Number.isFinite(d.capacity) && d.capacity>=0) return d.capacity;
+  return containerCapacity(item.system.contentId??"")??(d?.category==="container"?Infinity:undefined);
+}
+function percent(item:Item) {
+  if (capacity(item)==null) return 100;
+  const n=item.system.details?.weightPercent;
+  if (n!=null && Number.isInteger(n) && n>=0 && n<=100) return n;
+  return dimensional.has(item.system.contentId??"")?0:100;
 }
 
 // The flag stores only embedded IDs. Never accept weights, exemptions or content identities from it.
@@ -47,7 +57,7 @@ export function packing(items:readonly Item[],raw:unknown) {
   for (const id of parents.keys()) {
     let key:string|undefined=id,depth=0,magic=0;
     while (key) {
-      if (Number.isFinite(capacity(index.get(key)!))) magic++;
+      if (percent(index.get(key)!)<100) magic++;
       if (++depth>9 || magic>1) {
         parents.clear();
         break;
@@ -63,13 +73,17 @@ export function packing(items:readonly Item[],raw:unknown) {
     children.set(parent,list);
   }
   const branch=(item:Item):Item[]=>[item,...(children.get(item.id)??[]).flatMap(branch)];
+  const weights=new Map<string,number>();
   for (const id of children.keys()) {
     const bag=index.get(id)!,limit=capacity(bag)!;
-    if (!Number.isFinite(limit)) continue;
+    const rate=percent(bag);
     const contents=branch(bag).slice(1);
     const weight=contents.reduce((n,i)=>n+Math.round(i.system.weight*100)*i.system.quantity,0);
-    if (weight<=limit*100) for (const i of contents) weightless.add(i.id);
-    else overloaded.add(id);
+    if (weight>limit*100) overloaded.add(id);
+    else if (rate<100) for (const i of contents) {
+      weights.set(i.id,Math.round(i.system.weight*rate)/100);
+      if (rate===0) weightless.add(i.id);
+    }
   }
-  return {parents,children,branch,weightless,overloaded};
+  return {parents,children,branch,weights,weightless,overloaded};
 }

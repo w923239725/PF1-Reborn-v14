@@ -35,9 +35,14 @@ export function gearGroup(subtype?:string,category?:string,recipe?:string):GearG
   return gearGroups.find(k=>k===subtype)??gearGroups.find(k=>k===recipe)??"supply";
 }
 
-export type IndexData={contentId?:string;featureKind?:unknown;kind?:string;product?:{recipe?:{kind?:string}}|null};
+export type IndexData={contentId?:string;featureKind?:unknown;kind?:string;product?:{recipe?:{kind?:string}}|null;
+  details?:{category?:string}|null};
 export function itemGroup(type:string,system:IndexData|undefined,spec?:Extension,subtype?:string,category?:string) {
-  if (type==="gear") return gearGroup(subtype??system?.kind,category,system?.product?.recipe?.kind);
+  if (type==="gear") {
+    const custom=system?.details?.category;
+    if (custom==="container" || custom==="loot") return "supply";
+    return gearGroup(custom??subtype??system?.kind,category,system?.product?.recipe?.kind);
+  }
   return featureType(type,system?.featureKind,spec);
 }
 

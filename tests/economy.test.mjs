@@ -15,9 +15,9 @@ const id=n=>String(n).padStart(16,"0");
 const copy=structuredClone;
 it("accepts only empty new item fields when checking older receipts",()=>{
   const prior={name:"Bag",img:"bag",system:{quantity:1}};
-  const current={...prior,system:{quantity:1,contentId:"",summary:"",technique:null}};
+  const current={...prior,system:{quantity:1,contentId:"",summary:"",technique:null,details:null}};
   expect(sameGoods(prior,current)).toBe(true);
-  for(const patch of [{quantity:2},{contentId:"gear-backpack"},{summary:"edited"},{technique:{dc:10}}]){
+  for(const patch of [{quantity:2},{contentId:"gear-backpack"},{summary:"edited"},{technique:{dc:10}},{details:{category:"weapon"}}]){
     expect(sameGoods(prior,{...current,system:{...current.system,...patch}})).toBe(false);
   }
 });
@@ -170,6 +170,18 @@ it("checks authorship, current ownership, updated stock and disabled writer at c
   pack.ownership.PLAYER="OBSERVER";
   await expect(ledger()).rejects.toThrow("Unavailable");
   expect(balances()).toEqual(before);
+});
+
+it("keeps GM journal updates local and fetches the server image on writer handoff",async()=>{
+  const {buyer,other,doc,pack}=fixture();
+  await commit("trade",undefined,()=>pay(buyer,other,1));
+  expect(doc.update.mock.calls.length).toBeGreaterThan(1);
+  for (const [,options] of doc.update.mock.calls) expect(options).toMatchObject({broadcast:false});
+  const server=await ledger();
+  invalidateHandoff();
+  pack.getDocuments=vi.fn(async()=>[{getFlag:()=>server}]);
+  expect(await ledger()).toEqual(server);
+  expect(pack.getDocuments).toHaveBeenCalledOnce();
 });
 
 it("refuses concurrent reads during a write and keeps edits blocked after a lost acknowledgement",async()=>{

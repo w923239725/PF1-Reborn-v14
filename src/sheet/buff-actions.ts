@@ -1,32 +1,38 @@
 import { z } from "zod";
 import { activeRules, guard, stamp, type Actor } from "../character/actor";
+import { traits } from "../content/character";
+import { itemView } from "../content/view";
 import { healthState } from "../depth/health";
 import { image } from "../depth/receipt";
 import { fight } from "../depth/service";
 import { commit, commitInTurn } from "../economy/ledger";
 import { decision } from "../governance/policy";
+import { buffActive, buffSpells } from "../item/buff";
+import { itemDetails } from "../item/details";
 import { requireDirector, scope } from "../lab/authority";
 import { runCommand } from "../lab/battle";
 import { toggleCondition } from "../lab/actions";
-import { pending, statuses } from "../lab/battle-state";
+import { disabled, pending, statuses } from "../lab/battle-state";
 import { publicParticipant } from "../lab/private-events";
 import { LabError } from "../lab/settlement";
 import { digest } from "../lab/stamp";
 import { activeTurn, turnWrite } from "../lab/turn";
 import { disclosed } from "../library";
 import { conditions, type Condition } from "../rules/encounter";
-import { confirm } from "../spells/display";
+import { confirm, esc } from "../spells/display";
 import { liveGrants, passiveConditions } from "../spells/effects";
 import { timers } from "../time/effects";
-import { playMode } from "../ux/exploration";
+import { canExploreAction, playMode } from "../ux/exploration";
 import { encounterEpoch, registerRequest, sendRequest, type Review } from "../ux/requests";
 import { say } from "../ux/settings";
 import { readable, type CombatState } from "./combat-state";
+import { buffEnd } from "./buff-duration";
 
 const id=z.string().regex(/^[A-Za-z0-9]{16}$/);
 const edit=z.discriminatedUnion("kind",[
   z.strictObject({kind:z.literal("condition"),key:z.enum(conditions)}),
-  z.strictObject({kind:z.literal("buff"),key:id})
+  z.strictObject({kind:z.literal("buff"),key:id}),
+  z.strictObject({kind:z.literal("feature"),key:id})
 ]);
 const request=z.strictObject({actor:id,edit,enabled:z.boolean(),revision:z.string().length(64)});
 type Request=z.infer<typeof request>;
@@ -46,7 +52,7 @@ export function conditionPolicy(a:Actor) {
 }
 function revision(a:Actor,choice:Request["edit"]) {
   const turn=playMode(a)==="turn"?activeTurn():null;
-  const item=choice.kind==="buff"?a.items.get(choice.key):undefined;
+  const item=choice.kind!=="condition"?a.items.get(choice.key):undefined;
   return digest([a.uuid,a._stats?.modifiedTime,encounterEpoch(),playMode(a),turn?.stamp,
     turn?.combat.getFlag(scope,"events"),game.time.worldTime,a.system.timed?.entries,
     item && [item.uuid,item.name,item._stats?.modifiedTime,item.system._source??item.system]]);
@@ -61,12 +67,29 @@ function read(row:Request,user:LabUser) {
   if (mode==="waiting" || mode==="turn" && (!battle || !turn || turn.actor!==a || turn.token!==battle.p.token ||
       !publicParticipant(battle.p) || !turn.token.object?.isVisible || pending(turn.combat))) throw new LabError("StaleTurn");
   const {key}=row.edit;
-  const item=row.edit.kind==="buff"?a.items.get(key):undefined;
+  const item=row.edit.kind!=="condition"?a.items.get(key):undefined;
   let name:string;
-  if (row.edit.kind==="buff") {
-    if (!item || item.type!=="buff" || !readable(a,item,user) || item.system.enabled!==!row.enabled ||
-        row.enabled && decision(undefined,undefined,user)(item.system).availability!=="allowed") throw conflict();
-    name=item.name;
+  if (row.edit.kind==="feature") {
+    if (!row.enabled || !item || !["feat","trait","race","class"].includes(item.type) ||
+        !readable(a,item,user) || item.system.enabled===false || item.system.technique || item.system.reserved ||
+        item.getFlag(scope,"locked") || traits(a).some(t=>t.item===item && !t.active) ||
+        decision(undefined,undefined,user)(item.system).reason || (battle?disabled(battle.c,battle.p):!canExploreAction(a)))
+      throw conflict();
+    const d=itemDetails(item),left=d.charges??d.maximum??0;
+    if (d.maximum && !left) throw new LabError("NoSlots");
+    const view=itemView(item);
+    const summary=[a.name,view.name,d.maximum?`${left} → ${left-1} / ${d.maximum}`:"∞",view.description,
+      ...d.changes?.map(c=>`${c.target} ${c.type} ${c.formula} (${c.when})`)??[],
+      say("仅记录使用，效果与动作手裁","Usage record only; adjudicate action and effects manually")].filter(Boolean).join(" · ");
+    return {a,item,turn,summary};
+  } else if (row.edit.kind==="buff") {
+    if (!item || item.type!=="buff" || !readable(a,item,user) || typeof item.system.enabled!=="boolean" ||
+        buffActive(item)===row.enabled) throw conflict();
+    const d=item.system.details,access=decision(undefined,undefined,user);
+    if (row.enabled && (access(item.system).availability!=="allowed" ||
+        d?.spell && (!buffSpells.has(d.spell) || access({contentId:d.spell}).availability!=="allowed"))) throw conflict();
+    name=[item.name,d?.spell,d?.level && `CL ${d.level}`,d?.duration,
+      ...d?.changes?.map(c=>`${c.target} ${c.type} ${c.formula}`)??[]].filter(Boolean).join(" · ");
   } else {
     const condition=row.edit.key;
     const active=battle?statuses(battle.c,battle.p.id):passiveConditions(a);
@@ -82,7 +105,7 @@ async function settle(data:unknown,review?:Review,verifySheet?:()=>void) {
   requireDirector();
   const row=request.parse(data),user=review?.user??game.user;
   const {a,item,turn,summary}=read(row,user),expected=stamp(a);
-  if (review && !await confirm(title(),`${user.name} · ${summary}`)) return;
+  if (review && !await confirm(row.edit.kind==="feature"?say("使用特性","Use feature"):title(),`${user.name} · ${summary}`)) return;
   const verify=()=>{
     requireDirector();
     verifySheet?.();
@@ -130,8 +153,26 @@ async function settle(data:unknown,review?:Review,verifySheet?:()=>void) {
       return runCommand(turn,row.enabled?"status":"clear",subject,[subject],choice.key,1);
     }
     if (!item) throw conflict();
-    const saved=await item.update({"system.enabled":row.enabled});
-    if (saved?.id!==item.id || a.items.get(item.id)!==item || item.parent!==a || item.system.enabled!==row.enabled)
+    if (choice.kind==="feature") {
+      const d=itemDetails(item);
+      if (d.maximum) {
+        const remaining=(d.charges??d.maximum)-1;
+        const saved=await item.update({"system.details.charges":remaining});
+        if (saved?.id!==item.id || a.items.get(item.id)!==item || item.parent!==a || item.system.details?.charges!==remaining)
+          throw new LabError("Uncertain");
+      }
+      if (!await foundry.documents.ChatMessage.create({content:`<p>${esc(summary)}</p>`,
+        whisper:[...new Set([user.id,game.user.id])],flags:{}})) throw new LabError("Uncertain");
+      return;
+    }
+    const patch:Record<string,unknown>={"system.enabled":row.enabled};
+    const details=item.system.details;
+    const expiresAt=row.enabled?buffEnd(details?.duration):undefined;
+    if (expiresAt!==undefined) patch["system.details.expiresAt"]=expiresAt;
+    else if (details?.expiresAt!=null) patch["system.details.-=expiresAt"]=null;
+    const saved=await item.update(patch);
+    if (saved?.id!==item.id || a.items.get(item.id)!==item || item.parent!==a || item.system.enabled!==row.enabled ||
+        buffActive(item)!==row.enabled || item.system.details?.expiresAt!==expiresAt)
       throw new LabError("Uncertain");
   });
 }
@@ -145,7 +186,7 @@ export function effectAction(state:CombatState,choice:Request["edit"],enabled:bo
   return state.action(()=>{
     const row=request.parse({actor:actor.id,edit:choice,enabled,revision:revision(actor,choice)});
     const preview=read(row,viewer);
-    if (preview.a!==actor || choice.kind==="buff" && !state.visible.includes(preview.item!)) throw conflict();
+    if (preview.a!==actor || choice.kind!=="condition" && !state.visible.includes(preview.item!)) throw conflict();
     return gm?settle(row,undefined,state.verify):sendRequest(kind,row,preview.summary);
   });
 }

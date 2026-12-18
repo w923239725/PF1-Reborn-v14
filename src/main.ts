@@ -62,6 +62,10 @@ import { initBirth } from "./character/wizard";
 import { initProfile } from "./character/profile-panel";
 import { report } from "./lab/authority";
 import { initSheetBlueprints } from "./sheet";
+import { initInventoryCreation } from "./sheet/inventory-create";
+import { initItemEdits } from "./item/service";
+import { initItemSheets } from "./item/sheet";
+import { initPickers } from "./picker";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -83,7 +87,8 @@ class GearSheet extends api.HandlebarsApplicationMixin(sheets.ItemSheetV2) {
   static override DEFAULT_OPTIONS = {
     tag: "form",
     form: { submitOnChange: false, closeOnSubmit: false },
-    position: { width: 360 }
+    window: { resizable:true },
+    position: { width: 760, height: 690 }
   };
 
   static override PARTS = {
@@ -131,6 +136,8 @@ Hooks.once("init", () => {
   initLibrary();
   initCharacter({deferGrowth:true});
   initRequests();
+  initInventoryCreation();
+  initItemEdits();
   initPoolRequests();
   initBirth();
   initExploration();
@@ -180,4 +187,6 @@ Hooks.once("init", () => {
   initBars();
   initUX({openParty:()=>void openParty().catch(report),resetBars,toggleBarsLock});
   initSheetBlueprints();
+  initItemSheets();
+  initPickers();
 });

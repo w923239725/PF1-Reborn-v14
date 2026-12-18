@@ -5,6 +5,7 @@ import { rounds, scale } from "../spells/schema";
 import type { Bonus } from "../spells/engine";
 import { energyTypes } from "../rules/mitigation";
 import type { Ability, Scores } from "../character/rules";
+import { buffSources } from "../item/buff";
 
 const timer=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9]{16}$/),end:z.int(),level:z.int().min(1).max(20),
   kind:z.enum(["spell","condition"]),key:z.string().max(96),energy:z.enum(energyTypes).optional(),
@@ -22,7 +23,12 @@ export function timerAbilityBonus(v:Timed) {
   return ability?{ability,value:4}:undefined;
 }
 export function timedAbilityBoosts(a:foundry.documents.Actor):Scores {
-  return timerBoosts(a.system.timed?.entries?.length?visibleTimers(a):[]);
+  const scores=timerBoosts(a.system.timed?.entries?.length?visibleTimers(a):[]);
+  for (const {key} of buffSources(a)) {
+    const ability=abilitySpells.get(key);
+    if (ability) scores[ability]=Math.max(scores[ability],4);
+  }
+  return scores;
 }
 export function timerBoosts(entries:readonly Timed[]):Scores {
   const boosts:Scores={str:0,dex:0,con:0,int:0,wis:0,cha:0};
@@ -80,5 +86,10 @@ export function timerBonuses(v:Timed):Bonus[] {
     ...(v.energy && {energy:v.energy})})));
 }
 export function timedBonuses(a:foundry.documents.Actor):Bonus[] {
-  return visibleTimers(a).flatMap(timerBonuses);
+  const list=visibleTimers(a).flatMap(timerBonuses);
+  for (const {key,level} of buffSources(a)) {
+    const effects=timerBonuses({kind:"spell",key,level,id:"",end:0});
+    list.push(...effects.filter(b=>key!=="prayer" || b.value>0));
+  }
+  return list;
 }

@@ -10,12 +10,14 @@ import { available, slotKey } from "../spells/books";
 import { castMenu } from "../spells/cast";
 import { byId, liveSpells } from "../spells/catalog";
 import { configure } from "../spells/configure";
+import { confirm, text } from "../spells/display";
 import type { CastPlan } from "../spells/meta-contract";
 import { metaAvailable } from "../spells/metamagic";
 import type { Book, SpellDefinition } from "../spells/schema";
 import { canExploreAction, explore, playMode } from "../ux/exploration";
 import { encounterEpoch } from "../ux/requests";
 import type { Cell, SheetContext } from "./contract";
+import { addSpell, castPreview, editRuling, mountMeta, possibleMeta } from "./spell-picker";
 import { prepare, removeRestricted } from "./spell-preparation";
 
 export function spellActions(ctx:SheetContext) {
@@ -44,12 +46,61 @@ export function spellActions(ctx:SheetContext) {
     if (book && check({contentId:`class-${book}`}).reason ||
         s && (check({contentId:s.id}).reason || byId.get(s.id)!==s || !liveSpells().includes(s))) throw new LabError("Blocked");
   }
-  function config(book?:Book,level?:number):Cell|undefined {
-    if (!free || !gm) return;
-    return {text:say("配置","Configure"),run:async()=>{
+  function add(book:Book,level:number,cl:number|null):Cell|undefined {
+    if (!editable) return;
+    return {text:say("＋ 添加法术","+ Add spell"),run:()=>{
+      ctx.verify();
+      if (!free || typeof foundry.applications?.api?.DialogV2?.input!=="function") return ctx.browse("spell",book,level);
+      return addSpell(ctx,book,level,cl,verify).then(ctx.refresh);
+    }};
+  }
+  function config(book?:Book,level?:number,cl:number|null=null):Cell|undefined {
+    if (!free) return;
+    if (!gm) {
+      if (!book || level===undefined) return;
+      return {...add(book,level,cl),text:say("准备申请","Request edits")};
+    }
+    return {text:say("⚙ 配置","⚙ Configure"),run:async()=>{
       const check=()=>verify(book);
       check();
       await configure(a,{book,level,verify:check});
+      ctx.refresh();
+    }};
+  }
+  function notes(book:Book):Cell|undefined {
+    if (!free || !gm && (a.system.bond || a.system.masterLink)) return;
+    const level=Array.from({length:10},(_,level)=>level).find(n=>a.system.spellSlots[slotKey(book,n)]);
+    if (level===undefined) return;
+    return {text:say("编辑手裁设置","Edit manual settings"),run:()=>editRuling(ctx,book,level,()=>verify(book))};
+  }
+  function known(book:Book,level:number,s:SpellDefinition,learned:boolean):Cell {
+    return {text:learned?"☑":"☐",active:learned,detail:say("已知列表 · 须经 GM 核准","Known list · GM approval"),run:async()=>{
+      const check=()=>verify(book,s);
+      check();
+      const implicit=!a.system.spellSlots[slotKey(book,level)].known;
+      if ((learned || implicit) && !await confirm(text(s).name,learned?say("移出已知列表？","Forget this spell?"):
+          say("启用明确的已知列表后，仅能施放列表内法术。","Start an explicit known list? Only listed spells will be castable."))) return;
+      await prepare(ctx,book,level,s.id,{kind:learned?"forget":"learn"},check);
+      ctx.refresh();
+    }};
+  }
+  function meta(book:Book,s:SpellDefinition,plan?:CastPlan):Cell|undefined {
+    const plans=plan?[]:possibleMeta(ctx,book,s);
+    if (!plan && !plans.length) return;
+    return {text:plan?"−":say("超魔","Meta"),detail:plan?say("取消一份超魔准备","Remove one metamagic preparation"):
+      say("用高环通用位准备；专长手裁","Prepare in a higher ordinary slot; review feats"),run:async()=>{
+        const check=()=>verify(book,s);
+        if (plan) await prepare(ctx,book,plan.base,s.id,{kind:"meta",meta:plan.meta,delta:-1},check);
+        else await mountMeta(ctx,book,s,plans,check);
+        ctx.refresh();
+      }};
+  }
+  function release(book:Book,level:number,s:SpellDefinition):Cell {
+    return {text:say("专用 −1","Restricted −1"),run:async()=>{
+      const check=()=>verify(book,s);
+      check();
+      if (!await confirm(text(s).name,say("清除此专用位准备？","Clear this restricted preparation?"))) return;
+      await prepare(ctx,book,level,s.id,{kind:"release"},check);
       ctx.refresh();
     }};
   }
@@ -60,11 +111,14 @@ export function spellActions(ctx:SheetContext) {
         ctx.refresh();
       }};
   }
-  function cast(book:Book,level:number,s:SpellDefinition,plan?:CastPlan) {
+  function cast(book:Book,level:number,s:SpellDefinition,cl:number,dc:number|undefined,focus:string,plan?:CastPlan) {
     const action=plan?.action??s.rule.action??"standard",meta=plan?.meta;
     const hasAction=()=>turn?action==="manual" || canSpend(turn,action):free && !plan;
     if (!ready || !hasAction()) return;
     return async()=>{
+      verify(book,s);
+      if (typeof foundry.applications?.api?.DialogV2?.input==="function" &&
+          !await castPreview(ctx,book,s,level,cl,dc,focus,()=>verify(book,s),turn?.token,plan)) return;
       verify(book,s);
       const slots=a.system.spellSlots;
       if (!hasAction() || !turn && !canExploreAction(a) || !canCastInForm(a,viewer) ||
@@ -83,6 +137,6 @@ export function spellActions(ctx:SheetContext) {
       ctx.refresh();
     }};
   }
-  return {free,config,adjust,cast,verify,clear};
+  return {free,add,config,notes,adjust,known,meta,release,cast,verify,clear};
 }
 export type SpellActions=ReturnType<typeof spellActions>;

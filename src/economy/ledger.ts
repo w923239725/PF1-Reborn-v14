@@ -68,7 +68,7 @@ interface Book {
   getFlag(scope:string,key:"routineClaims"):Record<string,number>|undefined;
   getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"|"formsV1"|"archives"|"corrections"):string|null|undefined;
   getFlag(scope:string,key:"combatPrivate"|"hazards"):Record<string,string>|undefined;
-  update(data:Record<string,unknown>):Promise<unknown>;
+  update(data:Record<string,unknown>,options:{broadcast:false}):Promise<unknown>;
 }
 export interface Register {
   locked:boolean; documentName:string;ownership:Record<string,string>;metadata:{packageType:string};
@@ -237,7 +237,7 @@ function goodsFlags(raw:Goods["flags"]):Goods["flags"] {
 }
 // Earlier receipts predate the optional display fields. Never ignore a populated field.
 export function sameGoods(a:Goods|null,b:Goods|null) {
-  const image=(g:Goods|null)=>g && {name:g.name,img:g.img,flags:goodsFlags(g.flags),system:{contentId:"",summary:"",technique:null,
+  const image=(g:Goods|null)=>g && {name:g.name,img:g.img,flags:goodsFlags(g.flags),system:{contentId:"",summary:"",technique:null,details:null,
     identified:true,unidentifiedName:"",identifyDC:null,seal:"",fxPreset:null,
     sourceBook:null,sourcePack:"",sourcePage:"",...normalized(g.system)}};
   return equal(image(a),image(b));
@@ -819,7 +819,9 @@ async function writeBook(doc:Book,patch:Record<string,unknown>,verified:()=>bool
   if (writing.has(pack)) throw new LabError("Pending");
   beginWrite(pack);
   try {
-    if (!await doc.update(patch) || !verified()) throw new LabError("Uncertain");
+    // Clients without the GM pack cannot resolve its documents. A new writer
+    // already reloads the authoritative book through invalidateHandoff().
+    if (!await doc.update(patch,{broadcast:false}) || !verified()) throw new LabError("Uncertain");
   } catch (error) {
     uncertain.add(pack);
     throw error;

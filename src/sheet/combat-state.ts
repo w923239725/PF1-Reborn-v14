@@ -60,7 +60,7 @@ export function combatState(ctx:SheetContext) {
     const s=a.system,c=game.combat;
     return JSON.stringify([a.uuid,a._stats?.modifiedTime,s._source??s,s.loadout,s.attack,s.battle,s.damage,s.initiative,
       Array.from(a.items,i=>[itemImage(i),i._stats?.modifiedTime,i.visible,i.system.enabled,i.system.identified,
-        i.getFlag?.(scope,"techniqueUses")]),a.getFlag(scope,"techniqueUses"),game.settings.get(scope,"house"),
+        i.getFlag?.(scope,"techniqueUses"),i.getFlag?.(scope,"attackAmmo")]),a.getFlag(scope,"techniqueUses"),game.settings.get(scope,"house"),
       encounterEpoch(),writerEpoch(),providerRevision(),readPolicy(),c?.id,c?.turn,c?.round,c?.combatant?.id,c?.getFlag(scope,"events"),
       pref.stance,[...pref.markers],Array.from((a as Actor & {statuses?:Set<string>}).statuses??[])]);
   }

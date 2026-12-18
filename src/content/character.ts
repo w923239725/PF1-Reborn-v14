@@ -41,9 +41,9 @@ export function traits(a:Actor) {
   });
 }
 
-export function traitRules(a:Actor) {
+export function traitRules(a:Actor,chosen=traits(a)) {
   const best=new Map<string,Source>();
-  for (const {entry,active} of traits(a)) if (active) for (const {target,amount} of entry.bonuses) {
+  for (const {entry,active} of chosen) if (active) for (const {target,amount} of entry.bonuses) {
     if ((best.get(target)?.amount??0)>=amount) continue;
     best.set(target,{target,amount,kind:"adjust",when:"always",type:"trait",ability:"str",
       reason:entry.en.name,source:`trait:${entry.contentId}`});

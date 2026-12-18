@@ -8,6 +8,7 @@ import { readyForPrivate } from "../lab/private-events";
 import { selected, switches } from "../rules/loadout";
 import { stacked } from "../spells/engine";
 import { buffDefs, buffWidgets } from "./buffs";
+import { stances } from "./attack-confirm";
 import { attackDef, attacks, preview, signed } from "./combat-attacks";
 import { combatState, type CombatState } from "./combat-state";
 import type { Cells, SheetContext, WidgetData, WidgetDef } from "./contract";
@@ -15,10 +16,6 @@ import type { Cells, SheetContext, WidgetData, WidgetDef } from "./contract";
 const core=[
   ["babIteratives","基础攻击加值","BAB"],["meleeTotal","近战命中","Melee"],
   ["rangedTotal","远程命中","Ranged"],["cmb","战技加值","CMB"],["initiative","先攻","Initiative"]
-] as const;
-const stances=[
-  ["power","猛力攻击","Power Attack"],["aim","致命瞄准","Deadly Aim"],
-  ["expertise","寓守于攻","Combat Expertise"],["defensive","防御式战斗","Fighting Defensively"]
 ] as const;
 export const combatDefs:readonly WidgetDef[]=[
   {id:"combat-core",cn:"战斗数据",en:"Combat",fields:core},

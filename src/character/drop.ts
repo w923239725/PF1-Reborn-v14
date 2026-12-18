@@ -3,6 +3,7 @@ import { scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { sizeChange } from "../rules/size";
+import { validateDetails } from "../item/details";
 import { itemType, technique } from "../rules/technique";
 import { slotKey, spontaneous } from "../spells/books";
 import { liveSpells, byId } from "../spells/catalog";
@@ -161,6 +162,10 @@ function template(item:Item,p:Source,users:LabUser[]):Template {
   const name = plain(item.name,256);
   if (!name || /[\r\n\t]/.test(name)) throw invalid();
   const system:Data = {};
+  if (s.details!=null && !p.pack) {
+    try {system.details=validateDetails(s.details);}
+    catch {throw invalid();}
+  }
   const out:Template = {name,type,system};
   const official=p.pack===`${scope}.content`;
   const ext=extension(item.system.contentId??"");

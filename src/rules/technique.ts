@@ -30,10 +30,10 @@ export const technique=z.strictObject({
 export type Technique=z.infer<typeof technique>;
 export type Branch=z.infer<typeof branch>;
 export const itemType=(key:Technique["template"])=>key==="buff"?"buff":["weapon","wondrous","armor"].includes(key)?"gear":"feat";
-export function compatible(item:foundry.documents.Item,key:Technique["template"]) {
+export function compatible(item:{type:string;system:{kind?:string}},key:Technique["template"]) {
   if (item.type!==itemType(key)) return false;
   if (item.type!=="gear") return true;
-  return key==="armor"?["armor","shield"].includes(item.system.kind):item.system.kind==="gear";
+  return key==="armor"?item.system.kind==="armor" || item.system.kind==="shield":item.system.kind==="gear";
 }
 export function deviceOnly(item:foundry.documents.Item) {
   return ["potion","scroll","wand"].includes(item.system.product?.recipe?.kind??"");
