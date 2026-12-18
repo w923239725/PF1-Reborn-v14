@@ -1,22 +1,38 @@
-.reborn-quarter {
-  max-height: 72vh;
-  overflow: auto;
-  padding: .65rem;
-  font-size: calc(1rem * var(--reborn-ui-scale, 1));
-  container-type: inline-size;
+.reborn-quarter[data-pf1-panel] { font-size: calc(1rem * var(--reborn-ui-scale, 1)); }
+.reborn-quarter :is(.qm-tools, label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pf1-space-unit);
+  min-inline-size: 0;
+  min-block-size: var(--pf1-row-height);
 }
-.reborn-quarter :is(section, table) { margin: .6em 0; }
-.reborn-quarter :is(.qm-tools, label) { display: flex; flex-wrap: wrap; align-items: center; gap: .45em; margin: .35em 0; }
-.reborn-quarter :is(button,select,input) { width: auto; min-width: 0; max-width: 100%; font-size: inherit; height: auto; padding: .25em .5em; }
-.reborn-quarter input[type=number] { width: 6em; }
-.reborn-quarter input[type=checkbox] { width: 1.25em; height: 1.25em; }
-.reborn-quarter td { padding: .3em; overflow-wrap: anywhere; }
-.reborn-quarter tr[hidden] { display: none; }
+.reborn-quarter > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pf1-space-unit);
+}
+.reborn-quarter section :is(.qm-tools, label):not(.qm-tools label) {
+  padding: var(--pf1-space-unit);
+  border-block-end: 1px solid var(--pf1-theme-border);
+  background: var(--pf1-theme-surface);
+}
+.reborn-quarter .qm-tools b { flex: 0 1 9em; }
+.reborn-quarter meter { inline-size: 7em; accent-color: var(--pf1-theme-success); }
+.reborn-quarter :is(.qm-tools select, [type="search"]) { flex: 1 1 10em; }
+.reborn-quarter .qm-alert, .reborn-quarter .qm-tools.qm-alert { color: var(--pf1-theme-danger); }
 .reborn-quarter p { white-space: pre-line; }
-.reborn-quarter .qm-alert { color: var(--color-level-error, #d34234); font-weight: bold; }
-.reborn-quarter .qm-tools b { min-width: 7em; }
-.reborn-quarter meter { width: 7em; }
-@container (width < 540px) {
-  .reborn-quarter thead { display: none; }
-  .reborn-quarter tr:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; }
+.reborn-quarter .qm-matrix table { min-inline-size: 36em; }
+.reborn-quarter .qm-matrix :is(td, th):first-child { min-inline-size: 6em; }
+.reborn-quarter .qm-matrix td:nth-child(2) { inline-size: 36%; }
+.reborn-quarter .qm-matrix td:nth-child(3) { text-align: end; white-space: nowrap; }
+.reborn-quarter .qm-matrix td:has([type="checkbox"]) { min-inline-size: 8em; }
+.reborn-quarter .qm-matrix input[type="number"] { inline-size: 5.5em; margin-inline-start: var(--pf1-space-unit); }
+.reborn-quarter .qm-matrix select { inline-size: clamp(7em, 18cqi, 14em); }
+[data-pf1-panel="quarter-form"] .qm-matrix :is(th, td):not(:first-child) { text-align: center; }
+[data-pf1-panel="quarter-form"] [data-cart] { display: grid; gap: var(--pf1-space-unit); }
+[data-pf1-panel="quarter-form"] [data-cart] input { inline-size: 5em; }
+@container pf1-tool (width < 30rem) {
+  .reborn-quarter .qm-tools > :is(h2, b, [type="search"]) { flex-basis: 100%; }
+  .reborn-quarter .qm-tools > button { flex: 1 1 auto; }
 }

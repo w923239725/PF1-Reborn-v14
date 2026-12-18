@@ -6,7 +6,7 @@ import { integer, numeric } from "../character/wizard";
 import { gear, gearLabel, wallet } from "../character/sheet";
 import { LabError } from "../lab/settlement";
 import { AmbiguousGear } from "../lab/capacity";
-import { confirm, esc, input, text, tr } from "../spells/display";
+import { esc, text, tr } from "../spells/display";
 import { classes, isBook } from "../spells/schema";
 import { liveSpells } from "../spells/catalog";
 import { searchable } from "../library";
@@ -16,15 +16,18 @@ import type { Design } from "./crafting";
 import { account, assertInventory, assertNative, commit, equal, interrupted, jobs, ledger, sealRoute, undo } from "./ledger";
 import type { Draft, Entry, Job } from "./ledger";
 import { approve, buy, decide, pay, quoteTransfer, split, t, terms, tradable, transfer } from "./trade";
-import { flow, liveInput } from "../flow";
+import { flow } from "../flow";
+import { panelForm } from "../ux/tool-panel";
 import { itemView } from "../content/view";
 import { editMarket, initMarket, manageMarket, visit } from "./shop/panel";
 import { readOnly } from "./shop/store";
 
 type Form=Record<string,unknown>;
-async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;summary:string}) {
+const {input,confirm}=panelForm("economy");
+const workshop=panelForm("craft");
+async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;summary:string},prompt=input) {
   let reviewed:{value:T;summary:string}|undefined;
-  const data=await liveInput(title,`${html}<p data-quote aria-live="polite"></p>`,game.i18n.localize("Reborn.Flow.submit"),node=>{
+  const data=await prompt(title,`${html}<p data-quote aria-live="polite"></p>`,game.i18n.localize("Reborn.Flow.submit"),node=>{
     const output=node.querySelector<HTMLElement>("[data-quote]")!;
     const ok=node.querySelector<HTMLButtonElement>("[data-action=ok]")!;
     const update=()=>{
@@ -35,10 +38,12 @@ async function inline<T>(title:string,html:string,preview:(data:Form)=>{value:T;
       try {
         reviewed=preview(form);
         output.textContent=reviewed.summary;
+        delete output.dataset.quoteError;
         ok.disabled=false;
       } catch (error) {
         reviewed=undefined;
         ok.disabled=true;
+        output.dataset.quoteError="";
         output.textContent=error instanceof AmbiguousGear?error.message:game.i18n.localize("Reborn.Flow.refresh");
         if (!(error instanceof RangeError || error instanceof LabError)) console.warn("Reborn | Preview",error);
       }
@@ -174,7 +179,7 @@ async function design(a:Actor) {
     if (i.system.product) return !["scroll","potion","wand"].includes(i.system.product.recipe.kind);
     return validBase(i.system.contentId);
   });
-  const first=await input(t("craft"),select("kind",categories.map(k=>option(k,t(k))).join(""))+
+  const first=await workshop.input(t("craft"),select("kind",categories.map(k=>option(k,t(k))).join(""))+
     select("original",option("new",t("new"))+old.map(i=>option(i.id,itemLabel(i))).join(""))+
     select("book",classes.map(b=>option(b,tr(b))).join("")));
   if (!first) return;
@@ -189,7 +194,7 @@ async function design(a:Actor) {
   const armor=!original && (kind==="armor" || kind==="shield");
   const choices=consumable?liveSpells().flatMap(s=>s.bindings.filter(b=>b.book===book && validCircle(kind,s.id,b.level))
     .map(b=>option(s.id,`${b.level} · ${text(s).name}`))).join(""):"";
-  const html=`<label>${t("name")}<input name="name" required maxlength="100" value="${esc(original?.name??"")}"></label>`+
+  const html=`<fieldset><legend>${t(kind)}</legend><label>${t("name")}<input name="name" required maxlength="100" value="${esc(original?.name??"")}"></label>`+
     count("cl",prior?.cl??(consumable?1:3),1,20)+
     (consumable ? select("spell",choices)+gp("component")+(kind==="potion"?check("eligibleTarget"):"") :
       (original?`<p>${esc(itemLabel(original))}</p>`:gp("base"))+count("missing",0,0,20)+
@@ -200,8 +205,9 @@ async function design(a:Actor) {
         gp("fixed",prior?.fixed)+(prior?"":check("masterwork"))))+
     (armor ? count("defense",1,1,94)+count("dexCap",-1,-1,99)+count("penalty",0,0,99)+check("restrictive")+check("heavy") : "")+
     (original?"":`<label>${t("weight")}<input name="weight" type="number" step="0.01" min="0" max="1000000" required value="0"></label>`)+
+    `</fieldset><fieldset><legend>${t("material")} · ${t("schedule")}</legend>`+
     select("material",option("none",t("noMaterial"))+items(a).filter(i=>i!==original).map(i=>option(i.id,itemLabel(i))).join(""))+
-    count("units",1,1,1000000)+count("start",now(),0,100000000)+`<p>${t("costHint")}</p>`;
+    count("units",1,1,1000000)+count("start",now(),0,100000000)+`</fieldset><p>${t("costHint")}</p>`;
   const parse=(form:Form):Design=>({name:String(form.name??"").trim(),start:integer(form.start,0,100000000),reason:String(form.reason??"").trim(),
     ...(original && {original:original.id}),masterwork:!!prior || form.masterwork===true,eligibleTarget:form.eligibleTarget===true,
     ...(!original && {properties:{weight:Number(form.weight),...(armor && {defense:integer(form.defense,1,94),
@@ -225,17 +231,17 @@ async function design(a:Actor) {
   };
   const title=`${t("craft")} · ${t(kind)}`;
   const compact=mode!=="manual";
-  const form=compact?(await inline(title,html,inspect))?.data:await input(title,html);
+  const form=compact?(await inline(title,html,inspect,workshop.input))?.data:await workshop.input(title,html);
   if (!form) return;
   if (before!==stamp(a)) throw new LabError("Conflict");
   const {q,value:design,summary:detail}=inspect(form);
   if (q.exceptions.length) {
-    const ruling=await input(t("exception"),`<p>${esc(detail)}</p><label>${t("reason")}<input name="reason" maxlength="240" required></label>`,
+    const ruling=await workshop.input(t("exception"),`<p>${esc(detail)}</p><label>${t("reason")}<input name="reason" maxlength="240" required></label>`,
       compact?t("schedule"):undefined);
     if (!ruling) return;
     design.reason=String(ruling.reason??"").trim();
   }
-  if (!compact && !await confirm(t("schedule"),`${detail}\n${design.reason}`)) return;
+  if (!compact && !await workshop.confirm(t("schedule"),`${detail}\n${design.reason}`)) return;
   const id=foundry.utils.randomID();
   await commit("craft",undefined,log=>{
     if (before!==stamp(account(a.id)) || jobs(log).some(j=>j.id===id)) throw new LabError("Conflict");
@@ -253,9 +259,9 @@ export async function queue(a:Actor) {
   const open=owned.filter(j=>["queued","working","paused"].includes(j.state));
   if (!open.length || !game.settings.get(scope,"crafting")) {
     if (!owned.length) return none();
-    await confirm(t("queue"),owned.map(jobLine).join("\n"));return;
+    await workshop.confirm(t("queue"),owned.map(jobLine).join("\n"));return;
   }
-  const data=await input(t("queue"),`<p>${t("day")} ${now()} · ${t("workHint")}</p>`+
+  const data=await workshop.input(t("queue"),`<p>${t("day")} ${now()} · ${t("workHint")}</p>`+
     select("job",open.map(j=>option(j.id,jobLine(j))).join(""))+
     select("operation",["work","pause","resume","cancel"].map(k=>option(k,t(k))).join(""))+
     `<details><summary>${t("history")}</summary><p>${esc(owned.map(jobLine).join("\n"))}</p></details>`);
@@ -266,7 +272,7 @@ export async function queue(a:Actor) {
   const hours=Math.min(8,job.quote.hours-job.hours);
   let check:number|undefined;
   if (op==="work" && job.hours+hours===job.quote.hours) {
-    const form=await input(`DC ${job.quote.dc}`,`<p>${t("finishHint")}</p>`+
+    const form=await workshop.input(`DC ${job.quote.dc}`,`<p>${t("finishHint")}</p>`+
       `<label>${t("check")}<input type="number" min="-999" max="999" name="check" required></label>`);
     if (!form) return;
     check=integer(form.check,-999,999);
@@ -274,7 +280,7 @@ export async function queue(a:Actor) {
   const before=stamp(a);
   const preview=progress(a,job,log,op,hours,check);
   const note=op==="cancel"?t(job.hours?"startedCancel":"refund"):"";
-  if (!await confirm(t(op),`${preview.summary}\n${note}\n${detail(preview)}`)) return;
+  if (!await workshop.confirm(t(op),`${preview.summary}\n${note}\n${detail(preview)}`)) return;
   await commit("craft",undefined,live=>{
     if (before!==stamp(account(a.id)) || !equal(jobs(live),jobs(log))) throw new LabError("Conflict");
     const planned=progress(a,job,live,op,hours,check);

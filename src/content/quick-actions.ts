@@ -468,7 +468,7 @@ export function initQuickDrops() {
   },true);
   document.addEventListener("drop",event=>{
     const element=event.target as Element|null;
-    const card=element?.closest?.<HTMLElement>(".reborn-card");
+    const card=element?.closest?.<HTMLElement>(".reborn-card")??element?.closest?.<HTMLElement>("[data-sheet-root]");
     const target=card && quickCardTarget(card);
     const canvas=element?.closest?.("#board")?board():undefined;
     if (!target && !canvas?.canvasCoordinatesFromClient) return;

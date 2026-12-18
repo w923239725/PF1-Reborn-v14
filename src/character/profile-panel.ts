@@ -202,6 +202,14 @@ function editor(root:HTMLElement,view:ReturnType<typeof profileView>) {
   };
 }
 
+export function profileActions(sheet:Sheet) {
+  const a=sheet.actor,expected=version(a);
+  return {open:()=>open(sheet),saveText:async(key:"biography"|"notes",value:string)=>{
+    const current=profileView(a);
+    if (!current.valid) throw new LabError("Invalid");
+    await save(sheet,a,expected,{profile:current.profile,biography:current.biography,notes:current.notes,[key]:value});
+  }};
+}
 async function open(sheet:Sheet) {
   const a = sheet.actor;
   if (editors.has(sheet) || sheet.isEditable===false || !canEditProfile(a)) throw new LabError("Blocked");

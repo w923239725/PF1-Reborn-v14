@@ -3,6 +3,7 @@ import {
   type GridDraft, type Measurement, type Point
 } from "./calibration";
 import type { GridInput, GridResult } from "./model";
+import { paintPanel } from "../ux/tool-panel";
 
 type NativeDialog = foundry.applications.api.DialogV2;
 type Text = (en: string, zh: string) => string;
@@ -25,7 +26,7 @@ export async function gridPanel(input: GridInput, guard: () => void, session?:Gr
         resizable: true, contentClasses: ["pf1-reborn-grid-content"]
       },
       position: { width: 740 },
-      content: '<div class="pf1-reborn-grid" data-prep-grid></div>',
+      content: '<div class="pf1-reborn-grid" data-prep-grid data-pf1-panel="grid"></div>',
       buttons: [
         { action: "grid-cancel", label: text("Cancel", "取消"), type: "button" },
         { action: "grid-apply", label: text("Apply", "应用"), type: "button", disabled: true }
@@ -68,10 +69,11 @@ function mount(
 ) {
   const { element } = native;
   const root = element.querySelector<HTMLElement>("[data-prep-grid]")!;
+  paintPanel(root);
   const doc = root.ownerDocument;
   const win = doc.defaultView!;
   root.innerHTML = `
-    <p class="pf1-reborn-grid-name" data-grid-name></p>
+    <h2 class="pf1-reborn-grid-name" data-grid-name></h2>
     <div class="pf1-reborn-grid-controls">
       <label>${text("Measurement box", "测量框")}
         <select data-grid-preset>
@@ -333,8 +335,11 @@ function mount(
   }, { signal });
 
   const observer = new ResizeObserver(refresh);
+  const appearance = new MutationObserver(refresh);
+  appearance.observe(root, { attributes: true, attributeFilter: ["data-pf1-theme", "style"] });
   signal.addEventListener("abort", () => {
     observer.disconnect();
+    appearance.disconnect();
     win.cancelAnimationFrame(frame);
     win.clearTimeout(timer);
   }, { once: true });
@@ -373,6 +378,10 @@ function paint(
   ctx.setTransform(pixelsX / drawn.width, 0, 0, pixelsY / drawn.height, 0, 0);
   ctx.clearRect(0, 0, drawn.width, drawn.height);
   if (image) ctx.drawImage(image, 0, 0, drawn.width, drawn.height);
+  const theme = canvas.ownerDocument.defaultView!.getComputedStyle(canvas);
+  const outline = theme.getPropertyValue("--pf1-theme-background").trim();
+  const line = theme.getPropertyValue("--pf1-theme-accent").trim();
+  const handle = theme.getPropertyValue("--pf1-theme-focus").trim();
   if (result) {
     const axis = (offset: number, span: number, length: number, draw: (at: number) => void) => {
       const unit = length / span, pitch = result.size * unit;
@@ -384,10 +393,10 @@ function paint(
     ctx.beginPath();
     axis(result.shiftX, result.width, drawn.width, x => { ctx.moveTo(x, 0); ctx.lineTo(x, drawn.height); });
     axis(result.shiftY, result.height, drawn.height, y => { ctx.moveTo(0, y); ctx.lineTo(drawn.width, y); });
-    ctx.strokeStyle = "#101922";
+    ctx.strokeStyle = outline;
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.strokeStyle = "#79f2ff";
+    ctx.strokeStyle = line;
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -395,15 +404,15 @@ function paint(
     const sx = drawn.width / input.width, sy = drawn.height / input.height;
     const left = Math.min(box.start.x, box.end.x) * sx, top = Math.min(box.start.y, box.end.y) * sy;
     const w = Math.abs(box.end.x - box.start.x) * sx, h = Math.abs(box.end.y - box.start.y) * sy;
-    ctx.strokeStyle = "#101922";
+    ctx.strokeStyle = outline;
     ctx.lineWidth = 4;
     ctx.strokeRect(left, top, w, h);
     ctx.setLineDash([5, 3]);
-    ctx.strokeStyle = "#ffdd76";
+    ctx.strokeStyle = handle;
     ctx.lineWidth = 2;
     ctx.strokeRect(left, top, w, h);
     ctx.setLineDash([]);
-    ctx.fillStyle = "#ffdd76";
+    ctx.fillStyle = handle;
     ctx.fillRect(box.end.x * sx - 2, box.end.y * sy - 2, 4, 4);
   }
 }

@@ -1,1 +1,4 @@
-<section class="reborn-core-actor" data-core-actor></section>
+<div data-sheet-frame>
+  {{#if (eq document.type "loot")}}<section data-sheet-root></section>{{/if}}
+  <section class="reborn-core-actor" data-core-actor data-native-sheet></section>
+</div>

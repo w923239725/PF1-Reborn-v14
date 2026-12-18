@@ -2,8 +2,10 @@ import { animal, animalStats } from "../character/companion";
 import { buildLoad, emptyBag, load, type Inventory, type LoadBand, type LoadMode, type Wallet } from "../character/rules";
 import { stature } from "../character/stature";
 import { orderedGear, wornBonuses } from "../content/crb2/gear";
+import { byOrder } from "../content/order";
 import { exchange, physicalExchange, physicalPayment } from "../economy/pricing";
 import type { Body } from "../rules/size";
+import { packing, packingFlag } from "../sheet/inventory-packing";
 import { timedAbilityBoosts } from "../time/effects";
 import { burden } from "./state";
 
@@ -27,10 +29,18 @@ export function payCoins(from:Wallet,to:Wallet,amount:number):[Wallet,Wallet] {
 }
 
 type Actor=foundry.documents.Actor;
+function personalGear(actor:Actor) {
+  if (!actor.items) return [];
+  const flag=packingFlag(actor);
+  if (!flag) return orderedGear(actor);
+  const items=[...actor.items].filter(i=>i.type==="gear").sort(byOrder);
+  const {weightless}=packing(items,flag);
+  return items.map(i=>weightless.has(i.id)?{...i.system,weight:0}:i.system);
+}
 export function carriedInventory(actor:Actor,extraWeight?:number):Inventory {
   const s=actor.system;
   const mode=loadMode();
-  return {wallet:s.wallet??emptyBag().wallet,gear:actor.items?orderedGear(actor):[],boosts:timedAbilityBoosts(actor),loadMode:mode,
+  return {wallet:s.wallet??emptyBag().wallet,gear:personalGear(actor),boosts:timedAbilityBoosts(actor),loadMode:mode,
     extraWeight:mode==="off"?0:extraWeight??(actor.id?burden(actor.id):0)};
 }
 

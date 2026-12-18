@@ -2,7 +2,7 @@ import type { Actor } from "../character/actor";
 import { report, scope, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { checkRoster, roster } from "../quarter/state";
-import { applyAppearance } from "../sdk/skin";
+import { paintPanel } from "../ux/tool-panel";
 import { esc } from "../spells/display";
 import { campBlock, campMember, campPreview, campSeconds, checkCampAccess } from "./camp";
 import { requestCamp } from "./camp-requests";
@@ -19,7 +19,7 @@ export async function openCamp(actor?:foundry.documents.Actor):Promise<void> {
   const title=say("扎营 / 长休 · 8 小时","Camp / Long rest · 8 hours");
   const dialog=new foundry.applications.api.DialogV2({
     window:{title,resizable:true},position:{width:Math.min(680,Math.floor(window.innerWidth*.95))},
-    content:'<section class="reborn-party" data-camp-panel data-pf1-theme></section>',modal:false,
+    content:'<section class="reborn-party" data-camp-panel data-pf1-panel="camp" data-pf1-theme></section>',modal:false,
     buttons:[{action:"close",label:say("关闭","Close"),type:"button"}]
   });
   const hooks:[string,unknown][]=[];
@@ -56,7 +56,7 @@ export async function openCamp(actor?:foundry.documents.Actor):Promise<void> {
     const panel=dialog.element.querySelector<HTMLElement>("[data-camp-panel]");
     if (!panel) throw new LabError("Unavailable");
     root=panel;
-    applyAppearance(panel);
+    paintPanel(panel);
     const labels={join:say("参加","Join"),watch:say("守夜","Watch"),care:say("长期照料","Long-term care")};
     const row=(a:Actor,i:number)=>{
       const reason=campBlock(a,from+campSeconds);
@@ -64,7 +64,7 @@ export async function openCamp(actor?:foundry.documents.Actor):Promise<void> {
         aria-label="${labels[key]} · ${esc(a.name)}"${reason?" disabled":key!=="care" && (!actor || actor===a)?" checked":""}></td>`;
       return `<tr><th scope="row">${esc(a.name)}${reason?` · ${esc(reason)}`:""}</th>${input("join")}${input("watch")}${input("care")}</tr>`;
     };
-    panel.innerHTML=`<p>${user.isGM?say("仅结算勾选角色；其他角色的到期计时效果会一并移除。",
+    panel.innerHTML=`<h2>${title}</h2><p>${user.isGM?say("仅结算勾选角色；其他角色的到期计时效果会一并移除。",
       "Only selected characters rest. Expired timed effects on other characters also end."):
       say("仅列出你拥有的角色。由指定 GM 批复后才会推进时间并恢复。",
         "Only your characters are shown. Time and recovery require designated GM approval.")}</p>
@@ -73,10 +73,10 @@ export async function openCamp(actor?:foundry.documents.Actor):Promise<void> {
         <option value="0">${say("无守夜","No watch")}</option><option value="1">${say("单人轮值","Single watch")}</option>
         <option value="2">${say("双人轮值","Paired watch")}</option>
       </select>
-      <div data-party-matrix><table><thead><tr><th>${say("角色","Character")}</th>
-        ${Object.values(labels).map(text=>`<th>${text}</th>`).join("")}</tr></thead>
+      <div data-party-matrix tabindex="0" role="region" aria-label="${say("守夜排班","Watch schedule")}"><table><thead><tr><th scope="col">${say("角色","Character")}</th>
+        ${Object.values(labels).map(text=>`<th scope="col">${text}</th>`).join("")}</tr></thead>
         <tbody>${actors.map(row).join("")}</tbody></table></div></fieldset>
-      <div data-party-result><pre data-camp-preview role="status"></pre></div>
+      <div data-party-result><h3>${say("休息预览","Rest preview")}</h3><pre data-camp-preview role="status"></pre></div>
       <div data-party-actions><button type="button" data-camp-submit>${user.isGM?say("复核并扎营","Review and camp"):
         say("提交扎营申请","Request camp")}</button>
       ${user.isGM?`<button type="button" data-camp-interrupt>${say("遭遇打断","Interrupt for encounter")}</button>

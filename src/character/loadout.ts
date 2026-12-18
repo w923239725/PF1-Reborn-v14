@@ -64,7 +64,7 @@ function begin(a:Actor) {
   return {expected,prior:parsed.data};
 }
 
-async function save(a:Actor,expected:string,draft:unknown) {
+async function save(a:Actor,expected:string,draft:unknown,verifySheet?:()=>void) {
   if (a.system.activePolymorph?.mechanics) throw new LabError("Blocked");
   const parsed = loadout.safeParse(draft);
   if (!parsed.success) throw new LabError("Invalid");
@@ -72,6 +72,7 @@ async function save(a:Actor,expected:string,draft:unknown) {
   const expectedLoadout = JSON.stringify(next);
   await turnWrite(async()=>{
     const verify=()=>{
+      verifySheet?.();
       if (!editableActor(a)) throw new LabError("Conflict");
       guard(a,expected);
     };
@@ -95,12 +96,13 @@ function profiles(bag:Loadout,current:string) {
     `${p.name} · ${text("当前","Active")}` : p.name,current)).join("");
 }
 
-export async function switchLoadout(a:Actor,id?:string):Promise<void> {
+export async function switchLoadout(a:Actor,id?:string,verifySheet?:()=>void):Promise<void> {
   const {expected,prior} = begin(a);
   if (a.system.activePolymorph?.mechanics) {
     const choice=id??(await input(switchTitle(),select("active",profiles(prior,prior.active))))?.active;
     if (!choice) return;
     await turnWrite(async()=>{
+      verifySheet?.();
       guard(a,expected);
       if (!prior.profiles.some(p=>p.id===choice) || !await a.update({"flags.pf1-reborn.formAttack":choice}) ||
           a.system.loadout.active!==choice) throw new LabError("Conflict");
@@ -109,13 +111,13 @@ export async function switchLoadout(a:Actor,id?:string):Promise<void> {
   }
   if (id!==undefined) {
     if (!prior.profiles.some(p=>p.id===id)) throw new LabError("Invalid");
-    if (prior.active!==id) await save(a,expected,{...prior,active:id});
+    if (prior.active!==id) await save(a,expected,{...prior,active:id},verifySheet);
     return;
   }
   const choice = await input(switchTitle(),hint(a.name)+field(text("当前攻击方案","Active attack scheme"),
     select("active",option("",inactive(),prior.active)+profiles(prior,prior.active))),saveLabel());
   if (!choice || choice.active===prior.active) return;
-  await save(a,expected,{...prior,active:choice.active});
+  await save(a,expected,{...prior,active:choice.active},verifySheet);
 }
 
 const blank:Omit<Scheme,"id"> = {name:"",style:"main",ability:"str",bonus:0,
@@ -239,7 +241,7 @@ async function editScheme(actor:Actor,old?:Scheme) {
   return parsed.data;
 }
 
-async function manage(a:Actor) {
+export async function manage(a:Actor,verifySheet?:()=>void) {
   const {expected,prior} = begin(a);
   const current = prior.profiles.length ? "edit" : "add";
   const choice = await input(manageTitle(),hint(a.name)+field(text("操作","Action"),select("action",
@@ -251,6 +253,7 @@ async function manage(a:Actor) {
       select("profile",profiles(prior,prior.active || prior.profiles[0].id))):""),
     text("继续","Continue"));
   if (!choice) return;
+  verifySheet?.();
   if (!editableActor(a)) throw new LabError("Conflict");
   guard(a,expected);
   if (choice.action==="settings") {
@@ -265,7 +268,7 @@ async function manage(a:Actor) {
     if (data) {
       const alt=data.bypass!=="none" && data.bypassOr!==data.bypass && data.bypassOr!=="none" && data.bypassOr;
       await save(a,expected,{active:prior.active,profiles:prior.profiles,bab:integer(data.bab,0,50),bypass:data.bypass,
-        bypassOr:alt||"none",precisionImmune:data.precisionImmune===true,criticalImmune:data.criticalImmune===true});
+        bypassOr:alt||"none",precisionImmune:data.precisionImmune===true,criticalImmune:data.criticalImmune===true},verifySheet);
     }
     return;
   }
@@ -273,7 +276,7 @@ async function manage(a:Actor) {
   if (choice.action==="delete" && old) {
     const detail = old.id===prior.active ? `${old.name}\n${text("删除当前方案后将停用。","Deleting the active scheme leaves no scheme active.")}` : old.name;
     if (await confirm(text("删除攻击方案","Delete attack scheme"),detail)) {
-      await save(a,expected,{...prior,active:prior.active===old.id?"":prior.active,profiles:prior.profiles.filter(p=>p.id!==old.id)});
+      await save(a,expected,{...prior,active:prior.active===old.id?"":prior.active,profiles:prior.profiles.filter(p=>p.id!==old.id)},verifySheet);
     }
     return;
   }
@@ -282,7 +285,7 @@ async function manage(a:Actor) {
   const scheme = await editScheme(a,adding?undefined:old);
   if (!scheme) return;
   await save(a,expected,{...prior,profiles:adding?[...prior.profiles,scheme]:
-    prior.profiles.map(p=>p.id===scheme.id?scheme:p)});
+    prior.profiles.map(p=>p.id===scheme.id?scheme:p)},verifySheet);
 }
 
 export function initLoadouts():void {

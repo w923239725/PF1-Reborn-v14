@@ -106,7 +106,7 @@ export function initQuarter() {
   Hooks.on("updateCombat",(c,changes)=>{if ("round" in changes && !c.started) notice();});
   Hooks.on("deleteToken",token=>{if (token.actor?.isOwner) notice();});
   Hooks.on("renderActorDirectory",(_,html)=>{
-    if (enabled()) add(html.querySelector<HTMLElement>(".directory-header")??html,"open",say("团队大管家","Quartermaster"),openParty);
+    if (enabled()) add(html.querySelector<HTMLElement>(".directory-header")??html,"open",say("团队经济管理面板","Party Economy Manager"),openParty);
   });
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{
     const root=html.querySelector<HTMLElement>("[data-market]");

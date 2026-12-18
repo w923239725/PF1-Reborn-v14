@@ -34,7 +34,7 @@ export function initKeys(actions: {openParty: () => void; toggleBarsLock: () => 
     currentCard: say("打开当前卡", "Open current card"),
     endCurrentTurn: say("结束当前回合", "End current turn"),
     toggleBarsLock: say("切换动作条锁定", "Toggle action bar lock"),
-    publicLibrary: say("团队大管家", "Quartermaster"),
+    publicLibrary: say("团队经济管理面板", "Party Economy Manager"),
     reservedSearch: say("全局搜索", "Global search")
   };
   for (const id of Object.keys(bindings) as Action[]) {

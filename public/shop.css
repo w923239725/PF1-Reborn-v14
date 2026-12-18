@@ -1,255 +1,72 @@
-.reborn-shop[data-pf1-theme] {
-  --shop-bg: var(--pf1-theme-background, #222630);
-  --shop-surface: var(--pf1-theme-surface, #303642);
-  --shop-input: var(--pf1-theme-control, #1a1e27);
-  --shop-ink: var(--pf1-theme-text, #f5f2ea);
-  --shop-muted: var(--pf1-theme-muted, #c4ccd9);
-  --shop-line: var(--pf1-theme-border, #656f81);
-  --shop-accent: var(--pf1-theme-accent, #bbd4ff);
-  --shop-accent-ink: var(--pf1-theme-accent-text, #111a2b);
-  --shop-danger: var(--pf1-theme-danger, #ffb9b3);
-  --shop-radius: .4rem;
-  color-scheme: dark;
-  min-width: 0;
-  padding: .8rem;
-  background: var(--shop-bg);
-  color: var(--shop-ink);
-  border: 1px solid var(--shop-line);
-  border-radius: var(--shop-radius);
-  overflow-wrap: anywhere;
+.reborn-shop[data-pf1-theme] :is(.shop-toolbar, .shop-row-actions, .shop-pager, .shop-row-actions label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-shop[data-pf1-theme="fantasy"] {
-  --shop-bg: #192720;
-  --shop-surface: #23382d;
-  --shop-input: #14251e;
-  --shop-ink: #fff3d8;
-  --shop-muted: #d8d8ba;
-  --shop-line: #8b7850;
-  --shop-accent: #efcf83;
-  --shop-accent-ink: #261b0c;
-  --shop-danger: #ffb4a1;
-  --shop-radius: .65rem;
-  background-image: linear-gradient(140deg, #32463a, transparent 62%);
-}
-
-.reborn-shop[data-pf1-theme="classic"] {
-  --shop-radius: .25rem;
-}
-
-.reborn-shop[data-pf1-theme="legacy"] {
-  --shop-bg: #f1e2bb;
-  --shop-surface: #f9edce;
-  --shop-input: #fdf2d5;
-  --shop-ink: #302316;
-  --shop-muted: #59442e;
-  --shop-line: #96764e;
-  --shop-accent: #734422;
-  --shop-accent-ink: #fff5dc;
-  --shop-danger: #8a3026;
-  --shop-radius: .2rem;
-  color-scheme: light;
-  background-image: radial-gradient(ellipse at 30% 0, #fff5d8, transparent 75%);
-}
-
-.reborn-shop[data-pf1-theme] :is(button, input:not([type="checkbox"]), select, textarea) {
-  min-width: 0;
-  background: var(--shop-input);
-  color: var(--shop-ink);
-  border: 1px solid var(--shop-line);
-  border-radius: var(--shop-radius);
-}
-
-.reborn-shop[data-pf1-theme] button {
-  width: auto;
-  margin: 0;
-  padding: .25rem .55rem;
-  line-height: 1.35;
-}
-
-.reborn-shop[data-pf1-theme] :is(button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--pf1-theme-focus, var(--shop-accent));
-  outline-offset: 2px;
-}
-
-.reborn-shop[data-pf1-theme] button:enabled:hover {
-  border-color: var(--shop-accent);
-  box-shadow: none;
-}
-
-.reborn-shop[data-pf1-theme] :is(button, input):disabled {
-  opacity: .6;
-  cursor: not-allowed;
-}
-
-.reborn-shop[data-pf1-theme] :is([data-shop-tab][aria-pressed="true"], [data-shop-action]:not([data-shop-action="detail"]):enabled) {
-  background: var(--shop-accent);
-  color: var(--shop-accent-ink);
-  border-color: var(--shop-accent);
-}
-
-.reborn-shop[data-pf1-theme] h2 {
-  flex: 1 1 auto;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: var(--shop-accent);
-  font-size: 1.35rem;
-}
-
-.reborn-shop[data-pf1-theme]:is([data-pf1-theme="fantasy"], [data-pf1-theme="legacy"]) h2,
-.reborn-shop[data-pf1-theme="legacy"] [data-shop-action="detail"] {
-  font-family: Georgia, "Times New Roman", serif;
-}
-
-.reborn-shop[data-pf1-theme] p {
-  margin: .35rem 0;
-}
-
-.reborn-shop[data-pf1-theme] :is([data-shop-error], .shop-failure) {
-  color: var(--shop-danger);
-}
-
-.reborn-shop[data-pf1-theme] :is([data-shop-error], [data-shop-status], .shop-toolbar, .shop-pager, [data-shop-detail])[hidden],
+.reborn-shop[data-pf1-theme] :is(.shop-toolbar, .shop-pager) { justify-content: space-between; }
+.reborn-shop[data-pf1-theme] :is([data-shop-error], .shop-failure) { color: var(--pf1-theme-danger); }
 .reborn-shop[data-pf1-theme] :is([data-shop-error], [data-shop-status], [data-shop-balance], [data-shop-purchase-limit], [data-shop-inquiry-mode]):empty {
   display: none;
 }
-
-.reborn-shop[data-pf1-theme] :is(.shop-toolbar, .shop-tabs, .shop-row-summary, .shop-row-actions, .shop-pager) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .45rem .7rem;
-}
-
-.reborn-shop[data-pf1-theme] :is(.shop-toolbar, .shop-row-summary, .shop-pager) {
-  justify-content: space-between;
-}
-
-.reborn-shop[data-pf1-theme] .shop-tabs {
-  margin-block: .55rem;
-}
-
-.reborn-shop[data-pf1-theme] :is(.shop-filters, .shop-fields) {
+.reborn-shop[data-pf1-theme] :is(.shop-filters, [data-shop-pending]) {
   display: grid;
-  gap: .55rem .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+  gap: var(--pf1-space-unit);
+  align-items: end;
+  padding: var(--pf1-space-unit);
+  background: var(--pf1-theme-surface);
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-md);
 }
-
-.reborn-shop[data-pf1-theme] .shop-filters {
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-}
-
-.reborn-shop[data-pf1-theme] .shop-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.reborn-shop[data-pf1-theme] :is(.shop-filters, .shop-fields) > label {
+.reborn-shop[data-pf1-theme] :is(.shop-filters, [data-shop-pending]) label {
   display: grid;
-  align-content: start;
-  min-width: 0;
-  gap: .2rem;
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-shop[data-pf1-theme] :is(.shop-filters, .shop-fields) > label:has(> input[type="checkbox"]),
-.reborn-shop[data-pf1-theme] .shop-categories,
-.reborn-shop[data-pf1-theme] .shop-categories label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .35rem .7rem;
-}
-
-.reborn-shop[data-pf1-theme] .shop-fields > .shop-categories {
+.reborn-shop[data-pf1-theme] [data-shop-pending] ul {
   grid-column: 1 / -1;
+  max-block-size: 20dvh;
+  overflow: auto;
 }
-
-.reborn-shop[data-pf1-theme] .shop-categories input[type="checkbox"] {
-  margin: 0;
-  accent-color: var(--shop-accent);
-}
-
-.reborn-shop[data-pf1-theme] [data-shop-list] {
+.reborn-shop[data-pf1-theme] [data-shop-list] { padding: 0; margin: 0; list-style: none; }
+.reborn-shop[data-pf1-theme] :is(.shop-columns, [data-shop-key]) {
   display: grid;
-  gap: .45rem;
-  margin: .6rem 0;
-  padding: 0;
-  list-style: none;
+  align-items: center;
+  gap: var(--pf1-space-unit);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, .7fr) minmax(0, 2fr);
+  padding: var(--pf1-space-unit);
+  border-block-end: 1px solid var(--pf1-theme-border);
 }
-
-.reborn-shop[data-pf1-theme] [data-shop-key] {
-  padding: .5rem .65rem;
-  background: var(--shop-surface);
-  border: 1px solid var(--shop-line);
-  border-radius: var(--shop-radius);
-}
-
-.reborn-shop[data-pf1-theme] [data-shop-action="detail"] {
-  max-width: 100%;
-  padding: 0;
-  border: 0;
+.reborn-shop[data-pf1-theme] [data-shop-key]:nth-child(odd) { background: var(--pf1-theme-surface); }
+.reborn-shop[data-pf1-theme] [data-shop-key]:focus-within { background: var(--pf1-surface-wash); }
+.reborn-shop[data-pf1-theme] .shop-row-summary { display: contents; }
+.reborn-shop[data-pf1-theme] .shop-row-meta { grid-column: 1 / 3; grid-row: 2; }
+.reborn-shop[data-pf1-theme] .shop-row-actions { grid-column: 3; grid-row: 1 / 3; }
+.reborn-shop[data-pf1-theme] .shop-row-actions output { flex: 1 1 6em; }
+.reborn-shop[data-pf1-theme] [data-shop-quantity] { inline-size: 5.4em; }
+.reborn-shop[data-pf1-theme] button[data-shop-action="detail"] {
+  padding-inline: 0;
+  border: none;
   background: none;
-  color: var(--shop-accent);
+  color: var(--pf1-theme-accent);
   font-weight: 700;
   text-align: start;
-  white-space: normal;
   text-decoration: underline;
   text-underline-offset: .15em;
 }
-
-.reborn-shop[data-pf1-theme] :is(.shop-row-meta, [data-shop-read-only], .shop-pager) {
-  color: var(--shop-muted);
-}
-
+.reborn-shop[data-pf1-theme] :is(.shop-row-meta, [data-shop-read-only], .shop-pager) { color: var(--pf1-theme-muted); }
 .reborn-shop[data-pf1-theme] :is([data-shop-state="absent"], [data-shop-state="sold"], [data-shop-state="unpriced"]) [data-shop-unit] {
-  color: var(--shop-muted);
+  color: var(--pf1-theme-muted);
 }
-
-.reborn-shop[data-pf1-theme] [data-shop-state="pending"] .shop-row-meta {
-  color: var(--shop-accent);
-}
-
-.reborn-shop[data-pf1-theme] .shop-row-actions label {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-}
-
-.reborn-shop[data-pf1-theme] [data-shop-quantity] {
-  width: 5.4rem;
-}
-
-.reborn-shop[data-pf1-theme] [data-shop-unit],
-.reborn-shop[data-pf1-theme] [data-shop-total] {
-  font-variant-numeric: tabular-nums;
-}
-
+.reborn-shop[data-pf1-theme] [data-shop-state="pending"] .shop-row-meta { color: var(--pf1-theme-accent); }
 .reborn-shop[data-pf1-theme] [data-shop-detail] {
-  margin-top: .5rem;
-  padding-top: .25rem;
-  border-top: 1px solid var(--shop-line);
+  grid-column: 1 / -1;
+  padding: var(--pf1-space-unit);
+  border-inline-start: .2em solid var(--pf1-theme-accent);
 }
-
 .reborn-shop[data-pf1-theme] [data-shop-detail] dl {
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-  gap: .25rem .65rem;
-  margin: .25rem 0;
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-shop[data-pf1-theme] [data-shop-detail] dd {
-  margin: 0;
-}
-
-.reborn-shop[data-pf1-theme] .shop-description {
-  white-space: pre-wrap;
-}
-
-@media (max-width: 560px) {
-  .reborn-shop[data-pf1-theme] .shop-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .reborn-shop[data-pf1-theme] .shop-filters > :first-child {
-    grid-column: 1 / -1;
-  }
-}
+.reborn-shop[data-pf1-theme] .shop-description { white-space: pre-wrap; }

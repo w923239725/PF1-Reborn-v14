@@ -68,6 +68,7 @@ Signatures follow the [actual entry point](../src/integrations.ts). `async` mean
 | `quoteTransfer(input:Intent)` | Read-only physical shop quote. |
 | `async quoteVirtualShop(raw:Intent)` | Read-only virtual shop quote. |
 | `registerTheme(manifest:unknown)` | Client theme → `off`. |
+| `registerLayoutBlueprint(manifest:unknown)` | Register a data-only actor layout → idempotent `off`. |
 | `registerCursorPack(manifest:unknown)` | Client cursor → `off`; image validation follows. |
 | `registerImportAdapter(adapter:unknown)` | External converter → `off`; registration grants no file access. |
 | `registerArtMap(provider:unknown)` | Local art suggestions → `off`. |
@@ -194,6 +195,7 @@ Themes, cursors, import adapters, art and panel providers require an active `mod
 | Registries | Module ID and slug (match each part in full) | Limit per registry |
 |---|---|---:|
 | `registerTheme`, `registerCursorPack` | Module ID: `[a-z0-9][a-z0-9_-]{0,79}`. Slug: 1–80 lowercase letters or digits, optionally separated by single hyphens or underscores, never starting or ending with a separator. Full ID ≤162 characters; nonblank name ≤120. | 128 each |
+| `registerLayoutBlueprint` | Active module; `id` is `moduleId--lowercase-slug`. Plain objects, dense arrays and scalars only. No accessors, scripts, styles or documents. | 32 |
 | `registerArtMap`, `registerPanel` | Module ID: `[a-z][a-z0-9-]{0,63}`. Slug: `[a-z][a-z0-9-]*`. Both start with a lowercase letter and forbid underscores. Full ID ≤96 characters. | 64 each |
 | `registerImportAdapter` | Module ID and slug each match `[a-z0-9][a-z0-9_-]{0,63}`. No `--` inside the slug. Nonblank name ≤128 characters. | 128 |
 

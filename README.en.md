@@ -1,6 +1,6 @@
 # PF1 Reborn · v1.5+ book expansions
 
-[简体中文](README.md) · **English** · [v1.5.8 fixes](docs/releases/RELEASE_NOTES_v1.5.8.md)
+[简体中文](README.md) · **English** · [v1.5.9 fixes](docs/releases/RELEASE_NOTES_v1.5.9.md)
 
 **The v1.5.0 Full Rules Baseline has been released. Work now proceeds book by book in v1.5+.** PF1 Reborn is an independent Pathfinder 1e system for Foundry VTT v14. No third-party module is required. “Full Rules Baseline” covers rules and features through P17C-2, not automatic resolution of every spell, feat or ruling.
 
@@ -28,7 +28,7 @@ Back up your user data and start in a **fresh, isolated v14 world**. Never chang
 
 ## Quick start
 
-1. **GM setup:** Designate one online full GM in World Settings to handle approvals and multiplayer writes. Combat defaults to **Confirm in chat**; automatic resolution is optional. Each player can choose Gilded Fantasy, Classic or Classic PF1 Parchment and turn off the combat dock.
+1. **GM setup:** Designate one online full GM in World Settings to handle approvals and multiplayer writes. Combat defaults to **Confirm in chat**; automatic resolution is optional. The default sheet has ten tabs. Each player can choose layout, palette, shape and density independently and turn off the combat dock.
 2. **Build and review:** Start with **Actors → Create level 1 character**, or drag in compendium entries. Preview ability scores, skill points, feats and spells when leveling up. Choose milestones or XP. Players can audit their own sheets; the GM can review the party. Hover over or focus a value for its breakdown. Imported totals don't acquire invented sources.
 3. **Prepare:** Open the GM Prep Toolkit in Scenes to preview encounters, pair stairs or portals, or align a grid. Paste an English or Chinese NPC statblock and review missing fields before creation. Bind hazards to Regions and distribute coins and gear from loot containers.
 4. **Fight:** Add tokens to combat, roll initiative and check that turn tracking is on. Select targets and use the sheet, dock or custom action bars to attack, cast or use items. Review hits, damage reduction, resistances and saves in chat. The GM adjudicates uncertain cases.
@@ -37,7 +37,7 @@ Back up your user data and start in a **fresh, isolated v14 world**. Never chang
 | Default shortcut | Action |
 |---|---|
 | `Ctrl+Space` | Search accessible entries in either language. Open details or drag results to a compatible sheet or action bar. |
-| `Alt+B` | Open Quartermaster. Select attending characters and a party stash before handling distribution, group purchases, commissions or loads. |
+| `Alt+B` | Open Party Economy Manager. Select attending characters and a party stash before handling distribution, group purchases, commissions or loads. |
 | `Alt+C` / `Alt+L` / `Alt+E` | Open current sheet / toggle action bar lock / end current turn |
 
 **Multiplayer writes** use a restricted ledger in two phases. The designated GM validates and reserves the operation, then writes and reads back each change before closing the entry. If a step fails, the system can reverse verified changes. Receipts allow interrupted undo to resume. If a conflict appears, compare current values with the ledger rather than resubmitting. Without the designated GM online, manual rolls and edits remain subject to normal permissions.

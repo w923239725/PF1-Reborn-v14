@@ -1,4 +1,4 @@
-import { applyAppearance } from "../sdk/skin";
+import { paintPanel, panelPages } from "../ux/tool-panel";
 import { esc } from "../spells/display";
 import type { Choice, Entry, Menu, Options } from "./contract";
 
@@ -7,7 +7,7 @@ type Text = (en: string, zh: string) => string;
 type Frequency = [id: string, count: number];
 const pageSize = 12, quickSize = 5, favoriteLimit = 32, useLimit = 64, countLimit = 9999;
 const validId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9][a-z0-9_.:-]{0,159}$/i.test(id);
-const stylesheet = "systems/pf1-reborn/forms.css";
+const stylesheets = ["visual-tokens.css", "forms.css", "panels-classic.css"];
 
 export function formRequestNotice(state:"pending"|"rejected"|"unknown"|{placed:number;count:number;closed?:true},scene?:string) {
   const zh=/^(cn|zh)([-_]|$)/i.test(game.i18n.lang);
@@ -72,7 +72,7 @@ export async function chooseCreature(menu: Menu): Promise<Choice | undefined> {
       classes: ["pf1-reborn-forms-window"], modal: true,
       window: { title: text("Summons and forms", "召唤与变形"), resizable: true },
       position: { width: Math.min(800, Math.floor(window.innerWidth * .94)) },
-      content: '<section class="pf1-reborn-forms" data-forms-panel></section>',
+      content: '<section class="pf1-reborn-forms" data-forms-panel data-pf1-panel="forms"></section>',
       buttons: [
         { action: "forms-cancel", label: text("Cancel", "取消"), type: "button" },
         { action: "forms-confirm", label: text("Confirm selection", "确认选择"), type: "button", disabled: true }
@@ -95,7 +95,10 @@ export async function chooseCreature(menu: Menu): Promise<Choice | undefined> {
       finish();
     },lifetime.signal);
     await native.render({ force: true });
-    if (!lifetime.signal.aborted) mount(native, menu, text, finish, lifetime.signal);
+    if (!lifetime.signal.aborted) {
+      mount(native, menu, text, finish, lifetime.signal);
+      native.setPosition?.({ left: null, top: null });
+    }
     return await result;
   } catch (error) {
     lifetime.abort();
@@ -107,13 +110,15 @@ export async function chooseCreature(menu: Menu): Promise<Choice | undefined> {
 function mount(native: NativeDialog, menu: Menu, text: Text, finish: (choice?: Choice) => void, signal: AbortSignal) {
   const root = native.element.querySelector<HTMLElement>("[data-forms-panel]")!;
   const doc = root.ownerDocument;
-  if (!doc.head.querySelector(`link[href="${stylesheet}"]`)) {
+  for (const file of stylesheets) {
+    const stylesheet = `systems/pf1-reborn/${file}`;
+    if (doc.head.querySelector(`link[href="${stylesheet}"]`)) continue;
     const link = doc.createElement("link");
     link.rel = "stylesheet";
     link.href = stylesheet;
     doc.head.append(link);
   }
-  applyAppearance(root);
+  paintPanel(root);
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = "", selector?: string) => {
     const node = doc.createElement(tag);
     if (selector) node.setAttribute(`data-forms-${selector}`, "");
@@ -192,7 +197,15 @@ function mount(native: NativeDialog, menu: Menu, text: Text, finish: (choice?: C
   pager.append(previous, pageStatus, next);
   const selection = el("p", "", "selection");
   selection.setAttribute("aria-live", "polite");
-  root.append(controls, castReason, help, quick, field(text("Filter creatures", "筛选生物"), query), list, pager, selection);
+  const catalogue = el("section", "", "catalogue");
+  catalogue.append(field(text("Filter creatures", "筛选生物"), query), list, pager);
+  const heading = text("Summons and forms", "召唤与变形");
+  root.append(el("h2", heading), controls, castReason, help);
+  panelPages(root, heading, [
+    { key: "catalogue", label: text("Creatures", "生物列表"), content: catalogue },
+    { key: "quick", label: text("Favorites & frequent", "收藏与常用"), content: quick }
+  ]);
+  root.append(selection);
 
   const accept = native.element.querySelector<HTMLButtonElement>('[data-action="forms-confirm"]')!;
   const cancel = native.element.querySelector<HTMLButtonElement>('[data-action="forms-cancel"]')!;
@@ -256,7 +269,8 @@ function mount(native: NativeDialog, menu: Menu, text: Text, finish: (choice?: C
       write(prefKey, starred);
       const hadFocus = doc.activeElement === favorite;
       draw();
-      if (hadFocus) visibleFavorites.find(control => control.dataset.formsFavorite === entry.id)?.focus();
+      if (hadFocus) visibleFavorites.find(control => control.dataset.formsFavorite === entry.id &&
+        !control.closest("[hidden]"))?.focus();
     }, rowSignal);
     visibleFavorites.push(favorite);
     const peek = button(text("Details", "详情"), "preview");

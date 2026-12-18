@@ -8,11 +8,11 @@ import { pending } from "../lab/battle-state";
 import { ensureSettled, equal } from "../economy/ledger";
 import { portableBars, validBars } from "../hud/bars-state";
 import { validDirectories } from "../exchange/directories";
-import { cursorDefault, preferences, prereqModes, reactionModes, themes } from "../preferences";
+import { cursorDefault, preferences, prereqModes, reactionModes, sheetDensities, sheetShapes, themes } from "../preferences";
 import { validLocales, canonicalLanguage, isActorLocaleKey, type Locales } from "../content/locale";
 import { catalogById, publicName } from "../content/catalog";
 import { policySchema } from "../governance/policy";
-import { extensionSkinId } from "../sdk/skin";
+import { extensionSkinId, validPalette } from "../sdk/skin";
 
 export const limit=1024*1024;
 const identifier=z.string().regex(/^[A-Za-z][\w-]{0,79}$/).refine(k=>!(k in Object.prototype));
@@ -81,7 +81,12 @@ function allowed(r:Setting,local=false) {
     if (r.key==="woundsPC" || r.key==="woundsNPC") return v==="off" || v==="standard" || v==="double";
     if (r.key==="governance") return policySchema.safeParse(v).success;
     // Keep unavailable appearance IDs portable; the live appearance resolver supplies the fallback.
-    if (r.key==="theme") return themes.some(theme=>theme===v) || extensionSkinId(v);
+    if (r.key==="theme") return v==="legacy" || themes.some(theme=>theme===v) || extensionSkinId(v);
+    if (r.key==="sheetShape") return sheetShapes.some(shape=>shape===v);
+    if (r.key==="sheetDensity") return sheetDensities.some(density=>density===v);
+    if (r.key==="sheetLayout") return v==="classic-pf1" || v==="modern-dashboard" ||
+      typeof v==="string" && /^[a-z0-9][a-z0-9_-]{0,79}--[a-z][a-z0-9-]{0,79}$/.test(v);
+    if (r.key==="customPalette") return validPalette(v);
     if (r.key==="cursorPack") return v===cursorDefault || v==="off" || extensionSkinId(v);
     if (r.key==="prerequisiteMode") return prereqModes.some(mode=>mode===v);
     if (r.key==="reactionAlert") return reactionModes.some(mode=>mode===v);

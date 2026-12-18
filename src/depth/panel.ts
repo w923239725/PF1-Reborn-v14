@@ -3,7 +3,7 @@ import { abilities } from "../character/keys";
 import type { Ability } from "../character/rules";
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
-import { applyAppearance } from "../sdk/skin";
+import { paintPanel } from "../ux/tool-panel";
 import type { AfflictionInput, DepthView, Save, Treatment } from "./contract";
 import { eligibleDepthActor, reviveHint, treat, undoDepth, view } from "./service";
 import { day } from "./rules";
@@ -75,7 +75,7 @@ export async function openDepth(actor: Actor): Promise<void> {
     let refresh: (() => void) | undefined;
     let scheduled = false;
     const theme = () => {
-      if (root) applyAppearance(root);
+      if (root) paintPanel(root);
     };
     const changed = () => {
       if (!guard() || !refresh || scheduled) return;
@@ -113,7 +113,7 @@ export async function openDepth(actor: Actor): Promise<void> {
     dialog = new foundry.applications.api.DialogV2({
       window: { title: say("生存面板", "Survival panel"), resizable: true },
       position: { width: Math.min(740, Math.floor(window.innerWidth * .94)) },
-      content: '<section class="reborn-depth" data-depth-panel data-pf1-theme></section>',
+      content: '<section class="reborn-depth" data-depth-panel data-pf1-panel="depth" data-pf1-theme></section>',
       modal: false,
       buttons: [{ action: "close", label: say("关闭", "Close"), type: "button" }]
     });

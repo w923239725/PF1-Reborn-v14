@@ -1,7 +1,9 @@
 import { canonicalLanguage, localeRecord } from "../content/locale";
 import { refreshHud } from "../hud/dock";
 import { report, scope } from "../lab/authority";
-import { preferences, themes } from "../preferences";
+import { preferences } from "../preferences";
+import { appearanceChoices, extensionSkinId } from "../sdk/skin";
+import { openStyle, savePalette } from "../sdk/style";
 import { resetKeys } from "./keys";
 import { clientUX, fullGM, read, say, setupState, write } from "./settings";
 
@@ -41,9 +43,8 @@ async function wizard(auto = false) {
       if (code && !codes.has(code)) codes.set(code, code);
     }
     const names = {
-      theme: Object.fromEntries(themes.map((k, i) => [k, [
-        say("奇幻", "Fantasy"), say("经典", "Classic"), say("羊皮卷", "Parchment")
-      ][i]])),
+      theme: Object.fromEntries(Object.entries(appearanceChoices("theme")).map(([id, name]) =>
+        [id, extensionSkinId(id) ? name : game.i18n.localize(name)])),
       contentLanguage: Object.fromEntries(codes),
       settlement: {chat: say("聊天卡复核后结算", "Review in chat before applying"), auto: say("自动结算", "Automatic settlement")},
       loadMode: {off: say("关闭", "Off"), light: say("轻量", "Light"), strict: say("严格", "Strict")},
@@ -52,9 +53,9 @@ async function wizard(auto = false) {
     };
     const keys = Object.keys(names) as (keyof typeof names)[];
     const before = new Map(keys.map(key => [key, read(key)]));
-    // Keep an installed custom skin unless the GM explicitly chooses a built-in theme.
+    // An unavailable module may register again later.
     const originalTheme = before.get("theme");
-    if (typeof originalTheme === "string" && originalTheme && !Object.hasOwn(names.theme, originalTheme)) {
+    if (extensionSkinId(originalTheme) && !Object.hasOwn(names.theme, originalTheme)) {
       Object.defineProperty(names.theme, originalTheme, {value: say("保留当前主题", "Keep current theme"), enumerable: true});
     }
     const decision: {dismiss: boolean} = {dismiss: false};
@@ -65,7 +66,7 @@ async function wizard(auto = false) {
           "Theme and content language affect this client; the other settings affect this world.")}</p>
         <div class="reborn-ux-actions"><button type="button" data-table="light">${say("轻量团规","Light preset")}</button>
         <button type="button" data-table="strict">${say("严格团规","Strict preset")}</button></div>
-        ${choice("theme", say("主题", "Theme"), names.theme, before.get("theme"))}
+        ${choice("theme", say("配色", "Color scheme"), names.theme, originalTheme === "legacy" ? "parchment" : originalTheme)}
         ${choice("contentLanguage", say("内容语言", "Content language"), names.contentLanguage, priorLanguage ?? "")}
         ${choice("settlement", say("结算", "Settlement"), names.settlement, before.get("settlement"))}
         ${choice("loadMode", say("负重", "Encumbrance"), names.loadMode, before.get("loadMode"))}
@@ -128,8 +129,12 @@ async function reset(resetBars: () => Promise<void>) {
       content: pane(`<p>${say("恢复本系统的界面、内容语言、快捷键和动作条布局（含钉选项）。不会修改世界设置。",
         "Restore system display, content language, shortcuts, and action bar layouts (including pinned slots). World settings are unchanged.")}</p>`)
     })) return;
-    const client = new Map<string, string | boolean | number>(
-      preferences.filter(p => p.scope === "client").map(p => [p.key, p.initial]));
+    const client = new Map<string, string | boolean | number>();
+    for (const p of preferences) if (p.scope === "client") {
+      if (p.key === "customPalette") {
+        if (game.settings.settings.has(`${scope}.${p.key}`)) await savePalette(p.initial);
+      } else client.set(p.key, p.initial);
+    }
     for (const [key, value] of Object.entries({...clientUX, contentLanguage: ""})) client.set(key, value);
     for (const [key, value] of client) {
       if (game.settings.settings.has(`${scope}.${key}`) && !Object.is(read(key), value)) await write(key, value);
@@ -161,8 +166,9 @@ export function initSetup(actions: {openParty: () => void; resetBars: () => Prom
       area.append(button);
     };
     if (fullGM()) add("quick-setup", say("PF1 快速配置", "PF1 quick setup"), () => wizard());
+    add("style", game.i18n.localize("Reborn.Style.title"), openStyle);
     add("reset", say("重置 PF1 客户端偏好", "Reset PF1 client preferences"), () => reset(actions.resetBars));
-    add("party", say("团队大管家", "Quartermaster"), actions.openParty);
+    add("party", say("团队经济管理面板", "Party Economy Manager"), actions.openParty);
     (html.querySelector(".settings-sidebar, .window-content") ?? html).append(area);
   }
 }

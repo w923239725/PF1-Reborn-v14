@@ -1,208 +1,72 @@
-.reborn-party[data-pf1-theme] {
-  --party-bg: var(--pf1-theme-background, #222630);
-  --party-surface: var(--pf1-theme-surface, #303642);
-  --party-input: var(--pf1-theme-control, #1a1e27);
-  --party-ink: var(--pf1-theme-text, #f5f2ea);
-  --party-line: var(--pf1-theme-border, #828c9d);
-  --party-accent: var(--pf1-theme-accent, #bbd4ff);
-  --party-danger: var(--pf1-theme-danger, #ffb9b3);
-  --party-radius: .3rem;
-  color-scheme: dark;
+.reborn-party[data-pf1-theme] :is([data-party-fields], [data-party-result]) {
   display: grid;
-  align-content: start;
-  gap: .75rem;
-  min-width: 0;
-  max-height: 75vh;
-  max-height: 75dvh;
-  overflow: auto;
-  padding: .8rem;
-  color: var(--party-ink);
-  background: var(--party-bg);
-  border: 1px solid var(--party-line);
-  border-radius: var(--party-radius);
-}
-
-.reborn-party[data-pf1-theme="fantasy"] {
-  --party-bg: #192720;
-  --party-surface: #25392e;
-  --party-input: #14251e;
-  --party-ink: #fff3d8;
-  --party-line: #a49061;
-  --party-accent: #efcf83;
-  --party-danger: #ffb4a1;
-  --party-radius: .6rem;
-  background-image: linear-gradient(140deg, #32463a, transparent 62%);
-}
-
-.reborn-party[data-pf1-theme="legacy"] {
-  --party-bg: #f1e2bb;
-  --party-surface: #f9edce;
-  --party-input: #fdf2d5;
-  --party-ink: #302316;
-  --party-line: #96764e;
-  --party-accent: #734422;
-  --party-danger: #8a3026;
-  --party-radius: .2rem;
-  color-scheme: light;
-  background-image: radial-gradient(ellipse at 30% 0, #fff5d8, transparent 75%);
-}
-
-.reborn-party[data-pf1-theme] :is([data-party-matrix], fieldset, [data-party-result]) {
   min-inline-size: 0;
-  margin: 0;
-  background: var(--party-surface);
-  border: 1px solid var(--party-line);
-  border-radius: var(--party-radius);
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-party[data-pf1-theme] [data-party-matrix] {
-  overflow-x: auto;
-}
-
-.reborn-party[data-pf1-theme] table {
-  width: 100%;
-  margin: 0;
-  color: inherit;
-  background: var(--party-bg);
-  border: 0;
-  border-collapse: collapse;
-}
-
-.reborn-party[data-pf1-theme] :is(thead, tbody tr) {
-  color: inherit;
-  background: var(--party-surface);
-}
-
-.reborn-party[data-pf1-theme] tbody tr:nth-child(even) {
-  background: var(--party-bg);
-}
-
-.reborn-party[data-pf1-theme] :is(th, td) {
-  padding: .35rem .5rem;
-  vertical-align: middle;
-  border-bottom: 1px solid var(--party-line);
-  text-align: start;
-}
-
-.reborn-party[data-pf1-theme] td {
-  max-inline-size: 14rem;
-  overflow-wrap: anywhere;
-}
-
-.reborn-party[data-pf1-theme] th {
-  min-inline-size: 4.5rem;
-  overflow-wrap: anywhere;
-}
-
-.reborn-party[data-pf1-theme] td:has([data-party-pick]) {
-  text-align: center;
-}
-
-.reborn-party[data-pf1-theme] :is(fieldset, [data-party-result]) {
-  display: grid;
-  gap: .6rem;
-  padding: .65rem;
-}
-
-.reborn-party[data-pf1-theme] :is(legend, h3) {
-  color: var(--party-accent);
-  font-weight: 700;
-}
-
-.reborn-party[data-pf1-theme] legend {
-  padding-inline: .35rem;
-}
-
-.reborn-party[data-pf1-theme] :is(p, h3) {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.reborn-party[data-pf1-theme] [data-party-fields] {
-  display: grid;
-  gap: .55rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-}
-
-.reborn-party[data-pf1-theme] :is([data-party-actions], label:has(input[type="checkbox"])) {
+.reborn-party [data-party-fields] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.reborn-party :is([data-party-actions], label:has(input[type="checkbox"])) {
   display: flex;
   align-items: center;
-  gap: .4rem;
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-party[data-pf1-theme] [data-party-actions] {
-  flex-wrap: wrap;
+.reborn-party [data-party-actions] { flex-wrap: wrap; }
+.reborn-party [data-party-actions] select { flex: 1 1 8rem; }
+.reborn-party [data-party-fields] label { display: grid; gap: var(--pf1-space-unit); }
+.reborn-party :is([data-party-public-warning], [data-party-error="true"]) { color: var(--pf1-theme-danger); }
+.reborn-party [data-party-result] {
+  padding: var(--pf1-space-unit);
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-md);
+  background: var(--pf1-theme-surface);
 }
-
-.reborn-party[data-pf1-theme] label:has(:is(select, input:not([type="checkbox"]))) {
-  display: grid;
-  gap: .25rem;
-  min-width: 0;
-}
-
-.reborn-party[data-pf1-theme] :is(button, select, input:not([type="checkbox"])) {
-  min-width: 0;
-  max-width: 100%;
-  min-height: 1.8rem;
-  height: auto;
-  margin: 0;
-  padding: .2rem .55rem;
-  color: var(--party-ink);
-  background: var(--party-input);
-  border: 1px solid var(--party-line);
-  border-radius: var(--party-radius);
-}
-
-.reborn-party[data-pf1-theme] button {
-  width: auto;
-  line-height: 1.3;
-  white-space: normal;
-}
-
-.reborn-party[data-pf1-theme] input[type="checkbox"] {
-  flex: none;
-  margin: 0;
-  accent-color: var(--party-accent);
-}
-
-.reborn-party[data-pf1-theme] :is(button, input, select, [data-party-matrix]):focus-visible {
-  outline: 2px solid var(--pf1-theme-focus, var(--party-accent));
-  outline-offset: 2px;
-}
-
-.reborn-party[data-pf1-theme] button:enabled:hover {
-  border-color: var(--party-accent);
-}
-
-.reborn-party[data-pf1-theme] :is(button, input, select):disabled {
-  opacity: .6;
-  cursor: not-allowed;
-}
-
-.reborn-party[data-pf1-theme] :is([data-party-public-warning], [data-party-error="true"]) {
-  color: var(--party-danger);
-}
-
-.reborn-party[data-pf1-theme] [data-party-result] pre {
-  margin: 0;
-  padding: .5rem;
+.reborn-party [data-party-result] pre {
+  max-block-size: 28dvh;
+  overflow: auto;
+  padding: var(--pf1-space-unit);
   color: inherit;
-  background: var(--party-bg);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  background: var(--pf1-theme-background);
 }
-
-.reborn-party[data-pf1-theme] :is([data-party-result], [data-party-status]):empty {
+.reborn-party [data-party-table] { min-inline-size: 72em; }
+.reborn-party [data-party-table] :is(td, th) { min-inline-size: 4em; max-inline-size: 15em; }
+.reborn-party [data-party-table] :is(th, td):nth-child(2) { min-inline-size: 7em; }
+.reborn-party [data-party-table] td:has([data-party-pick]),
+.reborn-party[data-camp-panel] :is(td, th:not(:first-child)) { text-align: center; }
+.reborn-party[data-camp-panel] table { min-inline-size: 24em; }
+.reborn-party[data-camp-panel] [data-camp-size] { inline-size: min(100%, 15em); }
+.reborn-party :is([data-party-result], [data-party-status]):empty {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;
-  clip-path: inset(50%);
   padding: 0;
   border: 0;
 }
 
-.reborn-party[data-pf1-theme][hidden],
-.reborn-party[data-pf1-theme] [hidden] {
-  display: none;
+.reborn-party[data-clock-bar] {
+  pointer-events: auto;
+  align-self: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  max-block-size: min(22dvh, calc(3 * var(--pf1-row-height) + 4 * var(--pf1-space-unit)));
+  border: 1px solid var(--pf1-theme-border);
+}
+#interface > .reborn-party[data-clock-bar] {
+  position: absolute;
+  inset-block-start: 3rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+}
+.reborn-party[data-clock-bar] [data-party-actions] { justify-content: center; }
+.reborn-party[data-clock-panel] [data-party-actions] {
+  display: grid;
+  gap: var(--pf1-space-unit);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+}
+.reborn-party[data-clock-panel] p { color: var(--pf1-theme-muted); }
+.reborn-party [data-clock-action="mode"] { font-weight: 700; }
+.reborn-party[data-pf1-theme] button:is([data-clock-action^="undo"], [data-camp-undo]) {
+  border-color: var(--pf1-theme-danger);
+}
+@container pf1-tool (width < 26rem) {
+  .reborn-party [data-party-actions] > :is(button, label) { flex: 1 1 auto; }
 }

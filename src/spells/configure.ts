@@ -3,7 +3,7 @@ import { pending } from "../lab/battle-state";
 import { writeHealth } from "../lab/health-write";
 import { turnWrite } from "../lab/turn";
 import { slot, slotKey, spontaneous } from "./books";
-import type { Slot } from "./books";
+import type { Books, Slot } from "./books";
 import { liveSpells, byId } from "./catalog";
 import { additions, approval, hint, spellHistory, spellRefs } from "../governance/changes";
 import { decision } from "../governance/policy";
@@ -71,21 +71,50 @@ function preparations(form: Record<string,unknown>, entries: Variant[], capacity
   });
 }
 
-export async function configure(actor: foundry.documents.Actor) {
+export async function authorizePreparation(actor:foundry.documents.Actor,key:string,row:Slot,next:Slot,
+  save:(options:Approval)=>Promise<void>) {
+  const changes=additions(spellRefs({[key]:row}),spellRefs({[key]:next}));
+  const options=await approval(changes);
+  if (!options) return;
+  const ids=changes.flatMap(r=>r.contentId?[r.contentId]:[]);
+  return admit(actor,ids,context(actor),permit=>save({...options,...permit}));
+}
+
+type SheetSelection={book?:Book;level?:number;verify:()=>void};
+// A temporary capacity reduction can truncate the derived list. Editing that
+// projection would silently discard the other preparations in the saved book.
+export function canReprepare(actor:foundry.documents.Actor,key:string,row:Slot) {
+  if (!key.endsWith("-0") && row.spent.length) return false;
+  if (!actor.system.build) return true;
+  const original=(actor.system._source as {spellSlots?:Books})?.spellSlots?.[key];
+  return !original || JSON.stringify(original.prepared??[])===JSON.stringify(row.prepared) &&
+    JSON.stringify(original.metamagic??[])===JSON.stringify(row.metamagic??[]) &&
+    JSON.stringify(original.spent??[])===JSON.stringify(row.spent) &&
+    (!original.special || original.special===row.special);
+}
+
+export async function configure(actor: foundry.documents.Actor,sheet?:SheetSelection) {
   if (!actor.isOwner) throw new Error("Permission changed");
-  const selection = await input(`${actor.name} · ${tr("book")}`,
-    `<select name="book">${[...classes].sort(naturalName).map(b => `<option value="${b}">${tr(b)}</option>`).join("")}</select>
+  sheet?.verify();
+  const offeredBooks=()=>classes.filter(b=>!sheet || !decision()({contentId:`class-${b}`}).reason);
+  const selection = sheet?.book && sheet.level!==undefined ? sheet : await input(`${actor.name} · ${tr("book")}`,
+    `<select name="book">${offeredBooks().sort(naturalName).map(b => `<option value="${b}">${tr(b)}</option>`).join("")}</select>
     <label>${tr("level")}<input type="number" min="0" max="9" name="level" value="1" required></label>`);
   if (!selection) return;
+  sheet?.verify();
   const book = selection.book;
   const level = Number(selection.level);
-  if (!isBook(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
-  const choices=()=>liveSpells({includeRestricted:true}).filter(s=>s.bindings.some(b=>b.book===book && b.level===level))
-    .sort((a,b)=>naturalName(a.name,b.name));
+  if (!isBook(book) || !offeredBooks().includes(book) || !Number.isInteger(level) || level < 0 || level > 9) throw new Error("Invalid binding");
+  const choices=()=>{
+    const check=decision();
+    return liveSpells({includeRestricted:!sheet}).filter(s=>s.bindings.some(b=>b.book===book && b.level===level) &&
+      (!sheet || !check({contentId:s.id}).reason)).sort((a,b)=>naturalName(a.name,b.name));
+  };
   const list=choices();
   const key = slotKey(book,level);
   const before = JSON.stringify(actor.system.spellSlots[key]);
   const row = actor.system.spellSlots[key] ?? slot(0,[],book,level);
+  if (sheet && !canReprepare(actor,key,row)) return ui.notifications.warn(label("restFirst"));
   if (spellHistory({[key]:row}).some(r=>r.contentId && extensionId(r.contentId) && !byId.has(r.contentId)))
     return ui.notifications.warn(cn()?"来源模块未安装，本环仅保留原记录。":"Source module not installed; this level is read-only.");
   const offered=new Set(list.map(s=>s.id));
@@ -98,14 +127,14 @@ export async function configure(actor: foundry.documents.Actor) {
   async function authorize(next:Slot,save:(options:Approval)=>Promise<void>) {
     const current=choices();
     if (current.length!==list.length || current.some((s,i)=>s!==list[i])) throw new Error("Conflict");
-    const changes=additions(spellRefs({[key]:row}),spellRefs({[key]:next}));
-    const options=await approval(changes);
-    if (!options) return;
-    const ids=changes.flatMap(r=>r.contentId?[r.contentId]:[]);
-    return admit(actor,ids,context(actor),permit=>save({...options,...permit}));
+    sheet?.verify();
+    return authorizePreparation(actor,key,row,next,save);
   }
   const free = spontaneous(book);
-  const entries = variants(actor,row,book,level);
+  const permitted=decision();
+  const entries = variants(actor,row,book,level).filter(e=>!sheet || !permitted({contentId:e.prep.spell}).reason);
+  if (sheet && row.metamagic?.some(p=>!entries.some(e=>e.prep.spell===p.spell && sameMeta(e.prep.meta,p.meta))))
+    return ui.notifications.warn(label("spellList"));
   if (actor.system.build) {
     const expected = stamp(actor);
     const rule = casting(character(actor),book,level);
@@ -132,6 +161,7 @@ export async function configure(actor: foundry.documents.Actor) {
       return Array<string>(count).fill(s.id);
     }));
     const special = priorSpecial || (rule.restricted && form.special ? String(form.special) : "");
+    if (sheet && special && !priorSpecial && !offered.has(special)) throw new Error("Invalid preparation");
     let metamagic: Preparation[] | undefined;
     try {
       validateList(book,level,rule.capacity,rule.limit,learned,prepared,"review");
@@ -144,7 +174,10 @@ export async function configure(actor: foundry.documents.Actor) {
     }
     const next = storedSlot({...row,known:learned,prepared,metamagic,preparedAt:rule.capacity,...(rule.restricted && {special})});
     await authorize({...row,...next},async options=>{
-      await write(actor,expected,{[`system.spellSlots.${key}`]:next},()=>
+      await write(actor,expected,()=>{
+        sheet?.verify();
+        return {[`system.spellSlots.${key}`]:next};
+      },()=>
         JSON.stringify(storedSlot(actor.system.spellSlots[key]))===JSON.stringify(next),options);
       ui.notifications.info(`${tr(book)} ${level} · ${rule.capacity}`);
     });
@@ -186,6 +219,7 @@ export async function configure(actor: foundry.documents.Actor) {
   if (!level) next.spent = row.spent;
   await authorize(next,options=>turnWrite(async () => {
     checkGM();
+    sheet?.verify();
     if ([...game.combats].some(c => pending(c) && c.turns.some(p => p.actor?.uuid === actor.uuid)) ||
         before !== JSON.stringify(actor.system.spellSlots[key])) throw new Error("Conflict");
     const patch = { [`system.spellSlots.${key}`]: next };

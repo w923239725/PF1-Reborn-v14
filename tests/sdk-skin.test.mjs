@@ -1,8 +1,9 @@
 import { deflateSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import { decode, diff, encode } from "../src/presets/settings";
+import { defaultPalette } from "../src/preferences";
 import { appearanceChoices, applyAppearance, currentCursorPreference, currentTheme,
-  populateAppearanceSelect, registerCursorPack, registerTheme, watchSkin } from "../src/sdk/skin";
+  populateAppearanceSelect, registerCursorPack, registerTheme, themeTokens, validPalette, watchSkin } from "../src/sdk/skin";
 
 const moduleId="example-skins", scope="pf1-reborn";
 const theme={moduleId,id:`${moduleId}--dusk`,name:"Dusk & Gold",tokens:{background:"#183344",accent:"hsl(35 70% 55%)"}};
@@ -198,4 +199,54 @@ it("keeps dynamic appearance IDs portable in v1 presets with safe fallbacks in a
   expect(currentTheme()).toBe("fantasy");
   expect(currentCursorPreference()).toBe("auto");
   expect(()=>encode([row("theme","https://other.example/theme")])).toThrow();
+});
+
+it("keeps layout, shape and spacing independent when swapping all eleven SDK colors and the custom palette",()=>{
+  const {values,root,css}=fixture();
+  Object.assign(values,{sheetLayout:"modern-dashboard",sheetShape:"rounded",sheetDensity:"spacious",
+    theme:"custom",customPalette:{...defaultPalette,accent:"#facade"}});
+  const axes={pf1Layout:"modern-dashboard",pf1Shape:"rounded",pf1Density:"spacious"};
+  applyAppearance(root);
+  expect(root.dataset).toMatchObject({...axes,pf1Theme:"custom",pf1ColorMode:"light"});
+  expect(css.get("--pf1-theme-accent")).toBe("#facade");
+  expect(css.get("--pf1-theme-accent-text")).toBe("#000000");
+  values.customPalette.accent="#002030";
+  applyAppearance(root);
+  expect(css.get("--pf1-theme-accent-text")).toBe("#ffffff");
+  const tokens=Object.fromEntries(themeTokens.map(t=>[t,"#123456"]));
+  values.theme=theme.id;
+  const remove=keep(registerTheme({...theme,tokens}));
+  expect(root.dataset).toMatchObject({...axes,pf1Theme:theme.id,pf1ColorMode:"dark"});
+  expect([...css.values()]).toEqual(Array(11).fill("#123456"));
+  remove();
+  expect(root.dataset).toMatchObject({...axes,pf1Theme:"fantasy"});
+  expect(css.size).toBe(0);
+  values.theme="legacy";
+  applyAppearance(root);
+  expect(root.dataset).toMatchObject({...axes,pf1Theme:"legacy"});
+  expect(appearanceChoices("theme")).not.toHaveProperty("legacy");
+});
+
+it("rejects non-RGB or extra palette channels at the import boundary and ignores corrupt saved colors",()=>{
+  const {values,root,css}=fixture();
+  const row=(key,value)=>({module:scope,key,scope:"client",value});
+  const rows=[row("sheetLayout","example--custom"),row("theme","custom"),row("sheetShape","rounded"),
+    row("sheetDensity","comfortable"),row("customPalette",defaultPalette)];
+  for (const r of rows) game.settings.settings.set(`${scope}.${r.key}`,{...r,namespace:scope});
+  expect(decode(encode(rows)).result).toEqual(rows);
+  const getter=vi.fn(()=>"#000000");
+  expect(validPalette({...defaultPalette,get text(){return getter();}})).toBe(false);
+  expect(getter).not.toHaveBeenCalled();
+  for (const invalid of [{text:"#abc"},{text:"#000000ff"},{text:"#ffffff "},{surface:"var(--x)"},
+    {accent:"red"},{background:"rgb(1,2,3)"},{extra:"#ffffff"}]) {
+    const palette={...defaultPalette,...invalid};
+    expect(()=>encode([row("customPalette",palette)])).toThrow("Invalid");
+    Object.assign(values,{theme:"custom",customPalette:palette});
+    applyAppearance(root);
+    expect(css.get("--pf1-theme-text")).toBe(defaultPalette.text);
+    expect(css.get("--pf1-theme-background")).toBe(defaultPalette.background);
+  }
+  expect(()=>encode([row("sheetShape","compact")])).toThrow("Invalid");
+  expect(()=>encode([row("sheetDensity","rounded")])).toThrow("Invalid");
+  expect(()=>encode([row("sheetLayout","../../file")])).toThrow("Invalid");
 });

@@ -1,5 +1,6 @@
 import { scope } from "../lab/authority";
-import { cursorDefault, themes } from "../preferences";
+import { cursorDefault, defaultPalette, sheetDensities, sheetShapes, themes } from "../preferences";
+import { read } from "../ux/settings";
 
 export const themeTokens = Object.freeze([
   "background", "surface", "control", "text", "muted", "border", "accent", "accent-text", "focus", "success", "danger"
@@ -79,8 +80,69 @@ function color(value: unknown) {
   return text;
 }
 
+export type CustomPalette = Record<keyof typeof defaultPalette, string>;
+export const paletteKeys = Object.freeze(Object.keys(defaultPalette) as (keyof CustomPalette)[]);
+const rgb = /^#[0-9a-f]{6}$/i;
+
+export function validPalette(value: unknown): value is CustomPalette {
+  try {
+    const input = data(value, paletteKeys);
+    return paletteKeys.every(key => {
+      const channel = color(input[key]);
+      return input[key] === channel && rgb.test(channel);
+    });
+  } catch { return false; }
+}
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(index => {
+    const x = parseInt(hex.slice(index, index + 2), 16) / 255;
+    return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+
+export function contrast(a: string, b: string) {
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+}
+
+export function currentPalette(): CustomPalette {
+  const value = setting("customPalette");
+  return validPalette(value) ? value : defaultPalette;
+}
+
+let cachedCustom: Theme | undefined;
+function customTheme(): Theme {
+  const palette = currentPalette();
+  const key = paletteKeys.map(k => palette[k]).join("");
+  if (cachedCustom?.name === key) return cachedCustom;
+  const {surface, background, accent} = palette;
+  const light = luminance(background) > .179;
+  const tokens: Record<ThemeToken, string> = {
+    ...palette, control: surface, focus: accent,
+    "accent-text": contrast(accent, "#000000") >= 4.5 ? "#000000" : "#ffffff",
+    border: "color-mix(in srgb, var(--pf1-theme-text) 55%, var(--pf1-theme-surface))",
+    muted: "color-mix(in srgb, var(--pf1-theme-text) 82%, var(--pf1-theme-surface))",
+    success: light ? "#265635" : "#a4e1ad",
+    danger: light ? "#8a252a" : "#ffad9f"
+  };
+  return cachedCustom = {moduleId:scope, id:"custom", name:key, tokens:themeTokens.map(token => [token, tokens[token]] as const)};
+}
+
 let refresh: (() => void) | undefined;
 let monitor: ReturnType<typeof setInterval> | undefined;
+let resolveLayout: (() => string) | undefined;
+
+// The sheet engine owns layout validity and extension availability. Skin-only callers
+// (including older dashboards) can still operate before that engine has initialized.
+export function bindSheetLayout(resolver: () => string) {
+  resolveLayout = resolver;
+}
+
+export function refreshStyle() {
+  refresh?.();
+}
 
 function watch() {
   if (refresh && (registeredThemes.size || registeredCursors.size)) {
@@ -226,15 +288,13 @@ export function registerCursorPack(manifest: unknown): () => void {
   return unregister;
 }
 
-function setting(key: Preference | "fantasyCursor") {
-  try {
-    if (key === "fantasyCursor") return game.settings.get(scope, "fantasyCursor");
-    return game.settings.get(scope, key);
-  }
+function setting(key: Preference | "fantasyCursor" | "sheetShape" | "sheetDensity" | "sheetLayout" | "customPalette") {
+  try { return read(key); }
   catch {return undefined;}
 }
 
 function availableTheme(id: string) {
+  if (id === "custom") return customTheme();
   const theme = registeredThemes.get(id);
   return theme && active(theme) ? theme : undefined;
 }
@@ -245,12 +305,30 @@ function availableCursor(id: string) {
 }
 
 export function validTheme(value: string) {
-  return themes.some(theme => theme === value) || !!availableTheme(value);
+  return value === "legacy" || themes.some(theme => theme === value) || !!availableTheme(value);
 }
 
 export function currentTheme() {
   const value = setting("theme");
-  return typeof value === "string" && validTheme(value) ? value : themes[0];
+  if (value === "legacy" && resolveLayout) return "parchment";
+  if (typeof value === "string" && validTheme(value)) return value;
+  // Preserve the SDK's documented fallback without changing an unavailable module ID.
+  return extensionSkinId(value) ? "fantasy" : themes[0];
+}
+
+export function currentShape() {
+  const value = setting("sheetShape");
+  return sheetShapes.find(option => option === value) ?? sheetShapes[0];
+}
+
+export function currentDensity() {
+  const value = setting("sheetDensity");
+  return sheetDensities.find(option => option === value) ?? sheetDensities[0];
+}
+
+function layoutId() {
+  const id = resolveLayout ? resolveLayout() : setting("sheetLayout");
+  return typeof id === "string" && id ? id : "classic-pf1";
 }
 
 export function currentCursorPreference() {
@@ -328,7 +406,17 @@ export function applyTheme(el: HTMLElement, value = currentTheme()) {
     paintedThemes.delete(el);
     track(el);
   }
-  el.dataset.pf1Theme = next || themes.some(theme => theme === value) ? value : themes[0];
+  const id = value === "legacy" && resolveLayout ? "parchment" : value;
+  const background = next?.tokens.find(([token]) => token === "background")?.[1];
+  const effective = next || validTheme(id) ? id : themes[0];
+  const light = background && rgb.test(background) ? luminance(background) > .179 : effective === "parchment" || effective === "legacy";
+  el.dataset.pf1Theme = effective;
+  el.dataset.pf1ColorMode = light ? "light" : "dark";
+  el.dataset.pf1Shape = currentShape();
+  el.dataset.pf1Density = currentDensity();
+  // A mounted sheet can use a document-specific blueprint (loot, lite NPC).
+  // Its renderer updates the effective ID when the blueprint itself changes.
+  if (!el.dataset.sheetMode || !el.dataset.pf1Layout) el.dataset.pf1Layout = layoutId();
 }
 
 export function applyCursor(el: HTMLElement, cursor: CursorStyle) {

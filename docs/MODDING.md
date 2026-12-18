@@ -68,6 +68,7 @@ Hooks.once("ready", () => {
 | `quoteTransfer(input:Intent)` | 实物商店只读报价，见下。 |
 | `async quoteVirtualShop(raw:Intent)` | 虚拟商店只读报价。 |
 | `registerTheme(manifest:unknown)` | 客户端主题 → `off`。 |
+| `registerLayoutBlueprint(manifest:unknown)` | 注册纯数据角色卡布局，返回可重复调用的注销函数。 |
 | `registerCursorPack(manifest:unknown)` | 客户端光标 → `off`；图片另行校验。 |
 | `registerImportAdapter(adapter:unknown)` | 外部格式转换器 → `off`；授权不随注册授予。 |
 | `registerArtMap(provider:unknown)` | 本地美术建议 → `off`。 |
@@ -194,6 +195,7 @@ if (id) {
 | 注册器 | 模块 ID 与短名（整段匹配） | 每类上限 |
 |---|---|---:|
 | `registerTheme`、`registerCursorPack` | 模块 ID 为 `[a-z0-9][a-z0-9_-]{0,79}`。短名长 1–80，用小写字母或数字组成，允许单个 `-` 或 `_` 分隔，不能以分隔符开头或结尾。完整 ID 最长 162，非空名称最长 120。 | 各 128 |
+| `registerLayoutBlueprint` | 已启用模块；`id` 为 `模块ID--小写短名`。只接受普通对象、密集数组和标量，无 getter、脚本、样式或文档。 | 32 |
 | `registerArtMap`、`registerPanel` | 模块 ID 为 `[a-z][a-z0-9-]{0,63}`，短名为 `[a-z][a-z0-9-]*`。两者都须小写字母开头，禁止下划线；完整 ID 最长 96。 | 各 64 |
 | `registerImportAdapter` | 模块 ID 和短名各为 `[a-z0-9][a-z0-9_-]{0,63}`，短名不能再含 `--`。非空名称最长 128。 | 128 |
 

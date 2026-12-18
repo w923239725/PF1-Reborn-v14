@@ -1,203 +1,50 @@
-.reborn-chronicle[data-pf1-theme] {
-  --chronicle-bg: var(--pf1-theme-background, #222630);
-  --chronicle-surface: var(--pf1-theme-surface, #303642);
-  --chronicle-input: var(--pf1-theme-control, #1a1e27);
-  --chronicle-ink: var(--pf1-theme-text, #f5f2ea);
-  --chronicle-muted: var(--pf1-theme-muted, #c4ccd9);
-  --chronicle-line: var(--pf1-theme-border, #656f81);
-  --chronicle-accent: var(--pf1-theme-accent, #bbd4ff);
-  --chronicle-accent-ink: var(--pf1-theme-accent-text, #111a2b);
-  --chronicle-danger: var(--pf1-theme-danger, #ffb9b3);
-  --chronicle-radius: .4rem;
-  color-scheme: dark;
+.reborn-chronicle :is(.chronicle-grid, .chronicle-switches) {
   display: grid;
-  gap: .65rem;
-  min-width: 0;
-  max-height: 75vh;
-  padding: .8rem;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  color: var(--chronicle-ink);
-  background: var(--chronicle-bg);
-  border: 1px solid var(--chronicle-line);
-  border-radius: var(--chronicle-radius);
-}
-
-.reborn-chronicle[data-pf1-theme="classic"] {
-  --chronicle-radius: .25rem;
-}
-
-.reborn-chronicle[data-pf1-theme="fantasy"] {
-  --chronicle-bg: #192720;
-  --chronicle-surface: #23382d;
-  --chronicle-input: #14251e;
-  --chronicle-ink: #fff3d8;
-  --chronicle-muted: #d8d8ba;
-  --chronicle-line: #8b7850;
-  --chronicle-accent: #efcf83;
-  --chronicle-accent-ink: #261b0c;
-  --chronicle-danger: #ffb4a1;
-  --chronicle-radius: .65rem;
-  background-image: linear-gradient(140deg, #32463a, transparent 62%);
-}
-
-.reborn-chronicle[data-pf1-theme="legacy"] {
-  --chronicle-bg: #f1e2bb;
-  --chronicle-surface: #f9edce;
-  --chronicle-input: #fdf2d5;
-  --chronicle-ink: #302316;
-  --chronicle-muted: #59442e;
-  --chronicle-line: #96764e;
-  --chronicle-accent: #734422;
-  --chronicle-accent-ink: #fff5dc;
-  --chronicle-danger: #8a3026;
-  --chronicle-radius: .2rem;
-  color-scheme: light;
-  background-image: radial-gradient(ellipse at 30% 0, #fff5d8, transparent 75%);
-}
-
-.reborn-chronicle[data-pf1-theme] fieldset {
-  display: grid;
-  gap: .55rem;
-  min-inline-size: 0;
-  margin: 0;
-  padding: .6rem;
-  color: var(--chronicle-ink);
-  background: var(--chronicle-surface);
-  border: 1px solid var(--chronicle-line);
-  border-radius: var(--chronicle-radius);
-}
-
-.reborn-chronicle[data-pf1-theme] legend {
-  padding-inline: .35rem;
-  color: var(--chronicle-accent);
-  font-weight: 700;
-}
-
-.reborn-chronicle[data-pf1-theme]:is([data-pf1-theme="fantasy"], [data-pf1-theme="legacy"]) legend {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.15rem;
-}
-
-.reborn-chronicle[data-pf1-theme] :is(.chronicle-grid, .chronicle-switches) {
-  display: grid;
-  gap: .45rem .7rem;
+  gap: var(--pf1-space-unit);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-
-.reborn-chronicle[data-pf1-theme] .chronicle-wide {
-  grid-column: 1 / -1;
-}
-
-.reborn-chronicle[data-pf1-theme] label {
+.reborn-chronicle .chronicle-wide { grid-column: 1 / -1; }
+.reborn-chronicle label {
   display: grid;
-  gap: .22rem;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-chronicle[data-pf1-theme] label:has(> input[type="checkbox"]),
-.reborn-chronicle[data-pf1-theme] .chronicle-actions {
+.reborn-chronicle :is(label:has(> input[type="checkbox"]), .chronicle-actions) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .35rem .65rem;
+  gap: var(--pf1-space-unit);
 }
-
-.reborn-chronicle[data-pf1-theme] label > input[type="checkbox"] {
-  order: -1;
-  margin: 0;
-  accent-color: var(--chronicle-accent);
+.reborn-chronicle label > input[type="checkbox"] { order: -1; }
+.reborn-chronicle :is(input:not([type="checkbox"]), select, textarea) { inline-size: 100%; }
+.reborn-chronicle[data-pf1-theme] select[multiple] { min-block-size: calc(3 * var(--pf1-row-height)); }
+.reborn-chronicle button { justify-self: start; }
+.reborn-chronicle .chronicle-hint { color: var(--pf1-theme-muted); }
+.reborn-chronicle :is(.chronicle-error, [data-chronicle-whisper-warning], [data-chronicle-confirmation]) {
+  color: var(--pf1-theme-danger);
 }
-
-.reborn-chronicle[data-pf1-theme] :is(button, input:not([type="checkbox"]), select, textarea, pre) {
-  min-width: 0;
-  max-width: 100%;
-  color: var(--chronicle-ink);
-  background: var(--chronicle-input);
-  border: 1px solid var(--chronicle-line);
-  border-radius: var(--chronicle-radius);
+.reborn-chronicle [data-chronicle-confirmation] {
+  padding: var(--pf1-space-unit);
+  border: 1px solid var(--pf1-theme-danger);
+  border-radius: var(--pf1-radius-sm);
+  background: var(--pf1-fail-bg);
 }
-
-.reborn-chronicle[data-pf1-theme] :is(input:not([type="checkbox"]), select, textarea) {
-  width: 100%;
-}
-
-.reborn-chronicle[data-pf1-theme] select[multiple] {
-  height: auto;
-  min-height: 4.5rem;
-}
-
-.reborn-chronicle[data-pf1-theme] textarea {
-  resize: vertical;
-}
-
-.reborn-chronicle[data-pf1-theme] button {
-  justify-self: start;
-  width: auto;
-  height: auto;
-  margin: 0;
-  padding: .25rem .55rem;
-  line-height: 1.35;
-  white-space: normal;
-}
-
-.reborn-chronicle[data-pf1-theme] :is(button, input, select, textarea, pre):focus-visible {
-  outline: 2px solid var(--pf1-theme-focus, var(--chronicle-accent));
-  outline-offset: 2px;
-}
-
-.reborn-chronicle[data-pf1-theme] button:enabled:hover {
-  border-color: var(--chronicle-accent);
-  box-shadow: none;
-}
-
-.reborn-chronicle[data-pf1-theme] :is(button, input, select, textarea):disabled {
-  opacity: .6;
-  cursor: not-allowed;
-}
-
-.reborn-chronicle[data-pf1-theme] [data-chronicle-action="preview"]:enabled {
-  color: var(--chronicle-accent-ink);
-  background: var(--chronicle-accent);
-  border-color: var(--chronicle-accent);
-}
-
-.reborn-chronicle[data-pf1-theme] :is([data-chronicle-action="delete"], [data-chronicle-action="confirm-delete"]):enabled {
-  color: var(--chronicle-danger);
-  border-color: var(--chronicle-danger);
-}
-
-.reborn-chronicle[data-pf1-theme] p,
-.reborn-chronicle[data-pf1-theme] pre {
-  margin: 0;
-}
-
-.reborn-chronicle[data-pf1-theme] .chronicle-hint {
-  color: var(--chronicle-muted);
-}
-
-.reborn-chronicle[data-pf1-theme] :is(.chronicle-error, [data-chronicle-whisper-warning], [data-chronicle-confirmation]) {
-  color: var(--chronicle-danger);
-}
-
-.reborn-chronicle[data-pf1-theme] [data-chronicle-confirmation] {
-  padding: .55rem;
-  border: 1px solid var(--chronicle-danger);
-  border-radius: var(--chronicle-radius);
-}
-
-.reborn-chronicle[data-pf1-theme] [data-chronicle-confirmation] .chronicle-actions {
-  margin-top: .5rem;
-}
-
-.reborn-chronicle[data-pf1-theme] [data-chronicle-preview] {
-  max-height: min(18rem, 40vh);
-  padding: .5rem;
+.reborn-chronicle [data-chronicle-confirmation] .chronicle-actions { margin-block-start: var(--pf1-space-unit); }
+.reborn-chronicle :is([data-chronicle-preview], [data-chronicle-review]) {
+  max-block-size: min(22rem, 40dvh);
+  min-inline-size: 0;
   overflow: auto;
-  white-space: pre-wrap;
+}
+.reborn-chronicle [data-chronicle-preview] {
   font-family: ui-monospace, monospace;
+  padding: var(--pf1-space-unit);
+  color: inherit;
+  background: var(--pf1-theme-control);
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-sm);
 }
-
-.reborn-chronicle[data-pf1-theme] [hidden] {
-  display: none;
+.reborn-chronicle [data-chronicle-review] li {
+  min-block-size: var(--pf1-row-height);
+  border-block-end: 1px solid var(--pf1-theme-border);
 }
+.reborn-chronicle [data-chronicle-count]:not([data-chronicle-count=""]) { color: var(--pf1-theme-success); }

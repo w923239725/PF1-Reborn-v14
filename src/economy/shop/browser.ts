@@ -2,7 +2,7 @@ import { cn } from "../../character/actor";
 import { scope } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { AmbiguousGear } from "../../lab/capacity";
-import { applyAppearance } from "../../sdk/skin";
+import { paintPanel } from "../../ux/tool-panel";
 import { watchContentPacks } from "../../governance/registry";
 import { copper, gold } from "../pricing";
 import { categories, filterShelf, quantity, type Category, type Intent, type Listing, type Shelf } from "./config";
@@ -78,7 +78,7 @@ export async function openShop(shop: string, buyer: string): Promise<void> {
     dialog = new foundry.applications.api.DialogV2({
       window: { title, resizable: true },
       position: { width: Math.min(780, Math.floor(window.innerWidth * 0.94)) },
-      content: '<section class="reborn-shop" data-shop-browser></section>',
+      content: '<section class="reborn-shop" data-shop-browser data-pf1-panel="shop"></section>',
       modal: false,
       buttons: [{ action: "close", label: say("关闭", "Close"), type: "button" }]
     });
@@ -87,8 +87,9 @@ export async function openShop(shop: string, buyer: string): Promise<void> {
     if (lifetime.signal.aborted) return;
     const root = dialog.element.querySelector<HTMLElement>("[data-shop-browser]");
     if (!root) throw new Error("Missing shop browser root");
-    applyAppearance(root);
+    paintPanel(root);
     await mount(root, shop, buyer, filters, session, lifetime.signal, release);
+    if (!lifetime.signal.aborted) dialog.setPosition?.({ left: null, top: null });
   } catch (error) {
     dispose();
     console.warn("PF1 Reborn | Shop browser", error);
@@ -241,6 +242,10 @@ function mount(root: HTMLElement, shop: string, buyer: string, memory: FilterMem
   loading.hidden = true;
   const list = el("ul");
   list.dataset.shopList = "";
+  const columns = el("div");
+  columns.className = "shop-columns";
+  columns.append(el("span", say("物品 / 库存", "Item / availability")), el("span", say("单价", "Unit price")),
+    el("span", say("数量 / 总价 / 操作", "Qty / total / action")));
   const pager = el("div");
   pager.className = "shop-pager";
   const count = el("span");
@@ -250,7 +255,7 @@ function mount(root: HTMLElement, shop: string, buyer: string, memory: FilterMem
   const next = button(say("下一页", "Next"), () => { page++; draw(); });
   next.dataset.shopPage = "next";
   pager.append(previous, count, next);
-  root.append(toolbar, lookup, balance, limit, method, readOnly, nav, filters, priceError, feedback, refreshError, loading, list, pager);
+  root.append(toolbar, lookup, balance, limit, method, readOnly, nav, filters, priceError, feedback, refreshError, loading, columns, list, pager);
   listen(root, "keydown", event => {
     if (event.key !== "Enter" || event.isComposing) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
@@ -448,6 +453,7 @@ function mount(root: HTMLElement, shop: string, buyer: string, memory: FilterMem
     priceError.hidden = valid;
     const sheet = current;
     const matches = sheet && valid ? filterShelf(sheet[tab], search.value, category.value as Category | "", maxPrice) : [];
+    columns.hidden = !matches.length;
     page = Math.max(0, Math.min(page, Math.ceil(matches.length / pageSize) - 1));
     const start = page * pageSize;
     const end = Math.min(matches.length, start + pageSize);

@@ -12,7 +12,8 @@ import { checkGM, report, requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { turnWrite } from "../lab/turn";
 import { conditions } from "../rules/encounter";
-import { button, confirm, esc, input, text, tr } from "../spells/display";
+import { button, esc, text, tr } from "../spells/display";
+import { panelForm } from "../ux/tool-panel";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { energyTypes } from "../rules/mitigation";
 import { durationSeconds, timers, timedSpells, visibleTimers, timerAbilityBonus, timerLabel, type Timed } from "./effects";
@@ -28,6 +29,7 @@ import { occupied } from "../core/followers";
 import { passiveConditions } from "../spells/effects";
 
 const t=(k:string)=>game.i18n.localize(`Reborn.Time.${k}`);
+const {input,confirm}=panelForm("strict-time");
 const actors=()=>[...game.actors].filter(a=>!a.isToken);
 const title=(r:Timed)=>r.kind==="spell"?text(timedSpells.find(s=>s.id===r.key)!).name+
   (r.energy?` · ${game.i18n.localize(`Reborn.Attack.Type.${r.energy}`)}`:""):
@@ -401,11 +403,11 @@ async function strictPanel() {
   const from=game.time.worldTime;
   const targets=actors().filter(a=>a.type==="character" && (a.system.build || a.isOwner && manualRestActor(a)));
   const data=await input(`${t("title")} · ${from}s`,
-    `<select name="jump">${jumps.map((n,i)=>option(String(n),t(`jump${i}`))).join("")}${option("set",t("set"))}
-      ${option("undoManualRest",`${undoManualRestLabel()} · ${game.i18n.lang==="cn"?"不回拨时钟":"Clock unchanged"}`)}</select>
+    `<label>${t("title")}<select name="jump">${jumps.map((n,i)=>option(String(n),t(`jump${i}`))).join("")}${option("set",t("set"))}
+      ${option("undoManualRest",`${undoManualRestLabel()} · ${game.i18n.lang==="cn"?"不回拨时钟":"Clock unchanged"}`)}</select></label>
      <label>${t("absolute")}<input name="absolute" type="number" min="0" step="1"></label>
-     <p>${t("independent")}</p>${check("effects",t("effects"))}${check("summons",t("summons"))}
-     ${check("craft",t("craft"))}${check("rest",t("rest"))}
+     <fieldset><legend>${t("independent")}</legend>${check("effects",t("effects"))}${check("summons",t("summons"))}
+     ${check("craft",t("craft"))}${check("rest",t("rest"))}</fieldset>
      <details><summary>${t("party")}</summary>${targets.map(a=>{
        const dead=healthState(a)==="dead";
        const unverified=manualRestActor(a) && manualHD(a.system)===null;

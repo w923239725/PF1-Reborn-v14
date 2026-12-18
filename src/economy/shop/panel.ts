@@ -1,12 +1,11 @@
 import { cn, designated, type Actor } from "../../character/actor";
-import { liveInput } from "../../flow";
 import { decision } from "../../governance/policy";
 import { checkGM, report, scope } from "../../lab/authority";
 import { LabError } from "../../lab/settlement";
 import { turnWrite } from "../../lab/turn";
 import { disclosed } from "../../library";
-import { applyAppearance } from "../../sdk/skin";
-import { confirm, esc, input } from "../../spells/display";
+import { esc } from "../../spells/display";
+import { panelForm } from "../../ux/tool-panel";
 import { assertNative, ensureSettled, sold } from "../ledger";
 import { copper, gold } from "../pricing";
 import { t } from "../trade";
@@ -18,6 +17,7 @@ import { marketEnvelope, marketNumber, orderLabel, pendingMarket } from "./pendi
 import { configure, createShop, readOnly, restock, store } from "./store";
 
 const say=(zh:string,en:string)=>cn()?zh:en;
+const {input,confirm}=panelForm("market");
 const shops=()=>[...game.actors].filter(a=>a.type==="npc" && a.system.venue==="market" && !a.hasPlayerOwner &&
   a.visible && !a.isToken && disclosed(a,game.user));
 const option=(value:string,label:string,selected=false)=>`<option value="${esc(value)}"${selected?" selected":""}>${esc(label)}</option>`;
@@ -80,7 +80,7 @@ export async function editMarket(shop?:Actor) {
   const initial=shop?store(shop):preset("smallTown",foundry.utils.randomID());
   const name=say("城镇商店","Town market");
   const c=initial;
-  const html=`<section class="reborn-shop" data-pf1-theme data-market-config>
+  const html=`<section class="reborn-shop" data-market-config>
     ${shop?`<strong>${esc(shop.name)}</strong>`:`<label>${t("name")}<input name="name" required maxlength="160" value="${name}"></label>`}
     <label>${say("城镇规模","Settlement")}<select name="settlement">${settlementsKeys().map(s=>option(s,t(s),c.settlement===s)).join("")}</select></label>
     <div class="shop-fields">
@@ -107,9 +107,7 @@ export async function editMarket(shop?:Actor) {
     </details></section>`;
   const loaded=await loadGearIndexes(game.user);
   checkGM();assertNative("trade");
-  const form=await liveInput(t(shop?"manageMarket":"createMarket"),html,t("confirm"),root=>{
-    const surface=root.querySelector<HTMLElement>("[data-market-config]");
-    if (surface) applyAppearance(surface);
+  const form=await input(t(shop?"manageMarket":"createMarket"),html,t("confirm"),root=>{
     const size=root.querySelector<HTMLSelectElement>("[name=settlement]")!;
     size.addEventListener("change",()=>{
       const key=settlementsKeys().find(k=>k===size.value);

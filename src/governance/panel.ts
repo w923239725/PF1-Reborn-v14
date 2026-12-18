@@ -3,6 +3,7 @@ import { readPolicy, savePolicy, type Policy } from "./policy";
 import { resources } from "./registry";
 import { sampleRefs } from "../forms/library";
 import { resourceId } from "./sources";
+import { paintPanel } from "../ux/tool-panel";
 
 type Ban = Policy["bans"][number];
 type Kind = Ban["kind"];
@@ -64,6 +65,7 @@ function catalog() {
 }
 
 function mount(root: HTMLElement, draft: Policy, source: ReturnType<typeof catalog>, state: State) {
+  paintPanel(root);
   const doc = root.ownerDocument;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => {
     const node = doc.createElement(tag);
@@ -103,7 +105,8 @@ function mount(root: HTMLElement, draft: Policy, source: ReturnType<typeof catal
     "Ban reasons are public to players. Do not include private information, spoilers, or player details. Changes take effect only after you confirm and save."
   ));
   privacy.dataset.governance = "privacy";
-  const tabs = el("div");
+  const tabs = el("nav");
+  tabs.setAttribute("aria-label", title());
   tabs.dataset.governance = "views";
   const tabButtons = views.map(view => {
     const button = control("view", kindName(view), () => {
@@ -174,8 +177,12 @@ function mount(root: HTMLElement, draft: Policy, source: ReturnType<typeof catal
   const previous = control("previous", say("上一页", "Previous"), () => { state.page--; draw(); });
   const next = control("next", say("下一页", "Next"), () => { state.page++; draw(); });
   paging.append(previous, count, next);
-  root.replaceChildren(privacy, tabs, wrap(say("按中英文名称或 ID 搜索", "Search by Chinese or English name or ID"), search),
-    help, manual, feedback, editor, list, paging);
+  const columns = el("div");
+  columns.dataset.governance = "columns";
+  columns.append(el("span", say("名称 / ID / 限制", "Name / ID / restriction")), el("span", say("操作", "Actions")));
+  root.replaceChildren(el("h2", say("规则治理 · 禁用清单", "Content governance · Ban list")), privacy, tabs,
+    wrap(say("按中英文名称或 ID 搜索", "Search by Chinese or English name or ID"), search),
+    help, manual, feedback, editor, columns, list, paging);
 
   function editBan(ref: Ref) {
     if (!draft.bans.some(ban => same(ban, ref))) draft.bans.push({ kind: ref.kind, id: ref.id, reason: "" });
@@ -327,7 +334,7 @@ async function openPanel() {
     const options: Parameters<typeof Dialog.confirm>[0] & { position: { width: number } } = {
       window: { title: title() },
       position: { width: Math.min(640, Math.round(window.innerWidth * 0.9)) },
-      content: '<section class="pf1-reborn-governance" data-governance="panel"></section>',
+      content: '<section class="pf1-reborn-governance" data-governance="panel" data-pf1-panel="governance"></section>',
       rejectClose: false,
       yes: { label: say("确认保存", "Confirm and save"), disabled: false },
       no: { label: say("取消", "Cancel") },

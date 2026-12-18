@@ -1,4 +1,6 @@
-<section class="reborn-card">
+<div data-sheet-frame>
+<section data-sheet-root></section>
+<section class="reborn-card" data-native-sheet>
   <div class="reborn-sheet-art" data-reborn-media="actors">
     <img {{#unless (eq document.type "npc")}}{{#if document.img}}src="{{document.img}}"{{/if}}{{/unless}} alt="{{document.name}}">
     {{#if editable}}<button type="button" class="icon fa-solid fa-file-import" data-reborn-media-browse hidden></button>{{/if}}
@@ -146,3 +148,4 @@
   </div>
   {{/if}}
 </section>
+</div>

@@ -3,6 +3,7 @@ import { openCamp } from "../depth/camp-panel";
 import { undoCamp } from "../depth/party";
 import { report, requireDirector, scope } from "../lab/authority";
 import { applyAppearance } from "../sdk/skin";
+import { paintPanel } from "../ux/tool-panel";
 import { fullGM, say } from "../ux/settings";
 import { currentPeriod, narrative, setTimeMode, timeLabel, timeMode } from "./narrative";
 import { inEncounter, periods, type Jump } from "./plan";
@@ -44,7 +45,7 @@ export function initTimeControls(strict:()=>Promise<void>) {
     if (!director()) {actions.textContent=label;return;}
     if (compact) add("panel",label,openClock);
     else {
-      const heading=doc.createElement("strong");
+      const heading=doc.createElement("h2");
       heading.textContent=label;
       root.prepend(heading);
     }
@@ -98,8 +99,8 @@ export function initTimeControls(strict:()=>Promise<void>) {
       strip=document.createElement("aside");
       strip.className="reborn-party";
       strip.dataset.clockBar="";
-      Object.assign(strip.style,{pointerEvents:"auto",width:"fit-content",maxWidth:"100%",padding:".2rem",alignSelf:"center"});
-      if (anchor.id==="interface") Object.assign(strip.style,{position:"absolute",top:"3rem",left:"50%",transform:"translateX(-50%)"});
+      strip.dataset.pf1Panel="clock-bar";
+      strip.setAttribute("aria-label",say("世界时间","World time"));
       anchor.append(strip);
     }
     applyAppearance(strip);
@@ -114,14 +115,14 @@ export function initTimeControls(strict:()=>Promise<void>) {
     }
     const app=dialog=new foundry.applications.api.DialogV2({
       window:{title:say("世界时间","World time"),resizable:true},position:{width:Math.min(600,Math.floor(window.innerWidth*.95))},
-      content:'<section class="reborn-party" data-clock-panel data-pf1-theme></section>',modal:false,
+      content:'<section class="reborn-party" data-clock-panel data-pf1-panel="clock" data-pf1-theme></section>',modal:false,
       buttons:[{action:"close",label:say("关闭","Close"),type:"button"}]
     });
     app.addEventListener("close",()=>{if (dialog===app) dialog=undefined;},{once:true});
     try {
       await app.render({force:true});
       const panel=app.element.querySelector<HTMLElement>("[data-clock-panel]");
-      if (panel) applyAppearance(panel);
+      if (panel) paintPanel(panel);
       refresh();
       app.setPosition({left:null,top:null});
     } catch (error) {dialog=undefined;throw error;}

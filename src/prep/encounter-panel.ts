@@ -3,6 +3,7 @@ import {
 } from "./model";
 import { LabError, type Failure } from "../lab/settlement";
 import { ratings } from "./rating";
+import { paintPanel, panelPages } from "../ux/tool-panel";
 
 type Preset = Presets["rows"][number];
 type Check = { id: string; input: HTMLInputElement };
@@ -40,6 +41,7 @@ const parseCount = (s: string) => {
 };
 
 function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => boolean, dismiss: () => void) {
+  paintPanel(root);
   const doc = root.ownerDocument;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, value = "", key?: string) => {
     const node = doc.createElement(tag);
@@ -372,8 +374,14 @@ function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => bo
     () => { void retire(); });
   if (closeLoot) footer.append(closeLoot);
   main.append(map, encounters);
-  side.append(departure, environment, loot, saved);
-  root.replaceChildren(summary, body, status, footer);
+  const journey = cls(el("div"), "column");
+  journey.append(departure, environment);
+  panelPages(side, text("遭遇选项", "Encounter options"), [
+    { key: "party", label: text("出发", "Party"), content: journey },
+    { key: "loot", label: text("战利品", "Loot"), content: loot },
+    { key: "presets", label: text("预设", "Presets"), content: saved }
+  ]);
+  root.replaceChildren(el("h2", encounterTitle), summary, body, status, footer);
 
   function checkedName() {
     const name = presetName.value.trim();
@@ -597,7 +605,7 @@ export async function encounterPanel(menu: Menu, tools: Tools): Promise<void> {
   const dialog = new foundry.applications.api.DialogV2({
     window: { title: encounterTitle, resizable: true },
     position: { width: Math.min(1040, Math.round(window.innerWidth * 0.94)) },
-    content: '<section class="pf1-reborn-prep" data-encounter="panel"></section>',
+    content: '<section class="pf1-reborn-prep" data-encounter="panel" data-pf1-panel="encounter"></section>',
     modal: true,
     buttons: [{ action: "cancel", label: text("关闭", "Close"), type: "button" }]
   });
@@ -626,8 +634,10 @@ export async function encounterPanel(menu: Menu, tools: Tools): Promise<void> {
     await dialog.render({ force: true });
     root = dialog.element?.querySelector<HTMLElement>('[data-encounter="panel"]') ?? null;
     if (authorized()) {
-      if (root) mount(root, menu, tools, authorized, dismiss);
-      else dismiss();
+      if (root) {
+        mount(root, menu, tools, authorized, dismiss);
+        if (open) dialog.setPosition?.({ left: null, top: null });
+      } else dismiss();
     }
   } catch (error) {
     const allowed = authorized();

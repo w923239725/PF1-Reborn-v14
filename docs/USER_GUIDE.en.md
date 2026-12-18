@@ -12,12 +12,12 @@
 
 ## Table of Contents
 
-1. [Setup, three themes and shortcuts](#start)
+1. [Setup, appearance and shortcuts](#start)
 2. [Characters, advancement and audits](#characters) · [Manual sheets and stat breakdowns](#manual)
 3. [Combat, HUD and action bars](#combat) · [Reports, recovery and handoff](#handoff) · [Survival and defenses](#defenses)
 4. [Spells, metamagic and consumables](#magic) · [Summons, forms and followers](#forms)
 5. [GM prep, maps, hazards and loot containers](#prep)
-6. [Crafting, trade, loot and time](#downtime) · [Chronicle](#chronicle) · [Daily buffs and identification](#routine) · [Quartermaster, roll calls and camp](#party)
+6. [Crafting, trade, loot and time](#downtime) · [Chronicle](#chronicle) · [Daily buffs and identification](#routine) · [Party Economy Manager, roll calls and camp](#party)
 7. [Books and governance](#books)
 8. [Languages, global search and character spell library](#search)
 9. [Legacy worlds, cross-system adventures and multi-volume imports](#migration)
@@ -51,11 +51,11 @@ Full GMs can open **Game Settings → PF1 quick setup**. It may open automatical
   - **“Confirm in chat”** *(default, recommended)*: Rolls create a reviewable chat proposal first so the GM can override individual hits before clicking **Apply damage / effects**.
   - **“Automatic resolution”**: The designated GM’s personal confirmation workflow must also be Automatic for eligible combat cards to apply directly. Uncertain visibility, eligibility or outcomes still need review. Handle reversals before ending combat in either mode.
 - **Per-Client Preferences (each player & GM sets independently)**:
-  - **“Interface theme”**: Switch seamlessly among three original themes — **Gilded fantasy** *(default compact dashboard)*, **Classic** *(minimal compact dashboard)*, and **Classic PF1 Parchment** (`legacy` — warm parchment aesthetic with a 7-tab PC sheet and a quick header theme switcher for veteran PF1 players transitioning from legacy sheets).
+  - **Sheet → Appearance**: Choose layout, palette, shape and density independently. Parchment, Fantasy, Classic, Slate Blue and Emerald Grove work with any layout. The custom palette has a contrast warning and a reset button. The old `legacy` setting maps to Classic PF1 with parchment colors.
   - **“Combat dock”** (`nativeHUD`): On by default; turn it off if you prefer the sheet. You can also select 90%, 100%, 115% or 130% UI scale, high contrast and glossary tooltips.
   - **“Confirmation workflow”**: **Manual · step by step** / **Assisted · combine inputs, keep review** *(default)* / **Automatic · live preview and explicit commit**.
 
-**Default keys**: `Alt+C` opens the visible current actor’s sheet or a selected token’s sheet; `Alt+E` ends or requests the end of your turn; `Alt+L` locks/unlocks action bars; `Alt+B` opens Quartermaster; `Ctrl+Space` searches. Shortcuts ignore text entry and composition. Rebind conflicts in Foundry keybindings. **Reset PF1 client preferences** clears local shortcuts, layouts and remapped keys, not world settings.
+**Default keys**: `Alt+C` opens the visible current actor’s sheet or a selected token’s sheet; `Alt+E` ends or requests the end of your turn; `Alt+L` locks/unlocks action bars; `Alt+B` opens Party Economy Manager; `Ctrl+Space` searches. Shortcuts ignore text entry and composition. Rebind conflicts in Foundry keybindings. **Reset PF1 client preferences** clears local shortcuts, layouts and remapped keys, not world settings.
 
 ---
 
@@ -72,16 +72,16 @@ Full GMs can open **Game Settings → PF1 quick setup**. It may open automatical
 
 **Advancement wizard:** Work through Hero & class, HP & abilities, Skills, Feats & class, and New spells. Pick eligible favored class bonuses (HP or skill ranks), ability increases and class options. Filter by class skills or prior ranks; enter only new ranks. Switching steps keeps the draft; discarding it on close loses all choices. Check live totals, remaining points and older manual attacks flagged by a Strength change, then **Review & save**. Adding a spell does not prepare it for today.
 
-**XP:** The **Advancement** world setting defaults to Milestones (XP hidden, not erased). With Fast, Medium or Slow XP, the designated GM selects attendance in [Quartermaster](#party), then opens **Actors → Award / undo XP** and previews the CR-based split. Remainders are discarded. Reaching the threshold prompts leveling, not automatic advancement. Manual sheets without level history have no next-level estimate. If the award is still the latest active ledger entry, choose **Undo instead**. This is separate from undoing a level.
+**XP:** The **Advancement** world setting defaults to Milestones (XP hidden, not erased). With Fast, Medium or Slow XP, the designated GM selects attendance in [Party Economy Manager](#party), then opens **Actors → Award / undo XP** and previews the CR-based split. Remainders are discarded. Reaching the threshold prompts leveling, not automatic advancement. Manual sheets without level history have no next-level estimate. If the award is still the latest active ledger entry, choose **Undo instead**. This is separate from undoing a level.
 
 **Sheet audits:** Select **Audit Sheet** on a visible character you own. Red indicates an objective problem, yellow a reminder or manual check, and green counts passed categories. **Locate** opens the relevant item or sheet section. The designated GM can open **Audit Party** in Actors, check attendance, drill down and select **Mark reviewed** or **Grant exception** with a private reason. Use **Revoke** to reopen an issue. Reviewed issues stay red; only an exception waives that issue. Neither changes statistics or lifts a book ban.
 
 Exceptions apply only to the original character. Review copies and unbound 1.4.0 receipts again. Undoing a level never restores a subsequently revoked grant. Strict mode checks reactivated entries against the final state of the batch: you can enable qualified Dodge and Mobility together, but cannot disable a required Dodge while enabling Mobility. Add items needing an exception individually. Custom feats without registered prerequisites receive a manual reminder.
 
 ### 2.2 Sheet Sections & Free Drag-and-Drop
-- **Overview & Three Theme Layouts**:
-  - Under **Gilded fantasy** / **Classic**, the sheet opens with key combat stats, size, quick attacks, and tactical toggles; **“Buffs”, “Spells”, “Equipment”, and “Feats & abilities”** load lazily (20 rows per page) so Level 20 characters stay fast.
-  - Under **Classic PF1 Parchment (`legacy`)**, the PC sheet organizes the same controls into **7 familiar tabs** (**Summary / Combat / Inventory / Spellbook / Features / Skills / Buffs & rules**, with Left/Right/`Home`/`End` keyboard navigation). Edit HP and save under **Summary → Full form**, and switch back to any theme losslessly via the header dropdown without losing unsaved edits.
+- **Sheet**: Classic has ten tabs: Summary, Attributes, Combat, Inventory, Features, Skills, Spells, Buffs, Biography and Notes. The dashboard uses the same widgets in one scrolling view. Use **Customize widgets & fields** to hide, reorder or reset elements for this layout on your client. Existing editors remain under **Forms & tools**.
+  - **Health**: Enter `+5` / `-3` for changes or `8` / `=-2` for absolute values. Focus and scroll to step; press Enter or leave the field to submit. The world's direct, approval or GM-only policy still applies. Save Biography and Notes explicitly.
+  - **Actions**: Spend class pools in Features, add specialties in Skills and pick a class and circle in Spells. Inventory supports categories, coin exchange, container assignment and dropping packs. Exploration stances affect local test rolls only.
 - **Race, Pools, Traits & Skills**: Expand **“Race, pools, traits & skills”** near the top to spend or **Undo last** on daily class resource pools (bardic performance, rage, lay on hands, etc.), toggle traits by category, or add Craft / Perform / Profession / Knowledge specialties.
 - **Built-in packs**: The **1,304 catalog entries across seven categories include retained expansions**: races, classes, traits, skill branches, feats, gear and spells. This is not a count of pack documents. Drag entries from the three built-in packs in **Compendiums**:
   - `Reborn · Character & Gear` (races, classes, traits, skill branches, feats, weapons, armor, supplies, and iconic magic items)
@@ -328,9 +328,9 @@ Only the GM sees the skill, DC and verdict. Spellcraft requires training; mundan
 
 <a id="party"></a>
 
-### 6.6 Quartermaster, shared load and camp
+### 6.6 Party Economy Manager, shared load and camp
 
-1. **Actors → Quartermaster** (or `Alt+B`) → **Roster & access**: The designated GM checks attending PCs and picks a permanent, non-secret native loot container as the shared vault. Grant players Observer, not Owner. Optionally designate quartermasters; the GM can manage everything without delegates. Check attendance before audits, roll calls, camp and XP awards.
+1. **Actors → Party Economy Manager** (or `Alt+B`) → **Roster & access**: The designated GM checks attending PCs and picks a permanent, non-secret native loot container as the shared vault. Grant players Observer, not Owner. Optionally designate quartermasters; the GM can manage everything without delegates. Check attendance before audits, roll calls, camp and XP awards.
 2. **Collect and distribute:** Use **Take now** or **Sweep to vault** from the chest. Ordinary members can **Claim** visible vault goods. Delegates can filter and propose distribution, payments/splits, batch sales, vault orders and commissions (custom wondrous items with maker, recipient and approved price). The designated GM matches the short ID in whispers and selects **Review team order**. Refresh and rebuild stale proposals after stock or access changes. Delegation does not transfer ownership. Only known assets count; unidentified goods show `?`.
 3. **Encumbrance & coinage:** Choose Off, Light (default, automatic change) or Strict (physical coins; **Exchange** first if necessary). Assign a whole inventory row or all coins to a PC or mount. Goods stay in the vault. Bag and Base exempt weight without simulating capacity. **Drop** removes only the shared load. In Strict combat, request this on your turn; it costs a move action. **Pick up** before reassigning or reversing entries. Ask the GM about packs left behind.
 4. **Actors → Party overview & camp** (designated GM): Review HP, defenses, load, languages and senses. Choose a skill or save and optional DC. Blind rolls default to GM-local results. Public checks require publicly visible characters. The GM can roll or privately invite an online owner to roll. Approve the response within 10 minutes before publishing the total. The DC stays private.
@@ -468,7 +468,7 @@ Open **Compendiums sidebar → “World presets”**:
 | **Wrong action pip recorded (Standard / Move / Step)** | Combat Tracker **“Undo last action record (not position)”** |
 | **Accidental class pool spend (performance / rage / etc.)** | Sheet *Race, pools, traits & skills* → **“Undo last”** beside the pool |
 | **Mistake during level-up** | Sheet *Build & statistics* → **“Undo last level”** |
-| **Team distribution, XP, camp or manual rest** | Check the latest entry in Quartermaster, Award / undo XP, Party overview & camp or the manual sheet. Shared ledger order applies. |
+| **Team distribution, XP, camp or manual rest** | Check the latest entry in Party Economy Manager, Award / undo XP, Party overview & camp or the manual sheet. Shared ledger order applies. |
 | **Summon, form, injury or hazard** | Tracker in combat; ledger for out-of-combat injury, original sheet for out-of-combat hazards. Dismissal is not undo. |
 | **Bad house rule or GM override** | Rule Elements dialog **“Undo last edit”** · GM Override **“Restore automatic totals”** |
 | **Accidental shop sale, loot split, or crafting schedule** | **Actors sidebar → “Ledger and recovery” → “Undo or recover last active entry”** *(do not use Queue Cancel to undo a misclick)* |

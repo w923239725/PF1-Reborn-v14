@@ -1,7 +1,7 @@
 import { skills } from "../character/skills";
 import { checkGM, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
-import { applyAppearance } from "../sdk/skin";
+import { paintPanel } from "../ux/tool-panel";
 import type { PartyRow } from "./contract";
 import { callParty, party } from "./party";
 import { inviteParty } from "./party-invites";
@@ -74,7 +74,7 @@ export async function openParty(): Promise<void> {
   };
   const theme = () => {
     if (!guard() || !root) return;
-    applyAppearance(root);
+    paintPanel(root);
   };
   try {
     const setting = ({ key }: { key: string }) => {
@@ -103,7 +103,7 @@ export async function openParty(): Promise<void> {
     dialog = new foundry.applications.api.DialogV2({
       window: { title: say("GM 全队速查与点名", "GM party overview & roll call"), resizable: true },
       position: { width: Math.min(1150, Math.floor(window.innerWidth * .95)) },
-      content: '<section class="reborn-party" data-party-panel data-pf1-theme></section>',
+      content: '<section class="reborn-party" data-party-panel data-pf1-panel="roll-call" data-pf1-theme></section>',
       modal: false,
       buttons: [{ action: "close", label: say("关闭", "Close"), type: "button" }]
     });
@@ -176,7 +176,7 @@ function mount(
 
   const refresh = button("refresh", say("刷新", "Refresh"));
   const toolbar = mark(el("div"), "actions");
-  toolbar.append(refresh);
+  toolbar.append(el("h2", say("全队属性速查", "Party overview")), refresh);
   const status = mark(el("p"), "status");
   status.setAttribute("role", "status");
   const matrix = mark(el("div"), "matrix");

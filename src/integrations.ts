@@ -16,6 +16,7 @@ import { designated } from "./character/actor";
 import { registerBonusType, registerRuleProvider } from "./providers";
 import { registerContentPack } from "./governance/registry";
 import { registerTheme, registerCursorPack, themeTokens } from "./sdk/skin";
+import { registerLayoutBlueprint } from "./sheet/layout";
 import { registerImportAdapter } from "./sdk/import";
 import { registerArtMap, lookupArt, registerPanel } from "./sdk/display";
 import { getActorSummary, getSpellbookSummary, getTokenSummary } from "./summaries";
@@ -82,7 +83,7 @@ function hud() {
 }
 export const apiV1=Object.freeze({
   version:1,preferences,subscribe,quoteTransfer,quoteVirtualShop,
-  registerTheme,registerCursorPack,themeTokens,registerImportAdapter,registerArtMap,lookupArt,registerPanel,
+  registerLayoutBlueprint,registerTheme,registerCursorPack,themeTokens,registerImportAdapter,registerArtMap,lookupArt,registerPanel,
   registerBonusType,registerRuleProvider,registerContentPack,getActorSummary,getSpellbookSummary,
   getTokenSummary,searchCatalog,requestItemUse,
   listActions(token:string) {hud();return list(token);},

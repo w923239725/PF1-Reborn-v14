@@ -5,19 +5,19 @@ import { ledger, undo } from "../economy/ledger";
 import { queue } from "../economy/panel";
 import { copper, gold, total } from "../economy/pricing";
 import { teamListings } from "../economy/shop/team";
-import { liveInput } from "../flow";
 import { report, requireDirector, scope, writer } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { searchable } from "../library";
 import { canCloseLootEncounter, closeLootEncounter } from "../prep/retire";
-import { applyAppearance } from "../sdk/skin";
-import { confirm, esc, input } from "../spells/display";
+import { esc } from "../spells/display";
+import { paintPanel, panelForm, panelPages } from "../ux/tool-panel";
 import { previewLoad, loadMode } from "./load";
 import { configure, memberIds, propose, publicLabel, say, supervisor } from "./orders";
 import { canRecover, carrier, chest, currentPlace, dropped, enabled, packing, pc, roster, shares, vaultFor, weights, type Allocation, type Roster } from "./state";
 
 type Item=foundry.documents.Item;
-const title=()=>say("团队大管家","Quartermaster");
+const title=()=>say("团队经济管理面板","Party Economy Manager");
+const {input,confirm}=panelForm("quarter-form");
 const option=(value:string,text:string,selected=false)=>`<option value="${esc(value)}" ${selected?"selected":""}>${esc(text)}</option>`;
 const choices=(list:Actor[])=>list.map(a=>option(a.id,a.name)).join("");
 const number=(name:string,n=1,max=1000000)=>`<input type="number" name="${name}" min="1" max="${max}" value="${n}" step="1" required>`;
@@ -46,9 +46,9 @@ export async function setupParty() {
   const boxes=actors.filter(a=>chest(a) && a.type==="loot" && !a.system.secret && !a.getFlag(scope,"prepBatch"));
   const data=await input(title(),`<p>${say("只勾选本次出席角色。请先给队员公库观察权，不要授予所有权。","Select attending PCs only. Grant vault Observer, not Owner, to their players.")}</p>
     <label>${say("公共物品库","Shared vault")}<select name="vault">${option("","—")}${boxes.map(a=>option(a.id,a.name,a.id===r.vault)).join("")}</select></label>
-    <table><thead><tr><th>${say("角色","PC")}</th><th>${say("出席","Present")}</th><th>${title()}</th></tr></thead><tbody>${members.map(a=>
-      `<tr><td>${esc(a.name)}</td>${([["m",r.members],["q",r.stewards]] as const).map(([k,ids])=>
-        `<td><input type="checkbox" name="${k}${a.id}" ${ids.includes(a.id)?"checked":""}></td>`).join("")}</tr>`).join("")}</tbody></table>`,say("保存名单","Save roster"));
+    <div class="qm-matrix" tabindex="0"><table><thead><tr><th scope="col">${say("角色","PC")}</th><th scope="col">${say("出席","Present")}</th><th scope="col">${title()} · ${say("管理权限","Manager access")}</th></tr></thead><tbody>${members.map(a=>
+      `<tr><th scope="row">${esc(a.name)}</th>${([["m",r.members],["q",r.stewards]] as const).map(([k,ids])=>
+        `<td><input type="checkbox" aria-label="${k==="m"?say("出席","Present"):say("管理权限","Manager access")} · ${esc(a.name)}" name="${k}${a.id}" ${ids.includes(a.id)?"checked":""}></td>`).join("")}</tr>`).join("")}</tbody></table></div>`,say("保存名单","Save roster"));
   if (!data) return;
   const selected=(k:string)=>members.filter(a=>data[k+a.id]===true).map(a=>a.id);
   await configure(r,{...r,members:selected("m"),stewards:selected("q"),vault:String(data.vault)});
@@ -109,7 +109,7 @@ async function buy(shop:string,people:Actor[],r:Roster) {
   const list=await teamListings(shop,game.user);
   if (!list.length) throw new LabError("Unavailable");
   const rows=list.map(l=>option(l.key,`${l.name} · ${gold(l.price)}`)).join("");
-  const form=await liveInput(say("金库团购","Vault order"),`<section data-cart></section><button type="button" data-more>＋</button>`,
+  const form=await input(say("金库团购","Vault order"),`<section data-cart></section><button type="button" data-more>${say("＋ 添加商品","＋ Add item")}</button>`,
     say("核价","Quote"),el=>{
       const cart=el.querySelector<HTMLElement>("[data-cart]")!;
       const more=el.querySelector<HTMLButtonElement>("[data-more]")!;
@@ -129,7 +129,7 @@ async function buy(shop:string,people:Actor[],r:Roster) {
   await propose({kind:"buy",shop,lines});
 }
 async function commission(members:Actor[],r:Roster) {
-  const data=await liveInput(say("团队定制造物","Team commission"),`<label>${say("工匠","Maker")}<select name="maker">${choices(members)}</select></label>
+  const data=await input(say("团队定制造物","Team commission"),`<label>${say("工匠","Maker")}<select name="maker">${choices(members)}</select></label>
     <label>${say("交货给","Recipient")}<select name="to">${choices(members)}</select></label>
     <label>${say("定制奇物","Custom wondrous item")}<input name="title" required maxlength="80"></label>
     <label>CL ${number("cl",3,20)}</label><label>${say("核准市价","Approved market")} gp<input type="number" name="price" min="0.02" step="0.02" required></label>
@@ -164,6 +164,7 @@ function render(root:HTMLElement) {
     return b;
   };
   const tools=document.createElement("div");tools.className="qm-tools";root.append(tools);
+  const heading=document.createElement("h2");heading.textContent=title();tools.append(heading);
   if (gm) {
     requireDirector();
     button(tools,"setup",say("出席与授权","Roster & access"),setupParty);
@@ -182,6 +183,7 @@ function render(root:HTMLElement) {
   const manage=supervisor(game.user,r),members=pcs(r),people=[vault,...members],pack=packing(vault);
   const shops=[...game.actors].filter(a=>a.system.venue==="market" && searchable(a));
   const shop=document.createElement("select");
+  shop.setAttribute("aria-label",say("交易商店","Trading partner"));
   shop.innerHTML=choices(shops);
   if (manage) {
     if (shops.length) {
@@ -195,7 +197,7 @@ function render(root:HTMLElement) {
     });
     button(tools,"craft",say("协同造物","Commission"),()=>commission(members,r));
   }
-  const summary=document.createElement("section");root.append(summary);
+  const summary=document.createElement("section");
   summary.innerHTML=`<h3>${say("可见现金","Visible cash")} · ${gold(people.reduce((n,a)=>n+total(a.system.wallet),0))} · v${r.version}</h3>`;
   for (const a of people) {
     const {cash,known,unknown,goal}=assets(a);
@@ -216,13 +218,21 @@ function render(root:HTMLElement) {
     const board=document.createElement("p");summary.append(board);
     board.textContent=`#${key.slice(-6)} · ${maker.name} → ${buyer.name} · ${game.i18n.localize(`Reborn.Economy.${job.state}`)} · ${job.hours}/${job.duration}h · ${gold(job.cost)} · ${say("节省","Save")} ${gold(job.saving)}`;
   }
-  const bar=document.createElement("div");bar.className="qm-tools";root.append(bar);
+  const stock=document.createElement("section");
+  const bar=document.createElement("div");bar.className="qm-tools";stock.append(bar);
   const search=document.createElement("input");search.type="search";search.placeholder=say("筛选物品","Filter items");search.value=filter;bar.append(search);
-  const table=document.createElement("table");root.append(table);
-  table.innerHTML=`<thead><tr><th>${say("持有者","Holder")}</th><th>${say("物品 / 批次","Item / batch")}</th><th>lb</th><th>${say("选取数量","Select quantity")}</th><th>${say("交给","Send to")}</th></tr></thead>`;
+  search.setAttribute("aria-label",search.placeholder);
+  const matrix=document.createElement("div");matrix.className="qm-matrix";matrix.tabIndex=0;stock.append(matrix);
+  matrix.setAttribute("role","region");
+  matrix.setAttribute("aria-label",say("物品分配","Inventory"));
+  const table=document.createElement("table");matrix.append(table);
+  const columns=[say("持有者","Holder"),say("物品 / 批次","Item / batch"),"lb",
+    ...(manage?[say("选取数量","Select quantity"),say("交给","Send to")]:[say("操作","Action")])];
+  table.innerHTML=`<thead><tr>${columns.map(name=>`<th scope="col">${name}</th>`).join("")}</tr></thead>`;
+  const body=table.createTBody();
   const selected:{actor:string;item:string;check:HTMLInputElement;count:HTMLInputElement;to:HTMLSelectElement}[]=[];
   for (const a of people) for (const i of readable(a)) {
-    const row=table.insertRow(),s=i.system,batch=a===vault?pack.origins[i.id]:null;
+    const row=body.insertRow(),s=i.system,batch=a===vault?pack.origins[i.id]:null;
     row.insertCell().textContent=a.name;
     row.insertCell().textContent=`${label(i)} × ${s.quantity}${batch?` · #${batch.slice(-6)}`:""}`;
     row.insertCell().textContent=String(Math.round(s.weight*100)*s.quantity/100);
@@ -231,10 +241,19 @@ function render(root:HTMLElement) {
       const count=row.insertCell(),to=row.insertCell();
       count.innerHTML=`<input type="checkbox">${number("count",s.quantity,s.quantity)}`;
       to.innerHTML=`<select>${choices(people.filter(p=>p!==a))}</select>`;
-      const input=count.querySelector<HTMLInputElement>("[type=number]")!;
+      const input=count.querySelector<HTMLInputElement>("[type=number]")!,check=count.querySelector("input")!,recipient=to.querySelector("select")!;
+      const item=`${a.name} · ${label(i)}`;
+      check.setAttribute("aria-label",`${say("选取","Select")} · ${item}`);
+      input.setAttribute("aria-label",`${say("数量","Quantity")} · ${item}`);
+      recipient.setAttribute("aria-label",`${say("交给","Send to")} · ${item}`);
       input.disabled=s.identified===false;
-      selected.push({actor:a.id,item:i.id,check:count.querySelector("input")!,count:input,to:to.querySelector("select")!});
-    } else if (!game.user.isGM && a===vault) button(row.insertCell(),"claim",say("想要认领","Claim"),()=>claim(vault,i,r));
+      selected.push({actor:a.id,item:i.id,check,count:input,to:recipient});
+    } else {
+      const actions=row.insertCell();
+      actions.colSpan=manage?2:1;
+      if (!game.user.isGM && a===vault) button(actions,"claim",say("想要认领","Claim"),()=>claim(vault,i,r));
+      else actions.textContent="—";
+    }
   }
   const match=()=>{
     filter=search.value;
@@ -261,9 +280,13 @@ function render(root:HTMLElement) {
     button(tools,"recover",`${say("收回遗留行囊","Reclaim pack")} · ${game.actors.get(key)?.name??key}`,
       ()=>propose({kind:"recover",actor:key}));
   }
-  if (loadMode()==="off") return;
+  const pages=[
+    {key:"assets",label:say("资产与排程","Assets & jobs"),content:summary},
+    {key:"stock",label:say("物品分配","Inventory"),content:stock}
+  ];
+  if (loadMode()==="off") return panelPages(root,title(),pages,root.dataset.pf1Page);
   const carriers=[...game.actors].filter(a=>carrier(a,r) && searchable(a));
-  const area=document.createElement("section");root.append(area);
+  const area=document.createElement("section");
   area.innerHTML=`<h3>${say("公共负重分摊","Shared load")} · ${loadMode()}</h3>`;
   const fields=new Map<string,HTMLSelectElement>();
   const preview=document.createElement("div");area.append(preview);
@@ -303,18 +326,21 @@ function render(root:HTMLElement) {
   }
   draw();
   button(area,"assign",say("提交负重分摊","Submit load plan"),()=>propose({kind:"assign",places:changes()}));
+  pages.push({key:"load",label:say("负重分摊","Shared load"),content:area});
+  panelPages(root,title(),pages,root.dataset.pf1Page);
 }
 export async function openParty() {
   if (!enabled()) throw new LabError("Blocked");
   if (current) await current.close({animate:false});
   const dialog=new foundry.applications.api.DialogV2({window:{title:title(),resizable:true},position:{width:Math.min(920,innerWidth-24)},
-    content:`<section class="${panelId}" data-pf1-theme></section>`,modal:false,buttons:[{type:"button",action:"close",label:say("关闭","Close")}]});
+    content:`<section class="${panelId}" data-pf1-panel="quarter" data-pf1-theme></section>`,modal:false,buttons:[{type:"button",action:"close",label:say("关闭","Close")}]});
   current=dialog;
   dialog.addEventListener("close",()=>{if (current===dialog) current=undefined;},{once:true});
   await dialog.render({force:true});
   const root=dialog.element.querySelector<HTMLElement>(`.${panelId}`)!;
-  applyAppearance(root);
+  paintPanel(root);
   render(root);
+  dialog.setPosition?.({left:null,top:null});
 }
 export function invalidatePanel() {
   const root=current?.element?.querySelector<HTMLElement>(`.${panelId}`);

@@ -30,12 +30,20 @@
       "NoNavigation": "None of the imported scenes are in navigation. Open the Scenes directory and enable navigation in Scene Configuration."
     },
     "Governance": "Content governance",
+    "Style": {
+      "title":"Appearance & layout","sheetLayout":"Layout blueprint","theme":"Color scheme","sheetShape":"Shape","sheetDensity":"Information density",
+      "classic":"Classic · square","rounded":"Rounded","chamfered":"Chamfered","compact":"Compact","comfortable":"Comfortable","spacious":"Spacious",
+      "custom":"Custom palette","accent":"Accent","background":"Background","surface":"Surface","text":"Text",
+      "warning":"Below 4.5:1. Increase contrast for normal text.","pass":"All pairs meet 4.5:1 for normal text.",
+      "invalid":"Use exactly four #rrggbb colors.","reset":"Restore palette defaults","widgets":"Customize widgets & fields","close":"Close"
+    },
     "Dock": {
       "oneRound":"round",
       "noMeta":"No metamagic variant is available. Check preparation, remaining slots and actions.",
-      "name":"Combat dock","theme":"Interface theme","fantasy":"Gilded fantasy","classic":"Classic","legacy":"Classic PF1 Parchment",
+      "name":"Combat dock","theme":"Interface color scheme","fantasy":"Gilded fantasy","classic":"Neutral gray","legacy":"Classic PF1 Parchment",
+      "parchment":"Parchment","slate-blue":"Slate blue","emerald-grove":"Emerald grove","custom":"Custom palette",
       "cursorPack":"Pointer pack","cursorPackHint":"Automatic prefers an available pack. If none is available, the fantasy theme uses its cursor setting. Off disables all custom cursors and restores the native pointer.","cursorAuto":"Automatic","cursorOff":"Off",
-      "themeHint":"Classic PF1 Parchment adds seven character tabs. Prefer playing from the sheet? Turn off Combat dock (nativeHUD).",
+      "themeHint":"Colors apply to Reborn sheets and panels only. Choose layout, shape and density separately in Appearance & layout.",
       "fold":"Collapse combat dock","expand":"Expand combat dock","sheet":"Open character sheet","round":"Round","selected":"Selected","request":"Request","preview":"Preview only · GM resolves",
       "attacks":"Attacks","spells":"Spells","items":"Items & abilities","powers":"Tactics & pools",
       "end":"End turn","endConfirm":"End the current combatant’s turn?","delay":"Delay","ready":"Ready","undo":"Undo",
@@ -87,7 +95,7 @@
       "thorp":"Thorp","hamlet":"Hamlet","village":"Village","smallTown":"Small town",
       "largeTown":"Large town","smallCity":"Small city","largeCity":"Large city","metropolis":"Metropolis",
       "gmPrep":"GM preparation toolkit",
-      "quartermaster":"Enable quartermaster and attendance roster",
+      "quartermaster":"Enable Party Economy Manager and attendance roster",
       "formsSummons":"Summoning and transformation workbench",
       "sbc":"Enable GM statblock importer (SBC)",
       "cash":"Coins only (enter amount next)","payment":"Amount to give","forgeRing":"Forge Ring",

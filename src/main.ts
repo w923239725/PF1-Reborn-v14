@@ -61,6 +61,7 @@ import { initVitals } from "./ux/vitals";
 import { initBirth } from "./character/wizard";
 import { initProfile } from "./character/profile-panel";
 import { report } from "./lab/authority";
+import { initSheetBlueprints } from "./sheet";
 
 const { api, apps, sheets } = foundry.applications;
 const systemId = "pf1-reborn";
@@ -70,7 +71,7 @@ class CreatureSheet extends api.HandlebarsApplicationMixin(sheets.ActorSheetV2) 
     tag: "form",
     form: { submitOnChange: false, closeOnSubmit: false },
     window: { resizable:true },
-    position: { width: 420, height: 660 }
+    position: { width: 910, height: 780 }
   };
 
   static override PARTS = {
@@ -178,4 +179,5 @@ Hooks.once("init", () => {
   initDirectories();
   initBars();
   initUX({openParty:()=>void openParty().catch(report),resetBars,toggleBarsLock});
+  initSheetBlueprints();
 });

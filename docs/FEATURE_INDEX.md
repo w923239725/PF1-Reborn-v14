@@ -23,7 +23,7 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 | `currentCard` | 打开当前卡；其次找选中棋子 / Open the active card, then fall back to a selected token | 本机所有者，可见生物 / Local owner, visible creature | 画布按 / On canvas: `Alt+C` |
 | `endCurrentTurn` | 结束回合或发出申请；中断期间不可用 / End or request end of turn; unavailable during an interrupt | 当前所有者申请、指定 GM 确认 / Current owner requests, writer confirms | 当前回合按 / On turn: `Alt+E` |
 | `toggleBarsLock` | 切换动作条总锁 / Toggle global action bar lock | 本机用户 / Local user | 按键或动作条管理 / Key or bar manager: `Alt+L` |
-| `publicLibrary` | 打开团队大管家，不是图鉴 / Open Quartermaster, not the catalog | 本机入口，受团队权限限制 / Local shortcut, roster access applies | 按键或角色目录 / Key or Actors: `Alt+B` |
+| `publicLibrary` | 打开团队经济管理面板，不是图鉴 / Open Party Economy Manager, not the catalog | 本机入口，受团队权限限制 / Local shortcut, roster access applies | 按键或角色目录 / Key or Actors: `Alt+B` |
 | `reservedSearch` | 打开全局检索 / Open global search | 本机用户，按可见性筛选 / Local user, visibility filtered | 按键或目录检索 / Key or directory search: `Ctrl+Space` |
 
 | 面板 / Panel | 用途 / Purpose | 归属与权限 / Scope & access | 入口 / How to open |
@@ -44,7 +44,7 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 | 成长向导 / Growth wizard | 选种族、六维、职业、生命骰、技能、专长、偏好职业奖励和可用法术；逐步预览 / Preview ancestry, scores, class, HD, skills, feats, favored class bonus and eligible spells | 指定 GM；正式构筑 / Writer; built PCs | 角色目录 → 创建 1 级角色 / Actors → Create level 1 character |
 | 升级与回退 / Level history | 兼职、属性提升、职业选项与替换；核对前后状态再撤最后一级 / Multiclass, boost scores and choose options or replacements; check state before undoing the last level | 指定 GM，世界构筑角色，最高 20 级 / Writer, world builds up to level 20 | 角色卡 → 升级、撤销升级、等级历史 / Sheet → Gain a level, Undo last level, history |
 | 经验 / Experience | 里程碑或三种经验曲线；按 CR 给出席者均分、舍余，可撤回，不自动升级 / Milestones or three XP tracks; split CR awards among attendees, discard remainder, undo without auto-leveling | 指定正式 GM；经验模式 / Designated full GM; XP modes | 角色目录 → 经验分发 / 撤回；卡上看进度 / Actors → Award or undo XP; progress on sheet |
-| 完整卡与羊皮纸 / Full & parchment sheets | 概要、战斗、物品、法术书、特性、技能、增益与房规 / Summary, combat, inventory, spellbook, features, skills, buffs and rules | 可读卡；权限决定操作 / Readable sheet; controls depend on access | 打开角色 → 主题选择；羊皮纸七页 / Open actor → theme picker; seven parchment tabs |
+| 经典卡与仪表盘 / Classic & dashboard | 总览、属性、战斗、背包、特性、技能、法术书、增益、背景、笔记 / Summary, attributes, combat, inventory, features, skills, spells, buffs, biography, notes | 权限决定操作 / Controls depend on access | 打开角色 → 外观或自定义 / Actor → Appearance or Customize |
 | 紧凑 NPC / Compact NPC | 快查生命、攻击组、能力、状态和手裁注记 / Review HP, attack groups, abilities, conditions and manual notes | 按 NPC 权限；结算归指定 GM / NPC access; writer resolves | NPC 卡 → 紧凑战斗 ↔ 完整表单 / NPC sheet → Compact combat ↔ Full sheet |
 | 手填与旧卡 / Manual & legacy sheets | 固定值、HD、六维和技能分支；缺值待核对，不当作零 / Fixed stats, HD, abilities and skill branches; unknown totals stay unknown | 无构筑生物；指定 GM 修订 / Unbuilt creature; writer edits | 完整卡 → 手填属性、技能、生命骰 / Full sheet → manual stats, skills and HD |
 | 数值拆解 / Stat breakdown | 展示六维、AC、接触、措手不及、三豁免、先攻、CMB、CMD 来源和未解释差额 / Inspect abilities, AC variants, saves, initiative, CMB, CMD and unexplained differences | 只读，隐藏未公开来源 / Read only, undisclosed sources masked | 卡上悬停、聚焦或点击数值；Esc 关闭 / Hover, focus or click a sheet stat; Escape dismisses |
@@ -117,7 +117,7 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 | 推进 / Advance time | 分项预览时间、休整、制作与到期事件；核对每项结果 / Preview time, rest, work and expiries; review each result | 指定 GM；世界时间 / Writer; world clock | 角色目录 → 推进世界时间 / Actors → Advance world time |
 | 每日休息 / Daily rest | 按资格恢复生命、已用位和每日资源；手填卡先核 HD / Restore eligible HP, spell uses and daily pools; verify HD on manual sheets | 指定 GM；符合条件的世界角色 / Writer; eligible world actor | 角色卡 → 休息或手填休息撤回 / Sheet → rest or undo manual rest |
 | 全队速查 / Party overview | 汇总伤情、检定、语言和感官；GM 代投或邀请玩家掷骰 / Inspect health, checks, languages and senses; GM rolls or invites players | 指定正式 GM 发起，受邀所有者回应 / Designated full GM initiates; invited owners reply | 角色目录 → 全队速查与扎营 → 点名；聊天回应 / Actors → Party overview & camp → checks; reply in chat |
-| 扎营 / Camp | 选择队员，预检风险、集中休息，按收据撤回 / Select members, check risks, rest together and undo against receipts | 指定正式 GM；不等于团队金库 / Designated full GM; separate from Quartermaster | 全队速查与扎营 → 扎营、撤回 / Party overview & camp → camp or undo |
+| 扎营 / Camp | 选择队员，预检风险、集中休息，按收据撤回 / Select members, check risks, rest together and undo against receipts | 指定正式 GM；不等于团队金库 / Designated full GM; separate from Party Economy Manager | 全队速查与扎营 → 扎营、撤回 / Party overview & camp → camp or undo |
 
 <a id="forms"></a>
 ## 随从、变形与召唤 / Followers, forms & summons
@@ -144,7 +144,7 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 | 危害 / Hazards | 设置侦察、解除、触发、重置、攻击、豁免、伤害或适用法术；估算 CR 和造价 / Set detection, disablement, triggers, reset, attacks, saves, damage or eligible spell; estimate CR and cost | 指定正式 GM；受限账本 / Designated full GM; restricted ledger | 危害原卡 → 设定、快搓公式、绑定区域、触发、战外撤销 / Original hazard sheet → settings, quick formula, bind, trigger, undo outside combat |
 
 <a id="economy"></a>
-## 制造、交易与团队大管家 / Crafting, trade & Quartermaster
+## 制造、交易与团队经济管理面板 / Crafting, trade & Party Economy Manager
 
 | 功能 / Feature | 用途 / Purpose | 归属与权限 / Scope & access | 入口 / How to open |
 |---|---|---|---|
@@ -154,9 +154,9 @@ Rebind under **Game Settings → Configure Controls → PF1 Reborn**. These five
 | 订单与回执 / Orders & receipts | 区分待批、处理中、成交、关闭或过期；同类申请不自动合单，撤回查冲正通知 / Distinguish pending, processing, settled, closed and expired orders; no automatic merging; check reversal notices | 买方查本单、指定 GM 逐单审批 / Buyer checks own order; writer approves per order | 市场待批列表或私聊编号 / Market pending list or whisper order number |
 | 战利品 / Loot | 管理钱包和普通物品，转移、分配、急取或剩余入库 / Manage coins and ordinary items, transfer, divide, take now or sweep to vault | 按可见性及团队授权申请，指定 GM 落账 / Visibility and roster gates; writer commits | 战利品箱或战利品 NPC 卡 → 相应操作 / Loot container or loot NPC sheet → relevant action |
 | 流水与恢复 / Ledger & recovery | 查交易、造物、冲正和中断步骤；符合条件才撤销或恢复 / Inspect trade, craft, reversals and interrupted steps; only eligible entries can be reversed or recovered | 指定 GM；受限记录 / Writer; restricted records | 角色目录 → 流水与恢复 / Actors → Ledger and recovery |
-| 出席与授权 / Roster & access | 设出席 PC、管家与公库；给队员公库观察权而非所有权 / Set attending PCs, stewards and shared vault; grant players Observer, not Owner, on vault | 指定正式 GM 配置 / Designated full GM configures | 角色目录、设置或 `Alt+B` → 团队大管家 → 出席与授权 / Actors, Settings or shortcut → Quartermaster → Roster & access |
-| 团队财物 / Party assets | 查现金和已知资产、申请认领、发钱平分、兑换、批量分配、团购、出售或协同造物 / Inspect cash and known assets, claim, pay, split, exchange, distribute, bulk buy/sell or commission | 队员按可见性查看；管家提案，指定正式 GM 复核 / Members view permitted data; steward proposes, designated full GM reviews | 大管家 → 财物、订单和队列；聊天审批 / Quartermaster → assets, orders and queue; chat approval |
-| 公共负重 / Shared load | 分给队员、伙伴、坐骑、次元袋或基地；预览余量、卸包、拾回 / Allocate to members, companions, mounts, bag or base; preview capacity, drop and reclaim packs | 管家分摊、所有者管自有包，指定正式 GM 落账 / Steward allocates, owners handle own packs, designated full GM commits | 大管家 → 公共负重分摊 / Quartermaster → Shared load |
+| 出席与授权 / Roster & access | 设出席 PC、管家与公库；给队员公库观察权而非所有权 / Set attending PCs, stewards and shared vault; grant players Observer, not Owner, on vault | 指定正式 GM 配置 / Designated full GM configures | 角色目录、设置或 `Alt+B` → 团队经济管理面板 → 出席与授权 / Actors, Settings or shortcut → Party Economy Manager → Roster & access |
+| 团队财物 / Party assets | 查现金和已知资产、申请认领、发钱平分、兑换、批量分配、团购、出售或协同造物 / Inspect cash and known assets, claim, pay, split, exchange, distribute, bulk buy/sell or commission | 队员按可见性查看；管家提案，指定正式 GM 复核 / Members view permitted data; steward proposes, designated full GM reviews | 团队经济管理面板 → 财物、订单和队列；聊天审批 / Party Economy Manager → assets, orders and queue; chat approval |
+| 公共负重 / Shared load | 分给队员、伙伴、坐骑、次元袋或基地；预览余量、卸包、拾回 / Allocate to members, companions, mounts, bag or base; preview capacity, drop and reclaim packs | 管家分摊、所有者管自有包，指定正式 GM 落账 / Steward allocates, owners handle own packs, designated full GM commits | 团队经济管理面板 → 公共负重分摊 / Party Economy Manager → Shared load |
 
 <a id="records"></a>
 ## 记录、同步与迁移 / Records, sync & migration
@@ -266,7 +266,13 @@ Paths start at the document. “Creature” means `character` or `npc`. Derived 
 
 | Key | 默认 / Default | 用途 / Purpose | 作用域 / Scope | 入口 / Entry |
 |---|---|---|---|---|
-| `theme` | `"fantasy"` | 奇幻、经典、羊皮纸或扩展主题 / Fantasy, classic, parchment or registered skin | 客户端 / Client | 设置 → 界面主题或卡内切换 / Settings → Interface theme or sheet picker |
+| `theme` | `"parchment"` | 五套配色、自选或扩展 / Five palettes, custom or extension | 客户端 / Client | 角色卡 → 外观 / Sheet → Appearance |
+| `sheetLayout` | `"classic-pf1"` | 十页签、现代或扩展 / Tabs, dashboard or extension | 客户端 / Client | 角色卡 → 外观 / Sheet → Appearance |
+| `sheetShape` | `"classic"` | 方角、圆角、切角 / Classic, rounded or chamfered | 客户端 / Client | 角色卡 → 外观 / Sheet → Appearance |
+| `sheetDensity` | `"compact"` | 紧凑、舒适、宽松 / Compact, comfortable or spacious | 客户端 / Client | 角色卡 → 外观 / Sheet → Appearance |
+| `customPalette` | `{"accent":"#743b28","background":"#faf1df","surface":"#fffaef","text":"#30241b"}` | 自选配色 / Custom colors | 客户端 / Client | 外观 → 自选 / Appearance → Custom |
+| `sheetWidgets` | `{}` | 分布局格子与字段顺序 / Per-layout order and visibility | 客户端 / Client | 自定义格子与元素 / Customize widgets & fields |
+| `sheetStyleMigrated` | `false` | 旧版偏好已转换 / Old preferences converted | 客户端 / Client | 首次载入 / First load |
 | `cursorPack` | `"auto"` | `auto` 优先可用光标包，无包时仅暗金主题按 `fantasyCursor` 决定是否使用内置光标；`off` 关闭全部自定义光标，恢复原生指针 / `auto` prefers available packs, falling back to `fantasyCursor` only in the fantasy theme; `off` disables all custom cursors and restores the native pointer | 客户端 / Client | 设置 → 光标包 / Settings → Pointer pack |
 | `fantasyCursor` | `false` | 内置暗金光标 / Built-in fantasy cursor | 客户端 / Client | 设置 → 暗金奇幻光标 / Settings → Fantasy cursor |
 | `uiScale` | `"100"` | 系统界面缩放，90、100、115、130% / System zoom at four percentages | 客户端 / Client | 设置 → 系统界面缩放 / Settings → System UI scale |
@@ -300,7 +306,7 @@ Paths start at the document. “Creature” means `character` or `npc`. Derived 
 | `xpMode` | `"milestone"` | 里程碑或 `fast`、`medium`、`slow` 经验曲线 / Milestones or fast, medium, slow XP | 世界，GM / World, GM | 设置 → 升级方式 / Settings → Advancement |
 | `prerequisiteMode` | `"soft"` | 软提示；`strict` 拦截未达客观条件的新增 / Warn, or block unmet objective prerequisites in strict mode | 世界，GM / World, GM | 设置 → 前置校验 / Settings → Prerequisite checks |
 | `loadMode` | `"light"` | `off` 免负重，轻规则计重，`strict` 另按实体币支付 / Off skips load, light counts weight, strict adds physical coin settlement | 世界，GM / World, GM | 设置 → 负重与实体币 / Settings → Encumbrance & coinage |
-| `quartermaster` | `true` | 启用大管家与出席名单 / Enable Quartermaster and attendance | 世界，GM / World, GM | 设置 → 团队大管家 / Settings → Quartermaster |
+| `quartermaster` | `true` | 启用团队经济管理面板与出席名单 / Enable Party Economy Manager and attendance | 世界，GM / World, GM | 设置 → 团队经济管理面板 / Settings → Party Economy Manager |
 | `formsSummons` | `true` | 启用召唤与变形工作台 / Enable summons and forms workbench | 世界，GM / World, GM | 设置 → 召唤与变形 / Settings → Summoning and transformation |
 | `gmPrep` | `true` | 开放备团工具 / Enable prep toolkit | 世界，GM / World, GM | 设置 → GM 备团，需重载 / Settings → GM prep, reload |
 | `sbc` | `true` | 开放 GM 数据块导入器 / Enable statblock importer | 世界，GM / World, GM | 设置 → SBC，需重载 / Settings → SBC, reload |
@@ -334,7 +340,7 @@ Paths start at the document. “Creature” means `character` or `npc`. Derived 
 | `uxSetupState` | `""` | 初次提示状态，完成或不再提示为 `complete` 或 `dismissed` / First-run prompt state; completed or dismissed | 世界，正式 GM / World, full GM | 快速配置向导 / Quick setup wizard |
 | `house` | `{"entries":[]}` | 世界规则条目 / World rule entries | 世界，指定 GM / World, writer | 物品目录 → 世界房规 / Items → World rules |
 | `governance` | `{"disabledBooks":[],"disabledPacks":[],"bans":[]}` | 书目、包和条目限制 / Book, pack and entry restrictions | 世界，指定 GM / World, writer | 合集 → 内容治理 / Compendiums → Governance |
-| `partyRoster` | `{"version":0,"members":[],"stewards":[],"vault":""}` | 出席、授权、金库和修订号 / Attendance, stewards, vault and revision | 世界，指定正式 GM / World, designated full GM | 大管家 → 出席与授权 / Quartermaster → Roster & access |
+| `partyRoster` | `{"version":0,"members":[],"stewards":[],"vault":""}` | 出席、授权、金库和修订号 / Attendance, stewards, vault and revision | 世界，指定正式 GM / World, designated full GM | 团队经济管理面板 → 出席与授权 / Party Economy Manager → Roster & access |
 | `summons` | `[]` | 手动临时召唤登记，并非工作台批次开关 / Manual summon registry, not a workbench batch switch | 世界，系统维护 / World, system maintained | 手动投放与到期清理 / Manual placement and expiry |
 | `marketReversalEpochs` | `[]` | 核验交接后的市场冲正通知，记录结算者任期摘要 / Writer epoch digests for checking post-handoff market reversals | 世界，系统维护 / World, system maintained | 市场收据服务 / Market receipt service |
 | `locales` | `{}` | 按语言保存的内容覆盖 / Locale-specific content overrides | 世界，指定 GM / World, writer | 合集 → 翻译 / Compendiums → Translate |
@@ -376,6 +382,7 @@ Frozen object in `src/integrations.ts`: three properties and 22 methods. Obtain 
 | `registerRuleProvider` | 注册声明式修正，可限定角色，不接受规则回调 / Register declarative modifiers, optionally actor-specific, not rule callbacks | 指定 GM；扩展类型须已注册 / Writer; custom types must already exist | 传规则数据 / Pass data: `v1.registerRuleProvider(id, {actorId, modifiers})` |
 | `registerContentPack` | 注册来源、条目、优先级与替代关系 / Register sources, entries, priority and replacements | 已启用模块的声明对象；其他清单限指定 GM / Active module’s declared object; other manifests writer only | 传纯数据清单 / Pass data manifest: `v1.registerContentPack(manifest)` |
 | `registerTheme` | 增加令牌配色主题 / Add a token-based color theme | 已启用模块，本机注册 / Active module, local registry | 提交配色 / Supply colors: `v1.registerTheme({moduleId,id,name,tokens})` |
+| `registerLayoutBlueprint` | 新增角色卡排布 / Register actor layout | 已启用模块，纯数据 / Active module, data only | 注册蓝图 / Register: `v1.registerLayoutBlueprint({moduleId,id,name,mode,header,tabs})` |
 | `registerCursorPack` | 注册 32 或 64 像素 PNG 光标和优先级 / Register 32 or 64 px PNG cursor and priority | 已启用模块，本地 PNG 或 PNG 数据 / Active module, local PNG or PNG data | 提交光标 / Supply cursor: `v1.registerCursorPack({moduleId,id,name,src,size,priority})` |
 | `registerImportAdapter` | 为导入向导增加格式转换器，输出仍须校验 / Add an import converter; output still requires validation | 已启用模块注册，指定正式 GM 使用 / Active module registers, designated full GM uses | 传后缀和转换器 / Supply suffixes and converter: `v1.registerImportAdapter({moduleId,id,name,extensions,convert})` |
 | `registerArtMap` | 注册同步头像或棋子图推荐 / Register synchronous portrait or token art recommendations | 已启用模块，仅模块自有合法路径 / Active module, valid paths in its own package | 传同步查询 / Supply sync lookup: `v1.registerArtMap({moduleId,id,priority,lookup})` |
@@ -454,7 +461,7 @@ All symbols below are **internal, not API**, even if exported by TypeScript. Pat
 | `transfer` · `pay` · `split` · `approve` | 准备转移、付款、分配和审批 / Prepare transfers, payments, divisions and approvals | 实体交易 / Stocked trade | `src/economy/trade.ts` · 交易或分赃 / Trade or loot |
 | `shelf` · `request` · `approveMarket` | 构建货架、提单、复核市场订单 / Build shelf, submit and review market orders | 虚拟市场 / Virtual market | `src/economy/shop/orders.ts` · 购买或出售 / Purchase or resale |
 | `ensureSettled` · `commit` · `undo` · `retryReversals` | 检查未决步骤、记账、撤销及补发冲正 / Check pending steps, commit, undo and retry reversal notices | 经济账本 / Economy ledger | `src/economy/ledger.ts` · 流水与恢复 / Ledger and recovery |
-| `configure` · `propose` · `approve` | 配置出席、提交和审批团队操作 / Configure roster, submit and review team operations | 管家、队员按授权提案；指定正式 GM 配置、审批与执行 / Stewards and members propose as permitted; designated full GM configures, approves and executes | `src/quarter/orders.ts` · 大管家 / Quartermaster |
+| `configure` · `propose` · `approve` | 配置出席、提交和审批团队操作 / Configure roster, submit and review team operations | 管家、队员按授权提案；指定正式 GM 配置、审批与执行 / Stewards and members propose as permitted; designated full GM configures, approves and executes | `src/quarter/orders.ts` · 团队经济管理面板 / Party Economy Manager |
 | `carriedInventory` · `followerLoad` · `previewLoad` | 汇总库存和分摊，预演随从负重 / Aggregate carried and assigned load; preview follower burden | 负重规则 / Load rules | `src/quarter/load.ts` · 负重分配 / Load allocation |
 | `capture` · `chronicleReview` · `finishChronicleBatch` | 采集、核对与确认补记 / Capture, review and reconcile entries | 编年史，独立队列 / Chronicle, separate queue | `src/chronicle/service.ts` · 事件与复核 / Events and review |
 | `collect` · `diff` · `apply` · `rollback` | 收集允许的配置、比较、应用及本地回退 / Collect allowed settings, compare, apply and roll back locally | 配置预设 / Presets | `src/presets/settings.ts` · 配置同步 / Preset sync |

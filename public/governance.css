@@ -1,80 +1,70 @@
-.pf1-reborn-governance {
-  max-block-size: min(34rem, 65vh);
-  overflow: auto;
-  padding-inline-end: 0.25rem;
-  overflow-wrap: anywhere;
-}
-
 .pf1-reborn-governance [data-governance="privacy"] {
-  border-inline-start: 0.25rem solid currentColor;
-  padding-inline-start: 0.6rem;
+  border-inline-start: .25rem solid var(--pf1-theme-danger);
+  padding: var(--pf1-space-unit);
+  background: var(--pf1-fail-bg);
 }
-
-.pf1-reborn-governance [data-governance="views"],
-.pf1-reborn-governance [data-governance="manual"],
-.pf1-reborn-governance [data-governance="paging"],
+.pf1-reborn-governance :is([data-governance="manual"], [data-governance="paging"]),
 .pf1-reborn-governance [data-governance="editor"] > div,
 .pf1-reborn-governance [data-governance="row"] > div:last-child {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: var(--pf1-space-unit);
 }
-
-.pf1-reborn-governance [data-governance="view"][aria-pressed="true"] {
-  font-weight: bold;
-  text-decoration: underline;
+.pf1-reborn-governance :is(label > span, code, small) { display: block; }
+.pf1-reborn-governance code {
+  color: var(--pf1-theme-muted);
+  background: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-
-.pf1-reborn-governance label > span,
-.pf1-reborn-governance [data-governance="row"] code,
-.pf1-reborn-governance [data-governance="row"] small {
-  display: block;
-}
-
 .pf1-reborn-governance [data-governance="editor"] {
-  padding: 0.5rem;
-  border: 1px solid var(--color-border, currentColor);
-}
-
-.pf1-reborn-governance [data-governance="list"] {
-  list-style: none;
-  margin: 0.5rem 0;
-  padding: 0;
-}
-
-.pf1-reborn-governance [data-governance="row"] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  gap: 0.35rem;
-  align-items: center;
-  padding: 0.35rem 0.15rem;
-  border-block-end: 1px solid var(--color-border, currentColor);
+  gap: var(--pf1-space-unit);
+  padding: var(--pf1-space-unit);
+  border: 1px solid var(--pf1-theme-accent);
+  border-radius: var(--pf1-radius-md);
+  background: var(--pf1-theme-surface);
 }
-
+.pf1-reborn-governance :is(input:not([type="checkbox"]), textarea) { inline-size: 100%; }
+.pf1-reborn-governance [data-governance="manual"] label { flex: 1 1 12em; }
+.pf1-reborn-governance [data-governance="list"] { list-style: none; margin: 0; padding: 0; }
+.pf1-reborn-governance :is([data-governance="row"], [data-governance="columns"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--pf1-space-unit);
+  min-block-size: var(--pf1-row-height);
+  align-items: center;
+  padding: var(--pf1-space-unit);
+  border-block-end: 1px solid var(--pf1-theme-border);
+}
+.pf1-reborn-governance [data-governance="row"]:nth-child(odd) { background: var(--pf1-theme-surface); }
 .pf1-reborn-governance [data-governance="row"] label {
   display: inline-flex;
-  gap: 0.25rem;
+  gap: var(--pf1-space-unit);
   align-items: center;
 }
-
-.pf1-reborn-governance [data-governance="paging"] {
-  justify-content: space-between;
+.pf1-reborn-governance [data-governance="row"][data-mode="ban"],
+.pf1-reborn-governance [data-governance="row"]:has([data-governance="remove-ban"]) {
+  border-inline-start: .2em solid var(--pf1-theme-danger);
+}
+.pf1-reborn-governance [data-governance="paging"] { justify-content: space-between; }
+.pf1-reborn-governance [data-governance="feedback"] { color: var(--pf1-theme-danger); }
+@container pf1-tool (width < 25rem) {
+  .pf1-reborn-governance [data-governance="columns"] { display: none; }
+  .pf1-reborn-governance [data-governance="row"] { grid-template-columns: minmax(0, 1fr); }
 }
 
-.pf1-reborn-governance [hidden] {
-  display: none;
-}
 .pf1-reborn-restricted {
-  color: #929292 !important;
+  color: var(--pf1-theme-muted, currentColor) !important;
   filter: grayscale(1);
 }
 .pf1-reborn-history {
-  margin-block: .5rem;
-  border-inline-start: .25rem solid #bc782c;
-  background: #482916;
-  color: #ffdfa1;
-  padding: .5rem;
+  margin-block: var(--pf1-space-unit);
+  border-inline-start: .25rem solid var(--pf1-theme-accent, currentColor);
+  background: var(--pf1-surface-wash);
+  color: var(--pf1-theme-text, inherit);
+  padding: var(--pf1-space-unit);
   max-height: 9rem;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -83,14 +73,14 @@
 .reborn-battle .reborn-prereq,
 .reborn-battle .reborn-audit {
   display: grid;
-  gap: .35rem;
+  gap: var(--pf1-space-unit);
   overflow-wrap: anywhere;
 }
 .reborn-battle .reborn-prereq[hidden] { display: none; }
-.reborn-battle select[data-prereq] .reborn-unqualified { color: #696363; background: #eeeae2; }
-.reborn-battle .reborn-prereq [data-prereq-status="missing"] { color: #831c25; background: #ffede2; padding: .2rem; }
-.reborn-battle .reborn-prereq [data-prereq-status="manual"] { color: #704910; background: #fff2ce; padding: .2rem; }
+.reborn-battle select[data-prereq] .reborn-unqualified { color: var(--pf1-theme-muted); background: var(--pf1-surface-disabled); }
+.reborn-battle .reborn-prereq [data-prereq-status="missing"] { color: var(--pf1-theme-danger); background: var(--pf1-fail-bg); padding: var(--pf1-space-unit); }
+.reborn-battle .reborn-prereq [data-prereq-status="manual"] { color: var(--pf1-theme-accent); background: var(--pf1-surface-wash); padding: var(--pf1-space-unit); }
 .reborn-battle .reborn-audit { max-height: 60vh; overflow-y: auto; }
-.reborn-battle .reborn-audit-line { border-block-start: 1px solid currentColor; padding-block: .3rem; }
+.reborn-battle .reborn-audit-line { border-block-start: 1px solid currentColor; padding-block: var(--pf1-space-unit); }
 .reborn-battle .reborn-audit-line button { width: auto; }
-.reborn-card .reborn-audit-focus { outline: 2px solid #cb852d; outline-offset: -2px; }
+.reborn-card .reborn-audit-focus { outline: 2px solid var(--pf1-theme-focus); outline-offset: -2px; }

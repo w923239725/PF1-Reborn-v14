@@ -4,15 +4,25 @@ import { cursorDefault, themes } from "../preferences";
 import { syncParchment, syncSheetThemePicker } from "../character/parchment";
 import { appearanceChoices, applyCursor, applyTheme, checkSkinModules, currentCursor, currentTheme,
   populateAppearanceSelect, watchSkin } from "../sdk/skin";
+import { syncStylePanel } from "../sdk/style";
 import { circles, tabs, tiles, type Tab } from "./actions";
 import { freeLabel, worldActor } from "./free";
 import { drawRange, moveTile, orderKey, readOrder, sortRows, writeOrder, type RangePreview } from "./gestures";
 import { glyph } from "./icons";
 import { badges, controls, dispatch, economy, focus, label, reactions, recheck, type Focus, type Tile } from "./turn";
 
-const surfaces=".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.pf1-reborn-dock,.reborn-shop,.reborn-chronicle,.reborn-routine,.reborn-depth,.reborn-party,[data-guard-panel],[data-targets-panel],[data-core-actor]";
-const dialogs="dialog.application:has(> .window-content :is(.reborn-battle,.reborn-route,.reborn-attack,.reborn-legacy,.reborn-shop,.reborn-routine,.pf1-reborn-grid,.pf1-reborn-prep))";
-const cursorTargets=`${surfaces},${dialogs}`;
+const floatingHud=".pf1-reborn-actionbar,.pf1-ab-launcher,.pf1-ab-panel,.reborn-tracker-guide-hud";
+const panels="[data-pf1-panel],[data-style-panel].reborn-style,[data-guard-panel],[data-targets-panel],[data-forms-panel],"+
+  "[data-depth-panel],[data-clock-panel],[data-camp-panel],[data-party-panel],[data-routine-panel],"+
+  "[data-reborn-archive-ops],[data-reborn-directory-settings],[data-reborn-quick-search]";
+const surfaces=`[data-pf1-theme],${floatingHud},${panels},[data-core-actor],.pf1-reborn-dock,`+
+  ".reborn-card,.reborn-resolution,.reborn-breakdown,.reborn-owner-result,.reborn-review,.reborn-turn,"+
+  ".reborn-shop,.reborn-chronicle,.reborn-routine,.reborn-depth,.reborn-party,.reborn-ux-settings";
+const dialogs="dialog.application,.application.dialog";
+// Only claim dialogs carrying a Reborn content marker, not host windows with
+// an injected Settings button or a generic third-party data-*-panel attribute.
+const dialogMarker=`${panels},[data-profile-editor],[data-widget-options],[data-pf1-theme]:not(.reborn-ux-settings),`+
+  `:is([class^="reborn-"],[class*=" reborn-"],[class^="pf1-reborn-"],[class*=" pf1-reborn-"]):not(.reborn-ux-settings,.reborn-actions)`;
 const themeSelect=`select[name="${scope}.theme"]`,cursorSelect=`select[name="${scope}.cursorPack"]`;
 const wording=(zh:string,en:string)=>game.i18n.lang==="cn"?zh:en;
 function rangeEnabled() {
@@ -21,18 +31,29 @@ function rangeEnabled() {
 }
 export function skin(parent:ParentNode, preserveSettings=false) {
   const value=currentTheme(),cursor=currentCursor(value);
-  const selector=`${cursorTargets},${themeSelect},${cursorSelect}`;
+  const selector=`${surfaces},${dialogs},${themeSelect},${cursorSelect}`;
   const targets=parent.querySelectorAll<HTMLElement>(selector);
   const self=parent as HTMLElement;
-  for (const el of self.matches?.(selector)?[self,...targets]:targets) {
+  const roots=new Set(targets);
+  if (self.matches?.(selector)) roots.add(self);
+  const dialog=self.closest?.<HTMLElement>(dialogs);
+  if (dialog) roots.add(dialog);
+  for (const el of roots) {
     try {
       if (el.matches(themeSelect)) {populateAppearanceSelect(el as HTMLSelectElement,"theme",preserveSettings);continue;}
       if (el.matches(cursorSelect)) {populateAppearanceSelect(el as HTMLSelectElement,"cursorPack",preserveSettings);continue;}
-      if (el.matches(surfaces)) {
-        syncParchment(el,value==="legacy",badges);
-        applyTheme(el,value);
-        if (el.matches(".reborn-card")) syncSheetThemePicker(el,value);
+      if (el.matches(dialogs)) {
+        const marker=el.querySelector<HTMLElement>(dialogMarker);
+        if (!marker && !el.matches(dialogMarker)) continue;
+        el.dataset.pf1PanelWindow="";
+        if (marker) roots.add(marker);
       }
+      const oldCard=el.matches(".reborn-card") && !el.matches("[data-sheet-root]") &&
+        !el.querySelector("[data-sheet-root]") && el.querySelector("[data-dashboard],.reborn-compact");
+      if (oldCard) syncParchment(el,value==="legacy",badges);
+      applyTheme(el,value);
+      if (oldCard) syncSheetThemePicker(el,value);
+      if (el.matches(".reborn-style[data-style-panel]")) syncStylePanel(el);
       applyCursor(el,cursor);
     } catch (error) {
       console.warn("Reborn | Skipped a card during theme change",error);
@@ -64,7 +85,7 @@ function updateTheme(preserveSettings=false) {
 export function refreshGestures():void {
   const cursor=currentCursor();
   updateWindows(doc=>{
-    for (const el of doc.querySelectorAll<HTMLElement>(cursorTargets)) applyCursor(el,cursor);
+    for (const el of doc.querySelectorAll<HTMLElement>(surfaces)) applyCursor(el,cursor);
   });
   if (root && !root.isConnected) applyCursor(root,cursor);
   hovered?.repaint();
@@ -509,7 +530,14 @@ export function initHud() {
   const applySkin=(_:unknown,html:HTMLElement)=>{if (typeof html?.querySelectorAll==="function") skin(html);};
   Hooks.on("renderApplicationV2",applySkin);
   Hooks.on("renderDialogV2",applySkin);
-  Hooks.on("ready",()=>{checkSkinModules();updateTheme();refreshHud();});
+  Hooks.on("ready",()=>{
+    checkSkinModules();updateTheme();refreshHud();
+    // The floating action bars are direct body children, not ApplicationV2 instances.
+    if (typeof MutationObserver==="function" && document.body) new MutationObserver(records=>{
+      for (const record of records) for (const node of record.addedNodes)
+        if (node instanceof HTMLElement && node.matches(floatingHud)) skin(node);
+    }).observe(document.body,{childList:true});
+  });
   for (const name of ["canvasReady","updateCombat","deleteCombat",
     "createCombatant","updateCombatant","deleteCombatant","updateUser","updateScene",
     "updateLevel","deleteToken","deleteActor","createWall","deleteWall","updateWall","updateRegion","deleteRegion"] as const)

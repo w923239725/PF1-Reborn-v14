@@ -68,6 +68,19 @@ export async function settleHealth(data:unknown,ctx?:Review) {
     return {steps:[{kind:"care",actor:a.id,before,after}],summary,validateStep};
   });
 }
+export function healthControl(a:Actor) {
+  const initial=revision(a);
+  const editableTier=allowed(a,game.user) && healthState(a)!=="dead"?(designated()?"direct":policy()):"gm";
+  return {editableTier,submit:async(key:Edit["key"],amount:string)=>{
+    if (editableTier==="gm") throw new LabError("Blocked");
+    return submit(a,edit.parse({actor:a.id,revision:initial,key,amount}));
+  }};
+}
+async function submit(a:Actor,row:Edit) {
+  const {summary}=plan(row,game.user);
+  if (designated()) return settleHealth(row);
+  await sendRequest("health",row,summary);
+}
 async function change(a:Actor) {
   const initial=revision(a);
   const result=await input(title(),`<select name="key">${edit.shape.key.options.map(k=>`<option value="${k}">${label(k)}</option>`).join("")}</select>
@@ -75,9 +88,7 @@ async function change(a:Actor) {
     !game.user.isGM && policy()==="approval"?say("提交申请","Request"):say("应用","Apply"));
   if (!result) return;
   const row=edit.parse({actor:a.id,revision:initial,key:result.key,amount:result.amount});
-  const {summary}=plan(row,game.user);
-  if (designated()) return settleHealth(row);
-  await sendRequest("health",row,summary);
+  await submit(a,row);
 }
 async function adjust(a:Actor) {
   requireDirector();
@@ -96,6 +107,7 @@ async function reverse(a:Actor) {
   if (!e || !["depth","routine"].includes(e.purpose??"") || !e.steps.some(s=>s.actor===a.id)) throw new LabError("Conflict");
   if (await confirm(say("撤回上一笔","Undo last entry"),e.summary)) await undo(e.id);
 }
+export { adjust as adjustWounds, reverse as undoVital };
 export function initVitals() {
   registerRequest("health",settleHealth,true);
   Hooks.on("renderCreatureSheet",({actor:a},html)=>{

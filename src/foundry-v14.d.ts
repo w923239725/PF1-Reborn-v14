@@ -419,6 +419,12 @@ declare const game: {
   settings: {
     storage:{get(scope:"world"):{getSetting(key:string):{id:string;_stats:{modifiedTime:number|null}}|undefined}|undefined};
     settings:Map<string,unknown>;
+    get(scope:string,key:"sheetLayout"|"sheetShape"|"sheetDensity"):string;
+    get(scope:string,key:"sheetWidgets"):Record<string,import("./sheet/layout").Customization>;
+    set(scope:string,key:"sheetLayout"|"sheetShape"|"sheetDensity",value:string):Promise<unknown>;
+    set(scope:string,key:"sheetWidgets",value:Record<string,import("./sheet/layout").Customization>):Promise<unknown>;
+    register(scope:string,key:"sheetLayout"|"sheetShape"|"sheetDensity",options:{name:string;type:StringConstructor;scope:"client";config:true;choices:Record<string,string>;default:string;onChange:()=>void}):void;
+    register(scope:string,key:"sheetWidgets",options:{scope:"client";type:ObjectConstructor;config:false;default:object;onChange:()=>void}):void;
     get(scope:string,key:"xpMode"):import("./character/experience").XPMode;
     get(scope:string,key:"timeMode"):"narrative"|"strict";
     get(scope:string,key:"encounterEpoch"):number;

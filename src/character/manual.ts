@@ -65,6 +65,7 @@ async function edit(a:Actor,row:ManualSkill,branch=false) {
     ()=>JSON.stringify(a.system.manualSkills)===JSON.stringify(value.data));
 }
 
+export {edit as editManualSkill,roll as rollManualSkill};
 async function roll(a:Actor,row:ManualSkill) {
   const mode=playMode(a);
   if (mode==="waiting") throw new LabError("StaleTurn");

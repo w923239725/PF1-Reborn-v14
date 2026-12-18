@@ -195,9 +195,9 @@ export async function search(query: string, book?: string, level?:number, ranked
   return sorted();
 }
 
-export async function openLibrarySearch(actor?:foundry.documents.Actor) {
+export async function openLibrarySearch(actor?:foundry.documents.Actor,preset?:Parameters<typeof import("./content/quick").openQuickSearch>[1]) {
   const {openQuickSearch}=await import("./content/quick");
-  return openQuickSearch(actor?.type==="character"?actor:undefined);
+  return openQuickSearch(actor?.type==="character"?actor:undefined,preset);
 }
 
 export async function renderLibraryDetail(root:HTMLElement,item:foundry.documents.Item,

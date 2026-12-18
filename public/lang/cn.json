@@ -30,12 +30,20 @@
       "NoNavigation": "导入的场景都没有开启导航。请从场景目录打开地图，在场景配置中勾选导航。"
     },
     "Governance": "书目与内容治理",
+    "Style": {
+      "title":"外观与布局","sheetLayout":"布局蓝图","theme":"配色方案","sheetShape":"几何形状","sheetDensity":"信息密度",
+      "classic":"经典方角","rounded":"现代圆角","chamfered":"奇幻切角","compact":"紧凑","comfortable":"舒适","spacious":"宽松",
+      "custom":"自定义调色盘","accent":"主色","background":"底色","surface":"表面色","text":"文字色",
+      "warning":"对比度低于 4.5:1，建议调高正文对比度。","pass":"所有组合均达到正文 4.5:1 标准。",
+      "invalid":"请使用四个 #rrggbb 格式的颜色值。","reset":"恢复默认调色盘","widgets":"自定义格子与元素","close":"关闭"
+    },
     "Dock": {
       "oneRound":"轮",
       "noMeta":"当前没有可施放的超魔变式，请核对准备、剩余法术位和动作。",
-      "name":"底部战斗栏","theme":"界面主题","fantasy":"暗金奇幻","classic":"经典简约","legacy":"旧版过渡 · 羊皮纸",
+      "name":"底部战斗栏","theme":"界面配色","fantasy":"暗金奇幻","classic":"中性灰","legacy":"旧版过渡 · 羊皮纸",
+      "parchment":"羊皮纸","slate-blue":"石板蓝","emerald-grove":"翠林绿","custom":"自定义调色盘",
       "cursorPack":"光标包","cursorPackHint":"自动优先使用可用的光标包；没有可用包时，暗金奇幻主题沿用其光标设置。关闭后停用所有自定义光标，恢复原生指针。","cursorAuto":"自动","cursorOff":"关闭",
-      "themeHint":"旧版过渡主题将角色卡分为七页。习惯只用角色卡？可关闭「底部战斗栏」（nativeHUD）。",
+      "themeHint":"配色仅影响本系统的卡片和面板。布局、形状和密度可在「外观与布局」中单独调整。",
       "fold":"收起战斗栏","expand":"展开战斗栏","sheet":"打开角色卡","round":"轮","selected":"已选中","request":"申请","preview":"仅预览 · 由 GM 结算",
       "attacks":"攻击","spells":"法术","items":"物品与能力","powers":"战术与资源",
       "end":"结束回合","endConfirm":"确认结束当前角色的回合？","delay":"延迟","ready":"预备","undo":"撤销",
@@ -87,7 +95,7 @@
       "thorp":"聚居点","hamlet":"小村落","village":"村庄","smallTown":"小镇",
       "largeTown":"大镇","smallCity":"小城市","largeCity":"大城市","metropolis":"都会",
       "gmPrep":"GM 备团百宝箱",
-      "quartermaster":"启用团队大管家与出席名单",
+      "quartermaster":"启用团队经济管理面板与出席名单",
       "formsSummons":"召唤与变形工作台",
       "sbc":"启用 GM 数据块导入器（SBC）",
       "cash":"仅转钱（下一步填写金额）","payment":"转出金额","forgeRing":"锻造戒指",

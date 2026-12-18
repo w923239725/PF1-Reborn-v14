@@ -155,17 +155,24 @@ function composition(event:KeyboardEvent) {
   return event.isComposing || event.keyCode===229 || event.key==="Process" || event.key==="Dead";
 }
 
-export async function openQuickSearch(actor?:Actor) {
+export async function openQuickSearch(actor?:Actor,preset?:{type:string;book?:string;level?:number;target?:Actor}) {
   if (!game.ready) return;
   const library=!!actor,viewer=game.user;
-  const key=JSON.stringify([game.world?.id,viewer.id,actor?.id]);
+  const key=JSON.stringify([game.world?.id,viewer.id,actor?.id,...(preset?[preset.type,preset.book,preset.level,preset.target?.id]:[])]);
   const old=active.get(key);
-  if (old) {old.focus();return;}
+  if (old) {if (preset) await old.redraw();else old.focus();return;}
   const lifetime=new AbortController(),{signal}=lifetime;
   const defaultBook=currentQuickBook(actor);
   const initial:Filter={q:"",kind:library?"spell":"",source:library?"pack":"",book:defaultBook??"",level:"",
     mode:"all",actor:actor?.id??currentQuickActor()?.id??"",qualified:false,page:0};
-  const saved=memory.get(key)??initial;
+  if (preset) {
+    initial.kind=kinds.find((k):k is Kind=>k===preset.type && Object.hasOwn(kindLabels,k))??"";
+    initial.source="pack";
+    initial.book=classes.find(k=>k===preset.book)??"";
+    initial.level=preset.level==null?"":String(preset.level);
+    if (preset.target && usable(preset.target)) initial.actor=preset.target.id;
+  }
+  const saved=preset?initial:memory.get(key)??initial;
   const state=quickFilters(saved,library);
   saved.book=state.book??"";
   saved.level=state.level?.toString()??"";
@@ -178,7 +185,7 @@ export async function openQuickSearch(actor?:Actor) {
     if (!dialog || signal.aborted) return;
     await dialog.close({animate:false});
     dispose();
-    if (game.user===viewer && game.ready) await openQuickSearch(actor);
+    if (game.user===viewer && game.ready) await openQuickSearch(actor,preset);
   }};
   const dispose=()=>{lifetime.abort();if (active.get(key)===windowState) active.delete(key);};
   active.set(key,windowState);

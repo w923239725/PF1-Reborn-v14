@@ -1,0 +1,344 @@
+/* Attributes live only on Reborn surfaces. A partial SDK theme inherits the
+   neutral palette; registered colors and the custom palette are inline tokens. */
+[data-pf1-theme] {
+  --pf1-theme-background: #222630;
+  --pf1-theme-surface: #303642;
+  --pf1-theme-control: #1a1e27;
+  --pf1-theme-text: #f5f2ea;
+  --pf1-theme-muted: #c4ccd9;
+  --pf1-theme-border: #8994a5;
+  --pf1-theme-accent: #bbd4ff;
+  --pf1-theme-accent-text: #111a2b;
+  --pf1-theme-focus: #92e7fc;
+  --pf1-theme-success: #a4e1ad;
+  --pf1-theme-danger: #ffad9f;
+
+  --pf1-surface-wash: color-mix(in srgb, var(--pf1-theme-accent) 9%, var(--pf1-theme-surface));
+  --pf1-surface-disabled: color-mix(in srgb, var(--pf1-theme-muted) 12%, var(--pf1-theme-background));
+  --pf1-pass-bg: color-mix(in srgb, var(--pf1-theme-success) 12%, var(--pf1-theme-surface));
+  --pf1-fail-bg: color-mix(in srgb, var(--pf1-theme-danger) 12%, var(--pf1-theme-surface));
+  accent-color: var(--pf1-theme-accent);
+}
+
+[data-pf1-theme="parchment"], [data-pf1-theme="legacy"] {
+  --pf1-theme-background: #faf1df;
+  --pf1-theme-surface: #fffaef;
+  --pf1-theme-control: #fffdf7;
+  --pf1-theme-text: #30241b;
+  --pf1-theme-muted: #63503d;
+  --pf1-theme-border: #99734c;
+  --pf1-theme-accent: #743b28;
+  --pf1-theme-accent-text: #fff9e9;
+  --pf1-theme-focus: #235d60;
+  --pf1-theme-success: #265635;
+  --pf1-theme-danger: #8a252a;
+}
+[data-pf1-theme="fantasy"] {
+  --pf1-theme-background: #11191e;
+  --pf1-theme-surface: #202c30;
+  --pf1-theme-control: #162226;
+  --pf1-theme-text: #f7ebd3;
+  --pf1-theme-muted: #c3cfca;
+  --pf1-theme-border: #a58b60;
+  --pf1-theme-accent: #e3be82;
+  --pf1-theme-accent-text: #21190e;
+  --pf1-theme-focus: #91eadb;
+  --pf1-theme-success: #a4e1ad;
+  --pf1-theme-danger: #ffad9f;
+}
+[data-pf1-theme="classic"] {
+  --pf1-theme-background: #262729;
+  --pf1-theme-surface: #343538;
+  --pf1-theme-control: #1e1f21;
+  --pf1-theme-text: #fafafa;
+  --pf1-theme-muted: #cccccf;
+  --pf1-theme-border: #939599;
+  --pf1-theme-accent: #e3e6ec;
+  --pf1-theme-accent-text: #202124;
+  --pf1-theme-focus: #a7e0ff;
+  --pf1-theme-success: #a4e1ad;
+  --pf1-theme-danger: #ffad9f;
+}
+[data-pf1-theme="slate-blue"] {
+  --pf1-theme-background: #182538;
+  --pf1-theme-surface: #243650;
+  --pf1-theme-control: #152032;
+  --pf1-theme-text: #f1f6ff;
+  --pf1-theme-muted: #bdcde3;
+  --pf1-theme-border: #8099b7;
+  --pf1-theme-accent: #9ddaef;
+  --pf1-theme-accent-text: #10202c;
+  --pf1-theme-focus: #ffd28d;
+  --pf1-theme-success: #8ee2b4;
+  --pf1-theme-danger: #ffb5b5;
+}
+[data-pf1-theme="emerald-grove"] {
+  --pf1-theme-background: #14251f;
+  --pf1-theme-surface: #233c32;
+  --pf1-theme-control: #10241d;
+  --pf1-theme-text: #f3f8ed;
+  --pf1-theme-muted: #c3d9cd;
+  --pf1-theme-border: #85a897;
+  --pf1-theme-accent: #9fe8c7;
+  --pf1-theme-accent-text: #112c21;
+  --pf1-theme-focus: #ffe095;
+  --pf1-theme-success: #c0eb87;
+  --pf1-theme-danger: #ffb8a7;
+}
+
+[data-pf1-theme][data-pf1-shape] {
+  --pf1-shape: classic;
+  --pf1-radius-sm: 2px;
+  --pf1-radius-md: 4px;
+  --pf1-border-style: solid;
+  --pf1-stat-clip: none;
+  --pf1-corner-ornament: 0;
+}
+[data-pf1-theme][data-pf1-shape="rounded"] {
+  --pf1-shape: rounded;
+  --pf1-radius-sm: 6px;
+  --pf1-radius-md: 10px;
+}
+[data-pf1-theme][data-pf1-shape="chamfered"] {
+  --pf1-shape: chamfered;
+  --pf1-radius-sm: 0;
+  --pf1-radius-md: 0;
+  --pf1-stat-clip: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%);
+  --pf1-corner-ornament: 1;
+}
+[data-pf1-theme][data-pf1-density] {
+  --pf1-density: compact;
+  --pf1-space-unit: .25rem;
+  --pf1-row-height: 1.65rem;
+}
+[data-pf1-theme][data-pf1-density="comfortable"] {
+  --pf1-density: comfortable;
+  --pf1-space-unit: .4rem;
+  --pf1-row-height: 2rem;
+}
+[data-pf1-theme][data-pf1-density="spacious"] {
+  --pf1-density: spacious;
+  --pf1-space-unit: .55rem;
+  --pf1-row-height: 2.35rem;
+}
+[data-pf1-theme][data-pf1-color-mode="dark"][data-pf1-shape] { color-scheme: dark; }
+[data-pf1-theme][data-pf1-color-mode="light"][data-pf1-shape] { color-scheme: light; }
+
+/* High contrast is an explicit user override, including over inline SDK colors. */
+[data-reborn-high-contrast] [data-pf1-theme] {
+  --pf1-theme-background: #111 !important;
+  --pf1-theme-surface: #202020 !important;
+  --pf1-theme-control: #111 !important;
+  --pf1-theme-text: #fff !important;
+  --pf1-theme-muted: #fff !important;
+  --pf1-theme-border: #fff !important;
+  --pf1-theme-accent: #ffe28a !important;
+  --pf1-theme-accent-text: #111 !important;
+  --pf1-theme-focus: #ffe28a !important;
+  --pf1-theme-success: #adffba !important;
+  --pf1-theme-danger: #ffbbbd !important;
+  color-scheme: dark !important;
+}
+
+/* Existing component vocabularies remain local; map them rather than making
+   any token depend on the chosen blueprint. */
+:is(.reborn-card, .reborn-resolution, .reborn-review, .reborn-breakdown, .reborn-owner-result, .pf1-reborn-dock)[data-pf1-theme][data-pf1-shape] {
+  --reborn-f-stone: var(--pf1-theme-background);
+  --reborn-f-panel: var(--pf1-theme-surface);
+  --reborn-f-gold: var(--pf1-theme-accent);
+  --reborn-f-ink: var(--pf1-theme-text);
+  --reborn-f-muted: var(--pf1-theme-muted);
+  --reborn-f-teal: var(--pf1-theme-focus);
+  --reborn-f-green: var(--pf1-theme-success);
+  --reborn-f-coral: var(--pf1-theme-danger);
+  --reborn-f-line: var(--pf1-theme-border);
+  --reborn-f-ring: var(--pf1-theme-focus);
+  --reborn-sheet-positive: var(--pf1-theme-success);
+  --reborn-sheet-negative: var(--pf1-theme-danger);
+  --reborn-sheet-bubble-bg: var(--pf1-theme-surface);
+  --reborn-sheet-bubble-ink: var(--pf1-theme-text);
+  --reborn-sheet-bubble-border: var(--pf1-theme-accent);
+  --legacy-paper: var(--pf1-theme-background);
+  --legacy-light: var(--pf1-theme-surface);
+  --legacy-wash: var(--pf1-surface-wash);
+  --legacy-ink: var(--pf1-theme-text);
+  --legacy-muted: var(--pf1-theme-muted);
+  --legacy-rule: var(--pf1-theme-border);
+  --legacy-bronze: var(--pf1-theme-accent);
+  --legacy-red: var(--pf1-theme-danger);
+  --legacy-ring: var(--pf1-theme-focus);
+  --legacy-on-dark: var(--pf1-theme-accent-text);
+  --legacy-disabled: var(--pf1-theme-muted);
+  --legacy-disabled-bg: var(--pf1-surface-disabled);
+  --legacy-pass: var(--pf1-theme-success);
+  --legacy-pass-bg: var(--pf1-pass-bg);
+  --legacy-fail-bg: var(--pf1-fail-bg);
+  color: var(--pf1-theme-text);
+  border-color: var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-md);
+}
+:is(.reborn-card, .reborn-resolution, .reborn-review, .reborn-breakdown, .reborn-owner-result)[data-pf1-theme][data-pf1-density] {
+  background: var(--pf1-theme-background);
+  padding: var(--pf1-space-unit);
+}
+.reborn-card[data-pf1-theme][data-pf1-shape] > :is([data-dashboard], .reborn-compact)
+  :is([data-dashboard-stat], .reborn-compact-stats > .reborn-compact-stat)::before {
+  clip-path: var(--pf1-stat-clip);
+  border-radius: var(--pf1-radius-sm);
+}
+:is(.reborn-card, .reborn-resolution, .reborn-breakdown)[data-pf1-theme][data-pf1-shape]:where(:not(:has([data-sheet-root])))
+  :is([data-dashboard-panel], [data-dashboard-overview], .reborn-compact-section, details) {
+  border-radius: var(--pf1-radius-md);
+  border-color: var(--pf1-theme-border);
+  background-color: var(--pf1-theme-surface);
+}
+:is(.reborn-resolution, .reborn-breakdown)[data-pf1-theme] .passed {
+  color: var(--pf1-theme-success);
+  background: var(--pf1-pass-bg);
+}
+:is(.reborn-resolution, .reborn-breakdown)[data-pf1-theme] .failed {
+  color: var(--pf1-theme-danger);
+  background: var(--pf1-fail-bg);
+}
+
+.pf1-reborn-dock[data-pf1-theme][data-pf1-density] {
+  --gold: var(--pf1-theme-accent);
+  --ink: var(--pf1-theme-text);
+  --aqua: var(--pf1-theme-focus);
+  --rim: var(--pf1-theme-border);
+  --panel: var(--pf1-theme-surface);
+  --tile: var(--pf1-theme-control);
+  --edge: 1px solid var(--rim);
+  box-shadow: none;
+}
+.pf1-reborn-dock[data-pf1-theme]:not([data-folded="true"], [data-idle="true"]) {
+  gap: var(--pf1-space-unit);
+  padding: var(--pf1-space-unit);
+  background: var(--pf1-theme-background);
+}
+.pf1-reborn-dock[data-pf1-theme]:is([data-folded="true"], [data-idle="true"]) { background: none; }
+.pf1-reborn-dock[data-pf1-theme] :is(.pf1-stats b, .pf1-badges span, .pf1-bar b, .pf1-tip:not([hidden])) {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--rim);
+  border-radius: var(--pf1-radius-sm);
+}
+.pf1-reborn-dock[data-pf1-theme] :is(.pf1-hp span, .pf1-bar > small, button[aria-disabled="true"]) { color: var(--pf1-theme-muted); }
+.pf1-reborn-dock[data-pf1-theme] :is(button, select) { border-radius: var(--pf1-radius-sm); }
+.pf1-reborn-dock[data-pf1-theme] :is(.pf1-lights, .pf1-tabs) button {
+  color: var(--ink);
+  background: var(--tile);
+  border-color: var(--rim);
+}
+.pf1-reborn-dock[data-pf1-theme][data-pf1-density] button:is([aria-pressed="true"], :hover, :focus-visible) {
+  color: var(--gold);
+  background: var(--pf1-surface-wash);
+  border-color: currentColor;
+}
+.pf1-reborn-dock[data-pf1-theme] .pf1-controls :is([data-dock="end"], [data-dock="resume"]) {
+  color: var(--pf1-theme-accent-text);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+:is(.pf1-reborn-actionbar, #pf1-reborn-actionbar-manager.pf1-ab-panel, .pf1-ab-launcher)[data-pf1-theme] {
+  --pf1-ab-border: var(--pf1-theme-border);
+  --pf1-ab-ink: var(--pf1-theme-text);
+  --pf1-ab-panel: var(--pf1-theme-surface);
+  --pf1-ab-control: var(--pf1-theme-control);
+  --pf1-ab-accent: var(--pf1-theme-accent);
+  border-radius: var(--pf1-radius-md);
+}
+
+.reborn-routine[data-pf1-theme][data-pf1-shape] {
+  --routine-bg: var(--pf1-theme-background);
+  --routine-surface: var(--pf1-theme-surface);
+  --routine-input: var(--pf1-theme-control);
+  --routine-ink: var(--pf1-theme-text);
+  --routine-muted: var(--pf1-theme-muted);
+  --routine-line: var(--pf1-theme-border);
+  --routine-accent: var(--pf1-theme-accent);
+  --routine-accent-ink: var(--pf1-theme-accent-text);
+  --routine-danger: var(--pf1-theme-danger);
+  --routine-radius: var(--pf1-radius-md);
+  background-image: none;
+}
+.reborn-guard[data-pf1-theme][data-pf1-shape] {
+  --guard-bg: var(--pf1-theme-background);
+  --guard-surface: var(--pf1-theme-surface);
+  --guard-control: var(--pf1-theme-control);
+  --guard-ink: var(--pf1-theme-text);
+  --guard-line: var(--pf1-theme-border);
+  --guard-accent: var(--pf1-theme-accent);
+  border-radius: var(--pf1-radius-md);
+}
+[data-targets-panel][data-pf1-theme][data-pf1-shape] {
+  --targets-bg: var(--pf1-theme-background);
+  --targets-surface: var(--pf1-theme-surface);
+  --targets-input: var(--pf1-theme-control);
+  --targets-ink: var(--pf1-theme-text);
+  --targets-muted: var(--pf1-theme-muted);
+  --targets-line: var(--pf1-theme-border);
+  --targets-accent: var(--pf1-theme-accent);
+  --targets-accent-ink: var(--pf1-theme-accent-text);
+  --targets-error: var(--pf1-theme-danger);
+  --targets-radius: var(--pf1-radius-md);
+}
+:is(.reborn-guard, .reborn-routine, [data-targets-panel])[data-pf1-theme][data-pf1-density] {
+  gap: var(--pf1-space-unit);
+  padding: var(--pf1-space-unit);
+}
+/* DialogV2 also hosts older prompts without a dedicated panel stylesheet. */
+dialog[data-pf1-panel-window] :where(.dialog-content, .dialog-form, p, label, legend) {
+  color: var(--pf1-theme-text);
+}
+:is(dialog[data-pf1-panel-window], .reborn-ux-settings[data-pf1-theme], .reborn-turn[data-pf1-theme],
+    .reborn-card[data-pf1-theme]:where(:not(:has([data-sheet-root]))), .reborn-resolution[data-pf1-theme])
+  :where(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"])) {
+  color: var(--pf1-theme-text);
+  background-color: var(--pf1-theme-control);
+  border-color: var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-sm);
+  min-block-size: var(--pf1-row-height);
+}
+
+.reborn-style[data-pf1-theme] {
+  display: grid;
+  gap: calc(2 * var(--pf1-space-unit));
+  color: var(--pf1-theme-text);
+  background: var(--pf1-theme-background);
+  padding: calc(2 * var(--pf1-space-unit));
+}
+.reborn-style[data-pf1-theme] label {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  min-height: var(--pf1-row-height);
+  gap: var(--pf1-space-unit);
+}
+.reborn-style[data-pf1-theme] fieldset[hidden] { display: none; }
+.reborn-style[data-pf1-theme] fieldset:not([hidden]) {
+  display: grid;
+  gap: var(--pf1-space-unit);
+  background: var(--pf1-theme-surface);
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-md);
+}
+.reborn-style[data-pf1-theme] :is(button, select) {
+  color: var(--pf1-theme-text);
+  background: var(--pf1-theme-control);
+  min-height: var(--pf1-row-height);
+  border: 1px solid var(--pf1-theme-border);
+  border-radius: var(--pf1-radius-sm);
+}
+.reborn-style[data-pf1-theme] output {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+  padding: var(--pf1-space-unit);
+}
+/* Recovery stays readable even when a user sets all four colors to white. */
+.reborn-style[data-pf1-theme] output[data-low="true"],
+.reborn-style[data-pf1-theme] output[data-low="true"] + button {
+  color: CanvasText;
+  background: Canvas;
+  border: 2px solid currentColor;
+}

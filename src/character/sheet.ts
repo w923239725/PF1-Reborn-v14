@@ -97,7 +97,7 @@ function checkSheetRest(a:Actor) {
   requireSafeParty([a],until);
   requireSettledAbilities(a,until);
 }
-async function rest(a:Actor) {
+export async function rest(a:Actor) {
   requireDirector();
   checkSheetRest(a);
   const expected = stamp(a);
@@ -118,7 +118,7 @@ async function rest(a:Actor) {
   });
 }
 
-async function restManual(a:Actor) {
+export async function restManual(a:Actor) {
   requireDirector();
   const expected=stamp(a),now=game.time.worldTime,time=Math.floor(now);
   guard(a,expected);

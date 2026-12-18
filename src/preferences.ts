@@ -1,4 +1,7 @@
-export const themes=["fantasy","classic","legacy"] as const;
+export const themes=["parchment","fantasy","classic","slate-blue","emerald-grove","custom"] as const;
+export const sheetShapes=["classic","rounded","chamfered"] as const;
+export const sheetDensities=["compact","comfortable","spacious"] as const;
+export const defaultPalette=Object.freeze({accent:"#743b28",background:"#faf1df",surface:"#fffaef",text:"#30241b"});
 export const cursorDefault="auto";
 export const prereqModes=["soft","strict"] as const;
 export const reactionModes=["off","highlight","banner"] as const;
@@ -36,6 +39,10 @@ export const preferences=Object.freeze([
   ...Object.entries(chronicleSettings).map(([key,initial])=>Object.freeze({key,scope:"world",initial})),
   Object.freeze({key:"lifecycle",scope:"client",initial:true}),
   Object.freeze({key:"theme",scope:"client",initial:themes[0]}),
+  Object.freeze({key:"sheetLayout",scope:"client",initial:"classic-pf1"}),
+  Object.freeze({key:"sheetShape",scope:"client",initial:sheetShapes[0]}),
+  Object.freeze({key:"sheetDensity",scope:"client",initial:sheetDensities[0]}),
+  Object.freeze({key:"customPalette",scope:"client",initial:defaultPalette} as const),
   Object.freeze({key:"cursorPack",scope:"client",initial:cursorDefault}),
   Object.freeze({key:"flow",scope:"client",initial:"assisted"})
 ]);

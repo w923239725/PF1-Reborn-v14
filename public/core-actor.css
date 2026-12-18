@@ -1,131 +1,46 @@
-.reborn-core-actor {
-  --core-bg: var(--pf1-theme-background, #222630);
-  --core-surface: var(--pf1-theme-surface, #303642);
-  --core-control: var(--pf1-theme-control, #1a1e27);
-  --core-ink: var(--pf1-theme-text, #f5f2ea);
-  --core-line: var(--pf1-theme-border, #828c9d);
-  --core-accent: var(--pf1-theme-accent, #bbd4ff);
-  color-scheme: dark;
-  display: grid;
-  align-content: start;
-  gap: .45rem;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  padding: .5rem;
-  background: var(--core-bg);
-  color: var(--core-ink);
-}
-
-.reborn-core-actor[data-pf1-theme="fantasy"] {
-  --core-bg: #192720;
-  --core-surface: #25392e;
-  --core-control: #14251e;
-  --core-ink: #fff3d8;
-  --core-line: #a49061;
-  --core-accent: #efcf83;
-}
-
-.reborn-core-actor[data-pf1-theme="legacy"] {
-  --core-bg: #f1e2bb;
-  --core-surface: #f9edce;
-  --core-control: #fdf2d5;
-  --core-ink: #302316;
-  --core-line: #96764e;
-  --core-accent: #734422;
-  color-scheme: light;
-}
-
-.reborn-core-actor :is(h2,h3,p) { margin: 0; color: inherit; }
-.reborn-core-actor h2 { font-size: 1.15rem; overflow-wrap: anywhere; }
-.reborn-core-actor h3 { font-size: .95rem; color: var(--core-accent); }
-
-.reborn-core-actor [data-core-section] {
-  display: grid;
-  gap: .4rem;
-  min-width: 0;
-  padding: .45rem;
-  border: 1px solid var(--core-line);
-  border-radius: .35rem;
-  background: var(--core-surface);
-}
-
 .reborn-core-actor .reborn-core-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,7.8rem),1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.8rem), 1fr));
   align-items: end;
-  gap: .3rem .45rem;
+  gap: var(--pf1-space-unit);
   min-inline-size: 0;
   padding: 0;
   margin: 0;
-  border: 0;
+  border: none;
 }
-
 .reborn-core-actor [data-core-section="wallet"] .reborn-core-fields {
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,4rem),1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4rem), 1fr));
 }
-
 .reborn-core-actor .reborn-core-fields label {
   display: grid;
-  gap: .15rem;
-  min-width: 0;
-  font-size: .82rem;
+  gap: var(--pf1-space-unit);
+  min-inline-size: 0;
+  font-size: .92em;
+  color: var(--pf1-theme-text);
 }
-
 .reborn-core-actor .reborn-core-fields label:has(input[type="checkbox"]) {
   grid-template-columns: auto 1fr;
   align-items: center;
   align-self: center;
-  gap: .3rem;
 }
-
-.reborn-core-actor input[type="checkbox"] {
-  grid-row: 1;
-  grid-column: 1;
-  margin: 0;
-  accent-color: var(--core-accent);
-}
-
-.reborn-core-actor :is(.reborn-core-actions,.reborn-core-items li) {
+.reborn-core-actor input[type="checkbox"] { grid-area: 1 / 1; }
+.reborn-core-actor :is(.reborn-core-actions, .reborn-core-items li) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .3rem;
+  gap: var(--pf1-space-unit);
 }
-
 .reborn-core-actor .reborn-core-items {
-  display: grid;
-  gap: .25rem;
   padding: 0;
   margin: 0;
   list-style: none;
 }
-
 .reborn-core-actor .reborn-core-items li {
-  padding: .2rem .3rem;
-  border-radius: .25rem;
-  background: var(--core-bg);
+  padding: var(--pf1-space-unit);
+  min-block-size: var(--pf1-row-height);
+  border-block-end: 1px solid var(--pf1-theme-border);
 }
-
-.reborn-core-actor .reborn-core-items li > span { flex: 1 1 7rem; overflow-wrap: anywhere; }
-.reborn-core-actor .reborn-core-note { font-size: .84rem; overflow-wrap: anywhere; }
+.reborn-core-actor .reborn-core-items li:nth-child(odd) { background: var(--pf1-theme-background); }
+.reborn-core-actor .reborn-core-items li > span { flex: 1 1 7rem; }
+.reborn-core-actor .reborn-core-note { color: var(--pf1-theme-muted); font-size: .92em; }
 .reborn-core-actor [data-core-spell] { white-space: pre-line; }
-
-.reborn-core-actor :is(button,select,input:not([type="checkbox"])) {
-  min-height: 1.75rem;
-  max-width: 100%;
-  height: auto;
-  padding: .12rem .35rem;
-  margin: 0;
-  border: 1px solid var(--core-line);
-  border-radius: .25rem;
-  background: var(--core-control);
-  color: var(--core-ink);
-  line-height: 1.2;
-}
-
-.reborn-core-actor button { width: auto; }
-.reborn-core-actor input[type="number"] { font-variant-numeric: tabular-nums; }
-.reborn-core-actor :focus-visible { outline: 2px solid var(--pf1-theme-focus, var(--core-accent)); outline-offset: 1px; }
-.reborn-core-actor :disabled { opacity: .8; cursor: not-allowed; }
-.reborn-core-actor [hidden] { display: none; }

@@ -400,7 +400,8 @@ function itemDrag(event:DragEvent):Drag|undefined {
 }
 
 function onCard(html:HTMLElement,event:DragEvent) {
-  const card = (event.target as Element|null)?.closest?.(".reborn-card");
+  const target=event.target as Element|null;
+  const card=target?.closest?.(".reborn-card")??target?.closest?.("[data-sheet-root]");
   return !!card && !card.hasAttribute("data-reborn-restricted") && html.contains(card);
 }
 
@@ -439,11 +440,11 @@ export function initDrops() {
         return;
       }
       if (busy.has(a.uuid)) return;
-      const bookZone=(event.target as Element|null)?.closest?.("[data-dashboard-panel=spell],[data-quick-book]");
-      const circle=bookZone?.querySelector<HTMLSelectElement>("[data-dashboard-circle]")?.selectedOptions[0];
-      const [book,level]=circle?.value.split("-")??[];
-      if (circle && (!isBook(book) || !/^[0-9]$/.test(level??"") || circle.value!==slotKey(book,Number(level)) ||
-          !Object.hasOwn(a.system.spellSlots,circle.value))) {
+      const bookZone=(event.target as Element|null)?.closest?.<HTMLElement>("[data-dashboard-panel=spell],[data-quick-book]");
+      const circle=bookZone?.dataset?.quickBook || bookZone?.querySelector<HTMLSelectElement>("[data-dashboard-circle]")?.selectedOptions[0]?.value;
+      const [book,level]=circle?.split("-")??[];
+      if (circle && (!isBook(book) || !/^[0-9]$/.test(level??"") || circle!==slotKey(book,Number(level)) ||
+          !Object.hasOwn(a.system.spellSlots,circle))) {
         ui.notifications.info(noBookNotice(true));
         return;
       }

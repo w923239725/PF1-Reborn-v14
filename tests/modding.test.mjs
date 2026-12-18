@@ -48,6 +48,34 @@ function signatures() {
 const expected = signatures();
 afterEach(() => vi.unstubAllGlobals());
 
+it("registers a detached sheet topology through v1, rejects executable data and releases it exactly once",async()=>{
+  const mod={id:"layout-fixture",active:true};
+  await host(mod);
+  const {registerLayoutBlueprint}=game.system.api.v1;
+  const {layoutChoices}=await import("../src/sheet/layout");
+  const spec={moduleId:mod.id,id:"layout-fixture--brief",name:"Brief",mode:"flow",
+    header:{id:"identity",name:"Identity",widgets:[{id:"header-identity"}]},
+    zones:[{id:"stats",name:"Stats",widgets:[{id:"combat-core"}]}]};
+  const trap=vi.fn();
+  expect(()=>registerLayoutBlueprint({...spec,header:Object.defineProperty({},"id",{enumerable:true,get:trap})})).toThrow();
+  expect(trap).not.toHaveBeenCalled();
+  for (const extra of [{moduleId:"other"},{tabs:spec.zones},{run:()=>{}},{name:"<script>"},
+    {zones:[{...spec.zones[0],widgets:[{id:"combat-core",colSpan:2}]}]},{zones:[spec.header]},
+    {defaults:{"combat-core":{hidden:["notDefined"]}}},{zones:new Array(1)}])
+    expect(()=>registerLayoutBlueprint({...spec,...extra})).toThrow();
+  const off=registerLayoutBlueprint(spec);
+  try {
+    spec.name="Mutated";
+    expect(layoutChoices()[spec.id]).toBe("Brief");
+    expect(()=>registerLayoutBlueprint(spec)).toThrow();
+    mod.active=false;
+    expect(layoutChoices()[spec.id]).toBeUndefined();
+  } finally {off();off();}
+  mod.active=true;
+  const replacement=registerLayoutBlueprint(spec);
+  try {off();expect(layoutChoices()[spec.id]).toBe("Mutated");} finally {replacement();}
+});
+
 async function host(mod) {
   const hooks = new Map();
   vi.stubGlobal("Hooks", {

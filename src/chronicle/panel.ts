@@ -1,5 +1,5 @@
 import { scope, writerEpoch } from "../lab/authority";
-import { applyAppearance } from "../sdk/skin";
+import { paintPanel, panelPages } from "../ux/tool-panel";
 import { projection } from "./export";
 import { channels, type Filter, type Format, type Options, type Row, type View } from "./model";
 import { chronicleReview, finishChronicleBatch, insert, load, options, remove, saveOptions } from "./service";
@@ -71,7 +71,7 @@ export async function openChronicle(): Promise<void> {
   };
   const theme = () => {
     if (!root || signal.aborted) return;
-    applyAppearance(root);
+    paintPanel(root);
   };
   try {
     const setting = ({ key }: { key: string }) => {
@@ -97,7 +97,7 @@ export async function openChronicle(): Promise<void> {
     dialog = new foundry.applications.api.DialogV2({
       window: { title: say("编年史", "Chronicle"), resizable: true },
       position: { width: Math.min(780, Math.floor(window.innerWidth * .94)) },
-      content: '<section class="reborn-chronicle" data-chronicle data-pf1-theme></section>',
+      content: '<section class="reborn-chronicle" data-chronicle data-pf1-panel="chronicle" data-pf1-theme></section>',
       modal: false,
       buttons: [{ action: "close", label: say("关闭", "Close"), type: "button" }]
     });
@@ -365,7 +365,15 @@ function mount(
     "未确认批次暂不导出。核对原 GM、代际及写入状态后，可补记缺失行；已撤回的记录不会补记。",
     "Unconfirmed batches are excluded from exports. After checking the original GM, epoch, and write statuses, confirm the missing entries. Withdrawn entries will not be restored."
   )), button("review", say("刷新待核对", "Refresh review"), () => void run(reviewFailure, refreshReview)), reviewRows);
-  root.append(capture, manual, review, slicing, status);
+  const title = say("编年史", "Chronicle");
+  root.append(el("h2", title));
+  panelPages(root, title, [
+    { key: "capture", label: say("采集", "Capture"), content: capture },
+    { key: "manual", label: say("记录", "Entry"), content: manual },
+    { key: "review", label: say("核对", "Review"), content: review },
+    { key: "export", label: say("筛选与导出", "Filter & export"), content: slicing }
+  ]);
+  root.append(status);
   signal.addEventListener("abort", () => {
     preview = undefined;
     chapters = [];
