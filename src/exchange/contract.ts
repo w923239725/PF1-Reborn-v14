@@ -22,7 +22,7 @@ const metrics = z.strictObject({
   hp:score,max:score,temp:score,ac:score,touch:score,flat:score,cmd:score,fort:score,ref:score,will:score,
   bab:score,init:score,speed:score,nonlethal:score,wealth:score,
   slots:z.array(z.strictObject({book:str,job:str,level:integer,min:score,max:score,cl:score})).max(200),
-  cmb:score.optional()
+  cmb:score.optional(),attack:score.optional()
 });
 const image = z.string().max(2048);
 const systemId=z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
@@ -122,13 +122,15 @@ const datum = z.strictObject({
   core:coreImportSchema.optional(),unidentified:z.literal(true).optional()
 });
 export type Data = z.infer<typeof datum>;
-export type Snapshot = z.infer<typeof metrics>;
+// The archive stores abilities beside stats. Join them only for audit, preserving historical record hashes.
+export type Snapshot = z.infer<typeof metrics> & {attributes?:z.infer<typeof attributes>};
 export type LegacyActor = z.infer<typeof actor>;
 export type Row = Data & {hash:string};
 const media = z.strictObject({path:image,size:z.int().nonnegative().nullable(),sha256:hash.nullable(),included:z.boolean(),issue:str});
-export const onlineExporter="1.4.48";
+export const onlineExporter="1.4.49";
 export const offlineExporter=onlineExporter;
-const maskVersions=["1.4.19","1.4.20","1.4.21","1.4.22","1.4.23","1.4.24","1.4.25","1.4.26","1.4.27","1.4.28","1.4.29","1.4.30","1.4.31","1.4.32","1.4.33","1.4.34","1.4.35","1.4.36","1.4.37","1.4.38","1.4.39","1.4.40","1.4.41","1.4.42","1.4.43","1.4.44","1.4.45","1.4.46","1.4.47",onlineExporter] as const;
+const migrationVersions=["1.4.48",onlineExporter] as const;
+const maskVersions=["1.4.19","1.4.20","1.4.21","1.4.22","1.4.23","1.4.24","1.4.25","1.4.26","1.4.27","1.4.28","1.4.29","1.4.30","1.4.31","1.4.32","1.4.33","1.4.34","1.4.35","1.4.36","1.4.37","1.4.38","1.4.39","1.4.40","1.4.41","1.4.42","1.4.43","1.4.44","1.4.45","1.4.46","1.4.47",...migrationVersions] as const;
 const coreVersions=["1.4.18",...maskVersions] as const;
 const universalVersions=["1.3.0","1.3.1","1.3.2","1.3.3","1.3.4","1.4.0","1.4.1","1.4.2","1.4.3","1.4.4","1.4.5","1.4.6","1.4.7","1.4.8","1.4.9","1.4.10","1.4.11","1.4.12","1.4.13","1.4.14","1.4.15","1.4.16","1.4.17",...coreVersions] as const;
 const visualVersions=["1.2.2","1.2.3","1.2.4",...universalVersions] as const;
@@ -171,9 +173,10 @@ function checkSource(head:Pick<Manifest,"sourceFormat"|"exporter"|"importMode"|"
   if (row.core && (!coreVersions.some(v=>v===head.exporter) || !["Actor","Token"].includes(row.kind) ||
       row.core.hazard && row.core.kind!=="hazard")) throw new Error("Unsupported actor data");
   const legacy=!head.sourceFormat || head.sourceFormat==="v13-exporter";
-  const modern=head.exporter===onlineExporter;
+  const modern=migrationVersions.some(v=>v===head.exporter);
   const platform=modern || !legacy && universalVersions.some(v=>v===head.exporter);
-  if (row.item?.legacy && (!modern || row.kind!=="Item") ||
+  if (row.actor?.stats.attack!==undefined && (!legacy || head.exporter!==onlineExporter) ||
+      row.item?.legacy && (!modern || row.kind!=="Item") ||
       row.token?.overrides && (!modern || row.token.linked || !row.actor || row.kind!=="Token") ||
       !modern && (row.actor?.skills || row.actor?.baseAttributes || row.actor?.hd!==undefined))
     throw new Error("Invalid migration fields");

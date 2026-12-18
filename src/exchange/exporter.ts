@@ -56,6 +56,8 @@ function actorSnapshot(doc:LegacyDocument,notes:string[]):LegacyActor {
     return legacyInt(source.total)??legacyInt(source.value)??legacyInt(attributes[k]);
   };
   const nonlethal=readNonlethal(s);
+  // PF1 attack.shared is only part of a roll, not a ready-to-use attack total.
+  const attack=legacyInt(record(att.attack).total)??legacyInt(record(s.attack).total);
   const slots:Snapshot["slots"] = [];
   const books = record(record(att.spells).spellbooks);
   for (const [book,b] of Object.entries(books)) {
@@ -73,7 +75,7 @@ function actorSnapshot(doc:LegacyDocument,notes:string[]):LegacyActor {
     classes:items.filter(i=>i.type==="class").map(i=>({name:i.name,level:int(record(i.system).level??record(i.system).levels),hp:int(record(i.system).hp)})),
     stats:{hp:int(hp.value),max:int(hp.max),temp:int(hp.temp),nonlethal,ac:total(ac.normal),touch:total(ac.touch),
       flat:total(ac.flatFooted),cmd:total(att.cmd),cmb:total(att.cmb),fort:total(saves.fort),ref:total(saves.ref),will:total(saves.will),
-      bab:total(att.bab),init:total(att.init),speed:total(record(att.speed).land),slots,
+      bab:total(att.bab),init:total(att.init),speed:total(record(att.speed).land),slots,...(attack!==null && {attack}),
       wealth:pp===null||gp===null||sp===null||cp===null?null:pp*1000+gp*100+sp*10+cp}};
 }
 

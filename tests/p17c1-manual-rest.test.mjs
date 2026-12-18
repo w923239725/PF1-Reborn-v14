@@ -128,17 +128,39 @@ it.each([99,160,28900])("does not heal a stable manual PC before an unsettled CO
   expect(a.system.survival.stable).toBe(true);
 });
 
-it("lets an assistant roll the owner's manual value privately without full-GM modifiers",async()=>{
-  const {a,gm}=fixture();
-  gm.role=3;
-  a.system.negativeLevels.temp=0;
-  a.system.manualSkills=[{id:"perception",key:"perception",ability:"wis",rank:1,cs:true,total:6}];
+function manualLines(a) {
   const doc={createElement:()=>({ownerDocument:doc,dataset:{},children:[],style:{},
     append(el){this.children.push(el)},get lastElementChild(){return this.children.at(-1)},
     addEventListener(_,fn){this.click=fn}})};
   const root=doc.createElement();
   renderManualSkills(a,root);
-  const line=root.children.find(e=>e.dataset.manualSkill==="perception");
+  return id=>root.children.find(e=>e.dataset.manualSkill===id);
+}
+it.each([0,null,1])("M2: trained-only skills show the recorded value but require a rank to roll (%s)",async rank=>{
+  const {a}=fixture();
+  a.system.negativeLevels.temp=0;
+  a.system.manualSkills=[{id:"spellcraft",key:"spellcraft",ability:"int",rank,cs:true,total:6}];
+  const line=manualLines(a)("spellcraft");
+  expect(line.children[0].textContent).toContain("→ 6");
+  expect.soft(line.children.some(e=>e.dataset.reborn==="manualRoll")).toBe(rank===1);
+  const result=await callParty([a.id],"spellcraft",null,true);
+  expect(result).toContain(`Manual PC · ${rank===1?"16":"Manual"}`);
+});
+it.each(["en","cn"])("L1: names Knowledge branches once and offers add on every main Knowledge skill (%s)",lang=>{
+  const {a}=fixture();
+  game.i18n.lang=lang;
+  a.system.manualSkills=[{id:"knowledgeHistory:coin",key:"knowledgeHistory",branch:"Coin",ability:"int",rank:1,cs:true,total:6}];
+  const lines=manualLines(a);
+  expect.soft(lines("knowledgeHistory:coin").children[0].textContent).toContain(lang==="en"?"Knowledge (Coin)":"知识（Coin）");
+  expect(lines("knowledgeHistory").children.some(e=>e.dataset.reborn==="manualBranch")).toBe(true);
+  expect(lines("knowledgeHistory:coin").children.some(e=>e.dataset.reborn==="manualBranch")).toBe(false);
+});
+it("lets an assistant roll the owner's manual value privately without full-GM modifiers",async()=>{
+  const {a,gm}=fixture();
+  gm.role=3;
+  a.system.negativeLevels.temp=0;
+  a.system.manualSkills=[{id:"perception",key:"perception",ability:"wis",rank:1,cs:true,total:6}];
+  const line=manualLines(a)("perception");
   await line.children.find(e=>e.dataset.reborn==="manualRoll").click({detail:1});
   expect(foundry.documents.ChatMessage.create).toHaveBeenCalledWith(expect.objectContaining({
     whisper:[gm.id],content:expect.stringContaining("= 16")}));
@@ -176,6 +198,9 @@ it("labels unknown HD, pauses HD-dependent actions and accepts only verified or 
   await controls("manualHD").click({detail:1});
   expect(profile(a,snapshot(a)).hd).toBe(6);
   expect(manualMax(a.system,a.system,0,4,"character")).toBe(31);
+  foundry.applications.api.DialogV2.input.mockResolvedValueOnce({hd:""});
+  await controls("manualHD").click({detail:1});
+  expect(profile(a,snapshot(a)).hd).toBe(4);
 });
 
 it("keeps CON award, injury hazards and long-term care in the existing settlement order",async()=>{

@@ -29,10 +29,11 @@ export interface Plan {
 }
 export type Target = Record<string,unknown>;
 const tokenOrigins=new WeakMap<Plan,Plan>();
-export const metrics = ["hp","max","temp","ac","touch","flat","cmd","cmb","fort","ref","will","bab","init","speed","wealth","nonlethal"] as const;
+export const metrics = ["hp","max","temp","ac","touch","flat","cmd","cmb","fort","ref","will","bab","init","speed","wealth","nonlethal","attack",...abilities] as const;
 export function differences(source:Snapshot,target:Snapshot,mode:string) {
-  const result = metrics.map(k=>({field:k,source:source[k]??null,target:target[k]??null,
-    reason:source[k]==null?"旧版无可靠值":source[k]===target[k]?"一致":k==="nonlethal"?"非致命伤单列核对":
+  const from={...source,...source.attributes},to={...target,...target.attributes};
+  const result = metrics.map(k=>({field:k,source:from[k]??null,target:to[k]??null,
+    reason:from[k]==null?"旧版无可靠值":from[k]===to[k]?"一致":k==="nonlethal"?"非致命伤单列核对":
       k==="wealth"?"按铜币总值核对，装备价值不自动折价":mode==="build"?"按新职业、属性和已识别来源重算；旧特性与装备待核":
       "保留原型或目标定值，未自动补差"}));
   return {values:result,sourceSlots:source.slots,targetSlots:target.slots,
@@ -288,7 +289,8 @@ function legacyGuards(o:NonNullable<LegacyActor["offline"]>,defense:CoreImport["
   return {...(o.dr!==null && {dr:flat?Math.min(o.dr,flat.amount):o.dr}),energy};
 }
 
-function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImport,defense=core?.defenseArray) {
+function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImport,defense=core?.defenseArray,
+  levels=core?.negativeLevels) {
   const x=a.stats,o=a.offline,review=o && mapping.health;
   if (mapping.action==="build" && mapping.health) throw new HealthInputError(buildHealthHint);
   if (!o && (x.hp===null || x.max===null)) throw new Error("缺少旧系统实时 HP，暂不创建角色");
@@ -314,27 +316,48 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImpo
   }
   notes.push(o?"离线手填卡：仅恢复明确字段；未导出的派生值、职业、装备和法术书需核对":
     "经确认按旧卡实时值建立手填模式，无隐藏加值；职业、装备、资源与法术书待核");
-  return {...base,...(x.ac!==null && {ac:x.ac}),speed:x.speed,...(x.init!==null && {initiative:x.init}),
-    defenses:{touch:x.touch,flat:x.flat,maneuver:x.cmd},
-    battle:{fort:x.fort,ref:x.ref,will:x.will,...(sr!=null && {sr})},
+  // Online snapshots already include the drain. The native model and skill rolls subtract it at runtime.
+  const drain=(levels?.temp??0)+(levels?.permanent??0);
+  if (o && drain) notes.push("离线攻击、战技、豁免、先攻和技能是否已扣负向等级无法确认，未自动补差，请核对。");
+  const basis=(v:number|null)=>v===null || o?v:v+drain;
+  const attack=o?o.attack:x.attack;
+  return {...base,...(x.ac!==null && {ac:x.ac}),speed:x.speed,...(x.init!==null && {initiative:basis(x.init)}),
+    defenses:{touch:x.touch,flat:x.flat,maneuver:basis(x.cmd)},
+    battle:{fort:basis(x.fort),ref:basis(x.ref),will:basis(x.will),...(sr!=null && {sr})},
     npcScores:Object.fromEntries(Object.entries(a.attributes).filter(([,v])=>v!==null)),
-    ...(a.hd && {manualHD:a.hd}),
-    attack:{...(o?.attack!=null && {base:o.attack}),cmb:x.cmb??o?.cmb??null},
+    ...(a.hd && {creature:{level:a.hd}}),
+    ...(!o && drain && a.skills && {manualSkills:a.skills.map(s=>({...s,total:basis(s.total)}))}),
+    attack:{...(attack!=null && {base:basis(attack)}),cmb:basis(x.cmb??o?.cmb??null)},
     ...(o?.damage && {damage:o.damage}),...(o && legacyGuards(o,defense)),
     ...(validBab(x.bab) && {loadout:{active:"",profiles:[],bypass:"none",bab:x.bab}})};
 }
 
-function explicitOverrides(row:Row,patch:Target) {
+type TokenSystem=Target & {attack?:{cmb:number|null};manualSkills?:LegacyActor["skills"]};
+function explicitOverrides(row:Row,patch:Target,system:TokenSystem) {
   const keys=row.token?.overrides,a=row.actor;
   if (!keys || !a) return;
   const {nonlethal,bab,cmb}=a.stats;
   if (keys.includes("nonlethal") && nonlethal!==null && nonlethal>=0 && nonlethal<=1000000) patch.nonlethal=nonlethal;
   if (keys.includes("bab") && validBab(bab)) patch.loadout={bab};
-  if (keys.includes("cmb") && cmb!=null) patch.attack={...patch.attack as Target,cmb};
-  if (keys.includes("hd") && a.hd) patch.manualHD=a.hd;
-  if (keys.includes("skills") && a.skills) patch.manualSkills=a.skills;
+  if (keys.includes("cmb") && cmb!=null && system.attack) patch.attack={...patch.attack as Target,cmb:system.attack.cmb};
+  if (keys.includes("hd") && a.hd) patch.creature={level:a.hd};
+  if (keys.includes("skills") && a.skills) patch.manualSkills=system.manualSkills;
   for (const k of abilities) if (keys.includes(k) && a.attributes[k]!==null)
     patch.npcScores={...patch.npcScores as Target,[k]:a.attributes[k]};
+}
+
+function tokenFields(row:Row,base:Target,system:TokenSystem,rebuilt:boolean,
+  hp:{max?:number},origin:LegacyActor,notes:string[]):Target {
+  const patch=deltaFields(base,system);
+  explicitOverrides(row,patch,system);
+  if (!rebuilt || hp.max===undefined && Object.keys(patch).every(key=>key==="nonlethal")) return patch;
+  // A fixed actor can display placeholder HP for review. Never copy it into an independent delta.
+  const max=hp.max??row.actor?.stats.max??origin.stats.max;
+  if (max===null || max<1) throw new HealthInputError("独立棋子缺少可靠生命上限；请核实旧卡后重导，或改用手填原型并核定生命。");
+  hp.max=max;
+  if (row.actor?.stats.max==null) notes.push("独立棋子未提供有效生命上限，沿用旧原型的已知上限，请核对。");
+  notes.push("独立棋子有单独派生值，保留手填快照，不让职业骨架重算覆盖。");
+  return {...system,build:null,bond:null,rulings:null};
 }
 
 // Compare only normalized, whitelisted fields. Inherited values must follow later GM repairs.
@@ -421,7 +444,6 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
           const profiles=migratedProfiles(p.inventory,r.actor!,p.mapping.action==="build"?"build":"fixed",notes);
           if (profiles.length) system.loadout={active:profiles[0].id,profiles,bypass:"none",bab:validBab(r.actor!.stats.bab)?r.actor!.stats.bab:0};
         }
-        if (data.type==="npc" && r.actor?.hd) system.creature={level:r.actor.hd};
         data.system=system;
       }
       const hd=drainedLevel(r,p.mapping,r.core?.negativeLevels);
@@ -515,8 +537,7 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
           const {hp:baseHP,...base}=actorSystem(p.origin,{action:"fixed"},[],undefined,coreOrigin?.defenseArray);
           const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[],
             undefined,core?.defenseArray??coreOrigin?.defenseArray);
-          const patch=deltaFields(base,system);
-          explicitOverrides(r,patch);
+          const patch=tokenFields(r,base,system,prototype?.mapping.action==="build",hp,p.origin,notes);
           if (core) {
             patchCore(patch,core);
             // Legacy numeric guards and new array guards are additive fallbacks in the target.
@@ -550,18 +571,10 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
         } else {
           const patch:Target={};
           if (r.actor && prototype?.row.actor) {
-            const {hp:baseHP,...base}=actorSystem(prototype.row.actor,{action:"fixed"},[]);
-            const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed"},[]);
+            const {hp:baseHP,...base}=actorSystem(prototype.row.actor,{action:"fixed"},[],undefined,undefined,coreOrigin?.negativeLevels);
+            const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed"},[],undefined,undefined,levels);
             const hp=onlineTokenHealth(r);
-            const changes=deltaFields(base,system);
-            explicitOverrides(r,changes);
-            const separate=prototype.mapping.action==="build" && (hp.max!==undefined ||
-              Object.keys(changes).some(key=>key!=="nonlethal"));
-            if (separate) {
-              Object.assign(patch,system,{build:null,bond:null,rulings:null});
-              if (hp.max===undefined) hp.max=tokenHP.max;
-              notes.push("独立棋子有单独派生值，保留手填快照，不让职业骨架重算覆盖。");
-            } else Object.assign(patch,changes);
+            Object.assign(patch,tokenFields(r,base,system,prototype.mapping.action==="build",hp,prototype.row.actor,notes));
             if (hp.max!==undefined && levels) hp.max=maximumWithLevels(hp.max,levels);
             if (Object.keys(hp).length) patch.hp=hp;
           }

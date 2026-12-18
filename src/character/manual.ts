@@ -3,6 +3,7 @@ import { mod } from "./rules";
 import { skills } from "./skills";
 import { stature } from "./stature";
 import { skillLabel } from "../content/view";
+import { family } from "../content/catalog";
 import { damagePenalty, levelPenalty } from "../depth/rules";
 import { oneShotRollHint, readOnlyModifiers } from "../depth/service";
 import { manualSkillsSchema, type ManualSkill } from "../exchange/pf1-actor";
@@ -17,10 +18,16 @@ const say=(zh:string,en:string)=>cn()?zh:en;
 function name(row:ManualSkill) {
   const skill=known.get(row.key);
   const base=skill?skillLabel(skill):row.name??row.key;
-  const group=["craft","profession","perform"].includes(row.key)?base.split(/[（(]/)[0].trim():base;
-  return row.branch?`${group} (${row.branch})`:group;
+  const kind=family(row.key);
+  if (!kind || kind==="knowledge" && !row.branch) return base;
+  const group=base.split(/[（(]/)[0].trim();
+  if (!row.branch) return group;
+  return cn()?`${group}（${row.branch}）`:`${group} (${row.branch})`;
 }
 
+export function canRollManualSkill(row:ManualSkill) {
+  return !known.get(row.key)?.trained || (row.rank??0)>0;
+}
 export function manualSkillTotal(a:Actor,id:string):number|null {
   const s=a.system,row=s.manualSkills?.find(r=>r.id===id);
   if (s.build || !row || row.total==null || !Number.isSafeInteger(row.total)) return null;
@@ -60,8 +67,9 @@ async function roll(a:Actor,row:ManualSkill) {
   const check=()=>{
     if (a.system.build || a.isToken || !a.isOwner || !a.visible || game.actors.get(a.id)!==a ||
         !a.testUserPermission(game.user,"OWNER") || expected!==stamp(a)) throw new LabError("Conflict");
+    const current=a.system.manualSkills.find(s=>s.id===row.id);
     const total=manualSkillTotal(a,row.id);
-    if (total===null) throw new LabError("Manual");
+    if (!current || !canRollManualSkill(current) || total===null) throw new LabError("Manual");
     if (!designated() || (game.user.role??game.data.users.find(u=>u._id===game.user.id)?.role)!==CONST.USER_ROLES.GAMEMASTER)
       return {total,modifier:0,notice:say("仅手填值及属性、体型与等级修正","Manual value, ability, size and level changes only")};
     guard(a,expected);
@@ -94,14 +102,14 @@ export function renderManualSkills(a:Actor,root:HTMLElement) {
     title.textContent=`${name(row)} · ${row.cs===null?"?":row.cs?"★":"☆"} ${row.rank??"—"} → ${total??"—"}`;
     title.style.flex="3";
     line.append(title);
-    if (total!==null) {
+    if (total!==null && canRollManualSkill(row)) {
       button(line,"manualRoll",()=>roll(a,row),true);
       line.lastElementChild!.textContent="d20";
     }
     if (gm) {
       button(line,"manualEdit",()=>edit(a,row));
       line.lastElementChild!.textContent=say("编辑","Edit");
-      if (!row.branch && ["craft","profession","perform","knowledgeArcana"].includes(row.key)) {
+      if (!row.branch && family(row.key)) {
         button(line,"manualBranch",()=>edit(a,row,true));
         line.lastElementChild!.textContent=say("+ 分支","+ Branch");
       }

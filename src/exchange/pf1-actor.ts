@@ -18,7 +18,7 @@ export const manualSkillSchema=z.strictObject({
   id:z.string().regex(/^[A-Za-z0-9_-]{1,80}(?::[A-Za-z0-9_-]{1,80})?$/).refine(k=>!(k in Object.prototype)),
   key,name:label.optional(),branch:label.optional(),ability,
   rank:z.int().min(0).max(100).nullable(),cs:z.boolean().nullable(),total:z.int().min(-10000).max(10000).nullable()
-}).refine(s=>s.id.split(":")[0]===s.key);
+}).refine(s=>s.id.split(":")[0]===s.key && s.id.includes(":")===Boolean(s.branch));
 export const manualSkillsSchema=z.array(manualSkillSchema).max(512).refine(rows=>new Set(rows.map(s=>s.id)).size===rows.length);
 export type ManualSkill=z.infer<typeof manualSkillSchema>;
 

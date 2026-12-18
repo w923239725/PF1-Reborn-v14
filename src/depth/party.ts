@@ -1,6 +1,6 @@
 import { character, stamp, type Actor } from "../character/actor";
 import { manualHD, manualRestActor } from "../character/daily";
-import { manualSkillTotal } from "../character/manual";
+import { canRollManualSkill, manualSkillTotal } from "../character/manual";
 import { attends, checkRoster, roster } from "../quarter/state";
 import { skills } from "../character/skills";
 import { catalogById } from "../content/catalog";
@@ -33,12 +33,11 @@ export function canShare(a:Actor) {
 function skill(a:Actor,key:string,context=readOnlyModifiers(a)) {
   if (!a.system.build) {
     if (!manualRestActor(a)) return null;
-    const skill=skills.find(r=>r.id===key);
-    if (!skill) return null;
+    const row=a.system.manualSkills?.find(r=>r.id===key);
+    if (!row || !canRollManualSkill(row)) return null;
     const total=manualSkillTotal(a,key);
     if (total===null) return null;
-    const row=a.system.manualSkills?.find(r=>r.id===key);
-    return total+skillModifier({id:key,ability:row?.ability??skill.ability,rank:row?.rank??undefined},context.list,context.conditions);
+    return total+skillModifier({id:key,ability:row.ability,rank:row.rank??undefined},context.list,context.conditions);
   }
   const s=character(a).ranks.find(r=>r.id===key);
   return !s || s.trained && !s.rank?null:s.total+skillModifier(s,context.list,context.conditions);

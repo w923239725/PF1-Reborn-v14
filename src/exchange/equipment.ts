@@ -133,7 +133,7 @@ function rank(owner:LegacyActor|undefined,names:string[]) {
 }
 function uses(data:LegacyItemData,maximum?:number) {
   const u=data.uses,max=u?.max??maximum;
-  return u?.daily!==false && bounded(max,1,999) && (u?.remaining===undefined || u.remaining===max)?max:undefined;
+  return u?.daily!==false && bounded(max,1,999) && u?.remaining===max?max:undefined;
 }
 function baseAttack(owner:LegacyActor|undefined,key:Key,adjustment=0) {
   const bab=owner?.stats.bab,m=mod(owner,key);
@@ -215,8 +215,10 @@ function fallback(data:LegacyItemData,owner:LegacyActor|undefined,template:Techn
       save!=="none" || a.dc!==undefined || a.damageAbility || a.damageMultiplier!==undefined || a.sr ||
       !["mwak","msak"].some(k=>k===a.attack) || attack!=="touch" || bonus===undefined ||
       a.parts?.some(p=>p.sized) ||
-      (a.range??0)>0 || (timing && timing!=="attack" && timing!==action) ||
-      data.uses && limit===undefined || template==="buff")
+      a.enhancement!==undefined || a.bab!==undefined || a.rangeUnit!==undefined ||
+      a.critRange!==undefined || a.critMult!==undefined || a.iterative!==undefined ||
+      a.increments!==undefined || a.hold!==undefined || (a.range??0)>0 ||
+      (timing && timing!=="attack" && timing!==action) || limit===undefined || template==="buff")
     return {...draft,manual:"只保留可核验数值；旧动作、射程、目标、豁免、效果或用途不能等价结算，须 GM 手裁。"};
   return {...draft,uses:limit};
 }
@@ -298,7 +300,8 @@ function profile(row:Row,data:LegacyItemData,a:Action,index:number,owner:LegacyA
     }
   }
   const draft=attackScheme.safeParse({
-    id:profileId(row.uuid,index),name:row.name.trim().slice(0,60),style,ability:mode==="fixed"?"manual":ability,
+    id:profileId(row.uuid,index),name:row.name.trim().slice(0,60),style,
+    ability:mode==="fixed" && ability!=="str" && ability!=="dex"?"manual":ability,
     bonus:(fixed??adjustment)+fixedPenalty,...dice,flat:damage.flat+fixedDamage,
     threshold:a.critRange??20,multiplier:a.critMult??2,reach,minimum:reach,range:distance,
     type:mainType,enhancement,tags:w.material?[w.material]:[],parts,

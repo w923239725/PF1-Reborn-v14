@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { collectMedia, normalizeMedia, passiveSVG, restoreMedia, safePath } from "../src/exchange/media";
+import { makeZip, onlineExporter, readZip } from "../src/exchange/contract";
+import { prepare, migrate } from "../src/exchange/importer";
 
 const MiB = 1024 * 1024;
 const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 1);
@@ -58,6 +60,47 @@ function mockPicker(routes, onUpload = bytes => bytes) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(["createDirectory","upload"])("H3: failing %s cannot sign an empty playlist; a repaired same-package retry installs it once",async failurePoint=>{
+  const user={id:"gm",active:true,isGM:true},docs=new Map(),routes=new Map();
+  vi.stubGlobal("game",{user,users:new Map([[user.id,user]]),socket:{connected:true},settings:{get:(_,k)=>k==="labGM"?user.id:undefined}});
+  vi.stubGlobal("foundry",{utils:{fromUuid:async id=>docs.get(id)}});
+  mockFetch(routes);
+  const {picker}=mockPicker(routes);
+  const create=vi.fn(async raw=>{
+    const uuid=`Playlist.${raw._id}`,doc={uuid,raw,documentName:"Playlist",toObject:()=>structuredClone(raw),
+      getFlag:(ns,k)=>raw.flags[ns][k],setFlag:async(ns,k,v)=>{raw.flags[ns][k]=v}};
+    docs.set(uuid,doc);return doc;
+  });
+  CONFIG.Playlist={documentClass:{create}};
+  const bytes=new TextEncoder().encode("OggS0000000000000000"),hash=await digestOf(bytes),path="audio/test.ogg";
+  const transfer=await readZip(await makeZip({format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVersion:"11.11",
+    sourceSystem:"pf1",importMode:"pf1-native",world:"media",created:"now",exporter:onlineExporter,
+    groups:["playlists"],modules:[],whispers:false,media:[row(path,bytes.length,hash,true)]},
+    [{uuid:"Playlist.demo",name:"Music",kind:"Playlist",group:"playlists",links:[],notes:[],
+      sounds:[{name:"March",volume:1,repeat:false,path}]}],{[`media/${hash}`]:bytes}));
+  const run=async()=>migrate(transfer,await prepare(transfer,new Map(),new Map()),{
+    stop:()=>false,progress:()=>{},limit:5,media:true,secret:""});
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {
+    const original=picker[failurePoint].getMockImplementation();
+    picker[failurePoint].mockRejectedValue(new Error("storage offline"));
+    const failure=await run();
+    expect(failure).toMatchObject({created:0,entries:[{status:"failed"}]});
+    expect(create).not.toHaveBeenCalled();
+    expect(docs.size).toBe(0);
+    picker[failurePoint].mockImplementation(original);
+    picker.upload.mockClear();
+    const repaired=await run();
+    expect(repaired.created).toBe(1);
+    const doc=docs.get(repaired.entries[0].target);
+    expect(doc.raw.sounds[0].path).toContain(hash);
+    expect(doc.getFlag("pf1-reborn","receipt").hash).toBeTruthy();
+    expect((await run()).created).toBe(0);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(picker.upload).toHaveBeenCalledTimes(1);
+  } finally {log.mockRestore();}
+});
 
 describe("media path policy", () => {
   it("accepts local names and reference paths, but rejects external, active, sensitive and ambiguous paths", () => {

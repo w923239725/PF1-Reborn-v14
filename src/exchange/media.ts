@@ -529,7 +529,7 @@ async function installMedia(picker: FileStore, digest: string, bytes: Uint8Array
   const legacy: Directory = {source: "data", path: legacyMediaRoot};
   const folder = config === undefined ? at(legacy, `${legacyMediaRoot}/${category}`) : configuredDirectory(config, uploadKey(category));
   if (!folder) throw new Error("媒体目录无效或宿主 S3 桶不可用；请在资源目录管理中重设。");
-  const dir = at(folder, `${folder.path}/${digest}`);
+  let dir = at(folder, `${folder.path}/${digest}`);
   const filename = `${digest}.${format.extension}`;
   const verify = async (path: string, source: Directory["source"]) => {
     if (await sha256(await readBytes(path, bytes.length, false, source === "s3")) !== digest) throw new Error("回读 SHA-256 校验失败。");
@@ -567,12 +567,16 @@ async function installMedia(picker: FileStore, digest: string, bytes: Uint8Array
   for (const parent of new Map(candidates.map(candidate => [JSON.stringify(candidate), candidate])).values()) {
     const existingDir = at(parent, `${parent.path}/${digest}`);
     const existing = await browse(picker, existingDir).catch(() => null);
-    // S3 can report a successful listing for an empty/nonexistent key prefix.
-    if (parent.source === "s3" && existing?.length === 0) {
-      if (await hasChild(picker, parent, existingDir.path).catch(() => false)) return reuse(existing, existingDir);
-      continue;
+    if (!existing) continue;
+    if (existing.length) return reuse(existing,existingDir);
+    if (parent.path!==folder.path || parent.source!==folder.source) continue;
+    // A failed upload can leave an empty directory. Never upload into a directory we did not just create.
+    for (let retry=1;await exists(folder,dir);retry++) {
+      if (retry>16) throw new Error("多次上传留下空目录，请核对媒体存储后重试。");
+      dir=at(folder,`${folder.path}/${digest}-retry-${retry}`);
+      const files=await browse(picker,dir).catch(()=>null);
+      if (files?.length) return reuse(files,dir);
     }
-    if (existing) return reuse(existing,existingDir);
   }
 
   let parent = at(folder, "");

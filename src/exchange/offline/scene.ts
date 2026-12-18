@@ -128,10 +128,10 @@ function wallThreshold(raw:Raw):Wall["threshold"] {
 }
 
 function sceneCoordinates(doc:Raw,dimensions:unknown,baseLevel:Raw|undefined,notes:string[],width:number,height:number,
-  padding:number|null,size:number|null,type:number|null) {
+  padding:number|null,size:number|null,type:number|null,generation?:number) {
   const background=dict(doc.background),textures=dict(doc.textures),baseTextures=dict(baseLevel?.textures);
   const measured=dict(dimensions),stored=dict(doc.dimensions),sceneRect=dict(stored.sceneRect),liveRect=dict(measured.sceneRect);
-  const major=Number(/^(\d+)/.exec(string(dict(doc._stats).coreVersion))?.[1]);
+  const major=Number(/^(\d+)/.exec(string(dict(doc._stats).coreVersion))?.[1]??generation);
   const native=!!baseLevel || major>=14;
   const flag=dict(dict(doc.flags).core).legacyHex;
   const legacyHex=flag===true || major===9;
@@ -226,7 +226,7 @@ export function sceneData(doc:Raw,notes:string[],path:Path=()=>undefined,dimensi
     const count=list(doc[key]).length;
     if (count) notes.push(`${key}: ${count}，需手工恢复`);
   }
-  return {...visual,...sceneCoordinates(doc,dimensions,index.levels[0]?.raw,notes,width,height,padding,size,gridType),
+  return {...visual,...sceneCoordinates(doc,dimensions,index.levels[0]?.raw,notes,width,height,padding,size,gridType,generation),
     ...(levels.length && {levels}),...(regions.length && {regions}),
     ...(initialLevel && {initialLevel}),...(typeof doc.tokenVision==="boolean" && {tokenVision:doc.tokenVision}),
     width,height,padding:padding!==null && padding>=0 && padding<=.5?padding:.25,

@@ -3,7 +3,10 @@ import { strToU8, zipSync } from "fflate";
 import { makeZip, onlineExporter, readZip } from "../src/exchange/contract";
 import { readImport } from "../src/exchange/offline/convert";
 import { actorData, tokenActor } from "../src/exchange/offline/fields";
-import { mapDocument, planRows } from "../src/exchange/mapping";
+import { differences, mapDocument, planRows } from "../src/exchange/mapping";
+import { manualHD } from "../src/character/daily";
+import { manualSkillsSchema } from "../src/exchange/pf1-actor";
+import { zeros } from "../src/depth/rules";
 import { actual, signature, removeIfUntouched } from "../src/exchange/native";
 import { migrate, prepare, redact } from "../src/exchange/importer";
 import { manualSkillTotal } from "../src/character/manual";
@@ -14,7 +17,7 @@ const header={format:"pf1-reborn",version:1,core:"13.351",system:"pf1",systemVer
   sourceFormat:"v13-exporter",sourceSystem:"pf1",importMode:"pf1-native",created:"now",exporter:onlineExporter,
   groups:["actors","scenes","journals","tables"],modules:[],media:[],whispers:false};
 const json=v=>strToU8(JSON.stringify(v));
-async function fixture(online,nonlethal=9,override,hd) {
+async function fixture(online,nonlethal=9,override,hd,configure) {
   const {header:world,actors:[hero],scenes:[scene]}=training(10);
   hero.type="character";
   const s=hero.system;
@@ -32,6 +35,7 @@ async function fixture(online,nonlethal=9,override,hd) {
   mark.delta={system:override===undefined && !hd?{}:{attributes:{
     ...(hd && {hd:{total:hd}}),...(override!==undefined && {hp:{nonlethal:override}})}}};
   scene.tokens=[mark];
+  configure?.(hero,mark);
   if (!online) return readImport(zipSync({"world.json":json(world),"data/actors.db":json(hero),"data/scenes.db":json(scene)}));
   vi.stubGlobal("Hooks",{on:vi.fn()});
   const {snapshot}=await import("../src/exchange/exporter");
@@ -57,7 +61,7 @@ for (const online of [true,false]) {
   it(`${mode}: maps real fields, primary and child skills, equipment, and reads actual values`,async()=>{
     const {get,doc,plans}=await mapping(await fixture(online));
     const p=get("Actor"),data=doc(p),s=data.system;
-    expect(s).toMatchObject({hp:{value:8,max:12},nonlethal:9,manualHD:4,npcScores:{str:16,dex:13},
+    expect(s).toMatchObject({hp:{value:8,max:12},nonlethal:9,creature:{level:4},npcScores:{str:16,dex:13},
       loadout:{bab:4,profiles:[{bonus:7,count:1,faces:8,flat:3}]},attack:{cmb:7},battle:{fort:5,ref:3,will:2}});
     expect(doc(plans.find(p=>p.row.name==="Bomb")).system.technique).toMatchObject({attack:"rangedTouch"});
     expect(s.manualSkills).toContainEqual({id:"perform:song",key:"perform",branch:"Song",rank:2,cs:true,total:6,ability:"cha"});
@@ -101,6 +105,9 @@ it("accepts a 1.4.47 single ZIP without new fields, but not an old header on a n
   const legacy={...header,exporter:"1.4.47"};
   const {hash,...row}=(await fixture(true)).rows.find(r=>r.kind==="Actor");
   await expect(makeZip(legacy,[row],{})).rejects.toThrow("Invalid migration fields");
+  delete row.actor.stats.attack;
+  const prior=await readImport(await makeZip({...header,exporter:"1.4.48"},[row],{}));
+  expect(prior.rows[0].actor.skills).toEqual(row.actor.skills);
   delete row.actor.stats.cmb;
   for (const key of ["skills","hd","baseAttributes"]) delete row.actor[key];
   const restored=await readImport(await makeZip(legacy,[row],{}));
@@ -131,7 +138,7 @@ it.each([true,false])("syncs a separate NPC Hit Dice override to the injury engi
   const t=await fixture(online,9,undefined,8);
   t.rows.find(r=>r.kind==="Actor").subtype="npc";
   const {get,doc}=await mapping(t);
-  expect(doc(get("Token")).delta.system).toEqual({manualHD:8,creature:{level:8}});
+  expect(doc(get("Token")).delta.system).toMatchObject({creature:{level:8}});
 });
 it("allocates catch-up ranks in later classes and signs generated specialty items with the actor",async()=>{
   const t=await fixture(true);
@@ -178,10 +185,121 @@ it("F-11: preserves conflicting B and marks new journal and table references, in
     return migrate(t,await prepare(t,new Map(),new Map()),{stop:()=>false,limit:100,media:false,progress:()=>{}});
   }
   const old=await run([row]);
-  const result=await run([{...row,uuid:"JournalEntry.A",name:"A",links:[b,page],pages:[]},
-    {...row,name:"changed B"},{uuid:"RollTable.T",kind:"RollTable",name:"T",group:"tables",links:[b],notes:[],results:[]}]);
+  const source={...row,uuid:"JournalEntry.A",name:"A",links:[b,page],pages:[
+    {uuid:"JournalEntry.A.JournalEntryPage.Page000000000002",name:"A",text:`@UUID[${b}]{B} · @UUID[${page}]{page}`}]};
+  const table={uuid:"RollTable.T",kind:"RollTable",name:"T",group:"tables",links:[b],notes:[],
+    results:[{name:"B",ref:b,low:1,high:1,weight:1}]};
+  const result=await run([source,{...row,name:"changed B"},table]);
   expect(docs.get(old.entries[0].target).raw.name).toBe("B");
   expect(result.created).toBe(2);
   expect(result.entries.map(e=>e.status)).toEqual(["review","review","review"]);
   expect(redact(result).linksNeedingReview).toBe(3);
+  const dest=old.entries[0].target;
+  expect.soft(docs.get(result.entries[0].target).raw.pages[0]?.text.content)
+    .toBe(`<p>@UUID[${dest}]{B} · @UUID[${dest}.JournalEntryPage.Page000000000001]{page}</p>`);
+  expect(docs.get(result.entries[2].target).raw.results[0]).toMatchObject({type:"document",documentUuid:dest});
+});
+
+async function derived(system,patch={},items=[]) {
+  vi.stubGlobal("foundry",{abstract:{TypeDataModel:class{}},data:{fields:{}}});
+  const {CreatureData}=await import("../src/models");
+  const raw=structuredClone({build:null,bond:null,magic:{},hp:{value:8,max:12,temp:0},wallet:{gp:0,cp:0,pp:0,sp:0},
+    extensions:{tracks:{},pools:{}},loadout:{active:"",profiles:[],bab:0,bypass:"none"},timed:{entries:[]},negativeLevels:{temp:0,permanent:0},
+    abilityDamage:{...zeros},abilityDrain:{...zeros},spellSlots:{},...system,...patch,
+    attack:{base:0,...system.attack,...patch.attack},damage:{flat:0,count:1,faces:6,...system.damage,...patch.damage},
+    battle:{level:1,reach:5,minimum:5,...system.battle,...patch.battle},defenses:{...system.defenses,...patch.defenses}});
+  const actor={type:"character",items,system:structuredClone(raw),id:"Sample",uuid:"Actor.Sample",documentName:"Actor",getFlag:()=>null};
+  vi.stubGlobal("game",{actors:new Map([[actor.id,actor]]),settings:{get:(_,k)=>k==="loadMode"?"off":{entries:[]}},time:{worldTime:10}});
+  CreatureData.prototype.prepareDerivedData.call({parent:actor,_source:raw});
+  return actor;
+}
+it("H1: an offline synthetic actor with its own defenses and max survives native derivation on a rebuilt PC",async()=>{
+  const t=await fixture(false,0,0,undefined,(_,token)=>{
+    token.delta.system.attributes={hp:{max:29,value:17},ac:{normal:{total:24}},savingThrows:{fort:{total:11}},cmb:{total:13}};
+  });
+  const base=t.rows.find(r=>r.kind==="Actor");
+  const {get,doc}=await mapping(t,new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+  const system=doc(get("Actor")).system,delta=doc(get("Token")).delta.system;
+  const live=await derived(system,delta);
+  expect(live.system).toMatchObject({build:null,bond:null,rulings:null,hp:{value:17,max:29},ac:24,
+    battle:{fort:11,ref:3,will:2},attack:{cmb:13},npcScores:{str:16}});
+  expect(system.build.steps).toHaveLength(4);
+});
+it("H1: a nonlethal-only offline override still inherits the rebuilt PC",async()=>{
+  const t=await fixture(false,9,0);
+  const base=t.rows.find(r=>r.kind==="Actor");
+  const {get,doc}=await mapping(t,new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+  expect(doc(get("Token")).delta.system).toEqual({nonlethal:0});
+});
+it.each([12,null])("H1: never promotes placeholder HP into a separate token when the original maximum is %s",async max=>{
+  const t=await fixture(false,0,0,undefined,(a,token)=>{
+    a.system.attributes.hp={value:8,max};
+    token.delta.system.attributes={hp:{max:null},ac:{normal:{total:24}}};
+  });
+  const base=t.rows.find(r=>r.kind==="Actor");
+  const {get,doc}=await mapping(t,new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+  if (max===null) expect(()=>doc(get("Token"))).toThrow(/生命上限/);
+  else expect(doc(get("Token")).delta.system).toMatchObject({hp:{max},ac:24,build:null});
+});
+it("H2: restores the basis of real online totals exactly once; removing both negative levels recovers each value",async()=>{
+  const t=await fixture(true,0,undefined,undefined,hero=>{
+    hero.system.negativeLevels={temp:1,permanent:1};
+    hero.system.attributes.attack={total:9};
+    hero.system.attributes.savingThrows.ref.total=0;
+    hero.items=hero.items.filter(i=>i.type!=="weapon");
+  });
+  const {get,doc}=await mapping(t),plan=get("Actor"),s=doc(plan).system;
+  const live=await derived(s);
+  expect.soft(actual(live,plan)).toMatchObject({max:12,fort:5,ref:0,will:2,cmb:7,cmd:17,init:4,bab:4});
+  expect.soft(live.system.attack.base).toBe(9);
+  expect.soft(manualSkillTotal(live,"perception")).toBe(8);
+  expect.soft(manualSkillTotal(live,"perform:song")).toBe(6);
+  expect(manualSkillTotal(live,"craft")).toBeNull();
+  const healed=await derived(s,{negativeLevels:{temp:0,permanent:0}});
+  expect.soft(actual(healed,plan)).toMatchObject({max:22,fort:7,ref:2,will:4,cmb:9,cmd:19,init:6,bab:4});
+  expect(healed.system.attack.base).toBe(11);
+  expect(manualSkillTotal(healed,"perception")).toBe(10);
+});
+it("H2: does not reverse uncertain offline attack and check totals",async()=>{
+  const t=await fixture(false,0,undefined,undefined,hero=>{hero.system.negativeLevels={temp:1,permanent:1}});
+  const {get,doc}=await mapping(t),plan=get("Actor"),s=doc(plan).system;
+  expect(s).toMatchObject({attack:{base:10,cmb:7},battle:{fort:5},initiative:4});
+  expect(plan.notes.join("")).toMatch(/离线.*负向等级.*核对/);
+});
+it.each([["str","bulls-strength"],["dex","cats-grace"]])("M3: fixed %s attacks track only current changes, not a second base ability",async(key,buff)=>{
+  const t=await fixture(true,0,undefined,undefined,hero=>{
+    hero.items.find(i=>i.type==="weapon").system.actions[0].ability.attack=key;
+  });
+  const {get,doc}=await mapping(t),s=doc(get("Actor")).system,base=key==="str"?7:5;
+  const timer={kind:"spell",key:buff,id:"0000000000000001",level:3,end:190};
+  expect((await derived(s)).system.attack.base).toBe(base);
+  const active=await derived(s,{timed:{entries:[timer]}});
+  expect.soft(active.system.attack.base).toBe(base+2);
+  expect(active.system.damage.flat).toBe(key==="str"?5:3);
+  expect((await derived(s,{timed:{entries:[]}})).system.attack.base).toBe(base);
+  expect.soft((await derived(s,{abilityDamage:{...zeros,[key]:2}})).system.attack.base).toBe(base-1);
+  expect.soft((await derived(s,{abilityDrain:{...zeros,[key]:2}})).system.attack.base).toBe(base-1);
+  expect((await derived(s,{},[{type:"buff",system:{enabled:true,sizeChange:{kind:"actual",steps:1,person:true}}}])).system.attack.base)
+    .toBe(base+(key==="str"?0:-2));
+});
+it("M4: audits all six scores, including changed, zero and unknown values on an independent actor",async()=>{
+  const {get,doc}=await mapping(await fixture(true)),p=get("Actor"),s=doc(p).system;
+  const live=await derived(s,{npcScores:{...s.npcScores,str:0,dex:18,cha:undefined}});
+  const target=actual({documentName:"Token",actor:live,getFlag:()=>null},p);
+  const values=differences({...p.row.actor.stats,attributes:p.row.actor.attributes},target,"fixed").values;
+  expect(values.filter(v=>["str","dex","con","int","wis","cha"].includes(v.field)).map(v=>[v.field,v.source,v.target]))
+    .toEqual([["str",16,0],["dex",13,18],["con",12,12],["int",11,11],["wis",10,10],["cha",9,null]]);
+});
+it("M5: clearing a GM HD override falls back to the imported PC value without relying on negative levels",async()=>{
+  const {get,doc}=await mapping(await fixture(true));
+  const s=doc(get("Actor")).system;
+  expect(manualHD(s)).toBe(4);
+  s.manualHD=7;
+  expect(manualHD(s)).toBe(7);
+  s.manualHD=null;
+  expect(manualHD(s)).toBe(4);
+});
+it.each([["perception:fake",undefined],["perception","Fake"]])("L2: rejects inconsistent skill identity %s",(id,branch)=>{
+  const row={id:"perception",key:"perception",rank:1,total:6,ability:"wis",cs:true};
+  expect(manualSkillsSchema.safeParse([{...row,id,branch}]).success).toBe(false);
 });

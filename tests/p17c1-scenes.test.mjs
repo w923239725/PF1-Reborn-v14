@@ -2,6 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { makeZip, onlineExporter, readZip } from "../src/exchange/contract";
 import { mapDocument } from "../src/exchange/mapping";
 import { sceneData } from "../src/exchange/offline/scene";
+import { readImport } from "../src/exchange/offline/convert";
+import { zipSync, strToU8 } from "fflate";
+import { readFile } from "node:fs/promises";
 import { exportScene, mapOffset, mapScene } from "../src/exchange/scene-map";
 
 const row={uuid:"Scene.Board",kind:"Scene",group:"scenes",name:"Board",notes:[],links:[]};
@@ -17,6 +20,25 @@ const header={format:"pf1-reborn",version:1,system:"pf1",sourceSystem:"pf1",impo
   created:"now",groups:["scenes"],modules:[],media:[],whispers:false};
 
 afterEach(()=>vi.unstubAllGlobals());
+
+it("M6: a world-only v9 generation selects legacy hex padding before translation",async()=>{
+  const json=data=>strToU8(JSON.stringify(data));
+  const t=await readImport(zipSync({"world.json":json({id:"hex",system:"pf1",coreVersion:"9.280",systemVersion:"0.81.2"}),
+    "data/scenes.db":json({_id:"Hex",name:"Hex",width:750,height:600,padding:.25,grid:60,gridType:2,
+      gridDistance:5,gridUnits:"ft",shiftX:13,shiftY:-9,walls:[{c:[220,230,260,280]}]})}));
+  const {scene}=t.rows.find(r=>r.kind==="Scene");
+  expect(scene).toMatchObject({sceneX:227,sceneY:189});
+  expect(mapOffset(plan(scene)).x).toBe(30);
+});
+it("L3: documents the supported Region shapes and visibly defers path without dropping its neighbor",async()=>{
+  const notes=[];
+  const data=sceneData({...raw,tiles:[],regions:[{name:"Path",shapes:[
+    {type:"path",points:[0,0,10,10]},{type:"circle",x:20,y:30,radius:10}]}]},notes);
+  expect(data.regions[0].shapes).toEqual([{type:"circle",x:20,y:30,radius:10}]);
+  expect(notes.join(" ")).toContain("(path)");
+  const boundary=await readFile(new URL("../docs/p17c1-migration-breakdown-deferred-issues.md",import.meta.url),"utf8");
+  for(const type of ["rectangle","ellipse","circle","polygon","cone","line","path"])expect(boundary).toContain("`"+type+"`");
+});
 
 it("round-trips the live v13 origin and moves every supported position using the actual host grid",async()=>{
   const hostDimensions=vi.fn(()=>({x:200,y:150}));

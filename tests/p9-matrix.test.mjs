@@ -137,20 +137,22 @@ describe.sequential("P9 Matrix v1.3.2", () => {
       expect(native(scout)).toMatchObject({ actorId: actor._id, actorLink: same });
 
       const scenePlan = one("Scene"), scene = native(scenePlan);
+      // V9 had four whole rows of padding; v14 uses five staggered hex rows.
+      const dx=old?30:0,dy=old?5*30*Math.sqrt(3)-240:0;
       expect(watchPlan.parent).toBe(scenePlan);
       expect(watch).toMatchObject({
-        actorId: actor._id, actorLink: false, x: 300, y: 400, width: 2, height: 1, hidden: true, disposition: -1,
+        actorId: actor._id, actorLink: false, x: 300+dx, y: expect.closeTo(400+dy), width: 2, height: 1, hidden: true, disposition: -1,
         rotation: 75, elevation: 12, sight: { enabled: true, range: 30, angle: 180 },
         texture: { src: "restored/art/stand.png", scaleX: -0.75, scaleY: 0.75 }
       });
       expect(scene).toMatchObject({
         folder: one("Folder").id, width: 1200, height: 900, padding: 0.25, navigation: true, tokenVision: true,
         shiftX: multi ? 7 : 14, shiftY: multi ? -4 : -8, grid: { type: 2, size: 60, distance: 6, units: "mi" },
-        walls: [{ c: [60, 60, 120, 60], move: 20, sight: old ? 10 : 20, sound: 10, light: old ? 10 : 0,
+        walls: [{ c: [60+dx, expect.closeTo(60+dy), 120+dx, expect.closeTo(60+dy)], move: 20, sight: old ? 10 : 20, sound: 10, light: old ? 10 : 0,
           dir: 1, door: 1, ds: 2 }],
-        lights: [{ x: 150, y: 200, rotation: 35, hidden: false,
+        lights: [{ x: 150+dx, y: expect.closeTo(200+dy), rotation: 35, hidden: false,
           config: { dim: 15, bright: 5, angle: 120, color: "#ffaa88" } }],
-        tiles: [{ x: multi ? 220 : 280, y: multi ? 260 : 300, width: 120, height: 80, rotation: 15, alpha: 0.75, sort: 17,
+        tiles: [{ x: multi ? 220 : 280+dx, y: multi ? 260 : expect.closeTo(300+dy), width: 120, height: 80, rotation: 15, alpha: 0.75, sort: 17,
           locked: true, texture: { src: "restored/maps/marker.png" }, levels: [multi ? loft : "defaultLevel0000"] }]
       });
       if (!multi) expect(scene.levels[0].textures).toMatchObject({offsetX:7,offsetY:-4});

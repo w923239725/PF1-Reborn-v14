@@ -1,5 +1,9 @@
 import { checkGM, scope } from "../lab/authority";
 import { character } from "../character/actor";
+import { stature } from "../character/stature";
+import { animal, animalStats } from "../character/companion";
+import { timedAbilityBoosts } from "../time/effects";
+import type { Ability } from "../character/rules";
 import { casting } from "../character/daily";
 import { isBook } from "../spells/schema";
 import { digest, type Snapshot } from "./contract";
@@ -220,8 +224,18 @@ export function actual(doc:Native,plan:Plan):Snapshot|null {
       cl:d?casting(d,job,level).cl:s.battle.level});
   }
   const nonlethal=source?.stats.nonlethal;
+  const body=stature(actor),boosts=timedAbilityBoosts(actor),pet=animal(s);
+  const scores=d?.score??(pet?animalStats(pet,body,s,undefined,boosts).score:undefined);
+  const score=(k:Ability)=>{
+    if (scores) return scores[k]??null;
+    const base=s.npcScores?.[k];
+    if (base==null) return null;
+    return Math.max(0,base+boosts[k]+(k==="str" || k==="dex"?body[k]:0)-(s.abilityDrain?.[k]??0));
+  };
   return {hp:s.hp.value,max:s.hp.max,temp:s.hp.temp,nonlethal:nonlethal!=null && nonlethal>=0 && nonlethal<=1000000?
       s.nonlethal??null:null,ac:s.ac,touch:s.defenses.touch,flat:s.defenses.flat,cmb:s.attack?.cmb??null,
+    attributes:{str:score("str"),dex:score("dex"),con:score("con"),int:score("int"),wis:score("wis"),cha:score("cha")},
+    ...(source?.stats.attack!=null && {attack:s.attack?.base??null}),
     cmd:s.defenses.maneuver,fort:s.battle.fort,ref:s.battle.ref,will:s.battle.will,bab:d?.values.bab??(restored?s.loadout.bab:null),
     init:s.initiative,speed:s.speed,wealth:pp*1000+gp*100+sp*10+cp,slots};
 }

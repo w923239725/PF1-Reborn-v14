@@ -113,8 +113,8 @@ it("builds stable, directly usable profiles for carried wielded weapons and does
   expect(built).toMatchObject([{style:"main",ability:"str",bonus:0,flat:0,strengthDamage:true,enhancement:2,threshold:19},
     {style:"twoHanded",reach:10,minimum:10,ability:"str",bonus:1},
     {style:"bow",ability:"dex",range:110,composite:true,compositeCap:0}]);
-  expect(fixed).toMatchObject([{ability:"manual",bonus:2,flat:2,enhancement:2},
-    {ability:"manual",bonus:3,flat:3,enhancement:0}, {ability:"manual",flat:0,range:110}]);
+  expect(fixed).toMatchObject([{ability:"str",bonus:2,flat:2,enhancement:2},
+    {ability:"str",bonus:3,flat:3,enhancement:0}, {ability:"dex",flat:0,range:110}]);
 });
 
 it("skips a malformed weapon without blocking its neighbor",()=>{
@@ -135,6 +135,8 @@ it("converts standard scaled dice to the explicitly recorded weapon size once",(
 it("recognizes standard bomb parameters by compendium ID, without granting depleted uses",()=>{
   const row=fixture("本地化能力名","feat",{},{
     raw:{_stats:{compendiumSource:"Compendium.pf1.class-abilities.Item.7gHiZBNHjwefbBLI"}}});
+  expect(migratedItem(row,owner,"fixed",[]).system.technique.manual).toBeTruthy();
+  row.item.legacy.uses={remaining:7,daily:true};
   const item=migratedItem(row,owner,"fixed",[]);
   expect(compatible(item,item.system.technique.template)).toBe(true);
   expect(technique.parse(item.system.technique)).toMatchObject({attack:"rangedTouch",bonus:0,uses:7,
@@ -155,12 +157,34 @@ it.each([
 
 it("maps a known school power with class scaling and accepts an unknown literal touch attack",()=>{
   const wizard={...owner,classes:[{name:"Wizard",level:6}]};
-  const power=fixture("Unrecognized display name","feat",{tag:"classFeat_acidDartWiz"});
+  const power=fixture("Unrecognized display name","feat",{tag:"classFeat_acidDartWiz",uses:{value:5,per:"day"}});
   expect(technique.parse(migratedItem(power,wizard,"build",[]).system.technique)).toMatchObject({
     template:"sla",attack:"rangedTouch",sr:false,bonus:0,uses:5,parts:[{type:"acid",count:1,faces:6,flat:3}]});
-  const custom=fixture("Frost touch","attack",{actions:[{actionType:"msak",touch:true,ability:{attack:"dex"},attackBonus:0,
+  const custom=fixture("Frost touch","attack",{uses:{value:3,max:3,per:"day"},actions:[{actionType:"msak",touch:true,ability:{attack:"dex"},attackBonus:0,
     activation:{type:"standard"},damage:{parts:[["1d4","cold"]]}}]});
   const t=technique.parse(migratedItem(custom,wizard,"build",[]).system.technique);
   expect(t).toMatchObject({attack:"touch",bonus:0,parts:[{type:"cold",count:1,faces:4,flat:0}]});
   expect(t.manual).toBeUndefined();
+});
+
+const touch={actionType:"msak",touch:true,attackBonus:0,damage:{parts:[["1d4","cold"]]}};
+it.each(["Bomb","Force Missile","Frost touch"])("H4: %s cannot turn missing or depleted charges into a full daily budget",name=>{
+  const caster={...owner,classes:[...owner.classes,{name:"Wizard",level:6}]};
+  for(const uses of [undefined,{max:5,per:"day"},{max:5,value:2,per:"day"},{max:5,value:0,per:"day"}]) {
+    const row=fixture(name,"feat",{uses,actions:[touch]});
+    const result=migratedItem(row,caster,"fixed",[]).system.technique;
+    expect(result.manual).toBeTruthy();
+    expect(result.uses??0).toBe(0);
+  }
+});
+it.each([
+  ["enhancement",{enh:{value:1}}],["bab",{bab:0}],["rangeUnit",{range:{units:"close"}}],
+  ["critRange",{ability:{critRange:19}}],["critMult",{ability:{critMult:3}}],
+  ["iterative",{extraAttacks:{type:"none"}}],["increments",{range:{maxIncrements:2}}],["hold",{held:"oh"}]
+])("M1: a touch fallback cannot silently discard %s",(field,extra)=>{
+  const row=fixture("Frost touch","attack",{uses:{max:3,value:3,per:"day"},actions:[{...touch,...extra}]});
+  expect(row.item.legacy.actions[0][field]).toBeDefined();
+  const draft=migratedItem(row,owner,"fixed",[]).system.technique;
+  expect(draft.manual).toBeTruthy();
+  expect(draft.uses??0).toBe(0);
 });

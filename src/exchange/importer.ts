@@ -192,6 +192,8 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
           const resolved=await restoreMedia([options.media?m:{...m,included:false}],
             bytes?{[key]:bytes}:{},checkGM,categories);
           result.media.push(...resolved.issues);
+          if (options.media && m.included && (resolved.issues.length || !resolved.paths.get(path)))
+            throw new Error(`随包媒体安装或回读失败，未创建文档。修复存储后重导：${path}`);
           if (resolved.issues.length) pendingMedia.add(path);
           // Only a missing local reference may be deferred. Do not relink corrupt bytes.
           assets.set(path,resolved.paths.get(path)??"");
@@ -230,7 +232,7 @@ export async function migrate(transfer:Transfer,prepared:Awaited<ReturnType<type
       if (r.actor) {
         const values=actual(doc,p);
         if (values) {
-          a.comparison=differences(r.actor.stats,values,p.mapping.action);
+          a.comparison=differences({...r.actor.stats,attributes:r.actor.attributes},values,p.mapping.action);
           if (a.comparison.values.some(v=>v.source!==v.target) ||
               JSON.stringify(a.comparison.sourceSlots)!==JSON.stringify(a.comparison.targetSlots)) a.status="review";
         } else { a.status="review";a.notes.push("目标实时值不可用"); }
