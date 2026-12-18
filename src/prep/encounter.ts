@@ -13,10 +13,12 @@ import { budgetFor, crStep, quantity, rate, xpFor } from "./rating";
 import { guard, readPrep, requirePrep, savePresets, say } from "./store";
 import { treasure } from "./treasure";
 import { generate } from "./generate";
+import { backdropLibrary, checkBackdrop, mapTemplate } from "./backdrops";
 
 type Actor=foundry.documents.Actor;
 const choice=({id,name}:{id:string;name:string})=>({id,name});
 const menus=new WeakMap<Menu,ReturnType<typeof candidateSnapshot>>();
+const libraries=new WeakMap<Menu,Awaited<ReturnType<typeof backdropLibrary>>>();
 function candidate(actor:Actor,check:ReturnType<typeof decision>,pack?:LabPack):Candidate|undefined {
   if (actor.type!=="npc" || actor.system.bond || actor.system.masterLink || actor.system.venue && actor.system.venue!=="none" ||
       !pack && actor.hasPlayerOwner || actor.getFlag(scope,"prepBatch")) return;
@@ -64,12 +66,17 @@ export async function menuData():Promise<Menu> {
       ui.notifications.warn(say("部分生物合集不可用。","Some creature packs are unavailable."));
     }
   }
+  const library=await backdropLibrary();
   guard();
   snapshot.verify();
-  const menu={npcs,pcs:party(),presets,folders:[...game.folders].filter(f=>f.type==="Scene").map(choice),
-    scenes:[...game.scenes].filter(s=>square(s) && !s.getFlag(scope,"prepBatch")).map(s=>({...choice(s),folder:s.folder?.id??""})),
+  const folders=[...game.folders].filter(f=>f.type==="Scene").map(choice);
+  const scenes:Menu["scenes"]=[...game.scenes].filter(s=>square(s) && !s.getFlag(scope,"prepBatch"))
+    .map(s=>({...choice(s),folder:s.folder?.id??""}));
+  for (const {id,name,folder} of library.maps.values()) scenes.push({id,name,folder,backdrop:true});
+  const menu={npcs,pcs:party(),presets,folders:folders.concat(library.folders),scenes,
     playlists:[...game.playlists].filter(p=>p.sounds.size && p.mode>=0).map(choice)};
   menus.set(menu,snapshot);
+  libraries.set(menu,library);
   return menu;
 }
 export function randomRoster(rows:Candidate[],target:number,filter:string,random=Math.random) {
@@ -112,6 +119,7 @@ export function tools(menu:Menu):Tools {
       if (previous && issued.get(previous)!==sign(previous)) throw new LabError("Conflict");
       const selected=menu.scenes.find(s=>s.id===draft.scene);
       if (!selected || draft.folders.length && !draft.folders.includes(selected.folder)) throw new LabError("Invalid");
+      if (selected.backdrop && !draft.clone) throw new LabError("Invalid");
       const roster=draft.roster.map(({uuid,count},i)=>{
         if (!candidates.has(uuid)) throw new LabError("Blocked");
         const old=previous?.draft.roster[i];
@@ -150,11 +158,13 @@ export function tools(menu:Menu):Tools {
       issued.delete(p);
       const view=structuredClone(p);
       const {draft,roster}=view;
+      const map=libraries.get(menu)?.maps.get(draft.scene);
       requirePrep(roster.length,"请添加生物。","Add creatures.");
       const actors=new Map<string,Actor>();
       const sourcePacks=new Map<string,LabPack>();
       function verify() {
         valid();
+        if (map) checkBackdrop(map);
         const pcs=party();
         for (const id of draft.party) if (!equal(menu.pcs.find(a=>a.id===id),pcs.find(a=>a.id===id))) throw new LabError("Conflict");
         for (const [uuid,a] of actors) {
@@ -176,8 +186,9 @@ export function tools(menu:Menu):Tools {
         actors.set(uuid,a);
         if (pack) sourcePacks.set(uuid,pack);
       }
+      const background=map && await mapTemplate(map);
       verify();
-      await generate(view,actors,verify);
+      await generate(view,actors,verify,background);
     }
   };
 }

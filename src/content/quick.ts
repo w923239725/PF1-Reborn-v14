@@ -1,5 +1,6 @@
 import { actorTypes, itemTypes, searchCatalog, type CatalogFilters } from "./search";
 import { publicName } from "./catalog";
+import { catalogArt } from "./art";
 import { isBook, classes, type Book } from "../spells/schema";
 import { tr } from "../spells/display";
 import { report, scope } from "../lab/authority";
@@ -296,6 +297,13 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
       if (row.contentId) li.dataset.contentId=row.contentId;
       mark(li,row);
       const open=action(doc,row.stock?"purchase":"open",rowName(row),()=>openQuickDetail(row,context()));
+      const pack=row.pack && game.packs.get(row.pack);
+      const src=pack && catalogArt(pack,row.id);
+      if (src) {
+        const icon=node(doc,"img");
+        icon.alt="";icon.width=28;icon.height=28;icon.loading="lazy";icon.src=src;
+        open.prepend(icon);
+      }
       open.id=`${list.id}-${index}`;
       open.setAttribute("role","option");
       open.setAttribute("aria-selected","false");

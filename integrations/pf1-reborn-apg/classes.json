@@ -1,0 +1,32 @@
+[
+  {
+    "slug":"class-alchemist","name":"Alchemist","type":"class","tier":"L3","page":26,
+    "source":"https://aonprd.com/ClassDisplay.aspx?ItemName=Alchemist",
+    "description":"d8. Prepare extracts (levels 1–6) from a formula book. Track bombs per day as class level + Intelligence modifier; start at 1d6. Record mutagen and discoveries separately. Manual progression and expenditure."
+  },
+  {
+    "slug":"class-cavalier","name":"Cavalier","type":"class","tier":"L3","page":32,
+    "source":"https://aonprd.com/ClassDisplay.aspx?ItemName=Cavalier",
+    "description":"d10. Choose an order and a mount; record tactician. Challenge starts at 1/day and gains one use at levels 4, 7, 10, 13, 16 and 19. No class spellbook. Track order benefits and uses manually."
+  },
+  {
+    "slug":"class-inquisitor","name":"Inquisitor","type":"class","tier":"L3","page":38,
+    "source":"https://aonprd.com/ClassDisplay.aspx?ItemName=Inquisitor",
+    "description":"d8. Spontaneous divine spells through level 6. Record a domain, monster lore and stern gaze. Judgment starts at 1/day and gains one use every three class levels after 1st. Manage judgments and spell uses manually."
+  },
+  {
+    "slug":"class-oracle","name":"Oracle","type":"class","tier":"L3","page":42,
+    "source":"https://aonprd.com/ClassDisplay.aspx?ItemName=Oracle",
+    "description":"d8. Spontaneous divine spells through level 9 drawn from the cleric list. Select a mystery, curse and revelation at 1st level. Track known spells, mystery spells and revelation uses manually; do not spend cleric slots."
+  },
+  {
+    "slug":"class-summoner","name":"Summoner","type":"class","tier":"L3","page":54,
+    "source":"https://aonprd.com/ClassDisplay.aspx?ItemName=Summoner",
+    "description":"d8. Original class, spontaneous spells through level 6. Record eidolon and life link. Summon monster starts at I, with 3 + Charisma modifier uses per day, unavailable while the eidolon is summoned. Manage exclusivity and uses manually."
+  },
+  {
+    "slug":"class-witch","name":"Witch","type":"class","tier":"L3","page":65,
+    "source":"https://aonprd.com/ClassDisplay.aspx?ItemName=Witch",
+    "description":"d6. Prepare arcane spells through level 9 with a familiar. Record patron spells. Choose a hex at level 1 and each even level. Check each hex’s limits and track daily preparation manually."
+  }
+]

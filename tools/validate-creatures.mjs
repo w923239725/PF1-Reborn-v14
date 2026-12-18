@@ -60,7 +60,7 @@ const hanPI = [
 const joinedLatin = latinPI.map(term=>term.toLowerCase().replaceAll(" ","")).filter(term=>term.length>4);
 const shortLatin = /(?<![a-z0-9])(?:w *o *t *c|d *d)(?![a-z0-9])/;
 
-function checkText(value, location) {
+export function checkText(value, location) {
   if (value.trim() !== value || !/[\p{L}\p{N}]/u.test(value))
     throw new Error(`${location}: expected a non-blank mechanical label`);
   const folded = value.normalize("NFKD").toLowerCase().replace(/\p{M}|['’]/gu, "");

@@ -1,0 +1,562 @@
+[
+  {
+    "slug": "feat-additional-traits",
+    "type": "feat",
+    "name": "Additional Traits",
+    "description": "Take two character traits. Each must come from a different list you have not already selected from, and you must qualify for both.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Additional%20Traits",
+    "page": 150,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-allied-spellcaster",
+    "type": "feat",
+    "name": "Allied Spellcaster",
+    "description": "An adjacent ally with this feat gives you +2 competence on caster level checks against spell resistance. If they have the same spell prepared, or know it and have an available slot to cast it, use +4 instead and increase your effective caster level for the spell's level-dependent effects by 1.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Allied%20Spellcaster",
+    "page": 150,
+    "tier": "L3",
+    "prerequisites": { "casterLevel": 1 }
+  },
+  {
+    "slug": "feat-arcane-shield",
+    "type": "feat",
+    "name": "Arcane Shield",
+    "description": "An arcane spellcaster can give up a prepared spell or unused slot of 1st level or higher as an immediate action. Gain a deflection bonus to AC equal to the spell or slot level for 1 round.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Arcane%20Shield",
+    "page": 150,
+    "tier": "L3",
+    "prerequisites": { "casterLevel": 10, "manualNote": "Verify that the character is an arcane spellcaster." }
+  },
+  {
+    "slug": "feat-bodyguard",
+    "type": "feat",
+    "name": "Bodyguard",
+    "description": "When an adjacent ally is attacked, spend an attack of opportunity to attempt aid another for their AC. This use cannot improve their attack roll.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Bodyguard",
+    "page": 151,
+    "tier": "L3",
+    "prerequisites": { "feats": { "all": ["combatReflexes"] } }
+  },
+  {
+    "slug": "feat-bouncing-spell",
+    "type": "feat",
+    "name": "Bouncing Spell",
+    "description": "For a +1 slot adjustment, use a swift action to redirect a single-creature spell to another legal target in range if the first target's save or spell resistance negated it entirely. Even a reduced effect on the first target prevents redirection.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Bouncing%20Spell",
+    "page": 151,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-combat-patrol",
+    "type": "feat",
+    "name": "Combat Patrol",
+    "description": "Spend a full-round action to extend your threatened area by 5 feet per 5 BAB until your next turn begins. You can move to make attacks of opportunity within the patrol area; total movement is capped by your speed and still provokes normally.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Combat%20Patrol",
+    "page": 156,
+    "tier": "L3",
+    "prerequisites": { "bab": 5, "feats": { "all": ["combatReflexes", "mobility"] } }
+  },
+  {
+    "slug": "feat-cooperative-crafting",
+    "type": "feat",
+    "name": "Cooperative Crafting",
+    "description": "With training in any Craft specialty and an item creation feat, you can assist another crafter for +2 circumstance on the item's Craft or Spellcraft checks and double daily gp output. Both of you need the relevant skill or creation feat, but may share other crafting requirements.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Cooperative%20Crafting",
+    "page": 156,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify at least 1 rank in any Craft specialty and at least one item creation feat." }
+  },
+  {
+    "slug": "feat-coordinated-defense",
+    "type": "feat",
+    "name": "Coordinated Defense",
+    "description": "While next to an ally with this feat, gain +2 competence to CMD. Increase it to +4 against a creature larger than both of you.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Coordinated%20Defense",
+    "page": 156,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-cosmopolitan",
+    "type": "feat",
+    "name": "Cosmopolitan",
+    "description": "Learn to speak and read two more languages. Pick two skills keyed to Intelligence, Wisdom, or Charisma to count permanently as class skills.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Cosmopolitan",
+    "page": 156,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-dazing-spell",
+    "type": "feat",
+    "name": "Dazing Spell",
+    "description": "For +3 spell slot levels, a damaging spell also dazes creatures it damages for rounds equal to its unmodified level. A successful spell save prevents the daze; use a Will save if the spell has none. Add this duration to any daze already imposed by the spell.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Dazing%20Spell",
+    "page": 157,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-deepsight",
+    "type": "feat",
+    "name": "Deepsight",
+    "description": "Extend existing darkvision of at least 60 feet to a range of 120 feet.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Deepsight",
+    "page": 157,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify darkvision with a range of at least 60 feet." }
+  },
+  {
+    "slug": "feat-dreadful-carnage",
+    "type": "feat",
+    "name": "Dreadful Carnage",
+    "description": "When you drop an enemy to 0 HP or less, you can make a free-action Intimidate check to demoralize foes within 30 feet who can see both you and the enemy you dropped.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Dreadful%20Carnage",
+    "page": 158,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "str": 15 }, "bab": 11, "feats": { "all": ["powerAttack", "pf1-reborn-apg--feat-furious-focus"] } }
+  },
+  {
+    "slug": "feat-ectoplasmic-spell",
+    "type": "feat",
+    "name": "Ectoplasmic Spell",
+    "description": "Spend a slot 1 level higher to let a spell affect incorporeal and ethereal creatures at full strength.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Ectoplasmic%20Spell",
+    "page": 158,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-elemental-focus",
+    "type": "feat",
+    "name": "Elemental Focus",
+    "description": "Pick acid, cold, electricity, or fire. Spells that deal that type of damage gain +1 to their save DCs. You may repeat this feat for a new energy type, but copies do not stack.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Elemental%20Focus",
+    "page": 158,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-elemental-spell",
+    "type": "feat",
+    "name": "Elemental Spell",
+    "description": "Choose acid, cold, electricity, or fire. For +1 slot level, convert all of a spell's damage to that energy type or convert half and leave half unchanged. You can take this feat again for a different energy type.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Elemental%20Spell",
+    "page": 158,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-enforcer",
+    "type": "feat",
+    "name": "Enforcer",
+    "description": "After dealing nonlethal damage with a melee weapon, you may roll Intimidate to demoralize as a free action. Success shakes the target for rounds equal to the damage dealt; a critical hit also frightens it for 1 round if the check succeeds.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Enforcer",
+    "page": 159,
+    "tier": "L3",
+    "prerequisites": { "skillRank": { "intimidate": 1 } }
+  },
+  {
+    "slug": "feat-expanded-arcana",
+    "type": "feat",
+    "name": "Expanded Arcana",
+    "description": "For a class that casts from a limited spells-known list, permanently learn one class spell or two that are both below your highest castable spell level in that class. You can take this feat again to learn more spells.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Expanded%20Arcana",
+    "page": 159,
+    "tier": "L3",
+    "prerequisites": { "casterLevel": 1, "manualNote": "Verify levels in a class that casts from a limited list of spells known." }
+  },
+  {
+    "slug": "feat-extra-bombs",
+    "type": "feat",
+    "name": "Extra Bombs",
+    "description": "Increase your daily allowance of class-feature bombs by two. Each additional selection increases it by another two.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Extra%20Bombs",
+    "page": 159,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify the bomb class feature." }
+  },
+  {
+    "slug": "feat-extra-discovery",
+    "type": "feat",
+    "name": "Extra Discovery",
+    "description": "Select one more alchemical discovery for which you meet the prerequisites. You can take this feat more than once.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Extra%20Discovery",
+    "page": 160,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify the discovery class feature and eligibility for the selected discovery." }
+  },
+  {
+    "slug": "feat-extra-hex",
+    "type": "feat",
+    "name": "Extra Hex",
+    "description": "Learn an additional hex you qualify for each time you take this feat. A shaman must choose a hex from their own spirit, not from a wandering spirit.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Extra%20Hex",
+    "page": 160,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify the hex class feature and the selected hex's eligibility; for shamans, also verify its spirit source." }
+  },
+  {
+    "slug": "feat-extra-rage-power",
+    "type": "feat",
+    "name": "Extra Rage Power",
+    "description": "Gain one rage power whose requirements you meet. Each time you take this feat you may add another qualifying power.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Extra%20Rage%20Power",
+    "page": 160,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify the rage power class feature and eligibility for the selected power." }
+  },
+  {
+    "slug": "feat-extra-revelation",
+    "type": "feat",
+    "name": "Extra Revelation",
+    "description": "Choose one additional revelation that you qualify to take. You can repeat this feat to select further revelations.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Extra%20Revelation",
+    "page": 160,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify the revelation class feature and eligibility for the selected revelation." }
+  },
+  {
+    "slug": "feat-extra-rogue-talent",
+    "type": "feat",
+    "name": "Extra Rogue Talent",
+    "description": "Add one rogue talent for which you meet the prerequisites. You can take this feat repeatedly to add more talents.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Extra%20Rogue%20Talent",
+    "page": 160,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify the rogue talent class feature and eligibility for the selected talent." }
+  },
+  {
+    "slug": "feat-focused-spell",
+    "type": "feat",
+    "name": "Focused Spell",
+    "description": "For a +1 slot adjustment on a spell that affects or targets multiple creatures, choose one affected creature before casting. Only that creature faces a save DC 2 higher.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Focused%20Spell",
+    "page": 161,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-following-step",
+    "type": "feat",
+    "name": "Following Step",
+    "description": "When Step Up lets you follow an adjacent enemy, move up to 10 feet without reducing your movement or losing your 5-foot step on the following turn.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Following%20Step",
+    "page": 160,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "dex": 13 }, "feats": { "all": ["stepUp"] } }
+  },
+  {
+    "slug": "feat-furious-focus",
+    "type": "feat",
+    "name": "Furious Focus",
+    "description": "While using Power Attack with a two-handed weapon or a one-handed weapon held in both hands, ignore its melee attack penalty on your first attack of the turn. Extra attacks and attacks of opportunity still take the penalty.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Furious%20Focus",
+    "page": 161,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "str": 13 }, "bab": 1, "feats": { "all": ["powerAttack"] } }
+  },
+  {
+    "slug": "feat-gang-up",
+    "type": "feat",
+    "name": "Gang Up",
+    "description": "Count as flanking a foe whenever at least two of your allies threaten it, even if your own position would not normally grant flanking.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Gang%20Up",
+    "page": 161,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "int": 13 }, "feats": { "all": ["combatExpertise"] } }
+  },
+  {
+    "slug": "feat-greater-blind-fight",
+    "type": "feat",
+    "name": "Greater Blind-Fight",
+    "description": "For melee attacks, ignore ordinary concealment and reduce total concealment to a rerollable 20% miss chance. Pinpointed hidden attackers lose invisibility's ranged attack benefits against you even beyond 30 feet. This feat does not counter blink.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Greater%20Blind-Fight",
+    "page": 161,
+    "tier": "L3",
+    "prerequisites": { "skillRank": { "perception": 15 }, "feats": { "all": ["pf1-reborn-apg--feat-improved-blind-fight"] } }
+  },
+  {
+    "slug": "feat-greater-dirty-trick",
+    "type": "feat",
+    "name": "Greater Dirty Trick",
+    "description": "Add a further +2 to dirty trick maneuver checks. On success, the condition lasts 1d4 rounds plus 1 round per 5 points by which you beat CMD; removing it takes the target a standard action.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Greater%20Dirty%20Trick",
+    "page": 161,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "int": 13 }, "bab": 6, "feats": { "all": ["combatExpertise", "pf1-reborn-apg--feat-improved-dirty-trick"] } }
+  },
+  {
+    "slug": "feat-greater-elemental-focus",
+    "type": "feat",
+    "name": "Greater Elemental Focus",
+    "description": "Choose an energy type already covered by your Elemental Focus and add another +1 to save DCs for spells dealing that damage. Repeat only for a different qualifying energy type; copies do not stack.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Greater%20Elemental%20Focus",
+    "page": 161,
+    "tier": "L3",
+    "prerequisites": { "feats": { "all": ["pf1-reborn-apg--feat-elemental-focus"] }, "manualNote": "The selected energy type must match an existing Elemental Focus selection." }
+  },
+  {
+    "slug": "feat-improved-blind-fight",
+    "type": "feat",
+    "name": "Improved Blind-Fight",
+    "description": "Melee attacks ignore ordinary concealment and can still reroll the miss chance for total concealment. If you pinpoint a hidden attacker within 30 feet, it loses invisibility's benefits on ranged attacks against you. This feat does not counter blink.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Improved%20Blind-Fight",
+    "page": 162,
+    "tier": "L3",
+    "prerequisites": { "skillRank": { "perception": 10 }, "feats": { "all": ["blindFight"] } }
+  },
+  {
+    "slug": "feat-improved-dirty-trick",
+    "type": "feat",
+    "name": "Improved Dirty Trick",
+    "description": "Attempt dirty trick maneuvers without provoking an attack of opportunity. Gain +2 on those maneuver checks and +2 CMD against dirty tricks.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Improved%20Dirty%20Trick",
+    "page": 162,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "int": 13 }, "feats": { "all": ["combatExpertise"] } }
+  },
+  {
+    "slug": "feat-in-harms-way",
+    "type": "feat",
+    "name": "In Harm's Way",
+    "description": "While aiding an adjacent ally's AC, you can use an immediate action to take a hit meant for them, including all its damage and other effects. Only one such interception can benefit that ally per attack.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=In%20Harm%27s%20Way",
+    "page": 164,
+    "tier": "L3",
+    "prerequisites": { "feats": { "all": ["pf1-reborn-apg--feat-bodyguard"] } }
+  },
+  {
+    "slug": "feat-intensified-spell",
+    "type": "feat",
+    "name": "Intensified Spell",
+    "description": "For +1 slot level, raise the caster level cap for a spell's scaling damage dice by five levels. Your actual caster level must exceed the old cap to gain damage; non-scaling damage and other spell variables do not change.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Intensified%20Spell",
+    "page": 163,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-lingering-performance",
+    "type": "feat",
+    "name": "Lingering Performance",
+    "description": "Your bardic performance's bonuses and penalties linger for 2 rounds after you stop, provided range and other conditions still hold. Starting another performance ends those lingering effects.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Lingering%20Performance",
+    "page": 164,
+    "tier": "L3",
+    "prerequisites": { "features": ["bardicPerformance"] }
+  },
+  {
+    "slug": "feat-lookout",
+    "type": "feat",
+    "name": "Lookout",
+    "description": "An adjacent ally with this feat who can act in the surprise round lets you act as well, at the lower of your rolled initiative or theirs minus 1. If neither of you needed help to act, you may take a standard and move action or a full-round action in that round.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Lookout",
+    "page": 164,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-lucky-halfling",
+    "type": "feat",
+    "name": "Lucky Halfling",
+    "description": "Once per day, when an ally within 30 feet rolls a save, you may save as if you faced the effect yourself. Decide before their success or failure is announced; the ally may use your saving throw result instead.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Lucky%20Halfling",
+    "page": 165,
+    "tier": "L3",
+    "prerequisites": { "race": ["halfling"] }
+  },
+  {
+    "slug": "feat-master-alchemist",
+    "type": "feat",
+    "name": "Master Alchemist",
+    "description": "Gain +2 on Craft (alchemy). For progress on mundane alchemical items or poisons, use the item's gp number as its sp value. You can make up to your Intelligence modifier in poison doses at once (minimum one), paying materials for each without increasing the time.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Master%20Alchemist",
+    "page": 165,
+    "tier": "L3",
+    "prerequisites": { "manualNote": "Verify at least 5 ranks specifically in Craft (alchemy)." }
+  },
+  {
+    "slug": "feat-merciful-spell",
+    "type": "feat",
+    "name": "Merciful Spell",
+    "description": "A damaging spell can deal nonlethal damage instead while retaining its damage type. This metamagic does not increase the spell slot level.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Merciful%20Spell",
+    "page": 165,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-missile-shield",
+    "type": "feat",
+    "name": "Missile Shield",
+    "description": "With a light, heavy, or tower shield, deflect one damaging ranged weapon hit per round if aware of the attack and not flat-footed. This does not work on spells, natural attacks, or massive ranged weapons.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Missile%20Shield",
+    "page": 165,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "dex": 13 }, "feats": { "all": ["shieldFocus"] } }
+  },
+  {
+    "slug": "feat-outflank",
+    "type": "feat",
+    "name": "Outflank",
+    "description": "Flanking the same foe with an ally who also has this feat raises your flanking attack bonus to +4. When you score a critical hit against that foe, it provokes an attack of opportunity from the ally.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Outflank",
+    "page": 165,
+    "tier": "L3",
+    "prerequisites": { "bab": 4 }
+  },
+  {
+    "slug": "feat-paired-opportunists",
+    "type": "feat",
+    "name": "Paired Opportunists",
+    "description": "Next to an ally with the feat, gain +4 circumstance on attacks of opportunity against foes both of you threaten. If a foe provokes from that ally and you threaten it, it also provokes from you, even if you normally could not take the attack. Limit one such attack per foe's action.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Paired%20Opportunists",
+    "page": 166,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-persistent-spell",
+    "type": "feat",
+    "name": "Persistent Spell",
+    "description": "For +2 slot levels, a target or creature in the spell's area that succeeds at its save must save a second time. Failure on the second roll applies the effect of a failed first save. Spells that cannot be resisted or reduced by a save are ineligible.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Persistent%20Spell",
+    "page": 167,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-precise-strike",
+    "type": "feat",
+    "name": "Precise Strike",
+    "description": "When flanking the same foe as an ally with this feat, add 1d6 precision damage on each melee hit. It stacks with other precision damage but is not multiplied on a critical hit.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Precise%20Strike",
+    "page": 167,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "dex": 13 }, "bab": 1 }
+  },
+  {
+    "slug": "feat-preferred-spell",
+    "type": "feat",
+    "name": "Preferred Spell",
+    "description": "Choose a spell you can cast and cast it spontaneously by trading a prepared spell or slot of equal or higher level. Metamagic raises the minimum payment without extending casting time. Repeat only for a different spell.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Preferred%20Spell",
+    "page": 167,
+    "tier": "L3",
+    "prerequisites": { "skillRank": { "spellcraft": 5 }, "feats": { "all": ["heightenSpell"] }, "manualNote": "Verify that you can cast the selected spell." }
+  },
+  {
+    "slug": "feat-racial-heritage",
+    "type": "feat",
+    "name": "Racial Heritage",
+    "description": "Pick another humanoid race. For rules that depend on race, including eligibility and how effects apply to you, count as both human and the selected race.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Racial%20Heritage",
+    "page": 168,
+    "tier": "L3",
+    "prerequisites": { "race": ["human"] }
+  },
+  {
+    "slug": "feat-raging-vitality",
+    "type": "feat",
+    "name": "Raging Vitality",
+    "description": "While raging, increase the morale bonus to Constitution by 2. Unconsciousness does not end your rage, but each round still draws from your daily rage rounds.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Raging%20Vitality",
+    "page": 168,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "con": 15 }, "features": ["rage"] }
+  },
+  {
+    "slug": "feat-reach-spell",
+    "type": "feat",
+    "name": "Reach Spell",
+    "description": "Increase a touch, close, or medium spell's range along the touch-to-close-to-medium-to-long progression, paying +1 slot level per step. Eligible spells that require a melee touch attack use a ranged touch attack instead.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Reach%20Spell",
+    "page": 168,
+    "tier": "L3",
+    "prerequisites": {}
+  },
+  {
+    "slug": "feat-selective-spell",
+    "type": "feat",
+    "name": "Selective Spell",
+    "description": "For +1 slot level, exclude creatures or other targets in an instantaneous area spell. The number you can exclude is limited by the casting ability modifier that grants bonus spells for that casting class.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Selective%20Spell",
+    "page": 168,
+    "tier": "L3",
+    "prerequisites": { "skillRank": { "spellcraft": 10 } }
+  },
+  {
+    "slug": "feat-shadow-strike",
+    "type": "feat",
+    "name": "Shadow Strike",
+    "description": "You can apply precision damage against a target with ordinary concealment. Total concealment still blocks precision damage.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Shadow%20Strike",
+    "page": 169,
+    "tier": "L3",
+    "prerequisites": { "bab": 1 }
+  },
+  {
+    "slug": "feat-shield-wall",
+    "type": "feat",
+    "name": "Shield Wall",
+    "description": "While both you and an adjacent ally with this feat wield shields, increase your shield bonus by 1 for their buckler or light shield, or 2 for a heavy or tower shield. Their shield bash does not remove this bonus. Their tower shield's total cover also protects you against attacks through its warded edge.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Shield%20Wall",
+    "page": 169,
+    "tier": "L3",
+    "prerequisites": { "feats": { "all": ["shieldProficiency"] } }
+  },
+  {
+    "slug": "feat-spell-perfection",
+    "type": "feat",
+    "name": "Spell Perfection",
+    "description": "With at least three metamagic feats, select one spell you can cast. Apply one known metamagic feat to it without raising its slot or casting time, provided the total modified spell would not require a slot above 9th. Double fixed numerical bonuses from other feats for that spell.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Spell%20Perfection",
+    "page": 170,
+    "tier": "L3",
+    "prerequisites": { "skillRank": { "spellcraft": 15 }, "manualNote": "Verify at least three metamagic feats and that you can cast the selected spell." }
+  },
+  {
+    "slug": "feat-steel-soul",
+    "type": "feat",
+    "name": "Steel Soul",
+    "description": "Replace the hardy trait's usual bonus against spells and spell-like abilities with a +4 racial bonus on those saves.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Steel%20Soul",
+    "page": 170,
+    "tier": "L3",
+    "prerequisites": { "race": ["dwarf"], "manualNote": "Verify that the character has retained the hardy racial trait." }
+  },
+  {
+    "slug": "feat-step-up-and-strike",
+    "type": "feat",
+    "name": "Step Up and Strike",
+    "description": "When you follow an adjacent foe using Step Up or Following Step, you can make one melee attack at your highest BAB. It uses one of your attacks of opportunity for the round without requiring another action.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Step%20Up%20and%20Strike",
+    "page": 170,
+    "tier": "L3",
+    "prerequisites": { "abilities": { "dex": 13 }, "bab": 6, "feats": { "all": ["stepUp", "pf1-reborn-apg--feat-following-step"] } }
+  },
+  {
+    "slug": "feat-teleport-tactician",
+    "type": "feat",
+    "name": "Teleport Tactician",
+    "description": "A creature that teleports into or out of a square you threaten provokes an attack of opportunity from you, including when it casts defensively or teleports with a supernatural ability.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Teleport%20Tactician",
+    "page": 172,
+    "tier": "L3",
+    "prerequisites": { "feats": { "all": ["combatReflexes", "disruptive", "spellbreaker"] } }
+  },
+  {
+    "slug": "feat-vermin-heart",
+    "type": "feat",
+    "name": "Vermin Heart",
+    "description": "Vermin count as eligible targets for your animal-only spells and abilities, including wild empathy. This does not stop effects that specifically target vermin.",
+    "source": "https://aonprd.com/FeatDisplay.aspx?ItemName=Vermin%20Heart",
+    "page": 173,
+    "tier": "L3",
+    "prerequisites": { "features": ["wildEmpathy"] }
+  }
+]

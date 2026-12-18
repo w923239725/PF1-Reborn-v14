@@ -255,7 +255,7 @@ interface LabPack {
   getDocuments?(query:{_id__in:string[]}):Promise<foundry.documents.Actor[]>;
   ownership?:Record<string,string>;
   indexed?:boolean;
-  index?:{has(id:string):boolean;get(id:string):{type?:string;system?:import("./governance/sources").Identity & Partial<import("./character/rules").Gear> & {creature?:import("./governance/sources").Identity}}|undefined};
+  index?:{has(id:string):boolean;get(id:string):{type?:string;img?:string;system?:import("./governance/sources").Identity & Partial<import("./character/rules").Gear> & {creature?:import("./governance/sources").Identity}}|undefined};
   collection: string;
   visible: boolean;
   documentName: string;

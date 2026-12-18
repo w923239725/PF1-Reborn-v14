@@ -1,8 +1,8 @@
-# PF1 Reborn · v1.5.0 全规则基准版候选
+# PF1 Reborn · v1.5+ 按书扩展
 
-**简体中文** · [English](README.en.md) · [候选版说明](RELEASE_NOTES_v1.5.0.md)
+**简体中文** · [English](README.en.md) · [v1.5.1 扩展说明](docs/releases/RELEASE_NOTES_v1.5.1.md)
 
-**尚未发布。** PF1 Reborn 是面向 Foundry VTT v14 的独立 Pathfinder 1e 规则系统，无强制第三方模块依赖。「全规则基准版」涵盖至 P17C-2 的规则与功能，不代表所有法术、专长和桌面裁决都能自动结算。
+**v1.5.0 全规则基准版已正式发布，现进入 v1.5+ 按书增量扩展阶段。** PF1 Reborn 是面向 Foundry VTT v14 的独立 Pathfinder 1e 规则系统，无强制第三方模块依赖。「全规则基准版」涵盖至 P17C-2 的规则与功能，不代表所有法术、专长和桌面裁决都能自动结算。
 
 | 你想做什么 | 直接前往 |
 |---|---|
@@ -15,15 +15,16 @@
 
 先备份用户数据，在**独立的空白 v14 世界**试用，不要直接修改现役世界的系统 ID。核心系统清单标注的验证版本为 Foundry `14.360`。
 
-**试用候选构建**：取得对应 ZIP 后关闭 Foundry，按下表解压，确认目录没有多套一层。重启后选择 **PF1 Reborn** 新建世界。
+**手动安装**：取得对应 ZIP 后关闭 Foundry，按下表解压，确认目录没有多套一层。重启后选择 **PF1 Reborn** 新建世界。
 
 | 包 | 解压后应有的文件 |
 |---|---|
 | `pf1-reborn.zip`（v14 系统） | `Data/systems/pf1-reborn/system.json` |
+| `pf1-reborn-apg.zip`（可选，系统 1.5.1 起） | `Data/modules/pf1-reborn-apg/module.json` |
 | `pf1-reborn-creatures-core.zip`（可选，在 v14 世界启用） | `Data/modules/pf1-reborn-creatures-core/module.json` |
 | `pf1-reborn-export.zip`（可选，仅供旧服隔离副本导出） | `Data/modules/pf1-reborn-export/module.json` |
 
-**安装公开版**：将[系统清单](https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json)的链接粘贴至 Foundry「游戏系统 → 安装系统」；旧服导出助手用「附加模块 → 安装模块」和[模块清单](https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json)。`latest` 指向已发布版本，**不是本候选版**。
+**安装公开版**：将[系统清单](https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/system.json)的链接粘贴至 Foundry「游戏系统 → 安装系统」；旧服导出助手用「附加模块 → 安装模块」和[模块清单](https://github.com/w923239725/PF1-Reborn-v14/releases/latest/download/module.json)。`latest` 指向已发布版本，不一定包含当前开发中的扩展。
 
 ## 快速上手
 

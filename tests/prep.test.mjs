@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { backdropLibrary } from "../src/prep/backdrops";
 import { budgetFor, crStep, quantity, rate, xpFor } from "../src/prep/rating";
 import { menuData, randomRoster, tools } from "../src/prep/encounter";
 import { checkClear, clearEncounter } from "../src/prep/generate";
@@ -170,6 +172,73 @@ it("protects the entire batch when the PC token has moved to another scene",asyn
   expect(target.regions.size).toBe(1);
   expect(original.tokens.get(traveler.id)).toBe(traveler);
 });
+it("offers all bundled boards without file access and clears only the generated scene",async()=>{
+  const {draft,original,target}=fixture(),menu=await menuData(),api=tools(menu);
+  const maps=menu.scenes.filter(s=>s.backdrop);
+  expect(maps).toHaveLength(6);
+  for (const {src} of (await backdropLibrary()).maps.values()) {
+    expect(src).toMatch(/^systems\/pf1-reborn\/maps\/[a-z-]+\.webp$/);
+    const file=readFileSync(src.replace("systems/pf1-reborn/","public/"));
+    expect(file.toString("ascii",8,16)).toBe("WEBPVP8 ");
+    expect([file.readUInt16LE(26)&0x3fff,file.readUInt16LE(28)&0x3fff]).toEqual([24*80,16*80]);
+    expect(file.length).toBeLessThan(256*1024);
+  }
+  expect(menu.scenes.some(s=>s.id===target.id)).toBe(true);
+  const map=maps.find(s=>s.name.includes("Forest road"));
+  const create=vi.spyOn(CONFIG.Scene.documentClass,"create");
+  const input={...draft,scene:map.id,environment:[],playlist:"",activate:false,folders:[map.folder]};
+  expect(()=>api.preview(input)).toThrow("Invalid");
+  const p=api.preview({...input,clone:true});
+  expect(create).not.toHaveBeenCalled();
+  await api.generate(p);
+  const [batch]=(await readPrep()).batches;
+  expect(create.mock.calls[0][0]).toMatchObject({_id:batch.scene,width:1920,height:1280,
+    active:false,navigation:false,ownership:{default:0},grid:{type:1,size:80,distance:5,units:"ft"},
+    levels:[{background:{src:"systems/pf1-reborn/maps/forest-road.webp"}}]});
+  await undoPrep(batch,clearEncounter,checkClear);
+  expect(game.scenes.has(batch.scene)).toBe(false);
+  expect(game.scenes.active).toBe(original);
+  expect(game.scenes.get(target.id)).toBe(target);
+});
+
+it("merges local map roots, excludes unrelated paths and rechecks browsing before using a preset",async()=>{
+  const {draft,gm}=fixture();
+  gm.can=k=>k==="FILES_BROWSE";
+  const browse=vi.fn(async(_,path)=>({target:path,dirs:path.endsWith("/public")?[`${path}/set`]:[],
+    files:[`${path}/Trail%20One.webp`,`${path}/../escape.png`,`${path}/note.json`,`${path}/%2fescape.jpg`,
+      "other/unsolicited.png","https://example.org/map.png"]}));
+  CONFIG.ux={FilePicker:{browse}};
+  const menu=await menuData(),api=tools(menu);
+  const maps=menu.scenes.filter(s=>s.backdrop);
+  expect(maps).toHaveLength(10);
+  expect(maps.filter(s=>s.name.endsWith("Trail One.webp"))).toHaveLength(4);
+  const chosen=maps.find(s=>s.name.includes("set/Trail"));
+  const preview=api.preview({...draft,clone:true,scene:chosen.id});
+  gm.can=()=>false;
+  await expect(api.generate(preview)).rejects.toThrow("Blocked");
+  expect((await readPrep()).batches).toHaveLength(0);
+  expect((await menuData()).scenes.filter(s=>s.backdrop)).toHaveLength(6);
+});
+
+it("rejects a map root changed before or during image decoding without committing an encounter",async()=>{
+  const {gm,draft,flags}=fixture();
+  gm.can=()=>true;
+  CONFIG.ux={FilePicker:{browse:async(_,path)=>({target:path,files:[`${path}/path.webp`]})}};
+  const menu=await menuData(),api=tools(menu);
+  const chosen=menu.scenes.find(s=>s.name==="Custom · path.webp");
+  const preview=()=>api.preview({...draft,clone:true,scene:chosen.id});
+  const change=()=>{flags.mediaDirectories={mapsPrivate:{source:"data",path:"new/maps"}};};
+  const decode=vi.fn(async()=>change());
+  vi.stubGlobal("Image",class {decode=decode;naturalWidth=1920;naturalHeight=1280;});
+  change();
+  await expect(api.generate(preview())).rejects.toThrow("Conflict");
+  expect(decode).not.toHaveBeenCalled();
+  delete flags.mediaDirectories;
+  await expect(api.generate(preview())).rejects.toThrow("Conflict");
+  expect(decode).toHaveBeenCalledOnce();
+  expect((await readPrep()).batches).toHaveLength(0);
+});
+
 it("clones, places and clears a private copy without touching original tokens, even when the GM changed tracks",async()=>{
   const {draft,original,target,old,music,order}=fixture(),api=tools(await menuData());
   const track=music.sounds.get(id(10));track.playing=true;

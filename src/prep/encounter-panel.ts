@@ -169,7 +169,8 @@ function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => bo
   map.append(el("p", text("勾选目录可缩小范围；不勾选则包含全部地图。", "Check folders to narrow the list; none checked means all maps.")),
     folders, label(text("选定地图（必选）", "Selected map (required)"), scene),
     row(label(text("地图处理", "Map handling"), sceneMode), randomScene),
-    el("small", text("复用会在原地图上生成；预览不改动地图。", "Reuse generates on the original map; preview does not change it.")));
+    el("small", text("底图只新建场景（80 像素一格，5 尺）；复用仅限已有场景。预览不会写入。",
+      "Backdrops create scenes only (80 px per 5 ft). Reuse is for existing scenes. Preview writes nothing.")));
   function sceneChoices() {
     const ids = new Set(picked(folderOptions));
     return menu.scenes.filter(entry => sceneId.test(entry.id) && (!ids.size || ids.has(entry.folder)));
@@ -481,6 +482,8 @@ function mount(root: HTMLElement, menu: Menu, tools: Tools, authorized: () => bo
     }
   }
   function refresh() {
+    sceneMode.disabled = !!menu.scenes.find(entry => entry.id === scene.value)?.backdrop;
+    if (sceneMode.disabled) sceneMode.value = "clone";
     if (!authorized()) return;
     current = undefined;
     status.textContent = "";

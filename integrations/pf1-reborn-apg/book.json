@@ -1,0 +1,9 @@
+{
+  "id": "apg",
+  "version": "1.0.0",
+  "minimum": "1.5.1",
+  "en": "Advanced Player’s Guide",
+  "cn": "进阶玩家指南",
+  "section15": "Pathfinder Roleplaying Game Advanced Player's Guide. Copyright 2010, Paizo Publishing, LLC; Author: Jason Bulmahn.",
+  "parts": ["classes", "archetypes", "options", "feats", "traits", "gear", "spells"]
+}

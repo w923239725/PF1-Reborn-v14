@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { sizeBuffs, sizeSpells } from "../src/spells/size.ts";
 import { checkPublicBundle } from "./public-bundle.mjs";
 import { checkPublicData, validated } from "./validate-content.mjs";
+import { contentIcon } from "./content-icons.mjs";
 
 const output="dist/pf1-reborn";
 const sizeIds=new Set(sizeSpells.map(s=>s.docId));
@@ -26,7 +27,7 @@ try {
     for (const item of items) {
       if (!/^[a-z0-9]{16}$/i.test(item._id)) throw Error(`Invalid document ID: ${item._id}`);
       await writeFile(join(folder,`${item._id}.json`),JSON.stringify({...item,_key:`!items!${item._id}`,
-        img:pack==="sizes"?"icons/svg/upgrade.svg":"icons/svg/book.svg",effects:[],flags:{},folder:null,sort:0}),{flag:"wx"});
+        img:item.img??contentIcon(item),effects:[],flags:{},folder:null,sort:0}),{flag:"wx"});
     }
     await compilePack(folder,join(output,"packs",pack));
   }

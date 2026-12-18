@@ -1,8 +1,8 @@
-# PF1 Reborn · v1.5.0 全规则基准版候选路线图
+# PF1 Reborn · v1.5+ 按书扩展路线图
 
-**P17C-2 · 未发布。** 本页按阶段说明当前源码覆盖的功能、使用边界和后续方向。阶段验收记录描述当时的样本与结果，不等同于候选版终审或发布决定。
+**v1.5.0 全规则基准版已正式发布，现进入 v1.5+ 按书增量扩展阶段。** 首批 P18A 提供独立《进阶玩家指南》模块、内置图标映射和遭遇底图。阶段验收记录不等同于新版本发布决定。
 
-[中文首页](README.md) · [English](README.en.md) · [候选版说明](RELEASE_NOTES_v1.5.0.md) · [功能索引](docs/FEATURE_INDEX.md) · [审查台账](docs/review-ledger.md) · [阶段档案](docs/archive/) · [历版说明](docs/releases/)
+[中文首页](README.md) · [English](README.en.md) · [v1.5.1 扩展说明](docs/releases/RELEASE_NOTES_v1.5.1.md) · [功能索引](docs/FEATURE_INDEX.md) · [审查台账](docs/review-ledger.md) · [阶段档案](docs/archive/) · [历版说明](docs/releases/)
 
 ## 当前基线
 
@@ -35,7 +35,7 @@
 | [P17A](docs/archive/p17a-quartermaster-actionbars-acceptance.md) | 团队大管家、出席名单、公库分配、团购与工坊委托、负重和战时卸包；可编排动作条、初始设置与改键。 |
 | [P17B](docs/archive/p17b-growth-search-polish-acceptance.md) | 升级预览、里程碑及经验分配、双语全局快搜、拖放与页面语言切换；夹击、冲锋、随从与召唤等实战修订。 |
 | [P17C-1](docs/archive/p17c1-migration-breakdown-acceptance.md) | 迁移选路、分卷校验、预检与映射修复、手填卡与生命骰核定、技能和休息、数值来源明细。 |
-| P17C-2（当前候选） | 统一候选版口径、双语入口、[操作手册](docs/USER_GUIDE.md)、[开发手册](docs/MODDING.md)、功能索引及历史档案。 |
+| P17C-2（已发布基线） | 双语入口、[操作手册](docs/USER_GUIDE.md)、[开发手册](docs/MODDING.md)、功能索引及历史档案。 |
 
 ## 规则、撤销与迁移边界
 

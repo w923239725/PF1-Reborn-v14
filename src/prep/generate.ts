@@ -10,6 +10,7 @@ import { commitPrep, guard, requirePrep, say, start, type Batch } from "./store"
 import { checkRegions, removeRegions, regionStamp } from "./pair";
 import { free, inBattle, place } from "./space";
 import type { Preview } from "./model";
+import type { MapTemplate } from "./backdrops";
 
 type Actor=foundry.documents.Actor;
 const id=()=>foundry.utils.randomID();
@@ -212,16 +213,18 @@ async function environment(scene:LabScene,b:Batch,p:Preview) {
   owned(r,b);
   b.regions[0].stamp=regionStamp(r);
 }
-export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>void) {
+export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>void,map?:MapTemplate) {
   guard();
   const d=p.draft,base=game.scenes.get(d.scene),prior=game.scenes.active;
-  if (!base || !square(base) || !prior) throw new LabError("Terrain");
-  requirePrep(d.clone || !base.active,"使用中的地图请选克隆，避免提前揭示遭遇。","Clone an active scene to avoid revealing the encounter.");
+  if (map ? base || !d.clone : !base || !square(base) || !prior) throw new LabError("Terrain");
+  requirePrep(!d.activate || prior,"激活遭遇前请先启用一张返回地图。","Activate a return scene before switching to the encounter.");
+  requirePrep(d.clone || !base?.active,"使用中的地图请选克隆，避免提前揭示遭遇。","Clone an active scene to avoid revealing the encounter.");
   if (p.treasure.total) assertNative("trade");
-  const b=start("encounter",d.clone?id():base.id,base.name);
-  if (!d.clone && inBattle(base)) throw new LabError("Pending");
+  const name=map?.name??base!.name;
+  const b=start("encounter",d.clone?id():d.scene,name);
+  if (!d.clone && base && inBattle(base)) throw new LabError("Pending");
   b.copy=d.clone;
-  if (d.activate) b.priorScene=prior.id;
+  if (d.activate && prior) b.priorScene=prior.id;
   const external=new Map<string,string>();
   for (const key of sources.keys()) if (key.startsWith("Compendium.")) external.set(key,id());
   b.actors=[...external.values()];
@@ -243,7 +246,7 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
     b.combatants=Array.from({length:npcCount+party.length},id);
   }
   if (d.environment.some(k=>k==="dim" || k==="dark"))
-    b.light={before:base.environment.darknessLevel,after:d.environment.includes("dark")?1:.55};
+    b.light={before:base?.environment.darknessLevel??0,after:d.environment.includes("dark")?1:.55};
   if (d.environment.some(k=>!["dim","dark"].includes(k))) b.regions.push({scene:b.scene,id:id()});
   if (d.playlist && !game.playlists.get(d.playlist)?.playing) {
     const list=game.playlists.get(d.playlist);
@@ -251,19 +254,21 @@ export async function generate(p:Preview,sources:Map<string,Actor>,verify:()=>vo
     b.music={start:d.playlist,paused:[...game.playlists].filter(p=>p.playing)
       .map(p=>({id:p.id,sounds:playing(p)}))};
   }
-  if (d.playlist && d.activate && (prior.playlist || !d.clone && base.playlist))
+  if (d.playlist && d.activate && (prior?.playlist || !d.clone && base?.playlist))
     throw new Error(say("切图会自动更换场景音乐，请先解除场景播放列表绑定或不指定 BGM。",
       "Scene audio would override BGM. Unbind scene playlists or omit the BGM override."));
-  const signature=layout(base),restoring={light:false,music:false,scene:false};
+  const signature=base && layout(base),restoring={light:false,music:false,scene:false};
   b.restoring=restoring;
   await commitPrep(b,async checkpoint=>{
     verify();
-    if (game.scenes.get(base.id)!==base || layout(base)!==signature || game.scenes.active!==prior ||
-        !d.clone && inBattle(base) || b.light && (base.environment.darknessLock || base.environment.darknessLevel!==b.light.before))
+    if (game.scenes.get(d.scene)!==base || game.scenes.active!==prior || base && (layout(base)!==signature ||
+        !d.clone && inBattle(base) || b.light && (base.environment.darknessLock || base.environment.darknessLevel!==b.light.before)))
       throw new LabError("Conflict");
     // 1. A private copy never carries live tokens, transition links or prior combat state.
-    const scene=d.clone?await CONFIG.Scene.documentClass.create({...base.toObject(),_id:b.scene,
-      name:`${base.name} · ${b.id.slice(-5)}`,tokens:[],regions:[],active:false,navigation:false,
+    const data=map?{width:map.width,height:map.height,padding:0,grid:{type:CONST.GRID_TYPES.SQUARE,size:80,distance:5,units:"ft"},
+      levels:[{_id:id(),name:say("地面","Ground"),background:{src:map.src}}]}:base?.toObject();
+    const scene=d.clone?await CONFIG.Scene.documentClass.create({...data,_id:b.scene,
+      name:`${name} · ${b.id.slice(-5)}`,tokens:[],regions:[],active:false,navigation:false,
       ownership:{default:0},flags:tag(b),playlist:null,playlistSound:null},keep):base;
     if (!scene || scene.id!==b.scene || scene.active) throw new LabError("Uncertain");
     if (d.clone) {owned(scene,b);b.copyStamp=layout(scene);await checkpoint();}

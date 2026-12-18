@@ -84,6 +84,21 @@ function fixture(options = {}) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("forces a new scene for a backdrop, but permits reuse after returning to a world map",async()=>{
+  const f=fixture();
+  f.menu.scenes[1].backdrop=true;
+  await Promise.resolve();
+  f.field("scene",id(1));
+  f.field("scene-mode","reuse");
+  f.field("scene",id(2));
+  expect(f.find("scene-mode").disabled).toBe(true);
+  expect(f.last().draft.clone).toBe(true);
+  f.field("scene",id(1));
+  expect(f.find("scene-mode").disabled).toBe(false);
+  f.field("scene-mode","reuse");
+  expect(f.last().draft.clone).toBe(false);
+});
+
 it("filters maps and creatures, replaces the roster and only generates the approved preview once", async () => {
   let finish;
   const f = fixture({ generate: vi.fn(() => new Promise(resolve => { finish = resolve; })) });

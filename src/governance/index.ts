@@ -2,6 +2,7 @@ import { scope } from "../lab/authority";
 import { liveSpells } from "../spells/catalog";
 import { catalogByDoc, catalogById } from "../content/catalog";
 import { readableItem } from "../content/view";
+import { catalogArt } from "../content/art";
 import { publicTemplate, searchable } from "../library";
 import { buildRefs, itemRefs, spellHistory } from "./changes";
 import { initGuards } from "./guards";
@@ -13,13 +14,21 @@ import type { Identity } from "./sources";
 
 async function annotate(pack:LabPack,html:HTMLElement) {
   if (!pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) return;
-  if (!pack.collection.startsWith(`${scope}.`)) await pack.getIndex({fields:pack.documentName==="Actor"?
-    ["system.creature","system.secret","system.bond.master"]:["system.contentId","system.sourceBook","system.sourcePack"]});
+  if (pack.documentName==="Item" || !pack.collection.startsWith(`${scope}.`)) await pack.getIndex({fields:pack.documentName==="Actor"?
+    ["system.creature","system.secret","system.bond.master"]:["system.contentId","system.sourceBook","system.sourcePack","system.identified","system.seal"]});
   if (!pack.visible || !pack.testUserPermission(game.user,"OBSERVER")) return;
   const check=decision();
   for (const row of html.querySelectorAll<HTMLElement>("[data-entry-id]")) {
     const id=row.dataset.entryId!;
     const system=pack.index?.get(id)?.system;
+    const art=catalogArt(pack,id);
+    if (art) {
+      const image=row.querySelector<HTMLImageElement>("img");
+      if (image) {
+        if (image.dataset.src) image.dataset.src=art;
+        else if (image.getAttribute("src")!==art) image.src=art;
+      }
+    }
     const ref=pack.collection.startsWith(`${scope}.`)?catalogByDoc.get(id):
       packEntry(pack.collection,id)??(pack.documentName==="Actor"?system?.creature:system);
     let reason=ref && check(ref).reason;

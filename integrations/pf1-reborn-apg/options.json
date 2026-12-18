@@ -1,0 +1,424 @@
+[
+  {
+    "slug": "option-shadow-bloodline",
+    "type": "class",
+    "name": "Shadow",
+    "description": "Sorcerer bloodline for concealment, darkness and shadow magic. Use it instead of a standard bloodline; apply its class skill, spells, feat choices, arcana and power effects manually.",
+    "source": "https://aonprd.com/BloodlineDisplay.aspx?ItemName=Shadow",
+    "page": 140,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-sorcerer",
+      "pool": "sorcerer-bloodline",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--shadowstrike", "level": 1},
+        {"id": "pf1-reborn-apg--nighteye", "level": 3},
+        {"id": "pf1-reborn-apg--shadow-well", "level": 9},
+        {"id": "pf1-reborn-apg--enveloping-darkness", "level": 15},
+        {"id": "pf1-reborn-apg--shadow-master", "level": 20}
+      ]
+    }
+  },
+  {
+    "slug": "option-stormborn-bloodline",
+    "type": "class",
+    "name": "Stormborn",
+    "description": "Sorcerer bloodline for electricity, sound and weather. Use it instead of a standard bloodline; track the class skill, spells, feat choices, save DC changes, defenses and power effects by hand.",
+    "source": "https://aonprd.com/BloodlineDisplay.aspx?ItemName=Stormborn",
+    "page": 141,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-sorcerer",
+      "pool": "sorcerer-bloodline",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--thunderstaff", "level": 1},
+        {"id": "pf1-reborn-apg--stormchild", "level": 3},
+        {"id": "pf1-reborn-apg--thunderbolt", "level": 9},
+        {"id": "pf1-reborn-apg--ride-the-lightning", "level": 15},
+        {"id": "pf1-reborn-apg--storm-lord", "level": 20}
+      ]
+    }
+  },
+  {
+    "slug": "option-verdant-bloodline",
+    "type": "class",
+    "name": "Verdant",
+    "description": "Sorcerer bloodline for plant manipulation and plantlike defenses. Use it instead of a standard bloodline; apply class skill, spell and feat choices, arcana and power scaling manually.",
+    "source": "https://aonprd.com/BloodlineDisplay.aspx?ItemName=Verdant",
+    "page": 141,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-sorcerer",
+      "pool": "sorcerer-bloodline",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--tanglevine", "level": 1},
+        {"id": "pf1-reborn-apg--photosynthesis", "level": 3},
+        {"id": "pf1-reborn-apg--massmorph", "level": 9},
+        {"id": "pf1-reborn-apg--rooting", "level": 15},
+        {"id": "pf1-reborn-apg--shepherd-of-the-trees", "level": 20}
+      ]
+    }
+  },
+  {
+    "slug": "option-defense-subdomain",
+    "type": "class",
+    "name": "Defense",
+    "description": "Replaces Protection's Resistant Touch with a defensive aura and revises domain spells. Use the same domain slot; manually replace the power and spells and track aura duration and eligible allies.",
+    "source": "https://aonprd.com/DomainDisplay.aspx?ItemName=Protection#:~:text=Defense%20Subdomain",
+    "page": 89,
+    "tier": "L3",
+    "prerequisites": {
+      "manualNote": "Confirm deity eligibility and replace one Protection domain slot; do not count this as an additional domain."
+    },
+    "classOption": {
+      "classId": "class-cleric",
+      "pool": "cleric-protection-subdomain",
+      "levels": [1],
+      "grants": [{"id": "pf1-reborn-apg--deflection-aura", "level": 1}]
+    }
+  },
+  {
+    "slug": "option-exploration-subdomain",
+    "type": "class",
+    "name": "Exploration",
+    "description": "Replaces Travel's Agile Feet with a power for seeing through a contacted surface and revises domain spells. Use the same domain slot and manually track power uses, surface limits and replacement spells.",
+    "source": "https://aonprd.com/DomainDisplay.aspx?ItemName=Travel#:~:text=Exploration%20Subdomain",
+    "page": 90,
+    "tier": "L3",
+    "prerequisites": {
+      "manualNote": "Confirm deity eligibility and replace one Travel domain slot; do not count this as an additional domain."
+    },
+    "classOption": {
+      "classId": "class-cleric",
+      "pool": "cleric-travel-subdomain",
+      "levels": [1],
+      "grants": [{"id": "pf1-reborn-apg--door-sight", "level": 1}]
+    }
+  },
+  {
+    "slug": "option-purity-subdomain",
+    "type": "class",
+    "name": "Purity",
+    "description": "Replaces Protection's level-eight aura with a touch that offers new saves against ongoing effects. Use the same domain slot; manually replace the listed spells and resolve saves, effects and uses.",
+    "source": "https://aonprd.com/DomainDisplay.aspx?ItemName=Protection#:~:text=Purity%20Subdomain",
+    "page": 94,
+    "tier": "L3",
+    "prerequisites": {
+      "manualNote": "Confirm deity eligibility and replace one Protection domain slot; do not count this as an additional domain."
+    },
+    "classOption": {
+      "classId": "class-cleric",
+      "pool": "cleric-protection-subdomain",
+      "levels": [1],
+      "grants": [{"id": "pf1-reborn-apg--purifying-touch", "level": 8}]
+    }
+  },
+  {
+    "slug": "option-trade-subdomain",
+    "type": "class",
+    "name": "Trade",
+    "description": "Replaces Travel's Agile Feet with a limited bonus on social checks and revises domain spells. Use the same domain slot and track eligible checks, uses and spell substitutions manually.",
+    "source": "https://aonprd.com/DomainDisplay.aspx?ItemName=Travel#:~:text=Trade%20Subdomain",
+    "page": 97,
+    "tier": "L3",
+    "prerequisites": {
+      "manualNote": "Confirm deity eligibility and replace one Travel domain slot; do not count this as an additional domain."
+    },
+    "classOption": {
+      "classId": "class-cleric",
+      "pool": "cleric-travel-subdomain",
+      "levels": [1],
+      "grants": [{"id": "pf1-reborn-apg--silver-tongued-haggler", "level": 1}]
+    }
+  },
+  {
+    "slug": "option-lesser-beast-totem",
+    "type": "class",
+    "name": "Beast Totem, Lesser",
+    "description": "Adds two primary claw attacks during rage. Spend one normal rage-power pick; manually add attacks and account for size and interactions with existing natural attacks.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Totem#MainContent_DataList3_LabelName_10",
+    "page": 74,
+    "tier": "L3",
+    "prerequisites": {"manualNote": "Check the restriction against taking rage powers from more than one totem family."},
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--lesser-beast-totem", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-beast-totem",
+    "type": "class",
+    "name": "Beast Totem",
+    "description": "Adds scaling natural armor during rage after Lesser Beast Totem. Spend one normal rage-power pick; verify the totem chain and apply the bonus and stacking manually.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Totem#MainContent_DataList3_LabelName_8",
+    "page": 74,
+    "tier": "L3",
+    "prerequisites": {
+      "classLevel": {"barbarian": 6},
+      "features": ["pf1-reborn-apg--option-lesser-beast-totem"],
+      "manualNote": "Check the restriction against taking rage powers from more than one totem family."
+    },
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--beast-totem", "level": 6}]
+    }
+  },
+  {
+    "slug": "option-greater-beast-totem",
+    "type": "class",
+    "name": "Beast Totem, Greater",
+    "description": "Adds pounce during rage and upgrades the totem claws. Spend one normal rage-power pick; verify the totem chain and adjudicate charge actions and claw damage manually.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Totem#MainContent_DataList3_LabelName_9",
+    "page": 74,
+    "tier": "L3",
+    "prerequisites": {
+      "classLevel": {"barbarian": 10},
+      "features": ["pf1-reborn-apg--option-beast-totem"],
+      "manualNote": "Check the restriction against taking rage powers from more than one totem family."
+    },
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--greater-beast-totem", "level": 10}]
+    }
+  },
+  {
+    "slug": "option-come-and-get-me",
+    "type": "class",
+    "name": "Come and Get Me",
+    "description": "While raging, gives enemies an attack and damage advantage in exchange for attacks of opportunity before their blows land. Spend one normal rage-power pick; resolve timing, reach and remaining attacks of opportunity manually.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Misc#MainContent_DataList3_LabelName_5",
+    "page": 74,
+    "tier": "L3",
+    "prerequisites": {"classLevel": {"barbarian": 12}},
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--come-and-get-me", "level": 12}]
+    }
+  },
+  {
+    "slug": "option-knockdown",
+    "type": "class",
+    "name": "Knockdown",
+    "description": "Trades a melee attack for a trip that deals Strength-based damage on success. Spend one normal rage-power pick; manually check target eligibility and track its once-per-rage use.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Offensive#MainContent_DataList3_LabelName_39",
+    "page": 76,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--knockdown", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-reckless-abandon",
+    "type": "class",
+    "name": "Reckless Abandon",
+    "description": "Trades Armor Class for accuracy during rage, with both modifiers increasing at later barbarian ranks. Spend one normal rage-power pick; toggle and scale the modifiers manually.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Offensive#MainContent_DataList3_LabelName_55",
+    "page": 76,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--reckless-abandon", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-smasher",
+    "type": "class",
+    "name": "Smasher",
+    "description": "Lets an eligible object attack or sunder attempt bypass hardness. Spend one normal rage-power pick; announce use before the roll and track the once-per-rage limit manually.",
+    "source": "https://aonprd.com/BarbarianRagePowers.aspx?Type=Offensive#MainContent_DataList3_LabelName_60",
+    "page": 76,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-barbarian",
+      "pool": "barbarian-rage-power",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--smasher", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-canny-observer",
+    "type": "class",
+    "name": "Canny Observer",
+    "description": "Improves Perception for overhearing details and finding concealed objects. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and apply the bonus by hand.",
+    "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_12",
+    "page": 130,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-rogue",
+      "pool": "rogue-talent",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--canny-observer", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-fast-getaway",
+    "type": "class",
+    "name": "Fast Getaway",
+    "description": "Permits a limited withdrawal after a successful sneak attack or Sleight of Hand check. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and resolve movement by hand.",
+    "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_45",
+    "page": 130,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-rogue",
+      "pool": "rogue-talent",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--fast-getaway", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-follow-clues",
+    "type": "class",
+    "name": "Follow Clues",
+    "description": "Allows Perception to stand in for Survival when following tracks. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and substitute the skill manually.",
+    "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_54",
+    "page": 130,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-rogue",
+      "pool": "rogue-talent",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--follow-clues", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-powerful-sneak",
+    "type": "class",
+    "name": "Powerful Sneak",
+    "description": "Accepts an attack penalty on a full attack in return for a higher minimum on sneak attack dice. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and apply the dice and attack modifiers manually.",
+    "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataListTypes_LabelName_9",
+    "page": 131,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-rogue",
+      "pool": "rogue-talent",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--powerful-sneak", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-quick-disguise",
+    "type": "class",
+    "name": "Quick Disguise",
+    "description": "Shortens the time needed to assemble a disguise from available materials. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and adjudicate preparation time by hand.",
+    "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_95",
+    "page": 131,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-rogue",
+      "pool": "rogue-talent",
+      "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--quick-disguise", "level": 2}]
+    }
+  },
+  {
+    "slug": "option-deadly-sneak",
+    "type": "class",
+    "name": "Deadly Sneak",
+    "description": "Advanced talent that raises the sneak attack dice minimum when using Powerful Sneak. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice, verify the prerequisite and adjust the dice manually.",
+    "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList2_LabelName_2",
+    "page": 131,
+    "tier": "L3",
+    "prerequisites": {
+      "classLevel": {"rogue": 10},
+      "features": ["pf1-reborn-apg--option-powerful-sneak"]
+    },
+    "classOption": {
+      "classId": "class-rogue",
+      "pool": "rogue-talent",
+      "levels": [10, 12, 14, 16, 18, 20],
+      "grants": [{"id": "pf1-reborn-apg--deadly-sneak", "level": 10}]
+    }
+  },
+  {
+    "slug": "option-air-elemental-school",
+    "type": "class",
+    "name": "Air",
+    "description": "Elemental school offering flight benefits, an electrical flash and a cyclone. Use it instead of a standard school; manually handle Earth opposition, school slots, the spell list, scaling and power uses.",
+    "source": "https://aonprd.com/SchoolDisplay.aspx?ItemName=Air",
+    "page": 142,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-wizard",
+      "pool": "wizard-arcane-school",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--air-supremacy", "level": 1},
+        {"id": "pf1-reborn-apg--lightning-flash", "level": 1},
+        {"id": "pf1-reborn-apg--cyclone", "level": 8}
+      ]
+    }
+  },
+  {
+    "slug": "option-earth-elemental-school",
+    "type": "class",
+    "name": "Earth",
+    "description": "Elemental school offering resistance to forced movement, an acid cloud and passage through earth. Use it instead of a standard school; manually handle Air opposition, school slots, the spell list and power effects.",
+    "source": "https://aonprd.com/SchoolDisplay.aspx?ItemName=Earth",
+    "page": 142,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-wizard",
+      "pool": "wizard-arcane-school",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--earth-supremacy", "level": 1},
+        {"id": "pf1-reborn-apg--acid-cloud", "level": 1},
+        {"id": "pf1-reborn-apg--earth-glide", "level": 8}
+      ]
+    }
+  },
+  {
+    "slug": "option-fire-elemental-school",
+    "type": "class",
+    "name": "Fire",
+    "description": "Elemental school offering fire resistance, a line attack and the ability to move flames. Use it instead of a standard school; manually handle Water opposition, school slots, the spell list and power effects.",
+    "source": "https://aonprd.com/SchoolDisplay.aspx?ItemName=Fire",
+    "page": 142,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-wizard",
+      "pool": "wizard-arcane-school",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--fire-supremacy", "level": 1},
+        {"id": "pf1-reborn-apg--fire-jet", "level": 1},
+        {"id": "pf1-reborn-apg--dancing-flame", "level": 8}
+      ]
+    }
+  },
+  {
+    "slug": "option-water-elemental-school",
+    "type": "class",
+    "name": "Water",
+    "description": "Elemental school offering swimming benefits, a cold burst and a moving wave. Use it instead of a standard school; manually handle Fire opposition, school slots, the spell list and power effects.",
+    "source": "https://aonprd.com/SchoolDisplay.aspx?ItemName=Water",
+    "page": 143,
+    "tier": "L3",
+    "classOption": {
+      "classId": "class-wizard",
+      "pool": "wizard-arcane-school",
+      "levels": [1],
+      "grants": [
+        {"id": "pf1-reborn-apg--water-supremacy", "level": 1},
+        {"id": "pf1-reborn-apg--cold-blast", "level": 1},
+        {"id": "pf1-reborn-apg--wave", "level": 8}
+      ]
+    }
+  }
+]

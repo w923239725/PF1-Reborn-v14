@@ -1,0 +1,324 @@
+[
+  {
+    "slug": "archetype-invulnerable-rager",
+    "type": "class",
+    "name": "Invulnerable Rager",
+    "description": "Trades uncanny dodge, improved uncanny dodge, trap sense and standard damage reduction for earlier damage reduction and climate tolerance. Track reduction against lethal and nonlethal damage, climate choice and scaling energy resistance manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Barbarian%20Invulnerable%20Rager",
+    "page": 79,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-barbarian",
+      "replaces": ["uncannyDodge", "improvedUncannyDodge", "damageReduction", "trapSense"],
+      "grants": [
+        {"id": "pf1-reborn-apg--invulnerability", "level": 2},
+        {"id": "pf1-reborn-apg--extreme-endurance", "level": 3}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-mounted-fury",
+    "type": "class",
+    "name": "Mounted Fury",
+    "description": "Transfers the speed benefit to a ridden mount and exchanges uncanny dodge and its improvement for a mount companion. Base fast movement is suppressed; apply mount speed, eligibility and companion progression manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Barbarian%20Mounted%20Fury",
+    "page": 79,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-barbarian",
+      "replaces": ["fastMovement", "uncannyDodge", "improvedUncannyDodge"],
+      "grants": [
+        {"id": "pf1-reborn-apg--fast-rider", "level": 1},
+        {"id": "pf1-reborn-apg--bestial-mount", "level": 5}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-arcane-duelist",
+    "type": "class",
+    "name": "Arcane Duelist",
+    "description": "Trades lore features and selected performances for martial feats, weapon-enhancing performances and a bonded weapon. The shared performance pool is unchanged; apply effects, later bonus feats and armored casting by hand.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Bard%20Arcane%20Duelist",
+    "page": 80,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-bard",
+      "replaces": ["bardicKnowledge", "countersong", "versatilePerformance", "wellVersed", "lore-master", "suggestion", "jackOfAllTrades", "massSuggestion"],
+      "grants": [
+        {"id": "pf1-reborn-apg--duelist-arcane-strike", "level": 1},
+        {"id": "pf1-reborn-apg--rallying-cry", "level": 1},
+        {"id": "pf1-reborn-apg--duelist-bonus-feats", "level": 2},
+        {"id": "pf1-reborn-apg--duelist-arcane-bond", "level": 5},
+        {"id": "pf1-reborn-apg--bladethirst", "level": 6},
+        {"id": "pf1-reborn-apg--arcane-armor", "level": 10},
+        {"id": "pf1-reborn-apg--mass-bladethirst", "level": 18}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-sandman",
+    "type": "class",
+    "name": "Sandman",
+    "description": "Exchanges selected songs and lore features for spell theft, sleep effects and sneak attack. Keep the shared performance pool; resolve target eligibility, temporary spells known, skills and damage by hand.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Bard%20Sandman",
+    "page": 82,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-bard",
+      "replaces": ["bardicKnowledge", "inspireCourage", "versatilePerformance", "inspireCompetence", "lore-master", "suggestion", "inspireGreatness", "inspireHeroics", "massSuggestion", "deadlyPerformance"],
+      "grants": [
+        {"id": "pf1-reborn-apg--master-of-deception", "level": 1},
+        {"id": "pf1-reborn-apg--stealspell", "level": 1},
+        {"id": "pf1-reborn-apg--sneakspell", "level": 2},
+        {"id": "pf1-reborn-apg--sandman-trap-sense", "level": 3},
+        {"id": "pf1-reborn-apg--sandman-sneak-attack", "level": 5},
+        {"id": "pf1-reborn-apg--slumber-song", "level": 6},
+        {"id": "pf1-reborn-apg--dramatic-subtext", "level": 9},
+        {"id": "pf1-reborn-apg--greater-stealspell", "level": 15},
+        {"id": "pf1-reborn-apg--mass-slumber-song", "level": 18},
+        {"id": "pf1-reborn-apg--spell-catching", "level": 20}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-blight-druid",
+    "type": "class",
+    "name": "Blight Druid",
+    "description": "Replaces the animal companion route with a familiar or eligible domain and trades several nature features for vermin empathy and blight-related powers. Manually choose the bond and resolve saves, effects and uses.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Druid%20Blight%20Druid",
+    "page": 98,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-druid",
+      "replaces": ["animal", "natureBond", "wildEmpathy", "tracklessStep", "resistLure", "venomImmunity", "thousandFaces"],
+      "grants": [
+        {"id": "pf1-reborn-apg--blight-nature-bond", "level": 1},
+        {"id": "pf1-reborn-apg--vermin-empathy", "level": 1},
+        {"id": "pf1-reborn-apg--miasma", "level": 5},
+        {"id": "pf1-reborn-apg--blightblooded", "level": 9},
+        {"id": "pf1-reborn-apg--plaguebearer", "level": 13}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-archer",
+    "type": "class",
+    "name": "Archer",
+    "description": "Trade bravery and armor and weapon training for bow techniques. Choose a bow for weapon mastery. Record trick shots, range, attack and damage adjustments, reactions, volley and ranged defenses manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Fighter%20Archer",
+    "page": 104,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-fighter",
+      "replaces": ["bravery", "armorTraining", "weaponTraining", "armorMastery"],
+      "grants": [
+        {"id": "pf1-reborn-apg--hawkeye", "level": 2},
+        {"id": "pf1-reborn-apg--trick-shot", "level": 3},
+        {"id": "pf1-reborn-apg--expert-archer", "level": 5},
+        {"id": "pf1-reborn-apg--safe-shot", "level": 9},
+        {"id": "pf1-reborn-apg--evasive-archer", "level": 13},
+        {"id": "pf1-reborn-apg--volley", "level": 17},
+        {"id": "pf1-reborn-apg--ranged-defense", "level": 19}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-two-handed-fighter",
+    "type": "class",
+    "name": "Two-Handed Fighter",
+    "description": "Exchanges bravery and armor training and mastery for techniques with two-handed melee weapons, which also limit weapon training. Replacement keys mark conflicts only; manually apply training, damage, maneuvers and action costs. Bonus feats are unchanged.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Fighter%20Two-Handed%20Fighter",
+    "page": 108,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-fighter",
+      "replaces": ["bravery", "armorTraining", "weaponTraining", "armorMastery"],
+      "grants": [
+        {"id": "pf1-reborn-apg--shattering-strike", "level": 2},
+        {"id": "pf1-reborn-apg--overhand-chop", "level": 3},
+        {"id": "pf1-reborn-apg--two-handed-weapon-training", "level": 5},
+        {"id": "pf1-reborn-apg--backswing", "level": 7},
+        {"id": "pf1-reborn-apg--piledriver", "level": 11},
+        {"id": "pf1-reborn-apg--greater-power-attack", "level": 15},
+        {"id": "pf1-reborn-apg--devastating-blow", "level": 19}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-weapon-master",
+    "type": "class",
+    "name": "Weapon Master",
+    "description": "Trades bravery, armor training and mastery, and ordinary weapon training for progression with one chosen weapon. Replacement keys mark conflicts only; pick the weapon and track attack bonuses and technique uses manually. Bonus feats are unchanged.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Fighter%20Weapon%20Master",
+    "page": 109,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-fighter",
+      "replaces": ["bravery", "armorTraining", "weaponTraining", "armorMastery"],
+      "grants": [
+        {"id": "pf1-reborn-apg--weapon-guard", "level": 2},
+        {"id": "pf1-reborn-apg--chosen-weapon-training", "level": 3},
+        {"id": "pf1-reborn-apg--reliable-strike", "level": 5},
+        {"id": "pf1-reborn-apg--mirror-move", "level": 9},
+        {"id": "pf1-reborn-apg--deadly-critical", "level": 13},
+        {"id": "pf1-reborn-apg--critical-specialist", "level": 17},
+        {"id": "pf1-reborn-apg--unstoppable-strike", "level": 19}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-weapon-adept",
+    "type": "class",
+    "name": "Weapon Adept",
+    "description": "Trades Stunning Fist and early evasion for weapon techniques, regains ordinary evasion in the improved evasion slot, and gains new late-level benefits. The base Stunning Fist pool is removed; track feat upgrades, evasion and other effects manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Monk%20Weapon%20Adept",
+    "page": 114,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-monk",
+      "replaces": ["stunningFist", "evasion", "improvedEvasion", "timelessBody", "perfectSelf"],
+      "grants": [
+        {"id": "pf1-reborn-apg--adept-perfect-strike", "level": 1},
+        {"id": "pf1-reborn-apg--way-of-the-weapon-master", "level": 2},
+        {"id": "pf1-reborn-apg--adept-evasion", "level": 9},
+        {"id": "pf1-reborn-apg--uncanny-initiative", "level": 17},
+        {"id": "pf1-reborn-apg--pure-power", "level": 20}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-zen-archer",
+    "type": "class",
+    "name": "Zen Archer",
+    "description": "Limits flurry to bows and trades Stunning Fist and several monk defenses for archery feats and techniques. The base Stunning Fist pool is removed; adjudicate bow proficiency, feat selection, attack math and additional ki uses by hand.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Monk%20Zen%20Archer",
+    "page": 115,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-monk",
+      "replaces": ["flurryOfBlows", "bonusFeat", "stunningFist", "evasion", "maneuverTraining", "stillMind", "purityOfBody", "improvedEvasion", "diamondBody", "tongueOfTheSunAndMoon"],
+      "grants": [
+        {"id": "pf1-reborn-apg--bow-flurry", "level": 1},
+        {"id": "pf1-reborn-apg--zen-perfect-strike", "level": 1},
+        {"id": "pf1-reborn-apg--zen-bonus-feats", "level": 1},
+        {"id": "pf1-reborn-apg--way-of-the-bow", "level": 2},
+        {"id": "pf1-reborn-apg--zen-archery", "level": 3},
+        {"id": "pf1-reborn-apg--point-blank-master", "level": 3},
+        {"id": "pf1-reborn-apg--zen-ki-range", "level": 4},
+        {"id": "pf1-reborn-apg--ki-arrows", "level": 5},
+        {"id": "pf1-reborn-apg--reflexive-shot", "level": 9},
+        {"id": "pf1-reborn-apg--trick-shot", "level": 11},
+        {"id": "pf1-reborn-apg--ki-focus-bow", "level": 17}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-divine-defender",
+    "type": "class",
+    "name": "Divine Defender",
+    "description": "Spends lay on hands on group protection instead of gaining mercies and bonds with armor rather than a weapon or mount. Track armor enhancements, the bond allowance and scaling protection effects manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Paladin%20Divine%20Defender",
+    "page": 116,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-paladin",
+      "replaces": ["mercy", "divineBond"],
+      "grants": [
+        {"id": "pf1-reborn-apg--shared-defense", "level": 3},
+        {"id": "pf1-reborn-apg--armor-bond", "level": 5}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-hospitaler",
+    "type": "class",
+    "name": "Hospitaler",
+    "description": "Separates channeling from lay on hands, slows smite progression and replaces the aura of justice with a healing aura. The standard smite counter is disabled; track the revised smite and channel allowances, effective channel level and aura manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Paladin%20Hospitaler",
+    "page": 116,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-paladin",
+      "replaces": ["smiteEvil", "channelPositiveEnergy", "auraOfJustice"],
+      "grants": [
+        {"id": "pf1-reborn-apg--hospitaler-smite", "level": 1},
+        {"id": "channelEnergy", "level": 4},
+        {"id": "pf1-reborn-apg--aura-of-healing", "level": 11}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-guide",
+    "type": "class",
+    "name": "Guide",
+    "description": "Focuses on an individual enemy, shares terrain knowledge instead of choosing a hunter's bond, and trades evasion and quarry for luck and bursts of effort. Manually track targets, uses, allied terrain benefits and interactions with the capstone.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Ranger%20Guide",
+    "page": 125,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-ranger",
+      "replaces": ["favoredEnemy", "hunter", "allies", "evasion", "quarry", "improvedEvasion", "improvedQuarry"],
+      "grants": [
+        {"id": "pf1-reborn-apg--rangers-focus", "level": 1},
+        {"id": "pf1-reborn-apg--terrain-bond", "level": 4},
+        {"id": "pf1-reborn-apg--rangers-luck", "level": 9},
+        {"id": "pf1-reborn-apg--inspired-moment", "level": 11},
+        {"id": "pf1-reborn-apg--improved-rangers-luck", "level": 16}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-urban-ranger",
+    "type": "class",
+    "name": "Urban Ranger",
+    "description": "Swaps favored terrain, Endurance, woodland stride and later concealment abilities for community-based tracking, mobility and stealth. Apply changed class skills, trapfinding and the local limits of these benefits manually.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Ranger%20Urban%20Ranger",
+    "page": 130,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-ranger",
+      "replaces": ["favoredTerrain", "endurance", "woodlandStride", "camouflage", "hideInPlainSight"],
+      "grants": [
+        {"id": "pf1-reborn-apg--favored-community", "level": 3},
+        {"id": "pf1-reborn-apg--urban-trapfinding", "level": 3},
+        {"id": "pf1-reborn-apg--push-through", "level": 7},
+        {"id": "pf1-reborn-apg--blend-in", "level": 12},
+        {"id": "pf1-reborn-apg--invisibility-trick", "level": 17}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-acrobat",
+    "type": "class",
+    "name": "Acrobat",
+    "description": "Trades trapfinding and trap sense for improved movement skills and limited rerolls. Replacement keys mark conflicts only; adjudicate the removed trap benefits, armor restrictions and reroll use by hand.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Rogue%20Acrobat",
+    "page": 132,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-rogue",
+      "replaces": ["trapfinding", "trapSense"],
+      "grants": [
+        {"id": "pf1-reborn-apg--expert-acrobat", "level": 1},
+        {"id": "pf1-reborn-apg--second-chance", "level": 3}
+      ]
+    }
+  },
+  {
+    "slug": "archetype-scout",
+    "type": "class",
+    "name": "Scout",
+    "description": "Trades uncanny dodge and its improvement for sneak attack opportunities after charging or moving. Replacement keys mark conflicts only; manually check the action, distance, first-attack limit and immunity.",
+    "source": "https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Rogue%20Scout",
+    "page": 134,
+    "tier": "L3",
+    "archetype": {
+      "classId": "class-rogue",
+      "replaces": ["uncannyDodge", "improvedUncannyDodge"],
+      "grants": [
+        {"id": "pf1-reborn-apg--scouts-charge", "level": 4},
+        {"id": "pf1-reborn-apg--skirmisher", "level": 8}
+      ]
+    }
+  }
+]

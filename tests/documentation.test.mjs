@@ -83,8 +83,9 @@ it("keeps the candidate changelog and import/export versions aligned", () => {
   const json = path => JSON.parse(readFileSync(path, "utf8"));
   const {version} = json("package.json");
   const system = json("public/system.json");
-  expect(system.changelog).toBe(`RELEASE_NOTES_v${version}.md`);
-  expect(readdirSync(".").filter(file => /^RELEASE_NOTES_v.*\.md$/.test(file))).toEqual([system.changelog]);
+  expect(system.changelog).toBe(`docs/releases/RELEASE_NOTES_v${version}.md`);
+  expect(existsSync(system.changelog)).toBe(true);
+  expect(readdirSync(".").filter(file => /^RELEASE_NOTES_v.*\.md$/.test(file))).toEqual(["RELEASE_NOTES_v1.5.0.md"]);
   for (const manifest of [system, json("exporter/module.json")]) {
     expect(manifest.version).toBe(version);
     expect(manifest.download).toContain(`/v${version}/`);

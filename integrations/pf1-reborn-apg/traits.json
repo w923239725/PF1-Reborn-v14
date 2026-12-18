@@ -1,0 +1,110 @@
+[
+  {
+    "slug": "trait-animal-friend",
+    "type": "trait",
+    "name": "Animal Friend",
+    "description": "Race trait (gnome). Handle Animal becomes a class skill. Gain a +1 trait bonus on Will saves if a Tiny or larger animal that is at least indifferent toward you is within 30 feet. GM checks proximity and attitude.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Animal%20Friend",
+    "page": 331,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-elven-reflexes",
+    "type": "trait",
+    "name": "Elven Reflexes",
+    "description": "Race trait (half-elf). Add a +2 trait bonus to initiative.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Elven%20Reflexes",
+    "page": 331,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-failed-apprentice",
+    "type": "trait",
+    "name": "Failed Apprentice",
+    "description": "Race trait (half-elf). Add a +1 trait bonus to saving throws against arcane spells.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Failed%20Apprentice",
+    "page": 331,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-scholar-of-ruins",
+    "type": "trait",
+    "name": "Scholar of Ruins",
+    "description": "Race trait (human). Gain a +1 trait bonus on both Knowledge (geography) and Knowledge (dungeoneering) checks. Choose one of those as a class skill.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Scholar%20of%20Ruins",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-tunnel-fighter",
+    "type": "trait",
+    "name": "Tunnel Fighter",
+    "description": "Race trait (dwarf). Underground, gain a +2 trait bonus to initiative and a +1 trait bonus to weapon damage on critical hits. The latter is multiplied on the critical. GM adjudicates the underground condition.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Tunnel%20Fighter",
+    "page": 331,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-well-informed",
+    "type": "trait",
+    "name": "Well-Informed",
+    "description": "Race trait (halfling). Gain a +1 trait bonus on Knowledge (local) checks and on Diplomacy checks to gather information. Choose either skill as a class skill.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Well-Informed",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-desert-child",
+    "type": "trait",
+    "name": "Desert Child",
+    "description": "Region trait (desert). Gain a +4 trait bonus on saves against environmental heat and a +1 trait bonus on saves against fire effects.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Desert%20Child",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-highlander",
+    "type": "trait",
+    "name": "Highlander",
+    "description": "Region trait (hills or mountains). Stealth becomes a class skill and gains a +1 trait bonus, rising to +2 in hilly or rocky terrain.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Highlander",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-militia-veteran",
+    "type": "trait",
+    "name": "Militia Veteran",
+    "description": "Region trait (town or village). Choose Profession (soldier), Ride, or Survival. The chosen skill becomes a class skill and gains a +1 trait bonus.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Militia%20Veteran",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-river-rat",
+    "type": "trait",
+    "name": "River Rat",
+    "description": "Region trait (marsh or river). Gain a +1 trait bonus on Swim checks and dagger damage rolls. Swim becomes a class skill.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=River%20Rat",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-savanna-child",
+    "type": "trait",
+    "name": "Savanna Child",
+    "description": "Region trait (plains). Choose Handle Animal, Knowledge (nature), or Ride. The chosen skill becomes a class skill and gains a +1 trait bonus.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Savanna%20Child",
+    "page": 332,
+    "tier": "L3"
+  },
+  {
+    "slug": "trait-vagabond-child",
+    "type": "trait",
+    "name": "Vagabond Child",
+    "description": "Region trait (urban). Choose Disable Device, Escape Artist, or Sleight of Hand. The chosen skill becomes a class skill and gains a +1 trait bonus.",
+    "source": "https://aonprd.com/TraitDisplay.aspx?ItemName=Vagabond%20Child",
+    "page": 332,
+    "tier": "L3"
+  }
+]

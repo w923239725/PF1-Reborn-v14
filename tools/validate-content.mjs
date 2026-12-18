@@ -2,6 +2,7 @@ import { runnerImport } from "vite";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
+import { contentIcon } from "./content-icons.mjs";
 
 // https://aonprd.com/SourceDisplay.aspx?FixedSource=PRPG%20Core%20Rulebook
 // Independently read all 176 detail headings, counting Combat/Critical as Combat.
@@ -141,7 +142,7 @@ export async function validated(file) {
   checkCore(rows);
   checkEquipment(rows);
   checkSpells(rows,content.spellDefinitions);
-  return rows.map(content.packItem);
+  return rows.map(row=>({...content.packItem(row),img:contentIcon({type:row.type,name:row.en.name,subtype:row.subtype})}));
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const items=await validated(process.argv[2]);

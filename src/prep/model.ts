@@ -23,7 +23,7 @@ export type Draft=z.infer<typeof config>;
 export type Candidate={uuid:string;name:string;cr:number|null;tags:string[]};
 export type Choice={id:string;name:string};
 export type Presets={party:string[];rows:{id:string;name:string;draft:Draft}[]};
-export type Menu={scenes:(Choice & {folder:string})[];folders:Choice[];playlists:Choice[];
+export type Menu={scenes:(Choice & {folder:string;backdrop?:boolean})[];folders:Choice[];playlists:Choice[];
   pcs:(Choice & {level:number|null})[];npcs:Candidate[];presets:Presets};
 export type Preview={draft:Draft;roster:{uuid:string;count:number}[];apl:number|null;xp:number|null;
   cr:number|null;exact:boolean;difficulty:string;budget:number;treasure:Treasure;warnings:string[];proof:string};

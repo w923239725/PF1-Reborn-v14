@@ -22,6 +22,7 @@ import { extensionId } from "../governance/sources";
 import { approval, itemRefs, restricted } from "../governance/changes";
 import { sealedLocaleItem } from "../content/actor-locale";
 import { publicLocaleText } from "../content/locale";
+import { builtinIcon } from "../content/art";
 
 type Item = foundry.documents.Item & {documentName:string; uuid:string};
 type Data = Record<string, unknown>;
@@ -311,7 +312,8 @@ async function apply(a:Actor,p:Source,item:Item,initial:Template,intent:DropInte
     let added:string|undefined;
     if (!found && intent.mode!=="book") {
       const sort=t.type==="trait"?Math.max(0,...[...a.items].filter(i=>i.type==="trait").map(i=>i.sort??0))+1:undefined;
-      const [saved] = await a.createEmbeddedDocuments("Item",[{name:t.name,type:t.type,system:t.system,...(sort && {sort}),
+      const img=builtinIcon(item.img);
+      const [saved] = await a.createEmbeddedDocuments("Item",[{name:t.name,type:t.type,system:t.system,...(img && {img}),...(sort && {sort}),
         flags:{[scope]:{[sourceFlag]:p.uuid}}}],options);
       if (!saved || a.items.get(saved.id)!==saved || saved.getFlag(scope,sourceFlag)!==p.uuid) throw new LabError("Uncertain");
       added=saved.id;
