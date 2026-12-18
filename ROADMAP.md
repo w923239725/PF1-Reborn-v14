@@ -2,7 +2,7 @@
 
 **v1.5.0 全规则基准版已正式发布，现进入 v1.5+ 按书增量扩展阶段。** 首批 P18A 提供独立《进阶玩家指南》模块、内置图标映射和遭遇底图。阶段验收记录不等同于新版本发布决定。
 
-[中文首页](README.md) · [English](README.en.md) · [v1.5.3 扩展说明](docs/releases/RELEASE_NOTES_v1.5.3.md) · [功能索引](docs/FEATURE_INDEX.md) · [审查台账](docs/review-ledger.md) · [阶段档案](docs/archive/) · [历版说明](docs/releases/)
+[中文首页](README.md) · [English](README.en.md) · [v1.5.4 扩展说明](docs/releases/RELEASE_NOTES_v1.5.4.md) · [功能索引](docs/FEATURE_INDEX.md) · [审查台账](docs/review-ledger.md) · [阶段档案](docs/archive/) · [历版说明](docs/releases/)
 
 ## 当前基线
 

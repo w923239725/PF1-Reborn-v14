@@ -3,6 +3,7 @@ import {registerContentPack} from "../src/governance/registry";
 import {searchCatalog} from "../src/content/search";
 import {registerArtMap,lookupArt,initPanels,registerPanel} from "../src/sdk/display";
 import {classEntries,currentEntry,extension,listed,sourceOf} from "../src/governance/registry";
+import {initGuards} from "../src/governance/guards";
 import {restricted,spellRefs} from "../src/governance/changes";
 import {corePack} from "../src/governance/sources";
 import {qualification,schedule} from "../src/economy/crafting";
@@ -218,6 +219,45 @@ it.each([true,false])("P18A-R2 keeps class option requirements under a live pres
   expect(classEntries("barbarian",1)).toHaveLength(1);
   expect(requirement(contentId,f).missing).toEqual(["STR 17 (now 14)"]);
 });
+
+it("P18A-R3 invalidates detached display views even with the same pack and document still visible",()=>{
+  const contentId="base--path";
+  const owner=install("base",[{contentId,name:"Path",archetype:{classId:"class-barbarian",replaces:["fastMovement"]},
+    prerequisites:{level:1}}]);
+  const display=install("display",[{contentId,name:"Label"}],{priority:4,replacesPacks:["base"]});
+  const view=extension(contentId);
+  expect(currentEntry(view,decision())).toBe(true);
+  display.dispose();
+  expect(currentEntry(view,decision())).toBe(false);
+  const remaining=extension(contentId);
+  owner.dispose();
+  expect(currentEntry(view,decision())).toBe(false);
+  expect(currentEntry(remaining,decision())).toBe(false);
+  expect(display.pack.visible && owner.pack.visible).toBe(true);
+});
+
+it.each([true,false])("P18A-R3 inherits only accessible feat prerequisites when omitted (overlay first: %s)",first=>{
+  const contentId="base--training",f=facts(hero,derive(hero));
+  const base=()=>install("base",[{contentId,name:"Training",prerequisites:{level:7}}]);
+  const label=()=>install("display",[{contentId,name:"New training"}],{priority:5,replacesPacks:["base"]});
+  const [owner,display]=first?[label(),base()].reverse():[base(),label()];
+  const missing=()=>requirement(contentId,f).missing;
+  expect(title(contentId)).toBe("New training");
+  expect(missing()).toEqual(["Level 7 (now 0)"]);
+  owner.pack.visible=false;
+  expect(missing()).toEqual([]);
+  owner.pack.visible=true;
+  policy.disabledPacks=["base"];
+  expect(missing()).toEqual([]);
+  policy.disabledPacks=[];
+  const explicit=install("explicit",[{contentId,name:"New rule",prerequisites:{level:3}}],{priority:10,replacesPacks:["base"]});
+  expect(missing()).toEqual(["Level 3 (now 0)"]);
+  explicit.dispose();
+  expect(missing()).toEqual(["Level 7 (now 0)"]);
+  display.dispose();
+  expect(title(contentId)).toBe("Training");
+  expect(missing()).toEqual(["Level 7 (now 0)"]);
+});
 it("uses the active override in P13 without changing core feat requirements after unload",()=>{
   const row={type:"feat",contentId:"powerAttack",name:"Alternate",prerequisites:{level:8}};
   const f=facts(hero,derive(hero));
@@ -247,6 +287,51 @@ it.each([true,false])("refreshes extension spell choices and direct lookups toge
 
 const pulse={type:"spell",name:"Pulse",contentId:"base--pulse",bindings:[{book:"bard",level:1}]};
 const overlayTerms={priority:5,replacesPacks:["base"]};
+it("P18A-R3 does not shadow a usable namesake while a third pack's spell definition is pending",()=>{
+  const other={...pulse,contentId:"other--pulse"};
+  const base=install("base",[pulse]);
+  const overlay=install("display",[other],{priority:5,replacesPacks:["base","other"]});
+  const available=()=>liveSpells().filter(s=>s.name==="Pulse").map(s=>s.id);
+  const visible=()=>listed(base.pack.collection,base.entries[0].docId,base.entries[0]);
+  expect(available()).toEqual([pulse.contentId]);
+  expect(visible()).toBe(true);
+  const owner=install("other",[{...other,action:"immediate"}]);
+  expect(available()).toEqual([other.contentId]);
+  expect(visible()).toBe(false);
+  owner.dispose();
+  expect(available()).toEqual([pulse.contentId]);
+  expect(visible()).toBe(true);
+  install("other",[{...other,action:"swift"}]);
+  expect(available()).toEqual([other.contentId]);
+  expect(byDoc.get(overlay.entries[0].docId).rule.action).toBe("swift");
+  policy.disabledPacks=["display"];
+  expect(available().sort()).toEqual([pulse.contentId,other.contentId]);
+  policy.disabledPacks=[];
+  expect(available()).toEqual([other.contentId]);
+  overlay.dispose();
+  expect(visible()).toBe(true);
+});
+
+it.each([
+  ["non-spell type",{contentId:pulse.contentId,name:"Owner feat"},pulse],
+  ["spell type",pulse,{contentId:pulse.contentId,name:"Early feat"}],
+  ["bindings",pulse,{...pulse,bindings:[{book:"bard",level:2}]}]
+])("P18A-R3 removes only an early overlay with conflicting %s after owner validation",(_,row,bad)=>{
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const overlay=install("display",[bad,{slug:"extra",name:"Other entry"}],overlayTerms);
+  expect(()=>install("base",[row,{slug:"bad",name:"Invalid",prerequisites:{features:["base--absent"]}}])).toThrow();
+  expect(extension("display--extra")).toBeDefined();
+  const owner=install("base",[row]);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(extension("display--extra")).toBeUndefined();
+  expect(extension(pulse.contentId)).toMatchObject({sourcePack:"base",docId:owner.entries[0].docId});
+  expect(byDoc.has(overlay.entries[0].docId)).toBe(false);
+  expect(byId.has(pulse.contentId)).toBe(row.type==="spell");
+  if (row.type==="spell") expect(byId.get(pulse.contentId).bindings).toEqual(row.bindings);
+  overlay.dispose();
+  expect(title(pulse.contentId)).toBe(row.name);
+  expect(()=>install("late",[bad],overlayTerms)).toThrow();
+});
 it.each([true,false])("P18A-R2 inherits nonstandard actions in both spell indexes (overlay first: %s)",first=>{
   const owner=()=>install("base",[{...pulse,action:"immediate"}]);
   const overlay=()=>install("display",[{...pulse,name:"New pulse"}],overlayTerms);
@@ -439,10 +524,7 @@ it("P16BR1 rejects a specialization granting itself",()=>{
   expect(()=>install("paths",[{slug:"alt",name:"Alt",classOption:{classId:"class-fighter",pool:"test",levels:[1],
     grants:[{level:1,id:"paths--alt"}]}}])).toThrow();
 });
-it("P16BR1 counts filtered options and only removes a fighter bonus field after accepting the path",async()=>{
-  const classId="class-fighter";
-  install("paths",[{slug:"one",name:"First",archetype:{classId,replaces:["armorTraining"]}},
-    {slug:"two",name:"Second",archetype:{classId,replaces:["armorTraining","bonusFeat"]}}]);
+function wizardFields() {
   const changes=[],node=()=>({dataset:{},value:"",replaceChildren(...nodes){this.children=nodes;}});
   const label={append:el=>{el.parentElement=label;}};
   const bonus={name:"feat2",value:"dodge",parentElement:label,remove(){this.parentElement=null;}};
@@ -451,6 +533,83 @@ it("P16BR1 counts filtered options and only removes a fighter bonus field after 
     "[data-class-prev]":node(),"[data-class-next]":node(),"[data-class-count]":node(),
     "[name=specializations]":{value:"",dispatchEvent:()=>changes.forEach(fn=>fn())}};
   const root={ownerDocument:{createElement:node},querySelector:s=>fields[s.replaceAll('"',"")],addEventListener:(_,fn)=>changes.push(fn)};
+  return {root,fields,bonus,label};
+}
+
+it("P18A-R3 searches both displayed names during an upgrade and saves only the guarded owner selection",async()=>{
+  const contentId="paths--path",classId="class-barbarian";
+  const owner=install("paths",[{contentId,name:"Old path",classOption:{classId,pool:"way",levels:[2]},
+    prerequisites:{level:2}}]);
+  const original=classEntries("barbarian",2)[0];
+  const display=install("display",[{contentId,name:"River Path",cn:label("河谷之路")}],{priority:5,replacesPacks:["paths"]});
+  const read=()=>classEntries("barbarian",2)[0],view=read();
+  expect(view.en).toEqual(label("River Path"));
+  expect(view.cn).toEqual(label("河谷之路"));
+  expect(Object.isFrozen(view)).toBe(true);
+  expect(read()).toBe(view);
+  expect(view.docId).toBe(owner.entries[0].docId);
+  expect(view.prerequisites).toBe(original.prerequisites);
+  expect(selection(view)).toEqual(selection(original));
+  expect(currentEntry(view,decision())).toBe(true);
+  const {fields,root}=wizardFields();
+  const handlers={};
+  vi.stubGlobal("Hooks",{on:(k,fn)=>{handlers[k]=fn;}});
+  vi.stubGlobal("ui",{notifications:{warn:vi.fn()}});
+  initGuards();
+  const input=vi.fn().mockResolvedValueOnce({job:"barbarian"})
+    .mockImplementationOnce(({render})=>{
+      render(null,{element:root});
+      const query=fields["[data-class-query]"],list=fields["[data-class-options]"];
+      for (const term of ["river","河谷"]) {
+        query.value=term;query.oninput();
+        expect(list.children).toHaveLength(1);
+        expect(list.children[0].textContent).toContain("River Path");
+        expect(list.children[0].title).toContain("River Path summary");
+      }
+      list.children[0].onclick();
+      return {die:7,specializations:fields["[name=specializations]"].value};
+    });
+  const initial={build:planLevel(hero,level),hp:{value:13,max:13},magic:{},spellSlots:{},wallet:{gp:0,sp:0,pp:0,cp:0}};
+  const actor={id:"pc",uuid:"Actor.pc",name:"Hero",type:"character",isOwner:true,items:[],system:structuredClone(initial),
+    getFlag:()=>undefined,toObject(){return {system:structuredClone(this.system)};}};
+  game.actors.push(actor);
+  const guard=steps=>handlers.preUpdateActor({...actor,toObject:()=>({system:initial})},
+    {"system.build.steps":steps},{},game.user.id);
+  actor.update=vi.fn(async patch=>{
+    const steps=patch["system.build.steps"];
+    expect(guard(steps)).toBeUndefined();
+    actor.system.build.steps=steps;
+    actor.system.hp.value=patch["system.hp.value"];
+    return actor;
+  });
+  vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s,flattenObject:v=>v,
+    expandObject:v=>({system:{build:{steps:v["system.build.steps"]}}}),
+    mergeObject:(a,b)=>({system:{...a.system,build:{...a.system.build,...b.system.build}}})},
+    applications:{api:{DialogV2:{input,confirm:async()=>true}}}});
+  await wizard(actor);
+  expect(actor.update).toHaveBeenCalledOnce();
+  const saved=actor.system.build.steps;
+  expect(saved[1].specializations).toEqual([selection(original)]);
+  const forged=structuredClone(saved);
+  forged[1].specializations[0].sourcePack="display";
+  vi.spyOn(console,"warn").mockImplementation(()=>{});
+  expect(guard(forged)).toBe(false);
+  display.pack.visible=false;
+  expect(read()).toBe(original);
+  expect(currentEntry(view,decision())).toBe(false);
+  display.pack.visible=true;
+  expect(read()).toBe(view);
+  display.dispose();
+  expect(read()).toBe(original);
+  expect(currentEntry(view,decision())).toBe(false);
+  expect(guard(saved)).toBeUndefined();
+});
+
+it("P16BR1 counts filtered options and only removes a fighter bonus field after accepting the path",async()=>{
+  const classId="class-fighter";
+  install("paths",[{slug:"one",name:"First",archetype:{classId,replaces:["armorTraining"]}},
+    {slug:"two",name:"Second",archetype:{classId,replaces:["armorTraining","bonusFeat"]}}]);
+  const {fields,root,bonus,label}=wizardFields();
   const input=vi.fn().mockResolvedValueOnce({...hero.scores,name:"Test",race:"human",flexible:"str",job:"fighter"})
     .mockImplementationOnce(({render})=>{render(null,{element:root});return null;});
   vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s},applications:{api:{DialogV2:{input}}}});

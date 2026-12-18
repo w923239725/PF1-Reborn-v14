@@ -36,6 +36,7 @@ const managedCollections=new WeakSet<LabPack>();
 const classesById=new Map<string,Set<Extension>>();
 const classSpec=(row:Extension)=>!!(row.archetype || row.classOption);
 const displayOrigins=new WeakMap<Extension,Extension>();
+const classViews=new WeakMap<Extension,WeakMap<Extension,Extension>>();
 const shadows=new Map<string,Extension[]>();
 const nameKey=(row:{type:string;en:{name:string}})=>`${row.type}:${normalize(row.en.name)}`;
 const coreSpells=new Map(catalog.filter(e=>e.type==="spell").map(e=>[nameKey(e),e.contentId]));
@@ -87,7 +88,9 @@ export function extension(id:string) {
   const check=decision(),display=selectedEntry(id,check);
   if (!display || classSpec(display)) return display;
   // A label-only override must not erase the prerequisites seen by P13.
-  const owner=rows.find(r=>classSpec(r) && readable(r,game.user) && !check(r).reason);
+  const ownerId=extensionId(id);
+  const owner=rows.find(r=>(classSpec(r) || display.prerequisites===undefined && r.sourcePack===ownerId) &&
+    readable(r,game.user) && !check(r).reason);
   if (!owner || owner.prerequisites===display.prerequisites) return display;
   const view=Object.freeze({...display,prerequisites:owner.prerequisites});
   displayOrigins.set(view,display);
@@ -103,8 +106,16 @@ export function selectedEntry(id:string,check:Check,user=game.user,eligible?:Eli
     (!core || r.priority>0 || !!check(core).reason));
 }
 export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user,eligible?:Eligibility) {
-  if ("pack" in row) row=displayOrigins.get(row)??row;
-  if ("pack" in row && (!readable(row,user) || eligible && !eligible(row))) return false;
+  if ("pack" in row) {
+    const origin=displayOrigins.get(row);
+    if (origin && classSpec(origin)) {
+      const display=selectedEntry(row.contentId,check,user);
+      if (!display || classViews.get(origin)?.get(display)!==row || check(origin).reason) return false;
+      eligible??=classSpec;
+    }
+    row=origin??row;
+    if (!registered.get(row.contentId)?.includes(row) || !readable(row,user) || eligible && !eligible(row)) return false;
+  }
   const group=registered.get(row.contentId);
   if (group && (group.length>1 || catalogById.has(row.contentId))) {
     const fallback=catalogById.get(row.contentId)??group.find(r=>extensionId(row.contentId)===r.sourcePack);
@@ -115,6 +126,7 @@ export function currentEntry(row:Extension|typeof catalog[number],check:Check,us
   if (!shadows.size || row.type==="spell" && catalogById.has(row.contentId)) return true;
   const priority="priority" in row?row.priority:0;
   return !shadows.get(nameKey(row))?.some(other=>other.priority>priority &&
+    !(other.type==="spell" && !byDoc.has(other.docId)) &&
     other.replacesPacks.includes(row.sourcePack) && readable(other,user) && !check(other).reason &&
     selectedEntry(other.contentId,check,user,eligible)===other);
 }
@@ -129,7 +141,20 @@ export function classEntries(job:string,rank:number) {
   if (!group) return [];
   const check=decision();
   return [...group].filter(r=>(r.archetype?rank===1:r.classOption?.levels.includes(rank)) &&
-    readable(r,game.user) && !check(r).reason && currentEntry(r,check,game.user,classSpec));
+    readable(r,game.user) && !check(r).reason && currentEntry(r,check,game.user,classSpec)).map(owner=>{
+    const display=selectedEntry(owner.contentId,check,game.user);
+    if (!display || display===owner || classSpec(display)) return owner;
+    // The wizard uses object identity to reject selections invalidated while open.
+    let views=classViews.get(owner);
+    if (!views) classViews.set(owner,views=new WeakMap());
+    let view=views.get(display);
+    if (!view) {
+      view=Object.freeze({...owner,en:display.en,cn:display.cn});
+      views.set(display,view);
+      displayOrigins.set(view,owner);
+    }
+    return view;
+  });
 }
 export function packEntry(pack:string,docId:string) {return documents.get(`${pack}.${docId}`);}
 export function mounted(pack:string) {return pack===corePack || pack===samplePack || installed.has(pack) && !!game.modules.get(pack)?.active;}
@@ -274,11 +299,15 @@ export function registerContentPack(value:unknown) {
   if (declared!==value && (!game.user?.isGM || game.settings.get(scope,"labGM")!==game.user.id))
     throw Error("Only the declared content manifest is accepted");
   // An earlier overlay cannot veto its owner. Stage whole-pack rejection until the new manifest passes.
-  const conflicts=new Set<string>();
+  const conflicts=new Map<string,string>();
   for (const entry of entries) {
-    if (entry.type!=="spell" || extensionId(entry.contentId)!==sourcePack) continue;
+    if (extensionId(entry.contentId)!==sourcePack) continue;
     for (const other of registered.get(entry.contentId)??[]) {
-      if (other.action!==undefined && other.action!==(entry.action??"standard")) conflicts.add(other.sourcePack);
+      if (other.type!==entry.type) conflicts.set(other.sourcePack,"type");
+      else if (entry.type==="spell") {
+        if (JSON.stringify(other.bindings)!==JSON.stringify(entry.bindings)) conflicts.set(other.sourcePack,"spell bindings");
+        else if (other.action!==undefined && other.action!==(entry.action??"standard")) conflicts.set(other.sourcePack,"spell action");
+      }
     }
   }
   const retained=[...documents.values()].filter(r=>!conflicts.has(r.sourcePack));
@@ -331,9 +360,9 @@ export function registerContentPack(value:unknown) {
       throw Error("Unknown prerequisite feature in this pack");
   }
   checkDependencies(rows,retained);
-  for (const conflicting of conflicts) {
+  for (const [conflicting,reason] of conflicts) {
     removePack(conflicting,installed.get(conflicting)!);
-    console.warn("PF1 Reborn | Rejected content overlay with conflicting spell action",conflicting);
+    console.warn(`PF1 Reborn | Rejected content overlay with conflicting ${reason}`,conflicting);
   }
   installed.set(sourcePack,rows);
   for (const r of rows) {
