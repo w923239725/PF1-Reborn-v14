@@ -114,7 +114,7 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   const offense = bonuses(c, from, target);
   const defense = bonuses(c, target);
   const context = filters(from.actor, facts.tactics?.ranged ?? false);
-  if (facts.mode==="maneuver") context.target="cmb";
+  context.target=facts.mode==="maneuver"?"cmb":"attack";
   const existing = facts.mode==="maneuver"?0:from.actor.system.magic.enhancement;
   const nonMorale = offense.filter(b => b.type !== "morale" || b.value<0);
   const enhancement = offense.filter(b => b.type === "enhancement" && bonusValue(b,context.target)>0);
@@ -139,7 +139,8 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   if (facts.mode==="maneuver") facts.ac-=stacked(defense,"negativeLevels");
   const grants = liveGrants(c, target.id);
   // Temporary magic weapon effects qualify for magic DR, not higher material thresholds.
-  const magic=stacked(enhancement,"attack",context)>0?1:0;
+  const magic=stacked(offense.filter(b=>b.type==="enhancement" && bonusValue(b,"weaponMagic")>0),
+    "attack",{...context,target:"weaponMagic"})>0?1:0;
   if (facts.guard?.type==="physical") facts.guard.amount=unprofiledDR(target.actor,Math.max(existing,magic));
   if (facts.components) {
     const mix=facts.components;

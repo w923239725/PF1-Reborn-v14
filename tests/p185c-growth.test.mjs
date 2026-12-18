@@ -1,12 +1,12 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { planBirth } from "../src/character/birth";
+import { planBirth, requestUpgrade } from "../src/character/birth";
 import { racialReward } from "../src/character/fcb";
 import { skillParts } from "../src/character/growth";
 import { identityRow } from "../src/character/growth-pickers";
 import { newRings, spellPicker } from "../src/character/growth-spells";
 import { derive, emptyBag, planLevel } from "../src/character/rules";
 import { initBirth, wizard } from "../src/character/wizard";
-import { character } from "../src/character/actor";
+import { character, stamp } from "../src/character/actor";
 import { catalogById } from "../src/content/catalog";
 import { pickerIndex } from "../src/picker";
 import { review } from "../src/ux/requests";
@@ -58,7 +58,44 @@ function fixture() {
     game.user=gm;
     return game.messages.get("GrowthOnly000001");
   };
-  return {gm,pc,actor,settings,confirm,send};
+  return {gm,pc,actor,settings,confirm,send,claims:()=>claims};
+}
+
+// A minimal DialogV2 surface. Exercise the real mount, prerequisite refresh,
+// navigation and save callbacks rather than the non-interactive input fallback.
+async function interactiveWizard(actor) {
+  vi.stubGlobal("window",{innerWidth:1200});
+  const el=()=>Object.assign(new EventTarget(),{dataset:{},hidden:false,value:"",checked:false,validity:{valid:true},
+    setAttribute(){},removeAttribute(){},focus(){},replaceChildren(){},closest(){return null;},
+    querySelector(){return null;},querySelectorAll(){return [];}});
+  const first=el(),job=Object.assign(el(),{name:"job",value:"fighter"});
+  first.querySelectorAll=()=>[job];
+  const stage=el(),die=Object.assign(el(),{name:"die",value:"6"}),fcb=Object.assign(el(),{name:"fcb"});
+  const elements={"[name=die]":die,"[name=fcb]":fcb};
+  for (const k of ["qualified","growth-note","growth-reward","growth-budget","growth-class-only","growth-ranked-only",
+    "growth-clear-spells","growth-spell-query","growth-spell-list"]) elements[`[data-${k}]`]=el();
+  stage.querySelector=k=>elements[k.replaceAll('"',"")]??null;
+  const row=el(),total=el();
+  row.dataset.growthSkill="climb";
+  row.querySelector=k=>k==='[data-part="total"]'?total:Object.assign(el(),{value:"0",max:"2"});
+  stage.querySelectorAll=k=>k==="input[name], select[name]"?[die,fcb]:k==="[data-growth-skill]"?[row]:[];
+  const root=el(),go=Array.from({length:5},el),summary=el(),status=el(),save=el();
+  const controls={"[data-growth-stage='0']":first,"[data-growth-summary]":summary,"[data-growth-message]":status,
+    "[data-growth-prev]":el(),"[data-growth-next]":el(),"[data-growth-save]":save,"[data-growth-scroll]":el(),"[data-growth-body]":el()};
+  root.ownerDocument={head:{querySelector:()=>true},createElement:()=>stage};
+  root.querySelector=k=>controls[k]??null;
+  root.querySelectorAll=k=>k==="[data-growth-go]"?go:[];
+  const closed=vi.fn();
+  let dialog;
+  foundry.applications.api.DialogV2=class extends EventTarget {
+    constructor(){super();dialog=this;}
+    element={querySelector:k=>k==="[data-reborn-growth]"?root:null};
+    async render(){}
+    async close(){closed();this.dispatchEvent(new Event("close"));}
+  };
+  const done=wizard(actor);
+  await Promise.race([done,new Promise(resolve=>setImmediate(resolve))]);
+  return {summary,status,save,go,total,closed,async finish(){await dialog.close();await done;}};
 }
 
 it("resolves an APG reward on the writer, never trusting a note, another ancestry or an unsupported source",()=>{
@@ -130,18 +167,57 @@ it.each([[8,16,20],[9,17,20]])("rechecks the wounded HP threshold when upgrading
   expect(confirm.mock.calls.at(-1)[0].content).toContain(`HP ${max}`);
 });
 
-it("never writes or claims an upgrade with no stable HP result preserving the injury",async()=>{
-  const {actor,send}=fixture();
+function unstable() {
+  const f=fixture(),{actor}=f;
   actor.system.house={entries:[]};
   actor.system.hp={max:12,value:10,temp:0};
   actor.items.push({type:"feat",id:"hp",system:{details:{changes:[
     {kind:"adjust",type:"untyped",target:"hp",when:"wounded",formula:"@level",reason:"Injury"}]}}});
-  await expect(send().then(m=>review(m,true))).rejects.toThrow("Manual");
+  return f;
+}
+
+it("keeps an unstable interactive upgrade open on first preview, navigation and save",async()=>{
+  const {actor,claims}=unstable();
+  const view=await interactiveWizard(actor);
+  try {
+    expect(view.summary.textContent).toContain("wounded-only HP");
+    view.go[2].onclick();view.go[4].onclick();
+    await view.save.onclick();
+    expect(view.status.textContent).toContain("wounded-only HP");
+    expect(view.closed).not.toHaveBeenCalled();
+    expect(ui.notifications.warn).not.toHaveBeenCalled();
+    expect(game.messages.size).toBe(0);
+    expect(actor.update).not.toHaveBeenCalled();
+    expect(claims()).toEqual({});
+  } finally {await view.finish();}
+});
+
+it("previews Heroism against the next level's skill bonus",async()=>{
+  const {actor}=fixture();
+  actor.system.house={entries:[]};
+  actor.items.push({id:"feat",type:"feat",system:{details:{changes:[
+    {kind:"adjust",type:"morale",target:"skill:climb",when:"always",formula:"@level",reason:"Training"}]}}},
+    {id:"buff",type:"buff",system:{details:{category:"buff",spell:"heroism"}}});
+  const view=await interactiveWizard(actor);
+  try {
+    view.go[2].onclick();
+    expect(view.total.textContent).toBe("+3");
+  } finally {await view.finish();}
+});
+
+it("rejects a real unstable GM review before consuming the upgrade receipt",async()=>{
+  const {actor,gm,claims}=unstable();
+  await requestUpgrade(actor,stamp(actor),step("fighter",6),[],"Level 2");
+  const m=game.messages.get("GrowthOnly000001");
+  game.user=gm;
+  await expect(review(m,true)).rejects.toThrow("Manual");
+  expect(ui.notifications.warn).not.toHaveBeenCalled();
+  expect(claims()).toEqual({});
   expect(actor.update).not.toHaveBeenCalled();
   expect(actor.system.hp).toMatchObject({value:10,max:12});
 });
 
-it.each([["-1",10,17],["-2",9,16],["2*@level - 3",10,null]])(
+it.each([["-1",10,17],["-2",9,16],["2*@level - 3",10,18]])(
   "uses the actual wounded state even with a reduced maximum: %s",async(formula,max,expected)=>{
     const {actor,send}=fixture();
     actor.system.house={entries:[]};
@@ -149,14 +225,9 @@ it.each([["-1",10,17],["-2",9,16],["2*@level - 3",10,null]])(
     actor.items.push({type:"feat",id:"injury",system:{details:{changes:[
       {kind:"adjust",type:"untyped",target:"hp",when:"wounded",formula,reason:"Injury"}]}}});
     expect(character(actor).values.hp).toBe(max);
-    if (expected===null) {
-      await expect(send().then(m=>review(m,true))).rejects.toThrow("Manual");
-      expect(actor.update).not.toHaveBeenCalled();
-    } else {
-      await review(await send(),true);
-      expect(actor.system.hp).toMatchObject({value:17,max:expected});
-      expect(character(actor).restedMax).toBe(18);
-    }
+    await review(await send(),true);
+    expect(actor.system.hp).toMatchObject({value:expected+10-max,max:expected});
+    expect(character(actor).restedMax).toBe(18);
   });
 
 it("reports an unconfirmed upgrade if the host's recalculated maximum differs",async()=>{

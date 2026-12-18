@@ -198,6 +198,17 @@ it.each([
   }
 });
 
+it("summarizes perception with the matching competence floor instead of the generic skill modifier",async()=>{
+  const {actor,source}=await fixture();
+  source.system.timed.entries=[{id:"AbCdEfGh12345678",kind:"spell",key:"heightened-awareness",level:1,end:60}];
+  actor.reset();
+  expect(getActorSummary(actor.id).modifiers.perception).toBe(2);
+  actor.items[0].system.details={category:"class",changes:[
+    {target:"skill:perception",kind:"adjust",type:"competence",formula:"1",when:"always",reason:"Eyes"}]};
+  actor.reset();
+  expect(getActorSummary(actor.id).modifiers.perception).toBe(1);
+});
+
 it("assigns a single vestment to the better net gain, not always the suit or both items",async()=>{
   const {actor,source}=await fixture();
   const wear=(id,enhancement)=>{

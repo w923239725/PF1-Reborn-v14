@@ -222,8 +222,14 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   // Worn effects are already included in the base totals. Keep only the
   // excess of a competing positive adjustment on the same statistic.
   const bonusFloors:Record<string,number>={};
+  const fixed=new Set((bag.rules??[]).filter(r=>r.kind==="set").map(r=>r.target));
+  for (const key of totals) {
+    const slot=bag.ruling?.slots?.[key];
+    if (overrides[key]!=null || slot?.mode==="set" || !slot && bag.ruling?.values[key]!=null) fixed.add(key);
+  }
+  const weaponEnhancement=bag.enhancement??0;
   const rules = (bag.rules??[]).map(r=>{
-    if (!r.typed || r.kind!=="adjust" || r.amount<=0) return r;
+    if (!r.typed || r.kind!=="adjust" || r.amount<=0 || fixed.has(r.target)) return r;
     const armored=r.target==="ac" || r.target==="flat";
     const included=armored && (r.type==="armor" || r.type==="shield")?enc[r.type]:
       armored && r.type==="naturalEnhancement"?worn.naturalEnhancement:
@@ -235,6 +241,12 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     }
     return included?{...r,amount:Math.max(0,r.amount-included)}:r;
   });
+  // Generic melee and ranged rolls reuse the full attack rules without a weapon.
+  const staticAttack=bonusFloors["attack:enhancement"]??0;
+  if (staticAttack) {
+    bonusFloors["genericAttack:enhancement"]=staticAttack;
+    bonusFloors["attack:enhancement"]=Math.max(staticAttack,weaponEnhancement);
+  }
   const bab = overrides.bab ?? ruleValue(base,"bab",rules,bag.ruling);
   const variants = steps.flatMap(s=>s.variants);
   const druid=featureChain(levels.druid,variants);
@@ -258,7 +270,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const naturalSpeed = bag.form?.speed??(small || race==="dwarf" ? 20 : 30);
   const fast=levels.barbarian && !replaced("barbarian","fastMovement") && !enc.heavyArmor && enc.category!=="heavy" ? 10 : 0;
   const monkSpeed=!replaced("monk","fastMovement") && !enc.armored && enc.category==="light"?Math.floor(levels.monk/3)*10:0;
-  const speedBonus=rules.find(r=>r.typed && r.target==="speed" && r.kind==="adjust" && r.type==="enhancement" && r.amount>0);
+  const speedBonus=fixed.has("speed")?undefined:rules.find(r=>r.typed && r.target==="speed" && r.kind==="adjust" && r.type==="enhancement" && r.amount>0);
   const pace={base:enc.category==="over"?0:naturalSpeed+fast,enhancement:Math.max(worn.speed,monkSpeed,speedBonus?.amount??0),
     slowed:race!=="dwarf" && enc.slowed};
   const speed=paceAt(pace);
@@ -272,7 +284,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
     fort:save("fort","con","greatFortitude"),ref:save("ref","dex","lightningReflexes"),will:save("will","wis","ironWill"),
     initiative:mods.dex+(taken.includes("improvedInitiative")?4:0),speed,
     attack:(ability==="manual"?size-(bag.body?.original.attack??size):bab+mods[ability]+size)+(bag.scheme?.bonus??0)+
-      (bag.enhancement??0)+bowPenalty(bag.scheme,mods.str)};
+      Math.max(0,weaponEnhancement-staticAttack)+bowPenalty(bag.scheme,mods.str)};
   const defaults:Partial<Record<typeof totals[number],Ability>> = {
     attack:ability==="manual"?undefined:ability,initiative:"dex",fort:"con",ref:"dex",will:"wis",cmb:actual.index<=2?"dex":"str"
   };
@@ -302,7 +314,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const temporaryMental={int:0,wis:0,cha:0};
   for (const key of ["int","wis","cha"] as const)
     temporaryMental[key]=Math.max(0,(bag.boosts?.[key]??0)-worn[key]);
-  return {score,temporaryMental,baseScore,mods,negativePenalty,worn,pace,bonusFloors,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+  return {score,temporaryMental,baseScore,mods,negativePenalty,worn,pace,bonusFloors,weaponEnhancement,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
     permanentInt:racialAbility(build,"int"),favoredRanks:steps.filter(s=>s.fcb==="skill").length,
     ...(changeset && {replaced:[...changeset.removed]}),
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};

@@ -443,6 +443,20 @@ it("does not change slots, actions or HP when the GM declines a preview", async 
   expect(JSON.stringify(turns.map(p => p.actor.system))).toBe(before);
 });
 
+it("does not add guidance to a manual Perception check that already has competence",async()=>{
+  const {c,target}=spellFixture(spells.find(s=>s.id==="guidance"));
+  await castMenu(activeTurn());
+  Object.assign(target.actor.system,{house:{entries:[]},wallet:{gp:0,sp:0,cp:0,pp:0},
+    build:{version:1,race:"human",flexible:"str",scores:{str:10,dex:10,con:10,int:10,wis:10,cha:10},
+      steps:[{job:"fighter",die:10,choice:"",variants:[],ranks:{},feats:[]}]}});
+  target.actor.items=[{type:"feat",id:"eyes",system:{details:{changes:[
+    {target:"skill:perception",kind:"adjust",type:"competence",formula:"2",when:"always",reason:"Eyes"}]}}}];
+  foundry.utils.randomID=()=>"skill";
+  foundry.applications.api.DialogV2.input.mockReset().mockResolvedValue({kind:"perception",base:4,actor:target.id});
+  await checkMenu(activeTurn());
+  expect(events(c).at(-1).summary).toContain("10 + 4 + (0) = 14");
+});
+
 it("consumes guidance on one skill check and restores its source when that check is reversed", async () => {
   const {c,target} = spellFixture(spells.find(s => s.id === "guidance"));
   await castMenu(activeTurn());

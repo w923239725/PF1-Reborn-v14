@@ -97,7 +97,14 @@ function checkLoad(a:Actor,pounds:number,steps?:Step[],links?:string) {
     const body=stature(a),bag=carriedInventory(a,extra,links);
     const strength=Math.max(0,a.system.npcScores.str+body.str+(bag.boosts?.str??0)-(a.system.abilityDrain?.str??0));
     if (load(strength,body.current,bag).category==="over") throw blocked();
-  } else if (loadMode()==="strict") throw blocked();
+  } else if (loadMode()==="strict") {
+    if (pounds || !steps) throw blocked();
+    for (const step of steps) {
+      if (step.actor!==a.id || step.kind!=="item" || !step.after) continue;
+      const s=a.items.get(step.id)?.system;
+      if (!s || s.weight!==0 || s.details?.changes?.some(r=>r.target==="str")) throw blocked();
+    }
+  }
 }
 
 // Replace only the recipient's affected rows. The same projected collection

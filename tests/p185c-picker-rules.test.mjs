@@ -106,6 +106,28 @@ it.each([["armor",gear("magic-bracers-of-armor-2"),4],["armor",gear("",{kind:"ar
   expect(derive(build,{...emptyBag(),gear:[item],rules}).values).toMatchObject({ac:13+best,flat:10+best});
 });
 
+it.each(["override","rule","ruling","slot"])("does not charge inactive static bonuses against buffs after %s fixes Fortitude",mode=>{
+  const bag=emptyBag(),fixed={fort:5};
+  bag.rules=[{target:"fort",kind:"adjust",type:"resistance",typed:true,amount:4}];
+  if(mode==="rule")bag.rules.push({target:"fort",kind:"set",amount:5});
+  if(mode==="ruling")bag.ruling={values:fixed};
+  if(mode==="slot")bag.ruling={values:{},slots:{fort:{mode:"set",amount:5}}};
+  const d=derive(build,bag,mode==="override"?fixed:{});
+  const list=aboveWorn([{source:"spell",stat:"save",type:"resistance",value:1}],d);
+  expect(d.values.fort).toBe(5);
+  expect(d.values.fort+saveBonus(list,"fort")).toBe(6);
+});
+
+it("nets one-use guidance only on its matching skill and save",()=>{
+  const {actor}=hero({id:"feat",type:"feat",system:{details:{changes:["skill:climb","fort"].map(target=>
+    ({...change,target,type:"competence"}))}}});
+  const list=aboveWorn([{source:"guidance",stat:"guidance",type:"competence",value:1}],character(actor));
+  expect(skillModifier({id:"climb",ability:"str"},list,new Set())).toBe(0);
+  expect(skillModifier({id:"swim",ability:"str"},list,new Set())).toBe(1);
+  expect(saveBonus(list,"fort")).toBe(0);
+  expect(saveBonus(list,"ref")).toBe(1);
+});
+
 it("nets timed saves against only the corresponding static adjustment and keeps penalties",()=>{
   const {actor}=hero({id:"ring",type:"gear",system:gear("magic-cloak-of-resistance-2")},
     {id:"feat",type:"feat",system:{details:{changes:[{...change,target:"fort",type:"resistance",formula:"4"}]}}},

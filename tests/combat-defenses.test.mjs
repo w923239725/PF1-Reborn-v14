@@ -12,7 +12,10 @@ import {breakdown} from "../src/lab/attack";
 import {resolveAttack} from "../src/rules/attack";
 import {physicalDR,reduceHit} from "../src/rules/components";
 import {energyTypes,mitigate} from "../src/rules/mitigation";
-import {protectedPath} from "../src/character/actor";
+import {character,protectedPath} from "../src/character/actor";
+import {ruleValue} from "../src/character/house";
+import {bonuses} from "../src/spells/effects";
+import {preview} from "../src/sheet/combat-attacks";
 
 afterEach(()=>vi.unstubAllGlobals());
 const dr=[{amount:5,requires:["coldIron"],match:"any"},{amount:10,requires:["adamantine","good"],match:"all"}];
@@ -86,6 +89,58 @@ function trained(a,target,type,formula) {
   a.actor.items=[{id:"feat",type:"feat",system:{details:{category:"feat",changes:[
     {kind:"adjust",type,target,formula,reason:"Training",when:"always"}]}}}];
 }
+it.each([0,1,2,4])("applies temporary enhancement over a permanent +%i only once for attacks and damage",permanent=>{
+  for(const fixed of [0,1,2,4]) for(const temporary of [0,1,2,4]) {
+    const {a,b,c,add}=fight();
+    trained(a,"attack","enhancement",String(fixed));
+    a.actor.system.magic.enhancement=permanent;
+    a.actor.system.attack={morale:0};
+    const list=["attack","damage"].map(stat=>({source:"greater-magic-weapon",stat,type:"enhancement",value:temporary}));
+    add({magic:{grants:[{subject:"A",caster:"A",spell:"greater-magic-weapon",rounds:10,bonuses:list}]}});
+    const d=character(a.actor),f=facts(),expected=Math.max(fixed,permanent,temporary);
+    f.base=d.values.attack;f.pool.profile.flat=permanent;
+    applyMagic(c,a,b,f);
+    const state={ctx:{actor:a.actor,hero:d},mods:{list:bonuses(c,a),conditions:new Set()},bab:1,keys:[]};
+    const test=preview(state,a.actor,"main");
+    const label=JSON.stringify({fixed,permanent,temporary});
+    expect(d.values.attack,label).toBe(2+Math.max(fixed,permanent));
+    expect([f.base,d.values.attack+test.attack],label).toEqual([2+expected,2+expected]);
+    expect([f.pool.profile.flat,permanent+test.damage],label).toEqual(Array(2).fill(Math.max(permanent,temporary)));
+    for (const [style,key] of [["main","str"],["bow","dex"]]) {
+      const base=state.bab+d.mods[key];
+      const adjusted=ruleValue(base,"attack",d.rules,d.ruling,d.mods,key);
+      expect(adjusted,label).toBe(base+fixed);
+      expect(adjusted+preview(state,a.actor,style,false,true).attack,label).toBe(base+Math.max(fixed,temporary));
+    }
+  }
+});
+
+it.each([["melee",0],["bow",10]])("keeps only applicable temporary %s magic for DR even at zero net attack", (filter,drLeft)=>{
+  const {a,b,c,add}=fight();
+  trained(a,"attack","enhancement","4");
+  a.actor.system.magic.enhancement=0;
+  b.actor.system.dr=10;b.actor.system.loadout={bypass:"magic"};
+  add({magic:{grants:[{subject:"A",caster:"A",spell:"magic-weapon",rounds:10,
+    bonuses:[{stat:"attack",source:"magic-weapon",filter,type:"enhancement",value:1}]}]}});
+  const f=facts();
+  applyMagic(c,a,b,f);
+  expect(f.base).toBe(3);
+  expect(f.guard.amount).toBe(drLeft);
+});
+
+it.each(["attack","cmb"])("does not stack guidance with a static competence bonus on %s",target=>{
+  const {a,b,c,add}=fight();
+  trained(a,target,"competence","2");
+  a.actor.system.magic.enhancement=0;
+  add({magic:{grants:[{subject:"A",caster:"A",spell:"guidance",rounds:10,
+    bonuses:[{source:"guidance",stat:"guidance",type:"competence",value:1}]}]}});
+  const f=facts(),maneuver={mode:"maneuver",base:8,ac:15,morale:0};
+  applyMagic(c,a,b,f);applyMagic(c,a,b,maneuver);
+  expect(f.base).toBe(target==="attack"?3:4);
+  expect(maneuver.base).toBe(target==="cmb"?8:9);
+  expect(f.guidanceBonus).toBe(target==="attack"?0:1);
+});
+
 it.each(["attack","cmb"])("nets combat morale for %s separately from the other attack roll",target=>{
   const {a,b,c,add}=fight();
   trained(a,target,"morale","2");

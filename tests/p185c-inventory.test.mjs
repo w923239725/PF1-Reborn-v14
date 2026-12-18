@@ -165,6 +165,34 @@ it("reconciles a non-tail slice once on private readiness without a further comb
   expect((await ledger())[0].phase).toBe("undone");
 });
 
+it.each(["ready","update"])("rescans a never-dispatched debit on %s after the retry window expires",async signal=>{
+  const {emit,ready,ammo}=ranged();
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  const busy=vi.spyOn(battle,"pending").mockReturnValue(true);
+  emit("done");
+  await vi.advanceTimersByTimeAsync(2200);
+  expect(ui.notifications.error).toHaveBeenCalledOnce();
+  expect(await ledger()).toEqual([]);
+  busy.mockReturnValue(false);
+  if(signal==="ready") ready();else emit("done");
+  await vi.advanceTimersByTimeAsync(220);
+  expect(ammo.system.details?.charges).toBe(19);
+  expect(await ledger()).toHaveLength(1);
+});
+
+it("never dispatches again after an unconfirmed ledger write",async()=>{
+  const {emit,ready}=ranged();
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  const journal=await game.packs.get("world.rebornledger").getDocument();
+  const update=vi.spyOn(journal,"update").mockRejectedValueOnce(Error("missing acknowledgement"));
+  emit("done");
+  await vi.advanceTimersByTimeAsync(200);
+  ready();emit("done");
+  await vi.advanceTimersByTimeAsync(2400);
+  expect(update).toHaveBeenCalledOnce();
+  expect(ui.notifications.error).toHaveBeenCalledOnce();
+});
+
 it("waits for the real private event and cold card caches, then recovers without another combat hook",async()=>{
   const {actor,gm}=fixture();
   const bow=actor.add({system:{equipped:true,details:{category:"weapon",ammo:"arrows"}}});
@@ -466,6 +494,19 @@ it.each(["give","carry","add"])("projects the %s item's own Strength changes bef
     if (accept) await run();else await expect(run()).rejects.toThrow("Blocked");
     expect((await ledger()).length).toBe(Number(accept));
   }
+});
+
+it("permits an inert weightless item without a Strength score, but still checks mass and Strength changes",async()=>{
+  const {actor,ctx,settings}=fixture();
+  settings.loadMode="strict";delete actor.system.npcScores;
+  const value={mode:"blank",quantity:1,container:"",name:"Note",notes:"",material:"",enhancement:0,
+    masterwork:false,price:0,weight:0,profile:{category:"loot"}};
+  await transact(ctx,{kind:"add",value});
+  await expect(transact(ctx,{kind:"add",value:{...value,weight:0.01}})).rejects.toThrow("Blocked");
+  const item=actor.add({system:{carried:false,weight:0,details:{category:"loot",changes:[
+    {target:"str",kind:"adjust",type:"untyped",formula:"-2",when:"always",reason:"Heavy"}]}}});
+  await expect(transact(ctx,{kind:"carry",roots:[item.id],carried:true})).rejects.toThrow("Blocked");
+  expect(await ledger()).toHaveLength(1);
 });
 
 it("accepts only category-specific data in a blank creation and never trusts inline rules",()=>{

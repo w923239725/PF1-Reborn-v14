@@ -12,7 +12,9 @@ import { isGroup } from "./branches";
 import { applySpecialties, specialties } from "../content/character";
 import { growthLabel, skillLabel } from "../content/view";
 import { adjustHero, wounds } from "../depth/wounds";
-import { modifiers } from "../depth/service";
+import { fight, modifiers } from "../depth/service";
+import { bonuses } from "../spells/effects";
+import { statuses } from "../lab/battle-state";
 import { readyForPrivate } from "../lab/private-events";
 import { skillModifier } from "../spells/cast";
 import { followerPreview, occupied } from "../core/followers";
@@ -223,6 +225,7 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
       return result;
     }
     catch (error) {
+      if (error instanceof LabError && error.code==="Manual") return null;
       if (!(error instanceof RangeError)) throw error;
       ui.notifications.warn(t(error.message));
       return null;
@@ -504,22 +507,30 @@ async function openWizard(actor?:Actor,preferred?:Job) {
       }
       const {step,pendingDie}=previewStep(draft.node,build,job,draft.options);
       try {
-        const {before,after,con}=forecast(build,{...build,steps:[...build.steps,step]},actor);
+        const next={...build,steps:[...build.steps,step]};
+        const {before,after,con}=forecast(build,next,actor);
         const cap=refreshSummary(left,build,step,before,after,con,pendingDie,actor?drainedLevels(actor):0);
         if (actor) {
           const max=advancementMax(after,drainedLevels(actor));
           const hp={...actor.system.hp,value:actor.system.hp.value+max-actor.system.hp.max,max};
           applySpecialties(after,specialties(actor),build.race==="human");
-          adjustHero(after,wounds(projectSystem(actor,{hp}),max).penalty);
+          const future=projectSystem(actor,{build:next,hp});
+          adjustHero(after,wounds(future,max).penalty);
           if (page===2 && (!game.combat?.started || readyForPrivate(game.combat))) {
-            const effects=modifiers(actor,true);
+            // The projected actor has a different identity. Keep the original
+            // combatant for grants, but net them against the proposed build.
+            const battle=fight(actor);
+            const effects=battle?{
+              list:bonuses(battle.c,{...battle.p,id:battle.p.id,token:battle.p.token,actor:future}).filter(b=>b.stat!=="guidance"),
+              conditions:statuses(battle.c,battle.p.id)
+            }:modifiers(future,true);
             for (const skill of after.ranks) skill.total+=skillModifier(skill,effects.list,effects.conditions);
           }
         }
         refreshSkills(draft.node,cap,after);
         if (page===4) draft.spells.refresh(before,after,force);
       } catch (error) {
-        if (error instanceof LabError && error.code==="Manual") {left.textContent=woundHint();return draft;}
+        if (error instanceof LabError && error.code==="Manual") {left.textContent=woundHint();return;}
         if (!(error instanceof RangeError)) throw error;
         left.textContent=say("请修正当前成长选项以显示概要。","Fix the current advancement choices to see the preview.");
       }
@@ -539,6 +550,7 @@ async function openWizard(actor?:Actor,preferred?:Job) {
     return {prepare,refresh:update,save:async()=>{
       const who=identity(fields(first),prior,actor);
       const draft=update(4,true);
+      if (!draft) {message(woundHint());return false;}
       if (!draft.spells.valid()) {
         message(say("可选法术已变。请清空后重新选择。","Spell choices have changed. Clear the queue and choose again."));
         return false;
@@ -604,7 +616,10 @@ async function submitStep(title:string,name:string,build:Build,step:Level,picked
   let spellPlan:ReturnType<typeof plan>;
   try {next=planLevel(build,step);spellPlan=plan();}
   catch (error) {
-    if (error instanceof LabError && error.code==="Manual") ui.notifications.warn(woundHint());
+    if (error instanceof LabError && error.code==="Manual" && !review) {
+      ui.notifications.warn(woundHint());
+      return false;
+    }
     if (error instanceof RangeError) {
       if (review) throw new LabError("Invalid");
       ui.notifications.warn(error instanceof WizardScribingLimit?error.message:t(error.message));return false;

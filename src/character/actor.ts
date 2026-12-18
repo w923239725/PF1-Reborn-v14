@@ -90,7 +90,16 @@ export function inventory(actor:Actor,body=stature(actor),build=actor.system.bui
   const cap=(entries:typeof rules)=>Math.max(1,derive(build,{...bag,rules:entries},bag.ruling?.values).values.hp-5*drainedLevels(actor));
   const max=cap(rules);
   const checked=activeRules(projectSystem(actor,{build,hp:{...hp,max,value:max-missing}}),extra);
-  if (cap(checked)!==max) throw new LabError("Manual");
+  const alternate=cap(checked);
+  if (alternate!==max) {
+    // A penalty can become a bonus on level-up. At zero missing HP the
+    // uninjured branch may still reproduce its own cap.
+    if (missing===0) {
+      const stable=activeRules(projectSystem(actor,{build,hp:{...hp,max:alternate,value:alternate}}),extra);
+      if (cap(stable)===alternate) return {...bag,rules:stable};
+    }
+    throw new LabError("Manual");
+  }
   return {...bag,rules:checked};
 }
 

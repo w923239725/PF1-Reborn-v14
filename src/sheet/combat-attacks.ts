@@ -39,9 +39,9 @@ export function preview(state:CombatState,a:Actor,style:Scheme["style"],maneuver
   const {ctx:{actor,hero},battle,keys,bab,mods}=state;
   const list=a===actor?mods.list:battle?bonuses(battle.c,{...battle.p,id:battle.p.id,actor:a,token:battle.p.token}):passiveBonuses(a);
   const ranged=style==="bow";
-  const filters:Context={target:maneuver?"cmb":"attack",filters:[ranged?"ranged":"melee",ranged && !generic?"bow":undefined,
+  const filters:Context={target:maneuver?"cmb":generic?"genericAttack":"attack",filters:[ranged?"ranged":"melee",ranged && !generic?"bow":undefined,
     style==="natural" || style==="secondary"?"natural":undefined]};
-  const positive=list.filter(b=>b.type==="enhancement" && b.value>0);
+  const positive=list.filter(b=>b.type==="enhancement" && bonusValue(b,filters.target)>0);
   const existing=maneuver || generic?0:a.system.magic?.enhancement??0;
   const boost=(stat:"attack"|"damage")=>Math.min(existing,stacked(positive,stat,filters));
   const morale=Math.max(a.system.attack.morale??0,stacked(list.filter(b=>b.type==="morale" && bonusValue(b,filters.target)>0),"attack",filters));

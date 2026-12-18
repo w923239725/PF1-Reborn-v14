@@ -103,7 +103,9 @@ export function initAttackAmmo() {
             return;
           } catch (error) {
             if (error instanceof LabError && error.code==="Duplicate") return;
-            if (entered || attempt>=20 || !(error instanceof LabError && ["Conflict","Pending"].includes(error.code))) throw error;
+            if (!entered && attempt<20 && error instanceof LabError && ["Conflict","Pending"].includes(error.code)) continue;
+            if (!entered && observed.get(c)===seen && seen.get(e.id)===e.phase) seen.delete(e.id);
+            throw error;
           }
         }
       }).catch(error=>{

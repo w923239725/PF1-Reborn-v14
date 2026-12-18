@@ -360,6 +360,9 @@ it("blocks owner writes to book rulings, provenance and ammunition including fla
   const i=new Item({type:"spell",name:"Note"});i.parent=buyer;
   expect(hooks.preCreateItem(i,{name:"Note"},{})).toBeUndefined();
   expect(hooks.preCreateItem(i,{"flags.pf1-reborn.bookOrigin":"haste"},{})).toBe(false);
+  const worldGear=new Item({name:"Note"});
+  expect(hooks.preCreateItem(worldGear,{name:"Note"},{})).toBeUndefined();
+  expect(hooks.preCreateItem(worldGear,{"flags.pf1-reborn.attackAmmo":"other"},{})).toBe(false);
   for (const key of ["bookRuling-wizard","==attackAmmo","-=bookOrigin","bookRuling-cleric.notes"]) {
     const patch={[`flags.pf1-reborn.${key}`]:1};
     expect(hooks.preUpdateActor(buyer,patch)).toBe(false);

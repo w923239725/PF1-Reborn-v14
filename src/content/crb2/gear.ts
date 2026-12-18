@@ -175,8 +175,8 @@ function extraSpeed(p:Pace,value:number) {
 
 // AC and saves already include worn values. Temporary sources add only the excess.
 // Armor (including bracers) and shields are handled by defenseModifier.
-export function aboveWorn(list:Bonus[],{worn,pace,bonusFloors={}}:{
-  worn:ReturnType<typeof wornBonuses>;pace:Pace;bonusFloors?:Readonly<Record<string,number>>
+export function aboveWorn(list:Bonus[],{worn,pace,bonusFloors={},weaponEnhancement=0}:{
+  worn:ReturnType<typeof wornBonuses>;pace:Pace;bonusFloors?:Readonly<Record<string,number>>;weaponEnhancement?:number
 }) {
   return list.map(b=>{
     if (b.value<=0) return b;
@@ -184,14 +184,24 @@ export function aboveWorn(list:Bonus[],{worn,pace,bonusFloors={}}:{
     if (b.stat==="ac" && ["armor","shield","armorEnhancement"].includes(b.type)) return b;
     const included=b.stat==="ac" && (b.type==="deflection" || b.type==="naturalEnhancement")?worn[b.type]:
       (b.stat==="save" || b.stat==="ref" || b.stat==="fearSave") && b.type==="resistance"?worn.save:0;
-    const net=(target:string)=>Math.max(0,b.value-Math.max(included,bonusFloors[`${target}:${b.type}`]??0));
+    const net=(target:string)=>{
+      const floor=Math.max(included,bonusFloors[`${target}:${b.type}`]??0);
+      // Both the attack preview and settlement subtract the permanent weapon
+      // separately. Only the static excess over it is deductible here.
+      const weapon=target==="attack" && b.type==="enhancement"?weaponEnhancement:0;
+      return Math.max(0,b.value-Math.max(0,floor-weapon));
+    };
     // A shared effect may already be included for just one of its targets.
     const value=net(b.stat==="fearSave"?"will":b.stat);
     const targets=b.stat==="save"?["fort","ref","will"]:b.stat==="ac"?["flat","flatTouch","touch","cmd"]:
-      b.stat==="attack"?["cmb","touchAttack"]:
-      ["skill","perception","strength"].includes(b.stat)?Object.keys(bonusFloors)
-        .filter(k=>k.startsWith("skill:") && k.endsWith(`:${b.type}`)).map(k=>k.slice(0,k.lastIndexOf(":"))):[];
+      b.stat==="attack"?["cmb","touchAttack"]:b.stat==="guidance"?["attack","cmb","fort","ref","will"]:[];
+    if (["skill","perception","strength","guidance"].includes(b.stat)) for (const k of Object.keys(bonusFloors))
+      if (k.startsWith("skill:") && k.endsWith(`:${b.type}`)) targets.push(k.slice(0,k.lastIndexOf(":")));
     const perTarget:Record<string,number>={};
+    if (b.stat==="attack" && b.type==="enhancement") {
+      if (value!==b.value) perTarget.weaponMagic=b.value;
+      targets.push("genericAttack");
+    }
     for (const target of targets) {
       const amount=net(target);
       if (amount!==value) perTarget[target]=amount;

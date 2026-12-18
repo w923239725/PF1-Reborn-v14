@@ -776,7 +776,8 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
     battleSignal(c,e,"actionRolled");
     const base = (skill?.total ?? 0)+number(data.base,999,-999);
     const mod = skill?skillModifier(skill,list,statuses(c,p.id)):
-      stacked(list,checks[kind],{filters:["marked"],target:kind==="fear"?"will":undefined}) - stacked(list,"negativeLevels") - levelPenalty(p.actor) - wounds(p.actor).penalty + penalty(statuses(c,p.id));
+      stacked(list,checks[kind],{filters:["marked"],target:kind==="fear"?"will":kind==="perception"?"skill:perception":undefined}) -
+      stacked(list,"negativeLevels") - levelPenalty(p.actor) - wounds(p.actor).penalty + penalty(statuses(c,p.id));
     e.uses = [];
     if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
     e.summary = `${label(p)} · ${skill ? skillLabels(p.actor)(skill) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;

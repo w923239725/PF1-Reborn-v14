@@ -101,7 +101,7 @@ export function initRules() {
     return !!item.system.reserved;
   }
   const protectedItem=(item:foundry.documents.Item,data:object,options:{rebornLedger?:boolean})=>{
-    if (item.type!=="gear" && !designated() && Object.keys(foundry.utils.flattenObject(data)).some(protectedPath)) return false;
+    if (!designated() && Object.keys(foundry.utils.flattenObject(data)).some(protectedPath)) return false;
     if (item.system.details!=null && (!designated() || !matchesItemType(item.type,item.system.details.category) ||
         !detailSchema.safeParse(item.system.details).success)) return false;
     if (sealedLocaleItem(item) && !internalItemWrite(item,options)) return false;

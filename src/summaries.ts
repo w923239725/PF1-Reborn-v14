@@ -136,7 +136,7 @@ function summarize(a:foundry.documents.Actor,token?:LabToken) {
     conditions:[...effects].sort(),inCombat:!!p,
     modifiers:Object.fromEntries((["attack","damage","ac","save","ref","skill","speed","perception"] as const).map(k=>
       [k,k==="ac"?defenseModifier(list,a,false,false):
-        stacked(list,k,{filters:s.magic.bow?["ranged","bow"]:["melee",s.magic.natural?"natural":undefined]})]))};
+        stacked(list,k,{target:k==="perception"?"skill:perception":k,filters:s.magic.bow?["ranged","bow"]:["melee",s.magic.natural?"natural":undefined]})]))};
   return freeze(structuredClone(result));
 }
 export function getSpellbookSummary(actorId:string) {

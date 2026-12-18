@@ -96,7 +96,7 @@ function passive(actor:foundry.documents.Actor) {
   return [...ruleBonuses(activeRules(actor)),...timedBonuses(actor),...provided(actor)];
 }
 function net(actor:foundry.documents.Actor,list:Bonus[]) {
-  if (!actor.system.build || !list.some(b=>b.value>0 && ["ac","attack","speed","save","ref","fearSave","skill","perception","strength"].includes(b.stat))) return list;
+  if (!actor.system.build || !list.some(b=>b.value>0 && ["ac","attack","speed","save","ref","fearSave","skill","perception","strength","guidance"].includes(b.stat))) return list;
   return aboveWorn(list,character(actor));
 }
 export function passiveBonuses(actor:foundry.documents.Actor) {
