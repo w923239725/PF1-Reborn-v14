@@ -6,11 +6,14 @@ import * as picker from "../src/picker";
 import { armorFailure, inventoryWidgets } from "../src/sheet/inventory";
 import { initInventoryCreation } from "../src/sheet/inventory-create";
 import { buildCreation, catalogRows } from "../src/sheet/inventory-create-data";
+import * as creationData from "../src/sheet/inventory-create-data";
 import { transact } from "../src/sheet/inventory-transfer";
 import { review } from "../src/ux/requests";
 import * as policy from "../src/governance/policy";
 import * as cards from "../src/lab/card-record";
 import * as battle from "../src/lab/battle-state";
+import * as privacy from "../src/lab/private-events";
+import * as sizePanel from "../src/character/size-panel";
 import { writerEpoch } from "../src/lab/authority";
 import { turnWrite } from "../src/lab/turn";
 import { commit, quantityStep } from "../src/economy/ledger";
@@ -123,7 +126,7 @@ function ranged() {
   const ammo=actor.add({system:{contentId:"weapon-arrows",quantity:1}});
   const other=actor.add({system:{quantity:2}});
   actor.system.loadout={profiles:[{id:bow.id,group:`weapon_${bow.id}`}]};
-  const combat=game.combat={active:true,started:true,turns:[{id:"archer",actor,token:{actor,actorLink:true}}],getFlag:()=>undefined};
+  const combat=game.combat={id:id(800),active:true,started:true,turns:[{id:"archer",actor,token:{actor,actorLink:true}}],getFlag:()=>undefined};
   game.combats=[combat];
   let log=[];
   vi.useFakeTimers();
@@ -132,16 +135,103 @@ function ranged() {
   vi.spyOn(battle,"events").mockImplementation(()=>log);
   vi.spyOn(cards,"cachedRecord").mockReturnValue({nonce:"nonce",gm:gm.id,epoch:writerEpoch(),original:[{},{}]});
   game.messages.set("message",{author:gm,isContentVisible:true,whisper:[gm.id],getFlag:()=>"nonce"});
+  let ready;
+  vi.spyOn(privacy,"afterPrivateRefresh").mockImplementation(fn=>{ready=fn;});
   initAttackAmmo();
   const onUpdate=hook.mock.calls.find(([name])=>name==="updateCombat")[1];
-  const emit=(...phases)=>{
+  const setLog=(...phases)=>{
     log=phases.map((phase,n)=>({id:id(900+n),source:"archer",schemeId:bow.id,kind:"series",gm:gm.id,private:true,phase,
-      card:{id:"message",first:n,count:1,total:2}}));
+      card:{id:"message",first:n,count:1,total:2,itemId:ammo.id}}));
+  };
+  const emit=(...phases)=>{
+    setLog(...phases);
     onUpdate(combat,{"flags.pf1-reborn.events":[]});
   };
   emit("applying");
-  return {emit,actor,ammo,other};
+  return {emit,actor,ammo,other,bow,setLog,ready:()=>ready?.()};
 }
+
+it("reconciles a non-tail slice once on private readiness without a further combat update, then refunds after reconnect",async()=>{
+  const {ammo,setLog,ready}=ranged();
+  setLog("done","manual");
+  ready();ready();
+  await vi.advanceTimersByTimeAsync(400);
+  expect(ammo.system.details?.charges).toBe(19);
+  expect(await ledger()).toHaveLength(1);
+  setLog("undone","manual");
+  ready();
+  await vi.advanceTimersByTimeAsync(400);
+  expect(ammo.system.details).toBeUndefined();
+  expect((await ledger())[0].phase).toBe("undone");
+});
+
+it("waits for the real private event and cold card caches, then recovers without another combat hook",async()=>{
+  const {actor,gm}=fixture();
+  const bow=actor.add({system:{equipped:true,details:{category:"weapon",ammo:"arrows"}}});
+  const ammo=actor.add({system:{contentId:"weapon-arrows"}});
+  actor.system.loadout={profiles:[{id:bow.id,group:`weapon_${bow.id}`}]};
+  const cid=id(820),mid=id(821),eid=id(822);
+  const log=[{id:eid,private:true,phase:"done"},{id:id(823),phase:"done",kind:"ruling"}];
+  const combat=game.combat={id:cid,active:true,started:true,turns:[{id:"archer",actor,token:{actor,actorLink:true}}],
+    getFlag:(_,key)=>key==="events"?log:undefined};
+  game.combats=[combat];
+  const store={
+    [cid+eid]:JSON.stringify({id:eid,private:true,source:"archer",schemeId:bow.id,kind:"strike",gm:gm.id,
+      card:{id:mid,first:0,count:1,total:1,itemId:ammo.id}}),
+    [`card_${cid}_${mid}`]:JSON.stringify({version:1,nonce:"nonce",gm:gm.id,epoch:writerEpoch(),
+      first:1,state:"closed",original:[{}],lines:[{}]})
+  };
+  const book=await game.packs.get("world.rebornledger").getDocument(),read=book.getFlag;
+  book.getFlag=(ns,key)=>key==="combatPrivate"?store:read(ns,key);
+  game.messages.set(mid,{author:gm,isContentVisible:true,whisper:[gm.id],getFlag:()=>"nonce"});
+  ui.chat={updateMessage:async()=>{}};
+  vi.spyOn(sizePanel,"syncSizes").mockImplementation(()=>{});
+  const hooks=[],socket=[];
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks.push([key,fn])});
+  game.socket.on=(key,fn)=>socket.push([key,fn]);
+  const fire=(listeners,key,...args)=>listeners.filter(([k])=>key===k).forEach(([,fn])=>fn(...args));
+  vi.useFakeTimers();
+  privacy.initPrivateEvents();
+  initAttackAmmo();
+  fire(hooks,"updateCombat",combat,{[`flags.${scope}.events`]:log});
+  expect(privacy.readyForPrivate(combat)).toBe(false);
+  fire(hooks,"ready");
+  await vi.advanceTimersByTimeAsync(450);
+  expect(cards.cachedRecord(combat,mid)?.nonce).toBe("nonce");
+  expect(ammo.system.details?.charges).toBe(19);
+  const reconnect=async()=>{
+    fire(socket,"disconnect");cards.resetRecords();fire(socket,"connect");
+    await vi.advanceTimersByTimeAsync(450);
+  };
+  await reconnect();
+  expect(await ledger()).toHaveLength(1);
+  log[0].phase="undone";
+  await reconnect();
+  expect((await ledger())[0].phase).toBe("undone");
+  expect(ammo.system.details).toBeUndefined();
+  expect(ui.notifications.error).not.toHaveBeenCalled();
+});
+
+it("debits the stack pinned in the card even if the preferred ammunition changes during the delay",async()=>{
+  const {actor,emit,bow,ammo}=ranged();
+  const other=actor.add({system:{contentId:"weapon-arrows",quantity:1}});
+  emit("done");
+  bow.flags.attackAmmo=other.id;
+  await vi.advanceTimersByTimeAsync(200);
+  expect(other.system.details).toBeUndefined();
+  expect(ammo.system.details?.charges).toBe(19);
+  expect((await ledger())[0].ammo).toMatchObject({itemId:ammo.id,count:1});
+});
+
+it("does not commute an unrelated unmarked depth receipt as an ammunition refund",async()=>{
+  const {actor,emit,other,ammo}=ranged();
+  await commit("depth",id(900),()=>({summary:"other action",steps:[quantityStep(actor,ammo.id,1)]}));
+  await commit("trade",undefined,()=>({summary:"later",steps:[quantityStep(actor,other.id,1)]}));
+  emit("undone");
+  await vi.advanceTimersByTimeAsync(240);
+  expect(ammo.system.quantity).toBe(2);
+  expect((await ledger()).map(e=>e.phase)).toEqual(["done","done"]);
+});
 
 it("retries a transient handoff before committing, then unwinds both live ammo slices newest first",async()=>{
   const {emit,ammo}=ranged();
@@ -357,6 +447,24 @@ it.each(["add","give","carry"])("uses the receiving hero's Strength changes for 
     };
     if (accept) await run();else await expect(run()).rejects.toThrow("Blocked");
     expect((await ledger()).map(e=>e.phase)).toEqual(accept?["done"]:[]);
+  }
+});
+
+it.each(["give","carry","add"])("projects the %s item's own Strength changes before checking burden",async kind=>{
+  for(const [formula,weight,accept] of [["4",110,true],["-4",75,false]]) {
+    const {actor,target,ctx,row}=fixture(),receiver=kind==="give"?target:actor;
+    Object.assign(receiver.system,{build:{version:1,race:"human",flexible:"wis",
+      scores:{str:10,dex:10,con:10,int:10,wis:10,cha:10},steps:[{job:"fighter",die:10,choice:"",feats:[],variants:[],ranks:{}}]},
+      hp:{value:10,max:10},magic:{},house:{entries:[]}});
+    const system={kind:"gear",quantity:1,weight,carried:kind!=="carry",details:{category:"loot",changes:[
+      {target:"str",kind:"adjust",type:"untyped",formula,when:"always",reason:"Carried"}]}};
+    const item=kind==="add"?undefined:actor.add({system});
+    if(kind==="add") vi.spyOn(creationData,"buildCreation").mockReturnValue({name:"Stone",system,description:"Test"});
+    vi.spyOn(picker,"pick").mockResolvedValue({id:target.id});
+    const run=()=>kind==="give"?row(item).give.run():kind==="add"?transact(ctx,{kind,value:blade}):
+      transact(ctx,{kind,roots:[item.id],carried:true});
+    if (accept) await run();else await expect(run()).rejects.toThrow("Blocked");
+    expect((await ledger()).length).toBe(Number(accept));
   }
 });
 

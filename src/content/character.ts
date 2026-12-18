@@ -62,11 +62,12 @@ export function pathsFor(e:ClassEntry,d:Derived) {
   if (e.key==="wizard") return e.options.filter(o=>(o.id!=="universalist")===d.features.includes("specialist"));
   return e.options;
 }
+const activeClass=(i:Item)=>i.type==="class" && i.system.enabled!==false && !sealedLocaleItem(i);
 export function sharedDomain(a:Actor,d:Derived,override?:{job:string;path:string;second:string}) {
   if (!d.levels.cleric || !d.levels.druid || !d.features.includes("domain")) return;
   const path=(job:string)=>{
     if (override?.job===job) return [override.path,override.second];
-    const item=[...a.items].filter(i=>i.type==="class" && i.system.enabled!==false && i.system.contentId===`class-${job}`).sort(byOrder)[0];
+    const item=[...a.items].filter(i=>activeClass(i) && i.system.contentId===`class-${job}`).sort(byOrder)[0];
     return [item?.system.path,item?.system.secondPath];
   };
   const [nature]=path("druid");
@@ -75,7 +76,7 @@ export function sharedDomain(a:Actor,d:Derived,override?:{job:string;path:string
 export function bondSource(a:Actor,d:Derived) {
   if (d.features.includes("familiar")) return "familiar";
   if (d.levels.wizard && d.features.includes("object") && [...a.items].some(i=>
-    i.type==="class" && i.system.enabled!==false && i.system.contentId==="class-wizard")) return "wizard";
+    activeClass(i) && i.system.contentId==="class-wizard")) return "wizard";
   return "sorcerer";
 }
 const poolFeature=new Map(Object.entries({performance:"bardicPerformance",channel:"channelEnergy",ki:"kiPool",
@@ -98,7 +99,7 @@ export function classPools(a:Actor,d?:Derived) {
   const ids=new Set<string>();
   const conflict=d && sharedDomain(a,d);
   const bond=d && bondSource(a,d);
-  return [...(a.items??[])].filter(i=>i.type==="class" && i.system.enabled!==false).sort(byOrder).flatMap(item=>{
+  return [...(a.items??[])].filter(activeClass).sort(byOrder).flatMap(item=>{
     const e=definition(item);
     if (e?.type!=="class" || ids.has(e.key)) return [];
     ids.add(e.key);
@@ -134,7 +135,7 @@ export function derivedPools(a:Actor,base:Extensions["pools"],d?:Derived) {
 const ownedPools=new Set([...catalogById.values()].flatMap(e=>e.type==="class"?
   [...e.pools,...e.options.flatMap(o=>o.pools)].map(p=>`crb-${p.id}`):[]));
 export function specialties(a:Actor) {
-  return [...(a.items??[])].filter(item=>item.type==="skill" && item.system.enabled!==false).sort(byOrder).flatMap(item=>{
+  return [...(a.items??[])].filter(item=>item.type==="skill" && item.system.enabled!==false && !sealedLocaleItem(item)).sort(byOrder).flatMap(item=>{
     const e=definition(item);
     if (e?.type!=="skill") return [];
     const branch=item.system.branch?.trim()||e.branch||"";

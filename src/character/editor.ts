@@ -15,6 +15,7 @@ import { canEquip } from "../content/crb2/gear";
 import { ensureSettled, internalItemWrite, inventoryBlocked } from "../economy/ledger";
 import { approval, itemRefs } from "../governance/changes";
 import { readableItem } from "../content/view";
+import { sealedLocaleItem } from "../content/sealed";
 import { features } from "../content/ordering";
 import { admit } from "../prereq/admission";
 import { context } from "../prereq/context";
@@ -99,10 +100,11 @@ export function initRules() {
     }
     return !!item.system.reserved;
   }
-  const protectedItem=(item:foundry.documents.Item,_data:object,options:{rebornLedger?:boolean})=>{
+  const protectedItem=(item:foundry.documents.Item,data:object,options:{rebornLedger?:boolean})=>{
+    if (item.type!=="gear" && !designated() && Object.keys(foundry.utils.flattenObject(data)).some(protectedPath)) return false;
     if (item.system.details!=null && (!designated() || !matchesItemType(item.type,item.system.details.category) ||
         !detailSchema.safeParse(item.system.details).success)) return false;
-    if ((item.system.identified===false || item.system.seal) && !internalItemWrite(item,options)) return false;
+    if (sealedLocaleItem(item) && !internalItemWrite(item,options)) return false;
     if (item.parent?.system?.venue==="market" && !internalItemWrite(item,options)) {
       ui.notifications.warn(game.i18n.localize("Reborn.Economy.Blocked"));
       return false;
@@ -122,7 +124,7 @@ export function initRules() {
         (item.parent && (item.type==="gear" || item.system.contentId || ["race","class","skill","trait"].includes(item.type)))))) return false;
   });
   Hooks.on("preUpdateItem",(item,data,options)=>{
-    if (blocked(item,options)) return false;
+    if (blocked(item,options) || sealedLocaleItem(item) && !internalItemWrite(item,options)) return false;
     const details=editingDetails(item) && designated();
     const fields=foundry.utils.flattenObject(data);
     if (!details && !internalItemWrite(item,options)) {
@@ -138,7 +140,7 @@ export function initRules() {
         if (!detailSchema.safeParse(next).success) return false;
       }
     }
-    if (item.type==="gear" && !internalItemWrite(item,options) && (item.system.identified===false ||
+    if (item.type==="gear" && !internalItemWrite(item,options) && (
         Object.keys(data).some(k=>/^(?:==|-=)system(?:\.|$)/.test(k)) ||
         Object.keys(fields).some(k=>/^system\.(?:==|-=)?(?:identified|seal|unidentifiedName|identifyDC|identifySkill)$/.test(k)))) return false;
     if (item.type==="gear" && item.parent && !internalItemWrite(item,options)) {

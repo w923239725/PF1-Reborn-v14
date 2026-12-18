@@ -1,4 +1,4 @@
-import { stacked } from "./engine";
+import { bonusValue, stacked } from "./engine";
 import type { Bonus, Context } from "./engine";
 import type { DamageProfile, AttackFacts } from "../rules/attack";
 import { LabError } from "../lab/settlement";
@@ -53,15 +53,18 @@ export function profileFor(actor: foundry.documents.Actor, target?: LabToken) {
   return damageProfile(actor,bonuses(c,from),rangedAttack(from.token,target));
 }
 
-export function defenseModifier(list: Bonus[], actor: foundry.documents.Actor, touch: boolean, flat: boolean) {
+export function defenseModifier(list: Bonus[], actor: foundry.documents.Actor, touch: boolean, flat: boolean, maneuver=false) {
+  const target=maneuver?"cmd":touch?(flat?"flatTouch":"touch"):flat?"flat":"ac";
   const protection=["armor","shield","armorEnhancement"];
   const other=stacked(list.filter(b=>!(flat && b.type==="dodge") &&
-    !(touch && b.type==="naturalEnhancement") && !(protection.includes(b.type) && (touch || b.value>0))),"ac");
+    !(touch && b.type==="naturalEnhancement") && !(protection.includes(b.type) && (touch || b.value>0))),"ac",{target});
   if (touch || !list.some(b=>b.stat==="ac" && b.value>0 && protection.includes(b.type))) return other;
   const bonus=(type:string)=>stacked(list.filter(b=>b.type===type && b.value>0),"ac");
-  const {armor=0,shield=0}=actor.system.magic;
+  const hero=actor.system.build?character(actor):undefined;
+  const armor=Math.max(actor.system.magic.armor??0,hero?.bonusFloors[`${target}:armor`]??0);
+  const shield=Math.max(actor.system.magic.shield??0,hero?.bonusFloors[`${target}:shield`]??0);
   const vestment=bonus("armorEnhancement");
-  const enc=vestment && actor.system.build?character(actor).enc:null;
+  const enc=hero?.enc;
   const suit=enc?.suit,guard=enc?.guard;
   const armorAC=Math.max(armor,bonus("armor")),shieldAC=Math.max(shield,bonus("shield"));
   // One untargeted vestment goes to the better eligible item, never to both.
@@ -77,13 +80,13 @@ export function touchModifier(source: foundry.documents.Actor, target: foundry.d
   const { attack, magic } = source.system;
   const marked = source.getFlag("pf1-reborn","attackMark") === target.uuid;
   const morale = Math.max(attack.morale,marked ? attack.markedMorale : 0,
-    stacked(list.filter(b => b.type === "morale" && b.value>0),"attack"));
+    stacked(list.filter(b => b.type === "morale" && bonusValue(b,"touchAttack")>0),"attack",{target:"touchAttack"}));
   const eligible = list.filter(b => b.value<0 || (b.type!=="enhancement" && b.type!=="morale"));
   const d = source.system.build && character(source);
   const base = d ? d.values.bab - d.negativePenalty - d.woundPenalty + (ranged ? d.mods.dex : d.mods.str) +
     stature(source).current.attack : attack.base - magic.enhancement;
   return base + morale +
-    stacked(eligible,["attack","guidance"],{filters:["marked",ranged ? "ranged" : "melee"]}) -
+    stacked(eligible,["attack","guidance"],{filters:["marked",ranged ? "ranged" : "melee"],target:"touchAttack"}) -
     stacked(list,"negativeLevels");
 }
 
@@ -111,9 +114,10 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   const offense = bonuses(c, from, target);
   const defense = bonuses(c, target);
   const context = filters(from.actor, facts.tactics?.ranged ?? false);
+  if (facts.mode==="maneuver") context.target="cmb";
   const existing = facts.mode==="maneuver"?0:from.actor.system.magic.enhancement;
   const nonMorale = offense.filter(b => b.type !== "morale" || b.value<0);
-  const enhancement = offense.filter(b => b.type === "enhancement" && b.value>0);
+  const enhancement = offense.filter(b => b.type === "enhancement" && bonusValue(b,context.target)>0);
   const penalty = stacked(offense, "negativeLevels");
   const attackNotes=offense.filter(b=>b.stat==="attack" && (!b.filter || context.filters?.includes(b.filter)));
   if (penalty || attackNotes.length) {
@@ -121,17 +125,17 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
     if (penalty) notes.push(`${game.i18n.lang==="cn"?"负向等级":"Negative levels"} −${penalty}`);
     for (const type of new Set(attackNotes.map(b=>b.type))) {
       const rows=attackNotes.filter(b=>b.type===type);
-      notes.push(`${type} · ${rows.map(b=>b.value).join(" / ")} → ${stacked(rows,"attack",context)}`);
+      notes.push(`${type} · ${rows.map(b=>bonusValue(b,context.target)).join(" / ")} → ${stacked(rows,"attack",context)}`);
     }
   }
   facts.base += stacked(nonMorale, ["attack", "guidance"], context) -
     Math.min(existing, stacked(enhancement, "attack", context)) - penalty;
-  facts.morale = Math.max(facts.morale, stacked(offense.filter(b => b.type === "morale" && b.value>0), "attack", context));
+  facts.morale = Math.max(facts.morale, stacked(offense.filter(b => b.type === "morale" && bonusValue(b,context.target)>0), "attack", context));
   if (facts.pool) facts.pool.profile.flat += stacked(offense, "damage", context) -
     Math.min(existing, stacked(enhancement, "damage", context));
   const touch = facts.mode === "touch" || facts.mode === "flatTouch";
   const flat = facts.mode === "flat" || facts.mode === "flatTouch" || facts.mode==="maneuver" && facts.lostDex;
-  facts.ac += defenseModifier(defense, target.actor, touch || facts.mode === "maneuver", flat);
+  facts.ac += defenseModifier(defense, target.actor, touch || facts.mode === "maneuver", flat,facts.mode==="maneuver");
   if (facts.mode==="maneuver") facts.ac-=stacked(defense,"negativeLevels");
   const grants = liveGrants(c, target.id);
   // Temporary magic weapon effects qualify for magic DR, not higher material thresholds.

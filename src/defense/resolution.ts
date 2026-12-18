@@ -18,7 +18,7 @@ export async function attackDefense(c:Combat,from:Participant,to:Participant,f:A
   checkGM();
   const {conceal,mirror}=obscurity(c,from,to,statuses(c,from.id).has("blind"));
   if (f.tactics) f.tactics.conceal=conceal;
-  const ac=smiteDefense(c,from,to);
+  const ac=smiteDefense(c,from,to,f.mode);
   if (ac) {
     f.ac+=ac;
     (f.notes??=[]).push(`${cn()?"制裁偏斜":"Smite deflection"} · ${f.mode==="maneuver"?"CMD":"AC"} +${ac}`);

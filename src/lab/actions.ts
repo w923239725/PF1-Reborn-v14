@@ -81,6 +81,7 @@ export async function useScheme(actor:Actor,id:string,full:boolean) {
   if (!targets.length) throw new LabError("Manual");
   if (full && targets.length>1) {
     const rows=routine(source,id,true,stacked(bonuses(turn.combat,source),"extraAttack")>0);
+    requireAmmo(actor,id,rows.length);
     const form=await input(turnText("FullAttack"),rows.map((s,i)=>`<label>${i+1}. ${esc(s.scheme?.name??"")} ${s.offset}
       <select name="hit${i}">${targets.map((p,j)=>`<option value="${p.id}" ${j===i%targets.length?"selected":""}>${esc(p.token.name)} · ${p.token.id.slice(-4)}</option>`).join("")}</select></label>`).join(""));
     if (!form) return;
@@ -198,7 +199,8 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const defense=touch?(flat?stats.defenses.flatTouch:stats.defenses.touch):flat?stats.defenses.flat:stats.ac;
       if (t.attack!=="none" && defense==null) throw new LabError("MissingDefense");
       const ac=defense===null?null:defense+defenseModifier(list,p.actor,touch,flat)+(cover?4:0)+
-        (flat?0:stance(c,p).dodge)+(held?dexLoss(p,flat):0)+smiteDefense(c,source,p);
+        (flat?0:stance(c,p).dodge)+(held?dexLoss(p,flat):0)+smiteDefense(c,source,p,
+          touch?(flat?"flatTouch":"touch"):flat?"flat":"normal");
       const mod=save===null?null:save+saveBonus(list,t.save)+penalty(conditions)+(t.save==="ref"?2*(Number(cover)-Number(!!held)):0);
       return {p,list,stats,mod,ac,denied};
     });
@@ -213,7 +215,7 @@ export async function useTechnique(actor:Actor,itemId:string,requireApproval=fal
       const offense=bonuses(c,source,p);
       const bonus=t.attack==="none"?undefined:effectAttack(c,source,p,offense);
       const attack=t.bonus+(bonus?.attack??0)-levelPenalty(actor)-wounds(actor).penalty+penalty(statuses(c,source.id))+(denied?2:0)+stacked(offense,"attack",
-        {filters:[t.attack==="rangedTouch"?"ranged":"melee","marked"]})-stacked(offense,"negativeLevels")-
+        {filters:[t.attack==="rangedTouch"?"ranged":"melee","marked"],target:"touchAttack"})-stacked(offense,"negativeLevels")-
         (grapple(c,source.id)?(t.attack==="rangedTouch"?4:2):0);
       const chance=t.attack!=="none"?obscurity(c,source,p,statuses(c,source.id).has("blind")).conceal:0;
       const miss=chance?await authorityDie(100):0;

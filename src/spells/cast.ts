@@ -400,7 +400,7 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
     const max=r.kind==="auto" && r.healing && !(r.undead && stats.magic.undead)?healingCap(p.actor):stats.hp.max;
     const touch=stats.defenses.touch === null ? null : (denied?stats.defenses.flatTouch??stats.defenses.touch:stats.defenses.touch) +
         defenseModifier(list,p.actor,true,denied)+(covered.has(id)?4:0)+
-        (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0)+(row.attack?smiteDefense(c,source,p):0);
+        (losesDodge?0:stance(c,p).dodge)-(grapple(c,id)?2:0)+(row.attack?smiteDefense(c,source,p,denied?"flatTouch":"touch"):0);
     const attack=row.attack ? touchModifier(source.actor,p.actor,offense,r.kind === "auto" && !!r.touch) + (bonus?.attack??0) +
         penalty(statuses(c,source.id))+(denied?2:0)-(grapple(c,source.id)?(r.kind==="auto" && r.touch?4:2):0) : 0;
     const spellInput = {
@@ -735,7 +735,8 @@ export function skillModifier(skill:{id:string;ability:string;rank?:number},list
   if (skill.id.startsWith("knowledge") && skill.rank && list.some(b=>b.source==="heightened-awareness")) {
     list=list.map(b=>b.source==="heightened-awareness" && b.stat==="perception"?{...b,stat:"skill"}:b);
   }
-  return stacked(list,stats,{filters:["marked"]})-stacked(list,"negativeLevels")+penalty(conditions);
+  return stacked(list,stats,{filters:["marked"],target:`skill:${skill.id.split(":")[0]}`})-
+    stacked(list,"negativeLevels")+penalty(conditions);
 }
 
 export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.documents.Actor;id:string}) {
@@ -775,7 +776,7 @@ export async function checkMenu(turn: ActiveTurn,selected?:{actor:foundry.docume
     battleSignal(c,e,"actionRolled");
     const base = (skill?.total ?? 0)+number(data.base,999,-999);
     const mod = skill?skillModifier(skill,list,statuses(c,p.id)):
-      stacked(list,checks[kind],{filters:["marked"]}) - stacked(list,"negativeLevels") - levelPenalty(p.actor) - wounds(p.actor).penalty + penalty(statuses(c,p.id));
+      stacked(list,checks[kind],{filters:["marked"],target:kind==="fear"?"will":undefined}) - stacked(list,"negativeLevels") - levelPenalty(p.actor) - wounds(p.actor).penalty + penalty(statuses(c,p.id));
     e.uses = [];
     if (checks[kind].includes("guidance")) consume(e.uses,pool(liveGrants(c,p.id),"guidance"),1);
     e.summary = `${label(p)} · ${skill ? skillLabels(p.actor)(skill) : tr(kind)} · ${die} + ${base} + (${mod}) = ${die+base+mod}`;

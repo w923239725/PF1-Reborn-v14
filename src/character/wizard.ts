@@ -80,6 +80,8 @@ const fcbKinds=["hp","skill","variant"] as const;
 const interactive=()=>typeof foundry.applications.api.DialogV2==="function" && typeof window!=="undefined";
 const boostHint=()=>say("请返回生命值与属性步骤，用「+」选择一项永久属性加值。",
   "Return to HP & abilities and choose one permanent ability increase with +.");
+const woundHint=()=>say("仅受伤时生效的生命修正与升级后上限冲突。请 GM 先核定该修正，再升级；未改变生命值。",
+  "A wounded-only HP change conflicts with the new maximum. Ask the GM to resolve it before advancing. HP is unchanged.");
 function levelForm(b:Build,job:Job,options:Extension[]) {
   const next = b.steps.length+1;
   const rank = b.steps.filter(s=>s.job===job).length+1;
@@ -517,6 +519,7 @@ async function openWizard(actor?:Actor,preferred?:Job) {
         refreshSkills(draft.node,cap,after);
         if (page===4) draft.spells.refresh(before,after,force);
       } catch (error) {
+        if (error instanceof LabError && error.code==="Manual") {left.textContent=woundHint();return draft;}
         if (!(error instanceof RangeError)) throw error;
         left.textContent=say("请修正当前成长选项以显示概要。","Fix the current advancement choices to see the preview.");
       }
@@ -601,6 +604,7 @@ async function submitStep(title:string,name:string,build:Build,step:Level,picked
   let spellPlan:ReturnType<typeof plan>;
   try {next=planLevel(build,step);spellPlan=plan();}
   catch (error) {
+    if (error instanceof LabError && error.code==="Manual") ui.notifications.warn(woundHint());
     if (error instanceof RangeError) {
       if (review) throw new LabError("Invalid");
       ui.notifications.warn(error instanceof WizardScribingLimit?error.message:t(error.message));return false;
@@ -695,10 +699,12 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
     });
     return;
   }
+  const expectedMax=advancementMax(forecast(actor.system.build!,next,actor).after,drainedLevels(actor));
   await write(actor,before,()=>{
     validateBooks();
     const hp=actor.system.hp.value;
     const cap=advancementMax(forecast(actor.system.build!,next,actor).after,drainedLevels(actor));
+    if (cap!==expectedMax) throw new LabError("Conflict");
     const after=hp+cap-actor.system.hp.max;
     const prior=actor.getFlag(scope,"prereqApproval");
     const bookBefore=book===undefined?undefined:rawBooks(actor);
@@ -706,7 +712,7 @@ async function saveLevel(next:Build,actor:Actor|undefined,before:string|undefine
       ...(bookBefore && {bookBefore,bookAfter}),
       ...(options.rebornPrereq && {grantRef:options.rebornPrereq})};
     return {"system.build.steps":next.steps,"system.hp.value":after,...(book && bookBefore && bookPatch(bookBefore,book))};
-  },()=>actor.system.hp.value===next.steps.at(-1)?.undo?.after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps) &&
+  },()=>actor.system.hp.max===expectedMax && actor.system.hp.value===next.steps.at(-1)?.undo?.after && JSON.stringify(actor.system.build?.steps)===JSON.stringify(next.steps) &&
       (bookAfter===undefined || JSON.stringify(rawBooks(actor))===bookAfter),options,
     request?()=>commitInTurn("routine",request,()=>({summary:name,steps:[],validateStep:validateBooks})):undefined);
 }

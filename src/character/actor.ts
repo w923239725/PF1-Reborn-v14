@@ -57,13 +57,14 @@ export function activeRules(actor:Actor,extra?:string[],projectedWound?:boolean)
   const rules=actorRules(actor,()=>baseMax(actor,extra??itemFeats(actor)),new Set(chosen.filter(t=>!t.active).map(t=>t.item)),projectedWound);
   return actor.system.build && chosen.length?stackChanges(rules.concat(traitRules(actor,chosen))):rules;
 }
-export function projectSystem(a:Actor,changes:Partial<Actor["system"]>):Actor {
+export function projectSystem(a:Actor,changes:Partial<Actor["system"]>,items=a.items):Actor {
   // Read projected fields without mutating the Foundry document or its source.
   const system=new Proxy(Object.create(a.system) as Actor["system"],{get(_,key) {
     return Object.hasOwn(changes,key)?Reflect.get(changes,key):Reflect.get(a.system,key,a.system);
   }});
   return new Proxy(Object.create(a) as Actor,{get(_,key) {
     if (key==="system") return system;
+    if (key==="items") return items;
     const value=Reflect.get(a,key,a);
     return typeof value==="function"?value.bind(a):value;
   }});
@@ -73,14 +74,24 @@ export function inventory(actor:Actor,body=stature(actor),build=actor.system.bui
   const {magic} = actor.system;
   const extra=itemFeats(actor);
   const {abilityDamage,abilityDrain,negativeLevels}=actor.system;
-  // Advancement preserves missing HP. Do not compare the old current HP to a higher future cap.
-  const {hp}=actor.system;
-  const rules=build===actor.system.build?activeRules(actor,extra):
-    activeRules(projectSystem(actor,{build}),extra,hp.value<hp.max);
-  return {...carriedInventory(actor),abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
+  const bag={...carriedInventory(actor),abilityDamage,abilityDrain,negativeLevels,penalty:levelPenalty(actor),
     bow:magic.bow,enhancement:magic.enhancement,scheme:selected(actor),
-    rules,feats:extra,ruling:actor.system.rulings??undefined,
+    feats:extra,ruling:actor.system.rulings??undefined,
     body,form:actor.system.activePolymorph?.mechanics};
+  if (!build || build===actor.system.build) return {...bag,rules:activeRules(actor,extra)};
+  const {hp}=actor.system,missing=hp.max-hp.value;
+  const future=projectSystem(actor,{build});
+  // An injury penalty can lower the displayed cap below current HP.
+  const wounded=missing>0 || activeRules(actor,extra).some(r=>r.when==="wounded");
+  const rules=activeRules(future,extra,wounded);
+  if (!rules.some(r=>r.when==="wounded")) return {...bag,rules};
+  // A conditional maximum can switch off at its own projected current HP.
+  // Require a fixed point before requesting approval, never heal the gap silently.
+  const cap=(entries:typeof rules)=>Math.max(1,derive(build,{...bag,rules:entries},bag.ruling?.values).values.hp-5*drainedLevels(actor));
+  const max=cap(rules);
+  const checked=activeRules(projectSystem(actor,{build,hp:{...hp,max,value:max-missing}}),extra);
+  if (cap(checked)!==max) throw new LabError("Manual");
+  return {...bag,rules:checked};
 }
 
 export function character(actor:Actor,body=stature(actor)) {

@@ -603,7 +603,9 @@ it.each(["none","existing","revoked"])("restores the pre-level grants without un
       guardAddition(actor,actor,patch,false,["powerAttack"],permit,gm.id,next);
       flags.prereqApproval=patch["flags.pf1-reborn.prereqApproval"];
     }
-    return update(patch);
+    const saved=await update(patch);
+    actor.system.hp.max=derive(actor.system.build).values.hp;
+    return saved;
   };
   await wizard(actor);
   const issue=audit(actor).rows.find(r=>r.mark==="admit");

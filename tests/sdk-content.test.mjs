@@ -589,6 +589,7 @@ it("P18A-R3 searches both displayed names during an upgrade and saves only the g
     expect(guard(steps)).toBeUndefined();
     actor.system.build.steps=steps;
     actor.system.hp.value=patch["system.hp.value"];
+    actor.system.hp.max=derive(actor.system.build).values.hp;
     return actor;
   });
   vi.stubGlobal("foundry",{utils:{escapeHTML:s=>s,flattenObject:v=>v,

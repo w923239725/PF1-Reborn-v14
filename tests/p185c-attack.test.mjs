@@ -8,6 +8,9 @@ import * as cards from "../src/lab/card-record";
 import * as battle from "../src/lab/battle-state";
 import { writerEpoch } from "../src/lab/authority";
 import { useScheme } from "../src/lab/actions";
+import * as effects from "../src/spells/effects";
+import * as turn from "../src/lab/turn";
+import * as battleCommands from "../src/lab/battle";
 import { volley } from "../src/lab/volley";
 import * as intents from "../src/lab/intents";
 import * as requests from "../src/ux/requests";
@@ -23,7 +26,7 @@ function setup(isGM=true) {
   const actor={id:"Actor00000000001",uuid:"Actor.Actor00000000001",name:"Rin",type:"character",items,system,
     isOwner:true,visible:true,toObject:()=>({system}),testUserPermission:()=>true,
     update:vi.fn(async patch=>{system.loadout=structuredClone(patch["system.loadout"]);return actor;})};
-  vi.stubGlobal("game",{user,users:new Map([[user.id,user]]),actors:new Map([[actor.id,actor]]),combats:[],scenes:[],
+  vi.stubGlobal("game",{user,users:new Map([[user.id,user]]),actors:new Map([[actor.id,actor]]),combats:[],scenes:[],packs:new Map(),
     socket:{connected:true},i18n:{lang:"en",localize:key=>key},settings:{get:(_,key)=>key==="labGM"?"gm":undefined}});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   vi.stubGlobal("foundry",{utils:{randomID:()=>"Attack0000000001"}});
@@ -115,6 +118,27 @@ it.each([false,true])("preflights linked ammo before forwarding a player shortcu
   expect(send).not.toHaveBeenCalled();
 });
 
+it("checks the extra haste shot before opening a GM multi-target assignment",async()=>{
+  const {actor,user,gear,weapon}=setup();
+  await addAttack(actor,weapon);
+  gear("Arrows0000000001",{contentId:"weapon-arrows",details:{category:"loot",charges:2,maximum:20}});
+  const source={actor,id:"source",token:{actor,actorLink:true}};
+  const targets=["t1","t2"].map(id=>({id,token:{name:id,id},actor:{uuid:id}}));
+  const c=game.combat={combatant:source,turns:[source,...targets],getFlag:()=>undefined};
+  user.targets=new Set(targets.map(t=>({isVisible:true,document:t.token})));
+  vi.spyOn(turn,"activeTurn").mockReturnValue({actor,combat:c});
+  vi.spyOn(battle,"member").mockReturnValue(source);
+  vi.spyOn(battle,"participants").mockReturnValue(c.turns);
+  vi.spyOn(battle,"disabled").mockReturnValue(false);
+  vi.spyOn(battleCommands,"signature").mockReturnValue("before");
+  vi.spyOn(effects,"bonuses").mockReturnValue([{stat:"extraAttack",value:1,type:"haste",source:"haste"}]);
+  const input=vi.fn();
+  foundry.applications={api:{DialogV2:{input}}};
+  foundry.utils.escapeHTML=String;
+  await expect(useScheme(actor,weapon.id,true)).rejects.toThrow("Blocked");
+  expect(input).not.toHaveBeenCalled();
+});
+
 it("rechecks empty ammunition on the GM volley path before declaration or dice",async()=>{
   const {actor,weapon}=setup();
   await addAttack(actor,weapon);
@@ -135,7 +159,7 @@ it("charges each applied GM card slice once, and reverses only its matching jour
   const onUpdate=hook.mock.calls.find(([key])=>key==="updateCombat")[1];
   const c=game.combat={started:true,active:true,turns:[{id:"source",actor,token:{actor,actorLink:true}}],getFlag:()=>undefined};
   const e={source:"source",id:"Event00000000001",schemeId:weapon.id,kind:"series",private:true,
-    phase:"applying",gm:user.id,card:{id:"message",first:0,count:2,total:3}};
+    phase:"applying",gm:user.id,card:{id:"message",first:0,count:2,total:3,itemId:ammo.id}};
   let log=[e];
   vi.spyOn(battle,"events").mockImplementation(()=>log);
   vi.spyOn(cards,"cachedRecord").mockReturnValue({nonce:"nonce",gm:user.id,epoch:writerEpoch(),original:[{},{},{}]});

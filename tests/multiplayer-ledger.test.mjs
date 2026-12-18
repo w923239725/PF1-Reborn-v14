@@ -191,6 +191,19 @@ it.each(["strike","full"])("rejects a dry %s intent both before whisper and at G
   expect(()=>authorizeIntent(msg)).toThrow("Blocked");
 });
 
+it("pins the authorized ammunition stack on the private attack receipt only",async()=>{
+  const {fighter,combat,a,dice,request}=table(),actor=fighter.actor;
+  a.group=`weapon_${a.id}`;
+  const gear=(key,fields)=>({id:key,name:key,type:"gear",parent:actor,isOwner:true,visible:true,
+    testUserPermission:()=>true,getFlag:()=>undefined,system:{kind:"gear",carried:true,quantity:1,...fields}});
+  actor.items.set(a.id,gear(a.id,{equipped:true,details:{category:"weapon",ammo:"arrows"}}));
+  actor.items.set(id(45),gear(id(45),{contentId:"weapon-arrows"}));
+  dice.push(["1d20",10],["1d20",10],[`1d${a.faces}`,3],[`1d${a.faces}`,2],["1d100",100]);
+  await request({kind:"strike",scheme:a.id});
+  expect(events(combat).at(-1).card.itemId).toBe(id(45));
+  expect(JSON.stringify(projectedLog(combat))).not.toContain(id(45));
+});
+
 it("B05 commits five rounds, reverses and replays round four, and reloads the private ledger", async () => {
   const { combat, fighter, boss, item, gm, player, a, b, c, dice, errors, request, reloadPrivate } = table();
   const hp = () => boss.actor.system.hp.value;

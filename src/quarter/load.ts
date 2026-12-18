@@ -30,19 +30,18 @@ export function payCoins(from:Wallet,to:Wallet,amount:number):[Wallet,Wallet] {
 }
 
 type Actor=foundry.documents.Actor;
-function personalGear(actor:Actor) {
+function personalGear(actor:Actor,flag=packingFlag(actor)) {
   if (!actor.items) return [];
-  const flag=packingFlag(actor);
   if (!flag) return orderedGear(actor);
   const items=[...actor.items].filter(i=>i.type==="gear").sort(byOrder);
   const {weights}=packing(items,flag);
   return items.map(i=>weights.has(i.id)?{...i.system,weight:weights.get(i.id)!}:i.system);
 }
-export function carriedInventory(actor:Actor,extraWeight?:number):Inventory {
+export function carriedInventory(actor:Actor,extraWeight?:number,packingOverride?:string):Inventory {
   const s=actor.system;
   const mode=loadMode();
   const worldActor=!actor.isToken && actor.id && typeof game!=="undefined" && game.actors?.get?.(actor.id)===actor;
-  return {wallet:s.wallet??emptyBag().wallet,gear:personalGear(actor),boosts:timedAbilityBoosts(actor),loadMode:mode,
+  return {wallet:s.wallet??emptyBag().wallet,gear:personalGear(actor,packingOverride),boosts:timedAbilityBoosts(actor),loadMode:mode,
     extraWeight:mode==="off"?0:extraWeight??(worldActor?burden(actor.id):0)};
 }
 
@@ -59,10 +58,10 @@ export function followerLoad(actor:Actor,body:Body,companionStrength?:number,ext
   return load(str,body.current,{...bag,quadruped:true});
 }
 
-export function previewLoad(actor:Actor,extra:number):{weight:number;light:number;band:LoadBand} {
+export function previewLoad(actor:Actor,extra:number,packingOverride?:string):{weight:number;light:number;band:LoadBand} {
   const body=stature(actor),s=actor.system;
   const pet=!s.build && animal(s);
-  const enc=s.build?buildLoad(s.build,{...carriedInventory(actor,extra),body,rules:activeRules(actor),
+  const enc=s.build?buildLoad(s.build,{...carriedInventory(actor,extra,packingOverride),body,rules:activeRules(actor),
     abilityDrain:s.abilityDrain,form:s.activePolymorph?.mechanics}):
     followerLoad(actor,body,pet?animalStats(pet,body,s).score.str:undefined,extra);
   if (!enc) throw new RangeError("Invalid load carrier");

@@ -221,6 +221,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   enc.armor=Math.max(enc.armor,worn.armor);
   // Worn effects are already included in the base totals. Keep only the
   // excess of a competing positive adjustment on the same statistic.
+  const bonusFloors:Record<string,number>={};
   const rules = (bag.rules??[]).map(r=>{
     if (!r.typed || r.kind!=="adjust" || r.amount<=0) return r;
     const armored=r.target==="ac" || r.target==="flat";
@@ -228,6 +229,10 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
       armored && r.type==="naturalEnhancement"?worn.naturalEnhancement:
       ["ac","flat","touch","flatTouch","cmd"].includes(r.target) && r.type==="deflection"?worn.deflection:
       ["fort","ref","will"].includes(r.target) && r.type==="resistance"?worn.save:0;
+    if (!["untyped","dodge","circumstance"].includes(r.type)) {
+      const key=`${r.target}:${r.type}`;
+      bonusFloors[key]=Math.max(bonusFloors[key]??0,included,r.amount);
+    }
     return included?{...r,amount:Math.max(0,r.amount-included)}:r;
   });
   const bab = overrides.bab ?? ruleValue(base,"bab",rules,bag.ruling);
@@ -297,7 +302,7 @@ export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides=
   const temporaryMental={int:0,wis:0,cha:0};
   for (const key of ["int","wis","cha"] as const)
     temporaryMental[key]=Math.max(0,(bag.boosts?.[key]??0)-worn[key]);
-  return {score,temporaryMental,baseScore,mods,negativePenalty,worn,pace,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
+  return {score,temporaryMental,baseScore,mods,negativePenalty,worn,pace,bonusFloors,originalStrength,restedMax,level,levels,enc,features,taken,values,ranks,companion,rules,ruling:bag.ruling,
     permanentInt:racialAbility(build,"int"),favoredRanks:steps.filter(s=>s.fcb==="skill").length,
     ...(changeset && {replaced:[...changeset.removed]}),
     strikes:Math.min(4,Math.max(1,Math.ceil(bab/5))),reflexes:taken.includes("combatReflexes")};

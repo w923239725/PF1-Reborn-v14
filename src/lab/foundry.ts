@@ -269,7 +269,7 @@ function combatRoute(request: ReturnType<typeof readRequest>) {
       (k==="defensive" || k==="expertise" && !request.facts.tactics?.ranged))) throw new LabError("Manual");
   // Recheck the inputs to attackDefense without rerolling bane or other dice.
   const effects=spatialStamp(JSON.stringify([events(combat),origin.actor.uuid,recipient.actor.uuid,
-    tags(origin),tags(recipient),targetBonuses(combat,origin,recipient),smiteDefense(combat,origin,recipient)]));
+    tags(origin),tags(recipient),targetBonuses(combat,origin,recipient),smiteDefense(combat,origin,recipient,request.facts.mode)]));
   return { ...route, privateHit: null, effects };
 }
 

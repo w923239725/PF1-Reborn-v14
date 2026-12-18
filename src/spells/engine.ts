@@ -18,6 +18,7 @@ export interface SpellInput {
 }
 export interface Bonus {
   source: string; stat: Stat; type: string; value: number; filter?: Modifier["filter"]; energy?: EnergyType;
+  perTarget?:Readonly<Record<string,number>>;
 }
 export interface Grant {
   body?:1|-1;
@@ -108,7 +109,11 @@ export function resolveSpell(spell: SpellDefinition, t: SpellInput, saveRuling?:
   return out;
 }
 
-export interface Context { filters?: Modifier["filter"][]; energy?: EnergyType }
+export interface Context { filters?: Modifier["filter"][]; energy?: EnergyType; target?:string }
+
+export function bonusValue(b:Bonus,target?:string) {
+  return target && b.perTarget && Object.hasOwn(b.perTarget,target)?b.perTarget[target]:b.value;
+}
 
 export function stacked(bonuses: Bonus[], stat: Stat | Stat[], context: Context = {}) {
   const byType = new Map<string, number>();
@@ -117,9 +122,10 @@ export function stacked(bonuses: Bonus[], stat: Stat | Stat[], context: Context 
     if (Array.isArray(stat) ? !stat.includes(b.stat) : b.stat !== stat) continue;
     if ((b.energy && b.energy !== context.energy) || (b.filter && !context.filters?.includes(b.filter))) continue;
     if (b.stat === "negativeLevels") { drain += b.value; continue; }
-    const stacks = b.value < 0 || b.type === "dodge" || b.type === "untyped" || stacksBySource(b.type);
-    const key = `${b.type}:${Math.sign(b.value)}:${stacks ? b.source : ""}`;
-    if (Math.abs(b.value) > Math.abs(byType.get(key) ?? 0)) byType.set(key, b.value);
+    const value=bonusValue(b,context.target);
+    const stacks = value < 0 || b.type === "dodge" || b.type === "untyped" || stacksBySource(b.type);
+    const key = `${b.type}:${Math.sign(value)}:${stacks ? b.source : ""}`;
+    if (Math.abs(value) > Math.abs(byType.get(key) ?? 0)) byType.set(key, value);
   }
 
   return [...byType.values()].reduce((a, b) => a + b, drain);

@@ -118,6 +118,55 @@ it("does not turn a full-health hero into a wounded one when previewing a higher
   expect(actor.system.hp).toMatchObject({value:18,max:18});
 });
 
+it.each([[8,16,20],[9,17,20]])("rechecks the wounded HP threshold when upgrading from %i/12",async(value,after,max)=>{
+  const {actor,send,confirm}=fixture();
+  actor.system.house={entries:[]};
+  actor.system.hp={max:12,value,temp:0};
+  actor.items.push({type:"feat",id:"hp",system:{details:{changes:[
+    {kind:"adjust",type:"untyped",target:"hp",when:"wounded",formula:"@level",reason:"Injury"}]}}});
+  const m=await send();
+  await review(m,true);
+  expect(actor.system.hp).toMatchObject({value:after,max});
+  expect(confirm.mock.calls.at(-1)[0].content).toContain(`HP ${max}`);
+});
+
+it("never writes or claims an upgrade with no stable HP result preserving the injury",async()=>{
+  const {actor,send}=fixture();
+  actor.system.house={entries:[]};
+  actor.system.hp={max:12,value:10,temp:0};
+  actor.items.push({type:"feat",id:"hp",system:{details:{changes:[
+    {kind:"adjust",type:"untyped",target:"hp",when:"wounded",formula:"@level",reason:"Injury"}]}}});
+  await expect(send().then(m=>review(m,true))).rejects.toThrow("Manual");
+  expect(actor.update).not.toHaveBeenCalled();
+  expect(actor.system.hp).toMatchObject({value:10,max:12});
+});
+
+it.each([["-1",10,17],["-2",9,16],["2*@level - 3",10,null]])(
+  "uses the actual wounded state even with a reduced maximum: %s",async(formula,max,expected)=>{
+    const {actor,send}=fixture();
+    actor.system.house={entries:[]};
+    actor.system.hp={max,value:10,temp:0};
+    actor.items.push({type:"feat",id:"injury",system:{details:{changes:[
+      {kind:"adjust",type:"untyped",target:"hp",when:"wounded",formula,reason:"Injury"}]}}});
+    expect(character(actor).values.hp).toBe(max);
+    if (expected===null) {
+      await expect(send().then(m=>review(m,true))).rejects.toThrow("Manual");
+      expect(actor.update).not.toHaveBeenCalled();
+    } else {
+      await review(await send(),true);
+      expect(actor.system.hp).toMatchObject({value:17,max:expected});
+      expect(character(actor).restedMax).toBe(18);
+    }
+  });
+
+it("reports an unconfirmed upgrade if the host's recalculated maximum differs",async()=>{
+  const {actor,send}=fixture();
+  const update=actor.update.getMockImplementation();
+  actor.update.mockImplementationOnce(async data=>{await update(data);actor.system.hp.max--;return actor;});
+  const m=await send();
+  await expect(review(m,true)).rejects.toThrow("Uncertain");
+});
+
 it("rejects the same approved upgrade even after reverting to the identical data",async()=>{
   const {actor,send}=fixture(),old=structuredClone(actor.system);
   const m=await send();

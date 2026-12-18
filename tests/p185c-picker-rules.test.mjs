@@ -2,7 +2,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { actorRules, ruleValue } from "../src/character/house";
 import { activeRules, character, protectedPath } from "../src/character/actor";
 import { derive, emptyBag } from "../src/character/rules";
-import { canEquip, wornGear } from "../src/content/crb2/gear";
+import { aboveWorn, canEquip, wornGear } from "../src/content/crb2/gear";
+import { passiveBonuses, saveBonus } from "../src/spells/effects";
+import { defenseModifier, touchModifier } from "../src/spells/profile";
+import { skillModifier } from "../src/spells/cast";
+import { preview } from "../src/sheet/combat-attacks";
 import { timedAbilityBoosts, timedBonuses } from "../src/time/effects";
 import { previewLoad } from "../src/quarter/load";
 import { applySpecialties } from "../src/content/character";
@@ -100,6 +104,58 @@ it.each([["armor",gear("magic-bracers-of-armor-2"),4],["armor",gear("",{kind:"ar
   ["shield",gear("",{kind:"shield",defense:2,dexCap:-1,penalty:0}),4]])("deduplicates %s on normal and flat AC", (type,item,best)=>{
   const rules=["ac","flat"].map(target=>({target,type,kind:"adjust",amount:4,typed:true}));
   expect(derive(build,{...emptyBag(),gear:[item],rules}).values).toMatchObject({ac:13+best,flat:10+best});
+});
+
+it("nets timed saves against only the corresponding static adjustment and keeps penalties",()=>{
+  const {actor}=hero({id:"ring",type:"gear",system:gear("magic-cloak-of-resistance-2")},
+    {id:"feat",type:"feat",system:{details:{changes:[{...change,target:"fort",type:"resistance",formula:"4"}]}}},
+    {id:"ward",type:"buff",system:{details:{spell:"resistance",category:"buff"}}});
+  const d=character(actor);
+  const list=aboveWorn([{source:"ward",stat:"save",type:"resistance",value:3},
+    {source:"curse",stat:"save",type:"resistance",value:-1}],d);
+  expect(saveBonus(list,"fort")).toBe(-1);
+  expect(saveBonus(list,"ref")).toBe(0);
+  expect(saveBonus(list,"will")).toBe(0);
+  actor.items.shift();
+  expect(saveBonus(passiveBonuses(actor),"fort")).toBe(0);
+  expect(saveBonus(passiveBonuses(actor),"will")).toBe(1);
+});
+
+it("compares AC adjustments per defense, including armor and shield without double counting equipment",()=>{
+  const {actor}=hero({id:"ring",type:"gear",system:gear("magic-ring-of-protection-2")},
+    {id:"ward",type:"feat",system:{details:{changes:["deflection","naturalEnhancement","armor","shield"].map(type=>
+      ({...change,type,formula:"4"}))}}});
+  const list=aboveWorn(["deflection","naturalEnhancement","armor","shield"].map(type=>({stat:"ac",source:type,type,value:5})),character(actor));
+  expect(defenseModifier(list,actor,false,false)).toBe(4);
+  expect(defenseModifier(list,actor,true,false)).toBe(3);
+  expect(defenseModifier(list,actor,false,true)).toBe(18);
+});
+
+it("nets general and perception-only bonuses for each skill, specialty and trained knowledge separately",()=>{
+  const changes=[["climb","morale","2"],["craft","morale","1"],["perception","competence","5"],
+    ["knowledgeArcana","competence","1"]].map(([id,type,formula])=>({...change,target:`skill:${id}`,type,formula}));
+  const {actor}=hero({id:"skills",type:"feat",system:{details:{changes}}},
+    {id:"morale",type:"buff",system:{details:{category:"buff",spell:"heroism"}}});
+  actor.system.timed={entries:[{id:"0000000000000001",kind:"spell",key:"heightened-awareness",level:2,end:60}]};
+  const list=passiveBonuses(actor);
+  const extra=(id,rank=1)=>skillModifier({id,rank,ability:"int"},list,new Set());
+  expect(extra("climb")).toBe(0);
+  expect(extra("craft:glass")).toBe(1);
+  expect(extra("perception")).toBe(2);
+  expect(extra("knowledgeArcana")).toBe(3);
+  expect(extra("knowledgeNature")).toBe(4);
+  expect(extra("knowledgeNature",0)).toBe(2);
+});
+
+it.each(["attack","cmb"])("uses %s bonuses only on the displayed roll, not on spell touch attacks",target=>{
+  const {actor}=hero({id:"training",type:"feat",system:{details:{changes:[{...change,target}]}}},
+    {id:"morale",type:"buff",system:{details:{category:"buff",spell:"heroism"}}});
+  actor.system.attack={morale:0,markedMorale:0};
+  const list=passiveBonuses(actor),d=character(actor);
+  const state={ctx:{actor,hero:d},mods:{list,conditions:new Set()},bab:1,keys:[]};
+  expect(preview(state,actor,"main",true).attack).toBe(target==="cmb"?0:2);
+  expect(preview(state,actor,"main").attack).toBe(target==="attack"?0:2);
+  expect(touchModifier(actor,{uuid:"other"},list,false)).toBe(d.values.bab+d.mods.str+2);
 });
 
 it("sets the full skill total, not an extra bonus on top of class ranks",()=>{

@@ -358,12 +358,27 @@ it("blocks owner writes to book rulings, provenance and ammunition including fla
   initCharacter();initRules();
   game.user=pc;
   const i=new Item({type:"spell",name:"Note"});i.parent=buyer;
+  expect(hooks.preCreateItem(i,{name:"Note"},{})).toBeUndefined();
+  expect(hooks.preCreateItem(i,{"flags.pf1-reborn.bookOrigin":"haste"},{})).toBe(false);
   for (const key of ["bookRuling-wizard","==attackAmmo","-=bookOrigin","bookRuling-cleric.notes"]) {
     const patch={[`flags.pf1-reborn.${key}`]:1};
     expect(hooks.preUpdateActor(buyer,patch)).toBe(false);
     expect(hooks.preUpdateItem(i,patch,{})).toBe(false);
   }
   expect(hooks.preUpdateActor(buyer,{"flags.pf1-reborn.display":1})).toBeUndefined();
+});
+
+it.each(["preCreateItem","preUpdateItem"])("checks the original item before flattening its private state in %s",async hook=>{
+  const {buyer,Item}=fixture(),hooks={};
+  await ledger();
+  game.settings.register=vi.fn();
+  foundry.utils.flattenObject=x=>x;
+  vi.stubGlobal("Hooks",{on:(key,fn)=>hooks[key]=fn});
+  initRules();
+  const i=new Item({name:"Shell",system:{kind:"armor",identified:true}});
+  i.parent=buyer;
+  Object.defineProperty(i.system,"_source",{value:{identification:{status:"misidentified"}}});
+  expect(hooks[hook](i,{"system.equipped":true},{})).toBe(false);
 });
 
 it("blocks native edits on affected actors during interruption and allows only actual ledger recovery",async()=>{

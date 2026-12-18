@@ -220,7 +220,7 @@ function tripFacts(c:Combat,{p,from,scheme}:Shot,facts:AttackFacts,revealed:bool
 function replayDefense(c:Combat,{from,p}:Shot,f:AttackFacts,original:AttackFacts|undefined,prior:number) {
   const {conceal,mirror}=obscurity(c,from,p,statuses(c,from.id).has("blind"));
   if (f.tactics) f.tactics.conceal=conceal;
-  const ac=smiteDefense(c,from,p);
+  const ac=smiteDefense(c,from,p,f.mode);
   if (ac) {
     f.ac+=ac;
     (f.notes??=[]).push(`${say("制裁偏斜","Smite deflection")} · ${f.mode==="maneuver"?"CMD":"AC"} +${ac}`);

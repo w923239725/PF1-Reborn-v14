@@ -65,6 +65,18 @@ async function fixture(pet=false) {
   return {actor,source,combat,spend,spent,messages};
 }
 
+it.each([{seal:"reserved"},{_source:{identified:false}},{_source:{identification:{status:"misidentified"}}}])(
+  "removes sealed class and specialty contributions on reprepare: %j",async mask=>{
+    const {actor}=await fixture();
+    const ranks=()=>character(actor).ranks.map(r=>r.id);
+    expect(actor.system.extensions.pools[key].max).toBeGreaterThan(0);
+    expect(ranks()).toContain("perform:dance");
+    for (const i of actor.items.slice(0,2)) Object.assign(i.system,mask);
+    actor.reset();
+    expect(actor.system.extensions.pools[key]).toBeUndefined();
+    expect(ranks()).not.toContain("perform:dance");
+  });
+
 it("spends a player-requested class pool outside combat once and preserves the existing GM refund",async()=>{
   const {actor,combat,spend,spent,messages}=await fixture();
   const gm=game.user,pc={id:"owner",isGM:false,active:true};

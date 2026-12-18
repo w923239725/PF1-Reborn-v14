@@ -50,7 +50,7 @@ export interface Event {
   imageHits?:string[];
   smites?:string[];
   limb?:boolean;
-  card?:{id:string;first:number;count:number;total:number};
+  card?:{id:string;first:number;count:number;total:number;itemId?:string};
   technique?:import("./capacity").Charge;
   private?:boolean;
   playerEffects?:Pick<import("../spells/engine").Grant,"subject"|"rounds"|"bonuses"|"body"|"condition">[];

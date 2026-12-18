@@ -80,6 +80,35 @@ const facts=()=>({die:12,base:3,ac:15,marked:false,morale:0,markedMorale:0,mode:
   pool:{profile:{count:1,faces:6,flat:0,extraD6:0,threshold:20,multiplier:2},confirmation:20,groups:[[6],[4]],extra:[]},
   guard:{type:"physical",immune:false,amount:0}});
 const ruling={die:12,adjustment:0,damage:null};
+function trained(a,target,type,formula) {
+  Object.assign(a.actor.system,{house:{entries:[]},wallet:{cp:0,sp:0,gp:0,pp:0},build:{version:1,race:"human",flexible:"str",
+    scores:{str:10,dex:10,con:10,int:10,wis:10,cha:18},steps:[{job:"paladin",die:10,choice:"",ranks:{},feats:[],variants:[]}]}});
+  a.actor.items=[{id:"feat",type:"feat",system:{details:{category:"feat",changes:[
+    {kind:"adjust",type,target,formula,reason:"Training",when:"always"}]}}}];
+}
+it.each(["attack","cmb"])("nets combat morale for %s separately from the other attack roll",target=>{
+  const {a,b,c,add}=fight();
+  trained(a,target,"morale","2");
+  a.actor.system.magic.enhancement=0;
+  add({magic:{grants:[{subject:"A",caster:"A",spell:"heroism",rounds:10,
+    bonuses:[{source:"heroism",type:"morale",stat:"attack",value:2}]}]}});
+  const attack=facts(),maneuver={mode:"maneuver",base:8,ac:15,morale:0};
+  applyMagic(c,a,b,attack);
+  applyMagic(c,a,b,maneuver);
+  expect(attack.morale).toBe(target==="attack"?0:2);
+  expect(maneuver.morale).toBe(target==="cmb"?0:2);
+});
+it.each(["ac","touch","flat","flatTouch","cmd"])("nets smite against the matching %s deflection only",async target=>{
+  const {a,b,c,mark}=fight();
+  mark("smite");
+  trained(a,target,"deflection","4");
+  for(const [mode,key] of [["normal","ac"],["touch","touch"],["flat","flat"],["flatTouch","flatTouch"],["maneuver","cmd"]]) {
+    const f={mode,base:8,ac:17};
+    await attackDefense(c,b,a,f);
+    expect(f.ac).toBe(key===target?17:21);
+  }
+});
+
 it("keeps the first real smite hit and deflection bound to one target and restores them after undo",async()=>{
   const {a,b,d,c,add,mark}=fight();
   b.actor.system.creature={creatureType:"Dragon"};

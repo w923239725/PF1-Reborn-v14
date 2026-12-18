@@ -6,7 +6,8 @@ import { reached } from "../lab/clock";
 import { activeEvents, unseen } from "../lab/relations";
 import { selected } from "../rules/loadout";
 import { liveGrants, bonuses } from "../spells/effects";
-import { stacked, type Context } from "../spells/engine";
+import { bonusValue, stacked, type Context } from "../spells/engine";
+import type { AttackMode } from "../rules/attack";
 import { guards } from "./guards";
 import { visibleTimers } from "../time/effects";
 import type { TargetSlot } from "./model";
@@ -72,11 +73,13 @@ export function targetBonuses(c:Combat,from:Participant,to:Participant,weapon=tr
   }
   return {attack,damage,deflection,bane,smite,first,notes};
 }
-export function smiteDefense(c:Combat,from:Participant,to:Participant) {
+export function smiteDefense(c:Combat,from:Participant,to:Participant,mode:AttackMode="normal") {
   const value=targetBonuses(c,to,from).deflection;
   if (!value) return 0;
-  const worn=to.actor.system.build?character(to.actor).worn.deflection:0;
-  const spells=stacked(bonuses(c,to).filter(b=>b.type==="deflection" && b.value>0),"ac");
+  const hero=to.actor.system.build?character(to.actor):undefined;
+  const target=mode==="normal"?"ac":mode==="maneuver"?"cmd":mode;
+  const worn=hero?Math.max(hero.worn.deflection,hero.bonusFloors[`${target}:deflection`]??0):0;
+  const spells=stacked(bonuses(c,to).filter(b=>b.type==="deflection" && bonusValue(b,target)>0),"ac",{target});
   return Math.max(0,value-worn-spells);
 }
 export function sight(c:Combat,p:Participant) {

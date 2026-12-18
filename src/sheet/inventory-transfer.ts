@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { stamp, type Actor } from "../character/actor";
+import { projectSystem, stamp, type Actor } from "../character/actor";
 import { coins, load, type Wallet } from "../character/rules";
 import { stature } from "../character/stature";
 import { sealedLocaleItem } from "../content/actor-locale";
@@ -86,17 +86,32 @@ function revision(a:Actor) {
       a.getFlag(scope,`techniqueUses.${i.id}`)])]);
 }
 
-function checkLoad(a:Actor,pounds:number) {
+function checkLoad(a:Actor,pounds:number,steps?:Step[],links?:string) {
   if (!Number.isFinite(pounds) || pounds<0) throw blocked();
-  if (!pounds || a.type==="loot" || loadMode()==="off") return;
+  if (!pounds && !steps || a.type==="loot" || loadMode()==="off") return;
+  if (steps) a=projectItems(a,steps);
   const extra=burden(a.id)+pounds;
   if (a.system.build) {
-    if (previewLoad(a,extra).band==="over") throw blocked();
+    if (previewLoad(a,extra,links).band==="over") throw blocked();
   } else if (a.system.npcScores?.str!=null) {
-    const body=stature(a),bag=carriedInventory(a,extra);
+    const body=stature(a),bag=carriedInventory(a,extra,links);
     const strength=Math.max(0,a.system.npcScores.str+body.str+(bag.boosts?.str??0)-(a.system.abilityDrain?.str??0));
     if (load(strength,body.current,bag).category==="over") throw blocked();
   } else if (loadMode()==="strict") throw blocked();
+}
+
+// Replace only the recipient's affected rows. The same projected collection
+// supplies both weight and rules, including the contents of newly carried bags.
+function projectItems(a:Actor,steps:Step[]) {
+  const items=new Map([...a.items].map(i=>[i.id,i]));
+  for (const step of steps) {
+    if (step.kind!=="item" || step.actor!==a.id || !step.after) continue;
+    const {name,img,system}=step.after;
+    items.set(step.id,new foundry.documents.Item({_id:step.id,type:"gear",name,img,system}));
+  }
+  return projectSystem(a,{},{
+    get:id=>items.get(id),[Symbol.iterator]:()=>items.values()
+  });
 }
 
 function available(a:Actor,item:Item|undefined,user:LabUser):asserts item is Item {
@@ -150,7 +165,7 @@ function placement(a:Actor,user:LabUser,item:Item,parent:string) {
     }
     if (item.system.carried && delta>0) checkLoad(a,delta);
   }
-  return {value,unit:next.weights.get(item.id)??item.system.weight,label:bag?itemView(bag).name:say("背包顶层","Outside")};
+  return {value,label:bag?itemView(bag).name:say("背包顶层","Outside")};
 }
 
 type Plan=Draft & {place?:{id:string;value:string};move?:string};
@@ -163,7 +178,7 @@ function plan(a:Actor,user:LabUser,action:Request["action"]):Plan {
     if (step.kind!=="item") throw blocked();
     const target=action.value.container;
     const dest=target?placement(a,user,new foundry.documents.Item({_id:step.id,type:"gear",name,system}),target):undefined;
-    checkLoad(a,weight(dest?.unit??product.system.weight,action.value.quantity));
+    checkLoad(a,0,[step],dest?.value);
     return {summary:`${a.name} · ${say("添加","Add")} ${name} × ${action.value.quantity}${dest?` → ${dest.label}`:""}\n${description}`,
       steps:[step],place:dest?{id:step.id,value:dest.value}:undefined};
   }
@@ -178,7 +193,6 @@ function plan(a:Actor,user:LabUser,action:Request["action"]):Plan {
   const bags=packing(gear(a),packingFlag(a));
   if (action.kind==="carry") {
     const steps:Step[]=[],names:string[]=[];
-    let pounds=0;
     if (a.type==="loot" || new Set(action.roots).size!==action.roots.length) throw blocked();
     for (const id of action.roots) {
       const root=a.items.get(id);
@@ -190,11 +204,10 @@ function plan(a:Actor,user:LabUser,action:Request["action"]):Plan {
         allowed(i.system,a,user);
         const before=goods(i);
         steps.push({kind:"item",actor:a.id,id:i.id,before,after:{...before,system:{...before.system,carried:action.carried}}});
-        pounds+=weight(bags.weights.get(i.id)??i.system.weight,i.system.quantity);
         names.push(itemView(i).name);
       }
     }
-    if (action.carried) checkLoad(a,pounds);
+    if (action.carried) checkLoad(a,0,steps);
     return {summary:`${a.name} · ${action.carried?say("拾回","Carry"):say("卸下","Drop")} · ${names.join(", ")}`,steps};
   }
   const item=a.items.get(action.item);
@@ -216,16 +229,18 @@ function plan(a:Actor,user:LabUser,action:Request["action"]):Plan {
   const n=action.quantity;
   if (action.kind==="quantity") {
     if (s.equipped || unique(item) || s.quantity===n) throw blocked();
-    if (s.carried && n>s.quantity) checkLoad(a,weight(s.weight,n-s.quantity));
-    return {summary:`${title} · ${s.quantity} → ${n}`,steps:[quantityStep(a,item.id,n-s.quantity)]};
+    const steps=[quantityStep(a,item.id,n-s.quantity)];
+    if (s.carried && n>s.quantity) checkLoad(a,0,steps);
+    return {summary:`${title} · ${s.quantity} → ${n}`,steps};
   }
   if (!movable(item) || !s.carried || !tradable(item) || n>s.quantity || unique(item) && s.quantity!==1) throw blocked();
   if (action.kind==="give") {
     if (item.getFlag(scope,"techniqueUses")!=null && !limitedGear(item)) throw blocked();
     const target=account(action.target);
     allowed(s,target,user);
-    checkLoad(target,weight(s.weight,n));
-    return transfer(a,target,item.id,n,0);
+    const transferPlan=transfer(a,target,item.id,n,0);
+    checkLoad(target,0,transferPlan.steps);
+    return transferPlan;
   }
   if (unique(item) || n>=s.quantity) throw blocked();
   const source=quantityStep(a,item.id,-n),before=source.before!;

@@ -13,7 +13,7 @@ import { penalty, tacticalModifiers } from "../rules/encounter";
 import { defaultLoadout, loadout, selected, type Scheme } from "../rules/loadout";
 import { stanceValues } from "../rules/stances";
 import { bonuses, passiveBonuses } from "../spells/effects";
-import { stacked, type Context } from "../spells/engine";
+import { bonusValue, stacked, type Context } from "../spells/engine";
 import { damageProfile } from "../spells/profile";
 import { ammunition, equippedWeapon, weaponStock } from "./attack-ammo";
 import { confirmAttack } from "./attack-confirm";
@@ -39,12 +39,12 @@ export function preview(state:CombatState,a:Actor,style:Scheme["style"],maneuver
   const {ctx:{actor,hero},battle,keys,bab,mods}=state;
   const list=a===actor?mods.list:battle?bonuses(battle.c,{...battle.p,id:battle.p.id,actor:a,token:battle.p.token}):passiveBonuses(a);
   const ranged=style==="bow";
-  const filters:Context={filters:[ranged?"ranged":"melee",ranged && !generic?"bow":undefined,
+  const filters:Context={target:maneuver?"cmb":"attack",filters:[ranged?"ranged":"melee",ranged && !generic?"bow":undefined,
     style==="natural" || style==="secondary"?"natural":undefined]};
   const positive=list.filter(b=>b.type==="enhancement" && b.value>0);
   const existing=maneuver || generic?0:a.system.magic?.enhancement??0;
   const boost=(stat:"attack"|"damage")=>Math.min(existing,stacked(positive,stat,filters));
-  const morale=Math.max(a.system.attack.morale??0,stacked(list.filter(b=>b.type==="morale" && b.value>0),"attack",filters));
+  const morale=Math.max(a.system.attack.morale??0,stacked(list.filter(b=>b.type==="morale" && bonusValue(b,filters.target)>0),"attack",filters));
   const stance=stanceValues(keys,bab,style,maneuver,hero?.ranks.find(r=>r.id==="acrobatics")?.rank);
   const tactics=tacticalModifiers({ranged,sourceProne:mods.conditions.has("prone"),attackPenalty:penalty(mods.conditions),
     targetProne:false,charge:false,flank:false,cover:false,conceal:0,percentile:1,index:0,damagePenalty:0,defensePenalty:0});

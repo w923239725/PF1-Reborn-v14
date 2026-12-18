@@ -52,6 +52,7 @@ export type Impact={hp:number;temp:number;stable:boolean;dead?:true};
 export type Identification={request:string;user:string;day:number;die:number;total:number} &
   ({appraiserActorId:string;containerId:string;itemId:string}|{appraiserActorId?:never;containerId?:never;itemId?:never});
 export interface Entry {
+  ammo?:{itemId:string;count:number};
   market?:MarketReceipt;
   reversalSent?:true;
   purpose?:"routine"|"identify"|"depth"|"camp"|"hazard"|"quarter"|"xp";
@@ -61,7 +62,7 @@ export interface Entry {
   version?:1;
   phase:"applying"|"done"|"undoing"|"undone";cursor:number;rollbackLimit?:number;uncertainStep?:number;
 }
-export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"> & {deal?:Deal;validateStep?:(cursor?:number)=>void};
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"|"ammo"> & {deal?:Deal;validateStep?:(cursor?:number)=>void};
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
@@ -860,6 +861,9 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     if (request && (Object.hasOwn(claims,request) || log.some(e=>e.request===request))) throw new LabError("Duplicate");
     checkGM(); assertNative(domain);
     const {deal,validateStep,...draft}=build(log);
+    if (draft.ammo && (domain!=="depth" || !request || draft.steps.length!==1 || draft.steps[0].kind!=="item" ||
+        draft.steps[0].id!==draft.ammo.itemId || !Number.isInteger(draft.ammo.count) ||
+        draft.ammo.count<1 || draft.ammo.count>24)) throw new LabError("Invalid");
     assertNative(domain,draft.steps);
     if (domain==="routine" && !draft.steps.length) {
       validateStep?.(0);
@@ -982,8 +986,8 @@ export async function undo(id:string) {
 
 // A combat reversal is not permission to undo a more recent purchase. Only
 // commute a single verified ammunition debit across unrelated completed steps.
-export function refundAmmoInTurn(event:string,verifyOwner:()=>string,dispatch:()=>void) {
-  return undoInTurn(event,undefined,{verifyOwner,dispatch});
+export function refundAmmoInTurn(event:string,verifyOwner:()=>string,dispatch:()=>void,receipt:{itemId?:string;count:number}) {
+  return undoInTurn(event,undefined,{verifyOwner,dispatch,receipt});
 }
 async function deliverReversal(doc:Book,log:Entry[],entry:Entry) {
   if (!needsReversal(entry)) return;
@@ -1015,7 +1019,7 @@ export async function retryReversals(rows:Entry[]) {
     for (const entry of log) if (needsReversal(entry) && await deliverReversal(doc,log,entry)===false) break;
   });
 }
-async function undoInTurn(id:string,confirmedPrefix?:number,ammo?:{verifyOwner:()=>string;dispatch:()=>void}) {
+async function undoInTurn(id:string,confirmedPrefix?:number,ammo?:{verifyOwner:()=>string;dispatch:()=>void;receipt:{itemId?:string;count:number}}) {
     const doc=await ledgerBook(false);
     if (!doc && ammo) return;
     if (!doc) throw fail();
@@ -1030,6 +1034,9 @@ async function undoInTurn(id:string,confirmedPrefix?:number,ammo?:{verifyOwner:(
       const step=e.steps[0];
       if (e.gm!==game.user.id || e.phase!=="done" || step.kind!=="item" || step.actor!==actor || !step.before || !step.after ||
           interrupted(log)) throw new LabError("Blocked");
+      // Legacy cards without a stack binding can only undo a legacy top entry.
+      if (e.ammo ? e.ammo.itemId!==step.id || e.ammo.itemId!==ammo.receipt.itemId || e.ammo.count!==ammo.receipt.count :
+          top!==e || ammo.receipt.itemId!==undefined) throw new LabError("Blocked");
       if (top!==e) {
         const index=log.indexOf(e);
         if (log.slice(index+1).some(r=>r.phase!=="undone" && r.steps.some(s=>s.actor===step.actor &&

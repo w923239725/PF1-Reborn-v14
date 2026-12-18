@@ -92,6 +92,7 @@ export function requireAmmo(a:Actor,id:string,shots:number,request?:string) {
   const {kind,selected}=weaponStock(a,scheme,ammunition(a,[...a.items],author),author);
   if (kind && (a.isToken || !selected || !Number.isSafeInteger(shots) || shots<1 || selected.total<shots))
     throw new LabError("Blocked");
+  return selected?.id;
 }
 
 export function remainingStock(total:number,bundle:number,shots:number) {

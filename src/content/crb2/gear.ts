@@ -175,11 +175,28 @@ function extraSpeed(p:Pace,value:number) {
 
 // AC and saves already include worn values. Temporary sources add only the excess.
 // Armor (including bracers) and shields are handled by defenseModifier.
-export function aboveWorn(list:Bonus[],{worn,pace}:{worn:ReturnType<typeof wornBonuses>;pace:Pace}) {
+export function aboveWorn(list:Bonus[],{worn,pace,bonusFloors={}}:{
+  worn:ReturnType<typeof wornBonuses>;pace:Pace;bonusFloors?:Readonly<Record<string,number>>
+}) {
   return list.map(b=>{
-    if (b.stat==="speed" && b.type==="enhancement" && b.value>0) return {...b,value:extraSpeed(pace,b.value)};
+    if (b.value<=0) return b;
+    if (b.stat==="speed" && b.type==="enhancement") return {...b,value:extraSpeed(pace,b.value)};
+    if (b.stat==="ac" && ["armor","shield","armorEnhancement"].includes(b.type)) return b;
     const included=b.stat==="ac" && (b.type==="deflection" || b.type==="naturalEnhancement")?worn[b.type]:
       (b.stat==="save" || b.stat==="ref" || b.stat==="fearSave") && b.type==="resistance"?worn.save:0;
-    return included && b.value>0?{...b,value:Math.max(0,b.value-included)}:b;
+    const net=(target:string)=>Math.max(0,b.value-Math.max(included,bonusFloors[`${target}:${b.type}`]??0));
+    // A shared effect may already be included for just one of its targets.
+    const value=net(b.stat==="fearSave"?"will":b.stat);
+    const targets=b.stat==="save"?["fort","ref","will"]:b.stat==="ac"?["flat","flatTouch","touch","cmd"]:
+      b.stat==="attack"?["cmb","touchAttack"]:
+      ["skill","perception","strength"].includes(b.stat)?Object.keys(bonusFloors)
+        .filter(k=>k.startsWith("skill:") && k.endsWith(`:${b.type}`)).map(k=>k.slice(0,k.lastIndexOf(":"))):[];
+    const perTarget:Record<string,number>={};
+    for (const target of targets) {
+      const amount=net(target);
+      if (amount!==value) perTarget[target]=amount;
+    }
+    if (Object.keys(perTarget).length) return {...b,value,perTarget};
+    return value===b.value?b:{...b,value};
   });
 }

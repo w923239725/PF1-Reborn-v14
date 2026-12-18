@@ -316,7 +316,10 @@ async function apply(card:Card,count:number,automatic=false) {
   }
   const expected=signature(turn);
   validate(card);
-  if (plan.attack && event.schemeId) requireAmmo(member(turn.combat,event.source).actor,event.schemeId,count,event.request);
+  if (plan.attack && event.schemeId) {
+    const itemId=requireAmmo(member(turn.combat,event.source).actor,event.schemeId,count,event.request);
+    if (itemId) event.card.itemId=itemId;
+  }
   card.revision++;
   cards.delete(message.id);
   try {await finish(turn,expected,event,first?undefined:plan.cost);}

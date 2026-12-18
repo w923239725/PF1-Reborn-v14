@@ -9,8 +9,8 @@ let cache:Record<string,string>={};
 let loading=false;
 let generation=0, cacheEpoch:string|undefined;
 const refreshed=new EventTarget();
-export function afterPrivateRefresh(resume:()=>void) {
-  refreshed.addEventListener("ready",resume,{once:true});
+export function afterPrivateRefresh(resume:()=>void,once=true) {
+  refreshed.addEventListener("ready",resume,{once});
 }
 const authorized=()=>typeof game!=="undefined" && game.user?.isGM && game.settings.get(scope,"labGM")===game.user.id;
 const eventKey=/^[A-Za-z0-9]{32}$/;

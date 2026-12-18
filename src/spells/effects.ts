@@ -96,8 +96,7 @@ function passive(actor:foundry.documents.Actor) {
   return [...ruleBonuses(activeRules(actor)),...timedBonuses(actor),...provided(actor)];
 }
 function net(actor:foundry.documents.Actor,list:Bonus[]) {
-  if (!actor.system.build || !list.some(b=>b.value>0 && (b.type==="resistance" || b.type==="deflection" ||
-    b.type==="naturalEnhancement" || b.stat==="speed" && b.type==="enhancement"))) return list;
+  if (!actor.system.build || !list.some(b=>b.value>0 && ["ac","attack","speed","save","ref","fearSave","skill","perception","strength"].includes(b.stat))) return list;
   return aboveWorn(list,character(actor));
 }
 export function passiveBonuses(actor:foundry.documents.Actor) {
@@ -145,7 +144,7 @@ export function pool(grants: LiveGrant[], stat: "absorb" | "guidance", energy?: 
 }
 
 export function saveBonus(list: Bonus[], save: string) {
-  return stacked(list, save === "ref" ? ["save", "ref", "guidance"] : ["save", "guidance"]) -
+  return stacked(list, save === "ref" ? ["save", "ref", "guidance"] : ["save", "guidance"],{target:save}) -
     stacked(list, "negativeLevels");
 }
 
