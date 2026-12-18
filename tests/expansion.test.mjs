@@ -10,7 +10,8 @@ import { decision, emptyPolicy } from "../src/governance/policy";
 import { byId } from "../src/spells/catalog";
 import { requirement } from "../src/prereq/context";
 import { facts } from "../src/prereq/check";
-import { derive } from "../src/character/rules";
+import { derive, planLevel } from "../src/character/rules";
+import sample from "../integrations/pf1-reborn-sample-pack/module.json";
 import { selection } from "../src/character/specialization";
 
 const {book,rows}=await readBook("apg");
@@ -90,8 +91,146 @@ it("keeps Hospitaler channel eligibility from paladin level four and delays Arch
   }
   expect(requirement("selectiveChanneling",at("paladin","Hospitaler",3)).missing).toContain("Channel energy");
   expect(requirement("selectiveChanneling",at("paladin","Hospitaler",4)).missing).toEqual([]);
-  expect(at("fighter","Archer",2).features.has(`${id}--trick-shot`)).toBe(false);
-  expect(at("fighter","Archer",3).features.has(`${id}--trick-shot`)).toBe(true);
+  expect(at("fighter","Archer",2).features.has(`${id}--archer-trick-shot`)).toBe(false);
+  expect(at("fighter","Archer",3).features.has(`${id}--archer-trick-shot`)).toBe(true);
+  expect(at("monk","Zen Archer",11).features.has(`${id}--zen-trick-shot`)).toBe(true);
+});
+
+const hero={version:1,race:"human",scores:{str:12,dex:12,con:12,int:12,wis:14,cha:16},flexible:"str",steps:[]};
+const level=job=>({job,die:job==="ranger"?10:8,choice:"",feats:[],variants:[],ranks:{}});
+
+it("P18A-R1 spends a native choice on an expansion talent, not a second talent or a bonus feat",()=>{
+  world();
+  stops.push(registerContentPack(contentPack));
+  const talents=contentPack.entries.filter(r=>r.classOption?.pool==="rogue-talent");
+  expect(talents).toHaveLength(6);
+  expect(talents.every(t=>t.classOption.slot==="choice")).toBe(true);
+  const first=planLevel(hero,level("rogue"));
+  const option=classEntries("rogue",2).find(r=>r.en.name==="Canny Observer");
+  const step={...level("rogue"),specializations:[selection(option)]};
+  const next=planLevel(first,step);
+  expect(derive(next).features).toContain(option.contentId);
+  expect(derive(next).features).not.toContain("combatTrick");
+  for (const choice of ["combatTrick","minorMagic"]) {
+    expect(()=>planLevel(first,{...step,choice})).toThrow();
+    expect(()=>derive({...first,steps:[...first.steps,{...step,choice}]})).toThrow();
+  }
+  expect(()=>planLevel(first,{...step,feats:["dodge"]})).toThrow();
+  expect(()=>planLevel(first,level("rogue"))).toThrow();
+  expect(derive(planLevel(first,{...level("rogue"),choice:"combatTrick",feats:["dodge"]})).taken).toContain("dodge");
+});
+
+it("P18A-R1 recognizes ranger and druid wild empathy, but not replaced features",()=>{
+  world();
+  stops.push(registerContentPack(contentPack));
+  const eligible=(job,option)=>{
+    const build={...hero,steps:[{...level(job),choice:job==="druid"?"domain":"",
+      ...(option && {specializations:[selection(option)]})}]};
+    return requirement(`${id}--feat-vermin-heart`,facts(build,derive(build))).missing;
+  };
+  expect(eligible("ranger")).toEqual([]);
+  expect(eligible("druid")).toEqual([]);
+  expect(eligible("druid",classEntries("druid",1).find(r=>r.en.name==="Blight Druid"))).not.toEqual([]);
+  expect(eligible("ranger",{contentId:"other--path",sourcePack:"other",archetype:{
+    classId:"class-ranger",replaces:["wildEmpathy"],grants:[]}})).not.toEqual([]);
+});
+
+it("P18A-R1 rejects duplicate slugs and feature edges to unrelated or non-option records",()=>{
+  const option=rows.find(r=>r.classOption);
+  const check=rows=>projectBook({book,rows},{},catalog);
+  expect(()=>check([option,{...option,name:"Duplicate slug"}])).toThrow(/slug/i);
+  for (const type of ["gear","spell","class"]) {
+    const other=rows.find(r=>r.type===type && !r.classOption && !r.archetype);
+    expect(()=>check([{...option,prerequisites:{features:[`${id}--${other.slug}`]}},other])).toThrow(/feature/i);
+  }
+  expect(()=>check([{...option,prerequisites:{features:[`${id}--${option.slug}`]}}])).toThrow(/feature/i);
+});
+
+it.each(["self","pair","gear","spell","unregistered"])("P18A-R1 blocks a %s feature dependency before runtime registration",kind=>{
+  world();
+  const data=structuredClone(contentPack);
+  const [a,b]=data.entries.filter(r=>r.classOption);
+  const target=kind==="self"?a.contentId:kind==="pair"?b.contentId:kind==="unregistered"?"other--unknown":
+    data.entries.find(r=>r.type===kind).contentId;
+  a.prerequisites={features:[target]};
+  if (kind==="pair") b.prerequisites={features:[a.contentId]};
+  expect(()=>stops.push(registerContentPack(data))).toThrow(/feature|cyclic/i);
+  expect(byId.has(`${id}--spell-acid-pit`)).toBe(false);
+});
+
+it.each([true,false])("P18A-R1 preserves feature prerequisites with overlay first: %s",overlayFirst=>{
+  world();
+  const target=contentPack.entries.find(r=>r.contentId===`${id}--option-powerful-sneak`);
+  const overlay={version:1,sourcePack:"overlay",sourceBook:{id:"overlay",en:"Overlay",cn:"替代"},
+    priority:5,replacesPacks:[id],entries:[{type:target.type,pack:"items",contentId:target.contentId,
+      docId:"OverlaySneak0001",en:target.en,cn:target.cn}]};
+  game.modules.set("overlay",{active:true});
+  game.packs.set("overlay.items",{collection:"overlay.items",documentName:"Item",visible:true,testUserPermission:()=>true});
+  const order=overlayFirst?[overlay,contentPack]:[contentPack,overlay];
+  for (const data of order) stops.push(registerContentPack(data));
+  expect(decision()({contentId:target.contentId}).sourcePack).toBe("overlay");
+  stops[order.indexOf(overlay)]();
+  expect(classEntries("rogue",2).some(e=>e.contentId===target.contentId)).toBe(true);
+  const f={levels:{rogue:10},features:new Set([target.contentId])};
+  expect(requirement(`${id}--option-deadly-sneak`,f).missing).toEqual([]);
+});
+
+it("P18A-R1 lets an art provider replace the sample SVG without trusting the SVG as a fallback",()=>{
+  world();
+  const data=sample.flags["pf1-reborn"].contentPack;
+  game.modules.set(sample.id,{...sample,active:true});
+  const entry=data.entries.find(r=>r.type==="feat");
+  for (const {name,type} of sample.packs) {
+    const collection=`${sample.id}.${name}`;
+    game.packs.set(collection,{collection,documentName:type,visible:true,testUserPermission:()=>true,
+      index:new Map([[entry.docId,{type:entry.type,img:"icons/svg/book.svg",system:{contentId:entry.contentId}}]])});
+  }
+  stops.push(registerContentPack(data));
+  const pack=game.packs.get(`${sample.id}.${entry.pack}`);
+  const art=`modules/${id}/art/notes.webp`;
+  const off=registerArtMap({moduleId:id,id:`${id}--notes`,lookup:()=>({portrait:art})});
+  stops.push(off);
+  expect(catalogArt(pack,entry.docId)).toBe(art);
+  off();
+  expect(catalogArt(pack,entry.docId)).toBeUndefined();
+});
+
+it("P18A-R1 honors spell action declarations and keeps the default for old manifests",()=>{
+  world();
+  stops.push(registerContentPack(contentPack));
+  const expected={
+    "blood-biography":"manual","cloak-of-dreams":"full","foe-to-friend":"immediate","nap-stack":"manual",
+    "resounding-blow":"swift","rest-eternal":"full","sacred-bond":"full","timely-inspiration":"immediate"
+  };
+  for (const [key,action] of Object.entries(expected))
+    expect(byId.get(`${id}--spell-${key}`).rule.action,key).toBe(action);
+  expect(byId.get(`${id}--spell-acid-pit`).rule.action).toBe("standard");
+  expect(byId.get(`${id}--spell-versatile-weapon`).rule.en).toMatch(/system applies no automatic enhancement bonus/i);
+  expect(contentPack.entries.filter(r=>r.type==="spell" && byId.get(r.contentId).rule.action==="standard")).toHaveLength(75);
+});
+
+it("P18A-R1 rejects invalid casting times, non-spell action fields and choices on ranks without a slot",()=>{
+  world();
+  for (const [slug,patch] of [["spell-acid-pit",{action:"free"}],["feat-bodyguard",{action:"swift"}],
+    ["option-canny-observer",{classOption:{classId:"class-rogue",levels:[1],pool:"talent",slot:"choice"}}]]) {
+    const data=structuredClone(contentPack);
+    Object.assign(data.entries.find(e=>e.contentId===`${id}--${slug}`),patch);
+    expect(()=>stops.push(registerContentPack(data))).toThrow();
+  }
+});
+
+it("P18A-R1 checks AoN feature replacements and direct versus inherited combat prerequisites",()=>{
+  world();
+  stops.push(registerContentPack(contentPack));
+  const path=slug=>contentPack.entries.find(r=>r.contentId===`${id}--archetype-${slug}`).archetype;
+  const guide=path("guide");
+  expect(guide.grants.slice(-3).map(g=>g.level)).toEqual([9,11,16]);
+  expect(guide.replaces).toEqual(expect.arrayContaining(["evasion","quarry","improvedQuarry","improvedEvasion"]));
+  expect(path("urban-ranger").grants).toContainEqual({id:`${id}--invisibility-trick`,level:17});
+  expect(path("mounted-fury").replaces).toEqual(expect.arrayContaining(["uncannyDodge","improvedUncannyDodge"]));
+  expect(path("mounted-fury").grants).toContainEqual({id:`${id}--bestial-mount`,level:5});
+  expect(contentPack.entries.find(r=>r.en.name==="Combat Patrol").prerequisites.feats.all).toEqual(["combatReflexes","mobility"]);
+  expect(catalog.find(r=>r.contentId==="mobility").prerequisites.feats.all).toContain("dodge");
 });
 
 it("uses registered option labels, not grant slugs, and redacts prerequisites when access is lost",()=>{

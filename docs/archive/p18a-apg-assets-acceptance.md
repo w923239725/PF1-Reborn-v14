@@ -65,3 +65,47 @@ Gemini 4 Neon 首轮指出以下五项。修正后由同一审查员复核，确
 3. 野兽图腾、高等野兽图腾与致死突袭的前置指向可检索的选项 ID，不引用内部授予标记。验证了可见时的名称、失去权限后的脱敏和取得前置后的判断。
 4. 书目、嵌套字段、输出清单与文档均递归检查专名；按目录名稳定校验各书。本批 224 个来源与 AoN 书目逐项对照，未发现缺失页面。
 5. 目录自建图在读取前、解码后和写入前重查权限及根目录。测试覆盖中途切换目录不产生批次；最终第三个空世界重跑双端，并分别从内置林道和自建目录成功生成新场景。全部演练脚本均在 `finally` 关闭浏览器，演练服已停止。
+
+## 第一轮终审返工 · 1.5.2
+
+基线 `1e6f434`。系统和导出助手升级至 1.5.2，旧版 1.5.1 输入保留。APG 仍为 1.0.0；因旧注册器拒绝新字段，最低系统版本调整为 1.5.2。总数仍是 224 条。以下为本轮证据，取代前文旧版的使用限制，不改历史审核结论。
+
+### 按 AoN 校准的审查项
+
+逐页核对 16 个变体的替换和授予、83 个法术的施法时间，以及 56 项专长的页码和重复取得条款。共取得 155 份详情；同页列出多个法术时，按对应法术标题定位，不取页面首个来源。监督会话已复核并确认以下三项保留原值：
+
+| 审查项 | 核对结果 |
+|---|---|
+| H1 | [Guide，第 125 页](https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Ranger%20Guide) 的 Ranger’s Luck、Inspired Moment、Improved Ranger’s Luck 分别在 9、11、16 级，取代反射闪避、两档猎物与精通反射闪避。[Urban Ranger，第 130 页](https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Ranger%20Urban%20Ranger) 的 Invisibility Trick 在 17 级取代 Hide in Plain Sight。[Mounted Fury，第 79 页](https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Barbarian%20Mounted%20Fury) 在 5 级取得 Bestial Mount，替换 Uncanny Dodge 与 Improved Uncanny Dodge。未删改这些真实特性。 |
+| M3 | [Combat Patrol，第 156 页](https://aonprd.com/FeatDisplay.aspx?ItemName=Combat%20Patrol) 的直接前置是 Combat Reflexes、Mobility、BAB +5。[Dodge 是 Mobility 的前置](https://aonprd.com/FeatDisplay.aspx?ItemName=Mobility)，不另加为直接条件。 |
+| L2 | [Acid Pit](https://aonprd.com/SpellDisplay.aspx?ItemName=Acid%20Pit) 的独立条目是第 204 页。[Focused Spell](https://aonprd.com/FeatDisplay.aspx?ItemName=Focused%20Spell) 161、[Following Step](https://aonprd.com/FeatDisplay.aspx?ItemName=Following%20Step) 160、[In Harm’s Way](https://aonprd.com/FeatDisplay.aspx?ItemName=In%20Harm%27s%20Way) 164、[Intensified Spell](https://aonprd.com/FeatDisplay.aspx?ItemName=Intensified%20Spell) 163，不能按字母顺序交换页码。[Timely Inspiration，第 249 页](https://aonprd.com/SpellDisplay.aspx?ItemName=Timely%20Inspiration) 为每五施法者等级 +1，最多 +3，未另加基础 +1。 |
+
+### 修复与回归
+
+先在未修改实现时运行针对性用例：16 项失败、3 项通过。修正后联跑扩展、战斗、拖放、升级、审卡及 SDK 七组测试，872 项通过。
+
+| 审查项 | 修正与验证 |
+|---|---|
+| H2 | [Versatile Weapon，第 254 页](https://aonprd.com/SpellDisplay.aspx?ItemName=Versatile%20Weapon) 不再写成直接获得高等魔化武器的攻伤效果。摘要提示 GM 记录一种 DR 绕过类型，系统不自动给攻伤增强；这是 L4 处理边界，不将有争议的解释冒充官方原句。 |
+| H3 | 通用扩展法术允许 `action`。75 条标准；Foe to Friend、Timely Inspiration 为直觉，Resounding Blow 为迅捷；Cloak of Dreams、Sacred Bond 和另查出的 [Rest Eternal](https://aonprd.com/SpellDisplay.aspx?ItemName=Rest%20Eternal) 为一轮；Nap Stack 和另查出的 [Blood Biography](https://aonprd.com/SpellDisplay.aspx?ItemName=Blood%20Biography) 为一分钟。现有施法路径可直接处理，未加书目分支。[战斗回归](../../tests/encounter.test.mjs)通过 GM 菜单逐类检查候选、动作、扣位与撤回。 |
+| H4 | 六个游荡者天赋声明 `classOption.slot:"choice"`。有原生选择的等级才可占槽，不能再领同级原生天赋及战斗诡计附带专长；关闭选项恢复原选择。成长预览、保存、派生和前置提示一致。 |
+| M1 | 同书 `slug` 唯一；特性前置只接受原生白名单或本包变体/职业选项。前置图同时检查特性与专长边，包括前向引用、跨类型、自环及双节点环，拒绝无效包后不留下法术索引。 |
+| M2 | 先过可见性与未鉴定检查，再查美术提供器，最后回退内置白名单。用官方样板的 SVG 记录验证注册和注销，不把未受信的原图作为白名单图片。 |
+| M4 | 野性认同按职业来源判断：游侠 1 级、德鲁伊 1 级可满足 Vermin Heart；相关能力被变体替掉则不能凭该职业通过。 |
+| M5 | 11 项允许多次取得的专长补上另建手动记录的提示，规则与累计方式见各卡。[重复拖放测试](../../tests/drop.test.mjs)确认不复制同一模板，另见[边界清单](p18a-apg-assets-deferred-issues.md)。 |
+| L1 | [Archer](https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Fighter%20Archer) 和 [Zen Archer](https://aonprd.com/ArchetypeDisplay.aspx?FixedName=Monk%20Zen%20Archer) 的 Trick Shot 分别在战士 3 级和武僧 11 级授予，采用不同键。以上内容与治理回归见[扩展测试](../../tests/expansion.test.mjs)。 |
+
+### 隔离实机复验
+
+Foundry 14.360 空白世界，指定 GM，无头 Chromium。读取系统 1.5.2 与 APG 224 条记录。首次模拟点击被无头浏览器的硬件加速提示遮挡，改为在原生界面触发同一按钮事件后完整复跑通过。
+
+1. 新建游荡者并升至 2 级，先选战斗诡计及 Dodge，再选 Canny Observer、撤选、重选。原生天赋和附带专长随选择隐藏并禁用，撤选后恢复。最终保存 `choice` 为空、`feats` 为空、仅占用一个扩展天赋槽。
+2. 用关联棋子和实际 APG 法术位开启战斗。他人回合只显示 Timely Inspiration；确认后扣施法者下一轮迅捷预算。同一施法者在不同轮施放 Resounding Blow、Sacred Bond、Nap Stack，分别记录迅捷、整轮、无自动动作。四次均核对施法者本人的已用位。浏览器在 `finally` 中关闭，演练服已停止。
+
+### 1.5.2 门禁
+
+Gemini 4 Neon 独立复核发现一处加载顺序问题：同 ID 的覆写包先登记时，合并依赖图会丢掉原包的选项类型。先补两个加载顺序的测试，复现覆写先加载失败、原包先加载通过。修正后保留两侧的类型和前置边，两种顺序及注销回退均通过。复核员再次检查，确认无剩余问题。
+
+`VITEST_MAX_WORKERS=4 npm run package` 首次通过 3,823 项，补齐上述两个用例后最终 **114 个文件、3,825 项测试全部通过**。按顺序重建 `build:creatures`、`build:sample`、`build:apg`，五份 ZIP 的 `unzip -tq` 全部通过。核对系统包 11 份 Markdown 的相对链接、APG 224 条登记与版本。独立样板为 1.0.0，生物包仍为 1.1.0、最低系统 1.4.30。未修改审查台账。
+
+另将最终 ZIP 直接安装到第二个空世界，复验升级换槽与四类战斗计费。驱动首次在旧弹窗关闭动画期间匹配到两个施法窗口；改为等前窗退出后用新遭遇完整复跑，四类账目与前述一致。已停服并清理临时环境。

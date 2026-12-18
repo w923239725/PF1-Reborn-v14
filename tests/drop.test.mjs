@@ -239,6 +239,22 @@ it("allows separate deliberate drops of catalog gear but still rejects rapid dup
   f.drag(item);await flush();
   expect([...f.embedded.values()].map(i=>i.system.contentId)).toEqual(["gear-backpack","gear-backpack"]);
 });
+
+it("P18A-R1 keeps repeatable feats single on drop and directs additional selections to a manual record",async()=>{
+  const f=fixture();
+  const sourcePack="example",contentId="example--repeatable",collection=`${sourcePack}.items`;
+  f.pack(collection).collection=collection;
+  game.modules=new Map([[sourcePack,{active:true}]]);
+  const label={name:"Repeatable",description:"For additional selections, create a separate manual feat record."};
+  const stop=registerContentPack({version:1,sourcePack,sourceBook:{id:"example",en:"Example",cn:"示例"},
+    entries:[{pack:"items",type:"feat",contentId,docId:"Repeatable000001",en:label,cn:label}]});
+  try {
+    const item=f.source("feat",label.name,{contentId,sourcePack},{pack:collection,id:"Repeatable000001"});
+    f.drag(item);await flush();f.drag(item);await flush();
+    expect(f.a.createEmbeddedDocuments).toHaveBeenCalledOnce();
+    expect(f.notices.info).toHaveBeenLastCalledWith(expect.stringMatching(/manual feat/i));
+  } finally {stop();}
+});
 it.each(["\u000b","\u001b","\u202e","\u2068"])("rejects unsafe template controls before creating items",async c=>{
   const f=fixture();f.drag(f.source("feat","Feat",{summary:`Unsafe${c}text`}));
   await flush();

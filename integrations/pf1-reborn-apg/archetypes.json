@@ -113,7 +113,7 @@
       "replaces": ["bravery", "armorTraining", "weaponTraining", "armorMastery"],
       "grants": [
         {"id": "pf1-reborn-apg--hawkeye", "level": 2},
-        {"id": "pf1-reborn-apg--trick-shot", "level": 3},
+        {"id": "pf1-reborn-apg--archer-trick-shot", "level": 3},
         {"id": "pf1-reborn-apg--expert-archer", "level": 5},
         {"id": "pf1-reborn-apg--safe-shot", "level": 9},
         {"id": "pf1-reborn-apg--evasive-archer", "level": 13},
@@ -207,7 +207,7 @@
         {"id": "pf1-reborn-apg--zen-ki-range", "level": 4},
         {"id": "pf1-reborn-apg--ki-arrows", "level": 5},
         {"id": "pf1-reborn-apg--reflexive-shot", "level": 9},
-        {"id": "pf1-reborn-apg--trick-shot", "level": 11},
+        {"id": "pf1-reborn-apg--zen-trick-shot", "level": 11},
         {"id": "pf1-reborn-apg--ki-focus-bow", "level": 17}
       ]
     }

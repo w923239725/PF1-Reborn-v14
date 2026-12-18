@@ -287,7 +287,10 @@ function existing(a:Actor,t:Template,p:Source) {
 
 async function apply(a:Actor,p:Source,item:Item,initial:Template,intent:DropIntent) {
   if (initial.type!=="spell" && existing(a,initial,p))
-    return ui.notifications.info(say("卡上已有此模板。","This template is already on the card."));
+    return ui.notifications.info(initial.type==="feat"?
+      say("卡上已有此专长。若规则允许重复取得，请另建手动专长记录并注明选择。",
+        "Feat already present. If repeatable, create a separate manual feat record and note the choice."):
+      say("卡上已有此模板。","This template is already on the card."));
   const expected = stamp(a);
   const policy=await approval(itemRefs(initial.system));
   if (!policy) return;

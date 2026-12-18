@@ -1,6 +1,6 @@
 import { skills } from "./skills";
-import { specialize, type Selection } from "./specialization";
-import { abilities, jobs, races, choices } from "./keys";
+import { specialize, usesChoice, type Selection } from "./specialization";
+import { abilities, jobs, races, choices, choiceList } from "./keys";
 import { evaluate, facts, featureRules } from "../prereq/check";
 import { prerequisites } from "../prereq/schema";
 import first from "../content/crb1/feats-a.json";
@@ -13,7 +13,7 @@ import type { Ruling, Source } from "./house";
 import { paceAt, wornBonuses, wornGear } from "../content/crb2/gear";
 import { damagePenalty, levelCount, type Injuries } from "../depth/rules";
 
-export { abilities, jobs, races, choices };
+export { abilities, jobs, races, choices, choiceList };
 export type Ability = typeof abilities[number];
 export type Scores = Record<Ability,number>;
 export type Job = typeof jobs[number];
@@ -178,14 +178,6 @@ export const feats = ["improvedInitiative","toughness","dodge","mobility","power
   "greatFortitude","lightningReflexes","ironWill","combatReflexes","combatExpertise","naturalSpell","deadlyAim",
   "craftArms","scribeScroll","brewPotion","craftWand","craftWondrous","forgeRing"] as const;
 const coreFeats=new Map<string,{category:string;prerequisites?:unknown}>([...first,...second].map(e=>[e.key,e]));
-export function choiceList(job:Job,rank:number) {
-  if (job==="druid" && rank===1) return ["animal","domain"];
-  if (job==="ranger" && rank===4) return ["hunter","allies"];
-  if (job==="wizard" && rank===1) return ["familiar","object"];
-  if (job==="rogue" && rank%2===0) return choices.slice(6).filter(v=>v!=="defensiveRoll" || rank>=10);
-  return [];
-}
-
 export function derive(build:Build,bag:Inventory=emptyBag(),overrides:Overrides={}) {
   if (bag.form?.meld) bag={...bag,gear:meldedGear(bag)};
   const {steps,race,scores,flexible} = build;
@@ -330,7 +322,7 @@ export function planLevel(build:Build,step:Level):Build {
       (step.specialist && (step.job!=="wizard" || rank!==1)) ||
       (next===1 && step.die!==dice[step.job]) || (step.variants.length && (step.job!=="druid" || rank!==1)) ||
       (next%4===0 ? !step.boost || !abilities.includes(step.boost) : !!step.boost) ||
-      (choices.length ? !choices.includes(step.choice) : !!step.choice) ||
+      (choices.length && !usesChoice(step.specializations) ? !choices.includes(step.choice) : !!step.choice) ||
       (step.choice && before.features.includes(step.choice)) || step.exception || step.undo) throw new RangeError("step");
   const draft = {...build,steps:[...build.steps,{...step,feats:[]}]};
   const d = derive(draft);

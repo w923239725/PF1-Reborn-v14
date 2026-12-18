@@ -17,8 +17,6 @@ export function catalogArt(pack:LabPack, id:string) {
   if (!row || row.system?.identified===false || row.system && Reflect.get(row.system,"seal")) return;
   const entry=systemPacks.has(pack.collection)?catalogByDoc.get(id):packEntry(pack.collection,id);
   if (!entry || entry.contentId!==row.system?.contentId) return;
-  const fallback=builtinIcon(row.img);
-  if (!fallback) return;
   const art=lookupArt({contentId:entry.contentId,name:entry.en.name});
-  return art?.portrait??art?.token??fallback;
+  return art?.portrait??art?.token??builtinIcon(row.img);
 }

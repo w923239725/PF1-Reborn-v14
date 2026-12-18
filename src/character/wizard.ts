@@ -24,7 +24,7 @@ import { liveInput } from "../flow";
 import { facts } from "../prereq/check";
 import { context, selections, requirement } from "../prereq/context";
 import { classEntries, type Extension } from "../governance/registry";
-import { selection } from "./specialization";
+import { selection, usesChoice } from "./specialization";
 import { filterChoices, filterControl } from "../prereq/selector";
 import { admit } from "../prereq/admission";
 import { admissions } from "../prereq/records";
@@ -154,11 +154,12 @@ function previewStep(root:HTMLElement,b:Build,job:Job,options:Extension[]) {
   const {general,fighter}=featSlots(b,job,paths.specializations);
   const die=Number(field("die"));
   const pendingDie=b.steps.length>0 && (!Number.isInteger(die) || die<1 || die>dice[job]);
-  const step:Level={job,die:pendingDie?dice[job]/2+1:b.steps.length?die:dice[job],choice:field("choice")??"",boost,fcb,...paths,
+  const occupied=usesChoice(paths.specializations);
+  const step:Level={job,die:pendingDie?dice[job]/2+1:b.steps.length?die:dice[job],choice:occupied?"":field("choice")??"",boost,fcb,...paths,
     specialist:root.querySelector<HTMLInputElement>("[name=specialist]")?.checked,
     variants:Object.keys(replacements).filter(k=>root.querySelector<HTMLInputElement>(`[name="${k}"]`)?.checked),
     ranks:Object.fromEntries(skills.map(s=>[s.id,Number(field(`r${s.id}`))||0])),
-    feats:featFields.flatMap(k=>!fighter && k===`feat${general}`?[]:field(k)?[field(k)!]:[])};
+    feats:featFields.flatMap(k=>(!fighter && k===`feat${general}` || occupied && k==="bonusFeat")?[]:field(k)?[field(k)!]:[])};
   return {step,fighter,pendingDie};
 }
 
@@ -171,6 +172,12 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
     try {
       const result=projected({...b,steps:[...b.steps,step]},actor);
       // Only change live fields after the tentative choices passed conflict checks.
+      for (const name of ["choice","bonusFeat"]) {
+        const field=root.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
+        if (!field) continue;
+        field.disabled=usesChoice(step.specializations);
+        if (field.parentElement) field.parentElement.hidden=field.disabled;
+      }
       if (bonus && slot) {
         bonus.hidden=slot.disabled=!fighter;
         if (fighter) {
@@ -196,7 +203,8 @@ function preview(root:HTMLElement,build:()=>Build,job:Job,options:Extension[],ac
   const selected=new Set<string>(),size=12;
   const prev=root.querySelector<HTMLButtonElement>("[data-class-prev]")!,next=root.querySelector<HTMLButtonElement>("[data-class-next]")!;
   const list=root.querySelector<HTMLElement>("[data-class-options]")!,picked=root.querySelector<HTMLElement>("[data-picked-options]")!;
-  const label=(r:Extension)=>`${r.classOption?.pool??"◆"} · ${(game.i18n.lang==="cn"?r.cn:r.en).name}`;
+  const label=(r:Extension)=>`${r.classOption?.pool??"◆"} · ${(game.i18n.lang==="cn"?r.cn:r.en).name}`+
+    (r.classOption?.slot==="choice"?say("（占用本级职业选择）"," (uses this level’s class choice)"):"");
   let page=0;
   const draw=()=>{
     const f=current(),qualified=root.querySelector<HTMLInputElement>("[data-qualified]")?.checked;
@@ -266,14 +274,16 @@ function levelStep(build:Build,job:Job,form:Record<string,unknown>,options:Exten
   const live=new Set(classEntries(job,rank));
   const fcb=form.fcb?pick(fcbKinds,form.fcb):undefined;
   const fcbNote=fcb==="variant"?String(form.fcbNote??"").trim():"";
+  const paths=choicesFrom(form.specializations,options.filter(r=>live.has(r)));
+  const occupied=usesChoice(paths.specializations);
   return {
-    ...choicesFrom(form.specializations,options.filter(r=>live.has(r))),
+    ...paths,
     job,die:build.steps.length ? integer(form.die,1,dice[job]) : dice[job],
     ranks:Object.fromEntries(skills.filter(s=>form[`r${s.id}`]!=null && form[`r${s.id}`]!=="" && Number(form[`r${s.id}`])!==0)
       .map(s=>[s.id,integer(form[`r${s.id}`],0,20)])),
     variants:Object.keys(replacements).filter(k=>form[k]===true),
-    feats:featFields.flatMap(k=>form[k] ? [pick(feats,form[k])] : []),
-    choice:String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
+    feats:featFields.flatMap(k=>form[k] && !(occupied && k==="bonusFeat") ? [pick(feats,form[k])] : []),
+    choice:occupied?"":String(form.choice??""),...(form.boost ? {boost:pick(abilities,form.boost)} : {}),
     ...(fcb && {fcb}),...(fcbNote && {fcbNote}),
     ...(form.specialist===true ? {specialist:true} : {})
   };

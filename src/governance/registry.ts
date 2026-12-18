@@ -21,8 +21,10 @@ const manifest=z.strictObject({
     contentId:resourceId,docId:z.string().regex(/^[a-zA-Z0-9]{16}$/),sourcePage:plain.optional(),en:label,cn:label,
     subtype:z.enum(subtypes).optional(),cl:z.int().min(1).max(20).optional(),prerequisites:prerequisites.optional(),
     archetype:archetype.optional(),classOption:classOption.optional(),
+    action:z.enum(["standard","swift","immediate","full","manual"]).optional(),
     bindings:z.array(z.strictObject({book:z.enum(classes),level:z.int().min(0).max(9)})).min(1).max(7).optional()
-  }).refine(e=>e.type==="gear" || e.subtype===undefined && e.cl===undefined)).min(1).max(5000)
+  }).refine(e=>(e.type==="gear" || e.subtype===undefined && e.cl===undefined) &&
+    (e.type==="spell" || e.action===undefined))).min(1).max(5000)
 });
 type Manifest=z.infer<typeof manifest>;
 export type Extension=Manifest["entries"][number] & Pick<Manifest,"sourceBook"|"sourcePack"|"priority"|"replacesPacks">;
@@ -176,7 +178,7 @@ export function sourceOf(input:Identity,check?:Check,user?:LabUser):Identity {
     ...(input.sourcePage && plain.safeParse(input.sourcePage).success && {sourcePage:input.sourcePage})};
 }
 
-// A policy change can expose any fallback. Check the union of possible feat
+// A policy change can expose any fallback. Check the union of possible
 // dependencies once per identity, even when several packs supply that identity.
 function checkDependencies(rows:Extension[]) {
   const graph=new Map<string,RequirementRow>();
@@ -184,8 +186,14 @@ function checkDependencies(rows:Extension[]) {
     const prior=graph.get(row.contentId);
     if (!prior) {graph.set(row.contentId,row);continue;}
     const refs=new Set([prior,row].flatMap(r=>[...r.prerequisites?.feats?.all??[],...r.prerequisites?.feats?.anyOf??[]]));
-    graph.set(row.contentId,{type:row.type,contentId:row.contentId,prerequisites:{
-      ...row.prerequisites,...(refs.size && {feats:{all:[...refs]}})}});
+    const features=new Set([prior,row].flatMap(r=>r.prerequisites?.features??[]));
+    const current:RequirementRow=row;
+    graph.set(row.contentId,{
+      contentId:row.contentId,type:row.type,
+      archetype:prior.archetype??current.archetype,classOption:prior.classOption??current.classOption,
+      prerequisites:{...prior.prerequisites,...row.prerequisites,
+        ...(refs.size && {feats:{all:[...refs]}}),...(features.size && {features:[...features]})}
+    });
   }
   validateDependencies([...graph.values()]);
 }
@@ -233,7 +241,9 @@ export function registerContentPack(value:unknown) {
     if (!pack || pack.documentName!==family || entry.sourceBook && entry.type!=="npc" ||
         !override && (ownerId!==sourcePack || reserved.has(id.toLowerCase())) ||
         standard && (entry.type!==standard.type || standard.type==="spell" && JSON.stringify(bindings)!==JSON.stringify(standard.bindings.map(({book,level})=>({book,level})))) ||
-        registered.get(id)?.some(other=>other.type!==entry.type || entry.type==="spell" && JSON.stringify(other.bindings)!==JSON.stringify(bindings)) ||
+        standard && entry.action!==undefined && entry.action!==(byDoc.get(standard.docId)?.rule.action??"standard") ||
+        registered.get(id)?.some(other=>other.type!==entry.type || entry.type==="spell" &&
+          (JSON.stringify(other.bindings)!==JSON.stringify(bindings) || !standard && (other.action??"standard")!==(entry.action??"standard"))) ||
         spec && (entry.archetype && entry.classOption || !["class","feat"].includes(entry.type) || ownerId!==sourcePack ||
           spec.grants.some(g=>g.id===id || entry.archetype?.replaces.includes(g.id))) ||
         ids.has(id) || docs.has(docId) || reservedDocs.has(docId) ||
@@ -249,8 +259,13 @@ export function registerContentPack(value:unknown) {
   // A module can be unloaded independently: do not introduce dependencies on another optional pack.
   const local=new Map<string,string>(catalog.map(row=>[row.contentId,row.type]));
   for (const row of rows) local.set(row.contentId,row.type);
-  for (const {prerequisites:p} of rows) for (const ref of [...p?.feats?.all??[],...p?.feats?.anyOf??[]])
-    if (local.get(ref)!=="feat") throw Error("Unknown prerequisite feat");
+  const options=new Set(rows.filter(r=>r.classOption || r.archetype).map(r=>r.contentId));
+  for (const {prerequisites:p} of rows) {
+    for (const ref of [...p?.feats?.all??[],...p?.feats?.anyOf??[]])
+      if (local.get(ref)!=="feat") throw Error("Unknown prerequisite feat");
+    for (const ref of p?.features??[]) if (ref.includes("--") && !options.has(ref))
+      throw Error("Unknown prerequisite feature in this pack");
+  }
   checkDependencies(rows);
   installed.set(sourcePack,rows);
   for (const r of rows) {
@@ -266,7 +281,7 @@ export function registerContentPack(value:unknown) {
       const original=base && byDoc.get(base.docId);
       const s:SpellDefinition=lock({id:r.contentId,docId:r.docId,name:r.en.name,cn:r.cn.name,legacyName:r.en.name,
         legacyId:"",source:r.sourceBook.en,tier:original?.tier??"L4",bindings:structuredClone(original?.bindings??r.bindings),
-        rule:original?structuredClone(original.rule):{kind:"manual",duration:"manual",action:"standard",en:r.en.description,zh:r.cn.description}});
+        rule:original?structuredClone(original.rule):{kind:"manual",duration:"manual",action:r.action??"standard",en:r.en.description,zh:r.cn.description}});
       byDoc.set(s.docId,s);
       if (!catalogById.has(r.contentId)) {
         const id=r.contentId;

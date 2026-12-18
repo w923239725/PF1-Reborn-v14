@@ -1,6 +1,6 @@
 # PF1 Reborn · v1.5+ 按书扩展
 
-**简体中文** · [English](README.en.md) · [v1.5.1 扩展说明](docs/releases/RELEASE_NOTES_v1.5.1.md)
+**简体中文** · [English](README.en.md) · [v1.5.2 扩展说明](docs/releases/RELEASE_NOTES_v1.5.2.md)
 
 **v1.5.0 全规则基准版已正式发布，现进入 v1.5+ 按书增量扩展阶段。** PF1 Reborn 是面向 Foundry VTT v14 的独立 Pathfinder 1e 规则系统，无强制第三方模块依赖。「全规则基准版」涵盖至 P17C-2 的规则与功能，不代表所有法术、专长和桌面裁决都能自动结算。
 
@@ -20,7 +20,7 @@
 | 包 | 解压后应有的文件 |
 |---|---|
 | `pf1-reborn.zip`（v14 系统） | `Data/systems/pf1-reborn/system.json` |
-| `pf1-reborn-apg.zip`（可选，系统 1.5.1 起） | `Data/modules/pf1-reborn-apg/module.json` |
+| `pf1-reborn-apg.zip`（可选，系统 1.5.2 起） | `Data/modules/pf1-reborn-apg/module.json` |
 | `pf1-reborn-creatures-core.zip`（可选，在 v14 世界启用） | `Data/modules/pf1-reborn-creatures-core/module.json` |
 | `pf1-reborn-export.zip`（可选，仅供旧服隔离副本导出） | `Data/modules/pf1-reborn-export/module.json` |
 

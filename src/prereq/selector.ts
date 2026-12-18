@@ -47,7 +47,7 @@ export function filterChoices(root:HTMLElement,current:()=>Facts|null) {
       f=current();
     }
     for (const [index,select] of choices.entries()) {
-      const id=select.selectedOptions[0]?.dataset.contentId;
+      const id=select.disabled?undefined:select.selectedOptions[0]?.dataset.contentId;
       const detail=details[index];
       detail.hidden=!id;
       detail.querySelectorAll("div").forEach(e=>e.remove());

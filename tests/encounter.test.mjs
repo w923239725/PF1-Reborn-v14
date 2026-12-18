@@ -11,7 +11,8 @@ import * as attackUI from "../src/lab/attack";
 import { stamp } from "../src/character/actor";
 import { writeHealth } from "../src/lab/health-write";
 import { castMenu, checkMenu } from "../src/spells/cast";
-import { spells } from "../src/spells/catalog";
+import { byId, spells } from "../src/spells/catalog";
+import { registerContentPack } from "../src/governance/registry";
 import { supplements } from "../src/spells/schema";
 import { energyTypes } from "../src/rules/mitigation";
 import { liveGrants, bonuses, pools, pool } from "../src/spells/effects";
@@ -214,6 +215,36 @@ function spellFixture(s) {
   vi.stubGlobal("ui",{notifications:{info:vi.fn()}});
   return {...battle,source,target,key,data};
 }
+
+it.each(["standard","swift","immediate","full","manual"])("P18A-R1 charges and reverses an extension %s spell through the GM menu",async action=>{
+  const {c,turns,source,data}=spellFixture(spells.find(s=>s.id==="shield"));
+  const contentId="timing--spell",label={name:"Timing",description:"Resolve by hand."};
+  game.modules=new Map([["timing",{active:true}]]);
+  game.packs.set("timing.items",{collection:"timing.items",documentName:"Item",visible:true,testUserPermission:()=>true});
+  const stop=registerContentPack({version:1,sourcePack:"timing",sourceBook:{id:"timing",en:"Timing",cn:"动作"},
+    entries:[{pack:"items",type:"spell",contentId,docId:"TimingSpell00001",en:label,cn:label,bindings:[{book:"wizard",level:1}],
+      ...(action!=="standard" && {action})}]});
+  try {
+    expect(byId.get(contentId).rule.action).toBe(action);
+    source.actor.system.spellSlots={"wizard-1":slot(1,[contentId],"wizard",1)};
+    const input=foundry.applications.api.DialogV2.input.mockReset().mockResolvedValueOnce({choice:0}).mockResolvedValueOnce(data);
+    c.turn=1;c.combatant=turns[1];
+    if (action!=="immediate") {
+      await expect(castMenu(activeTurn())).rejects.toThrow("NoSlots");
+      expect(input).not.toHaveBeenCalled();
+      c.turn=0;c.combatant=source;
+    }
+    await castMenu(activeTurn());
+    const [event]=events(c);
+    expect(event.magic.spell).toBe(contentId);
+    expect(source.actor.system.spellSlots["wizard-1"].spent).toHaveLength(1);
+    if (action==="manual") expect(event.cost).toBeUndefined();
+    else expect(event.cost).toMatchObject({key:`turns.r${action==="immediate"?2:1}.C0`,after:[{kind:action,committed:true}]});
+    await reverse(c,event.id);
+    expect(source.actor.system.spellSlots["wizard-1"].spent).toEqual([]);
+    if (event.cost) expect(c.getFlag("pf1-reborn",event.cost.key).entries).toEqual([]);
+  } finally {stop();}
+});
 
 it.each([...spells,...supplements].filter(s => s.tier === "L1"))("casts and reverses $id through the GM workflow", async s => {
   const {c,turns,source,target,key} = spellFixture(s);

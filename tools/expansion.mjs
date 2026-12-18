@@ -34,6 +34,7 @@ const entrySchema = z.discriminatedUnion("type",[
   z.strictObject({...common,type:z.literal("feat"),prerequisites:object}),
   z.strictObject({...common,type:z.literal("trait")}),
   z.strictObject({...common,type:z.literal("spell"),tier:z.literal("L4"),bindings:z.array(binding).min(1),
+    action:z.enum(["standard","swift","immediate","full","manual"]).optional(),
     apgBindings:z.array(binding).optional()}),
   z.strictObject({...common,type:z.literal("gear"),subtype:z.enum(["gear","weapon","shield","armor","magic","accessory"]),
     price:z.int().min(0).max(100000000000),weight:z.number().min(0).max(1000000),cl:z.int().min(1).max(20).optional(),
@@ -159,6 +160,8 @@ export function projectBook({book,rows}, names, existing) {
   }
   const own=new Set();
   const slugs=new Set(rows.map(r=>r.slug));
+  if (slugs.size!==rows.length) throw Error("Duplicate expansion slug");
+  const options=new Set(rows.filter(r=>r.classOption || r.archetype).map(r=>identity(book,r)));
   if (Object.keys(names).some(key=>!slugs.has(key))) throw Error("Orphan translation");
   const documents=[];
   const entries=rows.map(raw=>{
@@ -166,7 +169,7 @@ export function projectBook({book,rows}, names, existing) {
     checkRow(row);
     const {type, name, slug, prerequisites, classOption, archetype, bindings, subtype, cl}=row;
     for (const ref of prerequisites?.features??[]) {
-      if (ref.includes("--") && (!ref.startsWith(`${id}--`) || !slugs.has(ref.slice(id.length+2))))
+      if (ref.includes("--") && (!options.has(ref) || ref===identity(book,row)))
         throw Error(`Feature prerequisite must reference a registered option: ${slug}`);
     }
     const key=`${type}:${normalize(name)}`;
@@ -184,7 +187,7 @@ export function projectBook({book,rows}, names, existing) {
     checkText(translated,slug);
     const entry={pack:"items",type,docId:_id,contentId,sourcePage,en:{name,description},cn:{name:translated,description},
       ...(prerequisites && {prerequisites}),...(archetype && {archetype}),...(classOption && {classOption}),
-      ...(bindings && {bindings}),...(subtype && {subtype}),...(cl && {cl})};
+      ...(bindings && {bindings}),...(row.action && {action:row.action}),...(subtype && {subtype}),...(cl && {cl})};
     const system={contentId,sourceBook,sourcePage,sourcePack:id,summary:description};
     if (type==="gear") Object.assign(system,{price:row.price,weight:row.weight,quantity:1,carried:true,equipped:false,
       kind:row.defense===undefined?"gear":subtype,...(row.defense!==undefined &&
@@ -208,7 +211,7 @@ export function projectBook({book,rows}, names, existing) {
 function verifyEdition({book,rows}) {
   if (book.id!=="apg") return;
   const mechanics=rows.map(({description,...fields})=>fields).sort((a,b)=>a.slug.localeCompare(b.slug,"en"));
-  if (dataHash(mechanics)!=="d44462022357133b91db945fa2fda443efe1d8419dbd29706bb515646f35f294" ||
+  if (dataHash(mechanics)!=="80d5956c5fa5dcef8621e733f0cd57a1eead2d351be4b906bdd0d6a702ab6b65" ||
       book.section15!=="Pathfinder Roleplaying Game Advanced Player's Guide. Copyright 2010, Paizo Publishing, LLC; Author: Jason Bulmahn.")
     throw Error("APG mechanical data, citations or Section 15 differ from the reviewed edition");
 }

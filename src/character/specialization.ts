@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resourceId } from "../governance/sources";
-import { jobs } from "./keys";
+import { choiceList, jobs } from "./keys";
 import type { Job, Level } from "./rules";
 
 const classId=z.string().refine(id=>jobs.some(job=>id===`class-${job}`));
@@ -9,9 +9,11 @@ const distinct=(v:string[])=>new Set(v).size===v.length;
 const grants=z.array(z.strictObject({id:resourceId,level:rank})).max(32)
   .refine(rows=>distinct(rows.map(r=>r.id))).default([]);
 export const archetype=z.strictObject({classId,replaces:z.array(resourceId).min(1).max(32).refine(distinct),grants});
-export const classOption=z.strictObject({classId,pool:resourceId,levels:z.array(rank).min(1).max(20)
-  .refine(rows=>new Set(rows).size===rows.length),grants});
+export const classOption=z.strictObject({classId,pool:resourceId,slot:z.literal("choice").optional(),
+  levels:z.array(rank).min(1).max(20).refine(rows=>new Set(rows).size===rows.length),grants})
+  .refine(o=>!o.slot || jobs.some(job=>o.classId===`class-${job}` && o.levels.every(n=>choiceList(job,n).length)));
 export type Selection={contentId:string;sourcePack:string;archetype?:z.infer<typeof archetype>;classOption?:z.infer<typeof classOption>};
+export const usesChoice=(entries:Level["specializations"])=>entries?.some(s=>s.classOption?.slot==="choice")??false;
 export function selection({contentId,sourcePack,archetype,classOption}:Selection):Selection {
   // Foundry reconstructs operators in-place when creating or updating a document.
   return structuredClone({contentId,sourcePack,...(archetype?{archetype}:{classOption})});
@@ -27,11 +29,16 @@ export function specialize(steps:Level[],levels:Record<Job,number>,legacy:readon
     ranks.set(job,rank);
     if (step.specializations===undefined) continue;
     if (!Array.isArray(step.specializations) || step.specializations.length>32) throw new RangeError("step");
+    let occupied=!!step.choice;
     for (const {contentId,archetype:a,classOption:o} of step.specializations) {
       const data=a??o;
       if (!data || a && o || data.classId!==`class-${job}` || ids.has(contentId) ||
           a && rank!==1 || o && (!o.levels.includes(rank) || pools.has(o.pool))) throw new RangeError("conflict");
       ids.add(contentId);
+      if (o?.slot==="choice") {
+        if (occupied || !choiceList(job,rank).length) throw new RangeError("conflict");
+        occupied=true;
+      }
       if (o) pools.add(o.pool);
       for (const id of a?.replaces??[]) {
         const key=`${job}:${id}`;

@@ -1,4 +1,4 @@
-# PF1 Reborn mod developer handbook · v1.5.0 candidate
+# PF1 Reborn mod developer handbook · v1.5.2
 
 [简体中文](MODDING.md) · [Feature and setting index](FEATURE_INDEX.md) · [Player and GM guide](USER_GUIDE.en.md) · [Home](../README.en.md)
 
@@ -165,6 +165,12 @@ Start with the [complete module.json](../integrations/pf1-reborn-sample-pack/mod
 `sourcePack` is the active module ID, `pack` the short collection name. New `contentId` uses `module--slug` (lowercase letter first, digits and hyphens allowed, ≤96 total); `docId` is a unique 16-character alphanumeric ID. Use 1–5000 entries per pack, ≤128 packs and ≤20000 entries overall. Bilingual labels and descriptions are plain text; only NPCs may override the book per row. Gear accepts `subtype,cl` (1–20). `prerequisites` checks scores, classes, skills, feats and more; feat dependencies must be core or local, with no cycles. See [prerequisites](../src/prereq/schema.ts) and [manifest validation](../src/governance/registry.ts).
 
 Only spells may and must supply `bindings`, e.g. `bindings:[{book:"wizard",level:1}]`. Supply 1–7 rows per spell, at most one per class; list wizard and sorcerer separately. Levels must be integers: `bard` 0–6; `paladin` and `ranger` 1–4 only (no level 0); `cleric`, `druid`, `sorcerer` and `wizard` 0–9. New spell effects are L4.
+
+**Optional fields since 1.5.2** (require system 1.5.2 when using them):
+
+- A spell entry's top-level `action` defaults to `standard`. `swift` spends a swift action. `immediate` is selectable from the GM cast menu on another combatant's turn, subject to flat-footedness and the current or next swift budget. `full` spends a full round; the GM handles completion timing. `manual` records a spell slot on confirmation without spending a standard action; track longer casting times and actions separately. Same-ID replacements cannot change the original action. Non-spells cannot declare it.
+- `classOption.slot:"choice"` consumes the native class choice for that advancement step. Only list class ranks that offer a native choice. At most one option may claim it, even across different pools. The saved `choice` is empty and grants no displaced native bonus. Omit `slot` for an independent pool.
+- `prerequisites.features` accepts native whitelisted features or registered archetype and class option `contentId` values in the same pack, not internal grant keys, other packs or arbitrary items. Forward references are valid; self-dependencies and cycles including mixed feat and feature edges reject the pack. `lookupArt` can suggest artwork for readable, unsealed expansion entries regardless of their original image. Disposal restores native display; no suggestion is written to the document.
 
 | Extension | Search | Build/import | Progression | Automation |
 |---|---|---|---|---|

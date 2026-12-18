@@ -23,6 +23,7 @@ export function facts(build:Build,d:Derived,extra:Iterable<string>=[]) {
     "shieldProficiency","towerShieldProficiency","improvedUnarmedStrike","stunningFist","weaponFinesse"])
     if (features.has(id)) feats.add(id);
   if (has("ranger","endurance",3)) feats.add("endurance");
+  if (has("ranger","wildEmpathy")) features.add("wildEmpathy");
   if (has("ranger","woodlandStride",7)) features.add("woodlandStride");
   if (has("sorcerer","eschewMaterials")) feats.add("eschewMaterials");
   if ((["barbarian","bard","cleric","druid","fighter","paladin","ranger"] as const)

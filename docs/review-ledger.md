@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.2** | **P18A-ExpansionFoundationAndAPG 返工** | 按 `aonprd.com` 原文校准并闭环 `v1.5.1` 全部真实缺陷：`P18A-H2`（`Versatile Weapon` 移除自动增强表述，仅记录所选 DR 不自动加攻伤、争议留 GM）、`P18A-H3`（通用扩展法术支持 `standard`/`swift`/`immediate`/`full`/`manual` 施法动作，83 条 APG 法术核准为 75 标准/2 直觉/1 迅捷/3 整轮/2 长施法并额外修正 `Blood Biography`/`Rest Eternal`，支持非本人回合直觉候选与四类动作账目）、`P18A-H4`（通用 `classOption.slot` 占用原生选择槽杜绝游荡者双领）、`P18A-M1`～`M2`/`M4`～`M5`/`L1`（`expansion.mjs` 补齐重复 `slug`/自环/有向环/非法引用拦截、`catalogArt()` 先查 `lookupArt()` 支持第三方与样板包图标覆写、通用 `facts()` 补游侠 `wildEmpathy`、可重复专长明确手动新键边界与回归、`Archer`/`Zen Archer` 拆分 `archer-trick-shot`/`zen-trick-shot`；另收口复核发现的同 ID 覆写包先加载问题）；`P18A-H1`/`M3`/`L2` 经 `aonprd.com` 实查原值正确予以保留并附链接证据（新增 21 项回归及 14.360 两套隔离世界双端实测） | 114 文件 / 3,825 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | 待独立审核 |
 | **v1.5.1** | **P18A-ExpansionFoundationAndAPG** | 多书扩展工具链 + 独立可插拔模块 `pf1-reborn-apg`（1.0.0）+ CRB/APG 映射 Foundry v14 原生内置 `icons/` + 6 张原创通用轻量战术遭遇底图：建立通用按书扩展构建/校验脚手架（`tools/expansion.mjs` + `npm run validate:extensions`/`build:apg`），严守 P10 `registerContentPack()` + 逐书开关/Ban/卸载零残留；交付 `pf1-reborn-apg` 224 条文档（6 职业参考卡、16 变体、24 职业子选项、56 专长、12 特征、27 装备、83 法术含 191 原生绑定 + 57 参考绑定与 L4 标注；208 条命中社区 Babele 译名、16 条标准英文占位；含完整 `OGL-1.0a.txt` 与精确 APG §15、零 PI、零与 CRB 冲突）；CRB 与 APG 共 1,532 条文档映射 73 种原生内置 `icons/` 路径（不复制原图、零 404、兼容 `lookupArt()`）；创作 6 张原创轻量战术遭遇底图接入 P11 随机遭遇并与 `pf1-media/maps` 公私目录并存；同步刷新 `README`/`.en.md`/`ROADMAP` `v1.5.0` 已发布小字 | 114 文件 / 3,804 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
 | **v1.5.0（复审收口）** | **P17C-2-DocsBaselineSeal 返工** | 严格保持 `src/` 零改动与 `1.5.0` 候选版本不变，闭环 `v1.5.0` 初审全部 7 项：`P17C2-M1`（`tests/modding.test.mjs` 接入最小面板宿主触发 `renderCreatureSheet`，实测双语样板中英文面板输出、`stop()` DOM/CSS 清理、重复停用与重挂）、`P17C2-M2`（双语 `MODDING.md`/`.en.md` 补齐法术环级上限、注册器短名规则与上限、导入适配器后缀/大小限制及 `CatalogFilters` 过滤与互斥约束）、`P17C2-M3`（`tests/documentation.test.mjs` 严格解析 HTML 与首个 `#` 完整 fragment、拦截忽略目录目标并补正反单测）及 `P17C2-L1`～`L4`（补两类报价返回契约、`FEATURE_INDEX.md` 统一对齐「指定正式 GM」、修正验收记录测试增量与台账说明、明确诗人/术士各书内共享次数）（新增 3 项测试） | 113 文件 / 3,792 项 | [验收](archive/p17c2-baseline-seal-acceptance.md) · [Mod手册](MODDING.md) · [速查](FEATURE_INDEX.md) | 已验收封板 |
 | **v1.5.0** | **P17C-2-DocsBaselineSeal** | 全规则基准版文档总成册、仓库清爽归档与 `v1.5.0` 候选封板：中英文 Mod 开发者接口手册（`docs/MODDING.md`/`.en.md` 完整覆盖 `api.v1` 22 方法 + 3 属性、4 类 Actor/8 类 Item、7 只读 Hook、Babele/MCP、性能与防剧透红线、诚实两阶段受限账本与 `J-03` 扩展包支持表 + 自动化契约与可卸载样板回归）；双语全系统速查总表（`docs/FEATURE_INDEX.md` 含 51 项设置与字段/服务/快捷键/入口）；刷新双语 `README`（顶部按身份分类一键跳转目录）、`ROADMAP`、`USER_GUIDE` 与 `RELEASE_NOTES_v1.5.0.md` 至 `v1.5.0`（`Q5` 精确分母、零 `modifyBatch`）；将 59 份历史说明归档至 `docs/releases/`、84 份阶段文档归档至 `docs/archive/` 并全仓 156 份 Markdown 0 断链核验（台账仅同步相对归档路径，历史结论逐字节未改）；清单统一升至 `1.5.0`（保留 `1.4.52` 导入兼容，样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"` 及哈希基线不变） | 113 文件 / 3,789 项 | [验收](archive/p17c2-baseline-seal-acceptance.md) · [Mod手册](MODDING.md) · [速查](FEATURE_INDEX.md) | **需返工** |
@@ -109,6 +110,21 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.2 · P18A-ExpansionFoundationAndAPG 第一轮双盲审查收口补丁
+- **交付版本**：`v1.5.2`（基于 `1e6f434`；请用 `git diff 1e6f434..HEAD` 核验；独立扩展包 `pf1-reborn-apg` 维持 `1.0.0` 且 `minimum: "1.5.2"`）
+- **本轮返工与 `aonprd.com` 原文核实校准范围**：
+  - **AoN 原文核实校准（按项目唯一权威 `aonprd.com` 保留原值并附链接证据）**：`P18A-H1`（`Guide` APG p.125、`Urban Ranger` p.130、`Mounted Fury` p.79 `Bestial Mount` 替 `uncannyDodge` 与 `improvedUncannyDodge` 均与 AoN 一致）、`P18A-M3`（`Combat Patrol` p.156 直接前置为 `Combat Reflexes, Mobility, BAB +5`）、`P18A-L2`（`Acid Pit` p.204、4 项专长页码及 `Timely Inspiration` p.249 `per five caster levels (maximum +3 bonus)` 均与 AoN 一致）；
+  - **`P18A-H2`（校准收口）**：`Versatile Weapon`（APG p.254）移除直接授予增强加值的表述，明确系统只记录所选 DR、不自动加攻伤、争议交 GM 手裁且不冒充官方引文；
+  - **`P18A-H3`（High）**：`src/governance/registry.ts` 与 `integrations/pf1-reborn-apg/spells.json` 通用支持可选施法动作（`standard`/`swift`/`immediate`/`full`/`manual`），83 条 APG 法术经 AoN 全量核准（75 标准、2 直觉、1 迅捷、3 整轮、2 长施法，额外修正 `Blood Biography` 与 `Rest Eternal`），支持非本人回合直觉候选与四类动作账目；
+  - **`P18A-H4`（High）**：通过通用 `classOption.slot`（`src/character/{keys,rules,specialization,wizard}.ts`、`src/prereq/{schema,selector}.ts`）占用原生选择槽，6 项 APG 游荡者天赋正确消耗本级天赋名额杜绝双倍收益；
+  - **`P18A-M1` / `M2` / `M4` / `M5` / `L1`**：`tools/expansion.mjs` 补齐重复 `slug`、自引用、`features` 有向环与非法目标拦截；`src/content/art.ts` 改为先查 `lookupArt()` 支持第三方与样板包图标覆写；`src/prereq/check.ts` 补齐游侠 `wildEmpathy`；明确可重复取得专长（`drop.ts`/描述/边界文档）手动新建记录边界与回归；`Archer`/`Zen Archer` 拆分 `archer-trick-shot`/`zen-trick-shot`；另收口 Gemini 4 Neon 复核发现的同 ID 覆写包先加载误拒问题，同步更新双语 `docs/MODDING.md`/`.en.md`、`docs/releases/RELEASE_NOTES_v1.5.2.md` 与验收/边界记录。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 114 个测试文件、**3,825 项全部通过**（较 `v1.5.1` 新增 21 项）；公开文件零私有路径/本机绝对路径/本机端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、独立重建生物/样板/APG 及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 二次只读复核 `0/0/0/0` 通过；两套隔离 14.360 世界双端实测游荡者升级换槽、非本人回合直觉候选及四类动作账目通过，已关浏览器停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告，规则/数值/页码判定须以 `aonprd.com` 实查为准）
+
+---
 
 ### [需返工] v1.5.1 · P18A-ExpansionFoundationAndAPG（多书扩展工具链 + 独立模块 `pf1-reborn-apg` + Foundry v14 原生内置图标映射 + 原创战术遭遇底图）
 - **交付版本**：`v1.5.1`（基于 `d540c39`；请用 `git diff d540c39..HEAD` 核验；独立扩展包 `pf1-reborn-apg` 为 `1.0.0`）

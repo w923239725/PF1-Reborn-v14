@@ -255,13 +255,14 @@
     "slug": "option-canny-observer",
     "type": "class",
     "name": "Canny Observer",
-    "description": "Improves Perception for overhearing details and finding concealed objects. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and apply the bonus by hand.",
+    "description": "Improves Perception for overhearing details and finding concealed objects. Uses this level's rogue talent slot; apply the bonus by hand.",
     "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_12",
     "page": 130,
     "tier": "L3",
     "classOption": {
       "classId": "class-rogue",
       "pool": "rogue-talent",
+      "slot": "choice",
       "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
       "grants": [{"id": "pf1-reborn-apg--canny-observer", "level": 2}]
     }
@@ -270,13 +271,14 @@
     "slug": "option-fast-getaway",
     "type": "class",
     "name": "Fast Getaway",
-    "description": "Permits a limited withdrawal after a successful sneak attack or Sleight of Hand check. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and resolve movement by hand.",
+    "description": "Permits a limited withdrawal after a successful sneak attack or Sleight of Hand check. Uses this level's rogue talent slot; resolve movement by hand.",
     "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_45",
     "page": 130,
     "tier": "L3",
     "classOption": {
       "classId": "class-rogue",
       "pool": "rogue-talent",
+      "slot": "choice",
       "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
       "grants": [{"id": "pf1-reborn-apg--fast-getaway", "level": 2}]
     }
@@ -285,13 +287,14 @@
     "slug": "option-follow-clues",
     "type": "class",
     "name": "Follow Clues",
-    "description": "Allows Perception to stand in for Survival when following tracks. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and substitute the skill manually.",
+    "description": "Allows Perception to stand in for Survival when following tracks. Uses this level's rogue talent slot; substitute the skill manually.",
     "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_54",
     "page": 130,
     "tier": "L3",
     "classOption": {
       "classId": "class-rogue",
       "pool": "rogue-talent",
+      "slot": "choice",
       "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
       "grants": [{"id": "pf1-reborn-apg--follow-clues", "level": 2}]
     }
@@ -300,13 +303,14 @@
     "slug": "option-powerful-sneak",
     "type": "class",
     "name": "Powerful Sneak",
-    "description": "Accepts an attack penalty on a full attack in return for a higher minimum on sneak attack dice. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and apply the dice and attack modifiers manually.",
+    "description": "Accepts an attack penalty on a full attack in return for a higher minimum on sneak attack dice. Uses this level's rogue talent slot; apply the dice and attack modifiers manually.",
     "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataListTypes_LabelName_9",
     "page": 131,
     "tier": "L3",
     "classOption": {
       "classId": "class-rogue",
       "pool": "rogue-talent",
+      "slot": "choice",
       "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
       "grants": [{"id": "pf1-reborn-apg--powerful-sneak", "level": 2}]
     }
@@ -315,13 +319,14 @@
     "slug": "option-quick-disguise",
     "type": "class",
     "name": "Quick Disguise",
-    "description": "Shortens the time needed to assemble a disguise from available materials. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice and adjudicate preparation time by hand.",
+    "description": "Shortens the time needed to assemble a disguise from available materials. Uses this level's rogue talent slot; adjudicate preparation time by hand.",
     "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList1_LabelName_95",
     "page": 131,
     "tier": "L3",
     "classOption": {
       "classId": "class-rogue",
       "pool": "rogue-talent",
+      "slot": "choice",
       "levels": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
       "grants": [{"id": "pf1-reborn-apg--quick-disguise", "level": 2}]
     }
@@ -330,7 +335,7 @@
     "slug": "option-deadly-sneak",
     "type": "class",
     "name": "Deadly Sneak",
-    "description": "Advanced talent that raises the sneak attack dice minimum when using Powerful Sneak. Uses the normal rogue talent slot without clearing the builder's built-in choice; disregard that choice, verify the prerequisite and adjust the dice manually.",
+    "description": "Advanced talent that raises the sneak attack dice minimum when using Powerful Sneak. Uses this level's rogue talent slot; verify the prerequisite and adjust the dice manually.",
     "source": "https://aonprd.com/RogueTalents.aspx#MainContent_DataList2_LabelName_2",
     "page": 131,
     "tier": "L3",
@@ -341,6 +346,7 @@
     "classOption": {
       "classId": "class-rogue",
       "pool": "rogue-talent",
+      "slot": "choice",
       "levels": [10, 12, 14, 16, 18, 20],
       "grants": [{"id": "pf1-reborn-apg--deadly-sneak", "level": 10}]
     }

@@ -1,6 +1,6 @@
 # PF1 Reborn · v1.5+ book expansions
 
-[简体中文](README.md) · **English** · [v1.5.1 expansion notes](docs/releases/RELEASE_NOTES_v1.5.1.md)
+[简体中文](README.md) · **English** · [v1.5.2 expansion notes](docs/releases/RELEASE_NOTES_v1.5.2.md)
 
 **The v1.5.0 Full Rules Baseline has been released. Work now proceeds book by book in v1.5+.** PF1 Reborn is an independent Pathfinder 1e system for Foundry VTT v14. No third-party module is required. “Full Rules Baseline” covers rules and features through P17C-2, not automatic resolution of every spell, feat or ruling.
 
@@ -20,7 +20,7 @@ Back up your user data and start in a **fresh, isolated v14 world**. Never chang
 | Package | Expected manifest after extraction |
 |---|---|
 | `pf1-reborn.zip` (v14 system) | `Data/systems/pf1-reborn/system.json` |
-| `pf1-reborn-apg.zip` (optional, system 1.5.1 or later) | `Data/modules/pf1-reborn-apg/module.json` |
+| `pf1-reborn-apg.zip` (optional, system 1.5.2 or later) | `Data/modules/pf1-reborn-apg/module.json` |
 | `pf1-reborn-creatures-core.zip` (optional; enable in the v14 world) | `Data/modules/pf1-reborn-creatures-core/module.json` |
 | `pf1-reborn-export.zip` (optional; isolated legacy copy only) | `Data/modules/pf1-reborn-export/module.json` |
 

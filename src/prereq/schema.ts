@@ -23,19 +23,26 @@ export const prerequisites=z.strictObject({
   features:z.array(z.union([features,resourceId.regex(/^[a-z][a-z0-9-]*--[a-z][a-z0-9-]*$/)])).min(1).max(32).refine(distinct).optional(),proficiency:note.optional(),manualNote:note.optional()
 });
 export type Prerequisites=z.infer<typeof prerequisites>;
-export type RequirementRow={contentId:string;type:string;prerequisites?:Prerequisites};
+export type RequirementRow={contentId:string;type:string;prerequisites?:Prerequisites;archetype?:unknown;classOption?:unknown};
 
 // Include alternatives in the graph. A cycle must not become legal by selecting a different branch.
 export function validateDependencies(rows:readonly RequirementRow[]) {
-  const types=new Map(rows.map(e=>[e.contentId,e.type]));
-  if (types.size!==rows.length) throw Error("Duplicate prerequisite identity");
+  const byId=new Map(rows.map(e=>[e.contentId,e]));
+  if (byId.size!==rows.length) throw Error("Duplicate prerequisite identity");
   const pending=new Map<string,number>(),dependents=new Map<string,string[]>(),ready:string[]=[];
   for (const {contentId:id,prerequisites:p} of rows) {
     if (p?.casterAlternative && (!["craftArms","craftWondrous"].includes(id) || !p.casterLevel ||
-        types.get(p.casterAlternative)!=="feat")) throw Error(`Invalid caster alternative: ${id}`);
+        byId.get(p.casterAlternative)?.type!=="feat")) throw Error(`Invalid caster alternative: ${id}`);
     const refs=new Set([...(p?.feats?.all??[]),...(p?.feats?.anyOf??[])]);
+    for (const ref of refs) if (byId.get(ref)?.type!=="feat") throw Error(`Unknown prerequisite feat: ${id} → ${ref}`);
+    for (const ref of p?.features??[]) {
+      if (features.safeParse(ref).success) continue;
+      const target=byId.get(ref);
+      if (ref===id || !(target?.classOption || target?.archetype))
+        throw Error(`Invalid prerequisite feature: ${id} → ${ref}`);
+      refs.add(ref);
+    }
     for (const ref of refs) {
-      if (types.get(ref)!=="feat") throw Error(`Unknown prerequisite feat: ${id} → ${ref}`);
       const list=dependents.get(ref)??[];
       list.push(id);
       dependents.set(ref,list);
