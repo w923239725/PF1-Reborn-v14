@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.5.3** | **P18A-ExpansionFoundationAndAPG 复审补丁** | 严格聚焦 2 个业务文件闭环 `v1.5.2` 双盲复审全部 4 项阻断（不动 APG 数据与指纹）：`P18A-R2-H1`（`registry.ts` 区分原所有者与同 ID 展示覆写包，省略 `action` 按原所有者继承且原包未到前不暴露未核定施法定义，显式冲突仅拒绝覆写包不反拒原包）、`P18A-R2-M1`（`prereq/schema.ts` 将 `casterAlternative` 并入 `validateDependencies()` 依赖边拦截混合环）、`P18A-R2-M2`（`registry.ts` 普通展示覆写生效期间 `classEntries()` 保留原职业选项与资格要求并随注销恢复）及 `P18A-R2-M3`（`registry.ts` 阻断 `spec.grants` 冒充跨包命名空间 ID 或本包其他已登记职业选项 `contentId`）（新增 12 项回归） | 114 文件 / 3,837 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | 待独立审核 |
+| **v1.5.3** | **P18A-ExpansionFoundationAndAPG 复审补丁** | 严格聚焦 2 个业务文件闭环 `v1.5.2` 双盲复审全部 4 项阻断（不动 APG 数据与指纹）：`P18A-R2-H1`（`registry.ts` 区分原所有者与同 ID 展示覆写包，省略 `action` 按原所有者继承且原包未到前不暴露未核定施法定义，显式冲突仅拒绝覆写包不反拒原包）、`P18A-R2-M1`（`prereq/schema.ts` 将 `casterAlternative` 并入 `validateDependencies()` 依赖边拦截混合环）、`P18A-R2-M2`（`registry.ts` 普通展示覆写生效期间 `classEntries()` 保留原职业选项与资格要求并随注销恢复）及 `P18A-R2-M3`（`registry.ts` 阻断 `spec.grants` 冒充跨包命名空间 ID 或本包其他已登记职业选项 `contentId`）（新增 12 项回归） | 114 文件 / 3,837 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
 | **v1.5.2** | **P18A-ExpansionFoundationAndAPG 返工** | 按 `aonprd.com` 原文校准并闭环 `v1.5.1` 全部真实缺陷：`P18A-H2`（`Versatile Weapon` 移除自动增强表述，仅记录所选 DR 不自动加攻伤、争议留 GM）、`P18A-H3`（通用扩展法术支持 `standard`/`swift`/`immediate`/`full`/`manual` 施法动作，83 条 APG 法术核准为 75 标准/2 直觉/1 迅捷/3 整轮/2 长施法并额外修正 `Blood Biography`/`Rest Eternal`，支持非本人回合直觉候选与四类动作账目）、`P18A-H4`（通用 `classOption.slot` 占用原生选择槽杜绝游荡者双领）、`P18A-M1`～`M2`/`M4`～`M5`/`L1`（`expansion.mjs` 补齐重复 `slug`/自环/有向环/非法引用拦截、`catalogArt()` 先查 `lookupArt()` 支持第三方与样板包图标覆写、通用 `facts()` 补游侠 `wildEmpathy`、可重复专长明确手动新键边界与回归、`Archer`/`Zen Archer` 拆分 `archer-trick-shot`/`zen-trick-shot`；另收口复核发现的同 ID 覆写包先加载问题）；`P18A-H1`/`M3`/`L2` 经 `aonprd.com` 实查原值正确予以保留并附链接证据（新增 21 项回归及 14.360 两套隔离世界双端实测） | 114 文件 / 3,825 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
 | **v1.5.1** | **P18A-ExpansionFoundationAndAPG** | 多书扩展工具链 + 独立可插拔模块 `pf1-reborn-apg`（1.0.0）+ CRB/APG 映射 Foundry v14 原生内置 `icons/` + 6 张原创通用轻量战术遭遇底图：建立通用按书扩展构建/校验脚手架（`tools/expansion.mjs` + `npm run validate:extensions`/`build:apg`），严守 P10 `registerContentPack()` + 逐书开关/Ban/卸载零残留；交付 `pf1-reborn-apg` 224 条文档（6 职业参考卡、16 变体、24 职业子选项、56 专长、12 特征、27 装备、83 法术含 191 原生绑定 + 57 参考绑定与 L4 标注；208 条命中社区 Babele 译名、16 条标准英文占位；含完整 `OGL-1.0a.txt` 与精确 APG §15、零 PI、零与 CRB 冲突）；CRB 与 APG 共 1,532 条文档映射 73 种原生内置 `icons/` 路径（不复制原图、零 404、兼容 `lookupArt()`）；创作 6 张原创轻量战术遭遇底图接入 P11 随机遭遇并与 `pf1-media/maps` 公私目录并存；同步刷新 `README`/`.en.md`/`ROADMAP` `v1.5.0` 已发布小字 | 114 文件 / 3,804 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
 | **v1.5.0（复审收口）** | **P17C-2-DocsBaselineSeal 返工** | 严格保持 `src/` 零改动与 `1.5.0` 候选版本不变，闭环 `v1.5.0` 初审全部 7 项：`P17C2-M1`（`tests/modding.test.mjs` 接入最小面板宿主触发 `renderCreatureSheet`，实测双语样板中英文面板输出、`stop()` DOM/CSS 清理、重复停用与重挂）、`P17C2-M2`（双语 `MODDING.md`/`.en.md` 补齐法术环级上限、注册器短名规则与上限、导入适配器后缀/大小限制及 `CatalogFilters` 过滤与互斥约束）、`P17C2-M3`（`tests/documentation.test.mjs` 严格解析 HTML 与首个 `#` 完整 fragment、拦截忽略目录目标并补正反单测）及 `P17C2-L1`～`L4`（补两类报价返回契约、`FEATURE_INDEX.md` 统一对齐「指定正式 GM」、修正验收记录测试增量与台账说明、明确诗人/术士各书内共享次数）（新增 3 项测试） | 113 文件 / 3,792 项 | [验收](archive/p17c2-baseline-seal-acceptance.md) · [Mod手册](MODDING.md) · [速查](FEATURE_INDEX.md) | 已验收封板 |
@@ -112,7 +112,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审] v1.5.3 · P18A-ExpansionFoundationAndAPG 第二轮双盲复审 2 文件收口补丁
+### [需返工] v1.5.3 · P18A-ExpansionFoundationAndAPG 第二轮双盲复审 2 文件收口补丁
 - **交付版本**：`v1.5.3`（基于 `a47059e`；请用 `git diff a47059e..HEAD` 核验；业务源码仅修改 `src/governance/registry.ts`、`src/prereq/schema.ts` + `src/exchange/contract.ts`，APG 数据与指纹保持零改动）
 - **本轮收口范围（闭环 `v1.5.2` 双盲复审全部 1 High + 3 Medium）**：
   - `P18A-R2-H1`（High）：`src/governance/registry.ts` 区分原所有者（`ownerId === sourcePack`）与同 ID 展示覆写包，省略 `action` 按原所有者继承、原包未到前不暴露未核定施法定义，显式冲突仅拒绝覆写包绝不反向拒绝原包或误撤已有包（覆盖两种加载顺序、多覆写与重载回退）；
@@ -123,7 +123,19 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 114 个测试文件、**3,837 项全部通过**（较 `v1.5.2` 新增 12 项）；`src/` 严格仅改 `registry.ts`、`prereq/schema.ts` + `contract.ts`，`integrations/` 零改动，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块独立重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核 `0/0/0/0` 通过；纯逻辑与单测验证，未开服或浏览器。
-- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+- **审核结论**：**需返工**（`0 Critical / 0 High / 2 Medium / 3 Low`；对比基线 `a47059e..86d15b3`；全部余项严格收敛在单业务文件 `src/governance/registry.ts` + 对应测试，不动 `schema.ts` 与 APG 数据/指纹）
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：**需返工**，报 0 Critical / 0 High / 2 Medium / 1 Low，全部 3 项经主管源码核实成立）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：**通过**，报 0 Critical / 0 High / 0 Medium / 3 Low；其中 `classEntries()` 展示覆写文案未透传至升级向导与子代理 A 独立共同命中，另补充 2 项 `registry.ts` 低级别一致性建议）。
+  - **审查主管单路全量门禁与已闭环确认**：`npm run validate:content`（1,304 CRB + 224 APG / 208 译名）、`npm run validate:extensions`、`npm run validate:creatures`（173 核心生物）、`npx tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test`（114 文件 / 3,837 项）、`npm run build`、`npm run build:exporter`、`npm run build:sample`、`npm run build:creatures`、`npm run build:apg` 与全部 5 份 ZIP `unzip -tq` 全绿；`src/` 严格仅改 `registry.ts`、`prereq/schema.ts` + `contract.ts`，`integrations/` 零改动，`git ls-files resource` 为 0。`P18A-R2-M1`（`casterAlternative` 混合环）与 `P18A-R2-M3`（`spec.grants` 防冒充）已彻底闭环。
+  - **分级问题清单（全部收敛在单一业务文件 `src/governance/registry.ts` + `tests/sdk-content.test.mjs`）**：
+    - **Medium（2 项，阻断）**：
+      1. **`P18A-R3-M1`（未取得原包施法定义的待定扩展法术覆写仍留在 `shadows` 中，经 `currentEntry()` 遮蔽其他合法可施放同名法术）** — `src/governance/registry.ts:115-117, 226-241`：当高优先级展示包 `display` 覆写 `other--mist`（同名 `"Mist"`）且 `replacesPacks: ["base", "other"]`，在 `other` 未加载或注销后，`indexSpell()` 已撤销 `other--mist` 的 `byDoc` 定义，但 `currentEntry()` 判定 `shadows` 同名替换时未排除无 `byDoc` 定义的待定法术覆写，导致 `base--mist` 从 `liveSpells()` 消失。**修复**：在 `currentEntry()` 的 `shadows` 回调中增加 `!(other.type === "spell" && !byDoc.has(other.docId))`，并补三包组合回归测试（未到、注销、重注、禁用恢复）。
+      2. **`P18A-R3-M2`（双模型共同命中：同 ID 普通展示覆写生效期间，`classEntries()` 返回原包 `en`/`cn`，升级向导未显示覆写名也无法按新名搜索）** — `src/governance/registry.ts:126-132`（联动 `src/character/wizard.ts:201, 206, 214, 274-277`）：与 `RELEASE_NOTES_v1.5.3.md:6` 及目录/前置提示（`title()`）不一致。**修复**：在 `registry.ts` 中通过按 `(owner, display)` 二级 `WeakMap` 缓存的冻结展示视图（保留原 `sourcePack`/`archetype`/`classOption`/`prerequisites`，仅覆写 `en`/`cn` 并保持对象身份稳定以兼容 `wizard.ts:274-277` 的 `live.has(r)` 及 `selection()`/`guards.ts`），同时在 `displayOrigins` 注册原视图解包；补 `classEntries()` 双语名称/说明/注销恢复与实际 `selection()`/`guards` 回归。
+    - **Low（3 项，均在 `src/governance/registry.ts` 内，建议随单文件补丁一并收口）**：
+      1. **`P18A-R3-L1`** — `src/governance/registry.ts:105-119`：`currentEntry()` 还原 `displayOrigins` 后，对扩展记录校验当前 `registered.get(row.contentId)?.includes(row)`，避免已注销的旧展示视图在合集对象仍存时误判有效。
+      2. **`P18A-R3-L2`** — `src/governance/registry.ts:276-283`：将早到覆写包与原所有者的 `type`/`bindings` 冲突一并纳入 `conflicts`，彻底兑现 `"An earlier overlay cannot veto its owner"`。
+      3. **`P18A-R3-L3`** — `src/governance/registry.ts:83-94`：`extension()` 在 `display.prerequisites === undefined` 时同步回退同 ID 原所有者（`r.sourcePack === extensionId(id)`）的 `prerequisites`，覆盖普通扩展专长展示覆写。
 
 ---
 
