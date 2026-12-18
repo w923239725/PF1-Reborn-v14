@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.50** | **P17C-1-MigrationAndStatBreakdown 复审补丁** | 闭环 `v1.4.49` 双盲复审全部 10 项：`P17C1-R2-H1`～`H2`（独立棋子解除 `build` 继承时重置空 `loadout` 杜绝沿用原型武器方案覆写独立命中与伤害；保留旧次数上限公式不可解析标记禁止以职业公式误判满额授次）、`P17C1-R2-M1`～`M5`（独立棋子解除继承后按 `fixed` 计算可靠 `creature.level` 杜绝缺 `hd` 误判 1 级致死、在线 `fixed` 明确 `attack` 总值与首把重组武器不符时置 `active = ""` 保留旧值、复合弓 `fixed` 保留评级与力量伤害跨阈值联动且不双加、`readAction()` 统一拦截越界/不可标准化动作字段避免蒸发漏审并收口空增强误判、在线负向等级还原超 `[-10000,10000]` 仅单项留空记待核不瘫痪整表）及 `P17C1-R2-L1`～`L3`（离线独立棋子补负向等级不确定审计备注、恢复 `lore`/`artistry` 等自定义家族分支名、炸弹测试改用火焰动作与满额正向对照）（新增 32 项回归） | 111 文件 / 3,730 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | 待独立审核 |
 | **v1.4.49** | **P17C-1-MigrationAndStatBreakdown 返工** | 闭环 `v1.4.48` 双盲审查全部 14 项：`P17C1-H1`～`H4`（离线独立棋子挂接 `build` 原型按 `separate` 解除构筑继承并置 `build/bond/rulings: null` 且缺上限只取可靠原型值不写占位、`fixed` 模式负向等级基值还原杜绝豁免/CMB/CMD/先攻/攻击/技能二次扣减且离线无法判断项入待核、随包媒体安装/校验失败阻断依赖文档落库签收使故障修复后同包重导可补齐、标准能力与兜底动作 `remaining === undefined` 回退手裁提示不授予满额次数）、`P17C1-M1`～`M6`（`fallback()` 补齐 8 类已解析字段 `manual` 拦截、手填技能与全队点名执行仅受训技能 `trained && !(rank > 0)` 禁自动投骰、`fixed` 模式 `str`/`dex` 武器方案保留真实属性联动、签收 `Snapshot`/`actual()`/`differences()` 补齐六维读回对比、分离可靠导入 HD 与 GM 覆写 `manualHD` 使清空回退原值、离线 `sceneData()` 透传 `generation` 至 `sceneCoordinates()` 修复 v9 六角原点）及 `P17C1-L1`～`L4`（新增 32 项回归及 14.360 隔离双端复验） | 111 文件 / 3,698 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | **需返工** |
 | **v1.4.48** | **P17C-1-MigrationAndStatBreakdown** | 迁移导出/导入全链路大升级 + 核心数值绿增红减悬停拆解 + NPC 紧凑卡与羊皮纸防御伤情补齐：单语 A/B 导出选项、2×2 媒体估算卡片弹窗与「开始导出/取消」、>85 MiB 自动多卷分包逐卷下载释放内存及末包 `bundle-sha256.txt` 先验验真（缺卷/错卷/乱序/篡改零落库，向后兼容旧单包）、`A15` 保真度矩阵与 `F-11` 版本冲突引用待核传播；无损导入六维/BAB/CMB/非致命伤及 `actual()` 读回、手填/迁移角色三主题完整技能页与投骰/点名、已核定 HD 手填 PC 三条休息路径与战外动物属性 Buff（未知 HD 不猜 1）、旧穿戴装备修正与持用武器自动入战斗栏及标准职业能力模板+`actions[]` 兜底（彻底忽略旧 JS 脚本）；`M04` 源/目标 `sceneX/Y` 与 `levels[0].textures.offsetX/Y` 零像素校正；三主题核心派生栏「基础 + 绿/红调整总值 & 悬停逐条明细气泡」（不泄未鉴定真名）及 `compact.ts`/`parchment.ts` `guards(actor)` 防御/易伤/伤情补齐 | 111 文件 / 3,666 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | **需返工** |
 | **v1.4.47** | **P17B-GrowthSearchAndCombatPolish 特批定向补丁** | 按监督会话特批严格限定 4 业务文件闭环 `P17B-R3-M1`（`health.ts` `restRisk()` 按升序逐刻模拟 `[now, until]` 全部到期及起点前未清属性增益拦停首个不安全时刻、`time/panel.ts` 放宽至任意属性增益到期）、`P17B-R3-M2`（`ledger.ts` 废弃 `modifiedTime` 改用非空生命/生存/体质计时快照凭据 `vitalsStamp` 覆盖非致命/流血/稳定/属性伤吸/负级往返写入，确保重叠纯计时早操依次撤回对称恢复稳定态且空凭据不误放行）及 `P17B-R3-L1`～`L2`（时间面板勾选休息取消勾选效果结算遇属性增益到期明确阻断、`quick-actions.ts` 环级选择器键失效返回 `undefined` 不静默换职）（新增 25 项回归） | 104 文件 / 3,591 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | 已验收封板 |
@@ -103,6 +104,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.4.50 · P17C-1-MigrationAndStatBreakdown 第二轮双盲复审收口补丁
+- **交付版本**：`v1.4.50`（基于 `0c79b92`；请用 `git diff 0c79b92..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.4.49` 双盲复审全部 2 High + 5 Medium + 3 Low 及复核补充 2 边界）**：
+  - `P17C1-R2-H1`（High）：`src/exchange/mapping.ts` 在 `tokenFields()` 与 `!actualOrigin` 分支解除 `build` 继承时显式以默认空 `loadout` 作底再展开 `system`，杜绝缺 `bab` 独立棋子沿用原型 `build` 武器方案覆写独立命中与伤害；
+  - `P17C1-R2-H2`（High）：`src/exchange/legacy-items.ts`、`src/exchange/equipment.ts` 保留 `uses` 上限不可解析标记，存在不可解析上限公式时 `uses()` 强制返回 `undefined` 转 `manual` 手裁，杜绝以职业公式误判满额自动授次；
+  - `P17C1-R2-M1`～`M5`（Medium）：`mapping.ts` 在解除构筑继承（`patch.build === null`）后按 `{ action: "fixed" }` 计算 `drainedLevel` 写入 `patch.creature`（含 `0` 时记 `unknownHDNote`）杜绝缺 `hd` 独立棋子按 1 级误判死亡；在线 `fixed` 明确 `attack` 总值与首把重组武器不等时保留武器方案但置 `loadout.active = ""` 提示核对切换；`equipment.ts`/`models.ts` 为 `fixed` 复合弓保留评级与力量伤害参数并按 `bowPenalty()`/`strengthDamage()` 差量跨阈值联动且不双加；`legacy-items.ts` `readAction()` 统一拦截越界/不可标准化动作字段并收敛空增强误判；`mapping.ts` 在线负向等级还原后逐项校验 `[-10000, 10000]` 边界，超界单项置 `total: null` 记待核不瘫痪整张技能表；
+  - `P17C1-R2-L1`～`L3`（Low）：离线独立棋子含/继承负向等级补齐审计备注（并修正复核发现的棋子备注失真）、`manual.ts` 恢复 `lore`/`artistry` 等非标准技能家族子技能分支名、`tests/p17c1-equipment.test.mjs` 炸弹测试改用火焰动作夹具并配满额正向对照；版本统一对齐 `1.4.50`（保留 `1.4.49` 等兼容白名单，样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"`），新增 `RELEASE_NOTES_v1.4.50.md`，未触碰 `P17C-2` 文档边界。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 111 个测试文件、**3,730 项全部通过**（较 `v1.4.49` 新增 32 项回归），禁止痕迹与本地端口扫描均为 0，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、四份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核补充 2 项均先红后绿修复；本轮纯逻辑与单测复验，未开浏览器或服务。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.4.49 · P17C-1-MigrationAndStatBreakdown 第一轮双盲审查收口补丁
 - **交付版本**：`v1.4.49`（基于 `1373bca`；请用 `git diff 1373bca..HEAD` 核验）

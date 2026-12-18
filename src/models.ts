@@ -4,7 +4,7 @@ import { character } from "./character/actor";
 import { drainedLevels, prepareProfile, stature } from "./character/stature";
 import { deriveBooks } from "./character/daily";
 import { animal, animalStats, companionHP } from "./character/companion";
-import { defaultLoadout, selected, solePrimary, strengthDamage } from "./rules/loadout";
+import { bowPenalty, defaultLoadout, selected, solePrimary, strengthDamage } from "./rules/loadout";
 import { derivedPools } from "./content/character";
 import { emptyDefense } from "./defense/model";
 import { damagePenalty, initialSurvival, levelPenalty, zeros } from "./depth/rules";
@@ -193,7 +193,9 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
       const injury=damagePenalty(s,"dex");
       const deny=Math.min(0,beforeDex+dex+injury)-Math.min(0,beforeDex)-injury;
       const acDex=Math.min(loadEffects(band).cap,beforeDex+dex+injury)-beforeDex-injury;
-      s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size-neg+
+      // Fixed profiles already include the original Strength contribution and rating penalty.
+      const bowDelta=bowPenalty(scheme,beforeStr+str)-bowPenalty(scheme,beforeStr);
+      s.attack.base=(scheme?scheme.bonus+scheme.enhancement:base.attack.base)+size-neg+bowDelta+
         (scheme?scheme.ability==="dex"?dex:scheme.ability==="str"?str:0:s.magic?.bow?dex:str);
       if (base.attack.cmb!=null) s.attack.cmb=base.attack.cmb-size-neg+
         (body.current.index<=2?beforeDex+dex:beforeStr+str)-(body.original.index<=2?beforeDex:beforeStr);
@@ -210,7 +212,8 @@ export class CreatureData extends foundry.abstract.TypeDataModel {
         else if (base.speed!==undefined) s.speed=base.speed===null?null:carrierSpeed(base.speed,band);
       }
       if (base.initiative!=null) s.initiative=base.initiative+dex-neg;
-      if (s.damage && s.battle && s.magic) prepareProfile(actor,body,s.magic.bow?0:flat(beforeStr+str)-flat(beforeStr));
+      if (s.damage && s.battle && s.magic)
+        prepareProfile(actor,body,s.magic.bow && !scheme?.strengthDamage?0:flat(beforeStr+str)-flat(beforeStr));
       return;
     }
     const companion = pet && animalStats(pet,body,s,levelPenalty(actor),boosts);

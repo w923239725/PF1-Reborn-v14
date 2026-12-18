@@ -6,7 +6,8 @@ import { actorData, tokenActor } from "../src/exchange/offline/fields";
 import { differences, mapDocument, planRows } from "../src/exchange/mapping";
 import { manualHD } from "../src/character/daily";
 import { manualSkillsSchema } from "../src/exchange/pf1-actor";
-import { zeros } from "../src/depth/rules";
+import { snapshot as vitals, zeros } from "../src/depth/rules";
+import { profile } from "../src/depth/health";
 import { actual, signature, removeIfUntouched } from "../src/exchange/native";
 import { migrate, prepare, redact } from "../src/exchange/importer";
 import { manualSkillTotal } from "../src/character/manual";
@@ -104,6 +105,8 @@ it("does not carry a prototype's prepared totals over explicit independent value
 it("accepts a 1.4.47 single ZIP without new fields, but not an old header on a new skill payload",async()=>{
   const legacy={...header,exporter:"1.4.47"};
   const {hash,...row}=(await fixture(true)).rows.find(r=>r.kind==="Actor");
+  const recent=await readImport(await makeZip({...header,exporter:"1.4.49"},[row],{}));
+  expect(recent.rows[0].actor.stats.attack).toBe(10);
   await expect(makeZip(legacy,[row],{})).rejects.toThrow("Invalid migration fields");
   delete row.actor.stats.attack;
   const prior=await readImport(await makeZip({...header,exporter:"1.4.48"},[row],{}));
@@ -203,9 +206,10 @@ it("F-11: preserves conflicting B and marks new journal and table references, in
 async function derived(system,patch={},items=[]) {
   vi.stubGlobal("foundry",{abstract:{TypeDataModel:class{}},data:{fields:{}}});
   const {CreatureData}=await import("../src/models");
-  const raw=structuredClone({build:null,bond:null,magic:{},hp:{value:8,max:12,temp:0},wallet:{gp:0,cp:0,pp:0,sp:0},
+  const raw=structuredClone({build:null,bond:null,magic:{},wallet:{gp:0,cp:0,pp:0,sp:0},
     extensions:{tracks:{},pools:{}},loadout:{active:"",profiles:[],bab:0,bypass:"none"},timed:{entries:[]},negativeLevels:{temp:0,permanent:0},
     abilityDamage:{...zeros},abilityDrain:{...zeros},spellSlots:{},...system,...patch,
+    hp:{value:8,max:12,temp:0,...system.hp,...patch.hp},
     attack:{base:0,...system.attack,...patch.attack},damage:{flat:0,count:1,faces:6,...system.damage,...patch.damage},
     battle:{level:1,reach:5,minimum:5,...system.battle,...patch.battle},defenses:{...system.defenses,...patch.defenses}});
   const actor={type:"character",items,system:structuredClone(raw),id:"Sample",uuid:"Actor.Sample",documentName:"Actor",getFlag:()=>null};
@@ -230,7 +234,63 @@ it("H1: a nonlethal-only offline override still inherits the rebuilt PC",async()
   const base=t.rows.find(r=>r.kind==="Actor");
   const {get,doc}=await mapping(t,new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
   expect(doc(get("Token")).delta.system).toEqual({nonlethal:0});
+  expect(get("Token").notes.join("")).not.toMatch(/手填卡|占位/);
 });
+it("R2-L1: a token with approved HP receives just one approval note, not actor placeholders",async()=>{
+  const t=await fixture(false,0,0);
+  const token=t.rows.find(r=>r.kind==="Token");
+  const {get,doc}=await mapping(t,new Map([[token.uuid,{action:"create",health:{value:8,max:15}}]]));
+  const plan=get("Token");
+  expect(doc(plan).delta.system.hp).toMatchObject({value:8,max:15});
+  expect(plan.notes.filter(note=>note.includes("按 GM"))).toHaveLength(1);
+  expect(plan.notes.join("")).not.toMatch(/手填卡|占位/);
+});
+it.each(["build","online","use","missing"])("R2-H1: detaching %s without BAB clears inherited weapon and preserves combat fields",async mode=>{
+  const t=await fixture(mode!=="build",0,0,undefined,(a,token)=>{
+    delete a.system.attributes.bab;
+    token.delta.system.attributes={attack:{total:13},damage:"2d6+5",ac:{normal:{total:24}},cmb:{total:7}};
+  });
+  const base=t.rows.find(r=>r.kind==="Actor");
+  const choices=new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]);
+  const {get,doc}=await mapping(t,choices);
+  const system=doc(get("Actor")).system;
+  expect(system.loadout.active).toBeTruthy();
+  let token=doc(get("Token"));
+  if(mode==="use" || mode==="missing"){
+    const target="Actor.Existing00000001";
+    if(mode==="missing") t.rows=t.rows.filter(r=>r.kind!=="Actor");
+    const plans=await planRows(t.manifest.world,t.rows,new Map([[base.uuid,{action:"use",target}]]));
+    token=mapDocument(plans.find(p=>p.type==="Token"),new Map([[base.uuid,target]]),new Map());
+  }
+  const live=await derived(system,token.delta.system);
+  expect.soft(live.system.loadout).toEqual({active:"",profiles:[],bypass:"none",bab:0});
+  expect(live.system.attack.base).toBe(mode==="build"?13:10);
+  if(mode==="build")expect(live.system.damage).toMatchObject({count:2,faces:6,flat:5});
+});
+it.each([["inherit","npc",4],["own","character",4],["own","npc",0],["online","npc",4]])(
+  "R2-M1/L1: detached %s %s uses HD %i, not the default caster level",async (mode,type,hd)=>{
+    const t=await fixture(mode==="online",0,0,undefined,(a,token)=>{
+      a.type=type;
+      delete a.system.attributes.hd;
+      if(!hd) a.items=a.items.filter(i=>i.type!=="class");
+      const levels={temp:1,permanent:0};
+      if(mode==="own") token.delta.system.negativeLevels=levels;
+      else a.system.negativeLevels=levels;
+      token.delta.system.attributes.cmb={total:10};
+    });
+    const base=t.rows.find(r=>r.kind==="Actor");
+    const {get,doc}=await mapping(t,new Map([[base.uuid,{action:"build",race:"human",flexible:"int",jobs:["bard"]}]]));
+    const p=get("Token"),delta=doc(p).delta.system;
+    expect(delta.build).toBeNull();
+    expect.soft(delta.creature?.level).toBe(hd);
+    const a=await derived({negativeLevels:{temp:1,permanent:0}},delta);
+    a.type=type;
+    const state=profile(a,vitals(a));
+    expect.soft(state.hd).toBe(hd);
+    expect.soft(state.status).not.toBe("dead");
+    if(!hd)expect.soft(p.notes.join("")).toContain("没有可靠生命骰");
+    if(mode!=="online")expect(p.notes.join("")).toMatch(/离线攻击.*是否已扣负向等级.*核对/);
+  });
 it.each([12,null])("H1: never promotes placeholder HP into a separate token when the original maximum is %s",async max=>{
   const t=await fixture(false,0,0,undefined,(a,token)=>{
     a.system.attributes.hp={value:8,max};
@@ -246,10 +306,12 @@ it("H2: restores the basis of real online totals exactly once; removing both neg
     hero.system.negativeLevels={temp:1,permanent:1};
     hero.system.attributes.attack={total:9};
     hero.system.attributes.savingThrows.ref.total=0;
-    hero.items=hero.items.filter(i=>i.type!=="weapon");
   });
   const {get,doc}=await mapping(t),plan=get("Actor"),s=doc(plan).system;
   const live=await derived(s);
+  expect.soft(s.loadout.profiles).toHaveLength(1);
+  expect.soft(s.loadout.active).toBe("");
+  expect.soft(plan.notes.join("")).toMatch(/命中.*切换/);
   expect.soft(actual(live,plan)).toMatchObject({max:12,fort:5,ref:0,will:2,cmb:7,cmd:17,init:4,bab:4});
   expect.soft(live.system.attack.base).toBe(9);
   expect.soft(manualSkillTotal(live,"perception")).toBe(8);
@@ -260,6 +322,50 @@ it("H2: restores the basis of real online totals exactly once; removing both neg
   expect(healed.system.attack.base).toBe(11);
   expect(manualSkillTotal(healed,"perception")).toBe(10);
 });
+it("R2-M2: a matching weapon with enhancement and level loss remains active",async()=>{
+  const t=await fixture(true,0,undefined,undefined,a=>{
+    a.system.attributes.attack.total=8;
+    a.system.negativeLevels={temp:1,permanent:0};
+    a.items.find(i=>i.type==="weapon").system.enh=2;
+  });
+  const {get,doc}=await mapping(t),s=doc(get("Actor")).system;
+  expect(s.loadout.active).toBe(s.loadout.profiles[0].id);
+  expect((await derived(s)).system.attack.base).toBe(8);
+});
+it.each([[4,3,3,5,4],[3,5,3,5,3]])("R2-M3: a fixed composite bow of rating %i uses only the STR delta",async(cap,attack,flat,boostHit,boostFlat)=>{
+  const t=await fixture(true,0,undefined,undefined,a=>{
+    delete a.system.attributes.attack;
+    const weapon=a.items.find(i=>i.type==="weapon");
+    weapon.name="Composite Longbow";
+    Object.assign(weapon.system,{weaponSubtype:"ranged",tags:["Composite"],actions:[{
+      actionType:"rwak",ability:{attack:"dex",damage:"str",max:cap},range:{value:110,units:"ft"},
+      damage:{parts:[["1d8","piercing"]]}}]});
+  });
+  const {get,doc}=await mapping(t),s=doc(get("Actor")).system;
+  const read=async patch=>{
+    const live=await derived(s,patch);
+    return [live.system.attack.base,live.system.damage.flat];
+  };
+  const timer={kind:"spell",key:"bulls-strength",id:"0000000000000001",level:3,end:190};
+  expect(await read({})).toEqual([attack,flat]);
+  expect.soft(await read({timed:{entries:[timer]}})).toEqual([boostHit,boostFlat]);
+  expect.soft(await read({abilityDamage:{...zeros,str:2}})).toEqual([3,2]);
+  expect.soft(await read({abilityDrain:{...zeros,str:8}})).toEqual([3,-1]);
+  expect(await read({timed:{entries:[]}})).toEqual([attack,flat]);
+  expect(s.loadout.profiles[0]).toMatchObject({strengthDamage:true,composite:true,compositeCap:cap});
+});
+it("R2-M5: only the skill outside the post-drain range is deferred; other totals remain usable",async()=>{
+  const t=await fixture(true,0,undefined,undefined,a=>{
+    a.system.negativeLevels={temp:1,permanent:0};
+    a.system.skills.per.mod=10000;
+    a.system.skills.prf.subSkills.song.mod=9999;
+  });
+  const {get,doc}=await mapping(t),p=get("Actor"),s=doc(p).system;
+  expect.soft(manualSkillsSchema.safeParse(s.manualSkills).success).toBe(true);
+  expect.soft(s.manualSkills.find(r=>r.id==="perception").total).toBeNull();
+  expect(manualSkillTotal({system:s},"perform:song")).toBe(9999);
+  expect(p.notes.join("")).toMatch(/perception.*核对/);
+});
 it("H2: does not reverse uncertain offline attack and check totals",async()=>{
   const t=await fixture(false,0,undefined,undefined,hero=>{hero.system.negativeLevels={temp:1,permanent:1}});
   const {get,doc}=await mapping(t),plan=get("Actor"),s=doc(plan).system;
@@ -268,6 +374,7 @@ it("H2: does not reverse uncertain offline attack and check totals",async()=>{
 });
 it.each([["str","bulls-strength"],["dex","cats-grace"]])("M3: fixed %s attacks track only current changes, not a second base ability",async(key,buff)=>{
   const t=await fixture(true,0,undefined,undefined,hero=>{
+    delete hero.system.attributes.attack;
     hero.items.find(i=>i.type==="weapon").system.actions[0].ability.attack=key;
   });
   const {get,doc}=await mapping(t),s=doc(get("Actor")).system,base=key==="str"?7:5;

@@ -155,6 +155,15 @@ it.each(["en","cn"])("L1: names Knowledge branches once and offers add on every 
   expect(lines("knowledgeHistory").children.some(e=>e.dataset.reborn==="manualBranch")).toBe(true);
   expect(lines("knowledgeHistory:coin").children.some(e=>e.dataset.reborn==="manualBranch")).toBe(false);
 });
+it.each([["lore","en","lore (Coins)"],["artistry","cn","artistry（Coins）"]])(
+  "R2-L2: %s retains the subskill name for display and editing",(key,lang,expected)=>{
+    const {a}=fixture();
+    game.i18n.lang=lang;
+    a.system.manualSkills=["Coins","Ink"].map(branch=>({id:`${key}:${branch}`,key,branch,ability:"int",rank:1,cs:true,total:6}));
+    const lines=manualLines(a);
+    expect(lines(`${key}:Coins`).children[0].textContent).toContain(expected);
+    expect(lines(`${key}:Ink`).children[0].textContent).toContain("Ink");
+  });
 it("lets an assistant roll the owner's manual value privately without full-GM modifiers",async()=>{
   const {a,gm}=fixture();
   gm.role=3;

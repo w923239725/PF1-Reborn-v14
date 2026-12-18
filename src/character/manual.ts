@@ -19,8 +19,8 @@ function name(row:ManualSkill) {
   const skill=known.get(row.key);
   const base=skill?skillLabel(skill):row.name??row.key;
   const kind=family(row.key);
-  if (!kind || kind==="knowledge" && !row.branch) return base;
-  const group=base.split(/[（(]/)[0].trim();
+  if (!row.branch && (!kind || kind==="knowledge")) return base;
+  const group=kind?base.split(/[（(]/)[0].trim():base;
   if (!row.branch) return group;
   return cn()?`${group}（${row.branch}）`:`${group} (${row.branch})`;
 }

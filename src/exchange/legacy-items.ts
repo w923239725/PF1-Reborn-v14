@@ -38,7 +38,8 @@ export const legacyItemSchema=z.strictObject({
     enhancement:integer(0,5).optional(),masterwork:z.boolean().optional(),proficient:z.boolean().optional(),
     reach:z.literal(true).optional(),trip:z.literal(true).optional(),composite:z.literal(true).optional(),
     material:z.enum(["silver","coldIron","adamantine"]).optional()}).optional(),
-  uses:z.strictObject({max:integer(0,999).optional(),remaining:integer(0,999).optional(),daily:z.boolean().optional()}).optional(),
+  uses:z.strictObject({max:integer(0,999).optional(),remaining:integer(0,999).optional(),daily:z.boolean().optional(),
+    unresolvedMax:z.literal(true).optional()}).optional(),
   actions:z.array(action).max(20).optional(),review:z.literal(true).optional()
 });
 export type LegacyItemData=z.infer<typeof legacyItemSchema>;
@@ -83,9 +84,16 @@ function readAction(a:Raw,composite:boolean):LegacyAction|undefined {
   const ability=object(a.ability),saveData=object(a.save),range=object(a.range),attacks=object(a.extraAttacks);
   const damageData=object(a.damage),input=damageData.parts;
   const parts=Array.isArray(input)?input.slice(0,6).map(damage):[];
-  const enh=object(a.enh).value??a.enh;
+  const enh=a.enh && typeof a.enh==="object" && !Array.isArray(a.enh) &&
+    (Object.hasOwn(a.enh,"value") || !Object.keys(a.enh).length)?object(a.enh).value:a.enh;
   const bonus=number(a.attackBonus,-999,999);
-  const critRange=number(ability.critRange??a.critRange,0,20),critMult=number(ability.critMult??a.critMult,1,4);
+  const rawCritRange=ability.critRange??a.critRange,rawCritMult=ability.critMult??a.critMult;
+  const critRange=number(rawCritRange,0,20),critMult=number(rawCritMult,1,4);
+  const enhancement=number(enh,0,5),bab=number(a.bab,0,50);
+  const units=read(rangeUnit,range.units),increments=number(range.maxIncrements,1,10);
+  const held=read(hold,a.held==="normal"?"1h":a.held);
+  const iterative=attacks.type==="standard"?true:attacks.type==="none"?false:undefined;
+  const lost=(raw:unknown,value:unknown)=>present(raw) && value===undefined;
   const duration=object(a.duration).units;
   const standardComposite=composite && /^\(lt\(@abilities\.str\.mod,\s*@action\.ability\.max\)\s*\*\s*-2\)\[Required Strength\]$/
     .test(text(a.attackBonus));
@@ -95,14 +103,14 @@ function readAction(a:Raw,composite:boolean):LegacyAction|undefined {
     (present(input) && (!Array.isArray(input) || input.length>6 || parts.some(p=>!p))) ||
     (present(a.attackBonus) && bonus===undefined && !standardComposite) ||
     (present(duration) && duration!=="inst") ||
-    (present(ability.critRange??a.critRange) && critRange===undefined) ||
-    (present(ability.critMult??a.critMult) && critMult===undefined) ||
-    [a.critConfirmBonus,a.bab,saveData.dc,range.value,typeof enh==="object"?undefined:enh]
+    lost(rawCritRange,critRange) || lost(rawCritMult,critMult) || lost(enh,enhancement) || lost(a.bab,bab) ||
+    (range.units!=="none" && lost(range.units,units)) || lost(range.maxIncrements,increments) ||
+    lost(a.held,held) || lost(attacks.type,iterative) ||
+    [a.critConfirmBonus,saveData.dc,range.value]
       .some(v=>present(v) && number(v,-999,10000)===undefined) ||
     (present(a.critConfirmBonus) && number(a.critConfirmBonus,-999,999)!==0) ||
     boolean(a.splash)===true || boolean(a.nonlethal)===true || boolean(saveData.harmless)===true ||
     (present(ability.damageMult) && read(multiplier,ability.damageMult)===undefined) ||
-    (present(range.units) && !read(rangeUnit,range.units) && range.units!=="none") ||
     (present(ability.attack) && ability.attack!=="_default" && !read(attribute,ability.attack)) ||
     (present(ability.damage) && ability.damage!=="_default" && !read(attribute,ability.damage))) || undefined;
   const sr=object(a.sr).value??a.sr;
@@ -111,12 +119,12 @@ function readAction(a:Raw,composite:boolean):LegacyAction|undefined {
     attack:knownAttack,timing:read(timing,object(a.activation).type),
     attackAbility:read(attribute,ability.attack),damageAbility:read(attribute,ability.damage),
     damageMultiplier:read(multiplier,ability.damageMult),
-    strengthCap:number(ability.max,0,99),hold:read(hold,a.held==="normal"?"1h":a.held),
-    bonus,enhancement:number(enh,0,5),bab:number(a.bab,0,50),
+    strengthCap:number(ability.max,0,99),hold:held,
+    bonus,enhancement,bab,
     critRange,critMult,
-    range:number(range.value??a.range,0,10000),rangeUnit:read(rangeUnit,range.units),increments:number(range.maxIncrements,1,10),
+    range:number(range.value??a.range,0,10000),rangeUnit:units,increments,
     save:read(save,saveData.type),dc:number(saveData.dc,0,100),touch:a.touch===true?true:undefined,sr:boolean(sr),
-    iterative:attacks.type==="standard"?true:attacks.type==="none"?false:undefined,
+    iterative,
     parts:parts.some(Boolean)?parts.filter((p):p is NonNullable<typeof p>=>!!p):undefined,
     review:review || (present(a.actionType) && !knownAttack) || (present(saveData.type) && !read(save,saveData.type)) || undefined
   };
@@ -146,7 +154,10 @@ export function legacyItem(raw:Raw,s:Raw,notes:string[]):LegacyItemData|undefine
   const weaponSize=text(s.size);
   const sizes:Readonly<Record<string,z.infer<typeof size>>>={fine:"fine",dim:"diminutive",tiny:"tiny",sm:"small",
     med:"medium",lg:"large",huge:"huge",grg:"gargantuan",col:"colossal"};
-  const max=number(uses.max??uses.maxFormula,0,999),remaining=number(uses.value,0,999);
+  const cap=present(uses.max)?uses.max:uses.maxFormula;
+  const max=number(cap,0,999),remaining=number(uses.value,0,999);
+  const unresolvedMax=present(cap) && max===undefined;
+  if (unresolvedMax) notes.push("旧次数上限不是可核实的整数，未按职业公式补足，请 GM 核对。");
   const parsed=legacyItemSchema.safeParse({
     canonicalName:read(name,text(s.identifiedName).normalize("NFKC"))??read(name,text(raw.name).normalize("NFKC")),
     baseName:Array.isArray(s.baseTypes)?read(name,text(s.baseTypes[0])):undefined,
@@ -165,8 +176,8 @@ export function legacyItem(raw:Raw,s:Raw,notes:string[]):LegacyItemData|undefine
       material:material==="silver" || material==="alchemicalSilver"?"silver":material==="coldIron"?"coldIron":
         material==="adamantine"?"adamantine":undefined
     }:undefined,
-    uses:max!==undefined || remaining!==undefined || present(uses.per) || present(uses.maxFormula)?
-      {max,remaining,daily:present(uses.per)?uses.per==="day":undefined}:undefined,
+    uses:present(cap) || remaining!==undefined || present(uses.per)?
+      {max,remaining,daily:present(uses.per)?uses.per==="day":undefined,...(unresolvedMax && {unresolvedMax})}:undefined,
     actions:actions.length?actions:undefined,review:unsafe || input.length>20 || undefined
   });
   if (!parsed.success) {

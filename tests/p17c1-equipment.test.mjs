@@ -168,14 +168,48 @@ it("maps a known school power with class scaling and accepts an unknown literal 
 });
 
 const touch={actionType:"msak",touch:true,attackBonus:0,damage:{parts:[["1d4","cold"]]}};
+const fireBomb={actionType:"rwak",touch:true,attackBonus:0,damage:{parts:[["3d6","fire"]]}};
 it.each(["Bomb","Force Missile","Frost touch"])("H4: %s cannot turn missing or depleted charges into a full daily budget",name=>{
   const caster={...owner,classes:[...owner.classes,{name:"Wizard",level:6}]};
-  for(const uses of [undefined,{max:5,per:"day"},{max:5,value:2,per:"day"},{max:5,value:0,per:"day"}]) {
-    const row=fixture(name,"feat",{uses,actions:[touch]});
-    const result=migratedItem(row,caster,"fixed",[]).system.technique;
+  const max=name==="Bomb"?7:5;
+  const run=uses=>migratedItem(fixture(name,"feat",{uses,actions:[name==="Bomb"?fireBomb:touch]}),caster,"fixed",[]).system.technique;
+  const full=run({max,value:max,per:"day"});
+  expect(full.uses).toBe(max);
+  expect(full.manual).toBeUndefined();
+  if (name==="Bomb") expect(full.parts[0].type).toBe("fire");
+  for(const uses of [undefined,{max,per:"day"},{max,value:2,per:"day"},{max,value:0,per:"day"}]) {
+    const result=run(uses);
     expect(result.manual).toBeTruthy();
     expect(result.uses??0).toBe(0);
   }
+});
+it.each([
+  ["Bomb",{maxFormula:"4+4",value:7}],["Bomb",{max:"@classes.alchemist.level + @abilities.int.mod + 1",value:7}],
+  ["Bomb",{max:"",maxFormula:"4+4",value:7}],["Force Missile",{maxFormula:"3+3",value:5}],
+  ["Bomb",{max:1000,value:7}]
+])("R2-H2: %s must not substitute a class limit for an unreadable cap %j",(name,uses)=>{
+  const caster={...owner,classes:[...owner.classes,{name:"Wizard",level:6}]};
+  const row=fixture(name,"feat",{uses:{...uses,per:"day"},actions:name==="Bomb"?[fireBomb]:[]});
+  const copy=JSON.parse(JSON.stringify(row));
+  const result=migratedItem(copy,caster,"fixed",[]).system.technique;
+  expect(result.manual).toBeTruthy();
+  expect(result.uses).toBe(0);
+  expect(JSON.stringify(row)).not.toContain("@classes");
+});
+it.each([
+  ["enhancement",{enh:{value:6}}],["bab",{bab:51}],["rangeUnit",{range:{units:"custom"}}],
+  ["critRange",{ability:{critRange:21}}],["critMult",{critMult:5}],
+  ["iterative",{extraAttacks:{type:"custom"}}],["increments",{range:{maxIncrements:0}}],["hold",{held:"custom"}]
+])("R2-M4: out-of-domain %s cannot disappear from the manual-review decision",(field,extra)=>{
+  const row=fixture("Unknown","attack",{uses:{value:3,max:3,per:"day"},actions:[{...touch,...extra}]});
+  const a=row.item.legacy.actions[0];
+  expect(a[field]).toBeUndefined();
+  expect.soft(a.review).toBe(true);
+  expect(migratedItem(row,owner,"fixed",[]).system.technique.manual).toBeTruthy();
+});
+it.each([undefined,{}, {value:null},{value:""}])("R2-M4: empty range and enhancement %j are allowed on a simple touch",enh=>{
+  const row=fixture("Unknown","attack",{uses:{max:3,value:3,per:"day"},actions:[{...touch,enh,range:{units:"none"}}]});
+  expect(migratedItem(row,owner,"fixed",[]).system.technique.manual).toBeUndefined();
 });
 it.each([
   ["enhancement",{enh:{value:1}}],["bab",{bab:0}],["rangeUnit",{range:{units:"close"}}],

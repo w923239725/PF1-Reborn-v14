@@ -133,7 +133,7 @@ function rank(owner:LegacyActor|undefined,names:string[]) {
 }
 function uses(data:LegacyItemData,maximum?:number) {
   const u=data.uses,max=u?.max??maximum;
-  return u?.daily!==false && bounded(max,1,999) && u?.remaining===max?max:undefined;
+  return !u?.unresolvedMax && u?.daily!==false && bounded(max,1,999) && u?.remaining===max?max:undefined;
 }
 function baseAttack(owner:LegacyActor|undefined,key:Key,adjustment=0) {
   const bab=owner?.stats.bab,m=mod(owner,key);
@@ -307,7 +307,7 @@ function profile(row:Row,data:LegacyItemData,a:Action,index:number,owner:LegacyA
     type:mainType,enhancement,tags:w.material?[w.material]:[],parts,
     ...(damage.types.length===2 && {also:damage.types[1]}),weaponSize:w.size,trip:w.trip,
     ...(mode==="build" && strDamage && {strengthDamage:true}),
-    ...(mode==="build" && composite && {composite:true,compositeCap:a.strengthCap}),
+    ...(composite && {strengthDamage:true,composite:true,compositeCap:a.strengthCap}),
     ...(a.iterative===false && {routine:[0]})
   });
   return draft.success?draft.data:undefined;
