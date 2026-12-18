@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { designated, stamp, write, type Actor } from "../character/actor";
-import { sealDeath } from "../depth/health";
+import { healthState, sealDeath } from "../depth/health";
 import { image } from "../depth/receipt";
 import { wounds } from "../depth/wounds";
 import { commit, ledger, undo } from "../economy/ledger";
@@ -17,8 +17,9 @@ const edit=z.strictObject({actor:z.string().regex(/^[a-zA-Z0-9]{16}$/),revision:
 type Edit=z.infer<typeof edit>;
 const title=()=>say("调整生命","Edit health");
 const policy=()=>game.settings.get(scope,"hpPermission");
+const turnContext=()=>[game.combat?.id,game.combat?.round,game.combat?.turn];
 const revision=(a:Actor)=>digest([a.uuid,a.system.hp.value,a.system.hp.temp,a.system.hp.max,a.system.nonlethal,
-  a._stats?.modifiedTime,policy(),game.combat?.id,game.combat?.round,game.combat?.turn]);
+  a._stats?.modifiedTime,policy(),...turnContext()]);
 const label=(k:Edit["key"])=>k==="hp"?"HP":k==="temp"?say("临时 HP","Temp HP"):say("非致命伤","Nonlethal");
 const allowed=(a:Actor,user:LabUser)=>!a.isToken && game.actors.get(a.id)===a && a.testUserPermission(user,"OWNER") &&
   (user.isGM?designated():a.type==="character" && !a.system.masterLink && !a.system.bond &&
@@ -27,20 +28,23 @@ const allowed=(a:Actor,user:LabUser)=>!a.isToken && game.actors.get(a.id)===a &&
 export function healthValue(key:Edit["key"],before:number,text:string,max:number) {
   const amount=edit.shape.amount.parse(text);
   const value=/^[+-]/.test(amount)?before+Number(amount):Number(amount.replace(/^=/,""));
-  if (value===before || value<(key==="hp"?-1000000:0) || value>(key==="hp"?max:1000000)) throw new LabError("InvalidNumber");
+  if (value===before || value<(key==="hp"?-1000000:0) || (key==="hp"?value>max && value>before:value>1000000))
+    throw new LabError("InvalidNumber");
   return value;
 }
 function plan(row:Edit,user:LabUser) {
   const a=game.actors.get(row.actor);
   if (!a || !allowed(a,user) || revision(a)!==row.revision) throw new LabError("Conflict");
+  if (healthState(a)==="dead") throw new LabError("Blocked");
   const before=image(a,false,true),after=structuredClone(before),key=row.key;
   const current=key==="temp"?before.tempHP!:before.vitals[key];
   const next=healthValue(key,current,row.amount,a.system.hp.max);
   if (key==="temp") after.tempHP=next;
   else after.vitals[key]=next;
   if (key==="hp") {
-    after.vitals.survival.stable=next<0 && next>current;
     sealDeath(a,before.vitals,after.vitals);
+    const state=after.vitals.survival;
+    state.stable=!state.dead && !state.bleed && next<0 && next>current;
   }
   return {a,before,after,summary:`${a.name} · ${label(key)} ${current} → ${next}`};
 }
@@ -50,13 +54,14 @@ export async function settleHealth(data:unknown,ctx?:Review) {
   const preview=plan(row,user);
   if (ctx && !ctx.manual && policy()!=="direct") return;
   if (ctx?.manual && !await confirm(title(),`${user.name} · ${preview.summary}`)) return;
-  const mode=policy();
+  const mode=policy(),turn=digest(turnContext());
   await commit("depth",ctx?.message.id,()=>{
-    const validateStep=()=>{
+    const validateStep=(cursor=0)=>{
       ctx?.verify();
       if (policy()!==mode || !allowed(preview.a,user)) throw new LabError("Blocked");
+      if (cursor===0?revision(preview.a)!==row.revision:digest(turnContext())!==turn) throw new LabError("Conflict");
     };
-    validateStep();
+    validateStep(0);
     const {a,before,after,summary}=plan(row,user);
     if (summary!==preview.summary) throw new LabError("Conflict");
     return {steps:[{kind:"care",actor:a.id,before,after}],summary,validateStep};
@@ -107,7 +112,10 @@ export function initVitals() {
     const add=(id:string,name:string,run:()=>Promise<unknown>)=>{
       button(box,id,run,true);box.lastElementChild!.textContent=name;
     };
-    if (allowed(a,game.user)) add("editHP",!game.user.isGM && policy()==="approval"?say("申请调整生命","Request HP change"):title(),()=>change(a));
+    if (allowed(a,game.user)) {
+      if (healthState(a)==="dead") box.append(say(" · 复活请用生存面板"," · Revive in the survival panel"));
+      else add("editHP",!game.user.isGM && policy()==="approval"?say("申请调整生命","Request HP change"):title(),()=>change(a));
+    }
     if (designated() && !a.isToken) {
       if (w.multiplier) add("adjustWounds",say("调整伤势","Adjust wounds"),()=>adjust(a));
       add("undoVital",say("撤回生命 / 探索","Undo health / exploration"),()=>reverse(a));

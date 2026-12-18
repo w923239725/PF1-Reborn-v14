@@ -13,10 +13,12 @@ import { LabError } from "../lab/settlement";
 import { skillModifier } from "../spells/cast";
 import { button, esc, input } from "../spells/display";
 import { timedAbilityBoosts } from "../time/effects";
+import { explore, playMode } from "../ux/exploration";
+import { showInMode } from "../hud/free";
 
 const known=new Map(skills.map(s=>[s.id,s]));
 const say=(zh:string,en:string)=>cn()?zh:en;
-function name(row:ManualSkill) {
+export function manualSkillName(row:ManualSkill) {
   const skill=known.get(row.key);
   const base=skill?skillLabel(skill):row.name??row.key;
   const kind=family(row.key);
@@ -45,7 +47,7 @@ export function manualSkillTotal(a:Actor,id:string):number|null {
 async function edit(a:Actor,row:ManualSkill,branch=false) {
   const expected=stamp(a);
   guard(a,expected);
-  const data=await input(name(row),`<p>${say("填写原始总加值，不含本系统临时修正。留空表示未知。","Enter the original total without temporary adjustments. Blank means unknown.")}</p>
+  const data=await input(manualSkillName(row),`<p>${say("填写原始总加值，不含本系统临时修正。留空表示未知。","Enter the original total without temporary adjustments. Blank means unknown.")}</p>
     ${branch?`<label>${say("分支","Branch")}<input name="branch" maxlength="128" required></label>`:""}
     <label>${say("级数","Ranks")}<input type="number" min="0" max="100" name="rank" value="${row.rank??""}"></label>
     <label>${say("本职","Class skill")}<select name="cs">${[null,true,false].map(v=>
@@ -64,8 +66,12 @@ async function edit(a:Actor,row:ManualSkill,branch=false) {
 }
 
 async function roll(a:Actor,row:ManualSkill) {
+  const mode=playMode(a);
+  if (mode==="waiting") throw new LabError("StaleTurn");
+  if (!game.user.isGM && mode==="free") return explore(a,{kind:"check",key:row.id});
   const expected=stamp(a);
   const check=()=>{
+    if (playMode(a)!==mode) throw new LabError("StaleTurn");
     if (a.system.build || a.isToken || !a.isOwner || !a.visible || game.actors.get(a.id)!==a ||
         !a.testUserPermission(game.user,"OWNER") || expected!==stamp(a)) throw new LabError("Conflict");
     const current=a.system.manualSkills.find(s=>s.id===row.id);
@@ -82,7 +88,7 @@ async function roll(a:Actor,row:ManualSkill) {
   const die=await new foundry.dice.Roll("1d20").evaluate({allowInteractive:true});
   if (JSON.stringify(result)!==JSON.stringify(check())) throw new LabError("Conflict");
   const {total,modifier,notice}=result;
-  const line=`${a.name} · ${name(row)} · ${die.total} + (${total}) + (${modifier}) = ${die.total+total+modifier} ${notice}`;
+  const line=`${a.name} · ${manualSkillName(row)} · ${die.total} + (${total}) + (${modifier}) = ${die.total+total+modifier} ${notice}`;
   if (!await foundry.documents.ChatMessage.create({whisper:[game.user.id],flags:{[scope]:{skillReport:true}},content:`<p>${esc(line)}</p>`}))
     throw new LabError("Uncertain");
 }
@@ -100,12 +106,13 @@ export function renderManualSkills(a:Actor,root:HTMLElement) {
     line.className="flexrow";
     line.dataset.manualSkill=row.id;
     const title=root.ownerDocument.createElement("span");
-    title.textContent=`${name(row)} · ${row.cs===null?"?":row.cs?"★":"☆"} ${row.rank??"—"} → ${total??"—"}`;
+    title.textContent=`${manualSkillName(row)} · ${row.cs===null?"?":row.cs?"★":"☆"} ${row.rank??"—"} → ${total??"—"}`;
     title.style.flex="3";
     line.append(title);
     if (total!==null && canRollManualSkill(row)) {
       button(line,"manualRoll",()=>roll(a,row),true);
       line.lastElementChild!.textContent="d20";
+      showInMode(line.lastElementChild as HTMLElement,playMode(a),"free turn");
     }
     if (gm) {
       button(line,"manualEdit",()=>edit(a,row));

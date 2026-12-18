@@ -8,15 +8,18 @@ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 function fixture() {
   const gm={id:"director",isGM:true,role:4,active:true};
   const settings={labGM:gm.id},clock={id:"clock",_stats:{modifiedTime:1}};
-  const hooks=new Map();
-  vi.stubGlobal("Hooks",{on:(event,fn)=>{hooks.set(event,fn);return 1;},off:event=>hooks.delete(event)});
+  const hooks=new Map();let serial=0;
+  vi.stubGlobal("Hooks",{on:(event,fn)=>{
+    if(!hooks.has(event))hooks.set(event,new Map());
+    hooks.get(event).set(++serial,fn);return serial;
+  },off:(event,id)=>hooks.get(event)?.delete(id)});
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   vi.stubGlobal("CONFIG",{time:{turnTime:3,roundTime:0}});
   vi.stubGlobal("foundry",{utils:{randomID:()=>"marker"}});
   const time={worldTime:17*3600,advance:vi.fn(async (delta,options)=>{
     time.worldTime+=delta;
     clock._stats.modifiedTime++;
-    hooks.get("updateWorldTime")?.(time.worldTime,delta,options,gm.id);
+    for(const cb of hooks.get("updateWorldTime")?.values()??[])cb(time.worldTime,delta,options,gm.id);
   })};
   let phase;
   const scene={environment:{darknessLevel:.25,darknessLock:false},getFlag:()=>phase,
@@ -52,13 +55,43 @@ it("defaults to frozen narrative time, leaves rounds to Foundry and reverses onl
   expect(time.advance).not.toHaveBeenCalled();
   expect(CONFIG.time).toEqual({roundTime:6,turnTime:0});
   const from=time.worldTime;
+  const observer=vi.fn();Hooks.on("updateWorldTime",observer);
   await narrative("explore");
   await narrative("travel");
   expect(time.worldTime).toBe(from+4200);
   expect(time.advance).toHaveBeenCalledWith(600,expect.objectContaining({rebornClock:true}));
   await narrative("undo");
   expect(time.worldTime).toBe(from+600);
+  expect(observer).toHaveBeenCalledTimes(3);
   await expect(narrative("undo")).rejects.toThrow("Conflict");
+});
+it("M7 clears an expired period override on skip and restores the exact light and label on undo",async()=>{
+  const {time,scene}=fixture();
+  await narrative({phase:"night"});
+  const phase=structuredClone(scene.getFlag());
+  await narrative("explore");
+  expect(timeLabel()).toContain("Afternoon");
+  expect(scene.environment.darknessLevel).toBe(.05);
+  expect(scene.getFlag()).toBeFalsy();
+  await narrative("undo");
+  expect(time.worldTime).toBe(17*3600);
+  expect(scene.getFlag()).toEqual(phase);
+  expect(timeLabel()).toContain("Night");
+  expect(scene.environment.darknessLevel).toBe(.9);
+  await narrative("dawn");
+  scene.environment.darknessLevel=.27;
+  await expect(narrative("undo")).rejects.toThrow("Conflict");
+  expect(time.worldTime).toBe(30*3600);
+});
+it("M7 preserves the previous light receipt on failed clock writes",async()=>{
+  const {time,scene}=fixture();
+  await narrative({phase:"night"});
+  time.advance.mockRejectedValueOnce(Error("clock write failed"));
+  await expect(narrative("explore")).rejects.toThrow("clock write failed");
+  expect(scene.environment.darknessLevel).toBe(.9);
+  expect(timeLabel()).toContain("Night");
+  await narrative("undo");
+  expect(scene.environment.darknessLevel).toBe(.25);
 });
 
 it("changes the scene period and lighting without moving time, and refuses to overwrite an external edit",async()=>{

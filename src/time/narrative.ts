@@ -1,4 +1,5 @@
 import { elapsed } from "../chronicle/record";
+import { requireSafeSkip } from "../depth/health";
 import { ensureSettled } from "../economy/ledger";
 import { requireDirector, scope, writerEpoch } from "../lab/authority";
 import { LabError } from "../lab/settlement";
@@ -10,8 +11,9 @@ export type TimeMode="narrative"|"strict";
 export const timeMode=():TimeMode=>game.settings.get(scope,"timeMode")==="strict"?"strict":"narrative";
 const phaseKey="narrativePhase";
 type Phase={key:Period;at:number;marker:string};
+type Light={scene:LabScene;overlay:Phase;before:number;after:number};
 type Receipt={epoch:string;revision:string;at:number} & (
-  {kind:"jump";from:number} |
+  {kind:"jump";from:number;light?:Light} |
   {kind:"phase";scene:LabScene;phase:Phase;before:Phase|null;darkness:number}
 );
 let last:Receipt|undefined;
@@ -43,7 +45,7 @@ export async function setTimeMode(next:TimeMode) {
   });
 }
 
-// An explicit skip is clock-only. Foundry advances combat rounds independently.
+// Foundry advances combat rounds independently.
 async function move(from:number,to:number) {
   if (!Number.isSafeInteger(from) || from<0 || !Number.isSafeInteger(to) || to<0 || to>1e12 || from===to)
     throw new LabError("InvalidNumber");
@@ -67,6 +69,33 @@ async function scenePhase(scene:LabScene,next:Phase|null,darkness:number) {
   if (!saved || scene.environment.darknessLevel!==darkness || JSON.stringify(phase(scene))!==JSON.stringify(next))
     throw new LabError("Uncertain");
 }
+function lightFor(from:number,to:number):Light|undefined {
+  const scene=game.scenes.active,overlay=scene && phase(scene);
+  if (!scene || !overlay || overlay.at!==from) return;
+  const before=periods.find(p=>p.key===overlay.key)!.darkness;
+  return {scene,overlay,before,after:periodAt(to).darkness};
+}
+async function skip(from:number,to:number,light?:Light,reverse=false) {
+  if (!reverse) requireSafeSkip(from,to);
+  if (!light) return move(from,to);
+  const {scene,overlay,before,after}=light;
+  const expected=reverse?null:overlay,next=reverse?overlay:null;
+  const prior=reverse?after:before,value=reverse?before:after;
+  if (scene.environment.darknessLevel!==prior || JSON.stringify(phase(scene))!==JSON.stringify(expected))
+    throw new LabError("Conflict");
+  const revision=clockRevision(),epoch=writerEpoch();
+  await scenePhase(scene,next,value);
+  try {
+    if (game.time.worldTime!==from || revision!==clockRevision() || epoch!==writerEpoch()) throw new LabError("Conflict");
+    if (!reverse) requireSafeSkip(from,to);
+    return await move(from,to);
+  } catch (error) {
+    if (game.time.worldTime===from && revision===clockRevision() && epoch===writerEpoch() &&
+        scene.environment.darknessLevel===value && JSON.stringify(phase(scene))===JSON.stringify(next))
+      await scenePhase(scene,expected,prior);
+    throw error;
+  }
+}
 export async function narrative(action:Jump|"undo"|{phase:Period}) {
   guard();
   const from=game.time.worldTime,beforeRevision=clockRevision(),epoch=writerEpoch();
@@ -77,7 +106,7 @@ export async function narrative(action:Jump|"undo"|{phase:Period}) {
     if (action==="undo") {
       const step=last;
       if (!step || step.epoch!==epoch || step.revision!==beforeRevision || step.at!==from) throw new LabError("Conflict");
-      if (step.kind==="jump") await move(from,step.from);
+      if (step.kind==="jump") await skip(from,step.from,step.light,true);
       else {
         if (phase(step.scene)?.marker!==step.phase.marker ||
             step.scene.environment.darknessLevel!==periods.find(p=>p.key===step.phase.key)?.darkness)
@@ -94,8 +123,9 @@ export async function narrative(action:Jump|"undo"|{phase:Period}) {
       last={kind:"phase",epoch,revision:beforeRevision,at:from,scene,phase:next,before,darkness};
     } else {
       const to=jumpTo(from,action);
-      const proof=await move(from,to);
-      last={kind:"jump",epoch,revision:proof,at:to,from};
+      const light=lightFor(from,to);
+      const proof=await skip(from,to,light);
+      last={kind:"jump",epoch,revision:proof,at:to,from,light};
     }
   });
 }

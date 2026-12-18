@@ -81,6 +81,12 @@ it("limits the entry to visible world owners and rejects unsolicited player chan
   vi.stubGlobal("Hooks",{on:(event,fn)=>{hooks[event]=fn;}});
   initProfile();
   expect(canEditProfile(actor)).toBe(true);
+  game.combats=[{started:true,turns:[{actor,token:{hidden:true}}]}];
+  expect(canEditProfile(actor)).toBe(false);
+  actor.id="owner";
+  game.combats=[{started:true,turns:[{actorId:actor.id,actor:{isToken:true},token:{hidden:true}}]}];
+  expect(canEditProfile(actor)).toBe(false);
+  game.combats=[];
   expect(hooks.preUpdateActor(actor,{"system.notes":"x"})).toBe(false);
   expect(hooks.preUpdateActor(actor,{"system.==profile.speeds.fly":10,"system.ac":99})).toBe(false);
   expect(hooks.preUpdateActorDelta({},{"system.-=biography":null})).toBe(false);

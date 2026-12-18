@@ -5,10 +5,11 @@ import { casting, manualCastingLevel } from "../character/daily";
 import { abilities } from "../character/keys";
 import { canRollManualSkill, manualSkillTotal } from "../character/manual";
 import { stature } from "../character/stature";
-import { skillLabels, visibleRanks } from "../content/view";
-import { healingCap, healthState, linkConHP, requireManualHD } from "../depth/health";
+import { visibleRanks } from "../content/view";
+import { checkOptions } from "../hud/free";
+import { healingCap, healthState, linkConHP, projectHeal, requireManualHD } from "../depth/health";
 import { image } from "../depth/receipt";
-import { changeHP, levelPenalty } from "../depth/rules";
+import { applyHealing, levelPenalty } from "../depth/rules";
 import { initiativeCheck, modifiers } from "../depth/service";
 import { wounds } from "../depth/wounds";
 import { commit, goods, type Step } from "../economy/ledger";
@@ -31,7 +32,7 @@ import { passiveConditions } from "../spells/effects";
 import { stacked } from "../spells/engine";
 import { binding, classes, scale, type SpellDefinition } from "../spells/schema";
 import { durationSeconds, routineManualTarget, timedSpells, timers } from "../time/effects";
-import { registerRequest, sendRequest, type Review } from "./requests";
+import { encounterEpoch, registerRequest, sendRequest, type Review } from "./requests";
 import { say } from "./settings";
 
 const id=z.string().regex(/^[a-zA-Z0-9]{16}$/);
@@ -62,7 +63,7 @@ function revision(a:Actor,target:Actor,intent:Request["intent"]) {
   const i=intent.kind!=="spell"?a.items.get(intent.item):undefined;
   return digest([a.uuid,a._stats?.modifiedTime,target.uuid,target._stats?.modifiedTime,target.system.hp.value,
     i && [i._stats?.modifiedTime,i.system.quantity,i.system.product?.charges,a.getFlag(scope,`techniqueUses.${i.id}`)],
-    intent.kind==="spell" && a.system.spellSlots[slotKey(intent.book,intent.level)]?.spent,game.time.worldTime]);
+    intent.kind==="spell" && a.system.spellSlots[slotKey(intent.book,intent.level)]?.spent,game.time.worldTime,encounterEpoch()]);
 }
 export function canExploreAction(a:Actor) {
   if (a.isToken || a.system.venue && a.system.venue!=="none" ||
@@ -155,6 +156,7 @@ export async function settleExploration(data:unknown,ctx?:Review) {
   await commit("routine",ctx?.message.id,()=>{
     ctx?.verify();
     const {a,target,steps,spell,cl,summary}=read(row,user);
+    const epoch=encounterEpoch();
     if (summary!==preview.summary || preview.spell?.id!==spell?.id || preview.cl!==cl) throw new LabError("Conflict");
     result=summary;
     if (spell && timedSpells.some(s=>s.id===spell.id)) {
@@ -170,14 +172,20 @@ export async function settleExploration(data:unknown,ctx?:Review) {
       if (target.system.magic.undead) throw new LabError("Manual");
       const amount=r.healing==="dice"?roll?.total:scale(r.healing,cl);
       if (amount==null || !Number.isSafeInteger(amount) || amount<1) throw new LabError("InvalidRoll");
-      const before=image(target,false),after=structuredClone(before);
-      changeHP(after.vitals,amount);
-      after.vitals.hp=Math.min(after.vitals.hp,Math.max(before.vitals.hp,healingCap(target)));
+      const before=image(target,false,false,!!r.cleanse),after=structuredClone(before);
+      if (before.timers) {
+        const {v,kept}=projectHeal(target,before.vitals,before.timers,amount,healingCap(target));
+        after.vitals=v;
+        after.timers=kept;
+        result+=say(" · 已处理属性伤害、毒病与支持的异常；其他异常请核对",
+          " · Cleansed ability damage, afflictions and supported conditions; review other conditions");
+      } else applyHealing(after.vitals,amount,healingCap(target));
       if (digest(before)!==digest(after)) steps.push({kind:"care",actor:target.id,before,after});
       result+=` · ${formula?formula+" = ":""}${amount} · HP ${before.vitals.hp} → ${after.vitals.hp}`;
     }
     return {summary:result,steps,validateStep:()=>{
       ctx?.verify();access(a,user,true);access(target,user,false);
+      if (epoch!==encounterEpoch()) throw new LabError("StaleTurn");
       if (spell && decision(undefined,undefined,user)({contentId:spell.id}).availability!=="allowed") throw blocked();
     }};
   });
@@ -188,23 +196,25 @@ export async function settleExploration(data:unknown,ctx?:Review) {
 
 function checkValue(a:Actor,key:string) {
   access(a,game.user,true);
+  const name=checkOptions(a).find(o=>o.key===key)?.name;
+  if (!name) throw new LabError("Manual");
   const {save,list,conditions}=modifiers(a);
-  if (key==="fort" || key==="ref" || key==="will") return {name:key,value:save(key)};
-  if (key==="initiative") return {name:key,value:initiativeCheck(a,{list,conditions,save})};
+  if (key==="fort" || key==="ref" || key==="will") return {name,value:save(key)};
+  if (key==="initiative") return {name,value:initiativeCheck(a,{list,conditions,save})};
   const ability=abilities.find(k=>k===key);
   if (ability) {
     const mod=sheetBreakdowns(a).get(ability)?.modifier;
     if (mod==null) throw new LabError("Manual");
-    return {name:key,value:mod-levelPenalty(a)-wounds(a).penalty+penalty(conditions)+
+    return {name,value:mod-levelPenalty(a)-wounds(a).penalty+penalty(conditions)+
       (key==="str"?stacked(list,"strength"):0)-stacked(list,"negativeLevels")};
   }
   if (stature(a).conflict) throw new LabError("Manual");
   const skill=a.system.build && visibleRanks(a,character(a)).find(s=>s.id===key);
-  if (skill && (!skill.trained || skill.rank)) return {name:skillLabels(a)(skill),value:skill.total+skillModifier(skill,list,conditions)};
-  const row=a.system.manualSkills?.find(s=>s.id===key || s.key===key);
+  if (skill && (!skill.trained || skill.rank)) return {name,value:skill.total+skillModifier(skill,list,conditions)};
+  const row=a.system.manualSkills?.find(s=>s.id===key);
   const total=row && manualSkillTotal(a,row.id);
   if (!row || total==null || !canRollManualSkill(row)) throw new LabError("Manual");
-  return {name:row.name??key,value:total+skillModifier({id:row.key,ability:row.ability,rank:row.rank??0},list,conditions)};
+  return {name,value:total+skillModifier({id:row.key,ability:row.ability,rank:row.rank??0},list,conditions)};
 }
 export async function explore(a:Actor,intent:ExploreIntent) {
   if (intent.kind==="check") {

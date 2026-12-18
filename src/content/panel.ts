@@ -20,7 +20,7 @@ import { additions, approval, itemRefs } from "../governance/changes";
 import { sourceOf } from "../governance/registry";
 import { canExploreAction, explore, playMode } from "../ux/exploration";
 import { showInMode } from "../hud/free";
-import { registerRequest, sendRequest } from "../ux/requests";
+import { encounterEpoch, registerRequest, sendRequest } from "../ux/requests";
 import { digest } from "../lab/stamp";
 import { disclosed } from "../library";
 import { decision } from "../governance/policy";
@@ -64,7 +64,7 @@ function freePool(a:Actor,key:string,amount:number,user:LabUser) {
   const pool=a.system.extensions.pools[key];
   if (!pool || !Number.isSafeInteger(amount) || amount<1 || amount>pool.max-pool.spent ||
       p.oncePerRound && amount!==1 || p.unit==="foot" && amount%5) throw new LabError("InvalidNumber");
-  return {actor:a.id,key,amount,revision:digest([a.uuid,a._stats?.modifiedTime,p.itemId,pool,a.system.lastRest]),
+  return {actor:a.id,key,amount,revision:digest([a.uuid,a._stats?.modifiedTime,p.itemId,pool,a.system.lastRest,encounterEpoch()]),
     summary:`${a.name} · ${say(p.cn,p.en)} −${amount} ${poolUnit(p.unit)}`};
 }
 export async function spendFreePool(a:Actor,key:string,amount:number) {
@@ -315,6 +315,9 @@ function section(a:Actor,card:HTMLElement) {
     if (e.type==="class") {
       const level=d && e.key!=="magus"?d.levels[e.key]:i.system.rank??0;
       row.append(` · ${level}`);
+      if (pools.some(p=>p.itemId===i.id && p.available && !p.atWill)) row.append(say(
+        " · 资源消耗由 GM 在本池「撤回上次」，不走「撤回生命 / 探索」。",
+        " · The GM refunds here with Undo last, not Undo health / exploration."));
       if (d && (e.key==="cleric" || e.key==="druid") && sharedDomain(a,d))
         row.append(say("同名领域计次暂停，交 GM 裁决","Overlapping domain paused for GM review"));
       if (editable && d && level && pathsFor(e,d).length && !(e.key==="wizard" && !d.features.includes("specialist")))

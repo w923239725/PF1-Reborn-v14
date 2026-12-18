@@ -90,6 +90,8 @@ export function planBirth(data:unknown,user:LabUser) {
   if (fcb==="variant") notes.push(say("变体天赋职业奖励需 GM 手裁。","Variant favored class bonus requires GM review."));
   const manual=game.settings.get(scope,"creationApproval") || !!notes.length || !!denied.length;
   const summary=[`${name} · ${label(race)} · ${label(job)} 1 · HP ${hero.values.hp}`,
+    say("一级建卡只记录职业等级。使用职业资源池前，请由 GM 拖入对应职业条目。",
+      "Level 1 records class levels only. Ask the GM to add the class item for resource pools."),
     abilities.map(k=>`${label(k)} ${scores[k]} → ${hero.score[k]}`).join(" · "),
     ...[...variants,...feats,...hero.features].map(title),
     ...(fcb?[`FCB: ${fcb} ${fcbNote??""}`]:[]),

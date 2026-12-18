@@ -6,6 +6,7 @@ export function woundLevel(value:number,temp:number,max:number) {
 }
 
 export function woundMode(a:Actor) {
+  if (a.type!=="character" && a.type!=="npc") return 0;
   const key=a.type==="npc"?"woundsNPC":"woundsPC";
   if (typeof game==="undefined" || !game.settings?.settings?.has(`pf1-reborn.${key}`)) return 0;
   const mode=game.settings.get("pf1-reborn",key);

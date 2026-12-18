@@ -61,10 +61,11 @@ export interface Entry {
   version?:1;
   phase:"applying"|"done"|"undoing"|"undone";cursor:number;
 }
-export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"> & {deal?:Deal;validateStep?:()=>void};
+export type Draft = Pick<Entry,"summary"|"steps"|"job"|"request"|"mask"|"reveal"|"market"> & {deal?:Deal;validateStep?:(cursor?:number)=>void};
 type Domain="craft"|"trade"|NonNullable<Entry["purpose"]>;
 interface Book {
   getFlag(scope:string,key:"economyV1"):Entry[]|undefined;
+  getFlag(scope:string,key:"routineClaims"):Record<string,number>|undefined;
   getFlag(scope:string,key:"passageV1"|"prepV1"|"auditV1"|"formsV1"|"archives"|"corrections"):string|null|undefined;
   getFlag(scope:string,key:"combatPrivate"|"hazards"):Record<string,string>|undefined;
   update(data:Record<string,unknown>):Promise<unknown>;
@@ -160,7 +161,8 @@ export function inventoryBlocked(actor:Actor) {
     e.steps.some(s=>s.actor===actor.id));
 }
 const fail=()=>new LabError("Conflict");
-export function assertNative(domain:Domain):void {
+const sensitiveRoutine=(steps:Step[])=>steps.some(s=>s.kind==="care" || s.kind==="ability");
+export function assertNative(domain:Domain,steps:Step[]=[]):void {
   if (domain==="quarter") {
     requireDirector();
     if (!enabled()) throw new LabError("Blocked");
@@ -168,7 +170,8 @@ export function assertNative(domain:Domain):void {
   }
   if ((domain==="camp" || domain==="hazard" || domain==="routine") &&
       (game.combat?.started || [...game.combats].some(c=>c.started))) throw new LabError("Blocked");
-  if (domain==="camp" || domain==="depth" || domain==="hazard" || domain==="xp") return requireDirector();
+  if (domain==="camp" || domain==="depth" || domain==="hazard" || domain==="xp" ||
+      domain==="routine" && sensitiveRoutine(steps)) return requireDirector();
   if (domain!=="trade" && domain!=="craft") {checkGM();return;}
   if (domain==="craft" ? !game.settings.get(scope,"crafting") :
     !game.settings.get(scope,"economy") || game.settings.get(scope,"externalTrade")) throw new LabError("Blocked");
@@ -330,7 +333,7 @@ function matches(s:Step,after:boolean) {
     if (game.time.worldTime!==(after?s.after:s.before)) return false;
     return s.proof?s.proof.revision===clockRevision():!after;
   }
-  if (s.kind==="care") return equal(image(a,!!s.before.daily,s.before.tempHP!==undefined),after?s.after:s.before);
+  if (s.kind==="care") return equal(image(a,!!s.before.daily,s.before.tempHP!==undefined,!!s.before.timers),after?s.after:s.before);
   if (s.kind==="timed") {
     const current=timers(a);
     return s.after.every(t=>{
@@ -620,6 +623,8 @@ function records(doc:Book) {
   const rows=doc.getFlag(scope,key);
   if (!Array.isArray(rows)) throw new LabError("Uncertain");
   const log=structuredClone(rows);
+  // A 1.5.5 no-cost exploration receipt is still a replay guard, not an undo target.
+  for (const e of log) if (e.purpose==="routine" && e.phase==="done" && !e.steps.length) e.phase="undone";
   for (const e of log) if (!e.version) {
     for (const s of e.steps) if (s.kind==="item") {
       if (s.before) s.before.system.reserved??="";
@@ -631,7 +636,8 @@ function records(doc:Book) {
 async function ledgerBook(create:boolean) {
   const doc=await book(create);
   const rows=doc?.getFlag(scope,key);
-  const director=rows?.some(e=>e.purpose==="xp" || e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard" || e.purpose==="quarter");
+  const director=rows?.some(e=>e.purpose==="xp" || e.purpose==="camp" || e.purpose==="depth" || e.purpose==="hazard" ||
+    e.purpose==="quarter" || e.purpose==="routine" && sensitiveRoutine(e.steps));
   if (director || rows?.some(e=>e.mask)) {
     if (director) requireDirector();
     await restrictAssistant();
@@ -848,9 +854,24 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     if (!doc) throw fail();
     const log=records(doc);
     if (interrupted(log)) throw new LabError("Pending");
-    if (request && log.some(e=>e.request===request)) throw new LabError("Duplicate");
+    const claims=doc.getFlag(scope,"routineClaims")??{};
+    if (request && (Object.hasOwn(claims,request) || log.some(e=>e.request===request))) throw new LabError("Duplicate");
     checkGM(); assertNative(domain);
     const {deal,validateStep,...draft}=build(log);
+    assertNative(domain,draft.steps);
+    if (domain==="routine" && !draft.steps.length) {
+      validateStep?.(0);
+      if (request) {
+        requireDirector();
+        if (!/^[a-zA-Z0-9]{16}$/.test(request)) throw fail();
+        // Keep only opaque IDs, beyond the five-minute lifetime of a request.
+        const now=Date.now();
+        const next=Object.fromEntries(Object.entries(claims).filter(([,t])=>t>=now-600000));
+        next[request]=now;
+        await writeBook(doc,{[`flags.${scope}.==routineClaims`]:next},()=>equal(doc.getFlag(scope,"routineClaims"),next));
+      }
+      return;
+    }
     const e:Entry={...draft,...(extra && {purpose:domain}),version:1,id:foundry.utils.randomID(),gm:game.user.id,time:game.time.worldTime,
       ...(request && {request}),phase:draft.steps.length?"applying":"done",cursor:0};
     if (domain==="trade" || domain==="quarter" || domain==="craft") clearEmptyLoads(e.steps);
@@ -866,7 +887,8 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
         s.kind==="ability" && (domain!=="routine" || !/^[a-zA-Z0-9]{16}$/.test(s.key)) ||
         s.kind==="clock" && (domain!=="camp" || s.after-s.before!==28800 || !Number.isFinite(s.before)) ||
         s.kind==="care" && (domain!=="camp" && domain!=="depth" && (domain!=="routine" || !!s.before.daily) ||
-          !!s.before.daily!==!!s.after.daily || (s.before.tempHP===undefined)!==(s.after.tempHP===undefined))) ||
+          !!s.before.daily!==!!s.after.daily || !!s.before.timers!==!!s.after.timers || s.before.timers && domain!=="routine" ||
+          (s.before.tempHP===undefined)!==(s.after.tempHP===undefined))) ||
         (e.mask || e.reveal) && domain!=="identify") throw fail();
     for (const s of e.steps) if (s.kind!=="stock" && s.kind!=="trap") assertInventory(account(s.actor));
     if (domain!=="identify" || !e.mask && !e.reveal) {
@@ -903,7 +925,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     const completed:Entry={...e,phase:"done",cursor:e.steps.length};
     let splitConflict=false;
     const validate=()=>{
-      try {validateStep?.();}
+      try {validateStep?.(e.cursor);}
       catch (error) {
         splitConflict=domain==="trade" && deal==="split" && error instanceof LabError && error.code==="Conflict";
         throw error;
@@ -911,7 +933,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     };
     try {
       for (const [index] of e.steps.entries()) {
-        assertNative(domain);
+        assertNative(domain,e.steps);
         validate();
         await apply(e,index,false);
         e.cursor++;
@@ -981,7 +1003,7 @@ async function undoInTurn(id:string) {
     const e=log.filter(r=>r.phase!=="undone").at(-1);
     if (!e || e.id!==id) throw fail();
     const domain=e.purpose??(e.job?"craft":"trade");
-    assertNative(domain);
+    assertNative(domain,e.steps);
     const recoveries=e.steps.filter(s=>s.kind==="packDrops");
     const requireActiveVault=()=>{
       if (recoveries.some(s=>s.actor!==roster().vault)) throw new LabError("Blocked");
@@ -1000,7 +1022,7 @@ async function undoInTurn(id:string) {
       await persist(doc,log);
     }
     while (e.cursor>0) {
-      assertNative(domain);
+      assertNative(domain,e.steps);
       requireActiveVault();
       await apply(e,e.cursor-1,true);
       e.cursor--;

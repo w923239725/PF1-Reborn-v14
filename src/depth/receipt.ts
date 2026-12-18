@@ -11,9 +11,10 @@ function daily(a:Actor) {
   return structuredClone({last:raw.lastRest??null,slots:raw.spellSlots??{},pools:raw.extensions?.pools??{},
     usage:a.getFlag(scope,"classUsage")??null,timed:timers(a)});
 }
-export type Care={vitals:Vitals;tempHP?:number;daily?:ReturnType<typeof daily>};
-export function image(a:Actor,rest:boolean,includeTemp=false):Care {
-  return {vitals:snapshot(a),...(includeTemp && {tempHP:a.system.hp.temp}),...(rest && {daily:daily(a)})};
+export type Care={vitals:Vitals;tempHP?:number;timers?:ReturnType<typeof timers>;daily?:ReturnType<typeof daily>};
+export function image(a:Actor,rest:boolean,includeTemp=false,includeTimers=false):Care {
+  return {vitals:snapshot(a),...(includeTemp && {tempHP:a.system.hp.temp}),...(includeTimers && {timers:timers(a)}),
+    ...(rest && {daily:daily(a)})};
 }
 export function restedImage(a:Actor,before:Care,end:number,care:boolean,settleTimers=true) {
   const copy=structuredClone(before),resources=copy.daily;
@@ -35,6 +36,7 @@ export function restedImage(a:Actor,before:Care,end:number,care:boolean,settleTi
 export function carePatch(care:Care) {
   const data=vitalPatch(care.vitals),d=care.daily;
   if (care.tempHP!==undefined) data["system.hp.temp"]=care.tempHP;
+  if (care.timers) data["system.timed.entries"]=care.timers;
   if (d) {
     data["system.lastRest"]=d.last;
     data["system.timed.entries"]=d.timed;

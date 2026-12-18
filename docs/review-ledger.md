@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.6** | **P18.5A-CoreUXAndData 返工** | 闭环 `v1.5.5` 双盲审查全部 18 项（5 High + 8 Medium + 5 Low 及复核追加遭遇代次写失败修复）：`P18.5A-H1`～`H5`（死亡角色拦截生命直改与临时生命、先 `sealDeath()` 再判稳定且流血强制非稳、支持超上限回调；`steps.length === 0` 戏法/无限次能力不写空账目彻底解除撤回阻塞；脱战医疗术 `heal` 复用战内净化投影并可整体撤回；扎营对受影响非参与者同步执行 `requireSafeParty()` 并如实预览扣血；叙事跳时预检区间折磨/负级豁免与危险属性增益拦截防静默漏豁免）、`P18.5A-M1`～`M8`（手填技能 `manualRoll` 接入三态隔离并统一脱战检定口径、`ledger.ts` 将含 `care`/`ability` 的 `"routine"` 纳入 `requireDirector()` 与副 GM 隔离、`woundMode(a)` 严格白名单过滤非生物、探索与职业池请求绑定遭遇代次并修复写失败防拒、`settleHealth()` 写前复核完整初始 `revision`、缺 `flatManeuver` 失敏战技抛 `MissingDefense`、纯切时段覆盖随跳时解除且撤回对称恢复暗度、旧资料库按过滤后绑定排序）及 `P18.5A-L1`～`L5`（新增 39 项回归及 14.360 无头双端复验） | 120 文件 / 3,968 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | 待独立审核 |
 | **v1.5.5** | **P18.5A-CoreUXAndData** | `P18.5-UIReborn` 第一段交互规则与数据底座（内部 `v1.5.5`）：① 脱战自由探索模式三态重构（脱战自由探索［默认，不卡回合动作经济，开放脱战施法/吃药/魔杖卷轴/职业能力/自由检定］、战内本人回合、战内等待他人回合）；② PC 自主权限与面板拆分（PC 开放 1 级建卡向导默认自动核验落地、禁用/特批或 GM 开关转批复；拆分全队点名 GM 监控与 PC 可发起「扎营/长休」申请面板；新增「PC 生命值编辑权限」三档策略且走指定 GM 账本可撤回）；③ 轻量化叙事（默认不随现实走表、探索+10m/跳黄昏入夜黎明/纯切时段/一键过夜可撤回）vs 严格化模拟时间模式切换；④ 对齐四层 UI 规范补齐结构化数据模型（68 种预制语言+手填+名额、武器/护甲熟练、结构化感官、5 速+飞行机动性、措手不及 CMD、档案/背景/笔记、Unchained PC/NPC 伤势阈值、动态多子项工艺/表演/专业技能并兼容旧档）；⑤ 根治 `quick.ts` `spellFilter` 串类、拆分专长/特征/职业/种族特性、全库法术/怪物/专长/装备自然数值与字母序默认排序及 `pf1-reborn.content` 分类合集目录（保留全部既有 `contentId`/`docId`/Babele/迁移 100% 兼容） | 120 文件 / 3,929 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
 | **v1.5.4** | **P18A-ExpansionFoundationAndAPG 单文件收口** | 按监督会话特批严格限定单业务文件 `src/governance/registry.ts` 闭环全部 5 项：`P18A-R3-M1`（`shadows` 回调排除尚无 `byDoc` 的待定法术覆写，不遮蔽其他合法同名法术）、`P18A-R3-M2`（`classEntries()` 通过二级 `WeakMap` 缓存稳定冻结展示视图透传双语覆写名并保留原所有者能力与来源，兼容 `wizard` `live.has`、`selection()` 与 `guards`）及 `P18A-R3-L1`～`L3`（`currentEntry()` 校验扩展条目仍位于 `registered`、早到覆写包的 `type`/`bindings`/`action` 冲突统一剔除覆写不反拒原包、`extension()` 对普通扩展专长展示覆写继承原所有者 `prerequisites`）（新增 9 项回归） | 114 文件 / 3,846 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | 已验收封板 |
 | **v1.5.3** | **P18A-ExpansionFoundationAndAPG 复审补丁** | 严格聚焦 2 个业务文件闭环 `v1.5.2` 双盲复审全部 4 项阻断（不动 APG 数据与指纹）：`P18A-R2-H1`（`registry.ts` 区分原所有者与同 ID 展示覆写包，省略 `action` 按原所有者继承且原包未到前不暴露未核定施法定义，显式冲突仅拒绝覆写包不反拒原包）、`P18A-R2-M1`（`prereq/schema.ts` 将 `casterAlternative` 并入 `validateDependencies()` 依赖边拦截混合环）、`P18A-R2-M2`（`registry.ts` 普通展示覆写生效期间 `classEntries()` 保留原职业选项与资格要求并随注销恢复）及 `P18A-R2-M3`（`registry.ts` 阻断 `spec.grants` 冒充跨包命名空间 ID 或本包其他已登记职业选项 `contentId`）（新增 12 项回归） | 114 文件 / 3,837 项 | [验收](archive/p18a-apg-assets-acceptance.md) · [边界](archive/p18a-apg-assets-deferred-issues.md) | **需返工** |
@@ -113,6 +114,23 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.6 · P18.5A-CoreUXAndData 第一轮双盲审查收口补丁
+- **交付版本**：`v1.5.6`（内部开发版，基于 `fd79722`；请用 `git diff fd79722..HEAD` 核验）
+- **本轮返工范围（闭环 `v1.5.5` 双盲审查全部 5 High + 8 Medium + 5 Low 及复核追加边界）**：
+  - `P18.5A-H1`（High）：`src/ux/vitals.ts` 死亡角色拦截生命直改与加临时生命（仅走生存面板 `revive`），先 `sealDeath()` 再判定 `stable`（死亡或流血强制 `stable = false`），允许超上限生命减血回调；
+  - `P18.5A-H2`（High）：`src/ux/exploration.ts`、`src/ux/vitals.ts`、`src/depth/party.ts` 无消耗/无效果操作（`steps.length === 0`）不写入可撤回账本，彻底解除全角色卡「撤回生命 / 探索」与「撤回扎营」阻塞；
+  - `P18.5A-H3`（High）：`src/ux/exploration.ts`、`src/spells/cast.ts` 脱战医疗术 `heal` 复用战内净化投影，消耗、生命与属性伤/折磨/异常计时净化可一并撤回；
+  - `P18.5A-H4`（High）：`src/depth/party.ts`、`src/depth/health.ts` 扎营推进 8 小时对受影响非参与者到期角色同步执行 `requireSafeParty()` 危险检查并在预览如实展示实际 HP 变化；
+  - `P18.5A-H5`（High）：`src/time/narrative.ts` 叙事跳时前预检 `(from, to]` 区间内到期折磨、负向等级豁免与危险属性增益节点，有风险时明确拦停提示走严格模式；
+  - `P18.5A-M1`～`M8`（Medium）：`manual.ts` 接入 `showInMode()`/`playMode` 并统一脱战检定口径；`ledger.ts` 对含 `care`/`ability` 的 `"routine"` 补齐 `requireDirector()` 与副 GM 隔离；`wounds.ts` 白名单隔离 `loot`/`hazard` 非生物类型；`exploration.ts`/`content/panel.ts`/`requests.ts` 引入遭遇代次校验并修复写入失败防新请求误拒；`vitals.ts` 写前在 `validateStep()` 复核完整初始 `revision`；`spells/profile.ts` 缺 `flatManeuver` 失敏战技抛 `MissingDefense`；`narrative.ts`/`controls.ts` 纯切时段覆盖随跳时解除且撤回对称恢复场景暗度；`library.ts` 仅按满足当前过滤条件的绑定参与排序；
+  - `P18.5A-L1`～`L5`（Low）：全队点名动态分支、检定名本地化、`canEditProfile()` 遍历全部遭遇、PC 自建卡与 `classUsage` 边界提示、时钟与探索测试补强；系统与导出助手对齐 `1.5.6`（保留 `1.5.5` 等兼容白名单，`integrations/` 零改动），新增 `docs/releases/RELEASE_NOTES_v1.5.6.md`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 120 个测试文件、**3,968 项全部通过**（较 `v1.5.5` 新增 39 项）；`integrations/` 零改动，公开文件零私有路径/本机绝对路径/本地端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块独立重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核追加发现的遭遇代次写入失败问题已先红后绿修复；14.360 无头双端复验手填检定、医疗术与无消耗后撤回、死亡保护、时段光照、危险跳时、未参营 NPC 扣血预览与撤回、跨遭遇申请失效全部通过，零浏览器异常与 404，已停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.5.5 · P18.5A-CoreUXAndData（脱战自由探索三态 + PC 自主权限与面板拆分 + 叙事/模拟时间切换 + 结构化档案与多分支技能 + 全库自然排序与分类合集目录）
 - **交付版本**：`v1.5.5`（内部开发版，基于 `412a636`；请用 `git diff 412a636..HEAD` 核验）

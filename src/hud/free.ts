@@ -1,8 +1,7 @@
 import { character, label as hero, type Actor } from "../character/actor";
-import { canRollManualSkill } from "../character/manual";
+import { canRollManualSkill, manualSkillName } from "../character/manual";
 import { abilities } from "../character/rules";
-import { skills } from "../character/skills";
-import { itemView, readableItem, skillLabel, skillLabels, visibleRanks } from "../content/view";
+import { itemView, readableItem, skillLabels, visibleRanks } from "../content/view";
 import { displayUsesLeft } from "../lab/actions";
 import { LabError } from "../lab/settlement";
 import { technique } from "../rules/technique";
@@ -38,9 +37,7 @@ export function checkOptions(actor:Actor) {
   } else {
     for (const row of actor.system.manualSkills??[]) {
       if (row.total==null || !canRollManualSkill(row) || options.some(o=>o.key===row.id)) continue;
-      const skill=skills.find(s=>s.id===row.key);
-      const base=skill?skillLabel(skill):row.name??row.key;
-      options.push({key:row.id,name:row.branch?`${base} (${row.branch})`:base});
+      options.push({key:row.id,name:manualSkillName(row)});
     }
   }
   return options;

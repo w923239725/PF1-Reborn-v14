@@ -79,8 +79,8 @@ export function initTimeControls(strict:()=>Promise<void>) {
       const hint=doc.createElement("p");
       hint.textContent=strictMode?say("分项预览秒数、效果、召唤、休息和工坊。","Preview seconds, effects, summons, rests and crafting."):
         combat?say("战斗按轮计时，每轮 6 秒。","Combat advances 6 seconds per round."):
-        say("讨论时静止。跳时仅改世界时间，不自动处理到期或休息；纯切时段只调当前场景。可撤回本机最近一步。",
-          "Paused during discussion. Skips change only world time, without settling expiries or rest. Period changes affect only this scene. Undo the latest local step.");
+        say("讨论时静止。跳时不自动结算，遇危险节点请用严格模式。纯切时段只改当前场景；下次跳时恢复目标时段光照，可一并撤回。",
+          "Paused during discussion. Skips do not settle effects; use strict mode for risky events. A scene period override ends at the next skip. Undo restores both light and time.");
       root.append(hint);
     }
   }

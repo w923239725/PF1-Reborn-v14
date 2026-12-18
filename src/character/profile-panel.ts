@@ -16,10 +16,12 @@ const editors = new Map<Sheet,foundry.applications.api.DialogV2>();
 const writes = new WeakMap<Actor,Record<string,unknown>>();
 
 export function canEditProfile(a:Actor) {
+  const hidden=(p:LabCombatant)=>(p.actor===a || !!a.id && (p.actorId===a.id || p.token?.actorId===a.id)) &&
+    (p.hidden || p.token?.hidden);
   return (a.type==="character" || a.type==="npc") && !a.isToken && game.actors.get(a.id)===a &&
     a.visible && a.isOwner && a.testUserPermission(game.user,"OWNER") && (!a.system.venue || a.system.venue==="none") &&
     (game.user.isGM || (!a.system.secret && !a.prototypeToken?.hidden && !a.token?.hidden &&
-      !game.combat?.turns.some(p=>p.actor===a && (p.hidden || p.token?.hidden))));
+      ![...game.combats??[]].some(c=>c.started && c.turns.some(hidden)) && !game.combat?.turns.some(hidden)));
 }
 
 function version(a:Actor) {
@@ -250,7 +252,8 @@ export function initProfile():void {
   const recheck = () => { for (const sheet of editors.keys()) if (!canEditProfile(sheet.actor)) close(sheet); };
   Hooks.on("updateActor",recheck);
   Hooks.on("updateToken",recheck);
-  for (const event of ["updateUser","deleteActor","updateCombatant","createCombatant"] as const) Hooks.on(event,recheck);
+  for (const event of ["updateUser","deleteActor","updateCombatant","createCombatant","createCombat","updateCombat"] as const)
+    Hooks.on(event,recheck);
   Hooks.on("closeCreatureSheet",close);
   Hooks.on("renderCreatureSheet",(sheet:Sheet,html)=>{
     html.querySelector("[data-reborn-profile]")?.remove();

@@ -421,6 +421,9 @@ declare const game: {
     settings:Map<string,unknown>;
     get(scope:string,key:"xpMode"):import("./character/experience").XPMode;
     get(scope:string,key:"timeMode"):"narrative"|"strict";
+    get(scope:string,key:"encounterEpoch"):number;
+    set(scope:string,key:"encounterEpoch",value:number):Promise<unknown>;
+    register(scope:string,key:"encounterEpoch",options:{scope:"world";type:NumberConstructor;config:false;default:number}):void;
     set(scope:string,key:"timeMode",value:"narrative"|"strict"):Promise<unknown>;
     get(scope:string,key:"hpPermission"):"direct"|"approval"|"gm";
     get(scope:string,key:"creationApproval"):boolean;

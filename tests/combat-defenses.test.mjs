@@ -150,6 +150,16 @@ it("uses enhancement against legacy and composite DR even without a profile",()=
   applyMagic(c,a,b,f);
   expect(f.guard.amount).toBe(5);
 });
+it("M6 never falls back to ordinary CMD when Dexterity is denied",()=>{
+  const {c,a,b,add}=fight();
+  b.actor.system.defenses={maneuver:20,flatManeuver:null};
+  add({magic:{grants:[{subject:"B",caster:"A",spell:"blindness",rounds:10,condition:"blind",bonuses:[]}]}});
+  const f={mode:"maneuver",base:8,ac:20};
+  expect(()=>applyMagic(c,a,b,f)).toThrow("MissingDefense");
+  b.actor.system.defenses.flatManeuver=17;
+  applyMagic(c,a,b,f);
+  expect(f.ac).toBe(17);
+});
 it("counts smite deflection against the marked attacker's CMD check only",async()=>{
   const {c,a,b,d,mark}=fight();mark("smite");
   const f={mode:"maneuver",base:8,ac:17};

@@ -247,7 +247,8 @@ function mount(
   blind.setAttribute("aria-describedby", publicHint.id);
   const callControls = mark(el("div"), "actions");
   callControls.append(field(say("暗骰（仅本机）", "Blind roll (local only)"), blind), roll, invite);
-  calls.append(callFields, callControls, publicHint);
+  calls.append(callFields, el("p",say("工艺、表演、专业等分支请在各自角色卡中单独检定。",
+    "Roll individual Craft, Perform and Profession specialties on the character sheet.")), callControls, publicHint);
 
   const result = mark(el("div"), "result");
   result.setAttribute("role", "status");

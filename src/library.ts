@@ -80,7 +80,9 @@ export async function search(query: string, book?: string, level?:number, ranked
     ext=extension(system?.contentId??"")):OrderRow {
     const source=ext??entry;
     const category=ext?(ext.classOption??ext.archetype)?.classId:entry && "category" in entry?entry.category:undefined;
-    return {type,name:source?.en.name??name,category,bindings:source?.type==="spell"?source.bindings:undefined,
+    const bindings=source?.type==="spell"?source.bindings?.filter(b=>
+      (!book || b.book===book) && (level===undefined || level===b.level)):undefined;
+    return {type,name:source?.en.name??name,category,bindings,
       group:itemGroup(type,system,ext,source?.type==="gear"?source.subtype:undefined,category)};
   }
   for (const pack of game.packs) {

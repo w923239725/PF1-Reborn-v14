@@ -136,6 +136,25 @@ function manualLines(a) {
   renderManualSkills(a,root);
   return id=>root.children.find(e=>e.dataset.manualSkill===id);
 }
+it("M1 manual skill rolls are hidden and refused when another combatant is acting",async()=>{
+  const {a}=fixture();
+  a.system.manualSkills=[{id:"perception",key:"perception",ability:"wis",rank:1,cs:true,total:6}];
+  game.combats=[{started:true,active:true,turns:[],combatant:{actor:{}}}];
+  const btn=manualLines(a)("perception").children.find(e=>e.dataset.reborn==="manualRoll");
+  expect.soft(btn.hidden).toBe(true);
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {await btn.click({detail:1});} finally {log.mockRestore();}
+  expect(foundry.documents.ChatMessage.create).not.toHaveBeenCalled();
+});
+it("M1/L2 player manual rolls use the exploration modifier and translated branch label",async()=>{
+  const {a}=fixture();
+  game.user=game.users.get(id(2));
+  a.system.nonlethal=0;a.system.negativeLevels.temp=0;
+  a.system.manualSkills=[{id:"perform:stage",key:"perform",branch:"Stage",ability:"cha",rank:1,cs:true,total:6}];
+  a.system.timed.entries=[{id:id(99),end:900,kind:"condition",key:"shaken",level:1}];
+  await manualLines(a)("perform:stage").children.find(e=>e.dataset.reborn==="manualRoll").click({detail:1});
+  expect(foundry.documents.ChatMessage.create.mock.calls[0][0].content).toMatch(/Perform \(Stage\).* = 14/);
+});
 it.each([0,null,1])("M2: trained-only skills show the recorded value but require a rank to roll (%s)",async rank=>{
   const {a}=fixture();
   a.system.negativeLevels.temp=0;

@@ -17,7 +17,7 @@ import { abilities } from "../character/keys";
 import { timers } from "../time/effects";
 import { concentration, focusForm, resolveFocus } from "../depth/concentration";
 import { applyHealing, levelPenalty, restore, snapshot, warded } from "../depth/rules";
-import { healingCap, healthState, lifeLabel, syncCon } from "../depth/health";
+import { healingCap, healthState, lifeLabel, projectHeal, syncCon } from "../depth/health";
 import { injuredCL, wounds } from "../depth/wounds";
 import { energyPacket, penetrationBonus } from "../defense/guards";
 import { authorityDie, effectAttack, intercept, spendFirst } from "../defense/resolution";
@@ -511,13 +511,8 @@ async function resolve(turn: ActiveTurn, selection: Selection, data: Record<stri
       e.changes.push(careChange(p,v));
       notes.push(`${data.recovery} · HP ${hp.value} → ${v.hp}`);
     } else if (out.cleanse && r.kind==="auto" && r.healing) {
-      const a=p.actor,before=snapshot(a),v=structuredClone(before);
-      const current=timers(a),kept=current.filter(t=>t.kind!=="condition" || !["blind","sickened","stunned"].includes(t.key));
-      const damage=abilities.filter(k=>v.abilityDamage[k]);
-      for (const key of damage) v.abilityDamage[key]=0;
-      v.survival.afflictions=[];
-      const restoredMax=syncCon(a,before,v)??max;
-      applyHealing(v,r.healing==="dice"?amount:scale(r.healing,cl),restoredMax);
+      const a=p.actor,before=snapshot(a),current=timers(a);
+      const {v,kept,damage}=projectHeal(a,before,current,r.healing==="dice"?amount:scale(r.healing,cl),max);
       after.value=v.hp;
       out.healing=v.hp-before.hp;
       if (damage.length || before.survival.afflictions.length || kept.length!==current.length || before.nonlethal || before.survival.bleed) {

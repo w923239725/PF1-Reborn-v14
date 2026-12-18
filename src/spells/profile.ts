@@ -92,8 +92,11 @@ export function applyMagic(c: Combat, from: Participant, target: Participant, fa
   const hidden=!revealed && unseen(c,from.id,target.id);
   const state=statuses(c,target.id);
   facts.lostDex=hidden || state.has("stunned") || state.has("blind") || state.has("unconscious");
-  if (facts.lostDex && facts.mode==="maneuver" && target.actor.system.defenses.flatManeuver!=null)
-    facts.ac=target.actor.system.defenses.flatManeuver;
+  if (facts.lostDex && facts.mode==="maneuver") {
+    const cmd=target.actor.system.defenses?.flatManeuver;
+    if (cmd==null) throw new LabError("MissingDefense");
+    facts.ac=cmd;
+  }
   if (hidden) {
     facts.base+=2;
     if (!facts.mode || facts.mode==="normal" || facts.mode==="touch") {

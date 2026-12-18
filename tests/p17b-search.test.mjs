@@ -99,6 +99,10 @@ it("drops stale casting filters on restore as well as when changing category or 
   expect(quickFilters({...saved,kind:"spell"},true)).toMatchObject({mode:"popular",book:"wizard",level:undefined});
 });
 
+it("M8 legacy level-only lookup sorts on matching bindings, not other classes' lower levels",async()=>{
+  fixture({packs:collection([spellPack("resist-energy","barkskin","delay-poison")])});
+  expect((await search("",undefined,2)).map(r=>r.contentId)).toEqual(["barkskin","delay-poison","resist-energy"]);
+});
 it("sorts numeric and Roman suffixes naturally and uses original spell names before limiting localized results",async()=>{
   expect(["IV","III","II","I","VII","10","V","VI","IX","VIII"].map(s=>`Spell ${s}`).sort(naturalName))
     .toEqual(["I","II","III","IV","V","VI","VII","VIII","IX","10"].map(s=>`Spell ${s}`));

@@ -5,7 +5,7 @@ import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
 import { conTimer, timedAbilityBoosts, timerAbilityBonus, timerBoosts, timers, type Timed } from "../time/effects";
-import { afflictionStatus, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
+import { afflictionStatus, applyHealing, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
 const needsHD=(a:Actor)=>a.type==="character" && !a.system.build && !animal(a.system) && manualHD(a.system)===null;
 export const verifyHDLabel=()=>cn()?"须由 GM 核实生命骰（HD）":"GM must verify Hit Dice (HD)";
@@ -47,11 +47,15 @@ function unsafeRest(v:Vitals,life:ReturnType<typeof profile>["status"]) {
   return life==="dead" || life==="dying" || v.hp<0 && !v.survival.stable && life!=="diehard";
 }
 export function restRisk(a:Actor,until:number) {
-  const v=snapshot(a),s=v.survival,now=game.time.worldTime,life=profile(a,v).status;
+  const v=snapshot(a),now=game.time.worldTime,life=profile(a,v).status;
   if (unsafeRest(v,life)) return {at:now,reason:lifeLabel(life)};
-  if (s.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
+  if (v.survival.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
+  return scheduledRisk(a,v,until);
+}
+function scheduledRisk(a:Actor,v:Vitals,until:number,after=-Infinity) {
+  const s=v.survival,now=game.time.worldTime;
   const entries=timers(a);
-  const times=new Set(entries.filter(t=>timerAbilityBonus(t) && t.end<=until).map(t=>Math.max(now,t.end)));
+  const times=new Set(entries.filter(t=>timerAbilityBonus(t) && t.end>after && t.end<=until).map(t=>Math.max(now,t.end)));
   const risks:{at:number;reason:string}[]=[];
   for (const at of [...times].sort((a,b)=>a-b)) {
     // Each projection starts from the same HP so a previous CON expiry is never debited twice.
@@ -68,9 +72,24 @@ export function restRisk(a:Actor,until:number) {
     ...s.afflictions.flatMap(r=>{
       const status=afflictionStatus(r,{now,combat,round:c?.round??0,turn:""});
       if (status==="expired" || status==="paused" || r.expiresAt!==undefined && r.next>=r.expiresAt && status!=="combat") return [];
+      // A pending save can still be lost when the affliction expires during this skip.
+      if (status==="due" && r.unit!=="round" && r.next<=after && r.expiresAt!==undefined)
+        return [{at:r.expiresAt,reason:r.name}];
       return [{at:r.unit==="round"?now:r.next,reason:r.name}];
     })]
-    .filter(r=>r.at<=until).sort((a,b)=>a.at-b.at)[0];
+    .filter(r=>r.at>after && r.at<=until).sort((a,b)=>a.at-b.at)[0];
+}
+export function requireSafeSkip(from:number,to:number) {
+  for (const a of game.actors) {
+    if (a.isToken || !["character","npc"].includes(a.type)) continue;
+    const s=a.system.survival;
+    if (!s?.saves.length && !s?.afflictions.length && !a.system.timed?.entries.length) continue;
+    const risk=scheduledRisk(a,snapshot(a),to,from);
+    if (!risk) continue;
+    const hint=cn()?"请切到严格模式分段推进，或先处理该节点。":"Use strict mode to advance in stages, or resolve the event first.";
+    ui.notifications.warn(foundry.utils.escapeHTML(`${a.name} · ${risk.at}s · ${risk.reason} · ${hint}`));
+    throw new LabError("Blocked");
+  }
 }
 export function requireSettledAbilities(a:Actor,until:number) {
   if (!timers(a).some(t=>t.end<=until && timerAbilityBonus(t))) return;
@@ -101,6 +120,16 @@ export function manualMax(base:Actor["system"],injuries:Partial<Injuries>,draine
 
 export function healingCap(a:Actor) {
   return a.system.build?recoveryMax(character(a),drainedLevels(a)):a.system.hp.max;
+}
+
+export function projectHeal(a:Actor,before:Vitals,current:Timed[],amount:number,max:number) {
+  const v=structuredClone(before);
+  const kept=current.filter(t=>t.kind!=="condition" || !["blind","sickened","stunned"].includes(t.key));
+  const damage=abilities.filter(k=>v.abilityDamage[k]);
+  for (const key of damage) v.abilityDamage[key]=0;
+  v.survival.afflictions=[];
+  applyHealing(v,amount,syncCon(a,before,v)??max);
+  return {v,kept,damage};
 }
 
 // Compare capped maxima, not HD × modifier: each class die has a one-HP floor.

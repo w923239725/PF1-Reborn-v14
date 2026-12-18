@@ -90,6 +90,10 @@ it("spends a player-requested class pool outside combat once and preserves the e
   actor.system.hp.value=-1;
   await expect(review(m,true)).rejects.toThrow("Blocked");
   actor.system.hp.value=30;
+  const previous=game.settings.get;
+  game.settings.get=(ns,k)=>k==="encounterEpoch"?2:previous(ns,k);
+  await expect(review(m,true)).rejects.toThrow("Conflict");
+  game.settings.get=previous;
   await review(m,true);
   expect(spent()).toBe(1);
   await expect(review(m,true)).rejects.toThrow("Conflict");
