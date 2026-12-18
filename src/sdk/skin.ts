@@ -101,6 +101,13 @@ export function validPalette(value: unknown): value is CustomPalette {
 const hexChannels=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 const clamp=(n:number)=>Math.min(1,Math.max(0,n));
 
+function transparentBackground(color:string) {
+  const value=palette.get(color.toLowerCase())??color;
+  if (value.startsWith("#")) return value.length===5 && value.endsWith("0") || value.length===9 && value.endsWith("00");
+  const opacity=value.slice(value.indexOf("(")+1,-1).trim().split(/[\s,/]+/)[3];
+  return opacity!==undefined && parseFloat(opacity)<=0;
+}
+
 // The registration whitelist admits hex, named colors and RGB/HSL functions.
 // As with six-digit colors, use the foreground channels, not the host backdrop.
 function channelsOf(color:string) {
@@ -438,7 +445,8 @@ export function applyTheme(el: HTMLElement, value = currentTheme()) {
   const id = value === "legacy" && resolveLayout ? "parchment" : value;
   const background = next?.tokens.find(([token]) => token === "background")?.[1];
   const effective = next || validTheme(id) ? id : themes[0];
-  const light = background ? luminance(background) > .179 : effective === "parchment" || effective === "legacy";
+  const light = background && !transparentBackground(background) ? luminance(background) > .179 :
+    effective === "parchment" || effective === "legacy";
   el.dataset.pf1Theme = effective;
   el.dataset.pf1ColorMode = light ? "light" : "dark";
   el.dataset.pf1Shape = currentShape();

@@ -38,7 +38,10 @@ function client() {
 it("never selects an assigned PC or a same-ID world prototype when browsing from an unsupported sheet",async()=>{
   const {actor,elements}=client();
   const {openQuickSearch}=await import("../src/content/quick");
-  const {acquireQuick}=await import("../src/content/quick-actions");
+  const actions=await import("../src/content/quick-actions");
+  const drag=vi.spyOn(actions,"beginQuickDrag").mockImplementation(()=>{});
+  const catalog=await import("../src/content/search");
+  vi.spyOn(catalog,"searchCatalog").mockResolvedValue([{type:"gear",stock:true,source:"world",name:"Rope"}]);
   const info=vi.fn();
   vi.stubGlobal("ui",{notifications:{info}});
   for (const target of [{...actor,id:"chest",type:"loot"},{...actor,id:"npc",type:"npc"},{...actor,isToken:true},actor]) {
@@ -46,7 +49,26 @@ it("never selects an assigned PC or a same-ID world prototype when browsing from
     const targetField=elements.findLast(e=>e.dataset.quickFilter==="actor");
     expect.soft(targetField.value).toBe(target===actor?actor.id:"");
   }
-  await acquireQuick({},"card",{actor:null});
+  const other={...actor,id:"other",name:"Other"};
+  game.actors.push(other);
+  const writes=vi.spyOn(Map.prototype,"set");
+  const opening=openQuickSearch(undefined,{type:"gear",target:{...actor,id:"other-chest",type:"loot"}});
+  const remembered=writes.mock.calls.some(([,v])=>v?.kind==="gear" && v.source==="pack" && v.page===0);
+  writes.mockRestore();
+  await opening;
+  expect.soft(remembered).toBe(false);
+  const target=elements.findLast(e=>e.dataset.quickFilter==="actor");
+  const list=elements.findLast(e=>e.dataset.quickResults!==undefined);
+  await vi.waitFor(()=>expect(list.children).toHaveLength(1));
+  const row=list.children[0];
+  row.dispatchEvent(new Event("dragstart"));
+  expect.soft(drag.mock.lastCall[2]).toBeNull();
+  target.value=other.id;
+  target.dispatchEvent(new Event("change"));
+  await vi.waitFor(()=>expect(list.children[0]).toBeDefined());
+  list.children[0].dispatchEvent(new Event("dragstart"));
+  expect.soft(drag.mock.lastCall[2]).toBe(other);
+  await actions.acquireQuick({},"card",{actor:null});
   expect(info).toHaveBeenCalledWith(expect.stringContaining("Select an acting character"));
 });
 
@@ -84,6 +106,15 @@ it("refreshes open sheets after HP policy, wounds and delayed encounter epoch up
   actor.token.parent.tokens.set(actor.token.id,actor.token);
   build.mockClear();
   hooks.updateToken(actor.token,{delta:{system:{hp:{value:-6}}}});
+  expect(build).toHaveBeenCalledOnce();
+  build.mockClear();
+  hooks.updateToken(actor.token,{"-=delta":null});
+  expect.soft(build).toHaveBeenCalledOnce();
+  build.mockClear();
+  hooks.updateActorDelta?.({parent:{...actor.token}});
+  hooks.updateActorDelta?.({});
+  expect(build).not.toHaveBeenCalled();
+  hooks.updateActorDelta?.({parent:actor.token});
   expect(build).toHaveBeenCalledOnce();
   hooks.closeCreatureSheet(sheet);
 });

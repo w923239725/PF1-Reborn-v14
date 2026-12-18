@@ -210,6 +210,41 @@ it("R1-M3 invalidates a health command when an intervening encounter leaves HP a
   await expect(prior.submit("hp","-1")).rejects.toThrow("Conflict");
   expect(a.update).not.toHaveBeenCalled();
 });
+it("R2-M2 refreshes the open GM health control after a failed epoch write, including consecutive edits",async()=>{
+  const {a,c,callbacks,settings,start}=fixture();
+  const {initSheetBlueprints}=await import("../src/sheet/index");
+  const renderer=await import("../src/sheet/render");
+  const render=vi.spyOn(renderer,"renderSheet").mockImplementation(()=>{});
+  vi.spyOn(console,"error").mockImplementation(()=>{});
+  vi.stubGlobal("document",{});
+  game.settings.register=(_,k,config)=>{settings[k]??=config.default;};
+  game.settings.set=vi.fn().mockRejectedValueOnce(Error("write rejected")).mockResolvedValueOnce(undefined);
+  a.visible=true;
+  Object.assign(a.system,{defenses:{},spellSlots:{},experience:0,woundOverride:-1});
+  const sheet={actor:a,close:vi.fn()},root={parentElement:{querySelector:()=>({})},ownerDocument:document,dataset:{},isConnected:true};
+  initRequests();
+  start();callbacks.get("ready")();
+  const observe=callbacks.get("deleteCombat");
+  initSheetBlueprints();
+  const mount=()=>callbacks.get("renderCreatureSheet")(sheet,{querySelector:()=>root});
+  const hp=()=>render.mock.lastCall[1]["vitals-hp"].fields.hpCurrent;
+  try {
+    game.combat=null;game.combats=[];
+    mount();
+    for (const expected of [8,7]) {
+      const saving=observe(c);
+      callbacks.get(expected===8?"deleteCombat":"updateCombat")(c);
+      expect(encounterEpoch()).toBeGreaterThan(0);
+      await saving;
+      expect(encounterEpoch()).toBe(0);
+      await hp().run("-1");
+      expect(a.system.hp.value).toBe(expected);
+      mount();
+      if (expected===8) start();
+    }
+    expect(ui.notifications.error).toHaveBeenCalledTimes(2);
+  } finally {callbacks.get("closeCreatureSheet")(sheet);}
+},15000);
 it("R1-M3 expires a health whisper even if the encounter epoch cannot be saved",async()=>{
   const {a,gm,pc,settings,create,start,callbacks,c}=fixture();
   vi.resetModules();

@@ -4,7 +4,7 @@ import { featureGroup, naturalName } from "../src/content/ordering";
 import { searchCatalog } from "../src/content/search";
 import { bilingualName } from "../src/content/view";
 import { itemLines, pageLanguages } from "../src/content/page-language";
-import { beginQuickDrag, nativeRow } from "../src/content/quick-actions";
+import { beginQuickDrag, initQuickDrops, mapQuick, nativeRow } from "../src/content/quick-actions";
 import { orderLibrary, quickFilters, quickLimit } from "../src/content/quick";
 import { search } from "../src/library";
 import { registerContentPack } from "../src/governance/registry";
@@ -13,7 +13,7 @@ import options from "../integrations/pf1-reborn-apg/options.json";
 import { dropTemplate } from "../src/character/drop";
 import { decodeBarDrag } from "../src/hud/bars-state";
 
-afterEach(()=>vi.unstubAllGlobals());
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 const collection=rows=>Object.assign(rows,{get:id=>rows.find(row=>row.id===id || row.collection===id)});
 function fixture(options={}) {
   const gm={id:"gm",isGM:true,role:4},player={id:"player",isGM:false,role:1};
@@ -334,6 +334,60 @@ it("rechecks Actor documents, fills filtered slots, and bounds reads even when n
   }));
   expect(await searchCatalog("Moth",filters,options)).toEqual([]);
   expect(pack.getDocument.mock.calls.length).toBeLessThanOrEqual(filters.limit+5);
+});
+
+it("preserves the actor at drag start through both map drop routes, including browse-only and global fallback",async()=>{
+  const {gm}=fixture({settings:{get:(_,key)=>key==="economy"}});
+  const actor=id=>({id,type:"character",isOwner:true,visible:true,testUserPermission:()=>true,system:{}});
+  const assigned=actor("assigned"),chosen=actor("chosen");
+  game.actors.push(assigned,chosen);gm.character=assigned;
+  const listeners={},info=vi.fn(),error=vi.fn();
+  vi.stubGlobal("ui",{notifications:{info,error}});
+  vi.stubGlobal("Hooks",{on:(key,fn)=>{listeners[key]=fn;}});
+  vi.stubGlobal("document",{addEventListener:(key,fn)=>{listeners[key]=fn;}});
+  vi.stubGlobal("canvas",{canvasCoordinatesFromClient:p=>p});
+  vi.stubGlobal("foundry",{utils:{randomID:()=>"opaque",escapeHTML:String},applications:{api:{DialogV2:{input:async()=>null}}}});
+  const orders=await import("../src/economy/shop/orders");
+  const shelf=vi.spyOn(orders,"shelf").mockResolvedValue({name:"Shop",buy:[{key:"rope",name:"Rope",state:"buy",price:100}]});
+  const row={type:"gear",stock:true,market:{shop:"shop",key:"rope"}};
+  initQuickDrops();
+  for (const route of ["hook","board"]) {
+    for (const preferred of [null,chosen,undefined]) {
+      info.mockClear();shelf.mockClear();
+      const data=new Map(),transfer={setData:(k,v)=>data.set(k,v),getData:k=>data.get(k)};
+      beginQuickDrag({dataTransfer:transfer},row,preferred);
+      const text=transfer.getData("text/plain");
+      expect(text).not.toMatch(/assigned|chosen/);
+      if (route==="hook") listeners.dropCanvasData(canvas,{...JSON.parse(text),x:1,y:2});
+      else listeners.drop({target:{closest:s=>s==="#board"},dataTransfer:transfer,clientX:1,clientY:2,
+        preventDefault(){},stopImmediatePropagation(){}});
+      await new Promise(resolve=>setImmediate(resolve));
+      if (preferred===null) {
+        expect.soft(info).toHaveBeenCalledOnce();
+        expect.soft(shelf).not.toHaveBeenCalled();
+      } else expect.soft(shelf).toHaveBeenCalledExactlyOnceWith("shop",preferred?.id??assigned.id);
+    }
+  }
+  expect(error).not.toHaveBeenCalled();
+});
+
+it.each(["spell","template","gm-choice"])("keeps a browse-only %s map drop out of the assigned PC's summon workbench",async route=>{
+  const scene={tokens:[],dimensions:{sceneRect:{contains:()=>true}}};
+  const {gm,player}=fixture({scenes:Object.assign([scene],{active:scene})});
+  const info=vi.fn();
+  vi.stubGlobal("ui",{notifications:{info}});
+  vi.stubGlobal("canvas",{scene});
+  vi.stubGlobal("foundry",{utils:{escapeHTML:String},applications:{api:{DialogV2:{input:async()=>({placement:"summon"}),confirm:async()=>false}}}});
+  const pc={id:"hero",type:"character",isOwner:true,visible:true,system:{spellSlots:{}},testUserPermission:()=>true,getFlag:()=>undefined};
+  game.user=route==="gm-choice"?gm:player;
+  game.user.character=pc;game.actors.push(pc);
+  const source=route==="spell"?item({contentId:"summon-monster-i"},{type:"spell"}):
+    {...pc,id:"creature",uuid:"Actor.creature",type:"npc",isOwner:false,getFlag:(_,key)=>key==="formTemplate"};
+  if (route==="spell") game.items.push(source);else game.actors.push(source);
+  const row={id:source.id,uuid:source.uuid,name:"Call",type:source.type,source:"world"};
+  vi.spyOn(await import("../src/content/search"),"searchCatalog").mockResolvedValue([row]);
+  await mapQuick(row,canvas,{x:10,y:20},null);
+  expect(info).toHaveBeenCalledWith(expect.stringContaining("Select an acting character"));
 });
 
 it("encodes a shelf entry or actor as a routing-only drag, not a copyable native Item",()=>{

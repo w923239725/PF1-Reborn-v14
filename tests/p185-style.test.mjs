@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { defaultPalette } from "../src/preferences";
 import { applyAppearance, contrast, watchSkin } from "../src/sdk/skin";
 import { initStyle, openStyle } from "../src/sdk/style";
@@ -111,6 +112,11 @@ it("previews WCAG AA on input, commits just one axis at a time and restores the 
   expect(values.customPalette.text).toBe(defaultPalette.background);
   control("[data-palette-reset]").dispatchEvent(new Event("click"));
   await vi.waitFor(()=>expect(status.dataset.low).toBe("false"));
+  const count=status.textContent.split("\n").length-1;
+  for (const code of ["cn","en"]) {
+    const {pass}=JSON.parse(readFileSync(`public/lang/${code}.json`,"utf8")).Reborn.Style;
+    expect.soft(pass).toContain(String(count));
+  }
   expect(values).toMatchObject({theme:"custom",customPalette:defaultPalette,sheetDensity:"compact",sheetShape:"classic"});
 });
 

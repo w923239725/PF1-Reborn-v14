@@ -43,6 +43,17 @@ it.each(["white","#fff","#fffd","rgb(250, 250, 250)","rgb(100% 100% 100%)","hsl(
   expect(root.dataset.pf1ColorMode).toBe("light");
 });
 
+it.each(["transparent","#0000","#fff0","#ffffff00","rgba(255,255,255,0)","rgb(100% 100% 100% / 0%)","hsla(90,20%,98%,0)"])(
+  "R2-L2 treats %s like an unspecified extension background",background=>{
+    const {root,values}=fixture();
+    values.theme=theme.id;
+    const release=registerTheme({...theme,tokens:{accent:"#abc"}});
+    const mode=root.dataset.pf1ColorMode;
+    release();
+    keep(registerTheme({...theme,tokens:{background}}));
+    expect(root.dataset.pf1ColorMode).toBe(mode);
+  });
+
 function picker() {
   return {value:"",children:[],ownerDocument:{createElement:()=>({})},
     replaceChildren(...options){this.children=options;}};

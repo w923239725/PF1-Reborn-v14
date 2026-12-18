@@ -527,6 +527,7 @@ declare const Hooks: {
     "deleteCombat" | "updateWorldTime" | "createToken" | "sightRefresh" | "deleteToken" | "deleteScene" | "deleteActor" | "createUser" | "updateUser" | "deleteUser" | "createCombatant" | "updateCombatant" | "deleteCombatant", callback: () => void): void;
   on(event:"createSetting"|"updateSetting"|"deleteSetting",callback:(setting:{key:string})=>void):void;
   on(event:"createItem"|"deleteItem"|"updateItem",callback:(item:foundry.documents.Item)=>void):void;
+  on(event:"updateActorDelta",callback:(delta:{parent:LabToken})=>void):void;
   on(event:"controlToken"|"sightRefresh"|"canvasTearDown"|"userConnected"|"ready"|"updateUser"|"canvasReady"|
     "createCombat"|"collapseSidebar"|"renderSidebar"|"renderHotbar"|"updateActorDelta",callback:()=>void):void;
   on(event:"updateJournalEntry",callback:(doc:{id:string;pack?:string;getFlag(scope:string,key:"combatPrivate"):Record<string,string>|undefined})=>void):void;

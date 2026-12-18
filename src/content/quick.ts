@@ -179,7 +179,7 @@ export async function openQuickSearch(actor?:Actor,preset?:{type:string;book?:st
   saved.book=state.book??"";
   saved.level=state.level?.toString()??"";
   saved.mode=state.mode;
-  memory.set(key,saved);
+  if (!preset) memory.set(key,saved);
   let focus=()=>{};
   const title=library?say("角色法术库","Character spell library"):say("全局检索","Global catalog search");
   let dialog:foundry.applications.api.DialogV2|undefined;
@@ -356,7 +356,7 @@ function mount(root:HTMLElement,filter:Filter,actor:Actor|undefined,viewer:LabUs
       if (!row.parentId && !row.stock && !row.unidentified && itemTypes.some(type=>type===row.type))
         acquisition(controls,row,context);
       li.draggable=!row.unidentified && !quickBlocked(row);
-      if (li.draggable) li.addEventListener("dragstart",event=>beginQuickDrag(event,row));
+      if (li.draggable) li.addEventListener("dragstart",event=>beginQuickDrag(event,row,context().actor));
       li.append(open,metadata,controls);
       return li;
     }));

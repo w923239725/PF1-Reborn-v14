@@ -1,6 +1,6 @@
 # PF1 Reborn · v1.5+ book expansions
 
-[简体中文](README.md) · **English** · [v1.5.10 fixes](docs/releases/RELEASE_NOTES_v1.5.10.md)
+[简体中文](README.md) · **English** · [v1.5.11 fixes](docs/releases/RELEASE_NOTES_v1.5.11.md)
 
 **The v1.5.0 Full Rules Baseline has been released. Work now proceeds book by book in v1.5+.** PF1 Reborn is an independent Pathfinder 1e system for Foundry VTT v14. No third-party module is required. “Full Rules Baseline” covers rules and features through P17C-2, not automatic resolution of every spell, feat or ruling.
 

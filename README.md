@@ -1,6 +1,6 @@
 # PF1 Reborn · v1.5+ 按书扩展
 
-**简体中文** · [English](README.en.md) · [v1.5.10 修复说明](docs/releases/RELEASE_NOTES_v1.5.10.md)
+**简体中文** · [English](README.en.md) · [v1.5.11 修复说明](docs/releases/RELEASE_NOTES_v1.5.11.md)
 
 **v1.5.0 全规则基准版已正式发布，现进入 v1.5+ 按书增量扩展阶段。** PF1 Reborn 是面向 Foundry VTT v14 的独立 Pathfinder 1e 规则系统，无强制第三方模块依赖。「全规则基准版」涵盖至 P17C-2 的规则与功能，不代表所有法术、专长和桌面裁决都能自动结算。
 

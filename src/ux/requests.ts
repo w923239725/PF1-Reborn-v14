@@ -11,6 +11,10 @@ const handlers=new Map<string,{handler:Handler;auto:boolean}>();
 const pending=new Set<string>();
 const expired=new Set<string>();
 let pendingEpoch=0,saving=Promise.resolve();
+const epochEvents=new EventTarget();
+export function onEpochRollback(listener:()=>void) {
+  epochEvents.addEventListener("rollback",listener);
+}
 const boundary=z.strictObject({epoch:z.int().positive(),until:z.int().positive(),ids:z.array(z.string())});
 const boundaryKey=()=>`${scope}.encounterBoundary:${game.world.id}:${game.user.id}`;
 const explorationRequest=(kind?:string)=>kind==="pool" || kind==="exploration" || kind==="spell-preparation" || kind==="sheetEffect" || kind==="health";
@@ -101,17 +105,23 @@ export function initRequests() {
       }
     } catch (error) {report(error);}
     saving=saving.then(async()=>{
+      let confirmed=false;
       try {
         requireDirector();
         await game.settings.set(scope,"encounterEpoch",value);
         if (game.settings.get(scope,"encounterEpoch")!==value) throw new LabError("Uncertain");
+        confirmed=true;
         if (saved && pendingEpoch===value) localStorage.removeItem(boundaryKey());
       } catch (error) {
         // Do not invalidate new requests by advancing the world epoch late.
         // The next transition resumes above the durable high-water mark.
         report(error);
       } finally {
-        if (pendingEpoch===value) pendingEpoch=0;
+        if (pendingEpoch===value) {
+          pendingEpoch=0;
+          // A rejected write has no setting hook to invalidate controls built against the tentative epoch.
+          if (!confirmed) epochEvents.dispatchEvent(new Event("rollback"));
+        }
       }
     });
     return saving;

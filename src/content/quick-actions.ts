@@ -369,8 +369,8 @@ async function deploymentReview(hit:QuickHit,scene:LabScene,point:Point) {
   ui.notifications.info(quickSay("已发送指定 GM；不会直接创建棋子。","Sent to the designated GM; no token was created."));
 }
 
-export async function mapQuick(hit:QuickHit,active:Board,point:Point) {
-  if (hit.stock) return purchaseDraft(hit);
+export async function mapQuick(hit:QuickHit,active:Board,point:Point,preferred?:Actor|null) {
+  if (hit.stock) return purchaseDraft(hit,preferred);
   const {row,item,actor,token}=await live(hit);
   allow(row);
   if (token) {
@@ -379,7 +379,7 @@ export async function mapQuick(hit:QuickHit,active:Board,point:Point) {
   }
   if (item) {
     const spec=item.type==="spell" && family(item.system.contentId??"");
-    if (spec && (spec.mode==="monster" || spec.mode==="ally")) return openSummons(hit);
+    if (spec && (spec.mode==="monster" || spec.mode==="ally")) return openSummons(hit,preferred);
     throw deny();
   }
   const scene=active.scene,level=active.level?.id;
@@ -391,14 +391,14 @@ export async function mapQuick(hit:QuickHit,active:Board,point:Point) {
     throw deny();
   }
   if (actor.getFlag(scope,"formTemplate")) {
-    if (!designated()) return openSummons(hit);
+    if (!designated()) return openSummons(hit,preferred);
     const choice=await input(quickSay("地图部署草稿","Map deployment draft"),
       `<p>${esc(rowName(row))}</p><select name="placement">
         <option value="summon">${quickSay("召唤或变形申请","Summon or form request")}</option>
         <option value="encounter">${quickSay("普通遭遇布置（仅指定 GM）","Ordinary encounter (designated GM only)")}</option>
       </select>`);
     if (!choice) return;
-    if (choice.placement==="summon") return openSummons(hit);
+    if (choice.placement==="summon") return openSummons(hit,preferred);
     if (choice.placement!=="encounter" || game.scenes.active!==scene || board()?.scene!==scene) throw stale();
     allow((await live(hit)).row);
   }
@@ -436,13 +436,14 @@ export async function mapQuick(hit:QuickHit,active:Board,point:Point) {
   });
 }
 
-const dragRows=new Map<string,QuickHit>();
-export function beginQuickDrag(event:DragEvent,row:QuickHit) {
+// Keep the actor local to this gesture. A null selection must never become an implicit buyer or caster.
+const dragRows=new Map<string,{row:QuickHit;actor:QuickContext["actor"]}>();
+export function beginQuickDrag(event:DragEvent,row:QuickHit,actor?:Actor|null) {
   const data=event.dataTransfer;
   if (!data || row.unidentified || quickBlocked(row)) {event.preventDefault();return;}
   const key=foundry.utils.randomID();
   if (dragRows.size>=50) dragRows.delete(dragRows.keys().next().value!);
-  dragRows.set(key,row);
+  dragRows.set(key,{row,actor});
   const native=itemSet.has(row.type) && !row.stock &&
     (!row.parentId || owned(game.actors.get(row.parentId)));
   data.effectAllowed="copy";
@@ -461,10 +462,10 @@ export function initQuickDrops() {
   hooks.on("dropCanvasData",(canvas,data)=>{
     const key=data?.pf1Quick;
     if (typeof key!=="string") return;
-    const row=dragRows.get(key);
+    const drag=dragRows.get(key);
     dragRows.delete(key);
-    if (row && Number.isFinite(data.x) && Number.isFinite(data.y))
-      void mapQuick(row,canvas,{x:Math.round(data.x!),y:Math.round(data.y!)}).catch(report);
+    if (drag && Number.isFinite(data.x) && Number.isFinite(data.y))
+      void mapQuick(drag.row,canvas,{x:Math.round(data.x!),y:Math.round(data.y!)},drag.actor).catch(report);
     return false;
   });
   document.addEventListener("dragover",event=>{
@@ -482,13 +483,14 @@ export function initQuickDrops() {
       if (typeof data?.pf1Quick!=="string" || target && data.type!=="PF1RebornQuickResult") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const row=dragRows.get(data.pf1Quick);
+      const drag=dragRows.get(data.pf1Quick);
       dragRows.delete(data.pf1Quick);
-      if (!row) return;
+      if (!drag) return;
+      const {row,actor}=drag;
       if (canvas?.canvasCoordinatesFromClient) {
         const point=canvas.canvasCoordinatesFromClient({x:event.clientX,y:event.clientY});
         if (Number.isFinite(point.x) && Number.isFinite(point.y))
-          void mapQuick(row,canvas,{x:Math.round(point.x),y:Math.round(point.y)}).catch(report);
+          void mapQuick(row,canvas,{x:Math.round(point.x),y:Math.round(point.y)},actor).catch(report);
         return;
       }
       if (!target || card?.hasAttribute("data-reborn-restricted") || !dropTarget(target)) return;

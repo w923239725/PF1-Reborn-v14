@@ -4,6 +4,7 @@ import { lootControls } from "../quarter";
 import { initStyle } from "../sdk/style";
 import { say } from "../ux/settings";
 import { guardStoryDrafts } from "../ux/drafts";
+import { onEpochRollback } from "../ux/requests";
 import { buildActorViewModel, hasAccess, type Source } from "./actor";
 import { combatDefs } from "./combat";
 import { characterDefs } from "./definitions";
@@ -70,11 +71,17 @@ function redraw() {
     else views.delete(sheet);
   }
 }
+function redrawToken(token?:object) {
+  if (!token) return;
+  for (const [sheet,view] of views)
+    if (view.actor.isToken && view.actor.token===token && view.root.isConnected) draw(sheet,view);
+}
 export function initSheetBlueprints() {
   installWidgets([...characterDefs,...combatDefs,...inventoryDefs,...spellDefs]);
   initLayouts();
   initStyle();
   onLayoutChange(redraw);
+  onEpochRollback(redraw);
   Hooks.on("renderCreatureSheet",mount);
   Hooks.on("renderCoreActorSheet",mount);
   Hooks.on("closeCreatureSheet",sheet=>views.delete(sheet));
@@ -86,9 +93,9 @@ export function initSheetBlueprints() {
   Hooks.on("createCombat",redraw);
   Hooks.on("updateToken",(token,changes)=>{
     if ("hidden" in changes || "actorLink" in changes || "actorId" in changes) return redraw();
-    if ("delta" in changes) for (const [sheet,view] of views)
-      if (view.actor.token===token && view.root.isConnected) draw(sheet,view);
+    if ("delta" in changes || "-=delta" in changes) redrawToken(token);
   });
+  Hooks.on("updateActorDelta",delta=>redrawToken(delta?.parent));
   Hooks.on("updateActor",(_,changes)=>{
     // Foundry redraws a changed Actor itself. Changes to another Actor can
     // revoke disclosure of a bound follower, but not ordinary inventory edits.
