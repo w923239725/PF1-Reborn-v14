@@ -7,15 +7,15 @@ import { byId, liveSpells } from "../spells/catalog";
 import { esc, text, tr } from "../spells/display";
 import { classes, type Book, type SpellDefinition } from "../spells/schema";
 import { cn, type Actor } from "./actor";
-import { casting, deriveBooks, spellAllowanceMod, validateList } from "./daily";
-import type { Derived } from "./rules";
+import { casting, deriveBooks, validateList } from "./daily";
+import { mod, type Derived } from "./rules";
 
 type Ring = {book:Book; level:number; key:string; limit:number; known:string[]; locked:boolean};
 export type Learn = {key:string; spell:SpellDefinition};
 export const rawBooks = (actor?:Actor):Books => actor?.toObject().system.spellSlots ?? {};
 const say = (zh:string,en:string) => typeof game!=="undefined" && cn()?zh:en;
 const firstWizard = (before:Derived,after:Derived) => !before.levels.wizard && after.levels.wizard===1;
-const wizardLimit = (before:Derived,after:Derived) => firstWizard(before,after)?Math.max(0,3+spellAllowanceMod(after,"wizard")):2;
+const wizardLimit = (before:Derived,after:Derived) => firstWizard(before,after)?Math.max(0,3+mod(after.permanentInt)):2;
 const usesWizardAllowance = (row:Ring,first:boolean) => row.book==="wizard" && (!first || row.level!==0);
 const learns = (book:Book) => book==="wizard" || spontaneous(book);
 const binds = (spell:SpellDefinition,row:Ring) => spell.bindings.some(b=>b.book===row.book && b.level===row.level);

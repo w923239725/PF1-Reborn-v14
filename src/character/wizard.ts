@@ -129,7 +129,7 @@ function summary(b:Build,actor?:Actor) {
   const v = d.values;
   return [`${t(b.race)} · ${t(step.job)} ${d.levels[step.job]} · ${t("level")} ${d.level}`,
     abilities.map(k=>`${t(k)} ${d.score[k]}`).join(" · "),
-    `HP ${v.hp} · AC ${v.ac}/${v.touch}/${v.flat} · BAB ${v.bab} · CMB ${v.cmb} · CMD ${v.cmd}`,
+    `HP ${advancementMax(d,actor?drainedLevels(actor):0)} · AC ${v.ac}/${v.touch}/${v.flat} · BAB ${v.bab} · CMB ${v.cmb} · CMD ${v.cmd}`,
     `${t("fort")} ${v.fort} · ${t("ref")} ${v.ref} · ${t("will")} ${v.will}`,
     [...d.taken,...d.features].map(growthLabel).join(" · "),step.exception?.reason ?? ""].join("\n");
 }

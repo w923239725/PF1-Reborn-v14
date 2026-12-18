@@ -180,12 +180,21 @@ export async function settlePartyReceipt(m:LabMessage) {
     const {invitation,result}=approvableReceipt(m);
     // Persist the claim on the GM-authored invitation, not on the player's receipt.
     const doc:MutableMessage=invitation;
-    if (!doc.update || !await doc.update({[`flags.${scope}.${claimFlag}`]:m.id}) ||
-        doc.getFlag(scope,claimFlag)!==m.id) throw new LabError("Uncertain");
-    const {invitation:live,gm,owner,result:current}=readReceipt(m);
-    if (live!==doc || live.getFlag(scope,claimFlag)!==m.id || JSON.stringify(current)!==JSON.stringify(result) ||
-        firstReceipt(live,gm,owner)!==m)
-      throw new LabError("Conflict");
+    if (!doc.update) throw new LabError("Uncertain");
+    try {
+      if (!await doc.update({[`flags.${scope}.${claimFlag}`]:m.id}) ||
+          doc.getFlag(scope,claimFlag)!==m.id) throw new LabError("Uncertain");
+      const {invitation:live,gm,owner,result:current}=readReceipt(m);
+      if (live!==doc || JSON.stringify(current)!==JSON.stringify(result) || firstReceipt(live,gm,owner)!==m)
+        throw new LabError("Conflict");
+    } catch (error) {
+      // Only a pre-publication failure is retryable. Never unlock a possibly delivered result.
+      if (game.messages.get(doc.id)===doc && doc.author===game.user && doc.getFlag(scope,claimFlag)===m.id) {
+        if (!await doc.update({[`flags.${scope}.-=${claimFlag}`]:null}) ||
+            doc.getFlag(scope,claimFlag)!=null) throw new LabError("Uncertain");
+      }
+      throw error;
+    }
     const {title,name,face,bonus,dc,save}=result,total=face+bonus;
     const line=`${title} · ${name} · ${total}`;
     const body=partyChatText(`${say("玩家自投","Player-rolled")} · ${line}`);

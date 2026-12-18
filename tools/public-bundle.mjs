@@ -39,8 +39,8 @@ function checkReferences(source, file, name, files) {
       } catch (cause) {
         throw Error(`${name}: invalid relative module reference ${JSON.stringify(specifier)}`, { cause });
       }
-      if (!files.has(path)) {
-        throw Error(`${name}: relative module reference ${JSON.stringify(specifier)} does not point to a file in the package`);
+      if (!files.has(path) || !/\.m?js$/.test(path)) {
+        throw Error(`${name}: relative module reference ${JSON.stringify(specifier)} must point to a .js or .mjs file in the package`);
       }
     }
     ts.forEachChild(node, visit);

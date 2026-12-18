@@ -211,17 +211,18 @@ function book(panel:HTMLElement,actor:Actor) {
   const field = node(panel,"label",text("法术书 · 剩余 / 容量","Spellbook · Remaining / capacity"));
   const pick = node(field,"select");
   pick.dataset.dashboardCircle = "";
-  rows.forEach(([key,s],index)=>{
+  rows.forEach(([key,s])=>{
     const [book,level] = key.split("-");
     const atWill = isBook(book) && spontaneous(book)?!s.known || s.known.length>0:!!(s.prepared.length || s.special);
     const spentSpecial=restrictedUsed(s);
     const left = level==="0" ? (s.capacity>0 && atWill ? "∞" : "0") : Math.max(0,s.capacity-s.spent.length+Number(spentSpecial));
     const special=s.special?` · ${text("专用","Restricted")} ${Number(!spentSpecial)}/1`:"";
-    node(pick,"option",`${tr(book)} ${level} · ${left} / ${s.capacity}${special}`).value = String(index);
+    node(pick,"option",`${tr(book)} ${level} · ${left} / ${s.capacity}${special}`).value = key;
   });
+  pick.value=rows[0][0];
   const content = node(panel,"div");
   function draw() {
-    const selected = rows[Number(pick.value)];
+    const selected = rows.find(([key])=>key===pick.value);
     content.replaceChildren();
     if (!selected) return;
     const [,s] = selected;

@@ -1,7 +1,7 @@
 import { afterEach, it, expect, vi } from "vitest";
 import { character, protectedPath } from "../src/character/actor";
 import { casting, dailyReset, recoveryMax } from "../src/character/daily";
-import { plan as planTime } from "../src/time/panel";
+import { advance as advanceTime, plan as planTime } from "../src/time/panel";
 import { applyTreatment, day, due, initialSurvival, recover, restore, snapshot, state, zeros } from "../src/depth/rules";
 import { callParty, camp, campPlan, party, undoCamp } from "../src/depth/party";
 import { dueLabels, treat, undoDepth, view } from "../src/depth/service";
@@ -869,6 +869,49 @@ it("camps for eight hours, expires timers, refreshes daily resources and restore
   expect(a.getFlag(scope,"classUsage")).toBeUndefined();expect(()=>campPlan(choice)).toThrow("Blocked");
   await undoCamp();expect(game.time.worldTime).toBe(100);expect([a.system,b.system]).toEqual(before);
   expect(a.getFlag(scope,"classUsage")).toEqual({daily:[{day:null}]});
+});
+it.each([[1,"Dead"],[7,"Dying"]])("stops rest before the last overlapping CON timer causes %s HP to collapse",async(hp,label)=>{
+  const {a,choice}=fixture();
+  a.system.build.scores.con=8;a.system.hp.value=hp;
+  a.system.timed.entries=[150,160].map((end,i)=>({id:id(90+i),key:"bears-endurance",kind:"spell",level:5,end,conHP:true}));
+  expect(restRisk(a,159)).toBeUndefined();
+  expect.soft(restRisk(a,160)).toEqual({at:160,reason:label});
+  expect.soft(()=>campPlan(choice)).toThrow("Blocked");
+  for(const effects of [false,true])
+    await expect.soft(planTime(100,28900,{rest:[a.id],effects,summons:false,craft:false})).rejects.toThrow("Blocked");
+  expect(a.update).not.toHaveBeenCalled();expect(game.time.worldTime).toBe(100);
+});
+it.each(["nonlethal","helpless","expiring strength"])("checks actual Diehard eligibility after CON expiry: %s",async reason=>{
+  const {a,choice}=fixture();
+  a.system.hp.value=7;
+  a.system.survival.diehard=true;
+  a.system.timed.entries=[{id:id(91),key:"bears-endurance",kind:"spell",level:5,end:160,conHP:10}];
+  expect(restRisk(a,160)).toBeUndefined();
+  if(reason==="nonlethal")a.system.nonlethal=1;
+  else a.system.abilityDamage.str=14;
+  if(reason==="expiring strength"){
+    a.system.timed.entries.push({id:id(92),key:"bulls-strength",kind:"spell",level:5,end:160});
+    expect(healthState(a)).toBe("well");
+  }
+  expect(restRisk(a,160)).toEqual({at:160,reason:reason==="nonlethal"?"Unconscious":"Dying"});
+  expect(()=>campPlan(choice)).toThrow("Blocked");
+  await expect(planTime(100,28900,{rest:[a.id],effects:true,summons:false,craft:false})).rejects.toThrow("Blocked");
+  expect(a.update).not.toHaveBeenCalled();
+});
+it("resolves expiry before calculating the recovery ceiling in camp and clock, including old cap-only timers",async()=>{
+  const {a,choice}=fixture();
+  vi.stubGlobal("localStorage",{getItem:()=>null,setItem:vi.fn()});
+  game.world={id:"clock"};
+  a.system.hp.value=33;
+  a.system.timed.entries=[{id:id(93),key:"bears-endurance",kind:"spell",level:5,end:120}];
+  const initial=copy(a.system);
+  await camp({...choice,ids:[a.id],care:false});
+  expect(a.system.hp.value).toBe(35);
+  await undoCamp();expect(a.system).toEqual(initial);
+  const plan=await planTime(100,28900,{rest:[a.id],effects:true,summons:false,craft:false});
+  expect(plan.rests[0].hp).toBe(35);
+  await advanceTime(plan);
+  expect(a.system.hp.value).toBe(35);expect(a.system.timed.entries).toEqual([]);
 });
 it("removes CON HP once for resting and non-resting members, and restores both with camp undo",async()=>{
   const {a,b,choice}=fixture();

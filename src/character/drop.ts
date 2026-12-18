@@ -431,8 +431,9 @@ export function initDrops() {
       if (busy.has(a.uuid)) return;
       const bookZone=(event.target as Element|null)?.closest?.("[data-dashboard-panel=spell],[data-quick-book]");
       const circle=bookZone?.querySelector<HTMLSelectElement>("[data-dashboard-circle]")?.selectedOptions[0];
-      const [book,level]=circle?.value?Object.keys(a.system.spellSlots).sort((x,y)=>x.localeCompare(y))[Number(circle.value)]?.split("-")??[]:[];
-      if (circle && (!isBook(book) || !/^[0-9]$/.test(level??""))) {
+      const [book,level]=circle?.value.split("-")??[];
+      if (circle && (!isBook(book) || !/^[0-9]$/.test(level??"") || circle.value!==slotKey(book,Number(level)) ||
+          !Object.hasOwn(a.system.spellSlots,circle.value))) {
         ui.notifications.info(noBookNotice(true));
         return;
       }

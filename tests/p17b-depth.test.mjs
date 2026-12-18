@@ -202,6 +202,29 @@ it("does not publish if an earlier valid receipt becomes visible during the GM's
 
   await expect(settlePartyReceipt(current)).rejects.toThrow("Conflict");
   expect(create.mock.calls.every(([data])=>data.whisper.length)).toBe(true);
+  expect(invitation.getFlag(scope,"partySelfClaim")).toBeUndefined();
+  await settlePartyReceipt(earlier);
+  expect(invitation.getFlag(scope,"partySelfClaim")).toBe(earlier.id);
+  await expect(settlePartyReceipt(current)).rejects.toThrow("Duplicate");
+  expect(create.mock.calls.filter(([data])=>!data.whisper.length)).toHaveLength(1);
+});
+
+it.each([false,true])("releases only our unpublished claim after a bonus change (replaced: %s)",async replaced=>{
+  const {a,gm,owner,create}=fixture();
+  await inviteParty([a.id],"fort",null);
+  const [invitation]=game.messages.values();
+  game.user=owner;const m=await rollPartyInvite(invitation);game.user=gm;
+  const update=invitation.update.getMockImplementation();
+  invitation.update.mockImplementationOnce(async patch=>{
+    const doc=await update.call(invitation,patch);
+    a.system.battle.fort++;
+    if(replaced)invitation.flags[scope].partySelfClaim=id(999);
+    return doc;
+  });
+  await expect(settlePartyReceipt(m)).rejects.toThrow(replaced?"Uncertain":"Conflict");
+  expect(create.mock.calls.every(([data])=>data.whisper.length)).toBe(true);
+  expect(invitation.getFlag(scope,"partySelfClaim")).toBe(replaced?id(999):undefined);
+  if(!replaced)await settlePartyReceipt(m);
 });
 
 it("revalidates roster, visibility, ownership, the reply document and the underlying d20 on GM approval",async()=>{

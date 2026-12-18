@@ -153,14 +153,17 @@ it("names an old manual attack scheme as escaped text during strength-increase r
 });
 
 it.each([[1,7,14,20],[4,1,5,5]])("levels up and reverts with %i active combat negative levels",async(count,hp,expected,max)=>{
-  const {actor,input,refreshMax}=fixture(build(step("fighter",10),step("fighter",6)));
+  const {actor,input,confirm,refreshMax}=fixture(build(step("fighter",10),step("fighter",6)));
   replaceCombatSizes(new Map(),new Map([[actor.uuid,count]]));
   actor.system.hp.value=hp;refreshMax();
+  const initialMax=actor.system.hp.max;
   input.mockResolvedValueOnce({job:"fighter"}).mockResolvedValueOnce({die:6});
   await wizard(actor);
   expect(actor.system.hp.value).toBe(expected);
   expect(actor.system.hp.max).toBe(max);
+  expect.soft(confirm.mock.calls[0][0].content).toContain(`HP ${max} · AC`);
   await revert(actor);
+  expect(confirm.mock.calls.at(-1)[0].content).toContain(`HP ${initialMax} · AC`);
   expect(actor.system.hp.value).toBe(hp);
   expect(actor.system.build.steps).toHaveLength(2);
 });

@@ -3,7 +3,7 @@ import { initDrops } from "../src/character/drop";
 import { planBooks } from "../src/character/growth-spells";
 import { derive } from "../src/character/rules";
 import { catalogById } from "../src/content/catalog";
-import { acquireQuick, nativeRow } from "../src/content/quick-actions";
+import { acquireQuick, currentQuickBook, nativeRow } from "../src/content/quick-actions";
 import { emptyPolicy } from "../src/governance/policy";
 import { registerContentPack } from "../src/governance/registry";
 import { byId, liveSpells } from "../src/spells/catalog";
@@ -74,7 +74,7 @@ it("routes divine one-click and spell-zone drops to daily setup and refuses a st
   vi.stubGlobal("Hooks",{on:(_,callback)=>{render=callback;}});
   initDrops();
   const html=new EventTarget(),card={hasAttribute:()=>false};
-  const circle={value:"0"},zone={querySelector:()=>({selectedOptions:[circle]})};
+  const circle={value:"cleric-1"},zone={querySelector:()=>({selectedOptions:[circle]})};
   html.contains=node=>node===card;
   render({actor},html);
   const drag=async item=>{
@@ -90,12 +90,26 @@ it("routes divine one-click and spell-zone drops to daily setup and refuses a st
   await drag(item);
   expect(info).toHaveBeenCalledTimes(2);
   expect(info).toHaveBeenLastCalledWith(expect.stringContaining("daily spell setup"));
-  circle.value="99";
+  actor.system.spellSlots={"wizard-1":{known:[],prepared:[],spent:[]},...actor.system.spellSlots};
+  circle.value="wizard-1";
+  await drag(spell("shield"));
+  expect(actor.update).toHaveBeenCalledExactlyOnceWith({"system.spellSlots.wizard-1.known":["shield"]});
+  actor.update.mockClear();
+  delete actor.system.spellSlots["wizard-1"];
   await drag(spell("shield"));
   expect(info).toHaveBeenLastCalledWith(expect.stringContaining("No eligible class spellbook"));
   expect(actor.update).not.toHaveBeenCalled();
   expect(actor.createEmbeddedDocuments).not.toHaveBeenCalled();
   expect(actor.system.spellSlots["cleric-1"].prepared).toEqual(["bless"]);
+});
+
+it("keeps the selected spellbook when another class adds an earlier circle",()=>{
+  const {actor}=fixture(["wizard","cleric"]);
+  actor.system.spellSlots={"wizard-1":{known:["shield"],prepared:[],spent:[]}};
+  actor.sheet={element:{querySelector:()=>({value:"wizard-1"})}};
+  expect(currentQuickBook(actor)).toBe("wizard");
+  actor.system.spellSlots["cleric-0"]={known:[],prepared:[],spent:[]};
+  expect(currentQuickBook(actor)).toBe("wizard");
 });
 
 it("first wizard level grants allowed core cantrips only and caps first-circle choices at 3 + INT modifier",()=>{
@@ -124,12 +138,12 @@ it("first wizard level grants allowed core cantrips only and caps first-circle c
   } finally {remove();}
 });
 
-it.each([[{boosts:{int:4}},12,4],[{abilityDamage:{int:4}},14,5]])(
+it.each([[{boosts:{int:4}},12,4],[{abilityDamage:{int:4}},14,5],[{abilityDrain:{int:4}},16,6]])(
   "does not let temporary INT effects %o change the first wizard spell budget",(effect,int,cap)=>{
     fixture();
     const before=derive(build(["fighter"],int)),after=derive(build(["fighter","wizard"],int),{
       wallet:{pp:0,gp:0,sp:0,cp:0},gear:[],...effect});
-    const picks=known("wizard-1","magic-missile","shield","mage-armor","grease","sleep","color-spray");
+    const picks=known("wizard-1","magic-missile","shield","mage-armor","grease","sleep","color-spray","burning-hands");
     expect(planBooks(before,after,{},picks.slice(0,cap)).book["wizard-1"].known).toHaveLength(cap);
     expect(()=>planBooks(before,after,{},picks.slice(0,cap+1))).toThrow(/scribing/);
   });

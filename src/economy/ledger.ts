@@ -41,7 +41,7 @@ export type Step = {actor:string} & (
   {kind:"wallet";before:Wallet;after:Wallet} |
   {kind:"packing";before:string|null;after:string} |
   {kind:"packDrops";before:string|null;after:string} |
-  {kind:"timed";before:[];after:Timed[];stableHP?:number} |
+  {kind:"timed";before:[];after:Timed[];stableHP?:number;stableRevision?:number|null} |
   {kind:"stock";key:string;before:number;after:number} |
   {kind:"item";id:string;before:Goods|null;after:Goods|null} |
   {kind:"spell";key:string;before:Slot["spent"];after:Slot["spent"]}
@@ -450,9 +450,10 @@ async function apply(e:Entry,index:number,reverse:boolean) {
     const ids=new Set(s.after.map(t=>t.id));
     const entries=reverse?current.filter(t=>!ids.has(t.id)):current.concat(s.after);
     if (entries.length>100) throw fail();
-    const update=timerUpdate(actor,entries,reverse?s.stableHP:undefined);
+    const update=timerUpdate(actor,entries,reverse && actor._stats?.modifiedTime===s.stableRevision?s.stableHP:undefined);
     saved=await actor.update({...mark,...update.patch});
     if (!update.verified(actor)) throw new LabError("Uncertain");
+    if (!reverse && s.stableHP!==undefined && actor._stats) s.stableRevision=actor._stats.modifiedTime;
   }
   else if (s.kind==="stock") {
     const path=`flags.${scope}.virtualSold.${s.key}`,value=reverse?s.before:s.after;
@@ -840,7 +841,7 @@ export async function commitInTurn(domain:Domain,request:string|undefined,build:
     }
     for (const s of e.steps) {
       verify(s,false);
-      if (s.kind==="timed" && s.after.some(t=>t.conHP)) {
+      if (s.kind==="timed" && s.after.some(t=>t.conHP!==undefined)) {
         const {hp,survival}=account(s.actor).system;
         if (hp.value<0 && survival.stable) s.stableHP=hp.value;
       }

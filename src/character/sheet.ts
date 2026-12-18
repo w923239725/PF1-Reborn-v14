@@ -115,9 +115,9 @@ export function savedDaily(a:Actor) {
   return {extensions:raw.extensions as typeof a.system.extensions,
     slots:(raw.spellSlots??{}) as typeof a.system.spellSlots};
 }
-export function restPatch(a:Actor,time:number,hp:number) {
+export function restPatch(a:Actor,time:number,hp:number,projected?:ReturnType<typeof restVitals>) {
   const patch:Record<string,unknown> = {"system.lastRest":time,"system.hp.value":hp,[`flags.${scope}.-=classUsage`]:null};
-  if (a.system.survival) Object.assign(patch,vitalPatch(restVitals(a,hp)));
+  if (a.system.survival) Object.assign(patch,vitalPatch(projected??restVitals(a,hp)));
   const {extensions,slots}=savedDaily(a);
   for (const [key,pool] of Object.entries(extensions.pools)) {
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(key) || key in Object.prototype) throw new LabError("Invalid");

@@ -33,6 +33,7 @@ declare namespace foundry {
   }
   namespace documents {
     class Actor {
+      readonly _stats?:{modifiedTime:number|null};
       ownership?:{default?:number};
       delete():Promise<unknown>;
       clone(patch:Record<string,unknown>,options:{keepId:boolean}):Actor;

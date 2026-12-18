@@ -3,7 +3,7 @@ import { scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
 import { timers } from "../time/effects";
 import { snapshot, vitalPatch, type Vitals } from "./rules";
-import { restVitals, syncTimerCon } from "./health";
+import { restAfterExpiry } from "./health";
 
 function daily(a:Actor) {
   const raw=a.toObject().system;
@@ -14,14 +14,13 @@ export type Care={vitals:Vitals;daily?:ReturnType<typeof daily>};
 export function image(a:Actor,rest:boolean):Care {
   return {vitals:snapshot(a),...(rest && {daily:daily(a)})};
 }
-export function restedImage(a:Actor,before:Care,end:number,hp:number,care:boolean) {
+export function restedImage(a:Actor,before:Care,end:number,care:boolean) {
   const copy=structuredClone(before),resources=copy.daily;
   if (!resources) throw new LabError("Invalid");
-  copy.vitals=restVitals(a,hp,care);
   resources.last=end;
   resources.usage=null;
   resources.timed=resources.timed.filter(t=>t.end>end);
-  syncTimerCon(a,copy.vitals,resources.timed);
+  copy.vitals=restAfterExpiry(a,resources.timed,care).after;
   for (const slot of Object.values(resources.slots)) if (slot.spent?.length) slot.spent=[];
   for (const pool of Object.values(resources.pools)) if (pool.refresh==="rest") pool.spent=0;
   return copy;

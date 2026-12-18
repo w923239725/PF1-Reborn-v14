@@ -14,7 +14,8 @@ function fixture(options={}) {
   const gm={id:"gm",isGM:true,role:4},player={id:"player",isGM:false,role:1};
   vi.stubGlobal("CONST",{USER_ROLES:{GAMEMASTER:4}});
   vi.stubGlobal("game",{
-    ready:true,user:gm,actors:collection([]),items:[],packs:collection([]),scenes:collection([]),combats:[],
+    ready:true,user:gm,users:new Map([[gm.id,gm],[player.id,player]]),
+    actors:collection([]),items:[],packs:collection([]),scenes:collection([]),combats:[],
     i18n:{lang:"en",localize:key=>key},settings:{get:(_,key)=>key==="labGM"?gm.id:undefined},
     ...options
   });
@@ -29,6 +30,15 @@ const item=(system={},extra={})=>{
   return {id,uuid:`Item.${id}`,name:"Hidden Flames",type:"gear",visible:true,parent:null,
     system:{summary:"Private lore",...system},testUserPermission:()=>true,getFlag:()=>undefined,...extra};
 };
+const npcRow=(_id,name,extra={})=>({_id,type:"npc",name,...extra});
+const actorPack=(collection,rows,overrides={})=>({
+  collection,documentName:"Actor",visible:true,ownership:{PLAYER:"OBSERVER"},
+  testUserPermission:()=>true,getIndex:async()=>rows,getDocument:vi.fn(async id=>({
+    id,uuid:`Compendium.${collection}.Actor.${id}`,type:"npc",name:rows.find(row=>row._id===id).name,
+    visible:true,testUserPermission:()=>true,prototypeToken:{hidden:false},items:[],system:{secret:false},
+    ...overrides[id]
+  }))
+});
 
 it.each(["火球术 (Fireball)","火球术（fireball）","ＦＩＲＥＢＡＬＬ 火球术","火球术 Fireball"])(
   "matches %s through the actual catalog with a single bilingual label",async query=>{
@@ -147,19 +157,66 @@ it("keeps hazard authority separate from visible loot and finds a late NPC witho
   expect(await searchCatalog("",{type:"hazard",source:"world"})).toMatchObject([{name:"Clockwork trap"}]);
 });
 
-it("does not stop hydrating matching pack actors before a late exact match",async()=>{
-  const partials=Array.from({length:8},(_,i)=>({_id:`partial${i}`,type:"npc",name:`Spotted Moth ${i}`}));
-  const rows=[...partials,{_id:"unrelated",type:"npc",name:"Butterfly"},{_id:"exact",type:"npc",name:"Moth"}];
-  const pack={collection:"world.bestiary",documentName:"Actor",visible:true,testUserPermission:()=>true,
-    getIndex:async()=>rows,getDocument:vi.fn(async id=>({
-      id,uuid:`Compendium.world.bestiary.Actor.${id}`,type:"npc",name:rows.find(row=>row._id===id).name,
-      visible:true,testUserPermission:()=>true,prototypeToken:{hidden:false},items:[],system:{secret:false}
-    }))};
+it("hydrates only the ranked page when one letter matches all 173 Actor rows",async()=>{
+  const rows=Array.from({length:173},(_,i)=>npcRow(`moth${i}`,`Moth ${i}`));
+  const pack=actorPack("world.bestiary",rows);
+  fixture({packs:collection([pack])});
+  const hits=await searchCatalog("m",{limit:5},{labels:true,rankNames:true});
+  expect(hits.map(h=>h.id)).toEqual(rows.slice(0,5).map(r=>r._id));
+  expect(pack.getDocument).toHaveBeenCalledTimes(5);
+});
+
+it("counts only confirmed matches toward the ranked page when CR is not in the index",async()=>{
+  const rows=Array.from({length:25},(_,i)=>npcRow(`dragon${i}`,`Dragon ${i}`));
+  const details=Object.fromEntries(rows.map((r,i)=>[r._id,{system:{creature:{challengeRating:i<12?1:10}}}]));
+  const pack=actorPack("world.dragons",rows,details);
+  fixture({packs:collection([pack])});
+  const hits=await searchCatalog("Dragon",{type:"npc",challengeRating:10,limit:5},{rankNames:true});
+  expect(hits.map(h=>h.id)).toEqual(rows.slice(12,17).map(r=>r._id));
+  expect(pack.getDocument).toHaveBeenCalledTimes(17);
+});
+
+it.each(["Moth","飞蛾","飞蛾（Moth）","Moth 飞蛾"])(
+  "hydrates a late exact Actor match for %s before earlier prefixes and substrings",async query=>{
+    const partials=Array.from({length:8},(_,i)=>npcRow(`partial${i}`,`Spotted Moth ${i}`));
+    const early=actorPack("world.early",[...partials,npcRow("prefix","Moth swarm")]);
+    const late=actorPack("world.late",[
+      ...partials.map(row=>npcRow(`${row._id}-late`,row.name)),npcRow("unrelated","Butterfly"),npcRow("exact","Moth")
+    ]);
+    const cn=Object.fromEntries([
+      ...partials.map((row,i)=>[`actor:world.early:${row._id}`,{name:`斑点飞蛾 ${i}`}]),
+      ...partials.map((row,i)=>[`actor:world.late:${row._id}-late`,{name:`斑点飞蛾 ${i}`}]),
+      ["actor:world.early:prefix",{name:"飞蛾群"}],["actor:world.late:exact",{name:"飞蛾",displayName:"飞蛾・档案"}]
+    ]);
+    const {player}=fixture({packs:collection([early,late]),
+      settings:{get:(_,key)=>key==="locales"?{cn}:undefined}});
+    game.user=player;
+    const hits=await searchCatalog(query,{limit:5},{labels:true,rankNames:true});
+    expect(hits.map(h=>h.id)).toEqual(["exact","prefix",...partials.slice(0,3).map(r=>r._id)]);
+    expect(late.getDocument).toHaveBeenCalledExactlyOnceWith("exact");
+    expect(early.getDocument.mock.calls.flat()).toEqual(["prefix",...partials.slice(0,3).map(r=>r._id)]);
+    expect(late.getDocument.mock.invocationCallOrder[0]).toBeLessThan(early.getDocument.mock.invocationCallOrder[0]);
+  });
+
+it("rechecks Actor documents, fills filtered slots, and bounds reads even when no document is public",async()=>{
+  const rows=[npcRow("index-secret","Moth",{system:{secret:true}}),npcRow("hidden","Moth"),npcRow("stale","Moth"),
+    ...Array.from({length:30},(_,i)=>npcRow(`visible${i}`,`Moth ${i}`))];
+  const pack=actorPack("world.bestiary",rows,{hidden:{prototypeToken:{hidden:true}},stale:{name:"Butterfly"}});
   const {player}=fixture({packs:collection([pack])});
   game.user=player;
-  const hits=await searchCatalog("Moth",{limit:5},{labels:true,rankNames:true});
-  expect(hits.map(h=>h.id)).toEqual(["exact",...partials.slice(0,4).map(r=>r._id)]);
-  expect(pack.getDocument).not.toHaveBeenCalledWith("unrelated");
+  const filters={limit:5},options={labels:true,rankNames:true};
+  const hits=await searchCatalog("Moth",filters,options);
+  const visible=rows.slice(3,8).map(r=>r._id);
+  expect(hits.map(h=>h.id)).toEqual(visible);
+  expect(pack.getDocument.mock.calls.flat()).toEqual(["hidden","stale",...visible]);
+
+  pack.getDocument.mockClear();
+  pack.getDocument.mockImplementation(async id=>({
+    id,type:"npc",name:"Moth",visible:true,testUserPermission:()=>false,prototypeToken:{hidden:false},
+    items:[],system:{secret:false}
+  }));
+  expect(await searchCatalog("Moth",filters,options)).toEqual([]);
+  expect(pack.getDocument.mock.calls.length).toBeLessThanOrEqual(filters.limit+5);
 });
 
 it("encodes a shelf entry or actor as a routing-only drag, not a copyable native Item",()=>{

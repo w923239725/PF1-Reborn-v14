@@ -715,6 +715,7 @@ it("creates hero detail and high-volume item and spellbook rows only on demand",
   await v.toggle("gear",false);
   expect(gear.querySelector("[data-dashboard-item]")).toBeNull();
   const spell=await v.toggle("spell");
+  expect(spell.querySelector("[data-dashboard-circle]").children[0].value).toBe("wizard-1");
   expect(spell.querySelectorAll("li")).toHaveLength(40);
   expect(spell.querySelectorAll("[data-dashboard-item]")).toHaveLength(20);
   expect((await v.toggle("feat")).querySelectorAll("[data-dashboard-item]")).toHaveLength(20);

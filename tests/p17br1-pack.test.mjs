@@ -63,12 +63,15 @@ it.each([
   ['const lazy = () => import("./missing.js");', "./missing.js"],
   ['const lazy = () => import(`./missing.js`);', "./missing.js"],
   ['import "./directory";', "./directory"],
+  ['import "./data.json";', "./data.json"],
+  ['export * from "./data.json?file=ok.mjs";', "./data.json?file=ok.mjs"],
   ['export * from "../../outside.js";', "../../outside.js"]
 ])("rejects a non-file or out-of-package reference: %s", async (source, reference) => {
   const outcome = bundle({
     "main.mjs": "export {};",
     "chunks/orphan.js": source,
     "chunks/directory/index.js": "export {};",
+    "chunks/data.json": "{}",
     "../outside.js": "export {};"
   });
   await expect(outcome).rejects.toThrow(join("chunks", "orphan.js"));

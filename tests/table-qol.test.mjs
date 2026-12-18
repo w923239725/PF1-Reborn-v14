@@ -603,6 +603,54 @@ it("uses the net increase above a worn belt and preserves the negative-level ded
   await cast();expect(state()).toEqual([20,35,2,4]);
   await undoRoutine();expect(state()).toEqual([15,30,2,4]);
 });
+it.each([true,false])("returns only the HP actually granted when belt wear flips (worn at cast: %s)",async worn=>{
+  const {ally,cast,state,expire}=bearBuff();
+  const [belt]=await ally.createEmbeddedDocuments("Item",[{name:"Belt",type:"gear",system:{
+    contentId:"magic-belt-of-mighty-constitution-4",carried:true,equipped:worn}}]);
+  await cast();expect(state()).toEqual([worn?15:25,40,2,4]);
+  belt.system.equipped=!worn;
+  await expire();expect(state()).toEqual([15,worn?30:40,2,4]);
+});
+it.each([true,false])("preserves wounds on undo across a GM maximum change (fixed at cast: %s)",async fixed=>{
+  const {ally,cast,state}=bearBuff();
+  const ruling={values:{hp:32}};
+  ally.system.rulings=fixed?ruling:null;
+  await cast();ally.system.hp.value-=3;
+  ally.system.rulings=fixed?null:ruling;
+  await undoRoutine();expect(state()).toEqual([12,fixed?30:32,2,4]);
+});
+it.each([true,false])("keeps a shared credit when the initial timer expires before its replacement (belt: %s)",async worn=>{
+  const {ally,caster,cast,state}=bearBuff();
+  const [belt]=await ally.createEmbeddedDocuments("Item",[{name:"Belt",type:"gear",system:{
+    contentId:"magic-belt-of-mighty-constitution-4",carried:true,equipped:worn}}]);
+  caster.system.spellSlots["wizard-2"].prepared.push("bears-endurance");
+  caster.system.spellSlots["wizard-2"].capacity=2;
+  await cast();belt.system.equipped=!worn;
+  game.time.worldTime=150;await cast();
+  await advance(await plan(150,400,{rest:[],effects:true,summons:false,craft:false}));
+  expect(ally.system.timed.entries).toHaveLength(1);
+  expect(state()[0]).toBe(worn?15:25);
+  await undoRoutine();
+  expect(state()).toEqual([15,worn?30:40,2,4]);
+});
+it("keeps a negative stable recipient stable through a partial CON gain and expiry",async()=>{
+  const {ally,cast,expire}=bearBuff();
+  ally.system.build.steps.length=2;
+  ally.system.hp.value=-7;ally.system.survival.stable=true;
+  await cast();expect(ally.system.hp.value).toBe(-3);
+  await expire();expect(ally.system.hp.value).toBe(-7);
+  expect(ally.system.survival.stable).toBe(true);
+});
+it("does not infer immediate stable undo from HP alone after intervening edits",async()=>{
+  const {ally,cast}=bearBuff();
+  ally._stats={modifiedTime:1};
+  ally.system.hp.value=-3;ally.system.survival.stable=true;
+  await cast();expect(ally.system.hp.value).toBe(7);
+  ally.system.hp.value-=2;ally._stats.modifiedTime++;
+  ally.system.hp.value+=2;ally._stats.modifiedTime++;
+  await undoRoutine();expect(ally.system.hp.value).toBe(-3);
+  expect(ally.system.survival.stable).toBe(false);
+});
 it("credits animal HD rather than master level and removes only the gain on undo",async()=>{
   const {caster,ally,actor,values}=fixture();
   ally.hasPlayerOwner=true;ally.system.venue="none";

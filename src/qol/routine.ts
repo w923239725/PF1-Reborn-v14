@@ -4,7 +4,7 @@ import { casting } from "../character/daily";
 import { stature } from "../character/stature";
 import { wornBonuses } from "../content/crb2/gear";
 import { occupied } from "../core/followers";
-import { healthState } from "../depth/health";
+import { healthState, linkConHP } from "../depth/health";
 import { passiveConditions } from "../spells/effects";
 import { canCastInForm } from "../forms/catalog";
 import { checkGM, currentRequest, scope, writer, writerEpoch } from "../lab/authority";
@@ -19,7 +19,7 @@ import { attends, pc as partyPC } from "../quarter/state";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { device } from "../spells/consumable";
 import { button, confirm, esc, text } from "../spells/display";
-import { durationSeconds, linkConHP, routineManualTarget, timedSpells, timers, timerAbilityBonus, timerBonuses, type Timed } from "../time/effects";
+import { durationSeconds, routineManualTarget, timedSpells, timers, timerAbilityBonus, timerBonuses, type Timed } from "../time/effects";
 import { actorLabels, routine, type Cast, type Choice, type Roster, type Routine } from "./routine-model";
 import { z } from "zod";
 
@@ -215,7 +215,7 @@ function routinePlan(input:Routine,user:LabUser) {
       facts.push([allowed.proof,live,bonuses]);
       if (!targetReads.has(targetId)) targetReads.set(targetId,{proof:digest([allowed.proof,live]),spells:new Set()});
       targetReads.get(targetId)!.spells.add(spell.id);
-      step.after.push(linkConHP(timer,prior));effects.set(targetId,step);
+      step.after.push(linkConHP(to,timer,prior));effects.set(targetId,step);
       const cost=item?`${entry.source} · ${item.name} −1`:`${entry.book} ${level} · ${level?"−1":say("戏法","Cantrip")}`;
       lines.push(`${names.get(a.id)??a.name} → ${names.get(to.id)} · ${text(spell).name} ${entry.energy??""} · ${cost} · CL ${cl} · ${duration}s`+
         (routineManualTarget(spell.id)?say(" · 仅计时，效果由 GM 裁定"," · Timer only; GM adjudication"):"")+

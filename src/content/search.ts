@@ -36,6 +36,9 @@ export type CatalogHit=Partial<Status> & Partial<Omit<ReturnType<typeof gearFact
   creatureType?:string;hasSpells?:boolean;bindings?:{book:string;level:number}[];
   label?:string;parentId?:string;parentName?:string;stock?:boolean;unidentified?:boolean};
 type Options={signal?:AbortSignal;uuid?:string;inventory?:boolean;stockOnly?:boolean;labels?:boolean;ranked?:boolean;rankNames?:boolean};
+type IndexRow=Awaited<ReturnType<LabPack["getIndex"]>> extends Iterable<infer Row>?Row:never;
+type NameRank=0|1|2;
+type NameBuckets<T>=[T[],T[],T[]];
 function monster(a:foundry.documents.Actor) {
   const s=a.system,meta=creatureTags(a);
   if (a.type==="loot" || a.type==="hazard") return {...sourceOf(meta),challengeRating:meta.challengeRating};
@@ -46,6 +49,7 @@ function monster(a:foundry.documents.Actor) {
 }
 const readable=(pack:LabPack)=>pack.visible && pack.testUserPermission(game.user,"OBSERVER");
 const officialPacks=new Set(["pf1-reborn.spells","pf1-reborn.sizes","pf1-reborn.content"]);
+const actorReadReserve=5;
 export async function searchCatalog(query:string,input:CatalogFilters={},options:Options={}) {
   if (!game.ready || typeof query!=="string" || query.length>200) throw new LabError("Invalid");
   const f=filters.parse(input),user=game.user,match=matchesName(query),matchText=searchNames(query);
@@ -65,11 +69,23 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
   }
   const hits:CatalogHit[]=[];
   const key=options.rankNames?searchKey(query):"";
-  const buckets:[CatalogHit[],CatalogHit[],CatalogHit[]]|undefined=key?[[],[],[]]:undefined;
+  const buckets:NameBuckets<CatalogHit>|undefined=key?[[],[],[]]:undefined;
+  const mixed=/\p{Script=Han}/u.test(key) && /[a-z]/.test(key)?key.match(/\p{Script=Han}+|[^\p{Script=Han}]+/gu):null;
+  function nameRank(terms:readonly (string|undefined)[],packActor=false):NameRank {
+    const values=terms.filter((s):s is string=>!!s).map(searchKey);
+    if (values.includes(key)) return 0;
+    // A bilingual Actor query can name each alias in either script order.
+    if (packActor && mixed?.length===2) {
+      if (mixed.every(part=>values.includes(part))) return 0;
+      if (mixed.every(part=>values.some(value=>value.startsWith(part)))) return 1;
+    }
+    return values.some(value=>value.startsWith(key))?1:2;
+  }
   const full=()=>!buckets && hits.length>=f.limit;
   const creature=f.hasSpells!==undefined || f.size || f.creatureType || f.challengeRating!==undefined || f.traits?.length;
+  const needsActorDetails=!!creature || f.level!==undefined || !!f.sourceBook || !!f.sourcePack;
   let check=decision();
-  function add(hit:CatalogHit,e?:Entry,official=false,current?:foundry.documents.Item["system"],identity:Identity=current??hit,aliases?:string[]) {
+  function resolveHit(hit:CatalogHit,e?:Entry,official=false,current?:foundry.documents.Item["system"],identity:Identity=current??hit,aliases?:string[]) {
     if (!accepts(hit.uuid) || full() || (f.type && f.type!==hit.type) || options.stockOnly && !hit.stock) return;
     if (hit.source!=="pack" && !visibleSource(identity,check)) return;
     const external=hit.pack?packEntry(hit.pack,hit.id):extension(identity.contentId??"");
@@ -141,19 +157,46 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
         hit.challengeRating<rating.min || hit.challengeRating>rating.max))) return;
     const info=check(external??e??identity);
     if (f.sourceBook && f.sourceBook!==info.sourceBook?.id || f.sourcePack && f.sourcePack!==info.sourcePack) return;
-    const result={...hit,...info};
-    if (!buckets) {hits.push(result);return;}
-    let rank=2;
-    for (const term of [...terms,hit.name,hit.label]) {
-      if (!term) continue;
-      const value=searchKey(term);
-      if (value===key) {rank=0;break;}
-      if (value.startsWith(key)) rank=1;
-    }
-    // Keep at most one result page per rank, with the usual traversal order within ties.
-    if (buckets[rank].length<f.limit) buckets[rank].push(result);
+    const rank:NameRank=buckets?nameRank([...terms,hit.name,hit.label],!!hit.pack && actors.has(hit.type)):2;
+    return {result:{...hit,...info},rank};
   }
-  // All asynchronous lookups finish before the final visibility pass.
+  function add(...args:Parameters<typeof resolveHit>) {
+    const resolved=resolveHit(...args);
+    if (!resolved) return;
+    const group=buckets?buckets[resolved.rank]:hits;
+    if (group.length<f.limit) group.push(resolved.result);
+  }
+  const currentPack=(pack:LabPack)=>game.packs.get(pack.collection)===pack && readable(pack);
+  const visibleActor=(a:foundry.documents.Actor)=>user.isGM?searchable(a):publicTemplate(a);
+  const actorRow=(pack:LabPack,row:IndexRow)=>accepts(`Compendium.${pack.collection}.Actor.${row._id}`) &&
+    row.type && actors.has(row.type) && (row.type!=="hazard" || user.isGM);
+  function actorIndexTerms(pack:LabPack,row:IndexRow) {
+    if (f.type && row.type!==f.type || !user.isGM && (row.system?.secret || row.prototypeToken?.hidden ||
+        row.system?.bond?.master || row.system?.masterLink?.master)) return;
+    const external=packEntry(pack.collection,row._id);
+    if (managedPack(pack.collection) && !external) return;
+    const en=publicName(row.name),translation=actorLocale(pack.collection,row._id),chinese=actorLocale(pack.collection,row._id,"cn");
+    const local=chinese?.displayName??chinese?.name;
+    const terms=[en,translation?.displayName,translation?.name,chinese?.displayName,chinese?.name,
+      external?.en.name,external?.cn.name,external?.contentId];
+    if (!matchText(terms)) return;
+    if (buckets && options.labels) {
+      if (local) terms.push(bilingualName(local,external?.en.name??en));
+      else if (external) terms.push(bilingualName(external.cn.name,external.en.name));
+    }
+    return terms;
+  }
+  async function loadActor(pack:LabPack,row:IndexRow) {
+    const doc=await pack.getDocument(row._id).catch(error=>{
+      live();
+      if (!options.labels && !options.uuid && readable(pack)) throw error;
+    });
+    live();
+    if (doc && "prototypeToken" in doc && doc.type===row.type && listed(pack.collection,row._id,creatureTags(doc),check) &&
+        visibleActor(doc)) return doc;
+  }
+  const packActorHit=(pack:LabPack,a:foundry.documents.Actor):CatalogHit=>
+    ({id:a.id,uuid:a.uuid,pack:pack.collection,name:a.name,type:a.type,source:"pack",...monster(a)});
   const packs:LabPack[]=[];
   if (!options.stockOnly && (!f.source || f.source==="pack")) for (const pack of game.packs) {
     if (!readable(pack) || !["Actor","Item"].includes(pack.documentName) ||
@@ -164,7 +207,7 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
     if ((creature || f.type && actors.has(f.type)) && pack.documentName!=="Actor") continue;
     packs.push(pack);
   }
-  const indexes=await Promise.all(packs.map(async pack=>{
+  const indexes=(await Promise.all(packs.map(async pack=>{
     let index;
     try {
       index=await pack.getIndex(pack.documentName==="Actor"?
@@ -176,35 +219,60 @@ export async function searchCatalog(query:string,input:CatalogFilters={},options
       return;
     }
     live();
-    const docs=[];
-    if (pack.documentName==="Actor" && readable(pack)) for (const row of index) {
-      if (!accepts(`Compendium.${pack.collection}.Actor.${row._id}`) ||
-          !row.type || !actors.has(row.type) || row.type==="hazard" && !user.isGM) continue;
-      if (!buckets && docs.length>=f.limit && !creature && f.level===undefined && !f.sourceBook && !f.sourcePack) break;
-      const external=packEntry(pack.collection,row._id);
-      if (managedPack(pack.collection) && !external) continue;
-      const translation=actorLocale(pack.collection,row._id);
-      const chinese=actorLocale(pack.collection,row._id,"cn");
-      if (!user.isGM && (row.system?.secret || row.prototypeToken?.hidden || row.system?.bond?.master || row.system?.masterLink?.master) ||
-          !matchText([publicName(row.name),translation?.displayName,translation?.name,chinese?.displayName,chinese?.name,
-            external?.en.name,external?.cn.name,external?.contentId]) ||
-          (f.type && row.type!==f.type)) continue;
+    const docs:foundry.documents.Actor[]=[];
+    if (!buckets && pack.documentName==="Actor" && readable(pack)) for (const row of index) {
+      if (!actorRow(pack,row)) continue;
+      if (docs.length>=f.limit && !needsActorDetails) break;
+      if (!actorIndexTerms(pack,row)) continue;
       if (!readable(pack)) break;
-      const doc=await pack.getDocument(row._id).catch(error=>{
-        if (!options.labels && !options.uuid && readable(pack)) throw error;
-      });
-      live();
-      if (doc && "prototypeToken" in doc && doc.type===row.type && listed(pack.collection,row._id,creatureTags(doc),check) &&
-          (user.isGM?searchable(doc):publicTemplate(doc))) docs.push(doc);
+      const doc=await loadActor(pack,row);
+      if (doc) docs.push(doc);
     }
     return {pack,index,docs};
-  }));
+  }))).filter(row=>row!==undefined);
   live();
+  if (buckets) {
+    check=decision();
+    type Candidate={pack:LabPack;row:IndexRow;docs:foundry.documents.Actor[];order:number;rank:NameRank};
+    // Ordinary quick search has a fixed read budget. Advanced filters like CR
+    // cannot reject an index row until its document has actually been checked.
+    const maxReads=needsActorDetails?Infinity:f.limit+actorReadReserve;
+    const candidates:NameBuckets<Candidate>=[[],[],[]];
+    let order=0;
+    for (const {pack,index,docs} of indexes) {
+      if (pack.documentName!=="Actor" || !currentPack(pack)) continue;
+      for (const row of index) {
+        if (!actorRow(pack,row) || pack.index?.has(row._id)===false) continue;
+        const terms=actorIndexTerms(pack,row);
+        if (!terms) continue;
+        const rank=nameRank(terms,true);
+        if (candidates[rank].length<maxReads) candidates[rank].push({pack,row,docs,order:order++,rank});
+      }
+    }
+    const picked:{candidate:Candidate;doc:foundry.documents.Actor;rank:NameRank}[]=[];
+    let reads=0;
+    for (const candidate of candidates.flat()) {
+      live();
+      const {pack,row,rank,order}=candidate;
+      if (reads>=maxReads) break;
+      if (!currentPack(pack) || pack.index?.has(row._id)===false) continue;
+      // A stale index can overstate a document's rank; only confirmed better hits can stop reads.
+      if (picked.length>=f.limit && picked.filter(p=>(p.rank<rank || p.rank===rank && p.candidate.order<order) &&
+          currentPack(p.candidate.pack) && p.candidate.pack.index?.has(p.doc.id)!==false && visibleActor(p.doc)).length>=f.limit) break;
+      reads++;
+      const doc=await loadActor(pack,row);
+      if (!doc || doc.id!==row._id || !currentPack(pack) || pack.index?.has(row._id)===false) continue;
+      const resolved=resolveHit(packActorHit(pack,doc));
+      if (resolved) picked.push({candidate,doc,rank:resolved.rank});
+    }
+    // Restore traversal order for ties, including with Item packs.
+    for (const {candidate,doc} of picked.sort((a,b)=>a.candidate.order-b.candidate.order)) candidate.docs.push(doc);
+  }
+  // All asynchronous lookups finish before the final visibility pass.
   check=decision();
-  for(const {pack,index,docs} of indexes.filter(row=>!!row)) {
-    if (game.packs.get(pack.collection)!==pack || !readable(pack)) continue;
-    for(const a of docs) if (pack.index?.has(a.id)!==false && (user.isGM?searchable(a):publicTemplate(a)))
-      add({id:a.id,uuid:a.uuid,pack:pack.collection,name:a.name,type:a.type,source:"pack",...monster(a)});
+  for(const {pack,index,docs} of indexes) {
+    if (!currentPack(pack)) continue;
+    for(const a of docs) if (pack.index?.has(a.id)!==false && visibleActor(a)) add(packActorHit(pack,a));
     if (pack.documentName==="Item") for (const row of index) {
       if (row.system && (row.system.identified===false || Reflect.get(row.system,"seal"))) continue;
       if (full()) break;

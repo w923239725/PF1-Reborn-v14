@@ -37,8 +37,8 @@ const pageSize=30;
 const classLevel=(actor:Actor|undefined,book:Book|undefined)=>{
   if (!actor || !book || !usable(actor)) return;
   const actorBook=actor.sheet?.element?.querySelector<HTMLSelectElement>("[data-dashboard-circle]");
-  const [shown,level]=Object.keys(actor.system.spellSlots).sort((x,y)=>x.localeCompare(y))[Number(actorBook?.value)]?.split("-")??[];
-  if (shown===book) return Number(level);
+  const [shown,level]=actorBook?.value.split("-")??[];
+  if (actorBook && shown===book && Object.hasOwn(actor.system.spellSlots,actorBook.value)) return Number(level);
   if (!actor.system.build) return;
   const hero=character(actor);
   return Array.from({length:10},(_,i)=>9-i).find(n=>casting(hero,book,n).unlocked);

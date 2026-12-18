@@ -4,11 +4,13 @@ import { recoveryMax } from "../character/daily";
 import { abilities, derive, mod } from "../character/rules";
 import { drainedLevels, stature } from "../character/stature";
 import { LabError } from "../lab/settlement";
-import { timedAbilityBoosts, timerBoosts, timers, type Timed } from "../time/effects";
+import { conTimer, timedAbilityBoosts, timerBoosts, timers, type Timed } from "../time/effects";
 import { afflictionStatus, damagePenalty, levelCount, recover, snapshot, state, type Injuries, type Vitals } from "./rules";
 
-export function profile(a:Actor,v:Vitals,additionalDrain=0) {
-  const s=a.system,hero=s.build?character(a):undefined,link=animal(s),boosts=timedAbilityBoosts(a);
+export function profile(a:Actor,v:Vitals,additionalDrain=0,projectedBoosts?:ReturnType<typeof timerBoosts>) {
+  const s=a.system,link=animal(s),boosts=projectedBoosts??timedAbilityBoosts(a);
+  const hero=!s.build?undefined:projectedBoosts?
+    derive(s.build,{...inventory(a),boosts},s.rulings?.values):character(a);
   const companion=link?animalStats(link,stature(a),{},0,boosts):undefined;
   const base=hero?.baseScore??companion?.score??{...s.npcScores};
   if (!hero && !companion) for (const k of abilities) if (base[k]!=null) base[k]+=boosts[k];
@@ -31,12 +33,26 @@ export function sealDeath(a:Actor,before:Vitals,after:Vitals,incoming=0) {
   if (before.survival.dead || profile(a,after,incoming).status==="dead" || profile(a,before).status==="dead")
     after.survival.dead=true;
 }
+function unsafeRest(v:Vitals,life:ReturnType<typeof profile>["status"]) {
+  return life==="dead" || life==="dying" || v.hp<0 && !v.survival.stable && life!=="diehard";
+}
 export function restRisk(a:Actor,until:number) {
   const v=snapshot(a),s=v.survival,now=game.time.worldTime,life=profile(a,v).status;
-  if (life==="dead" || life==="dying" || v.hp<0 && !s.stable && life!=="diehard") return {at:now,reason:lifeLabel(life)};
+  if (unsafeRest(v,life)) return {at:now,reason:lifeLabel(life)};
   if (s.bleed) return {at:now,reason:cn()?"流血":"Bleeding"};
+  const entries=timers(a),con=entries.filter(conTimer);
+  const risks:{at:number;reason:string}[]=[];
+  if (con.length) {
+    const at=Math.max(now,...con.map(t=>t.end));
+    if (at<=until) {
+      const projected=structuredClone(v),remaining=entries.filter(t=>t.end>at);
+      syncTimerCon(a,projected,remaining);
+      const status=profile(a,projected,0,timerBoosts(remaining)).status;
+      if (unsafeRest(projected,status)) risks.push({at,reason:lifeLabel(status)});
+    }
+  }
   const c=game.combat, combat=c?.active && c.started && c.turns.some(p=>p.actor===a)?c.id:"";
-  return [...s.saves.map(r=>({at:r.at,reason:cn()?"负向等级豁免":"Negative level save"})),
+  return [...risks,...s.saves.map(r=>({at:r.at,reason:cn()?"负向等级豁免":"Negative level save"})),
     ...s.afflictions.flatMap(r=>{
       const status=afflictionStatus(r,{now,combat,round:c?.round??0,turn:""});
       if (status==="expired" || status==="paused" || r.expiresAt!==undefined && r.next>=r.expiresAt && status!=="combat") return [];
@@ -84,10 +100,10 @@ function limits(a:Actor,v:Vitals,combat:number,boosts:ReturnType<typeof timerBoo
   return {max:manualMax(base,v,combat,boosts.con),
     con:base.npcScores?.con==null?null:Math.max(0,base.npcScores.con+boosts.con-v.abilityDrain.con)};
 }
-export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
+export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0,boosts=timedAbilityBoosts(a)) {
   const changed=before.abilityDamage.con!==after.abilityDamage.con || before.abilityDrain.con!==after.abilityDrain.con;
   if (!changed && !removedDrain && levelCount(after)>=levelCount(before)) return;
-  const boosts=timedAbilityBoosts(a),afterDrain=Math.max(0,drainedLevels(a)-removedDrain);
+  const afterDrain=Math.max(0,drainedLevels(a)-removedDrain);
   const maximum=(v:Vitals,combat:number)=>limits(a,v,combat,boosts).max;
   // Isolate CON from both kinds of drain before applying the final HP floor.
   const zero={temp:0,permanent:0};
@@ -99,19 +115,33 @@ export function syncCon(a:Actor,before:Vitals,after:Vitals,removedDrain=0) {
   return max;
 }
 
-// A timer removal is not a restore of old HP: wounds and healing since application must survive.
+// Overlapping casts share the first award, even if its own timer ends first.
+export function linkConHP(a:Actor,row:Timed,prior:readonly Timed[]):Timed {
+  if (!conTimer(row)) return row;
+  const existing=prior.find(conTimer);
+  if (existing) return existing.conHP===undefined?row:{...row,conHP:existing.conHP};
+  const v=snapshot(a),hp=v.hp;
+  syncTimerCon(a,v,[...prior,row]);
+  return {...row,conHP:Math.max(0,v.hp-hp)};
+}
+
+// Numeric awards survive equipment/ruling changes. True is the 1.4.45 marker;
+// earlier saves without a marker only received a higher ceiling.
 export function syncTimerCon(a:Actor,v:Vitals,entries:readonly Timed[]) {
   const from=timedAbilityBoosts(a),to=timerBoosts(entries);
   if (from.con===to.con) return;
   const combat=drainedLevels(a),before=limits(a,v,combat,from),after=limits(a,v,combat,to);
   const dead=profile(a,v).status==="dead";
-  const shift=from.con && !timers(a).some(t=>t.conHP)?Math.min(0,after.max-v.hp):after.max-before.max;
+  const award=timers(a).find(conTimer)?.conHP;
+  const shift=!from.con || award===true?after.max-before.max:-(award??0);
   if (dead && to.con>from.con) throw new LabError("Blocked");
-  if (shift && (!dead || shift<0)) {
-    v.hp=Math.min(after.max,v.hp+shift);
-    if (shift<0 || v.hp>=0) v.survival.stable=false;
+  const hp=v.hp;
+  v.hp=Math.min(after.max,hp+shift);
+  if (hp>=0 || v.hp>=0) v.survival.stable=false;
+  if (dead || after.con!==null && (after.con<=v.abilityDamage.con || v.hp<=-after.con)) {
+    v.survival.dead=true;
+    v.survival.stable=false;
   }
-  if (dead || after.con!==null && (after.con<=v.abilityDamage.con || v.hp<=-after.con)) v.survival.dead=true;
 }
 
 export function timerUpdate(a:Actor,entries:Timed[],restoreStableHP?:number) {
@@ -119,11 +149,25 @@ export function timerUpdate(a:Actor,entries:Timed[],restoreStableHP?:number) {
   if (timerBoosts(entries).con===timedAbilityBoosts(a).con) return {patch,verified:()=>true};
   const next=snapshot(a);
   syncTimerCon(a,next,entries);
+  const award=entries.find(conTimer)?.conHP;
+  if (typeof award==="number" && award!==Math.max(0,next.hp-a.system.hp.value)) throw new LabError("Conflict");
   if (next.hp===restoreStableHP && next.hp<0 && !next.survival.dead) next.survival.stable=true;
   Object.assign(patch,invalidateHealth,{"system.hp.value":next.hp,"system.survival.stable":next.survival.stable});
   if (next.survival.dead) patch["system.survival.dead"]=true;
   return {patch,verified:(current:Actor)=>current.system.hp.value===next.hp &&
     current.system.survival.stable===next.survival.stable && current.system.survival.dead===next.survival.dead};
+}
+export function restAfterExpiry(a:Actor,remaining:Timed[],care:boolean) {
+  const before=snapshot(a),boosts=timerBoosts(remaining);
+  syncTimerCon(a,before,remaining);
+  const {hd,status}=profile(a,before,0,boosts);
+  if (unsafeRest(before,status)) throw new LabError("Blocked");
+  const cap=limits(a,before,drainedLevels(a),boosts).max;
+  const natural=Math.min(cap,before.hp+hd*(care?2:1));
+  const after=structuredClone(before);
+  recover(after,natural,hd,care);
+  syncCon(a,before,after,0,boosts);
+  return {natural,after};
 }
 export function restVitals(a:Actor,hp:number,care=false) {
   const before=snapshot(a),stats=profile(a,before);

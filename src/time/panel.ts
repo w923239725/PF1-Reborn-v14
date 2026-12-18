@@ -1,7 +1,7 @@
 import { character, designated, guard, invalidateHealth, stamp, type Actor } from "../character/actor";
 import { casting, dailyReset } from "../character/daily";
 import { drainedLevels } from "../character/stature";
-import { healthState, lifeLabel, restVitals, requireSafeParty, timerUpdate } from "../depth/health";
+import { healthState, lifeLabel, linkConHP, restAfterExpiry, restVitals, requireSafeParty, timerUpdate } from "../depth/health";
 import { restPatch, restored, savedDaily } from "../character/sheet";
 import { elapsed, rested } from "../chronicle/record";
 import { expireSeconds, expiringSummons, type Summon } from "../character/lifecycle";
@@ -14,7 +14,7 @@ import { conditions } from "../rules/encounter";
 import { button, confirm, esc, input, text, tr } from "../spells/display";
 import { available, slotKey, spendSlot } from "../spells/books";
 import { energyTypes } from "../rules/mitigation";
-import { durationSeconds, linkConHP, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
+import { conTimer, durationSeconds, timers, timedSpells, visibleTimers, timerLabel, type Timed } from "./effects";
 import { issuedSummon, settleBatches, timedBatches } from "../forms/batches";
 import { writeHealth } from "../lab/health-write";
 import { pending } from "../lab/battle-state";
@@ -73,7 +73,7 @@ async function timerMenu(a:Actor) {
       !Number.isSafeInteger(seconds) || seconds<=0 || seconds>31536000 || current.length>=100)) throw new LabError("InvalidNumber");
   const row:Timed=removed??{id:foundry.utils.randomID(),end:Math.floor(now)+seconds,kind:spell?"spell":"condition",
     key:spell?.id??condition!,level,...(spell?.id==="resist-energy" && {energy})};
-  const entries=removed?current.filter(v=>v.id!==removed.id):[...current,linkConHP(row,current)];
+  const entries=removed?current.filter(v=>v.id!==removed.id):[...current,linkConHP(a,row,current)];
   const action=removed?t("remove"):cast?`${t("cast")} ${tr(cast.book)} ${cast.level}`:t("received");
   if (!await confirm(t("timer"),`${a.name} · ${action} · ${title(row)} · CL ${row.level} → ${row.end}s`)) return;
   await turnWrite(async()=>{
@@ -144,9 +144,13 @@ export async function plan(from:number,to:number,selection:Selection) {
     const id=a.id;
     const s=a.system;
     const tooSoon=s.lastRest!==null && to-s.lastRest<86400;
-    const natural=tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions,drainedLevels(a)).hp;
-    const hp=tooSoon || !s.survival?natural:restVitals(a,natural).hp;
-    return {id,name:a.name,tooSoon,natural,hp,before:s.hp.value,stamp:stamp(a),
+    const due=!tooSoon && s.survival && effects.find(e=>!e.token && e.actor===id && e.expired.some(conTimer));
+    const entries=due?timers(a).filter(t=>t.end>to):undefined;
+    const result=entries && restAfterExpiry(a,entries,false);
+    if (result && due && due.ward) result.after.survival.ward=null;
+    const natural=result?.natural??(tooSoon?s.hp.value:dailyReset(to,s.lastRest,s.hp.value,character(a),s.spellSlots,s.extensions,drainedLevels(a)).hp);
+    const hp=result?.after.hp??(tooSoon || !s.survival?natural:restVitals(a,natural).hp);
+    return {id,name:a.name,tooSoon,natural,hp,before:s.hp.value,stamp:stamp(a),entries,after:result?.after,
       spent:Object.values(savedDaily(a).slots).reduce((sum,r)=>sum+(r.spent?.length??0),0)};
   });
   if (selection.craft && !game.settings.get(scope,"crafting")) throw new LabError("Blocked");
@@ -224,11 +228,18 @@ export async function advance(p:Plan) {
         const a=game.actors.get(r.id);
         if (!a) throw new LabError("Conflict");
         guard(a,r.stamp);
-        if (!await a.update({...restPatch(a,p.to,r.natural),...invalidateHealth}) || !restored(a,p.to,r.hp)) throw new LabError("Uncertain");
+        const patch=restPatch(a,p.to,r.natural,r.after);
+        if (r.entries) patch["system.timed.entries"]=r.entries;
+        if (!await a.update({...patch,...invalidateHealth}) || !restored(a,p.to,r.hp) ||
+            r.entries && !equal(timers(a),r.entries) || r.after && !equal(a.system.survival,r.after.survival))
+          throw new LabError("Uncertain");
         rested(a);
         count++;verify();
       }
-      for (const e of p.effects) {await expireEffects([e]);count++;verify();}
+      for (const e of p.effects) {
+        if (!e.token && p.rests.some(r=>r.id===e.actor && r.entries)) continue;
+        await expireEffects([e]);count++;verify();
+      }
       for (const s of p.summons) {await expireSeconds([s]);count++;verify();}
       if (p.batches.length) {await settleBatches(p.batches);count+=p.batches.length;verify();}
       for (const w of p.work) for (const day of w.days) {

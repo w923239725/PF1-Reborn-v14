@@ -1,7 +1,5 @@
 import { character, stamp, type Actor } from "../character/actor";
 import { attends, checkRoster, roster } from "../quarter/state";
-import { dailyReset, recoveryMax } from "../character/daily";
-import { drainedLevels } from "../character/stature";
 import { skills } from "../character/skills";
 import { catalogById } from "../content/catalog";
 import { commit, ledger, undo, type Step } from "../economy/ledger";
@@ -132,11 +130,8 @@ export function campPlan(choice:CampChoice) {
   for (const row of selected) {
     const a=row.actor,s=a.system;
     if (!row.canCamp) throw new LabError("Blocked");
-    const before=image(a,true),hero=character(a);
-    const drained=drainedLevels(a),cap=recoveryMax(hero,drained);
-    const reset=dailyReset(to,s.lastRest,s.hp.value,hero,s.spellSlots,s.extensions,drained);
-    const hp=Math.max(reset.hp,Math.min(cap,s.hp.value+hero.level*(choice.care?2:1)));
-    const after=restedImage(a,before,Math.floor(to),hp,choice.care);
+    const before=image(a,true);
+    const after=restedImage(a,before,Math.floor(to),choice.care);
     const due=dueLabels(view(a),to);
     lines.push(`${row.name} · HP ${s.hp.value} → ${after.vitals.hp}${due.length?` · ${say("待豁免","Saves due")}: ${due.join(", ")}`:""}`);
     facts.push(stamp(a));
