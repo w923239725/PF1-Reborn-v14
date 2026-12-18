@@ -2,7 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {registerContentPack} from "../src/governance/registry";
 import {searchCatalog} from "../src/content/search";
 import {registerArtMap,lookupArt,initPanels,registerPanel} from "../src/sdk/display";
-import {classEntries,listed,sourceOf} from "../src/governance/registry";
+import {classEntries,currentEntry,extension,listed,sourceOf} from "../src/governance/registry";
 import {restricted,spellRefs} from "../src/governance/changes";
 import {corePack} from "../src/governance/sources";
 import {qualification,schedule} from "../src/economy/crafting";
@@ -175,6 +175,49 @@ it("rejects a cycle through an overridden core feat before publishing the regist
   expect(()=>install("cyclic",[row],{priority:4})).toThrow(/Cyclic prerequisites/);
   expect(title("powerAttack")).toBe("Power Attack");
 });
+it("P18A-R2 rejects a caster alternative → feature → feat cycle before publishing the pack",()=>{
+  const original=classEntries("barbarian",1);
+  expect(()=>install("loops",[
+    {contentId:"masterCraftsman",name:"Alternate master",prerequisites:{features:["loops--path"]}},
+    {slug:"path",name:"Path",classOption:{classId:"class-barbarian",pool:"path",levels:[1]},
+      prerequisites:{feats:{all:["craftArms"]}}}
+  ],{priority:4})).toThrow(/Cyclic prerequisites/);
+  expect(classEntries("barbarian",1)).toEqual(original);
+  expect(title("masterCraftsman")).toBe("Master Craftsman");
+});
+
+it.each(["foreign--path","paths--other","paths--variant"])("P18A-R2 rejects a grant impersonating %s",id=>{
+  const classId="class-barbarian";
+  install("foreign",[{slug:"path",name:"Foreign",classOption:{classId,pool:"foreign",levels:[1]}}]);
+  expect(()=>install("paths",[
+    {slug:"claim",name:"Claim",classOption:{classId,pool:"local",levels:[1],grants:[{id,level:1}]}},
+    {slug:"other",name:"Option",classOption:{classId,pool:"second",levels:[1]}},
+    {slug:"variant",name:"Variant",archetype:{classId,replaces:["rage"]}}
+  ])).toThrow(/grant/i);
+  expect(classEntries("barbarian",1).map(r=>r.contentId)).toEqual(["foreign--path"]);
+});
+
+it.each([true,false])("P18A-R2 keeps class option requirements under a live presentation overlay (overlay first: %s)",first=>{
+  const contentId="base--discipline";
+  const base=()=>install("base",[{contentId,name:"Discipline",classOption:{classId:"class-barbarian",pool:"path",levels:[1]},
+    prerequisites:{abilities:{str:17}}}]);
+  const overlay=()=>install("display",[{contentId,name:"New label"}],{priority:8,replacesPacks:["base"]});
+  const [owner,label]=first?[overlay(),base()].reverse():[base(),overlay()];
+  const f=facts(hero,derive(hero));
+  expect(title(contentId)).toBe("New label");
+  expect(currentEntry(extension(contentId),decision())).toBe(true);
+  expect(classEntries("barbarian",1)).toMatchObject([{contentId,sourcePack:"base",classOption:{pool:"path"}}]);
+  expect(requirement(contentId,f).missing).toEqual(["STR 17 (now 14)"]);
+  owner.pack.visible=false;
+  expect(classEntries("barbarian",1)).toEqual([]);
+  owner.pack.visible=true;
+  policy.disabledPacks=["base"];
+  expect(classEntries("barbarian",1)).toEqual([]);
+  policy.disabledPacks=[];
+  label.dispose();
+  expect(classEntries("barbarian",1)).toHaveLength(1);
+  expect(requirement(contentId,f).missing).toEqual(["STR 17 (now 14)"]);
+});
 it("uses the active override in P13 without changing core feat requirements after unload",()=>{
   const row={type:"feat",contentId:"powerAttack",name:"Alternate",prerequisites:{level:8}};
   const f=facts(hero,derive(hero));
@@ -200,6 +243,68 @@ it.each([true,false])("refreshes extension spell choices and direct lookups toge
   higher.mod.active=true;expectName("Alternate");
   higher.pack.visible=false;expectName("Original");
   higher.pack.visible=true;higher.dispose();expectName("Original");
+});
+
+const pulse={type:"spell",name:"Pulse",contentId:"base--pulse",bindings:[{book:"bard",level:1}]};
+const overlayTerms={priority:5,replacesPacks:["base"]};
+it.each([true,false])("P18A-R2 inherits nonstandard actions in both spell indexes (overlay first: %s)",first=>{
+  const owner=()=>install("base",[{...pulse,action:"immediate"}]);
+  const overlay=()=>install("display",[{...pulse,name:"New pulse"}],overlayTerms);
+  const [base,display]=first?[overlay(),owner()].reverse():[owner(),overlay()];
+  const altId=display.entries[0].docId;
+  expect(byDoc.get(altId).rule.action).toBe("immediate");
+  expect(byId.get(pulse.contentId)).toBe(byDoc.get(altId));
+  expect(liveSpells().filter(s=>s.id===pulse.contentId)).toEqual([byDoc.get(altId)]);
+  policy.disabledPacks=["display"];
+  expect(byId.get(pulse.contentId)).toBe(byDoc.get(base.entries[0].docId));
+  policy.disabledPacks=[];
+  display.dispose();
+  expect(byDoc.has(altId)).toBe(false);
+  expect(byId.get(pulse.contentId)).toMatchObject({name:"Pulse",rule:{action:"immediate"}});
+});
+
+it.each([true,false])("P18A-R2 rejects only an explicit conflicting overlay, never the owner (overlay first: %s)",first=>{
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const bad=()=>install("conflict",[{...pulse,action:"standard",name:"Conflicting pulse"},
+    {slug:"extra",name:"Extra",classOption:{classId:"class-barbarian",pool:"extra",levels:[1]}}],overlayTerms);
+  const early=first?bad():undefined;
+  const base=install("base",[{...pulse,action:"swift"}]);
+  if (!first) expect(bad).toThrow();
+  expect(byId.get(pulse.contentId)).toBe(byDoc.get(base.entries[0].docId));
+  expect(byId.get(pulse.contentId).rule.action).toBe("swift");
+  expect(classEntries("barbarian",1)).toHaveLength(0);
+  if (early) {
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("conflicting spell action"),"conflict");
+    expect(byDoc.has(early.entries[0].docId)).toBe(false);
+    early.dispose();
+    expect(byId.get(pulse.contentId).rule.action).toBe("swift");
+  }
+  const matching=install("matching",[{...pulse,action:"swift",name:"Valid pulse"}],overlayTerms);
+  expect(byId.get(pulse.contentId).name).toBe("Valid pulse");
+  matching.dispose();
+  expect(byId.get(pulse.contentId).name).toBe("Pulse");
+});
+it("P18A-R2 waits for a valid owner, preserves compatible overlays and rebinds after an owner reload",()=>{
+  const warn=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const display=install("display",[{...pulse,name:"Display"}],overlayTerms);
+  const matching=install("first",[{...pulse,action:"swift",name:"Swift"}],{...overlayTerms,priority:7});
+  const doc=display.entries[0].docId;
+  expect(byDoc.has(doc)).toBe(false);
+  expect(byId.has(pulse.contentId)).toBe(false);
+  expect(()=>install("base",[{...pulse,action:"full"},{slug:"bad",name:"Bad",prerequisites:{features:["base--missing"]}}])).toThrow();
+  expect(warn).not.toHaveBeenCalled();
+  const owner=install("base",[{...pulse,action:"swift"}]);
+  expect(byId.get(pulse.contentId)).toMatchObject({name:"Swift",rule:{action:"swift"}});
+  expect(byDoc.get(doc).rule.action).toBe("swift");
+  owner.dispose();
+  expect(byId.has(pulse.contentId)).toBe(false);
+  expect(byDoc.has(doc)).toBe(false);
+  install("base",[{...pulse,action:"full"}]);
+  expect(byId.get(pulse.contentId)).toMatchObject({name:"Display",rule:{action:"full"}});
+  expect(byDoc.has(matching.entries[0].docId)).toBe(false);
+  expect(warn).toHaveBeenCalledOnce();
+  matching.dispose();
+  expect(byId.get(pulse.contentId)).toBe(byDoc.get(doc));
 });
 it.each([true,false])("resolves exact external IDs independent of registration order (overlay first: %s)",async first=>{
   const contentId="original--unique",row={contentId,type:"gear",name:"Original"};

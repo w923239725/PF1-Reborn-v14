@@ -34,6 +34,8 @@ const installed=new Map<string,Extension[]>();
 // Those documents must not reappear as unmanaged rows until the pack is replaced.
 const managedCollections=new WeakSet<LabPack>();
 const classesById=new Map<string,Set<Extension>>();
+const classSpec=(row:Extension)=>!!(row.archetype || row.classOption);
+const displayOrigins=new WeakMap<Extension,Extension>();
 const shadows=new Map<string,Extension[]>();
 const nameKey=(row:{type:string;en:{name:string}})=>`${row.type}:${normalize(row.en.name)}`;
 const coreSpells=new Map(catalog.filter(e=>e.type==="spell").map(e=>[nameKey(e),e.contentId]));
@@ -82,7 +84,14 @@ export function extension(id:string) {
   const rows=registered.get(id);
   if (!rows) return;
   if (rows.length===1 && !catalogById.has(id)) return rows.find(active);
-  return selectedEntry(id,decision());
+  const check=decision(),display=selectedEntry(id,check);
+  if (!display || classSpec(display)) return display;
+  // A label-only override must not erase the prerequisites seen by P13.
+  const owner=rows.find(r=>classSpec(r) && readable(r,game.user) && !check(r).reason);
+  if (!owner || owner.prerequisites===display.prerequisites) return display;
+  const view=Object.freeze({...display,prerequisites:owner.prerequisites});
+  displayOrigins.set(view,display);
+  return view;
 }
 type Check=ReturnType<typeof decision>;
 type Eligibility=(entry:Extension)=>boolean;
@@ -94,6 +103,7 @@ export function selectedEntry(id:string,check:Check,user=game.user,eligible?:Eli
     (!core || r.priority>0 || !!check(core).reason));
 }
 export function currentEntry(row:Extension|typeof catalog[number],check:Check,user=game.user,eligible?:Eligibility) {
+  if ("pack" in row) row=displayOrigins.get(row)??row;
   if ("pack" in row && (!readable(row,user) || eligible && !eligible(row))) return false;
   const group=registered.get(row.contentId);
   if (group && (group.length>1 || catalogById.has(row.contentId))) {
@@ -119,7 +129,7 @@ export function classEntries(job:string,rank:number) {
   if (!group) return [];
   const check=decision();
   return [...group].filter(r=>(r.archetype?rank===1:r.classOption?.levels.includes(rank)) &&
-    readable(r,game.user) && !check(r).reason && currentEntry(r,check));
+    readable(r,game.user) && !check(r).reason && currentEntry(r,check,game.user,classSpec));
 }
 export function packEntry(pack:string,docId:string) {return documents.get(`${pack}.${docId}`);}
 export function mounted(pack:string) {return pack===corePack || pack===samplePack || installed.has(pack) && !!game.modules.get(pack)?.active;}
@@ -180,9 +190,9 @@ export function sourceOf(input:Identity,check?:Check,user?:LabUser):Identity {
 
 // A policy change can expose any fallback. Check the union of possible
 // dependencies once per identity, even when several packs supply that identity.
-function checkDependencies(rows:Extension[]) {
+function checkDependencies(rows:Extension[],retained:Extension[]) {
   const graph=new Map<string,RequirementRow>();
-  for (const row of [...catalog,...documents.values(),...rows]) {
+  for (const row of [...catalog,...retained,...rows]) {
     const prior=graph.get(row.contentId);
     if (!prior) {graph.set(row.contentId,row);continue;}
     const refs=new Set([prior,row].flatMap(r=>[...r.prerequisites?.feats?.all??[],...r.prerequisites?.feats?.anyOf??[]]));
@@ -213,22 +223,74 @@ function spellCandidates(includeRestricted:boolean) {
   };
 }
 
+function indexSpell(id:string) {
+  const group=registered.get(id)??[],base=catalogById.get(id);
+  const core=base && byDoc.get(base.docId);
+  const owner=group.find(row=>row.sourcePack===extensionId(id));
+  // An overlay can load first. Do not expose a castable spell until its action is known.
+  for (const row of group) {
+    if (!core && !owner) {byDoc.delete(row.docId);continue;}
+    if (byDoc.has(row.docId)) continue;
+    const spell:SpellDefinition=lock({id,docId:row.docId,name:row.en.name,cn:row.cn.name,legacyName:row.en.name,
+      legacyId:"",source:row.sourceBook.en,tier:core?.tier??"L4",bindings:structuredClone(core?.bindings??row.bindings!),
+      rule:core?structuredClone(core.rule):{kind:"manual",duration:"manual",action:owner?.action??"standard",
+        en:row.en.description,zh:row.cn.description}});
+    byDoc.set(row.docId,spell);
+  }
+  if (!base) optionalSpell(id,owner?()=>resolveSpell(id):undefined,spellCandidates);
+}
+
+function removePack(sourcePack:string,rows:Extension[]) {
+  installed.delete(sourcePack);
+  for (const r of rows) {
+    const remaining=registered.get(r.contentId)!.filter(e=>e!==r);
+    if (remaining.length) registered.set(r.contentId,remaining);
+    else registered.delete(r.contentId);
+    const job=(r.archetype??r.classOption)?.classId;
+    if (job) {
+      const pool=classesById.get(job)!;
+      pool.delete(r);
+      if (!pool.size) classesById.delete(job);
+    }
+    if (r.replacesPacks.length) {
+      const key=nameKey(r),others=shadows.get(key)!.filter(e=>e!==r);
+      if (others.length) shadows.set(key,others);
+      else shadows.delete(key);
+    }
+    documents.delete(`${sourcePack}.${r.pack}.${r.docId}`);
+    if (r.type!=="spell") continue;
+    byDoc.delete(r.docId);
+    indexSpell(r.contentId);
+  }
+}
+
 export function registerContentPack(value:unknown) {
   dataOnly(value);
   const {sourcePack,sourceBook,entries,priority,replacesPacks}=manifest.parse(value);
   const owner=game.modules.get(sourcePack);
   if (!owner?.active || sourcePack===samplePack || sourcePack===corePack || sourcePack===scope || installed.has(sourcePack) ||
-      replacesPacks.includes(sourcePack) || installed.size>=128 || documents.size+entries.length>20000) throw Error("Inactive or duplicate content pack");
+      replacesPacks.includes(sourcePack)) throw Error("Inactive or duplicate content pack");
   const declared=owner.flags?.[scope]?.contentPack;
   if (declared!==value && (!game.user?.isGM || game.settings.get(scope,"labGM")!==game.user.id))
     throw Error("Only the declared content manifest is accepted");
-  const known=new Map([...books,...[...documents.values()].map(r=>r.sourceBook)].map(b=>[b.id,b]));
+  // An earlier overlay cannot veto its owner. Stage whole-pack rejection until the new manifest passes.
+  const conflicts=new Set<string>();
+  for (const entry of entries) {
+    if (entry.type!=="spell" || extensionId(entry.contentId)!==sourcePack) continue;
+    for (const other of registered.get(entry.contentId)??[]) {
+      if (other.action!==undefined && other.action!==(entry.action??"standard")) conflicts.add(other.sourcePack);
+    }
+  }
+  const retained=[...documents.values()].filter(r=>!conflicts.has(r.sourcePack));
+  if (installed.size-conflicts.size>=128 || retained.length+entries.length>20000) throw Error("Content pack limit");
+  const known=new Map([...books,...retained.map(r=>r.sourceBook)].map(b=>[b.id,b]));
   for (const book of [sourceBook,...entries.flatMap(e=>e.sourceBook??[])]) {
     const previous=known.get(book.id);
     if (previous && (previous.en!==book.en || previous.cn!==book.cn)) throw Error("Conflicting book labels");
     known.set(book.id,book);
   }
-  const ids=new Set<string>(),docs=new Set([...documents.values()].map(e=>e.docId));
+  const ids=new Set<string>(),docs=new Set(retained.map(e=>e.docId));
+  const options=new Set(entries.filter(e=>e.classOption || e.archetype).map(e=>e.contentId));
   const rows=entries.map(entry=>{
     const {contentId:id,docId,bindings}=entry;
     const pack=game.packs.get(`${sourcePack}.${entry.pack}`);
@@ -236,16 +298,19 @@ export function registerContentPack(value:unknown) {
     const standard=catalogById.get(id),ownerId=extensionId(id);
     const override=priority>0 && (standard || ownerId && (replacesPacks.includes(ownerId) || game.modules.get(ownerId)?.active));
     const spec=entry.archetype??entry.classOption;
+    if (spec?.grants.some(g=>options.has(g.id) || (g.id.includes("--") && extensionId(g.id)!==sourcePack)))
+      throw Error("Invalid class grant identity");
     const coreSpell=coreSpells.get(nameKey(entry));
     if (coreSpell && coreSpell!==id && replacesPacks.includes(corePack)) throw Error("Core spell replacement requires its canonical ID");
     if (!pack || pack.documentName!==family || entry.sourceBook && entry.type!=="npc" ||
         !override && (ownerId!==sourcePack || reserved.has(id.toLowerCase())) ||
         standard && (entry.type!==standard.type || standard.type==="spell" && JSON.stringify(bindings)!==JSON.stringify(standard.bindings.map(({book,level})=>({book,level})))) ||
         standard && entry.action!==undefined && entry.action!==(byDoc.get(standard.docId)?.rule.action??"standard") ||
-        registered.get(id)?.some(other=>other.type!==entry.type || entry.type==="spell" &&
-          (JSON.stringify(other.bindings)!==JSON.stringify(bindings) || !standard && (other.action??"standard")!==(entry.action??"standard"))) ||
+        registered.get(id)?.some(other=>!conflicts.has(other.sourcePack) && (other.type!==entry.type || entry.type==="spell" &&
+          (JSON.stringify(other.bindings)!==JSON.stringify(bindings) || other.sourcePack===ownerId &&
+            entry.action!==undefined && entry.action!==(other.action??"standard")))) ||
         spec && (entry.archetype && entry.classOption || !["class","feat"].includes(entry.type) || ownerId!==sourcePack ||
-          spec.grants.some(g=>g.id===id || entry.archetype?.replaces.includes(g.id))) ||
+          spec.grants.some(g=>entry.archetype?.replaces.includes(g.id))) ||
         ids.has(id) || docs.has(docId) || reservedDocs.has(docId) ||
         documents.has(`${pack.collection}.${docId}`) || (entry.type==="spell")!==!!bindings ||
         bindings && (new Set(bindings.map(b=>b.book)).size!==bindings.length || bindings.some(b=>
@@ -259,14 +324,17 @@ export function registerContentPack(value:unknown) {
   // A module can be unloaded independently: do not introduce dependencies on another optional pack.
   const local=new Map<string,string>(catalog.map(row=>[row.contentId,row.type]));
   for (const row of rows) local.set(row.contentId,row.type);
-  const options=new Set(rows.filter(r=>r.classOption || r.archetype).map(r=>r.contentId));
   for (const {prerequisites:p} of rows) {
     for (const ref of [...p?.feats?.all??[],...p?.feats?.anyOf??[]])
       if (local.get(ref)!=="feat") throw Error("Unknown prerequisite feat");
     for (const ref of p?.features??[]) if (ref.includes("--") && !options.has(ref))
       throw Error("Unknown prerequisite feature in this pack");
   }
-  checkDependencies(rows);
+  checkDependencies(rows,retained);
+  for (const conflicting of conflicts) {
+    removePack(conflicting,installed.get(conflicting)!);
+    console.warn("PF1 Reborn | Rejected content overlay with conflicting spell action",conflicting);
+  }
   installed.set(sourcePack,rows);
   for (const r of rows) {
     managedCollections.add(game.packs.get(`${sourcePack}.${r.pack}`)!);
@@ -276,47 +344,13 @@ export function registerContentPack(value:unknown) {
     const job=(r.archetype??r.classOption)?.classId;
     if (job) classesById.set(job,(classesById.get(job)??new Set()).add(r));
     documents.set(`${sourcePack}.${r.pack}.${r.docId}`,r);
-    if (r.type==="spell" && r.bindings) {
-      const base=catalogById.get(r.contentId);
-      const original=base && byDoc.get(base.docId);
-      const s:SpellDefinition=lock({id:r.contentId,docId:r.docId,name:r.en.name,cn:r.cn.name,legacyName:r.en.name,
-        legacyId:"",source:r.sourceBook.en,tier:original?.tier??"L4",bindings:structuredClone(original?.bindings??r.bindings),
-        rule:original?structuredClone(original.rule):{kind:"manual",duration:"manual",action:r.action??"standard",en:r.en.description,zh:r.cn.description}});
-      byDoc.set(s.docId,s);
-      if (!catalogById.has(r.contentId)) {
-        const id=r.contentId;
-        optionalSpell(id,()=>resolveSpell(id),spellCandidates);
-      }
-    }
+    if (r.type==="spell") indexSpell(r.contentId);
   }
   changes.dispatchEvent(new Event("change"));
   refresh();
   return ()=>{
     if (installed.get(sourcePack)!==rows) return;
-    installed.delete(sourcePack);
-    for (const r of rows) {
-      const remaining=registered.get(r.contentId)!.filter(e=>e!==r);
-      if (remaining.length) registered.set(r.contentId,remaining);
-      else registered.delete(r.contentId);
-      const job=(r.archetype??r.classOption)?.classId;
-      if (job) {
-        const pool=classesById.get(job)!;
-        pool.delete(r);
-        if (!pool.size) classesById.delete(job);
-      }
-      if (r.replacesPacks.length) {
-        const key=nameKey(r),others=shadows.get(key)!.filter(e=>e!==r);
-        if (others.length) shadows.set(key,others);
-        else shadows.delete(key);
-      }
-      documents.delete(`${sourcePack}.${r.pack}.${r.docId}`);
-      if (r.type!=="spell") continue;
-      byDoc.delete(r.docId);
-      if (!catalogById.has(r.contentId)) {
-        const id=r.contentId;
-        optionalSpell(id,remaining.length?()=>resolveSpell(id):undefined,spellCandidates);
-      }
-    }
+    removePack(sourcePack,rows);
     changes.dispatchEvent(new Event("change"));
     refresh();
   };

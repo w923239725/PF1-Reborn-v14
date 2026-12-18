@@ -33,7 +33,7 @@ export function validateDependencies(rows:readonly RequirementRow[]) {
   for (const {contentId:id,prerequisites:p} of rows) {
     if (p?.casterAlternative && (!["craftArms","craftWondrous"].includes(id) || !p.casterLevel ||
         byId.get(p.casterAlternative)?.type!=="feat")) throw Error(`Invalid caster alternative: ${id}`);
-    const refs=new Set([...(p?.feats?.all??[]),...(p?.feats?.anyOf??[])]);
+    const refs=new Set([...(p?.feats?.all??[]),...(p?.feats?.anyOf??[]),...(p?.casterAlternative?[p.casterAlternative]:[])]);
     for (const ref of refs) if (byId.get(ref)?.type!=="feat") throw Error(`Unknown prerequisite feat: ${id} → ${ref}`);
     for (const ref of p?.features??[]) {
       if (features.safeParse(ref).success) continue;

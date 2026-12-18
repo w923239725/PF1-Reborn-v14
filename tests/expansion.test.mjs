@@ -169,9 +169,14 @@ it.each([true,false])("P18A-R1 preserves feature prerequisites with overlay firs
   const order=overlayFirst?[overlay,contentPack]:[contentPack,overlay];
   for (const data of order) stops.push(registerContentPack(data));
   expect(decision()({contentId:target.contentId}).sourcePack).toBe("overlay");
+  const f={levels:{rogue:10},features:new Set()};
+  expect(requirement(`${id}--option-deadly-sneak`,f).missing).toEqual(["Powerful Sneak"]);
+  const option=classEntries("rogue",2).find(e=>e.contentId===target.contentId);
+  expect(option).toMatchObject({sourcePack:id,classOption:{slot:"choice"}});
+  f.features.add(selection(option).contentId);
+  expect(requirement(`${id}--option-deadly-sneak`,f).missing).toEqual([]);
   stops[order.indexOf(overlay)]();
   expect(classEntries("rogue",2).some(e=>e.contentId===target.contentId)).toBe(true);
-  const f={levels:{rogue:10},features:new Set([target.contentId])};
   expect(requirement(`${id}--option-deadly-sneak`,f).missing).toEqual([]);
 });
 
