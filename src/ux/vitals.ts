@@ -6,6 +6,9 @@ import { wounds } from "../depth/wounds";
 import { commit, ledger, undo } from "../economy/ledger";
 import { requireDirector, scope } from "../lab/authority";
 import { LabError } from "../lab/settlement";
+import { writeHealth } from "../lab/health-write";
+import { pending } from "../lab/battle-state";
+import { turnWrite } from "../lab/turn";
 import { digest } from "../lab/stamp";
 import { disclosed } from "../library";
 import { button, confirm, input } from "../spells/display";
@@ -67,6 +70,21 @@ export async function settleHealth(data:unknown,ctx?:Review) {
     if (summary!==preview.summary) throw new LabError("Conflict");
     return {steps:[{kind:"care",actor:a.id,before,after}],summary,validateStep};
   });
+}
+export function tokenHealthControl(a:Actor,verify:()=>void) {
+  const token=a.token;
+  return {editableTier:healthState(a)==="dead"?"gm":"direct",submit:(key:Edit["key"],amount:string)=>turnWrite(async()=>{
+    requireDirector();
+    verify();
+    if (a.type!=="npc" || !a.isToken || !token || token.actorLink || token.actor!==a || !a.isOwner ||
+        healthState(a)==="dead") throw new LabError("Blocked");
+    if ([...game.combats].some(c=>c.turns.some(p=>p.actor===a) && pending(c))) throw new LabError("Pending");
+    const read=(actor:Actor)=>key==="nonlethal"?actor.system.nonlethal:actor.system.hp[key==="hp"?"value":"temp"];
+    const next=healthValue(key,read(a),amount,a.system.hp.max);
+    const path=key==="nonlethal"?"nonlethal":key==="hp"?"hp.value":"hp.temp";
+    if (!await writeHealth(token,a,{[`system.${path}`]:next}) || !token.actor || read(token.actor)!==next)
+      throw new LabError("Uncertain");
+  })};
 }
 export function healthControl(a:Actor) {
   const initial=revision(a);

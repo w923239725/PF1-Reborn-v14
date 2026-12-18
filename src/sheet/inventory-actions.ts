@@ -92,7 +92,7 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
     });
     ctx.refresh();
   }
-  const canPack=()=>complete && (loadMode()!=="strict" || playMode(a)==="free");
+  const canPack=()=>complete && a.type!=="loot" && a.system.venue!=="loot" && (loadMode()!=="strict" || playMode(a)==="free");
   function coin(key:Coin,value?:string) {
     return edit(undefined,async()=>{
       const next=wallet.parse(a.system.wallet);
@@ -179,7 +179,8 @@ export function inventoryActions(ctx:SheetContext,items:Item[],bags:ReturnType<t
         links.set(item.id,parent);
       } else links.delete(item.id);
       const value=JSON.stringify([...links]),next=packing(items,value);
-      if (links.size!==next.parents.size || parent && next.overloaded.size) throw blocked();
+      if (links.size!==next.parents.size) throw blocked();
+      for (let id=parent;id;id=next.parents.get(id)??"") if (next.overloaded.has(id)) throw blocked();
       if (!await a.update({[`flags.${scope}.${packingKey}`]:value}) || packingFlag(a)!==value) throw uncertain();
     });
   }

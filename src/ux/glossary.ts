@@ -59,7 +59,8 @@ const fields: Record<string, string> = {
   "system.dr": "dr"
 };
 const surfaces = ".reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-turn, .pf1-reborn-dock, " +
-  ".reborn-party, .reborn-quarter, .reborn-ux-pane, [data-core-actor]";
+  ".reborn-party, .reborn-quarter, .reborn-ux-pane, [data-core-actor], [data-sheet-root], " +
+  "[data-widget-options], .reborn-style, [data-pf1-panel]";
 const docs = new WeakSet<Document>();
 
 function install(doc: Document) {
@@ -80,11 +81,11 @@ function install(doc: Document) {
   };
   const show = (target: EventTarget | null) => {
     const node = (target as Element | null)?.closest?.(
-      "label, [data-dashboard-stat-label], dt, [data-dock], [data-reborn-turn], th, abbr, summary");
+      "label, [data-dashboard-stat-label], [data-slot] > small, dt, [data-dock], [data-reborn-turn], th, abbr, summary");
     if (!node || !node.closest(surfaces) || !doc.documentElement.hasAttribute("data-reborn-glossary")) {clear(); return;}
     if (node === origin) return;
     const field = node.querySelector("[name]")?.getAttribute("name") ?? "";
-    const key = fields[field] ?? node.parentElement?.getAttribute("data-dashboard-stat") ??
+    const key = fields[field] ?? node.parentElement?.getAttribute("data-slot") ?? node.parentElement?.getAttribute("data-dashboard-stat") ??
       node.parentElement?.getAttribute("data-compact-stat") ?? node.getAttribute("data-reborn-turn") ??
       node.getAttribute("data-dock");
     const label = [...node.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ");

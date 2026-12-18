@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.5.9** | **P18.5B-DecoupledSheetAndClassicUI** | `P18.5-UIReborn` 第二段四层完全解耦声明式 UI 底座 + 高还原经典 PF1 10 页签角色卡 + 全自建面板经典 PF1 重搓与更名（内部 `v1.5.9`）：① 四层解耦底座（`buildActorViewModel()` 唯一真源、22 个可组合格子与声明式 Slot 显隐/重排/复原持久化、`classic-pf1` 10 页签与 `modern-dashboard` 双蓝图及 `api.v1.registerLayoutBlueprint()` 纯数据注册卸载、四维正交属性 `data-pf1-layout`/`theme`［5 内置+自定义调色盘含 WCAG AA+11 Token 兼容+`legacy` 无损迁移］/`shape`/`density`，`layout-classic.css` 零硬编码色值）；② 完整还原经典 PF1 模块 1–8（HP 原位直改与相对加减/滚轮遵守三档权限、伤势阈值四档徽章、显式多打 BAB、措手不及 CMD、5 速移动、六维/68 语言与名额/熟练/感官/DR 抗性、战斗直投条与攻击组、全列技能表与动态多子项、0→9 环自然序法术书与脱战自由施法、特性 6 分栏、背包 6 大类与四币/三段负重、状态网格与背景笔记）；③ 全局将「队伍大管家/大管家」正式更名为「团队经济管理面板」（`Party Economy Manager`，保持内部 `quarter/` 路径与键值 100% 兼容）并成套以四层 Token 重搓全部 11 个自建工具窗 | 126 文件 / 4,034 项 | [验收](archive/p18.5b-decoupled-ui-acceptance.md) · [边界](archive/p18.5b-decoupled-ui-deferred-issues.md) | 待独立审核 |
 | **v1.5.8** | **P18.5A-CoreUXAndData 特批定向补丁** | 按监督会话特批严格限定 `ledger.ts`、`narrative.ts` 与可选 `archives.ts` 闭环全部阻断项：`P18.5A-R3-H1`（`ledger.ts` 对已派发未确认步骤 `uncertainStep` 在标 `undone` 前复查 `!landed && verify`，延迟落地绝不误标已撤回且覆盖游标保存/未保存双恢复路径）、`P18.5A-R3-M1`（`ledger.ts` 游标保存前置 `confirmedPrefix = e.cursor` 防误探未派发下一步，`confirmedPrefix === 0` 提前返回前补调 `deliverReversal()` 防玩家端商店单滞留 `pending`）、`P18.5A-R3-M2`（`narrative.ts` `move()` 将 `guard()` 移至 `game.time.advance()` 之前，推进获确认后仅校验 `proof`/`worldTime`/`writerEpoch` 不再误抛 `Blocked`）及 `P18.5A-R3-L1`/`L3`（`archives.ts` 交接视图尊重 `r.rollbackLimit`、验收文案精确表述省略 `bindings` 内 `rank`）（新增 10 项回归） | 120 文件 / 3,999 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | 已验收封板 |
 | **v1.5.7** | **P18.5A-CoreUXAndData 复审补丁** | 闭环 `v1.5.6` 双盲复审全部 8 项及复核追加照明中断补偿：`P18.5A-R2-H1`～`H2`（`ledger.ts` 严格区分未执行首步失败直接释放预约与已落地前缀补偿，杜绝并发改动使账本卡死 `phase: "applying"`；`requireSafeSkip()` 纳入各场景非链接 NPC 棋子按 UUID 去重检查世界时间折磨/负级豁免）、`P18.5A-R2-M1`～`M4`（已死亡角色残留计时/折磨不再死锁扎营与叙事跳时、`narrative.ts` 跨方式推进后安全接管过期照明覆盖并在跳时/纯切时段/撤回三入口共用中断恢复逻辑、`requests.ts` 按边界隔离旧单并持久化防刷新复活且不误杀新单、`rules.ts`/`vitals.ts` 施加流血清除 `stable` 并维护流血不得稳定不变量）及 `P18.5A-R2-L1`～`L2`（`library.ts` 热门法术过滤与覆写回退、`table-depth.test.mjs` 递增 `modifiedTime` 成功写入与撤回回归）（新增 21 项回归） | 120 文件 / 3,989 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
 | **v1.5.6** | **P18.5A-CoreUXAndData 返工** | 闭环 `v1.5.5` 双盲审查全部 18 项（5 High + 8 Medium + 5 Low 及复核追加遭遇代次写失败修复）：`P18.5A-H1`～`H5`（死亡角色拦截生命直改与临时生命、先 `sealDeath()` 再判稳定且流血强制非稳、支持超上限回调；`steps.length === 0` 戏法/无限次能力不写空账目彻底解除撤回阻塞；脱战医疗术 `heal` 复用战内净化投影并可整体撤回；扎营对受影响非参与者同步执行 `requireSafeParty()` 并如实预览扣血；叙事跳时预检区间折磨/负级豁免与危险属性增益拦截防静默漏豁免）、`P18.5A-M1`～`M8`（手填技能 `manualRoll` 接入三态隔离并统一脱战检定口径、`ledger.ts` 将含 `care`/`ability` 的 `"routine"` 纳入 `requireDirector()` 与副 GM 隔离、`woundMode(a)` 严格白名单过滤非生物、探索与职业池请求绑定遭遇代次并修复写失败防拒、`settleHealth()` 写前复核完整初始 `revision`、缺 `flatManeuver` 失敏战技抛 `MissingDefense`、纯切时段覆盖随跳时解除且撤回对称恢复暗度、旧资料库按过滤后绑定排序）及 `P18.5A-L1`～`L5`（新增 39 项回归及 14.360 无头双端复验） | 120 文件 / 3,968 项 | [验收](archive/p18.5a-core-ux-data-acceptance.md) · [边界](archive/p18.5a-core-ux-data-deferred-issues.md) | **需返工** |
@@ -116,6 +117,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.5.9 · P18.5B-DecoupledSheetAndClassicUI（四层解耦声明式 UI 底座 + 经典 PF1 10 页签角色卡 + 全自建面板统一重搓与「团队经济管理面板」更名）
+- **交付版本**：`v1.5.9`（内部开发版，**请务必以完整范围 `git diff 6dfa915..HEAD` 核验**；期间含中间工作区保存提交 `2b2004d`，切勿仅看 `2b2004d..HEAD`）
+- **本轮核心范围**：
+  - **四层完全解耦声明式 UI 底座**：新增 `src/sheet/*` 与 `public/layout-classic.css` 等，落地层 1 `buildActorViewModel()` 唯一数据与动作真源、层 2 共 22 个标准化格子与声明式 Slot（支持客户端显隐/重排/恢复默认）、层 3 `classic-pf1` 10 页签与 `modern-dashboard` 双蓝图及 `api.v1.registerLayoutBlueprint()` 纯数据注册与卸载清理、层 4 四维正交属性 `data-pf1-layout`/`theme`（5 内置 + `custom` 自由调色盘含 `color()` 校验与 WCAG AA 提示 + 11 Token 第三方兼容 + `theme === "legacy"` 无损迁移）/`shape`/`density`（零硬编码色值）；
+  - **经典 PF1 10 页签角色卡（模块 1–8）**：完整交付头部总览（原位 HP/临时 HP/非致命直改与相对加减/滚轮严格遵守三档权限、伤势阈值四档徽章、显式多打 BAB、措手不及 CMD、5 速移动）、属性与特性（六维/68 语言与名额/武器护甲熟练/结构化感官/DR 抗性）、战斗（顶栏直投条/攻击组/姿态/防御详表）、技能（全列技能表+动态多子项）、法术书（职业分书/0→9 环自然序/行内准备与脱战自由施法）、特性 6 分栏、背包 6 大类与四币/三段负重、状态快捷网格与背景/笔记；
+  - **全局更名与 11 个自建工具窗统一重搓**：全系统 UI 与公开文档将「队伍大管家/大管家」统一更名为「团队经济管理面板」（`Party Economy Manager`，保留内部 `quarter/` 路径与设置/flag 键 100% 兼容）；团队经济管理面板、虚拟商店、造物工坊、召唤与变形、扎营与点名、叙事/模拟时间控制条、随机遭遇、编年史与规则治理面板统一消费四层解耦 Token；
+  - **版本、文档与防返工边界**：系统与导出助手对齐 `1.5.9`（保留 `1.5.8` 等兼容白名单，`integrations/` 零改动），同步更新 `docs/MODDING.md`/`.en.md`、`docs/USER_GUIDE.md`/`.en.md`、`docs/FEATURE_INDEX.md`，产出 `docs/archive/p18.5b-decoupled-ui-{acceptance,deferred-issues}.md` 与 `docs/releases/RELEASE_NOTES_v1.5.9.md`，未提前开启 `P18.5C` 或 `P18B`。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 CRB + `pf1-reborn-apg` 224 文档/208 译名）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 126 个测试文件、**4,034 项全部通过**（较 `v1.5.8` 新增 6 文件 / 35 项）；`integrations/` 零改动，全量 `6dfa915` 对比零私有路径/本机绝对路径/本地端口，`git ls-files resource` 为 0；
+  - 开发侧完整构建与实机：单路 `VITEST_MAX_WORKERS=4 npm run package`、三模块顺序重建及 5 份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 开发侧只读复核 3H/5M/1L 已修正并复验；14.360 隔离无头 GM/PC 双端验证 10 页签、108 外观组合、格子排序/显隐/复原、模块注册卸载、11 个工具窗、NPC/宝箱/非关联棋子独立 HP 与存量私账写血对照均通过，已关浏览器停服清场。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [已验收封板] v1.5.8 · P18.5A-CoreUXAndData 特批极窄定向收口补丁
 - **交付版本**：`v1.5.8`（内部开发版，基于 `c51882e`；请用 `git diff c51882e..HEAD` 核验；业务源码严格限定 `src/economy/ledger.ts`、`src/time/narrative.ts`、`src/lab/archives.ts` + `src/exchange/contract.ts`）

@@ -494,6 +494,7 @@ declare const game: {
   };
 };
 declare const ui: {
+  actors?:{render():unknown};
   journal?:{render():unknown};
   combat?:{render():unknown};
   chat: { updateMessage(message: LabMessage): Promise<void> };

@@ -64,6 +64,8 @@ const multiplier = z.int().min(1).max(100).default(2);
 export const profileTextSchema = z.string().max(32000).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]*$/);
 
 export const profileSchema = z.strictObject({
+  quadruped:z.boolean().optional(),
+  defenseNotes:z.strictObject({ac:short,cmd:short,saves:short,sr:short}).optional(),
   alignment:z.enum(profileKeys(alignments)).nullable().default(null),
   ageCategory:z.enum(profileKeys(ages)).nullable().default(null),
   faith:short.default(""), gender:short.default(""), age:short.default(""), height:short.default(""), weight:short.default(""),

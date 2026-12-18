@@ -141,6 +141,12 @@ function editor(root:HTMLElement,view:ReturnType<typeof profileView>) {
   const age = input(identity,say("年龄","Age"),p.age);
   const height = input(identity,say("身高","Height"),p.height);
   const weight = input(identity,say("体重","Weight"),p.weight);
+  const quadruped=check(identity,say("四足（档案记录）","Quadruped (record only)"),p.quadruped===true);
+  const defense=section(root,say("防御情境备注","Situational defense notes"));
+  const remarks={
+    ac:input(defense,"AC",p.defenseNotes?.ac??""),cmd:input(defense,"CMD",p.defenseNotes?.cmd??""),
+    saves:input(defense,say("豁免","Saves"),p.defenseNotes?.saves??""),sr:input(defense,"SR",p.defenseNotes?.sr??"")
+  };
 
   const movement = section(root,say("移动（尺）","Movement (ft)"),[
     `${say("陆地","Land")} ${view.speeds.land??"—"}`,
@@ -190,6 +196,7 @@ function editor(root:HTMLElement,view:ReturnType<typeof profileView>) {
   return () => {
     const langs = readLanguages(), w = readWeapons(), ar = readArmor();
     return {profile:{
+      quadruped:quadruped.checked,defenseNotes:Object.fromEntries(Object.entries(remarks).map(([key,el])=>[key,el.value])),
       alignment:alignment.value||null, ageCategory:ageCategory.value||null, faith:faith.value, gender:gender.value,
       age:age.value, height:height.value, weight:weight.value, languages:langs.selected, customLanguages:langs.custom,
       ethnicLanguage:ethnic?.value??p.ethnicLanguage,

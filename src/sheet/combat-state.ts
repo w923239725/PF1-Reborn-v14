@@ -51,7 +51,7 @@ export function combatState(ctx:SheetContext) {
   const pet=animal(a.system);
   const bab=hero?.values.bab??(pet?animalStats(pet).values.bab:a.system.loadout?.bab??0);
   const validBab=Number.isInteger(bab) && bab>=0 && bab<=100;
-  const mods=modifiers(a);
+  const mods=ctx.effects??modifiers(a);
   const access=decision(undefined,undefined,viewer);
   const visible=ctx.items.filter(i=>readable(a,i,viewer,access));
   // All actions from this projection share one before-image. Never trust an old

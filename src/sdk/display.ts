@@ -105,7 +105,7 @@ export function initPanels() {
   Hooks.on("renderCreatureSheet",(sheet,html)=>{
     mounts.delete(sheet);
     const {actor}=sheet;
-    const root=html.querySelector<HTMLElement>(".reborn-card");
+    const root=html.querySelector<HTMLElement>("[data-sheet-extensions]")??html.querySelector<HTMLElement>(".reborn-card");
     if (!root || !actor.visible || !actor.testUserPermission(game.user,"OBSERVER")) return;
     const context=Object.freeze({type:actor.type,language:game.i18n.lang});
     mounts.set(sheet,{root,context});

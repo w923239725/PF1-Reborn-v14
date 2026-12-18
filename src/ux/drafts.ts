@@ -60,19 +60,30 @@ function notice(root: HTMLElement, reload: () => void) {
 
 type Draft = {dirty: () => boolean; dispose?: () => void};
 const current = new WeakMap<Sheet, Draft>();
+const storyDrafts=new WeakMap<object,()=>boolean>();
+const guarded=new WeakSet<object>();
+
+export function guardStoryDrafts(sheet:foundry.applications.sheets.ActorSheetV2,dirty:()=>boolean) {
+  const app=sheet as typeof sheet & Sheet;
+  storyDrafts.set(app,dirty);
+  guardClose(app,()=>authorized(app,app.actor));
+}
 
 function guardClose(sheet: Sheet, mayPrompt: () => boolean) {
+  if (guarded.has(sheet)) return;
+  guarded.add(sheet);
   const close = sheet.close;
   let asking = false;
   sheet.close = async (...args) => {
     const draft = current.get(sheet);
-    if (mayPrompt() && draft?.dirty()) {
+    if (mayPrompt() && (draft?.dirty() || storyDrafts.get(sheet)?.())) {
       if (asking) return sheet;
       asking = true;
       try { if (await discard() !== true) return sheet; }
       finally { asking = false; }
     }
     const result = await close.apply(sheet, args);
+    storyDrafts.delete(sheet);
     draft?.dispose?.();
     if (current.get(sheet) === draft) current.delete(sheet);
     return result;

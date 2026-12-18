@@ -1,7 +1,9 @@
 import { report } from "../lab/authority";
 import { trackQuickCard } from "../content/quick-key";
+import { lootControls } from "../quarter";
 import { initStyle } from "../sdk/style";
 import { say } from "../ux/settings";
+import { guardStoryDrafts } from "../ux/drafts";
 import { buildActorViewModel, hasAccess, type Source } from "./actor";
 import { combatDefs } from "./combat";
 import { characterDefs } from "./definitions";
@@ -19,12 +21,17 @@ function draw(sheet:Source,view:View) {
   const refresh=()=>{if (current()) draw(sheet,view);};
   const native=root.parentElement?.querySelector<HTMLElement>("[data-native-sheet]");
   if (!native) return;
-  if (sheet.actor!==actor || !hasAccess(actor)) {
+  const extra=root.parentElement?.querySelector<HTMLElement>("[data-sheet-extensions]");
+  const allowed=sheet.actor===actor && hasAccess(actor);
+  if (extra) extra.hidden=!allowed;
+  if (!allowed) {
     state.drafts.clear();
     root.dataset.rebornRestricted="";
     root.textContent=say("无权查看此卡。","Sheet unavailable.");
     native.hidden=true;
     native.replaceChildren();
+    if (game.actors.get(actor.id)===actor && sheet.actor===actor && actor.type==="npc" && actor.system.venue==="loot" && !game.user.isGM)
+      lootControls(actor,root);
     return;
   }
   delete root.dataset.rebornRestricted;
@@ -47,6 +54,7 @@ function mount(sheet:Source,html:HTMLElement) {
   const state=previous?.actor===sheet.actor?previous.state:{expanded:new Map(),drafts:new Map()};
   const view={root,actor:sheet.actor,state,generation:0};
   views.set(sheet,view);
+  if (sheet.actor.type!=="loot") guardStoryDrafts(sheet,()=>state.drafts.size>0);
   if (sheet.actor.type==="character") trackQuickCard(root,sheet.actor);
   if (root.ownerDocument!==document) for (const name of ["visual-tokens","layout-classic"]) {
     const href=`systems/pf1-reborn/${name}.css`;
@@ -77,9 +85,18 @@ export function initSheetBlueprints() {
     Hooks.on(event,redraw);
   Hooks.on("createCombat",redraw);
   Hooks.on("updateToken",(_,changes)=>{if ("hidden" in changes || "actorLink" in changes || "actorId" in changes) redraw();});
-  Hooks.on("updateActor",(_,changes)=>{if ("ownership" in changes || "prototypeToken" in changes || "system" in changes) redraw();});
-  Hooks.on("updateJournalEntry",entry=>{if (entry.pack==="world.rebornledger") redraw();});
+  Hooks.on("updateActor",(_,changes)=>{
+    // Foundry redraws a changed Actor itself. Changes to another Actor can
+    // revoke disclosure of a bound follower, but not ordinary inventory edits.
+    if ("ownership" in changes || "prototypeToken" in changes || "system" in changes &&
+      Object.keys(foundry.utils.flattenObject(changes)).some(k=>/^system\.(secret|masterLink|bond)\b/.test(k))) redraw();
+  });
+  Hooks.on("updateJournalEntry",entry=>{if (game.combat?.started && entry.pack==="world.rebornledger") redraw();});
   Hooks.on("userConnected",redraw);
+  for (const event of ["createItem","updateItem","deleteItem"] as const) Hooks.on(event,item=>{
+    for (const [sheet,view] of views) if (view.root.isConnected &&
+      (view.actor===item.parent || view.actor.token?.baseActor===item.parent)) draw(sheet,view);
+  });
   for (const event of ["createSetting","updateSetting","deleteSetting"] as const)
-    Hooks.on(event,({key})=>{if (/^pf1-reborn\.(labGM|house|xpMode|governance|loadMode|partyRoster)$/.test(key)) redraw();});
+    Hooks.on(event,({key})=>{if (/^pf1-reborn\.(labGM|house|xpMode|governance|loadMode|partyRoster|economy|externalTrade|crafting|quartermaster|contentLanguage|locales)$/.test(key)) redraw();});
 }

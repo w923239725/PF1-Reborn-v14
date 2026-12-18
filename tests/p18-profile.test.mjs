@@ -6,6 +6,14 @@ import {canEditProfile, initProfile} from "../src/character/profile-panel";
 
 afterEach(()=>vi.unstubAllGlobals());
 
+it("round trips optional situational notes and quadruped records without changing legacy defaults",()=>{
+  const notes={ac:"Cover",saves:"Poison +2",cmd:"Trip",sr:"Voluntary"};
+  const value=profileSchema.parse({quadruped:true,defenseNotes:notes});
+  expect(profileView({system:{profile:value}}).profile).toMatchObject({quadruped:true,defenseNotes:notes});
+  expect(profileSchema.parse({})).not.toHaveProperty("defenseNotes");
+  expect(profileSchema.safeParse({defenseNotes:{...notes,cmd:"<b>Trip</b>"}}).success).toBe(false);
+});
+
 const hero = (race,int=10) => ({
   version:1,race,flexible:"wis",scores:{str:10,dex:12,con:12,int,wis:14,cha:10},
   steps:[{job:"druid",die:8,ranks:{linguistics:1},choice:"animal",variants:[],feats:[]}]

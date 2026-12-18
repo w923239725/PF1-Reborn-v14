@@ -109,6 +109,68 @@ function fixture() {
   const choice={ids:actors.map(a=>a.id),care:true,watch:"A / B"};
   return {gm,pc,actors,a:actors[0],b:actors[1],rolls,create,c,turns,start,choice,confirm,pack,book,callbacks,settings};
 }
+it("projects one permission-checked sheet without a DOM, and invalidates callbacks on revocation or redraw",async()=>{
+  const {a,pc,settings,create}=fixture();
+  const {buildActorViewModel}=await import("../src/sheet/actor");
+  game.user=pc;
+  game.scenes=Object.assign([game.scenes.active],game.scenes);
+  a.visible=true;
+  a.items.get=id=>a.items.find(i=>i.id===id);
+  Object.assign(a.system,{defenses:{touch:11,flat:10,maneuver:17,flatManeuver:15},experience:12500,
+    spellSlots:{"wizard-1":{capacity:3,known:["shield"],prepared:["shield"],spent:[]}},
+    profile:{defenseNotes:{ac:"Cover",cmd:"Trip",saves:"Poison",sr:""}},woundOverride:-1});
+  const hidden={parent:a,id:id(88),name:"Hidden feature",type:"feat",system:{},visible:false,testUserPermission:()=>false};
+  const masked={parent:a,id:id(89),name:"Hidden necklace",type:"gear",visible:true,testUserPermission:()=>true,
+    system:{identified:false,unidentifiedName:"Pendant",kind:"magic",quantity:184,weight:3,price:987654}};
+  const cloak={...masked,id:id(90),name:"Cloak",system:{identified:true,kind:"gear",contentId:"magic-cloak-of-resistance-1",quantity:1,weight:1,price:100000}};
+  a.items.push(hidden,masked,cloak);
+  let active=true;
+  const model=()=>buildActorViewModel({actor:a},vi.fn(),()=>active);
+  settings.hpPermission="gm";
+  expect(model()["vitals-hp"].fields.hpCurrent.run).toBeUndefined();
+  settings.hpPermission="approval";
+  const vm=model();
+  expect(JSON.stringify(vm)).not.toMatch(/Hidden necklace|Hidden feature|987654/);
+  expect(vm.notes.fields.magic.text).toContain("Cloak");
+  expect(vm["skills-table"].groups[0].rows.find(s=>s.id==="perception").cells.rank.text).toBe("5");
+  expect(vm["defenses-table"].fields.flatCmd.text).toBe("15");
+  expect(vm["defenses-table"].fields.fort.detail).toContain("Poison");
+  expect(vm["spellbook-rings"].groups).toHaveLength(10);
+  const effects=await import("../src/spells/effects");
+  vi.spyOn(effects,"passiveBonuses").mockReturnValue([{stat:"guidance",type:"competence",value:1}]);
+  const guidance=model();
+  expect(guidance["defenses-table"].fields.fort.text).toBe(vm["defenses-table"].fields.fort.text);
+  expect(guidance["skills-table"].groups[0].rows[0].cells.total).toEqual(vm["skills-table"].groups[0].rows[0].cells.total);
+  const command=vm["vitals-hp"].fields.hpCurrent.run;
+  a.system.secret=true;
+  expect(model).toThrow("Blocked");
+  expect(()=>command("-1")).toThrow("Conflict");
+  a.system.secret=false;
+  active=false;
+  expect(()=>command("-1")).toThrow("Conflict");
+  expect(create).not.toHaveBeenCalled();
+  expect(a.update).not.toHaveBeenCalled();
+});
+it("enables independent token controls only for the designated GM and writes through the token, not its prototype",async()=>{
+  const {a,turns}=fixture();
+  const {buildActorViewModel}=await import("../src/sheet/actor");
+  const token=turns[0].token;
+  const npc={...a,type:"npc",visible:true,isToken:true,token,system:copy(a.system)};
+  Object.assign(npc.system,{defenses:{touch:10,flat:10,maneuver:10},spellSlots:{}});
+  Object.assign(token,{actorLink:false,actor:npc,toObject:()=>({delta:{}}),update:vi.fn(async patch=>{
+    npc.system.hp.value=patch["delta.system.hp.==value"];return token;
+  })});
+  token.parent.tokens.get=k=>token.parent.tokens.find(t=>t.id===k);
+  const vm=buildActorViewModel({actor:npc},vi.fn(),()=>true);
+  expect(vm["header-identity"].fields.advance).toBeUndefined();
+  expect(vm["skills-table"].fields.craft).toBeUndefined();
+  expect(vm["combat-core"].fields.babIteratives.run).toBeTypeOf("function");
+  await vm["vitals-hp"].fields.hpCurrent.run("-2");
+  expect(token.update).toHaveBeenCalledWith({"delta.system.hp.==value":7});
+  expect(npc.system.hp.value).toBe(7);
+  expect(a.system.hp.value).toBe(9);
+  expect(a.update).not.toHaveBeenCalled();
+});
 it("distinguishes the active combatant from an unlinked copy and blocks free play even off scene",()=>{
   const {a,b,start}=fixture();
   expect(playMode(a)).toBe("free");

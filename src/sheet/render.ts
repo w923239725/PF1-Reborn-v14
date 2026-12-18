@@ -50,7 +50,7 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
       try {
         await c.run(value);
         if (c.input==="notes") state.drafts.delete(path);
-        else control.value=initial;
+        else if (control.isConnected) control.value=initial;
       } catch (error) {if (c.input!=="notes") control.value=initial;report(error);}
       finally {control.disabled=false;}
     };
@@ -60,7 +60,10 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
         control.value=draft.value;
         if (draft.base!==initial) el(box,"p",say("原文已更新，请先核对草稿。","Source changed; review your draft before saving."));
       } else state.drafts.delete(path);
-      control.addEventListener("input",()=>state.drafts.set(path,{base:initial,value:control.value}));
+      control.addEventListener("input",()=>{
+        if (control.value===initial) state.drafts.delete(path);
+        else state.drafts.set(path,{base:initial,value:control.value});
+      });
       if (!control.disabled) {
         button(box,say("保存","Save"),commit);
         button(box,say("放弃草稿","Discard draft"),()=>{state.drafts.delete(path);control.value=initial;});
@@ -83,14 +86,15 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
     (control as HTMLElement).addEventListener("keydown",event=>{
       event.stopPropagation();
       if (event.isComposing) return;
-      if (event.key==="Escape") {control.value=initial;state.drafts.delete(path);}
+      if (event.key==="Escape" && c.input!=="notes") control.value=initial;
       if (event.key==="Enter" && (c.input!=="notes" || event.ctrlKey || event.metaKey)) {event.preventDefault();void commit();}
     });
   }
   function paint(box:HTMLElement,c:Cell,name:string,path:string) {
     if (c.detail) {
       box.title=c.detail;
-      box.dataset.detail=c.detail;
+      box.dataset.detail="";
+      box.setAttribute("aria-description",c.detail);
       box.tabIndex=0;
     }
     if (c.tone) box.dataset.tone=c.tone;
@@ -224,7 +228,19 @@ export function renderSheet(root:HTMLElement,model:Model,b:Blueprint,state:Displ
       for (const btn of nav.querySelectorAll("button")) btn.setAttribute("aria-pressed",String(btn.dataset.tab===tab.id));
       page.replaceChildren();zone(page,tab);
     }
-    for (const tab of b.tabs) button(nav,tab.name,()=>select(tab)).dataset.tab=tab.id;
+    const tabs=b.tabs;
+    tabs.forEach((tab,i)=>{
+      const target=button(nav,tab.name,()=>select(tab));
+      target.dataset.tab=tab.id;
+      target.addEventListener("keydown",event=>{
+        const index=event.key==="Home"?0:event.key==="End"?tabs.length-1:event.key==="ArrowLeft"?
+          (i+tabs.length-1)%tabs.length:event.key==="ArrowRight"?(i+1)%tabs.length:-1;
+        if (index<0) return;
+        event.preventDefault();event.stopPropagation();
+        select(tabs[index]);
+        nav.querySelectorAll("button")[index].focus();
+      });
+    });
     select(b.tabs.find(z=>z.id===state.tab)??b.tabs[0]);
   } else for (const z of b.zones??[]) zone(content,z);
 }

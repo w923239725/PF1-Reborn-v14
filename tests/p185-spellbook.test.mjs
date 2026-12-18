@@ -21,8 +21,8 @@ async function fixture(gm=true) {
     toObject(){return {system:structuredClone(this.system)};},
     update:vi.fn(async patch=>{
       for (const [path,list] of Object.entries(patch)) {
-        const [,key]=/^system\.spellSlots\.([\w-]+)\.prepared$/.exec(path);
-        slots[key].prepared=list;
+        const [,key,field]=/^system\.spellSlots\.([\w-]+)\.(prepared|known|special|metamagic)$/.exec(path);
+        slots[key][field]=list;
       }
       return actor;
     })};
@@ -95,6 +95,27 @@ it("keeps cantrip receipts and routes a player preparation through GM review wit
   expect(send).toHaveBeenCalledWith("spell-preparation",expect.objectContaining({book:"wizard",level:0,delta:1}),expect.any(String));
   expect(actor.update).not.toHaveBeenCalled();
   expect(slots["wizard-0"].spent).toHaveLength(1);
+});
+
+it("keeps restricted history anonymous and lets only a GM clear its unspent copies without changing other slots",async()=>{
+  const {ring,policy,slots}=await fixture();
+  foundry.applications={api:{DialogV2:{confirm:vi.fn(async()=>true)}}};
+  policy.bans.push({kind:"content",id:"fireball",reason:""});
+  const row=ring("wizard-3").rows[0];
+  expect(row.cells.name.text).toContain("Restricted");
+  expect(row.cells.cast).toBeUndefined();
+  expect(row.cells.increase).toBeUndefined();
+  await row.cells.decrease.run();
+  expect(slots["wizard-3"]).toEqual({capacity:3,known:["haste"],prepared:["haste"],spent:[]});
+  policy.bans.push({kind:"content",id:"class-cleric",reason:""});
+  const locked=ring("cleric-1");
+  expect(locked.summary).toContain("disabled");
+  expect(locked.rows[0].cells.cast).toBeUndefined();
+  await locked.rows[0].cells.decrease.run();
+  expect(slots["cleric-1"]).toMatchObject({special:"",prepared:[]});
+  const player=await fixture(false);
+  player.policy.bans.push({kind:"content",id:"fireball",reason:""});
+  expect(player.ring("wizard-3").rows[0].cells.decrease).toBeUndefined();
 });
 
 it("excludes sealed references and banned spell identities and rejects old commands after a policy change",async()=>{

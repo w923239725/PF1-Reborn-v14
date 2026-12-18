@@ -7,6 +7,7 @@ import { commit, commitInTurn } from "../economy/ledger";
 import { decision } from "../governance/policy";
 import { requireDirector, scope } from "../lab/authority";
 import { runCommand } from "../lab/battle";
+import { toggleCondition } from "../lab/actions";
 import { pending, statuses } from "../lab/battle-state";
 import { publicParticipant } from "../lab/private-events";
 import { LabError } from "../lab/settlement";
@@ -137,6 +138,8 @@ async function settle(data:unknown,review?:Review,verifySheet?:()=>void) {
 registerRequest(kind,settle,false);
 export function effectAction(state:CombatState,choice:Request["edit"],enabled:boolean) {
   const {ctx:{actor,mode,editable,viewer,gm},ready}=state;
+  if (actor.isToken && gm && editable && mode==="turn" && ready && choice.kind==="condition")
+    return state.action(()=>toggleCondition(actor,choice.key));
   if (!editable || actor.isToken || mode==="waiting" || mode==="turn" && !ready ||
       !gm && (viewer.isGM || actor.system.masterLink || actor.system.bond)) return;
   return state.action(()=>{

@@ -76,8 +76,8 @@ function rollModifiers(a:Actor,readOnly:boolean) {
   }
   return {list,conditions,save,omittedOneShot};
 }
-export function modifiers(a:Actor) {
-  const {list,conditions,save}=rollModifiers(a,false);
+export function modifiers(a:Actor,readOnly=false) {
+  const {list,conditions,save}=rollModifiers(a,readOnly);
   return {list,conditions,save};
 }
 export function initiativeCheck(a:Actor,{list,conditions}:ReturnType<typeof modifiers>) {

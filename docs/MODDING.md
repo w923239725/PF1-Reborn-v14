@@ -206,6 +206,24 @@ if (id) {
 - **规则**：指定在线 GM 先 `registerBonusType("field:focus","highest")`，再 `registerRuleProvider("field:training",{modifiers:[{stat:"attack",type:"field:focus",value:1,when:"wounded"}]})`。仅本机，重载重注册。名称为 `namespace:key`，每段小写字母开头，限小写字母、数字、连字符及 48 字符，保留 `core` 和 `pf1-reborn`。`highest` 正值取高，`sum` 按来源叠加。注销类型连带移除依赖提供器。
 - 描述符可限 `actorId`（16 位字母数字），含 1–32 条 `modifiers`。`stat` 为 attack/damage/ac/save/ref/skill/speed/perception；`type` 为注册键或 luck/dodge/untyped/competence/morale/enhancement；`when` 为 always（默认）/wounded/bloodied/armored。`value` 为 ±100 内整数或 `{read:"level",per:4,add:0}`，读取等级、`bab` 或六维调整值，整除向下再加常量；`per` 为 1–20，缺正式构筑跳过公式。只接受数据，不接受回调；每类最多 128 个注册。按键排序，异常隔离，不靠 Hook 顺序裁决。
 
+### 布局蓝图
+
+在模块 `ready` 时注册，保存返回的 `off`，停用时调用。注册只增加本机可选项，绝不自动替用户切换。停用后回退经典卡，不重写用户偏好。`data-pf1-layout`、`data-pf1-theme`、`data-pf1-shape`、`data-pf1-density` 相互独立。
+
+```js
+const off = game.system.api.v1.registerLayoutBlueprint({
+  moduleId: "reborn-notes", id: "reborn-notes--brief", name: "Quick reference",
+  mode: "tabbed",
+  header: {id:"head", name:"Identity", widgets:[{id:"header-identity"}]},
+  tabs: [{id:"combat", name:"Combat", columns:2, widgets:[
+    {id:"combat-core", colSpan:2}, {id:"vitals-hp"}, {id:"defenses-table", collapsed:true}
+  ]}],
+  defaults: {"combat-core": {order:["initiative","cmb"], hidden:["rangedTotal"]}}
+});
+```
+
+`tabbed` 只用 `tabs`，`flow` 只用 `zones`。除常驻 `header` 外设 1–16 个不同分区，每区 1–4 栏、1–32 个不重复格子。`colSpan` 默认 1 且不能超过栏数。`defaults` 仅接受已登记格子与其槽位；本机自定义优先，恢复默认后重新使用蓝图配置。完整 ID 见 `src/sheet/definitions.ts` 及同目录 `combat`、`combat-attacks`、`inventory`、`spells`、`buffs` 的定义。格子只使用系统已授权的数据和操作；蓝图不能加入读写函数、HTML、任意字段路径或 CSS。
+
 ## 6. 事件、翻译和运行纪律
 
 `Hooks.on("pf1-reborn.actionResolved", listener)` 返回监听号，用 `Hooks.off` 及同名、同号移除。七个只读通知：`actionDeclared` 声明、`actionRolled` 掷骰、`actionResolved` 结算、`actionUndone` 撤销、`effectChanged` 效果变化、`turnChanged` 回合切换、`movementPaused` 移动暂停。不能靠返回值取消动作。

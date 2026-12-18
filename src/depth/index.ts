@@ -26,6 +26,11 @@ function due(a:Actor,includeDue=true,prior:{now?:number;round?:number}={}) {
 export function initDepth() {
   initPartyInvites();
   initCampRequests();
+  // The directory can render before ready, when GM-only buttons are not yet admissible.
+  const refreshDirectory=()=>{if (game.ready) ui.actors?.render();};
+  Hooks.on("ready",refreshDirectory);
+  for (const event of ["createSetting","updateSetting","deleteSetting"] as const)
+    Hooks.on(event,({key})=>{if (key==="pf1-reborn.labGM") refreshDirectory();});
   Hooks.on("renderActorDirectory",(_,html)=>{
     const root=html.querySelector<HTMLElement>(".directory-header")??html;
     control(root,"party",say("GM 全队速查与点名","GM party overview & roll call"),openParty);

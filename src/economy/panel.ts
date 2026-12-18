@@ -170,7 +170,7 @@ export async function divide(from:Actor) {
 }
 
 const now=()=>Math.floor(game.time.worldTime/86400);
-async function design(a:Actor) {
+export async function design(a:Actor) {
   checkGM();assertNative("craft");
   const mode=flow();
   const before=stamp(a);

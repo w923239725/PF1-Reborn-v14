@@ -3,7 +3,7 @@ import { canAutoTrack, changedFields, scaleValue, shortcutBlocked } from "../src
 import { glossaryEntry } from "../src/ux/glossary";
 import { initKeys, resetKeys } from "../src/ux/keys";
 import { initPreferences } from "../src/ux/settings";
-import { initDraftGuards } from "../src/ux/drafts";
+import { guardStoryDrafts, initDraftGuards } from "../src/ux/drafts";
 import { bindQuickSearch } from "../src/content/quick-key";
 
 vi.mock("../src/hud/turn", () => ({
@@ -139,6 +139,20 @@ function nativeForm() {
   listeners.get("renderCreatureSheet")(app, root);
   return {app, name, hp, data, root, confirm, submit, draw, close};
 }
+
+it("preserves note drafts across tab changes and uses just one prompt with the native form",async()=>{
+  const {app,confirm,close}=nativeForm();
+  let dirty=true;
+  guardStoryDrafts(app,()=>dirty);
+  guardStoryDrafts(app,()=>dirty);
+  confirm.mockResolvedValueOnce(false);
+  await app.close();
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+  dirty=false;
+  await app.close();
+  expect(close).toHaveBeenCalledTimes(1);
+});
 
 it("prompts for unsaved close but does not warn after a successful native submit", async () => {
   const {app, name, data, confirm, close, submit} = nativeForm();

@@ -16,7 +16,7 @@ import type { Book, SpellDefinition } from "../spells/schema";
 import { canExploreAction, explore, playMode } from "../ux/exploration";
 import { encounterEpoch } from "../ux/requests";
 import type { Cell, SheetContext } from "./contract";
-import { prepare } from "./spell-preparation";
+import { prepare, removeRestricted } from "./spell-preparation";
 
 export function spellActions(ctx:SheetContext) {
   const {actor:a,viewer,mode,say,editable,gm}=ctx;
@@ -76,6 +76,13 @@ export function spellActions(ctx:SheetContext) {
       ctx.refresh();
     };
   }
-  return {free,config,adjust,cast,verify};
+  function clear(book:Book,level:number,id:string):Cell|undefined {
+    if (!free || !gm) return;
+    return {text:say("清除此项","Clear record"),run:async()=>{
+      await removeRestricted(a,book,level,id,()=>verify());
+      ctx.refresh();
+    }};
+  }
+  return {free,config,adjust,cast,verify,clear};
 }
 export type SpellActions=ReturnType<typeof spellActions>;

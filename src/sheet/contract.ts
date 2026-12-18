@@ -41,6 +41,8 @@ export interface SheetContext {
   actor:Actor;
   viewer:LabUser;
   hero?:Derived & {woundPenalty:number};
+  breakdowns?:ReturnType<typeof import("../character/breakdown").sheetBreakdowns>;
+  effects?:ReturnType<typeof import("../depth/service").modifiers>;
   items:readonly foundry.documents.Item[];
   editable:boolean;
   gm:boolean;

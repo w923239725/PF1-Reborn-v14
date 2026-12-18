@@ -206,6 +206,24 @@ Themes, cursors, import adapters, art and panel providers require an active `mod
 - **Rules**: the designated online GM first calls `registerBonusType("field:focus","highest")`, then `registerRuleProvider("field:training",{modifiers:[{stat:"attack",type:"field:focus",value:1,when:"wounded"}]})`. Local only; re-register on reload. Use `namespace:key`, each part starts with a lowercase letter, allows lowercase letters, digits and hyphens, max 48 characters. `core` and `pf1-reborn` are reserved. `highest` takes the largest positive bonus, `sum` stacks by source. Removing a type also removes dependent providers.
 - Optionally restrict by `actorId` (16 alphanumeric characters). Supply 1–32 `modifiers`: `stat` attack/damage/ac/save/ref/skill/speed/perception; `type` registered or luck/dodge/untyped/competence/morale/enhancement; `when` always (default)/wounded/bloodied/armored. `value` is an integer within ±100 or e.g. `{read:"level",per:4,add:0}`. Read level, `bab` or an ability modifier, floor after dividing by `per` (1–20), then add the constant. Skip formulas without a build. Data only, no callbacks. At most 128 registrations per kind. Evaluation sorts by ID and isolates failures, independent of Hook order.
 
+### Layout blueprints
+
+Register at module `ready`. Retain `off` and call it on shutdown. Registration adds a local choice without selecting it. Removal falls back to Classic without changing saved preferences. `data-pf1-layout`, `data-pf1-theme`, `data-pf1-shape` and `data-pf1-density` are independent.
+
+```js
+const off = game.system.api.v1.registerLayoutBlueprint({
+  moduleId: "reborn-notes", id: "reborn-notes--brief", name: "Quick reference",
+  mode: "tabbed",
+  header: {id:"head", name:"Identity", widgets:[{id:"header-identity"}]},
+  tabs: [{id:"combat", name:"Combat", columns:2, widgets:[
+    {id:"combat-core", colSpan:2}, {id:"vitals-hp"}, {id:"defenses-table", collapsed:true}
+  ]}],
+  defaults: {"combat-core": {order:["initiative","cmb"], hidden:["rangedTotal"]}}
+});
+```
+
+Use only `tabs` for `tabbed`, only `zones` for `flow`. In addition to `header`, declare 1–16 distinct regions with 1–4 columns and 1–32 unique widgets per region. `colSpan` defaults to 1 and cannot exceed the column count. `defaults` accepts registered widgets and their slots only. Local customization takes precedence until reset. See the definitions in `src/sheet/definitions.ts` and its siblings `combat`, `combat-attacks`, `inventory`, `spells` and `buffs`. Widgets use only authorized data and commands. Blueprints cannot add callbacks, HTML, arbitrary paths or CSS.
+
 ## 6. Events, translations and operating rules
 
 Save the listener ID from `Hooks.on("pf1-reborn.actionResolved", listener)` and pass the same name and ID to `Hooks.off`. Seven read-only notifications: `actionDeclared`, `actionRolled`, `actionResolved`, `actionUndone`, `effectChanged`, `turnChanged`, `movementPaused`. Return values cannot veto actions.

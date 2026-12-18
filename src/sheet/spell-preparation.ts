@@ -31,6 +31,44 @@ export function room(row:Slot) {
   return row.capacity-row.prepared.length-(row.metamagic?.length??0);
 }
 
+// Restricted history is not an acquisition. Remove only the selected identity
+// in this circle; never restore capacity, clear receipts or rebuild a spellbook.
+export async function removeRestricted(a:Actor,book:Book,level:number,id:string,verify:()=>void) {
+  const key=slotKey(book,level),expected=stamp(a);
+  const row=a.system.spellSlots[key];
+  const check=()=>{
+    requireDirector();
+    verify();
+    guard(a,expected);
+    const policy=decision();
+    if (!a.isOwner || playMode(a)!=="free" || !row || a.system.spellSlots[key]!==row || !canReprepare(a,key,row) ||
+        !policy({contentId:`class-${book}`}).reason && !policy({contentId:id}).reason && liveSpells().some(s=>s.id===id))
+      throw new LabError("Blocked");
+  };
+  check();
+  const path=`system.spellSlots.${key}`;
+  const patch:Record<string,unknown>={};
+  const next={...row};
+  if (row.known?.includes(id)) patch[`${path}.known`]=next.known=row.known.filter(v=>v!==id);
+  if (row.prepared.includes(id)) patch[`${path}.prepared`]=next.prepared=row.prepared.filter(v=>v!==id);
+  if (row.special===id) patch[`${path}.special`]=next.special="";
+  if (row.metamagic?.some(m=>m.spell===id)) patch[`${path}.metamagic`]=next.metamagic=row.metamagic.filter(m=>m.spell!==id);
+  if (!Object.keys(patch).length) throw new LabError("Conflict");
+  const title=say("清除此受限记录","Remove restricted record");
+  const name=extensionId(id)?say("扩展法术","Extension spell"):byId.get(id)?.name??"—";
+  if (!await confirm(title,`${tr(book)} ${level} · ${name} · `+say(
+    "移除此法术在本环的已知、准备、专用与超魔记录；不退还消耗。",
+    "Remove this spell's known, prepared, restricted and metamagic entries here. No refund."))) return;
+  await authorizePreparation(a,key,row,next,options=>write(a,expected,()=>{
+    check();
+    return patch;
+  },()=>{
+    const saved=a.system.spellSlots[key];
+    return !!saved && JSON.stringify(saved.spent)===JSON.stringify(row.spent) && !saved.known?.includes(id) &&
+      !saved.prepared.includes(id) && saved.special!==id && !saved.metamagic?.some(m=>m.spell===id);
+  },options));
+}
+
 const change=z.strictObject({
   actor:z.string().regex(/^[a-zA-Z0-9]{16}$/),book:z.enum(classes),level:z.int().min(0).max(9),
   spell:z.string().min(1).max(128),delta:z.union([z.literal(-1),z.literal(1)]),revision:z.string().length(64)

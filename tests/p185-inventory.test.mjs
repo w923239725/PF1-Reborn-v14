@@ -125,6 +125,23 @@ it("only exempts valid dimensional contents, failing closed for overloads, cycle
   }
 });
 
+it("allows packing an unrelated bag while a dimensional bag is overloaded; loot does not use personal links",async()=>{
+  const {add,group,flags,actor}=fixture();
+  add("magic","magic-bag-of-holding-type-i");
+  add("stone","",{weight:251});
+  add("bag","gear-backpack");
+  add("rope","");
+  flags.personalPacking=JSON.stringify([["stone","magic"]]);
+  const move=group("loot").rows.find(r=>r.id==="rope").cells.container.run;
+  await expect(move("magic")).rejects.toMatchObject({code:"Blocked"});
+  await move("bag");
+  expect(JSON.parse(flags.personalPacking)).toContainEqual(["rope","bag"]);
+  actor.type="loot";actor.system.venue="loot";
+  expect(group("loot").rows.map(r=>r.id).sort()).toEqual(["rope","stone"]);
+  expect(group("loot").rows[0].cells.container).toBeUndefined();
+  expect(group("containers").rows[0].cells.weight.detail).toBeUndefined();
+});
+
 it("applies wear guards, uses registered ASF only, and never offers stacking charged or reserved equipment",async()=>{
   const {ctx,add,group}=fixture();
   const suit=add("suit","armor-chain-shirt",{kind:"armor"});

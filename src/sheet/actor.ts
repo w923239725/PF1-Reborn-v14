@@ -7,12 +7,18 @@ import { abilities, jobs } from "../character/rules";
 import { rest, restManual } from "../character/sheet";
 import { drainedLevels, linkedReach, stature } from "../character/stature";
 import { overrideStats, revert, wizard } from "../character/wizard";
+import { sealedLocaleItem } from "../content/actor-locale";
 import { itemView, readableItem } from "../content/view";
 import { openGuard } from "../defense/guard-panel";
 import { openDepth } from "../depth/panel";
+import { openCamp } from "../depth/camp-panel";
+import { catalogById } from "../content/catalog";
+import { extension } from "../governance/registry";
 import { damagePenalty } from "../depth/rules";
 import { modifiers } from "../depth/service";
 import { wounds } from "../depth/wounds";
+import { design } from "../economy/panel";
+import { visit } from "../economy/shop/panel";
 import { scope, writerEpoch } from "../lab/authority";
 import { readyForPrivate } from "../lab/private-events";
 import { LabError } from "../lab/settlement";
@@ -20,9 +26,9 @@ import { openLibrarySearch, searchable } from "../library";
 import { openParty } from "../quarter/panel";
 import { labels } from "../rules/size";
 import { esc } from "../spells/display";
-import { playMode } from "../ux/exploration";
+import { explore, playMode } from "../ux/exploration";
 import { say } from "../ux/settings";
-import { adjustWounds, healthControl, undoVital } from "../ux/vitals";
+import { adjustWounds, healthControl, tokenHealthControl, undoVital } from "../ux/vitals";
 import { combatWidgets } from "./combat";
 import type { Cell, Cells, SheetContext, SheetRow, WidgetData } from "./contract";
 import { armorFailure, inventoryWidgets } from "./inventory";
@@ -44,18 +50,21 @@ function context(sheet:Source,refresh:()=>void,current:()=>boolean):SheetContext
   const writable=()=>sheet.isEditable!==false && a.isOwner && a.testUserPermission(viewer,"OWNER") &&
     (a.isToken || game.actors.get(a.id)===a);
   const director=()=>designated() && viewer.role===CONST.USER_ROLES.GAMEMASTER && game.socket.connected;
-  const editable=writable(),gm=editable && director() && !a.isToken;
+  const editable=writable(),gm=editable && director();
   const revision=()=>JSON.stringify([writerEpoch(),a._stats?.modifiedTime,game.combat?.id,game.combat?.round,
     game.combat?.turn,game.time.worldTime,stamp(a)]);
   const initial=revision();
   const verify=()=>{
     if (!current() || game.user!==viewer || sheet.actor!==a || !hasAccess(a) || writable()!==editable ||
-        (editable && director() && !a.isToken)!==gm || playMode(a)!==mode || initial!==revision())
+        (editable && director())!==gm || playMode(a)!==mode || initial!==revision())
       throw new LabError("Conflict");
     const next=readable(a);
     if (items.length!==next.length || items.some((i,n)=>next[n]!==i)) throw new LabError("Conflict");
   };
-  return {actor:a,viewer,hero:a.system.build?character(a):undefined,items,mode,editable,gm,say,verify,refresh,
+  const hero=a.system.build?character(a):undefined;
+  const breakdowns=a.type==="loot"?undefined:sheetBreakdowns(a,hero);
+  const effects=a.type==="loot" || game.combat?.started && !readyForPrivate(game.combat)?undefined:modifiers(a,true);
+  return {actor:a,viewer,hero,breakdowns,effects,items,mode,editable,gm,say,verify,refresh,
     browse:(type,book,level)=>openLibrarySearch(type==="spell"?a:undefined,{type,book,level,target:a}),
     async roll(name,bonus,detail) {
       verify();
@@ -69,29 +78,34 @@ function context(sheet:Source,refresh:()=>void,current:()=>boolean):SheetContext
 }
 
 function person(ctx:SheetContext,sheet:Source):Model {
-  const {actor:a,hero:d,gm,editable,mode}=ctx,s=a.system,build=s.build;
+  const {actor:a,hero:d,editable,mode}=ctx,s=a.system,build=s.build;
+  const gm=ctx.gm && !a.isToken;
   const view=profileView(a),p=view.profile,actions=profileActions(sheet);
   const profile=editable && canEditProfile(a)?{text:say("编辑档案","Edit profile"),run:actions.open}:undefined;
   const body=stature(a),size=text(say(labels[body.current.index],body.current.name));
   const xp=s.experience,track=game.settings.get(scope,"xpMode"),next=d && threshold(track,d.level);
-  const controls=healthControl(a),canEdit=editable && controls.editableTier!=="gm" && (!ctx.viewer.isGM || gm);
+  const controls=ctx.gm && a.isToken && a.type==="npc"?tokenHealthControl(a,ctx.verify):healthControl(a);
+  const canEdit=editable && controls.editableTier!=="gm" && (!ctx.viewer.isGM || ctx.gm);
   function health(key:"hp"|"temp"|"nonlethal",value:number):Cell {
     return {text:String(value),detail:canEdit?say("输入数值或 +5 / -3；滚轮步进，回车提交。","Enter a value or +5 / -3. Wheel to step, Enter to apply."):undefined,
       ...canEdit && {input:"number",run:v=>controls.submit(key,v??"")}};
   }
   const w=wounds(a),levels=say("健康 轻伤 受伤 重伤","Healthy Grazed Wounded Critical").split(" ");
-  const badges=defenseBadges(a),stats=sheetBreakdowns(a,d);
-  const effects=game.combat?.started && (!gm || !readyForPrivate(game.combat))?undefined:modifiers(a);
+  const badges=defenseBadges(a),stats=ctx.breakdowns!,effects=ctx.effects;
   function detail(key:Stat) {
     const b=stats.get(key);
     return b?[...b.rows.map(r=>`${r.name} ${signed(r.value)}`),...b.notes].join("\n"):"";
   }
-  const defenses:Cells={flatCmd:{...text(s.defenses.flatManeuver),detail:`CMD ${s.defenses.maneuver??"—"} → ${s.defenses.flatManeuver??"—"}`},sr:text(s.battle.sr)};
+  const notes=p.defenseNotes;
+  const defenses:Cells={flatCmd:{...text(s.defenses.flatManeuver),detail:`CMD ${s.defenses.maneuver??"—"} → ${s.defenses.flatManeuver??"—"}`},
+    sr:{...text(s.battle.sr),detail:notes?.sr||say("法术抗力","Spell resistance")}};
   for (const k of ["ac","touch","flat","cmd","fort","ref","will"] as const) {
     const base=stats.get(k)?.total??null;
     const save=k==="fort" || k==="ref" || k==="will";
     const n=save && effects?effects.save(k):base;
-    const hint=[detail(k),n!==null && base!==null && n!==base?`${say("临时修正","Effects")} ${signed(n-base)}`:""].filter(Boolean).join("\n");
+    const hint=[detail(k),n!==null && base!==null && n!==base?`${say("临时修正","Effects")} ${signed(n-base)}`:"",
+      save?say("直投不含一次性加值","Test rolls exclude one-use bonuses"):"",
+      save?notes?.saves:k==="cmd"?notes?.cmd:notes?.ac].filter(Boolean).join("\n");
     defenses[k]={...text(save && n!==null?signed(n):n),detail:hint,run:save && n!==null && editable?()=>ctx.roll(label(k),n,hint):undefined};
   }
   const rows=abilities.map(k=>{
@@ -99,7 +113,7 @@ function person(ctx:SheetContext,sheet:Source):Model {
     return {id:k,cells:{ability:text(label(k)),base:text(build?.scores[k]??s.npcScores?.[k]??b?.base),
       score:{...text(b?.total),detail:info},mod:text(mod==null?null:signed(mod)),
       damage:text(s.abilityDamage[k]),drain:text(s.abilityDrain[k]),penalty:text(-damagePenalty(s,k)),
-      roll:mod==null || !editable?undefined:{text:"d20",run:()=>ctx.roll(label(k),mod,info)}}};
+      roll:mod==null || !editable || mode!=="free"?undefined:{text:"d20",run:()=>explore(a,{kind:"check",key:k})}}};
   });
   const asf=armorFailure(ctx),depth=gm?{text:say("生存与伤势","Survival & injury"),run:()=>openDepth(a)}:undefined;
   const languages=text(view.languagesText),senses=text(view.sensesText),budget=view.budget;
@@ -126,7 +140,9 @@ function person(ctx:SheetContext,sheet:Source):Model {
       woundBadge:{text:`${levels[w.level]} · ${w.multiplier?`−${w.penalty}`:say("仅提示","Off")}${s.woundOverride>=0?" *":""}`,
         detail:levels.map((name,i)=>`${name} ${[">75%","≤75%","≤50%","≤25%"][i]}`).join(" · "),tone:w.level>=2?"danger":"success"},
       adjust:gm?{text:say("覆写伤势","Override"),run:()=>adjustWounds(a)}:undefined,
-      rest:gm && mode==="free" && a.type==="character" && !s.bond && !s.masterLink?{text:say("休息","Rest"),run:()=>d?rest(a):restManual(a)}:undefined,
+      rest:editable && !a.isToken && mode==="free" && a.type==="character" && !s.bond && !s.masterLink && s.venue==="none"?
+        gm?{text:say("休息","Rest"),run:()=>d?rest(a):restManual(a)}:
+          !ctx.viewer.isGM?{text:say("扎营 / 长休","Camp / Long rest"),run:()=>openCamp(a)}:undefined:undefined,
       undo:gm?{text:say("撤回上笔","Undo last"),run:()=>undoVital(a)}:undefined}},
     "defenses-table":{fields:defenses},
     "speeds-senses":{fields:{...Object.fromEntries((["land","climb","swim","burrow","fly"] as const).map(k=>[k,move(view.speeds[k])])),
@@ -135,22 +151,30 @@ function person(ctx:SheetContext,sheet:Source):Model {
     attributes:{fields:{size,acp:text(d?-d.enc.penalty:null),dexCap:text(d?Number.isFinite(d.enc.cap)?d.enc.cap:"∞":null),
       asf:text(asf==null?null:`${asf}%`),shape:text((s.activePolymorph?.mechanics?.shape??s.stature?.shape)==="long"?say("长身","Long"):say("直立","Tall")),
       space:move(body.current.space),reach:move(linkedReach(a,s.battle.reach,body)),age:text(p.ageCategory?profileLabel(ages[p.ageCategory]):null),
-      negative:text(s.negativeLevels.temp+s.negativeLevels.permanent+drainedLevels(a)),depth}},
+      quadruped:text(s.masterLink?.kind==="mount" || s.masterLink?.kind==="companion" || s.bond || p.quadruped?say("是","Yes"):
+        p.quadruped===false?say("否","No"):null),negative:text(s.negativeLevels.temp+s.negativeLevels.permanent+drainedLevels(a)),depth}},
     proficiencies:{fields:{weapons:text(view.weaponsText),armor:text(view.armorText),languages,senses,profile,
       budget:{text:`${budget.used} / ${budget.total}${budget.manual?say(" · 手裁"," · Manual"):""}`,
         detail:`${budget.initial} + ${budget.free.length} + INT ${budget.intelligence} + ${say("语言学","Linguistics")} ${budget.linguistics}`,tone:budget.remaining<0?"danger":undefined}}},
     "defense-details":{fields:{dr:defense("dr"),resistance:defense("resistance"),immunity:defense("immunity","critical","precision"),
       vulnerability:defense("vulnerability"),other:defense("review","bleed","nonlethal","negative-levels"),sr:defenses.sr,
-      guard:gm?{text:say("防御阵列","Defense array"),run:()=>openGuard(a)}:undefined,notes:profile}},
+      guard:gm?{text:say("防御阵列","Defense array"),run:()=>openGuard(a)}:undefined,editNotes:profile,
+      notes:text(notes && Object.entries(notes).filter(([,v])=>v).map(([k,v])=>`${k==="saves"?say("豁免","Saves"):k.toUpperCase()}: ${v}`).join(" · "))}},
     "quick-actions":{fields:{search:{text:say("全局检索","Search"),run:()=>openLibrarySearch()},
       spells:{text:say("浏览法术","Browse spells"),run:()=>ctx.browse("spell")},
-      party:{text:say("团队经济管理面板","Party Economy Manager"),run:()=>openParty()},profile,depth,
+      party:game.settings.get(scope,"quartermaster")?{text:say("团队经济管理面板","Party Economy Manager"),run:()=>openParty()}:undefined,profile,depth,
+      market:editable && !a.isToken && a.type==="character" && s.venue==="none"?{text:say("城镇商店","Town shop"),run:()=>visit(a)}:undefined,
+      craft:gm && !s.bond && s.venue==="none" && game.settings.get(scope,"crafting")?{text:say("造物工坊","Workshop"),run:()=>design(a)}:undefined,
       override:d && gm?{text:say("覆写","Override"),run:()=>overrideStats(a)}:undefined,
       revert:gm && build?.steps.at(-1)?.undo?{text:say("撤回升级","Undo level"),run:()=>revert(a)}:undefined,
       mode:text(mode==="free"?say("自由探索","Exploration"):mode==="turn"?say("当前回合","Your turn"):say("等待回合","Waiting"))}},
     "skills-table":skillsWidget(ctx,effects),"features-grouped":featuresWidget(ctx),
     biography:{fields:{text:story("biography")}},notes:{fields:{text:story("notes"),
-      magic:text(ctx.items.filter(i=>i.type==="gear" && i.system.identified!==false && (i.system.kind==="magic" || i.system.product))
+      magic:text(ctx.items.filter(i=>{
+        if (i.type!=="gear" || sealedLocaleItem(i)) return false;
+        const key=i.system.contentId??"",entry=catalogById.get(key);
+        return i.system.kind==="magic" || i.system.product || (entry?.type==="gear"?entry.subtype:extension(key)?.subtype)==="magic";
+      })
         .map(i=>itemView(i).name).join(" · "))}}
   };
 }

@@ -22,6 +22,7 @@ export const characterDefs:WidgetDef[]=[
   ]},
   {id:"quick-actions",cn:"快捷操作",en:"Quick actions",fields:[
     ["search","检索","Catalog"],["spells","法术","Spells"],["party","团队经济","Economy"],["profile","档案","Profile"],
+    ["market","交易","Trade"],["craft","制造","Crafting"],
     ["depth","生存","Survival"],["override","数值","Statistics"],["revert","升级","Level"],["mode","行动环境","Mode"]
   ]},
   {id:"abilities-grid",cn:"六大属性",en:"Abilities",columns:[
@@ -31,7 +32,7 @@ export const characterDefs:WidgetDef[]=[
   {id:"attributes",cn:"护甲与体征",en:"Armor & physique",fields:[
     ["acp","检定减值","ACP"],["dexCap","敏捷上限","Max Dex"],["asf","奥术失败","ASF"],["size","体型","Size"],
     ["shape","体态","Stature"],["space","占格","Space"],["reach","触及","Reach"],["age","年龄档","Age category"],
-    ["negative","负向等级","Negative levels"],["depth","调整","Edit"]
+    ["quadruped","四足","Quadruped"],["negative","负向等级","Negative levels"],["depth","调整","Edit"]
   ]},
   {id:"proficiencies",cn:"熟练、感官与语言",en:"Proficiencies, senses & languages",fields:[
     ["weapons","武器","Weapons"],["armor","护甲","Armor"],["senses","感官","Senses"],["languages","语言","Languages"],
@@ -39,7 +40,8 @@ export const characterDefs:WidgetDef[]=[
   ]},
   {id:"defense-details",cn:"特殊防御",en:"Special defenses",fields:[
     ["dr","伤害减免","DR"],["resistance","抗性","Resistance"],["immunity","免疫","Immunity"],
-    ["vulnerability","弱点","Vulnerability"],["sr","法抗","SR"],["other","补充","Other"],["guard","编辑","Edit"],["notes","防御备注","Defense notes"]
+    ["vulnerability","弱点","Vulnerability"],["sr","法抗","SR"],["other","补充","Other"],["guard","编辑","Edit"],
+    ["notes","防御备注","Defense notes"],["editNotes","档案","Profile"]
   ]},
   {id:"features-grouped",cn:"能力与专长",en:"Features & feats",fields:[
     ["quota","升级专长配额","Advancement feat slots"],["advance","升级","Advance"]

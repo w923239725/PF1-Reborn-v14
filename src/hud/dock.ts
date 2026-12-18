@@ -48,7 +48,7 @@ export function skin(parent:ParentNode, preserveSettings=false) {
         el.dataset.pf1PanelWindow="";
         if (marker) roots.add(marker);
       }
-      const oldCard=el.matches(".reborn-card") && !el.matches("[data-sheet-root]") &&
+      const oldCard=el.matches(".reborn-card") && !el.matches("[data-sheet-root]") && !el.closest?.("[data-sheet-frame]") &&
         !el.querySelector("[data-sheet-root]") && el.querySelector("[data-dashboard],.reborn-compact");
       if (oldCard) syncParchment(el,value==="legacy",badges);
       applyTheme(el,value);

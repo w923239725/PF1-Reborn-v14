@@ -157,7 +157,8 @@ export function inventoryWidgets(ctx:SheetContext):Record<string,WidgetData> {
   const items=ctx.items.filter(i=>i.type==="gear").sort(byOrder);
   const visible=new Set(items),complete=[...a.items].every(i=>i.type!=="gear" || visible.has(i));
   const known=items.filter(i=>!sealedLocaleItem(i));
-  const bags=packing(known,packingFlag(a)),actions=inventoryActions(ctx,items,bags,complete);
+  const stock=a.type==="loot" || a.system.venue==="loot";
+  const bags=packing(known,stock?undefined:packingFlag(a)),actions=inventoryActions(ctx,items,bags,complete);
   const containers=known.filter(i=>capacity(i)!=null && movable(i) && i.system.quantity===1);
   const views=new Map(known.map(i=>[i,itemView(i)]));
   const name=(item:Item)=>views.get(item)?.name??appearance(item.system);
@@ -206,7 +207,7 @@ export function inventoryWidgets(ctx:SheetContext):Record<string,WidgetData> {
     const packed=bags.parents.get(id),filled=bags.children.has(id);
     const stack=writable && !s.equipped && !unique(item) && !filled;
     const quantity=String(s.quantity),carried=s.carried,equipped=s.equipped;
-    const limit=capacity(item);
+    const limit=stock?undefined:capacity(item);
     const detail=bags.overloaded.has(id)?say("已超载，内容物不减重","Over capacity; no weight reduction"):
       limit!=null && Number.isFinite(limit)?`${limit} lb · ${say("内容物重量 0%","Contents weigh 0%")}`:
       bags.weightless.has(id)?say("容器内免重","Weightless in container"):undefined;

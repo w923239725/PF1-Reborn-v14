@@ -4,9 +4,11 @@
 
 [data-reborn-ui-zoom] :is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
   .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+  [data-sheet-root], [data-widget-options], .reborn-style, [data-pf1-panel],
   .reborn-ux-pane, .reborn-ux-settings, [data-core-actor], [data-guard-panel], [data-targets-panel]):not(
     :is(.reborn-card, .reborn-resolution, .reborn-breakdown, .reborn-owner-result, .reborn-review,
       .reborn-shop, .reborn-chronicle, .reborn-routine, .reborn-depth, .reborn-party, .reborn-turn,
+      [data-sheet-root], [data-widget-options], .reborn-style, [data-pf1-panel],
       .reborn-ux-pane, .reborn-ux-settings, [data-core-actor], [data-guard-panel], [data-targets-panel]) *) {
   zoom: var(--reborn-ui-scale);
 }

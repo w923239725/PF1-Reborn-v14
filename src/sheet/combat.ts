@@ -51,7 +51,7 @@ function stanceFields(state:CombatState):Cells {
 function coreFields(state:CombatState):Cells {
   const {ctx:{say,actor:a,hero,mode,editable,roll},mods,bab}=state;
   if (!state.validBab) return {babIteratives:{text:say("请核对 BAB","Review BAB"),tone:"danger"}};
-  const body=stature(a),stats=sheetBreakdowns(a,hero);
+  const body=stature(a),stats=state.ctx.breakdowns??sheetBreakdowns(a,hero);
   const iteratives=Array.from({length:Math.min(4,Math.max(1,Math.ceil(bab/5)))},(_,i)=>signed(bab-5*i)).join(" / ");
   const fields:Cells={};
   for (const [id,cn,en] of core) {

@@ -139,6 +139,7 @@ async function reset(resetBars: () => Promise<void>) {
     for (const [key, value] of client) {
       if (game.settings.settings.has(`${scope}.${key}`) && !Object.is(read(key), value)) await write(key, value);
     }
+    if (game.settings.settings.has(`${scope}.sheetWidgets`)) await game.settings.set(scope,"sheetWidgets",{});
     await resetKeys();
     resetOrders();
     await resetBars();

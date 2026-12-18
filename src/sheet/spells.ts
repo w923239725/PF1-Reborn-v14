@@ -117,7 +117,7 @@ function entries(row:Slot,book:Book,level:number,visible:Map<string,SpellDefinit
   return [...rows.values()].sort((a,b)=>naturalName(a.spell.name,b.spell.name));
 }
 
-function circle(ctx:SheetContext,actions:SpellActions,book:Book,level:number,cl:number|null,drain:number,
+function circle(ctx:SheetContext,actions:SpellActions,book:Book,level:number,cl:number|null,drain:number,blocked:boolean,
   visible:Map<string,SpellDefinition>,references:Set<string>,filter:ReturnType<typeof controls>):SheetGroup {
   const {actor,hero,say}=ctx,key=slotKey(book,level),slots=actor.system.spellSlots,row=slots[key];
   const rule=hero && casting(hero,book,level,drain),free=spontaneous(book);
@@ -139,12 +139,30 @@ function circle(ctx:SheetContext,actions:SpellActions,book:Book,level:number,cl:
   if (row && !canReprepare(actor,key,row)) badges.push(say("准备已锁定","Preparation locked"));
   const canEdit=actions.free && (ctx.gm || !actor.system.masterLink && !actor.system.bond) &&
     (!row || canReprepare(actor,key,row)) && (!hero || unlocked);
-  const tools:Cells={settings:canEdit?actions.config(book,level):undefined,
-    add:ctx.editable?{text:say("＋ 搜索添加","+ Browse"),run:()=>{
+  const tools:Cells={settings:canEdit && !blocked?actions.config(book,level):undefined,
+    add:ctx.editable && !blocked?{text:say("＋ 搜索添加","+ Browse"),run:()=>{
       ctx.verify();
       return ctx.browse("spell",book,level);
     }}:undefined};
   const rows:SheetRow[]=[];
+  if (row) {
+    const ids=new Set([...(row.known??[]),...row.prepared,...row.metamagic?.map(m=>m.spell)??[],...row.spent.map(s=>s.spell)]);
+    if (row.special) ids.add(row.special);
+    for (const id of ids) {
+      if (!blocked && visible.has(id)) continue;
+      const known=!!row.known?.includes(id),special=row.special===id;
+      const prepared=row.prepared.filter(v=>v===id).length+(row.metamagic??[]).filter(m=>m.spell===id).length;
+      const used=row.spent.filter(s=>s.spell===id).length;
+      const tag=say("受限或来源不可用","Restricted or unavailable");
+      rows.push({id:`history-${rows.length}`,cells:{
+        name:{text:`${tag} #${rows.length+1}`,tone:"danger"},
+        count:{text:[known && say("已知","Known"),special && say("专用","Restricted"),
+          `${say("准备","Prepared")} ${prepared}`,`${say("已用","Spent")} ${used}`].filter(Boolean).join(" · ")},
+        decrease:canReprepare(actor,key,row) && (known || special || prepared)?actions.clear(book,level,id):undefined
+      }});
+    }
+  }
+  if (blocked) return {id:key,book,title:say(`${level} 环`,`Circle ${level}`),summary:say("职业已禁用","Class disabled"),rows,open:!!rows.length};
   const castable=unlocked && !!cl && cl<=20 && (ctx.mode!=="free" || hero || manualCastingLevel(actor,book)!==null);
   if (row) for (const {spell:s,plan,copies,special,known,used} of entries(row,book,level,visible,references)) {
     if (filter.preparedOnly && !free && !copies && !special) continue;
@@ -173,8 +191,7 @@ function circle(ctx:SheetContext,actions:SpellActions,book:Book,level:number,cl:
 export function spellWidgets(ctx:SheetContext):Record<string,WidgetData> {
   const {actor,hero,viewer}=ctx;
   const check=decision(undefined,undefined,viewer);
-  const active=classes.filter(book=>(hero?.levels[book] || levels.some(level=>actor.system.spellSlots?.[slotKey(book,level)])) &&
-    !check({contentId:`class-${book}`}).reason);
+  const active=classes.filter(book=>hero?.levels[book] || levels.some(level=>actor.system.spellSlots?.[slotKey(book,level)]));
   const groups:SheetGroup[]=[],books:NonNullable<WidgetData["books"]>=[];
   const actions=spellActions(ctx);
   const fields:Cells={configure:actions.config()};
@@ -184,11 +201,13 @@ export function spellWidgets(ctx:SheetContext):Record<string,WidgetData> {
     const drain=warded(actor)?0:drainedLevels(actor),asf=armorFailure(ctx);
     for (const book of active) {
       const stats=bookStats(ctx,book,asf,drain,actions),filter=controls(ctx);
-      books.push({id:book,title:stats.title,fields:{...stats.fields,...filter.fields}});
+      const blocked=!!check({contentId:`class-${book}`}).reason;
+      books.push({id:book,title:blocked?`${tr(book)} · ${ctx.say("已禁用","Disabled")}`:stats.title,
+        fields:blocked?filter.fields:{...stats.fields,...filter.fields}});
       for (const level of levels) {
         if (filter.circle && filter.circle!==String(level)) continue;
         let group:SheetGroup;
-        try {group=circle(ctx,actions,book,level,stats.cl,drain,visible,references,filter);}
+        try {group=circle(ctx,actions,book,level,stats.cl,drain,blocked,visible,references,filter);}
         catch (error) {
           if (!(error instanceof RangeError)) throw error;
           groups.push({id:slotKey(book,level),book,title:ctx.say(`${level} 环`,`Circle ${level}`),

@@ -106,9 +106,10 @@
   font-size: 0;
   padding: 0;
 }
+[data-sheet-root] [data-widget="header-identity"] [data-slot="portrait"] small { display: none; }
+[data-sheet-root] [data-widget="header-identity"] [data-slot="portrait"] img { background: var(--pf1-theme-muted); }
 [data-sheet-root] [data-slot="portrait"] img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 [data-sheet-root] [data-widget="header-identity"] [data-slot="name"] {
-  grid-column: span 2;
   font-size: 1.15em;
   color: var(--pf1-theme-accent);
 }
@@ -148,7 +149,8 @@
 [data-sheet-root] [data-slot="quantity"] input { min-width: 4em; }
 [data-sheet-root] table tr:nth-child(even),[data-sheet-root] table tbody tr:hover { background: var(--wash); }
 [data-sheet-root] img { width: var(--pf1-row-height); border-radius: var(--pf1-radius-sm); border: none; vertical-align: middle; }
-[data-sheet-root] [data-widget="features-grouped"] > [data-slots] { border-block-end: var(--line); }
+[data-sheet-root] [data-widget="features-grouped"][open] { display: flex; flex-direction: column; }
+[data-sheet-root] [data-widget="features-grouped"] > [data-slots] { order: 1; border-block-start: var(--line); }
 [data-widget-options] { max-height: 65vh; overflow: auto; }
 [data-widget-options] header { position: sticky; top: 0; }
 [data-widget-options] details > div > div { display: flex; align-items: center; gap: var(--gap); padding: var(--gap); }
