@@ -10,7 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
-| **v1.4.46** | **P17B-GrowthSearchAndCombatPolish 复审补丁** | 闭环 `v1.4.45` 双盲复审全部 9 项：`P17B-R2-H1`（`restRisk()` 预检 `[now, until]` 体质/属性增益到期后实际生命态拦停濒死/死亡、扎营与时间面板统一先结到期扣血再算休息恢复）、`P17B-R2-M1`～`M4`（记录首次实得体质 HP 增量并共享重叠收益杜绝穿脱腰带错扣/白嫖、负血稳定者体质回落不破坏原稳定态、`settlePartyReceipt()` 发布前校验失败安全回滚释放本次 `claimFlag`、快搜按索引分三档有界按需水合使 173 条单字母仅读 5 份文档且不损高级筛选召回）及 `P17B-R2-L1`～`L4`（确认框标题扣战斗负级 HP、法师首级免费额度对齐永久智力、环级下拉改存稳定 `book-level` 键、相对引用核对解析路径 `.js`/`.mjs`）（新增 26 项回归） | 104 文件 / 3,566 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | 待审核 |
+| **v1.4.46** | **P17B-GrowthSearchAndCombatPolish 复审补丁** | 闭环 `v1.4.45` 双盲复审全部 9 项：`P17B-R2-H1`（`restRisk()` 预检 `[now, until]` 体质/属性增益到期后实际生命态拦停濒死/死亡、扎营与时间面板统一先结到期扣血再算休息恢复）、`P17B-R2-M1`～`M4`（记录首次实得体质 HP 增量并共享重叠收益杜绝穿脱腰带错扣/白嫖、负血稳定者体质回落不破坏原稳定态、`settlePartyReceipt()` 发布前校验失败安全回滚释放本次 `claimFlag`、快搜按索引分三档有界按需水合使 173 条单字母仅读 5 份文档且不损高级筛选召回）及 `P17B-R2-L1`～`L4`（确认框标题扣战斗负级 HP、法师首级免费额度对齐永久智力、环级下拉改存稳定 `book-level` 键、相对引用核对解析路径 `.js`/`.mjs`）（新增 26 项回归） | 104 文件 / 3,566 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.45** | **P17B-GrowthSearchAndCombatPolish 返工** | 闭环 `v1.4.44` 双盲审查全部 13 项：`P17B-H1`～`H2`（新增 `tools/public-bundle.mjs` 递归扫描全部 9 个分包 JS/MJS 与静态/动态引用合法性；熊之坚韧按受装备/GM 覆写/负级影响后的有效上限差额同步增减当前 `hp.value`、计时与生命同笔写入可逆撤回且旧计时只收上限）、`P17B-M1`～`M6`（仅法师与自发职业写入 `known` 且显式 `book` 不可用不换书、换主/解绑/绑已有 NPC/撤权全链路同步随从原生 `ownership`、天生攻击不吃 BAB 迭代且唯一主攻 1.5× 力量、复合弓力不足扣 `-2` 命中、法师 1 级免费戏法+`3+INT` 与每级跨环 2 项免费约束且不受临时智力干扰、快搜分精确/前缀/子串三档不因先满截断后置精确项）及 `P17B-L1`～`L5`（新增 58 项回归及 14.360 六组双端真机复验） | 104 文件 / 3,540 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.44** | **P17B-GrowthSearchAndCombatPolish** | KM 式左概要右分步建卡/升级向导 + 里程碑/XP 经验双模式 + 攻击方案随属性推导 + `Ctrl+Space` 可拖拽全局检索与一键入书 + 标题栏整页多语言原文热切 + 大体型长柄冲锋夹击与桌面高频联动打磨：三档 XP 曲线（AoN 表 3–1/12–2）按出席名册均分与原子撤回、KM 式四步向导（FCB、每 4 级加点、`sticky` 技能点条、草稿跨步保留）、攻击方案「随属性推导 / 手填总值」（`A04` 主手/双手 1.5×/副手 0.5×/复合弓/天生攻击自动联动、手填不双加并提示待核）；`Ctrl+Space` 全局检索（5–30 条跨世界同步、中英混搜与全半角归一、严格 `J-02` 分派不伪装免费复制）、`library.ts` 预选本职与原生拖拽/一键入书、窗口标题栏 `[切换][弹出][关闭]` 整页原文热切（保留双语标题、纯视图零写库）；多格矩形夹击与大体型/长柄冲锋借机双模结算含免费摔绊（`AUD-BUG-06`）、靠墙四向寻锚点放大变形退回原格（`AUD-BUG-11`）、P13 智力吸取预算修正/超额专长/已读与豁免分离（`AUD-BUG-12`/`X-02`）、伙伴早操与自动继承 `OWNER`/旧 P3 召唤折叠（`AUD-BUG-13`/`15`）、非致命满额溢真伤 vs 再生、有限次数折磨、同名召唤批次短码与跨图通道抵达可见危害单次触发（`G-02`/`03`/`X-01`/`03`/`J-04`/`A14`/`A18`） | 101 文件 / 3,482 项 | [验收](p17b-growth-search-polish-acceptance.md) · [边界](p17b-growth-search-polish-deferred-issues.md) | **需返工** |
 | **v1.4.43** | **P17A-QuartermasterAndActionBars 特批定向补丁** | 按监督会话特批严格限定闭环 `P17A-R3-M1`（`drafts.ts`/`compact.ts` 导出 `syncNPCDraft` 同步非草稿 HP/临时 HP `baseline`/`source` 并收紧 `bindNative()` 同 `root` 守卫杜绝未重绘陈旧 DOM 覆盖远端）、`P17A-R3-M2`（`ledger.ts` 撤回含 `packDrops` 流水强检目标为现役 `roster().vault` 拦截跨库 `Blocked`）及 `P17A-R3-L1`～`L3`（`readableLoad()` 改用 `disclosed(vault, u)` 并获批于 `src/quarter/index.ts` 净增 10 行接入公库棋子/场景/参战者 `refreshLoads()` 缓存联动、`deliverReversal()` 标记写盘独立异常提示、同格慢拖放 ABA 单格修订号）（新增 11 项回归） | 95 文件 / 3,414 项 | [验收](p17a-quartermaster-actionbars-acceptance.md) · [边界](p17a-quartermaster-actionbars-deferred-issues.md) | 已验收封板 |
@@ -101,7 +101,7 @@
 
 ## 最新交付记录（审核会话优先看这里）
 
-### [待审核] v1.4.46 · P17B-GrowthSearchAndCombatPolish 第二轮双盲复审收口补丁
+### [需返工] v1.4.46 · P17B-GrowthSearchAndCombatPolish 第二轮双盲复审收口补丁
 - **交付版本**：`v1.4.46`（基于 `24a9aa0`；请用 `git diff 24a9aa0..HEAD` 核验）
 - **本轮补丁范围（闭环 `v1.4.45` 双盲复审全部 1 High + 4 Medium + 4 Low 及复核补充 2 边界）**：
   - `P17B-R2-H1`（High）：`src/depth/{health,receipt,party}.ts`、`src/time/panel.ts` `restRisk()` 模拟 `[now, until]` 体质/属性增益到期后实际生命态（含非致命/顽强/属性耗尽）及时拦停濒死或死亡；扎营与时间面板统一先结到期体质扣血再按到期后上限恢复休息 HP（可整笔撤回）；
@@ -111,7 +111,17 @@
 - **验证结果**：
   - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 104 个测试文件、**3,566 项全部通过**（较 `v1.4.45` 新增 26 项回归），禁止痕迹扫描 0 命中，`git ls-files resource` 为 0；
   - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、4 份 ZIP `unzip -tq` 全绿；两路 Gemini 4 Neon 只读复核补充 2 边界均已先红后绿修复；未启动临时服或浏览器。
-- **审核结论**：_待审核会话填写_
+- **审核结论**：**需返工**（复审基线 `24a9aa0..468615a`，37 文件 +501/-139；主管单路复跑全量门禁 `validate:content`、`validate:creatures`、`tsc --noEmit`、`VITEST_MAX_WORKERS=4 npm test` 104 文件 / 3,566 项、`build`（0 告警）、`build:exporter`、`build:creatures`、`unzip -tq dist/pf1-reborn-creatures-core.zip` 全绿，清单对齐 `1.4.46`、`git ls-files resource` 为 0）：
+  - **双盲子代理签收状态**：
+    - 子代理 A（`gpt-6.3-astra` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 1 High / 2 Medium / 1 Low）；
+    - 子代理 B（`gemini-4-neon` / `xhigh` / `long_context`）：首次调用即**完整交付独立报告**（意见：需返工，指出 0 High / 1 Medium / 0 Low）；
+    - 经主管逐条核验源码仲裁，确认 `P17B-R2-M1`、`M3`、`M4`、`L1`、`L2`、`L4` 与防返工/版本边界已全部闭环；仅剩 **`0 Critical / 0 High / 2 Medium / 2 Low`**（集中于 3 个业务文件，适合特批极窄定向补丁一次清零封板）。
+  - **Medium（2 项，须封板前闭环）**：
+    1. **`P17B-R3-M1`（双盲独立重合命中：`restRisk()` 与时间面板 `plan()` 仅以体质计时器到期刻为锚点，漏检独立或非同步到期的非体质属性增益引发顽强失效/濒死）**：`src/depth/health.ts:39-53`、`src/time/panel.ts:147-153` — `restRisk()` 仅收集 `entries.filter(conTimer)` 并在单刻 `at = Math.max(now, ...con.map(t => t.end))` 模拟；当顽强角色仅靠牛之力量等非体质增益维持非无助态，或熊之坚韧与非体质增益分时到期时，漏检真正跌入 `dying` 的时刻，时间面板与角色卡休息直接放行让濒死角色睡满 8h 回血。请在 `restRisk()` 中收集 `[now, until]` 内全部属性增益（`timerAbilityBonus(t)`）的各去重到期时刻升序遍历模拟，命中首个 `unsafeRest` 即拦停，并在 `time/panel.ts:147` 放宽为 `e.expired.some(t => !!timerAbilityBonus(t))`。
+    2. **`P17B-R3-M2`（`ledger.ts` 早操撤回 `stableRevision` 漏判 `undefined === undefined` 且重叠早操依次撤回丢失原稳定态）**：`src/economy/ledger.ts:453-456, 842-847` — ① 若 `actor._stats?.modifiedTime` 与 `s.stableRevision` 均为 `undefined`，`===` 相等比较绕过保护；② 重叠施加早操 A（−3 稳定 → +7）与早操 B（仅增计时器不改血，推进 `modifiedTime`）后依次撤回 B 再撤回 A，因 `modifiedTime` 已变，A 无法恢复原稳定态而变回濒死。请改用仅随生命/生存写入变更的稳定凭据（并要求凭据非空），确保无伤疗纯计时连续撤回对称恢复稳定态。
+  - **Low（2 项，建议顺手一并收敛）**：
+    1. **`P17B-R3-L1`**：`src/time/panel.ts:145-153` 当 GM 勾选「休息」但刻意取消勾选「结算到期效果」且角色存在影响休息上限的到期属性增益时，建议阻止或提示先勾选效果结算，避免沿用已到期增益上限回血。
+    2. **`P17B-R3-L2`**：`src/content/quick-actions.ts:54-66` 角色卡存在 `[data-dashboard-circle]` 选择器但选中的旧键已失效时，`currentQuickBook()` 建议返回 `undefined` 要求重选而非静默回退至其他职业。
 
 ---
 
