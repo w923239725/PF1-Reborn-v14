@@ -10,6 +10,7 @@
 
 | 版本 | 阶段 | 核心开发任务（简述） | 自动测试 | 验收与边界文档 | 状态 |
 |---|---|---|---:|---|---|
+| **v1.4.52** | **P17C-1-MigrationAndStatBreakdown 单文件收口** | 按监督会话批准严格限定单业务文件 `src/exchange/mapping.ts` 闭环 `P17C1-R4-H1`（停用原型激活武器 `loadout.active = ""` 时若另一半命中或伤害无持久化基值则从武器补存有效基值含增强与重击防归零）、`P17C1-R4-M1`（`!actualOrigin` 外部另行关联独立棋子显式重置 `abilityDamage`/`abilityDrain`/`negativeLevels`/`masterLink`/`activePolymorph`/`timed` 六项污染字段，不影响同源原型继承）及 `P17C1-R4-L1`～`L3`（离线 `fixed` 棋子单独增负级补核对备注、离线 `!actualOrigin` 缺 HP 去误导占位备注、测试桩 `derived()` 默认 `damage.count` 对齐真实 `0`）（新增 13 项回归） | 111 文件 / 3,784 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | 待独立审核 |
 | **v1.4.51** | **P17C-1-MigrationAndStatBreakdown 特批定向补丁** | 按监督会话特批严格限定 3 个业务文件闭环 `P17C1-R3-H1`（`legacy-items.ts` 分别解析 `uses.max` 与 `uses.maxFormula`，任一不可解析/越界或双字段不等即置 `unresolvedMax: true` 禁止误判满额授次）、`P17C1-R3-M1`～`M3`（`mapping.ts` 非分离独立棋子覆写攻伤与原型激活武器冲突时停用 `loadout.active` 保留 `bab` 且离线 `!actualOrigin` 走 `detachedSystem()` 解除继承、`loadout.ts` 编辑保存手填复合弓保持弓类时完整保留 `strengthDamage`/`composite`/`compositeCap`、`legacy-items.ts` 改用 `present()` 并双源独立校验重击/射程及 `save.dc`/`range`/`ability.max`/`activation.type` 精确域守卫杜绝蒸发漏审）及 `P17C1-R3-L1`～`L2`（离线 `build` 原型未分离棋子去冗余负级备注、补齐 `R2-H1` 真实 delta 合并与 `R2-M1` 可重建原型夹具）（新增 41 项回归） | 111 文件 / 3,771 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | **需返工** |
 | **v1.4.50** | **P17C-1-MigrationAndStatBreakdown 复审补丁** | 闭环 `v1.4.49` 双盲复审全部 10 项：`P17C1-R2-H1`～`H2`（独立棋子解除 `build` 继承时重置空 `loadout` 杜绝沿用原型武器方案覆写独立命中与伤害；保留旧次数上限公式不可解析标记禁止以职业公式误判满额授次）、`P17C1-R2-M1`～`M5`（独立棋子解除继承后按 `fixed` 计算可靠 `creature.level` 杜绝缺 `hd` 误判 1 级致死、在线 `fixed` 明确 `attack` 总值与首把重组武器不符时置 `active = ""` 保留旧值、复合弓 `fixed` 保留评级与力量伤害跨阈值联动且不双加、`readAction()` 统一拦截越界/不可标准化动作字段避免蒸发漏审并收口空增强误判、在线负向等级还原超 `[-10000,10000]` 仅单项留空记待核不瘫痪整表）及 `P17C1-R2-L1`～`L3`（离线独立棋子补负向等级不确定审计备注、恢复 `lore`/`artistry` 等自定义家族分支名、炸弹测试改用火焰动作与满额正向对照）（新增 32 项回归） | 111 文件 / 3,730 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | **需返工** |
 | **v1.4.49** | **P17C-1-MigrationAndStatBreakdown 返工** | 闭环 `v1.4.48` 双盲审查全部 14 项：`P17C1-H1`～`H4`（离线独立棋子挂接 `build` 原型按 `separate` 解除构筑继承并置 `build/bond/rulings: null` 且缺上限只取可靠原型值不写占位、`fixed` 模式负向等级基值还原杜绝豁免/CMB/CMD/先攻/攻击/技能二次扣减且离线无法判断项入待核、随包媒体安装/校验失败阻断依赖文档落库签收使故障修复后同包重导可补齐、标准能力与兜底动作 `remaining === undefined` 回退手裁提示不授予满额次数）、`P17C1-M1`～`M6`（`fallback()` 补齐 8 类已解析字段 `manual` 拦截、手填技能与全队点名执行仅受训技能 `trained && !(rank > 0)` 禁自动投骰、`fixed` 模式 `str`/`dex` 武器方案保留真实属性联动、签收 `Snapshot`/`actual()`/`differences()` 补齐六维读回对比、分离可靠导入 HD 与 GM 覆写 `manualHD` 使清空回退原值、离线 `sceneData()` 透传 `generation` 至 `sceneCoordinates()` 修复 v9 六角原点）及 `P17C1-L1`～`L4`（新增 32 项回归及 14.360 隔离双端复验） | 111 文件 / 3,698 项 | [验收](p17c1-migration-breakdown-acceptance.md) · [边界](p17c1-migration-breakdown-deferred-issues.md) | **需返工** |
@@ -105,6 +106,20 @@
 ---
 
 ## 最新交付记录（审核会话优先看这里）
+
+### [待审] v1.4.52 · P17C-1-MigrationAndStatBreakdown 单文件极窄收口补丁
+- **交付版本**：`v1.4.52`（基于 `619fcaa`；请用 `git diff 619fcaa..HEAD` 核验）
+- **特批范围核对（严格限定单业务文件 `src/exchange/mapping.ts` + `contract.ts` 版本兼容白名单）**：
+  - `P17C1-R4-H1`（High）：`src/exchange/mapping.ts` 当 `fixed` 原型激活武器因独立棋子覆写命中或伤害而停用（`loadout.active = ""`）时，若另一半战斗参数在原型无持久化基值则从武器补存有效基值（含增强与重击参数），杜绝伤害退化 `0d6+0` 或命中归零；
+  - `P17C1-R4-M1`（Medium）：`src/exchange/mapping.ts` 在 `!actualOrigin`（`action: "use"` 外部另行关联目标）分支走 `detachedSystem()` 时显式重置 `abilityDamage`/`abilityDrain`/`negativeLevels`/`masterLink`/`activePolymorph`/`timed` 六项污染字段，不影响 `actualOrigin` 同源原型正常继承；
+  - `P17C1-R4-L1`～`L3`（Low）：离线 `fixed` 原型无负级、独立棋子仅新增 `core.negativeLevels` 时补齐离线负级核对备注；离线 `!actualOrigin` 缺已知 HP 时不再向 `notes` 写入误导性占位提示；`tests/p17c1-migration.test.mjs` 测试桩 `derived()` 默认 `damage.count` 对齐真实模型 `0`（`R4-L4` 按范围保留备忘）；
+  - 版本统一对齐 `1.4.52`（保留 `1.4.51` 等兼容白名单，样板 `1.0.0`、核心生物 `1.1.0` + `minimum: "1.4.30"`），新增 `RELEASE_NOTES_v1.4.52.md`，未触碰 `P17C-2` 文档边界。
+- **验证结果**：
+  - 独立门禁校验（自动调度官复跑）：`npm run validate:content`（1,304 条）、`npm run validate:creatures`（6 示例 + 173 核心生物 / 359 用途 / 25 变体 / OGL §15）、`VITEST_MAX_WORKERS=4 npm test` 111 个测试文件、**3,784 项全部通过**（较 `v1.4.51` 新增 13 项回归），`src/` 严格仅改 `mapping.ts` + `contract.ts`，禁止痕迹与本地端口扫描均为 0，`git ls-files resource` 为 0；
+  - 开发侧完整构建：单路 `VITEST_MAX_WORKERS=4 npm run package`、`npm run build:creatures`、四份 ZIP `unzip -tq` 全绿；Gemini 4 Neon 独立只读复核未发现遗留问题；本轮纯逻辑与单测验证，未开浏览器或服务。
+- **审核结论**：（待独立审核会话填写，须完整收齐 `gpt-6.3-astra` 与 `gemini-4-neon` 双盲独立报告）
+
+---
 
 ### [需返工] v1.4.51 · P17C-1-MigrationAndStatBreakdown 特批极窄 3 文件定向收口补丁
 - **交付版本**：`v1.4.51`（基于 `d41077f`；请用 `git diff d41077f..HEAD` 核验）

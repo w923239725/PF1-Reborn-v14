@@ -115,12 +115,12 @@ it("accepts a 1.4.47 single ZIP without new fields, but not an old header on a n
   const {get,doc}=await mapping(restored);
   expect(doc(get("Actor")).system).toMatchObject({hp:{value:8,max:12},nonlethal:9,loadout:{bab:4},npcScores:{str:16}});
 });
-it("keeps 1.4.50 unresolved limits manual without accepting that field from a pre-cap exporter",async()=>{
+it.each(["1.4.50","1.4.51"])("keeps %s unresolved limits manual without accepting that field from a pre-cap exporter",async exporter=>{
   const t=await fixture(true,0,undefined,undefined,a=>{
     a.items.find(i=>i.name==="Bomb").system.uses={maxFormula:"4+4",value:4,per:"day"};
   });
   const rows=t.rows.map(({hash,...row})=>row);
-  const old=await readImport(await makeZip({...header,exporter:"1.4.50"},rows,{}));
+  const old=await readImport(await makeZip({...header,exporter},rows,{}));
   const {plans,doc}=await mapping(old);
   expect(doc(plans.find(p=>p.row.name==="Bomb")).system.technique.manual).toBeTruthy();
   await expect(makeZip({...header,exporter:"1.4.49"},rows,{})).rejects.toThrow("Invalid migration fields");
@@ -219,7 +219,8 @@ async function derived(system,patch={},items=[]) {
     abilityDamage:{...zeros},abilityDrain:{...zeros},spellSlots:{},...system,...patch,
     hp:{value:8,max:12,temp:0,...system.hp,...patch.hp},
     loadout:{active:"",profiles:[],bab:0,bypass:"none",...system.loadout,...patch.loadout},
-    attack:{base:0,...system.attack,...patch.attack},damage:{flat:0,count:1,faces:6,...system.damage,...patch.damage},
+    attack:{base:0,...system.attack,...patch.attack},
+    damage:{count:0,faces:6,flat:0,extraD6:0,threshold:20,multiplier:2,...system.damage,...patch.damage},
     battle:{level:1,reach:5,minimum:5,...system.battle,...patch.battle},defenses:{...system.defenses,...patch.defenses}});
   const actor={type:"character",items,system:structuredClone(raw),id:"Sample",uuid:"Actor.Sample",documentName:"Actor",getFlag:()=>null};
   vi.stubGlobal("game",{actors:new Map([[actor.id,actor]]),settings:{get:(_,k)=>k==="loadMode"?"off":{entries:[]}},time:{worldTime:10}});
@@ -306,7 +307,7 @@ it.each([["inherit","npc",4],["own","character",4],["own","npc",0],["online","np
 it.each([
   [false,{attack:{total:13},bab:{total:6}},13,1,6,3],
   [false,{damage:"2d6+5"},7,2,6,5],
-  [true,{attack:{total:0},bab:{total:0}},0,1,6,0]
+  [true,{attack:{total:0},bab:{total:0}},0,1,8,3]
 ])("R3-M1: independent combat values win over an active fixed weapon (online %s, %j)",async(online,change,hit,count,faces,flat)=>{
   const t=await fixture(online,0,undefined,undefined,(a,token)=>{
     a.system.attributes.attack.total=7;
@@ -322,6 +323,52 @@ it.each([
   expect(live.system.damage).toMatchObject({count,faces,flat});
   expect(live.system.loadout.profiles).toHaveLength(1);
   expect(plan.notes.join("")).toMatch(/武器.*核对/);
+});
+it("R4-H1: an online hit-only override keeps enhanced damage and critical fields without double counting",async()=>{
+  const t=await fixture(true,0,undefined,undefined,(actor,token)=>{
+    actor.system.attributes.attack.total=9;
+    const weapon=actor.items.find(i=>i.type==="weapon").system;
+    weapon.enh=2;
+    Object.assign(weapon.actions[0].ability,{critRange:19,critMult:3});
+    token.delta.system.attributes={attack:{total:13}};
+  });
+  const {get,doc}=await mapping(t);
+  const base=doc(get("Actor")).system,delta=doc(get("Token")).delta.system;
+  expect(base.damage).toBeUndefined();
+  expect(base.loadout.active).toBeTruthy();
+  expect(delta.loadout).toEqual({active:""});
+  const live=await derived(base,delta);
+  expect(live.system.attack.base).toBe(13);
+  expect(live.system.damage).toMatchObject({count:1,faces:8,flat:5,threshold:19,multiplier:3,extraD6:0});
+  expect(delta.damage).toEqual({count:1,faces:8,flat:5,threshold:19,multiplier:3,extraD6:0});
+});
+it.each([false,true])("R4-H1: offline damage-only changes retain weapon accuracy (also overrides CMB: %s)",async cmb=>{
+  const t=await fixture(false,0,undefined,undefined,(actor,token)=>{
+    delete actor.system.attributes.attack;
+    actor.items.find(i=>i.type==="weapon").system.enh=2;
+    token.delta.system.attributes={damage:"2d6+5",...(cmb && {cmb:{total:12}})};
+  });
+  const {get,doc}=await mapping(t);
+  const base=doc(get("Actor")).system,delta=doc(get("Token")).delta.system;
+  expect(base.attack.base).toBeUndefined();
+  expect((await derived(base)).system.attack.base).toBe(9);
+  expect(delta.loadout).toEqual({active:""});
+  const live=await derived(base,delta);
+  expect(live.system.attack).toMatchObject({base:9,cmb:cmb?12:7});
+  expect(live.system.damage).toMatchObject({count:2,faces:6,flat:5});
+});
+it("R4-H1: simultaneous attack and damage changes win without replacing persisted zeros or BAB",async()=>{
+  const t=await fixture(false,0,undefined,undefined,(actor,token)=>{
+    delete actor.system.attributes.attack;
+    delete actor.system.attributes.damage;
+    token.delta.system.attributes={attack:{total:0},damage:"2d4+0",bab:{total:0}};
+  });
+  const {get,doc}=await mapping(t);
+  const base=doc(get("Actor")).system,delta=doc(get("Token")).delta.system;
+  expect(delta.loadout).toEqual({active:"",bab:0});
+  const live=await derived(base,delta);
+  expect(live.system.attack.base).toBe(0);
+  expect(live.system.damage).toMatchObject({count:2,faces:4,flat:0});
 });
 it("R3-M1: leaves a matching weapon active for HP, CMB and matching damage changes",async()=>{
   const t=await fixture(false,0,0,undefined,(a,token)=>{
@@ -360,6 +407,49 @@ it("R3-L1: nonlethal-only inheritance has no irrelevant offline level penalty wa
   const p=get("Token");
   expect(doc(p).delta.system).toEqual({nonlethal:0});
   expect(p.notes.join("")).not.toMatch(/离线攻击.*是否已扣负向等级/);
+});
+it.each([false,true])("R4-M1: external relinking isolates the complete injury, familiar, form and timer state (online: %s)",async online=>{
+  const t=await fixture(online,0,0);
+  const target="Actor.Existing00000001",origin=t.rows.find(r=>r.kind==="Actor");
+  const {get,doc}=await mapping(t,new Map([[origin.uuid,{action:"use",target}]]));
+  const delta=doc(get("Token")).delta.system;
+  const external={negativeLevels:{temp:1,permanent:1},abilityDamage:{...zeros,con:2,str:2,dex:2},
+    abilityDrain:{...zeros,con:3,wis:2},masterLink:{kind:"familiar",halfHP:7},activePolymorph:{size:"large"},
+    timed:{entries:[{kind:"spell",key:"cats-grace",id:"0000000000000001",level:3,end:190}]}};
+  const before=structuredClone(external);
+  const live=await derived(external,delta);
+  expect.soft(live.system).toMatchObject({hp:{value:8,max:12},ac:16,attack:{base:10,cmb:7},
+    battle:{fort:5,ref:3,will:2},initiative:4});
+  expect(delta).toMatchObject({negativeLevels:{temp:0,permanent:0},abilityDamage:zeros,abilityDrain:zeros,
+    masterLink:null,activePolymorph:null,timed:{entries:[]}});
+  expect(external).toEqual(before);
+});
+it.each([false,true])("R4-M1: same-source tokens still inherit negative levels and other parent state (online: %s)",async online=>{
+  const t=await fixture(online,9,0,undefined,a=>{a.system.negativeLevels={temp:1,permanent:0}});
+  const {get,doc}=await mapping(t);
+  const base=doc(get("Actor")).system,delta=doc(get("Token")).delta.system;
+  expect(delta).toEqual({nonlethal:0});
+  const live=await derived(base,delta);
+  expect(live.system.negativeLevels).toEqual({temp:1,permanent:0});
+  expect(live.system.hp.max).toBe(12);
+});
+it("R4-L1: a new negative level alone warns on fixed offline totals",async()=>{
+  const t=await fixture(false,0,undefined,undefined,(_,token)=>{
+    token.delta.system.negativeLevels={temp:1,permanent:0};
+  });
+  const {get,doc}=await mapping(t),plan=get("Token");
+  expect(doc(plan).delta.system.negativeLevels).toEqual({temp:1,permanent:0});
+  expect(plan.notes.filter(n=>n.includes("是否已扣负向等级"))).toHaveLength(1);
+});
+it.each([{}, {value:0}, {temp:2}])("R4-L2: relinking a partial offline HP record %j never claims a placeholder was installed",async hp=>{
+  const t=await fixture(false,0,0,undefined,actor=>{actor.system.attributes.hp=hp});
+  const origin=t.rows.find(r=>r.kind==="Actor");
+  const {get,doc}=await mapping(t,new Map([[origin.uuid,{action:"use",target:"Actor.Existing00000001"}]]));
+  const p=get("Token"),delta=doc(p).delta.system;
+  expect(delta.hp??{}).toEqual(hp);
+  if (!Object.keys(hp).length) expect(delta).not.toHaveProperty("hp");
+  expect(p.notes.join("")).not.toContain("占位");
+  expect(p.notes.join("")).toContain("另行关联");
 });
 it.each([12,null])("H1: never promotes placeholder HP into a separate token when the original maximum is %s",async max=>{
   const t=await fixture(false,0,0,undefined,(a,token)=>{

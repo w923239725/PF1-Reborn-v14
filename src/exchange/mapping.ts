@@ -12,6 +12,7 @@ import { rotation } from "./offline/geometry";
 import { referenceSize } from "./matching";
 import { emptyHazard, type CoreImport } from "../core/types";
 import { importedStats } from "../core/imported";
+import { zeros } from "../depth/rules";
 import { defaultLoadout, type Loadout } from "../rules/loadout";
 import { manualSkillSchema } from "./pf1-actor";
 
@@ -301,7 +302,7 @@ function actorSystem(a:LegacyActor,mapping:Mapping,notes:string[],core?:CoreImpo
     throw new Error("手工生命值无效");
   const value=review?.value??x.hp??1,max=review?.max??x.max??Math.max(1,value);
   const hp={value,max:maximumWithLevels(max,core?.negativeLevels),temp:Math.max(0,x.temp??0)};
-  if (!review && (x.hp===null || x.max===null)) notes.push(`仅待核对占位：HP ${value}/${max}，不是旧版实时生命`);
+  if (!token && !review && (x.hp===null || x.max===null)) notes.push(`仅待核对占位：HP ${value}/${max}，不是旧版实时生命`);
   if (review) notes.push("按 GM 在修复台确认的生命值导入");
   if (max<1) notes.push("旧卡生命上限小于 1；新卡最小上限为 1，需核定。");
   if (hp.max!==Math.max(1,max) && mapping.action!=="build") notes.push(negativeHealthNote);
@@ -389,6 +390,12 @@ function tokenFields(row:Row,base:TokenSystem,system:TokenSystem,prototype:Plan,
         patch.damage && damage && (damage.count!==weapon.count || damage.faces!==weapon.faces ||
           damage.flat!==weapon.flat+weapon.enhancement))) {
       patch.loadout={...patch.loadout as Target,active:""};
+      // Deactivating a scheme removes both halves of its prepared attack, even if only one changed.
+      if (!attackChanged && base.attack?.base==null)
+        patch.attack={...patch.attack as Target,base:weapon.bonus+weapon.enhancement};
+      if (!patch.damage && !base.damage)
+        patch.damage={count:weapon.count,faces:weapon.faces,flat:weapon.flat+weapon.enhancement,
+          threshold:weapon.threshold,multiplier:weapon.multiplier,extraD6:0};
       notes.push("独立棋子的命中或伤害与原型武器方案不同，仅在该棋子上停用方案，请 GM 核对。");
     }
   }
@@ -573,12 +580,14 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
       if ((token.linked || special || !core) && r.core) notes.push("未向链接、特殊类型或未确认原型写入核心差异");
       if (!token.linked && !special && (r.actor || core)) {
         if (r.actor && !actualOrigin) {
-          const {hp,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},notes);
+          const {hp,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},notes,undefined,{levels});
           const stats=r.actor.stats;
           const knownHP={...(stats.hp!==null && {value:hp.value}),...(stats.max!==null && {max:hp.max}),
             ...(stats.temp!==null && {temp:hp.temp}),...p.mapping.health};
-          const snapshot=detachedSystem(r,system,levels,notes);
-          if (Object.keys(knownHP).length) snapshot.hp=knownHP;
+          const snapshot={...detachedSystem(r,system,levels,notes),
+            abilityDamage:{...zeros},abilityDrain:{...zeros},negativeLevels:{temp:0,permanent:0},
+            masterLink:null,activePolymorph:null,timed:{entries:[]},
+            ...(Object.keys(knownHP).length && {hp:knownHP})};
           data.delta={_id:id,system:snapshot,items:[],effects:[]};
           notes.push("原型另行关联，独立棋子按旧卡快照恢复，不继承目标职业构筑和武器方案；请核对缺失字段。");
         } else if (r.actor?.offline) {
@@ -589,7 +598,8 @@ export function mapDocument(p:Plan,links:Map<string,string>,media:Map<string,str
           const {hp:tokenHP,...system}=actorSystem(r.actor,{action:"fixed",health:p.mapping.health},[],undefined,
             {defense:core?.defenseArray??coreOrigin?.defenseArray,levels,fieldNotes});
           const patch=tokenFields(r,base,system,prototype,hp,p.origin,levels,notes);
-          if (patch.build===null || patch.attack || patch.battle || patch.initiative!==undefined ||
+          if (patch.build===null || (prototype.mapping.action!=="build" && core?.negativeLevels) ||
+              patch.attack || patch.battle || patch.initiative!==undefined ||
               patch.manualSkills || patch.defenses && Object.hasOwn(patch.defenses,"maneuver")) notes.push(...fieldNotes);
           if (core) {
             patchCore(patch,core);
